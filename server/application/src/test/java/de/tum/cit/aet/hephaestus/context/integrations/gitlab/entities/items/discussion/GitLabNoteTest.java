@@ -228,7 +228,7 @@ class GitLabNoteTest extends BaseUnitTest {
     @EnumSource
     void shouldKeepTheMarkOfAReply(On on) {
         String words = "Already running.\n"
-                + DeliveryKeys.replyMarker(DeliveryKeys.key(DeliveryKeys.Kind.REPLY, SCOPE_ID, "fixture"));
+                + DeliveryKeys.actionMarker(DeliveryKeys.key(DeliveryKeys.Kind.WORK, SCOPE_ID, "fixture"));
         storedParent(on);
 
         assertThat(stored(deliver(on, AUTHOR, AUTHOR, null, words)).getBody()).isEqualTo(words);
@@ -547,7 +547,7 @@ class GitLabNoteTest extends BaseUnitTest {
                         AUTHOR,
                         NOTE_ID,
                         PROJECT_NATIVE_ID,
-                        inDiscussion ? "gid://gitlab/MergeRequest/334047 " + DISCUSSION : null,
+                        inDiscussion ? DISCUSSION.substring(DISCUSSION.lastIndexOf('/') + 1) : null,
                         at));
     }
 

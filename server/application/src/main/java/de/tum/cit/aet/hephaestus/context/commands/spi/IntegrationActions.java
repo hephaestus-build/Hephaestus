@@ -180,8 +180,12 @@ public interface IntegrationActions {
             @Nullable PersonIdentity recipient,
             Instant expiresAt);
 
+    /** The messages of sessions on this item that their tool can remove, by the id in the tool. It can list one that is gone. */
+    Set<String> removable(long workspaceId, String item);
+
     /**
-     * Takes back one message of a session, also when its item has another version or other readers now.
+     * Takes back one message of a session, also when its item has another version or other readers now. After a removal
+     * that did not end well, it tries again.
      *
      * @param nativeId the id of the message in the tool
      * @param decision the saved removal, which hears how it ends
@@ -192,7 +196,7 @@ public interface IntegrationActions {
         QUEUED,
         /** An earlier removal is confirmed. */
         GONE,
-        /** The tool has no way to remove it, or an earlier removal did not end well. */
+        /** The tool has no way to remove it. */
         IMPOSSIBLE
     }
 

@@ -26,8 +26,11 @@ import de.tum.cit.aet.hephaestus.mentoring.together.OnWork.Input;
 import de.tum.cit.aet.hephaestus.mentoring.together.OnWork.Offer;
 import de.tum.cit.aet.hephaestus.mentoring.together.PersonalFeedback;
 import de.tum.cit.aet.hephaestus.mentoring.together.PlaceNews;
+import de.tum.cit.aet.hephaestus.mentoring.together.RefusedRequests;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionDeliveries;
 import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
+import de.tum.cit.aet.hephaestus.mentoring.together.Touch;
+import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import java.time.Clock;
@@ -63,6 +66,7 @@ class SessionComments implements PersonalFeedback.Delivery {
     private final Clock clock;
     private final WorkTools tools;
     private final ConversationAddress conversation;
+    private final SilentModeQuery silentMode;
 
     @Override
     public void startMessage(long workspace, long account, UUID receipt, long item, Instant at) {
@@ -300,6 +304,8 @@ class SessionComments implements PersonalFeedback.Delivery {
                 var point = Objects.requireNonNull(held.allowed().get(entry));
                 if (inputs.containsKey("place") && !point.commentAtPlace()) return refuse(ws, item, send);
                 var said = point.said();
+                if (!silentMode.allowsSendFor(said.reviewedAt()))
+                    return sends.notAllowed(ws, item, send, WorkDoor.HELD_BACK);
                 var target = reviews.target(ws, said.reviewId()).orElse(null);
                 if (target == null
                         || said.findingId() == null
@@ -482,6 +488,66 @@ class SessionComments implements PersonalFeedback.Delivery {
         if (admitted instanceof Answer.Done<Intent>)
             actions.enqueue(source, input, null, null, now.plus(Duration.ofMinutes(30)));
         return admitted;
+    }
+
+    /**
+     * Answers a comment that asked for a review and started none, in its own thread. The text is fixed, so no model wrote
+     * it.
+     *
+     * @return why no answer goes out; null when it waits in the outbox
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public @Nullable String answer(Current current, RefusedRequests.Refusal refusal, String text, long read) {
+        long ws = current.owner().workspace();
+        var reply = current.offers().stream()
+                .filter(offer -> offer.operation() == Operation.REPLY)
+                .findFirst();
+        if (reply.isEmpty()) return "Hephaestus may not comment on the work now";
+        var now = clock.instant();
+        var admitted = sends.send(
+                ws,
+                current.item(),
+                new ItemSends.Send(
+                        refusal.id(),
+                        Sessions.shared(current.item()),
+                        Intent.Kind.TELL,
+                        List.of(),
+                        List.of(Touch.thread(refusal.thread())),
+                        read,
+                        text,
+                        List.of(),
+                        Map.of(),
+                        Set.of()));
+        if (admitted instanceof Answer.Refused<Intent> no)
+            return Objects.requireNonNullElseGet(no.why(), () -> no.reason().name());
+        var address = new ActionInput.Address(Long.toString(current.item()), current.thread());
+        actions.enqueue(
+                new IntegrationActions.Source(
+                        current.owner(),
+                        new Cause(
+                                new Receiver(ws, current.owner().connection()),
+                                Optional.empty(),
+                                refusal.id(),
+                                refusal.at()),
+                        "session",
+                        refusal.id(),
+                        address.item(),
+                        address.thread(),
+                        current.seen(),
+                        reply.get().name(),
+                        refusal.id(),
+                        false,
+                        List.of(Set.of())),
+                new ActionInput.Reply(
+                        address,
+                        text,
+                        Optional.of(provenance
+                                .sign(ProvenanceRecord.Kind.FEEDBACK, text, null, now)
+                                .jws())),
+                null,
+                null,
+                now.plus(Duration.ofMinutes(30)));
+        return null;
     }
 
     private Answer<Intent> refuse(long ws, long item, ItemSends.Send send) {

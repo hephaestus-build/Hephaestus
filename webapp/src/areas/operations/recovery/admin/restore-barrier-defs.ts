@@ -71,7 +71,7 @@ export const RESTORE_OUTCOME_DEFS = {
 const RESTORE_SEND_KIND_LABELS = {
 	EMAIL: "Email",
 	WORK_COMMENT: "Feedback on the work",
-	REVIEW_COMMAND_REPLY: "Answer to a review command",
+	INTEGRATION: "Change in a connected tool",
 	SLACK_REMOVE: "Removal of a Slack reply",
 	SLACK_NOTICE: "Slack direct message",
 	SLACK_JOIN: "Slack channel join",

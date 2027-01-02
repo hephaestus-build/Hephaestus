@@ -23,7 +23,7 @@ import de.tum.cit.aet.hephaestus.context.evidence.ReadVersions;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkDeclarations;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.learning.practice.settings.PracticeSettingsFixtures;
-import de.tum.cit.aet.hephaestus.mentoring.settings.FeedbackSettingsFixtures;
+import de.tum.cit.aet.hephaestus.mentoring.settings.MentoringSwitchFixtures;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.Members;
@@ -117,7 +117,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
             """, workspace.getId());
         PracticeSettingsFixtures.automaticWithWorkCopy(workspace.getId());
         ReviewSettingsFixtures.row(PostgreSQLTestContainer.ownerJdbc(), workspace.getId());
-        FeedbackSettingsFixtures.pauses(workspace.getId(), 4);
+        MentoringSwitchFixtures.sharedTimesOff(workspace.getId(), 4);
         fixtureRows.update(
                 "UPDATE review SET rollout_revision=4 WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
         piece = proposal(FeedbackDestination.PRACTICE_PAGE);
@@ -595,7 +595,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     @Test
     void shouldRefuseFeedbackOfAReviewFromBeforeSendingWasPaused() {
         ReviewSettingsFixtures.row(PostgreSQLTestContainer.ownerJdbc(), workspace.getId());
-        FeedbackSettingsFixtures.pauses(workspace.getId(), 5);
+        MentoringSwitchFixtures.sharedTimesOff(workspace.getId(), 5);
         var check = evaluate(piece);
         assertThat(check.reason()).isEqualTo(FeedbackStopReason.WORKSPACE_DELIVERY_PAUSED);
         assertThat(check.facts().admittedRolloutRevision()).isEqualTo(4);
@@ -628,7 +628,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
             value = {
                 "/practice-settings | {\"defaultFeedbackMode\":\"ON_REQUEST\"} | true | FEEDBACK_ON_REQUEST",
                 "/practice-settings | {\"workCopyEnabled\":false} | true | WORK_COPY_OFF",
-                "/feedback-settings | {\"deliveryStatus\":\"PAUSED\"} | true | WORKSPACE_DELIVERY_PAUSED",
+                "/mentoring-settings | {\"sharedConversations\":false} | true | WORKSPACE_DELIVERY_PAUSED",
                 "/admin/review-settings | {\"reviewScope\":{\"repositories\":\"SELECTED\",\"people\":\"ALL\",\"selectedRepositories\":[],\"accountIds\":[]}}"
                         + " | false | OUTSIDE_CURRENT_SCOPE"
             })
@@ -781,7 +781,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     }
 
     @Test
-    void shouldBlockReviewsAdmittedBeforeTheLatestPause() {
+    void shouldBlockReviewsAdmittedBeforeSharedConversationsWentOff() {
         Set<UUID> permitted = new HashSet<>();
         SilentModeRows.turnOff(fixtureSql);
         fixtureRows.update("UPDATE account SET feedback_delivery_enabled=true WHERE id=?", developerId);
@@ -796,25 +796,25 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                             .filter(permitted::contains)
                             .collect(Collectors.toSet());
                 });
-        var beforePause = readyOnWorkAdmittedAt(4, permitted);
+        var before = readyOnWorkAdmittedAt(4, permitted);
 
-        setDeliveryStatus("PAUSED");
-        assertThat(FeedbackSettingsFixtures.pauseCount(workspace.getId())).isEqualTo(5);
-        var duringPause = readyOnWorkAdmittedAt(5, permitted);
-        var notAskedDuringPause = readyOnWorkAdmittedAt(4, permitted);
-        var endedAfterResume = readyOnWorkAdmittedAt(5, permitted);
+        setShared(false);
+        assertThat(MentoringSwitchFixtures.sharedTimesOff(workspace.getId())).isEqualTo(5);
+        var whileOff = readyOnWorkAdmittedAt(5, permitted);
+        var notAskedWhileOff = readyOnWorkAdmittedAt(4, permitted);
+        var endedAfterwards = readyOnWorkAdmittedAt(5, permitted);
 
-        assertThat(reasonOf(beforePause)).isEqualTo(FeedbackStopReason.WORKSPACE_DELIVERY_PAUSED);
-        assertThat(reasonOf(duringPause)).isEqualTo(FeedbackStopReason.WORKSPACE_DELIVERY_PAUSED);
+        assertThat(reasonOf(before)).isEqualTo(FeedbackStopReason.WORKSPACE_DELIVERY_PAUSED);
+        assertThat(reasonOf(whileOff)).isEqualTo(FeedbackStopReason.WORKSPACE_DELIVERY_PAUSED);
 
-        setDeliveryStatus("ACTIVE");
-        assertThat(FeedbackSettingsFixtures.pauseCount(workspace.getId())).isEqualTo(5);
-        var afterResume = readyOnWorkAdmittedAt(5, permitted);
+        setShared(true);
+        assertThat(MentoringSwitchFixtures.sharedTimesOff(workspace.getId())).isEqualTo(5);
+        var afterwards = readyOnWorkAdmittedAt(5, permitted);
 
-        assertThat(reasonOf(beforePause)).isEqualTo(FeedbackStopReason.WORKSPACE_DELIVERY_PAUSED);
-        assertThat(reasonOf(notAskedDuringPause)).isEqualTo(FeedbackStopReason.WORKSPACE_DELIVERY_PAUSED);
-        assertThat(evaluate(endedAfterResume).allowed()).isTrue();
-        assertThat(evaluate(afterResume).allowed()).isTrue();
+        assertThat(reasonOf(before)).isEqualTo(FeedbackStopReason.WORKSPACE_DELIVERY_PAUSED);
+        assertThat(reasonOf(notAskedWhileOff)).isEqualTo(FeedbackStopReason.WORKSPACE_DELIVERY_PAUSED);
+        assertThat(evaluate(endedAfterwards).allowed()).isTrue();
+        assertThat(evaluate(afterwards).allowed()).isTrue();
     }
 
     /** A ready on-work piece of its own review, admitted under the given rollout revision. */
@@ -837,13 +837,13 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         return proposalAtRevision(FeedbackDestination.ON_WORK, rolloutRevision, check);
     }
 
-    private void setDeliveryStatus(String status) {
-        changeSettings("/feedback-settings", Map.of("deliveryStatus", status));
+    private void setShared(boolean enabled) {
+        changeSettings("/mentoring-settings", Map.of("sharedConversations", enabled));
     }
 
     private void changeSettings(String settings, Object change) {
         String token = "mock-jwt-sub-" + developerId;
-        String etag = Objects.requireNonNull(webTestClient
+        String etag = webTestClient
                 .get()
                 .uri("/workspaces/{slug}" + settings, workspace.getWorkspaceSlug())
                 .headers(headers -> headers.setBearerAuth(token))
@@ -852,13 +852,13 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                 .isOk()
                 .returnResult(Void.class)
                 .getResponseHeaders()
-                .getETag());
+                .getETag();
         webTestClient
                 .patch()
                 .uri("/workspaces/{slug}" + settings, workspace.getWorkspaceSlug())
                 .headers(headers -> {
                     headers.setBearerAuth(token);
-                    headers.setIfMatch(etag);
+                    if (etag != null) headers.setIfMatch(etag);
                 })
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(change)

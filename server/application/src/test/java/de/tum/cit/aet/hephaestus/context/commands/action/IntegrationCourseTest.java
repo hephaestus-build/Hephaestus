@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.context.commands.action;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -11,9 +12,11 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.context.commands.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.context.commands.spi.IntegrationActions;
 import de.tum.cit.aet.hephaestus.context.commands.spi.IntegrationActions.Source;
-import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionActions;
+import de.tum.cit.aet.hephaestus.context.commands.spi.SendPermission;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionClients;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionTools;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.AccessRule;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionDispatcher;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionHandler.Location;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionInput;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionVersion;
@@ -47,10 +50,13 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Tag("unit")
@@ -68,7 +74,9 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
     private final Map<String, Location> remote = new HashMap<>();
     private final List<Object> events = new ArrayList<>();
     private final AgentActionRepository rows = mock(AgentActionRepository.class);
-    private final ConnectionActions permissions = mock(ConnectionActions.class);
+    private final ConnectionTools connections = mock(ConnectionTools.class);
+    private SendPermission.Answer shared = SendPermission.Answer.FREE;
+    private SendPermission.Answer reviews = SendPermission.Answer.FREE;
     private final OutboundEgressGuard egress = mock(OutboundEgressGuard.class);
     private final AgentActions queue = mock(AgentActions.class);
     private final DirectMessagePermission permission = mock(DirectMessagePermission.class);
@@ -78,13 +86,31 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
             queue,
             rows,
             clients,
-            permissions,
+            connections,
+            List.of(
+                    switches(message -> shared),
+                    switches(message -> message.findings() ? reviews : SendPermission.Answer.FREE)),
             egress,
             mapper,
             events::add,
-            List.of(provider.integration()),
+            new StaticListableBeanFactory(Map.of("provider", provider.integration()))
+                    .getBeanProvider(ActionDispatcher.Provider.class),
             List.of(this, personal),
             List.of(permission));
+
+    private static SendPermission switches(Function<SendPermission.Message, SendPermission.Answer> now) {
+        return new SendPermission() {
+            @Override
+            public Answer ask(SendPermission.Message message) {
+                return now.apply(message);
+            }
+
+            @Override
+            public Answer hold(SendPermission.Message message) {
+                return now.apply(message);
+            }
+        };
+    }
 
     @BeforeEach
     void personalAuthority() {
@@ -184,7 +210,16 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
         return EventRouter.decide(
                         observed,
                         new EventRouter.Facts(
-                                true, readable, false, true, false, false, true, Optional.of(4L), findings, Set.of()))
+                                true,
+                                readable,
+                                Optional.empty(),
+                                true,
+                                false,
+                                false,
+                                true,
+                                Optional.of(4L),
+                                findings,
+                                Set.of()))
                 .getFirst();
     }
 
@@ -272,7 +307,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
 
     private ActionResult send(Source source, boolean started, Message target) {
         var raw = mapper.valueToTree(new IntegrationOutbox.Payload(
-                source, mapper.valueToTree(target), source.action().equals("react")));
+                source, mapper.valueToTree(target), source.action().equals("react"), 0L));
         return actions.execute(new ActionAttempt(
                 UUID.randomUUID(),
                 1L,
@@ -292,8 +327,8 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
     private void open() {
         provider.stored().put("7", new Note("7", "book", "author", "words", AT, "v1", true));
         when(egress.deliveryAllowed("integration")).thenReturn(true);
+        when(connections.hold(OWNER)).thenReturn(true);
         for (var act : provider.integration().actions()) {
-            when(permissions.permits(OWNER, act.operation(), false)).thenReturn(true);
             when(egress.deliveryAllowed(act.binding().name())).thenReturn(true);
         }
     }
@@ -358,11 +393,11 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
         assertThat(actions.comments(1, List.of(7L))).containsExactly("comment", "reply");
         assertThat(actions.comments(1, List.of(8L))).isEmpty();
         assertThat(actions.comments(2, List.of(7L))).isEmpty();
-        when(permissions.permits(OWNER, Integration.Operation.REPLY, false)).thenReturn(false);
+        when(connections.hold(OWNER)).thenReturn(false);
         assertThat(send(source("reply", false), false)).isInstanceOf(ActionResult.Abandoned.class);
         assertThat(send(source("react", true), false)).isInstanceOf(ActionResult.Defer.class);
         answering = false;
-        when(permissions.permits(OWNER, Integration.Operation.REACT, true)).thenReturn(true);
+        when(connections.hold(OWNER)).thenReturn(true);
         when(egress.deliveryAllowed("remove")).thenReturn(true);
         assertThat(send(source("react", true), false)).isInstanceOf(ActionResult.Done.class);
         assertThat(remote).doesNotContainKey("react");
@@ -485,43 +520,48 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
         assertThat(last.expiresAt()).isNull();
     }
 
-    /** The erasure of a person knows only the work and the id of the comment in the tool. */
+    /** The author of the work and the erasure of a person know only the work and the id of the comment in the tool. */
     @Test
-    void shouldTakeBackACommentByItsPlaceAndAskTheToolOnce() {
+    void shouldTakeBackACommentByItsPlaceUntilTheToolConfirmsIt() {
         open();
         String comment = confirmed("comment");
         String resolution = confirmed("resolve");
         when(rows.receiptsOn(1, List.of("7"))).thenReturn(List.of(resolution, comment));
+        String place = receiptOf(comment);
         var written = source("comment", false);
-        String place = mapper.readValue(comment, IntegrationOutbox.Receipt.class)
-                .parts()
-                .getFirst()
-                .location()
-                .object();
-        String irreversible = mapper.readValue(resolution, IntegrationOutbox.Receipt.class)
-                .parts()
-                .getFirst()
-                .location()
-                .object();
+        String first = written.id(true);
+        assertThat(actions.removable(1, "7")).containsExactly(place);
 
-        assertThat(actions.takeBack(1, "7", place, "erasure:1", AT)).isEqualTo(IntegrationActions.TakeBack.QUEUED);
-        var removal = ArgumentCaptor.forClass(ActionRequest.class);
-        verify(queue).enqueue(removal.capture());
-        assertThat(removal.getValue().wanted()).isEqualTo(Wanted.GONE);
-        assertThat(removal.getValue().idempotencyKey()).isEqualTo(written.id(true));
-        assertThat(removal.getValue().laneKey()).isEqualTo(written.id(false));
+        assertThat(actions.takeBack(1, "7", place, "removal:1", AT)).isEqualTo(IntegrationActions.TakeBack.QUEUED);
 
         var earlier = mock(LaneAction.class);
-        when(queue.byKeys(1, List.of(written.id(true)))).thenReturn(Map.of(written.id(true), earlier));
-        when(earlier.state()).thenReturn(ActionState.DONE, ActionState.FAILED);
-        assertThat(actions.takeBack(1, "7", place, "erasure:2", AT)).isEqualTo(IntegrationActions.TakeBack.GONE);
-        assertThat(actions.takeBack(1, "7", place, "erasure:3", AT)).isEqualTo(IntegrationActions.TakeBack.IMPOSSIBLE);
+        when(queue.byKeys(1, List.of(first))).thenReturn(Map.of(first, earlier));
+        when(earlier.state()).thenReturn(ActionState.FAILED, ActionState.DONE);
+        assertThat(actions.takeBack(1, "7", place, "removal:2", AT)).isEqualTo(IntegrationActions.TakeBack.QUEUED);
+        assertThat(actions.takeBack(1, "7", place, "removal:3", AT)).isEqualTo(IntegrationActions.TakeBack.GONE);
+        assertThat(actions.takeBack(1, "7", receiptOf(resolution), "removal:4", AT))
+                .as("the tool has no undo for it")
+                .isEqualTo(IntegrationActions.TakeBack.IMPOSSIBLE);
+        assertThat(actions.takeBack(1, "7", "unknown", "removal:5", AT))
+                .isEqualTo(IntegrationActions.TakeBack.IMPOSSIBLE);
 
-        assertThat(actions.takeBack(1, "7", irreversible, "erasure:4", AT))
-                .isEqualTo(IntegrationActions.TakeBack.IMPOSSIBLE);
-        assertThat(actions.takeBack(1, "7", "unknown", "erasure:5", AT))
-                .isEqualTo(IntegrationActions.TakeBack.IMPOSSIBLE);
-        verify(queue).enqueue(removal.capture());
+        var removals = ArgumentCaptor.forClass(ActionRequest.class);
+        verify(queue, times(2)).enqueue(removals.capture());
+        assertThat(removals.getAllValues())
+                .extracting(ActionRequest::idempotencyKey)
+                .containsExactly(first, first + ".2");
+        assertThat(removals.getAllValues()).allSatisfy(removal -> {
+            assertThat(removal.wanted()).isEqualTo(Wanted.GONE);
+            assertThat(removal.laneKey()).isEqualTo(written.id(false));
+        });
+    }
+
+    private String receiptOf(String confirmed) {
+        return mapper.readValue(confirmed, IntegrationOutbox.Receipt.class)
+                .parts()
+                .getFirst()
+                .location()
+                .object();
     }
 
     @Test
@@ -537,13 +577,16 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
 
     @Test
     void shouldOfferOnlyEnabledDeclaredActionsOfThisConnection() {
-        when(permissions.enabled(OWNER))
-                .thenReturn(Set.of(Integration.Operation.COMMENT, Integration.Operation.REOPEN));
         assertThat(actions.available(client()))
-                .containsExactly(new IntegrationActions.Offered(
+                .contains(new IntegrationActions.Offered(
                         "comment", Integration.Operation.COMMENT, "Comment on one paragraph.", true));
-        when(permissions.enabled(OWNER)).thenReturn(Set.of());
-        assertThat(actions.available(client())).isEmpty();
+        assertThat(actions.reaction(OWNER)).isPresent();
+        shared = new SendPermission.Answer(SendPermission.Off.CONNECTION, 1);
+        assertThat(actions.available(client()))
+                .as("it can still correct what it wrote")
+                .extracting(IntegrationActions.Offered::operation)
+                .containsOnly(Integration.Operation.EDIT);
+        assertThat(actions.reaction(OWNER)).isEmpty();
     }
 
     @Test
@@ -559,5 +602,56 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
     void shouldExplainAnUndeclaredAction() {
         assertThatThrownBy(() -> send(source("publish", false), false))
                 .hasMessage("The integration did not declare action publish");
+    }
+
+    @Test
+    void shouldNotSendWhatWasDecidedBeforeASwitchWentOffAlsoWhenItIsOnAgain() {
+        open();
+        var comment = decided(source("comment", false));
+        assertThat(actions.switchedOff(1L, comment, false)).isNull();
+
+        shared = new SendPermission.Answer(SendPermission.Off.WORKSPACE, 1);
+        assertThat(actions.switchedOff(1L, comment, false)).isEqualTo(ActionStopReason.OFF_FOR_WORKSPACE);
+        var whileOff = decided(source("comment", false));
+
+        shared = new SendPermission.Answer(null, 1);
+        assertThat(actions.switchedOff(1L, comment, false)).isEqualTo(ActionStopReason.OFF_MEANWHILE);
+        assertThat(actions.switchedOff(1L, whileOff, false)).isEqualTo(ActionStopReason.OFF_MEANWHILE);
+        assertThat(actions.switchedOff(1L, decided(source("comment", false)), false))
+                .as("a decision from after the change")
+                .isNull();
+    }
+
+    @Test
+    void shouldCorrectAndRemoveWhatHephaestusWroteWhileEverySwitchIsOff() {
+        open();
+        shared = new SendPermission.Answer(SendPermission.Off.ORGANIZATION, 1);
+        reviews = new SendPermission.Answer(SendPermission.Off.REVIEWS, 1);
+        assertThat(actions.switchedOff(1L, decided(source("comment", false)), false))
+                .as("the first level that is off gives the reason")
+                .isEqualTo(ActionStopReason.OFF_FOR_ORGANIZATION);
+        for (var own : List.of(source("edit", false), source("comment", true)))
+            assertThat(actions.switchedOff(1L, decided(own), false)).isNull();
+
+        shared = SendPermission.Answer.FREE;
+        assertThat(actions.switchedOff(1L, decided(source("comment", false)), false))
+                .as("the message carries a Finding of a Review")
+                .isEqualTo(ActionStopReason.REVIEWS_OFF);
+    }
+
+    /** What the outbox stores when it decides the action now. */
+    private JsonNode decided(Source source) {
+        clearInvocations(queue);
+        var address = new ActionInput.Address(source.requireItem(), source.thread());
+        var input = source.undo()
+                ? new ActionInput.Remove(address, source.key())
+                : switch (source.action()) {
+                    case "edit" -> new ActionInput.Edit(address, "comment", COMMENT, "text");
+                    default -> new ActionInput.Comment(address, Optional.empty(), "text");
+                };
+        actions.enqueue(source, input, 4L, null, AT);
+        var request = ArgumentCaptor.forClass(ActionRequest.class);
+        verify(queue).enqueue(request.capture());
+        return request.getValue().payload();
     }
 }

@@ -5,7 +5,7 @@ import { beforeAll, expect, it, onTestFinished } from "vitest";
 
 import { listWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
 import { currentUser } from "@/mocks/fixtures/auth";
-import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
+import { mentoringSettings, ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { membersRead, viewOf } from "@/routes/_authenticated/w/$workspaceSlug/admin/-members-read";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
@@ -64,6 +64,7 @@ function workspaceReads() {
 			HttpResponse.json({ ...currentUser, appRole: "APP_USER", roles: ["ROLE_USER"] }),
 		),
 		http.get("*/workspaces/acme", () => HttpResponse.json(workspaceListItem("acme"))),
+		http.get("*/workspaces/acme/mentoring-settings", () => HttpResponse.json(mentoringSettings)),
 		http.get("*/workspaces/acme/connections", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/connections/catalog", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/practices", () => HttpResponse.json([])),

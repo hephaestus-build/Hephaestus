@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackConse
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackSendException;
+import de.tum.cit.aet.hephaestus.mentoring.settings.MentoringSwitchFixtures;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -74,7 +75,8 @@ class SlackRestoreCheckTest extends BaseUnitTest {
                 mock(Workspaces.class),
                 EgressGuards.of(() -> true, () -> false),
                 mock(SlackReplyRemoval.class),
-                mock(SlackChannelActivation.class));
+                mock(SlackChannelActivation.class),
+                MentoringSwitchFixtures.allOn());
         notices = content.adapter(SlackMessageAdapter.NOTICE);
         consent = content.adapter(SlackMessageAdapter.CONSENT);
     }
@@ -107,7 +109,7 @@ class SlackRestoreCheckTest extends BaseUnitTest {
                 SlackMessageAdapter.NOTICE,
                 "slack_notice:42:T1:D1:100.1:support",
                 NOTICE_KEY,
-                new SlackNotice(DM, null, "110.1", "Not available", false, SOURCE_TS),
+                new SlackNotice(DM, null, "110.1", "Not available", false).answering(SOURCE_TS),
                 new PersonIdentity(7L, "U1", TEAM));
         assertThat(notices.check(held(edited, 110, offset))).isEqualTo(missing(offset));
     }

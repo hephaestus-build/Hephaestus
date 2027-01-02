@@ -2,30 +2,26 @@ import type { Response } from "@playwright/test";
 
 import { expect, loginAsDevAdmin, test } from "./fixtures";
 
-function isFeedbackSettingsWrite(response: Response) {
+function isMentoringSettingsWrite(response: Response) {
 	return (
-		response.url().includes("/workspaces/e2e/feedback-settings") &&
+		response.url().includes("/workspaces/e2e/mentoring-settings") &&
 		response.request().method() === "PATCH"
 	);
 }
 
-test("sending feedback can be paused and resumed", async ({ page }) => {
+test("shared conversations can be turned off and on", async ({ page }) => {
 	await loginAsDevAdmin(page);
 
-	await page.goto("/w/e2e/admin/practices/review?section=feedback-mode");
-	await expect(page.getByRole("heading", { name: "Reviews", exact: true })).toBeVisible();
-	await expect(page.getByRole("tab", { name: "Feedback mode", selected: true })).toBeVisible();
-	await expect(page.getByRole("heading", { name: "Sending feedback", exact: true })).toBeVisible();
-
-	const send = page.getByRole("switch", { name: "Send feedback" });
-	await expect(send).toHaveAttribute("aria-checked", "true");
+	await page.goto("/w/e2e/admin/settings");
+	const shared = page.getByRole("switch", { name: "Shared conversations" });
+	await expect(shared).toHaveAttribute("aria-checked", "true");
 	// The second change puts the seeded state back for the other tests.
-	for (const sending of ["false", "true"]) {
+	for (const enabled of ["false", "true"]) {
 		const [response] = await Promise.all([
-			page.waitForResponse(isFeedbackSettingsWrite),
-			send.click(),
+			page.waitForResponse(isMentoringSettingsWrite),
+			shared.click(),
 		]);
 		expect(response.status()).toBe(200);
-		await expect(send).toHaveAttribute("aria-checked", sending);
+		await expect(shared).toHaveAttribute("aria-checked", enabled);
 	}
 });

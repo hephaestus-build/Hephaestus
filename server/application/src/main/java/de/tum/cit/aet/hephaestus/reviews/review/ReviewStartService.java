@@ -68,7 +68,7 @@ public class ReviewStartService implements ReviewStart {
         if (kind.isEmpty()) return null;
         var newer = events.open(workspaceId, review.getItemId()).stream()
                 .filter(waiting -> waiting.itemVersion() != null
-                        && waiting.occurredAt().isAfter(review.getOrderedAt())
+                        && waiting.recordedAt().isAfter(review.getOrderedAt())
                         && itemOptions
                                 .occasion(kind.orElseThrow(), waiting.name())
                                 .joinsWindow())

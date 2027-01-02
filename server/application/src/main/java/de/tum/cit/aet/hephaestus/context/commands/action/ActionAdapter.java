@@ -37,6 +37,16 @@ public interface ActionAdapter {
     boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted);
 
     /**
+     * Why an admin's switch stops the write that starts now, or null when none does. The executor asks it directly after
+     * {@link #sourceIsCurrent} returned true, in the same transaction, and ends the action with the reason. The switch
+     * does not change until that transaction ends.
+     *
+     * <p>There is no default: an adapter whose actions obey no switch says so.
+     */
+    @Nullable
+    ActionStopReason switchedOff(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted);
+
+    /**
      * Reads back the effect of a {@link RestoreTreatment#CHECK} action. It runs with no transaction active,
      * holds no fence and makes no writes. Only a complete read may return {@link CheckResult.Absent}.
      * Return {@link CheckResult.WithFollowUp} when the settle must record data from the read.

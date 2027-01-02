@@ -104,6 +104,12 @@ class SlackJoinAdapter implements ActionAdapter {
         return channels.findForUpdate(workspace, join.channelId()).isPresent() && wanted(workspace, join);
     }
 
+    /** Hephaestus joins a channel to read it, and says nothing there. */
+    @Override
+    public @Nullable ActionStopReason switchedOff(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
+        return null;
+    }
+
     /** The end of a join changes no channel. The next sync reads the membership. */
     @Override
     public void holdOwner(ActionRef action) {}

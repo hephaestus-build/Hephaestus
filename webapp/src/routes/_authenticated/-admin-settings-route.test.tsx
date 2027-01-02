@@ -107,6 +107,35 @@ function expectSettingsWithdrawn() {
 	expect(screen.queryByRole("button", { name: /silent mode…/u })).toBeNull();
 }
 
+describe("the switches of the organization", () => {
+	it("turns Mentoring off, and asks for a fresh sign-in before it turns Mentoring on", async () => {
+		const user = userEvent.setup();
+		serve("get", "*/admin/settings/reviews", ok({ enabled: true }));
+		const reads = serve("get", "*/admin/settings/mentoring", ok({ enabled: true }));
+		const changes = serve("put", "*/admin/settings/mentoring", () => {
+			reads.answer = ok({ enabled: false });
+			return HttpResponse.json({ enabled: false });
+		});
+		renderRouteAt("/admin/settings");
+
+		const mentoring = await screen.findByRole("switch", { name: "Mentoring" }, ROUTE_RENDER_WAIT);
+		expect(mentoring.getAttribute("aria-checked")).toBe("true");
+		await user.click(mentoring);
+		await waitFor(() => expect(mentoring.getAttribute("aria-checked")).toBe("false"));
+		await waitFor(() => expect(mentoring.getAttribute("aria-busy")).not.toBe("true"));
+
+		changes.answer = signInAgain;
+		await user.click(mentoring);
+		await screen.findByRole("dialog", { name: "Confirm access" });
+
+		expect(changes.requests.map(({ body }) => body)).toStrictEqual([
+			{ enabled: false },
+			{ enabled: true },
+		]);
+		expect(mentoring.getAttribute("aria-checked")).toBe("false");
+	});
+});
+
 describe("silent mode", () => {
 	it("turns off only from a state that was read, and asks for a fresh sign-in", async () => {
 		const user = userEvent.setup();

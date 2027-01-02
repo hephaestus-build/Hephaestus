@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.context.queries.ItemImports;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -132,15 +131,12 @@ public class ScmRepositoryItemLifecycle {
         }
     }
 
-    public record SharedItemDeleted(long workspaceId, long itemId, Instant occurredAt, FoundBy foundBy) {}
+    public record SharedItemDeleted(long workspaceId, long itemId, FoundBy foundBy) {}
 
     private void notifyOtherImports(List<String> kinds, long id, EventContext context) {
         for (var item : selections.otherImports(kinds, id)) {
             publisher.publishEvent(new SharedItemDeleted(
-                    item.workspaceId(),
-                    item.itemId(),
-                    context.occurredAt(),
-                    context.isWebhook() ? FoundBy.WEBHOOK : FoundBy.SYNC));
+                    item.workspaceId(), item.itemId(), context.isWebhook() ? FoundBy.WEBHOOK : FoundBy.SYNC));
         }
     }
 
@@ -174,10 +170,11 @@ public class ScmRepositoryItemLifecycle {
             events.recordWithheld(
                     item,
                     new ItemEventName(item.kind().value() + ".deleted"),
-                    deletion.occurredAt(),
+                    null,
                     deletion.foundBy(),
                     null,
-                    null);
+                    null,
+                    List.of());
     }
 
     // The publisher still holds the mirror until synchronous consumers capture its final version.
@@ -193,7 +190,7 @@ public class ScmRepositoryItemLifecycle {
                         item.itemId(),
                         new ItemEventName(item.kind() + ".deleted"),
                         version.value(),
-                        event.context().occurredAt(),
+                        null,
                         event.context().isWebhook() ? FoundBy.WEBHOOK : FoundBy.SYNC,
                         event.context().actorUserId(),
                         null));

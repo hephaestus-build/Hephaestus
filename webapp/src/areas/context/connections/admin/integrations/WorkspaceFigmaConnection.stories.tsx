@@ -184,7 +184,6 @@ export const NoFileYet = meta.story({
 		files: files([]),
 		reviews: levelReviews("Figma", {
 			reading: "empty",
-			permission: { status: "ready", reviewsEnabled: true, enabled: false },
 			latest: { status: "ready" },
 		}),
 	},

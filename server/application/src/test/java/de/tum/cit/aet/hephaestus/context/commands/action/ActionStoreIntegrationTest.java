@@ -407,6 +407,47 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldHoldAWorkspacePurgeOnlyWhileAnAttemptWritesAndCountTheChangeUntilItEnds() {
+        long workspace = workspace();
+        var writes = fixtureSql.asCaller(context.getBean(StartedWrites.class));
+        UUID id = UUID.randomUUID();
+        String key = "integration:" + id;
+        jdbc.update("""
+                INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, payload, action_source,
+                  max_attempts, attempts, lease_epoch, leased_until, next_attempt_at, created_at, updated_at, wanted, seen)
+                VALUES (?, ?, 'INTEGRATION', ?, ?, ?, 'EXECUTING', '{}', '{"source":{"undo":true}}', 3, 1, 1, now() + interval '1 minute', now(), now(),
+                  now(), 'PRESENT', 'NOTHING')
+                """, id, workspace, key, key, key);
+        try {
+            assertThat(writes.reasonToWait(workspace))
+                    .as("nothing left the server")
+                    .isEmpty();
+            jdbc.update("UPDATE agent_action SET write_started_at = now(), seen = 'UNKNOWN' WHERE id = ?", id);
+            assertThat(writes.reasonToWait(workspace)).isPresent();
+            assertThat(writes.count(workspace)).isEqualTo(1);
+            jdbc.update("UPDATE agent_action SET next_attempt_at = now() + interval '1 minute' WHERE id = ?", id);
+            assertThat(writes.reasonToWait(workspace))
+                    .as("the change waits for its next readback")
+                    .isEmpty();
+            assertThat(writes.count(workspace)).isEqualTo(1);
+            jdbc.update("UPDATE agent_action SET next_attempt_at = now(), updated_at = now() WHERE id = ?", id);
+            assertThat(writes.reasonToWait(workspace)).isPresent();
+            jdbc.update("UPDATE agent_action SET leased_until = now() - interval '1 minute' WHERE id = ?", id);
+            assertThat(writes.reasonToWait(workspace))
+                    .as("nobody writes now, and a closed workspace has nobody to look")
+                    .isEmpty();
+            assertThat(writes.count(workspace)).isEqualTo(1);
+            jdbc.update("""
+                    UPDATE agent_action SET state = 'DONE', stop_reason = 'COMPLETED', seen = 'PRESENT', payload = NULL,
+                      leased_until = NULL, ended_at = now() WHERE id = ?
+                    """, id);
+            assertThat(writes.count(workspace)).isZero();
+        } finally {
+            jdbc.update("DELETE FROM agent_action WHERE id = ?", id);
+        }
+    }
+
+    @Test
     void shouldNeverRunTwoActionsOfALaneAtOnce() {
         String lane = "late-lane:" + UUID.randomUUID();
         UUID later = actions.enqueue(request(lane, lane + ":later", null, 3));
@@ -1624,6 +1665,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     /** An action of the kind whose first attempt lost its lease, in its own lane, with or without a started write. */
     private UUID lostLease(ActionKind kind, @Nullable Instant expires, boolean writeStarted, int maxAttempts) {
         String key = "lost:" + UUID.randomUUID();
+        if (kind.equals(IntegrationOutbox.KIND)) return lostLeaseOfAnUndo(key, expires, writeStarted, maxAttempts);
         var claim = store.start(
                         ActionRequest.keyedByIdempotency(
                                 kind,
@@ -1639,6 +1681,24 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
             assertThat(store.beginWrite(claim, MARGIN, () -> true, () -> true)).isTrue();
         expireLease(claim.id());
         return claim.id();
+    }
+
+    /** An action of an integration always waits in the outbox first. An undo needs no target. */
+    private UUID lostLeaseOfAnUndo(String key, @Nullable Instant expires, boolean writeStarted, int maxAttempts) {
+        UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(
+                IntegrationOutbox.KIND,
+                workspace(),
+                key,
+                key,
+                ActionTestSupport.undo(),
+                new ActionRequest.Options(null, maxAttempts, null, null, fixtureScope(IntegrationOutbox.KIND))));
+        var claim = claimOwn(List.of(id)).getFirst();
+        if (expires != null)
+            jdbc.update("UPDATE agent_action SET expires_at = ? WHERE id = ?", Timestamp.from(expires), id);
+        if (writeStarted)
+            assertThat(store.beginWrite(claim, MARGIN, () -> true, () -> true)).isTrue();
+        expireLease(id);
+        return id;
     }
 
     /** A workspace for the kinds that belong to one. */

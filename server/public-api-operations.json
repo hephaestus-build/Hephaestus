@@ -88,10 +88,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/action-settings/{tool}/{action}",
-		"access": "internal"
-	},
-	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}",
 		"access": "internal"
 	},
@@ -587,10 +583,6 @@
 		]
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/action-settings",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/admin/mentoring-plans",
 		"access": "internal"
 	},
@@ -667,19 +659,11 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/actions",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/unconfirmed-actions",
 		"access": "internal"
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/connections/{connectionId}/unconfirmed-actions/{actionId}/checks",
-		"access": "internal"
-	},
-	{
-		"operation": "PUT /workspaces/{workspaceSlug}/connections/{connectionId}/actions",
 		"access": "internal"
 	},
 	{
@@ -712,10 +696,6 @@
 		"callers": [
 			"operator"
 		]
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/feedback-settings",
-		"access": "internal"
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews",
@@ -1410,10 +1390,6 @@
 	},
 	{
 		"operation": "PATCH /workspaces/{workspaceSlug}/features",
-		"access": "internal"
-	},
-	{
-		"operation": "PATCH /workspaces/{workspaceSlug}/feedback-settings",
 		"access": "internal"
 	},
 	{
@@ -2139,10 +2115,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "PUT /workspaces/{workspaceSlug}/action-settings/{tool}/{action}",
-		"access": "internal"
-	},
-	{
 		"operation": "PUT /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/audience",
 		"access": "internal"
 	},
@@ -2243,10 +2215,6 @@
 	},
 	{
 		"operation": "PUT /workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-plan/sends/{sendKey}/posted",
-		"access": "internal"
-	},
-	{
-		"operation": "PUT /workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-plan/sends/{sendKey}/removal",
 		"access": "internal"
 	},
 	{
@@ -2514,10 +2482,6 @@
 		]
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/connections/{id}/reviews",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/work/outline/collections/{id}/members",
 		"access": "internal"
 	},
@@ -2535,10 +2499,6 @@
 	},
 	{
 		"operation": "PATCH /admin/users/{id}/organization-admin",
-		"access": "internal"
-	},
-	{
-		"operation": "PUT /workspaces/{workspaceSlug}/connections/{id}/reviews",
 		"access": "internal"
 	},
 	{
@@ -2699,6 +2659,38 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/work/items/{itemId}/history",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /admin/settings/mentoring",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /admin/settings/mentoring",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /admin/settings/reviews",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /admin/settings/reviews",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/mentoring-settings",
+		"access": "internal"
+	},
+	{
+		"operation": "PATCH /workspaces/{workspaceSlug}/mentoring-settings",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/conversations",
+		"access": "internal"
+	},
+	{
+		"operation": "PATCH /workspaces/{workspaceSlug}/connections/{connectionId}/conversations",
 		"access": "internal"
 	}
 ]

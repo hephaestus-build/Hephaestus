@@ -101,7 +101,7 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
         assertThat(scheduler().sweepNow()).isEqualTo(1);
         var captured = ArgumentCaptor.forClass(ItemEventInput.class);
         verify(items).record(captured.capture());
-        assertThat(captured.getValue().occurredAt()).isEqualTo(NOW);
+        assertThat(captured.getValue().occurredAt()).isNull();
         assertThat(captured.getValue().workspaceId()).isEqualTo(7L);
         assertThat(captured.getValue().itemId()).isEqualTo(41L);
         assertThat(captured.getValue().itemVersion()).isEqualTo("frozen-version");

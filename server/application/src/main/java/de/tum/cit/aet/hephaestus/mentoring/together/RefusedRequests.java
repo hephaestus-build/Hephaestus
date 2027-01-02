@@ -63,13 +63,6 @@ public class RefusedRequests {
                         null);
     }
 
-    /** Whether the plan keeps that this request gets no answer. */
-    @Transactional(readOnly = true)
-    public boolean left(long workspaceId, long itemId, String id) {
-        locks.bind(workspaceId);
-        return newsRows.numberOf(workspaceId, itemId, UNANSWERED + id).isPresent();
-    }
-
     /** The refused requests of the item, without those that get no answer. */
     @Transactional(readOnly = true)
     public List<Refusal> open(long workspaceId, long itemId) {

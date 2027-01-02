@@ -26,6 +26,7 @@ public class ReviewTriggers {
     private final WorkspaceQueries workspaces;
     private final ItemDescriptorRegistry descriptors;
     private final ItemIndexService items;
+    private final ReviewPermission permission;
 
     private Optional<ItemEventName> event(Observed source, ItemKind kind) {
         var fact = source.event();
@@ -56,6 +57,7 @@ public class ReviewTriggers {
     public boolean enabled(Observed source, ItemKind kind) {
         return !source.event().state().equals("draft")
                 && event(source, kind).isPresent()
+                && permission.enabled()
                 && workspaces
                         .findById(source.cause().receiver().workspaceId())
                         .filter(w -> w.active()
@@ -74,7 +76,7 @@ public class ReviewTriggers {
                         new ItemRef(receiver.workspaceId(), item, kind, receiver.connectionId()),
                         name,
                         fact.version().orElse(null),
-                        fact.occurredAt().orElse(cause.at()),
+                        fact.occurredAt().orElse(null),
                         source.delivery().isPresent() ? FoundBy.WEBHOOK : FoundBy.SYNC,
                         null,
                         null,

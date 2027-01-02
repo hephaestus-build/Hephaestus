@@ -1,11 +1,12 @@
 import type { ReactElement } from "react";
 
-import type { FeedbackModeAssignment, FeedbackSettings, PracticeSettings } from "@/api/types.gen";
+import type { FeedbackModeAssignment, PracticeSettings } from "@/api/types.gen";
 import { InlineLink } from "@/components/ui/inline-link";
 import { FEEDBACK_MODE_LABELS } from "@/domain/learning/practice-feedback-mode";
 
 export interface FeedbackSendingStatusProps {
-	deliveryStatus: FeedbackSettings["deliveryStatus"];
+	/** Whether shared conversations are on for the workspace and for the organization. */
+	sharedConversations: boolean;
 	settings: Pick<PracticeSettings, "defaultFeedbackMode" | "workCopyEnabled">;
 	/** The page where an admin changes it. */
 	settingsLink?: ReactElement;
@@ -20,12 +21,12 @@ export interface FeedbackSendingStatusProps {
  * **Use it** at the top of a page where an admin expects feedback to go out, such as Reviews.
  * **Not for** a setup problem that stops reviews: use `ReviewReadinessBanner`.
  *
- * It reads the stop for the workspace first, then the feedback mode, then the copy on the work. With
+ * It reads the feedback mode first, then the copy on the work, then the shared conversations. With
  * `practice`, the sentence is about one practice instead of the workspace default. It is text only, so
  * the caller puts it in a paragraph or a notice.
  */
 export function FeedbackSendingStatus({
-	deliveryStatus,
+	sharedConversations,
 	settings,
 	settingsLink,
 	practice,
@@ -33,7 +34,7 @@ export function FeedbackSendingStatus({
 }: FeedbackSendingStatusProps) {
 	return (
 		<>
-			{sendingSentence(deliveryStatus, settings, practice, sendingDecided)}
+			{sendingSentence(sharedConversations, settings, practice, sendingDecided)}
 			{settingsLink && (
 				<>
 					{" "}
@@ -45,14 +46,11 @@ export function FeedbackSendingStatus({
 }
 
 function sendingSentence(
-	deliveryStatus: FeedbackSendingStatusProps["deliveryStatus"],
+	sharedConversations: boolean,
 	{ defaultFeedbackMode, workCopyEnabled }: FeedbackSendingStatusProps["settings"],
 	practice: FeedbackSendingStatusProps["practice"],
 	sendingDecided: boolean | undefined,
 ): string {
-	if (deliveryStatus === "PAUSED") {
-		return "Feedback is stopped for this workspace.";
-	}
 	if (sendingDecided === false) {
 		return "This practice does not send feedback yet.";
 	}
@@ -62,7 +60,10 @@ function sendingSentence(
 			? `This practice does not send feedback after reviews (${FEEDBACK_MODE_LABELS[mode]}).`
 			: `Practices that follow the workspace do not send feedback after reviews (${FEEDBACK_MODE_LABELS[mode]}).`;
 	}
-	return (practice?.workCopyInEffect ?? workCopyEnabled)
+	if (!(practice?.workCopyInEffect ?? workCopyEnabled)) {
+		return "Feedback goes out after reviews. Copies on the work are off.";
+	}
+	return sharedConversations
 		? "Feedback goes out after reviews, with a copy on the work where allowed."
-		: "Feedback goes out after reviews. Copies on the work are off.";
+		: "Feedback goes out after reviews, with no copy on the work, because shared conversations are off.";
 }

@@ -13,6 +13,7 @@ export type ConversationNotice =
 	| { reason: "choice-required" }
 	| { reason: "erased" }
 	| { reason: "paused" }
+	| { reason: "off" }
 	| { reason: "not-set-up" }
 	| { reason: "unavailable"; choice: MemberAiChoice };
 
@@ -35,6 +36,9 @@ export function conversationNotice(
 		}
 		case "PAUSED": {
 			return { reason: "paused" };
+		}
+		case "OFF": {
+			return { reason: "off" };
 		}
 		case "UNAVAILABLE": {
 			const { aiChoice } = preference;
@@ -86,6 +90,11 @@ export const CONVERSATION_NOTICE_COPY = {
 	paused: {
 		title: "Hephaestus is paused",
 		description: "An instance admin stopped Hephaestus on this instance. Ask again later.",
+	},
+	off: {
+		title: "Private conversations are off",
+		description:
+			"An admin turned them off for this workspace or for the organization. You can still read, export and delete earlier conversations.",
 	},
 	"choice-required": {
 		title: "Choose which AI may answer your questions",

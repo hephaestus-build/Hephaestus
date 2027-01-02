@@ -636,7 +636,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
                                 "NO_MODEL",
                                 "UNOFFERED_CAPABILITIES",
                                 "UNCAPTURABLE_READS",
-                                "DELIVERY_PAUSED",
+                                "COMMENTS_OFF",
                                 "FEEDBACK_OFF",
                                 "NOTHING_IN_SCOPE");
             }

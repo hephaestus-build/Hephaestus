@@ -6,7 +6,7 @@ page_type: explanation
 
 Actions sends comments, replies and email. Its code is in the modules `context` and `notifications`. It also changes the state of a review thread.
 The owner of a message decides what the message says and whether the recipient should still get it.
-A shared session can ask to resolve or reopen a thread. Actions checks whether the provider permits the change.
+An integration says which changes its tool has. Actions checks whether the provider permits the change.
 
 ## The four parts
 
@@ -38,12 +38,12 @@ The table names the other end of each interface on the frame.
 | Part | Where to look | Responsibility |
 | --- | --- | --- |
 | Sending Guard | `context.commands.egress`, `context.commands.silentmode`, `context.commands.emergencystop` | Check whether a write can start. An instance admin can turn silent mode and the emergency stop on and off. |
-| Outbox | `context.commands.action`, `context.commands.contract`, `operations.recovery` | Keep each request and its result. The executor selects an adapter for each attempt. A database restore holds the messages of the backup, and an instance admin can hold them again. |
+| Outbox | `context.commands.action`, `operations.recovery` | Keep each request and its result. The executor selects an adapter for each attempt. A database restore holds the messages of the backup, and an instance admin can hold them again. |
 | Notices | `context.connections.notices`, `notifications` | List connection problems for workspace admins. Choose the recipients and prepare email. People can change their email preferences. |
 | Tool Writer | `context.commands.scm`, `context.commands.integrations`, `SlackMessageAdapter`, `EmailAdapter` | Make the provider call or send the email. Check what the provider recorded when the answer is uncertain. |
 
 The Tool Writer uses the interfaces and receipts in `context.commands.spi`.
-The adapters in `context.commands.adapter` send replies to review commands and handle data export and erasure.
+The adapters in `context.commands.adapter` handle data export and erasure.
 Mentoring owns the responses in `mentoring.conversations.feedback.dto` that tell the browser extension which feedback reached the work.
 
 Notices sends email and lists connection problems for workspace admins. There is no list of undelivered messages for admins.
@@ -52,20 +52,19 @@ See [Transactions](./transactions.mdx) for the locks that protect a write.
 
 ## Who uses Actions
 
-The contract in `context.commands.contract` has three types. A caller uses `Messages` to request a change.
-`Message` describes a message. The owner implements `MessageOwner` so Actions can ask about the destination and report the result.
+A session uses `IntegrationActions` in `context.commands.spi` to request a change in a connected tool.
+The owner implements `IntegrationActions.Authority`, so Actions can ask whether the change is still wanted.
 
-Other modules also use these packages outside the contract.
+Other modules also use these packages.
 Work in this table is the part of `context` that keeps the copy of the work.
 
-| Package outside the contract | Module | What it uses |
+| Package | Module | What it uses |
 | --- | --- | --- |
 | `context.commands.action` | Operations | Check what was sent after a database restore. |
 | `context.commands.action` | Mentoring | Queue feedback and Slack replies and record the result of a send. |
 | `context.commands.action` | Work | Join Slack channels and send requests for consent. |
-| `context.commands.declared` | Mentoring | Propose an action that a connected tool declares and read what became of it. |
 | `context.commands.egress` | Mentoring | Check whether a send can start and handle a refusal. |
-| `context.commands.spi` | Mentoring | Supply the destination and text of a comment and read the receipt. |
+| `context.commands.spi` | Mentoring | Request a change in a connected tool. Supply the destination and text of a comment and read the receipt. |
 | `context.commands.spi` | Work | Say where a piece of work is and which documents and repositories a workspace follows. |
 
 ## Where to make a change

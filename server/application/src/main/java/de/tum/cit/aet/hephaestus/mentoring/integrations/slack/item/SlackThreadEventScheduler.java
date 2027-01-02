@@ -129,7 +129,7 @@ public class SlackThreadEventScheduler {
                             item.itemId(),
                             ThreadEvents.SETTLED,
                             pinned.version().value(),
-                            now,
+                            null,
                             FoundBy.SYNC,
                             null,
                             null));

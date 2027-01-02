@@ -8,7 +8,10 @@ import de.tum.cit.aet.hephaestus.context.commands.action.AgentActions;
 import de.tum.cit.aet.hephaestus.context.commands.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.context.commands.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.context.commands.action.SlackMessageAdapter;
+import de.tum.cit.aet.hephaestus.context.commands.spi.SendPermission;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
+import de.tum.cit.aet.hephaestus.mentoring.settings.MentoringPermission;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Duration;
@@ -34,6 +37,8 @@ public class SlackNoticeActions {
     private final ActionRevisions revisions;
     private final ObjectMapper mapper;
     private final GitProviderRegistry providers;
+    private final MessageTeams teams;
+    private final MentoringPermission permission;
 
     @Transactional
     public void reply(long workspaceId, String teamId, String userId, @Nullable Long accountId, SlackNotice notice) {
@@ -48,7 +53,7 @@ public class SlackNoticeActions {
     /**
      * The fixed reply that points to human help. Another notice to the same message does not hold it back. An edit does
      * not repeat it while the outbox keeps the earlier one, unless that one failed or was cancelled. The repeated reply
-     * looks for the earlier one in Slack first.
+     * looks for the earlier one in Slack first. No switch of Mentoring stops it.
      *
      * @param messageTs the message itself, also when {@code notice} answers an edit of it
      */
@@ -56,7 +61,13 @@ public class SlackNoticeActions {
     public void reply(long workspaceId, String teamId, String userId, SlackNotice notice, String messageTs) {
         String source = teamId + ":" + notice.channelId() + ":" + messageTs + ":support";
         revisions.enqueueAgain(
-                request(workspaceId, teamId, userId, null, notice.answering(messageTs), source),
+                request(
+                        workspaceId,
+                        teamId,
+                        userId,
+                        null,
+                        notice.answering(messageTs).sentAlways(),
+                        source),
                 Duration.ZERO,
                 Set.of(ActionState.FAILED, ActionState.CANCELLED));
     }
@@ -80,6 +91,16 @@ public class SlackNoticeActions {
                 .isPresent();
     }
 
+    private SlackNotice.@Nullable Permit permit(long workspaceId) {
+        return teams.findActive(workspaceId)
+                .map(team -> team.connection().connectionId())
+                .map(connection -> {
+                    var answer = permission.ask(new SendPermission.Message(workspaceId, connection, true, false));
+                    return new SlackNotice.Permit(connection, answer.off() == null ? answer.timesOff() : null);
+                })
+                .orElse(null);
+    }
+
     /** @param source what the notice answers. A second notice with the same source is not sent. */
     private ActionRequest request(
             long workspaceId,
@@ -96,7 +117,7 @@ public class SlackNoticeActions {
                 lane(workspaceId, notice.channelId()),
                 "slack_notice:" + workspaceId + ":" + source,
                 DeliveryKeys.key(DeliveryKeys.Kind.NOTIFY, workspaceId, "slack:" + source, notice.channelId()),
-                mapper.valueToTree(notice),
+                mapper.valueToTree(notice.always() ? notice : notice.permitted(permit(workspaceId))),
                 accountId,
                 3,
                 Instant.now().plus(Duration.ofDays(1)),

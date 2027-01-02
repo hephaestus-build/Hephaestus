@@ -61,7 +61,8 @@ class ReviewSettingsServiceTest extends BaseUnitTest {
                 owners,
                 configAudit,
                 coverageService,
-                volumeQuery);
+                volumeQuery,
+                ReviewSwitchFixtures.on());
 
         workspace = new Workspace();
         workspace.setId(1L);

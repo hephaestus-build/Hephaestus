@@ -81,6 +81,7 @@ import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.transaction.support.TransactionTemplate;
 import reactor.core.publisher.Mono;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /** GitLab's events about merge requests, from the recorded payload to GitLab's own tables and the reviews they start. */
@@ -637,6 +638,47 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
             receive(update(AT.plusSeconds(4), attributes -> {}));
             assertThat(states()).isEmpty();
             assertThat(assignees()).isEmpty();
+        }
+
+        @Test
+        void shouldReportEachRequestForAReviewOnceAndItsRemoval() {
+            receive(reviewers(AT, Map.of()));
+            var asked = moved(AT.plusSeconds(1), List.of(), List.of(reviewer, second), false);
+            receive(asked);
+            receive(asked);
+            receive(moved(AT.plusSeconds(2), List.of(reviewer, second), List.of(reviewer, second), true));
+            receive(moved(AT.plusSeconds(3), List.of(reviewer, second), List.of(second), false));
+
+            assertThat(reported(ScmDomainEvent.PullRequestReviewRequested.class))
+                    .extracting(ScmDomainEvent.PullRequestReviewRequested::reviewerId)
+                    .containsExactlyInAnyOrder(reviewer.getId(), second.getId(), reviewer.getId(), second.getId());
+            assertThat(reported(ScmDomainEvent.PullRequestReviewRequestRemoved.class))
+                    .singleElement()
+                    .satisfies(event -> {
+                        assertThat(event.reviewerId()).isEqualTo(reviewer.getId());
+                        assertThat(event.context().actorUserId()).isNotNull();
+                    });
+        }
+
+        private GitLabMergeRequestEventDTO moved(
+                Instant at, List<ProviderUser> before, List<ProviderUser> now, boolean again) {
+            var payload = mergeRequest("merge_request.update.reviewers.derived");
+            attributes(payload).put("updated_at", at.toString());
+            people(payload.putArray("reviewers"), now, again);
+            var change = ((ObjectNode) payload.get("changes")).putObject("reviewers");
+            people(change.putArray("previous"), before, false);
+            people(change.putArray("current"), now, again);
+            return mapper.treeToValue(payload, GitLabMergeRequestEventDTO.class);
+        }
+
+        private static void people(ArrayNode list, List<ProviderUser> people, boolean again) {
+            for (ProviderUser person : people)
+                list.addObject()
+                        .put("id", person.getNativeId())
+                        .put("name", person.getLogin())
+                        .put("username", person.getLogin())
+                        .put("state", "unreviewed")
+                        .put("re_requested", again);
         }
 
         /** A list is a dated snapshot. One that Hephaestus asked for or got before the stored one changes nothing. */

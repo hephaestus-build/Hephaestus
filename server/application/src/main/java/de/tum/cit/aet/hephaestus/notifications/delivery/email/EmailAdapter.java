@@ -166,6 +166,12 @@ public class EmailAdapter implements ActionAdapter {
         return true;
     }
 
+    /** An email is no conversation, so it obeys no switch. */
+    @Override
+    public @Nullable ActionStopReason switchedOff(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
+        return null;
+    }
+
     /** An email ends no domain row. */
     @Override
     public void holdOwner(ActionRef action) {}

@@ -146,7 +146,7 @@ export const FirstSync = meta.story({
 		projects: projects(importing),
 		reviews: levelReviews("GitLab", {
 			reading: "waiting",
-			permission: { status: "ready", reviewsEnabled: false, enabled: false },
+			reviewsEnabled: false,
 			latest: { status: "ready" },
 		}),
 		history: historyProps([firstImport]),
@@ -154,9 +154,7 @@ export const FirstSync = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByText("Waiting for the first sync.")).toBeVisible();
-		await expect(
-			panel.getByRole("group", { name: "May Hephaestus comment in these projects?" }),
-		).toBeVisible();
+		await expect(panel.getByRole("button", { name: "Turn on Reviews" })).toBeVisible();
 	},
 });
 
@@ -214,9 +212,6 @@ export const TokenShared = meta.story({
 		await expect(places.slice(0, 2)).toEqual(["Access token", "Projects"]);
 		await expect(panel.getByRole("button", { name: /sync now/iu })).toBeEnabled();
 		await expect(panel.getByText("Hephaestus can read these projects.")).toBeVisible();
-		await expect(
-			panel.getByRole("switch", { name: "May Hephaestus comment in these projects?" }),
-		).toBeEnabled();
 	},
 });
 

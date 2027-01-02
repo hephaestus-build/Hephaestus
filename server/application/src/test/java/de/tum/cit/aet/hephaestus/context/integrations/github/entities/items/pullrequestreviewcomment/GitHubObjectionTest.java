@@ -77,7 +77,16 @@ class GitHubObjectionTest {
         var finding = new EventRouter.Finding("check", "finding", new ProviderVersion("previous"));
         when(routing.facts(any(), eq(owner), eq(state)))
                 .thenReturn(new EventRouter.Facts(
-                        true, true, false, true, true, false, true, Optional.empty(), Set.of(finding), Set.of()));
+                        true,
+                        true,
+                        Optional.empty(),
+                        true,
+                        true,
+                        false,
+                        true,
+                        Optional.empty(),
+                        Set.of(finding),
+                        Set.of()));
         var transactions = new TransactionTemplate(mock(PlatformTransactionManager.class));
         var discussion = mock(GitHubDiscussion.class);
         var pin = new ItemParts.Address(

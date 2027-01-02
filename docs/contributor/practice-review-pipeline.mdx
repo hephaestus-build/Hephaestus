@@ -162,6 +162,7 @@ A version with no event review, or a review of another item kind, also waits for
 A review whose run ended without a reason of its own takes its reason from its withheld practices.
 When Hephaestus withheld each of them on purpose, the review was not ready.
 On purpose means a selection reason (role, bot, scope or model purpose), a readiness reason, a capture fit reason, `REPLACED`, `SOURCES_MOVED`, or an admission policy reason (`WORKSPACE_INACTIVE` or `OUTSIDE_REVIEW_SCOPE`).
+A switch that is off is also on purpose (`PRACTICES_DISABLED` or `BOARD_REVIEWS_OFF`).
 `NOT_RUN` is not on purpose: the review's execution did not finish.
 `ReviewWithholdings` holds that set.
 
@@ -182,7 +183,16 @@ It measures each of them again, also when an earlier Check is current.
 
 Adapters record item events after source sync establishes the recorded change.
 Repeated provider delivery does not create another event for the same item, name and version.
-Queue updates retain the original event time, version and discovery source.
+
+An item event has two times.
+`occurred_at` is the time that the provider gives for exactly this act. It is null if there is none, for example for a push.
+The last update of the work is not such a time.
+
+`recorded_at` is the time when Hephaestus stored the event.
+Retention, the pending deadline and the order of event reviews use `recorded_at`.
+History shows `occurred_at`, or `recorded_at` if it is null.
+
+Queue updates retain the original event times, version and discovery source.
 They change only decision and retry facts.
 
 `reviewOn` selects events and recorded state for automatic review.

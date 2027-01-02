@@ -31,9 +31,6 @@ SELECT id, 0 FROM workspace WHERE slug = 'restore-probe';
 INSERT INTO review_settings(workspace_id, version)
 SELECT id, 0 FROM workspace WHERE slug = 'restore-probe';
 
-INSERT INTO feedback_settings(workspace_id, version)
-SELECT id, 0 FROM workspace WHERE slug = 'restore-probe';
-
 INSERT INTO llm_connection(slug, display_name, base_url, api_protocol, created_at)
 VALUES ('restore-probe', 'Restore probe', 'https://llm.restore-probe.example/v1', 'openai-completions', now());
 

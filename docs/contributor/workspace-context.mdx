@@ -176,12 +176,12 @@ If the row has no stored mode, the function returns null for the mode. A deleted
 A workspace without its row is an error, because the missing row can hide a more restrictive mode.
 While another workspace is bound, the function refuses the call.
 
-`feedback_settings` works in the same way, for the pause of sending.
-The check before a send, the creation of a review and the health of reviews read it through the owner function `workspace_feedback_sending`.
+The switches of Mentoring are in `mentoring_organization`, `mentoring_settings` and `mentoring_connection`.
+`MentoringSwitchRepository` and the feedback that an earlier release stored read them through the owner function `mentoring_switches`.
 
-It returns only the state of sending and the count of pauses of the workspace that its caller names. It takes no lock.
-A deleted workspace has no answer.
-A workspace without its row is an error, because "not paused" would send feedback.
+It returns the switches of the organization, of the workspace and of one connection, and how often each kind of conversation was turned off. It takes no lock.
+A level without a row has its default: everything is on, except shared conversations of a connection.
+A deleted workspace has no answer, and then nothing may leave.
 While another workspace is bound, the function refuses the call.
 
 The table `review_settings` holds the two review scope modes and the version for each workspace.
@@ -230,10 +230,6 @@ These owner functions serve the transactions that span workspaces.
 
 The purge of a team workspace binds the workspace.
 The purge of a personal space needs no function, because the foreign keys delete its plans.
-
-For `workspace_action_setting`, the settings page and the purge bind the workspace.
-A transaction that proposes or sends an action keeps the binding of its caller.
-It reads one choice through the owner function `workspace_action_choice`, which answers that the action is off while another workspace is bound.
 
 ## Person-owned tables
 

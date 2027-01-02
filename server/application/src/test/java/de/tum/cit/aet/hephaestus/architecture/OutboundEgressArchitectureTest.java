@@ -24,11 +24,11 @@ import de.tum.cit.aet.hephaestus.context.commands.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.context.commands.scm.feedback.GraphQlWrite;
 import de.tum.cit.aet.hephaestus.context.commands.spi.InlineCommentWriter;
 import de.tum.cit.aet.hephaestus.context.commands.spi.OutboundEgressGateway;
-import de.tum.cit.aet.hephaestus.context.commands.spi.ScmCommentReplySink;
 import de.tum.cit.aet.hephaestus.context.commands.spi.SummaryCommentWriter;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubCalls;
+import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubRequests;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.client.GitHubAppCalls;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.client.GitHubUserTokens;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabCalls;
@@ -99,8 +99,6 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .areAssignableTo(SummaryCommentWriter.class)
                 .or()
                 .areAssignableTo(InlineCommentWriter.class)
-                .or()
-                .areAssignableTo(ScmCommentReplySink.class)
                 .and()
                 .areNotInterfaces()
                 .should()
@@ -137,25 +135,13 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .orShould()
                 .beAssignableTo(InlineCommentWriter.class)
                 .orShould()
-                .beAssignableTo(ScmCommentReplySink.class)
-                .orShould()
                 .haveFullyQualifiedName(GITLAB_NOTES_API)
-                // The calls of the declared actions in each tool. Package-private, so named by their full names.
-                .orShould()
-                .haveFullyQualifiedName(
-                        "de.tum.cit.aet.hephaestus.context.integrations.github.commands.GitHubReviewThreadCalls")
-                .orShould()
-                .haveFullyQualifiedName(
-                        "de.tum.cit.aet.hephaestus.context.integrations.gitlab.commands.GitLabThreadCalls")
-                .orShould()
-                .haveFullyQualifiedName(
-                        "de.tum.cit.aet.hephaestus.context.integrations.outline.commands.OutlineCommentCalls")
                 .orShould()
                 .haveFullyQualifiedName(SlackMessageService.class.getName())
                 .orShould()
                 .haveFullyQualifiedName(EmailAdapter.class.getName())
                 .because(
-                        "gateway status is limited to the reviewed SPI, GitLab notes, declared action, Slack and email client surfaces");
+                        "gateway status is limited to the reviewed SPI, GitLab notes, Slack and email client surfaces");
 
         rule.check(classes);
     }
@@ -474,6 +460,10 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
         noClasses()
                 .that()
                 .areNotAnnotatedWith(OutboundEgressGateway.class)
+                .and()
+                // Connections cannot use the annotation of Actions. The guard of this class asks the permit of the
+                // outbox, and the class throws the refusal of that permit itself.
+                .doNotHaveFullyQualifiedName(GitHubRequests.class.getName())
                 .should()
                 .callMethodWhere(TAKES_A_WRITING_GRAPHQL_CLIENT)
                 .because("only a declared delivery gateway may take a client that can send a mutation")
@@ -486,6 +476,8 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                         return type.getMethodCallsFromSelf().stream().anyMatch(TAKES_A_WRITING_GRAPHQL_CLIENT);
                     }
                 })
+                .and()
+                .doNotHaveFullyQualifiedName(GitHubRequests.class.getName())
                 .should()
                 .callMethodWhere(target(owner(type(GraphQlWrite.class))).and(target(name("send"))))
                 .because("a refused write must reach its record as held, not as a failed transport")

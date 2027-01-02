@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.context.commands.action;
 
-import de.tum.cit.aet.hephaestus.context.commands.adapter.ReviewCommandReplyAdapter;
 import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery.FeedbackSendAdapter;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelJoinActions;
@@ -25,6 +24,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.AopTestUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
 
 /** Runs the outbox in a test. */
 public final class ActionTestSupport {
@@ -38,11 +39,11 @@ public final class ActionTestSupport {
     public static final List<ActionKind> KINDS = List.of(
             EmailAdapter.KIND,
             FeedbackSendAdapter.KIND,
-            ReviewCommandReplyAdapter.KIND,
             SlackMessageAdapter.REMOVE,
             SlackMessageAdapter.NOTICE,
             SlackChannelJoinActions.KIND,
-            SlackMessageAdapter.CONSENT);
+            SlackMessageAdapter.CONSENT,
+            IntegrationOutbox.KIND);
 
     /** {@link #KINDS}, as the arguments of a parameterized test. */
     public static List<ActionKind> kinds() {
@@ -78,6 +79,13 @@ public final class ActionTestSupport {
             case TARGET -> new RestoreScope.Target("work:" + UUID.randomUUID(), Instant.EPOCH);
             case NOT_NEEDED -> RestoreScope.NotNeeded.INSTANCE;
         };
+    }
+
+    /** What an integration action stores when it takes back an earlier one. */
+    static ObjectNode undo() {
+        var payload = JsonNodeFactory.instance.objectNode();
+        payload.putObject("source").put("undo", true);
+        return payload;
     }
 
     /** What a comment on the work does in a test that does not ask for more: it posts. */
@@ -376,6 +384,12 @@ public final class ActionTestSupport {
             @Override
             public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
                 return true;
+            }
+
+            @Override
+            public @Nullable ActionStopReason switchedOff(
+                    @Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
+                return null;
             }
 
             @Override

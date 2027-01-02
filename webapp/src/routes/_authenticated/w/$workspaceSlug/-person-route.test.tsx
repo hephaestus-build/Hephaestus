@@ -375,6 +375,7 @@ it("lists a marked account in the settings, where it counts as a person again", 
 	const section = await activity();
 	// The other sections of the settings are not under test: each says that it could not load.
 	server.use(
+		http.get("*/workspaces/acme/mentoring-settings", unavailable),
 		http.get("*/workspaces/acme/connections", unavailable),
 		http.get("*/workspaces/acme/connections/catalog", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/practices", unavailable),

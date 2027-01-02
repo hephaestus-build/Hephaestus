@@ -247,7 +247,6 @@ export const NoCollectionYet = meta.story({
 		collections: collections([]),
 		reviews: levelReviews("Outline", {
 			reading: "empty",
-			permission: { status: "ready", reviewsEnabled: true, enabled: false },
 			latest: { status: "ready" },
 		}),
 		history: historyProps([]),

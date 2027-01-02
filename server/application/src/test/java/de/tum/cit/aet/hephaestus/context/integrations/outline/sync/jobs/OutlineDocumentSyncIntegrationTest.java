@@ -1170,11 +1170,13 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
         });
         assertNoDocumentEvent(document);
         assertThat(observeUpdate(grant(), snapshot)).isTrue();
-        assertThat(itemEvents.findByWorkspaceIdAndItemIdAndNameAndItemVersion(
+        assertThat(itemEvents.findByWorkspaceIdAndItemIdAndNameAndItemVersionAndPartTypeAndPartKey(
                         workspaceId,
                         Objects.requireNonNull(document.getItemId()),
                         DocumentEvents.UPDATED.value(),
-                        snapshot.itemVersion("saved-hash").value()))
+                        snapshot.itemVersion("saved-hash").value(),
+                        null,
+                        null))
                 .isPresent();
     }
 
@@ -1320,8 +1322,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
         assertThat(committed.getCreatedBySubject()).isNull();
         var version = OutlineDocumentSnapshot.of(committed).itemVersion("accepted-hash");
         var event = itemEvents
-                .findByWorkspaceIdAndItemIdAndNameAndItemVersion(
-                        workspaceId, itemId, DocumentEvents.UPDATED.value(), version.value())
+                .findByWorkspaceIdAndItemIdAndNameAndItemVersionAndPartTypeAndPartKey(
+                        workspaceId, itemId, DocumentEvents.UPDATED.value(), version.value(), null, null)
                 .orElseThrow();
         assertThat(event.getOccurredAt()).isEqualTo(T2);
         assertThat(documentById(DOC_ONE).getVersion()).isEqualTo(mirrorVersion);
@@ -1508,8 +1510,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
         assertThat(document.getArchivedAt()).isNull();
         var version = OutlineDocumentSnapshot.of(document).itemVersion(OutlineSyncMapping.sha256Hex(V2_BODY));
         return itemEvents
-                .findByWorkspaceIdAndItemIdAndNameAndItemVersion(
-                        workspaceId, itemId, DocumentEvents.UPDATED.value(), version.value())
+                .findByWorkspaceIdAndItemIdAndNameAndItemVersionAndPartTypeAndPartKey(
+                        workspaceId, itemId, DocumentEvents.UPDATED.value(), version.value(), null, null)
                 .orElseThrow();
     }
 
@@ -1587,8 +1589,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
         assertThat(searchFinds(archived, "Body")).isFalse();
         assertThat(archived.getCreatedBySubject()).isNull();
         var version = OutlineDocumentSnapshot.of(archived).itemVersion("archive-hash");
-        assertThat(itemEvents.findByWorkspaceIdAndItemIdAndNameAndItemVersion(
-                        workspaceId, itemId, DocumentEvents.ARCHIVED.value(), version.value()))
+        assertThat(itemEvents.findByWorkspaceIdAndItemIdAndNameAndItemVersionAndPartTypeAndPartKey(
+                        workspaceId, itemId, DocumentEvents.ARCHIVED.value(), version.value(), null, null))
                 .isPresent();
     }
 

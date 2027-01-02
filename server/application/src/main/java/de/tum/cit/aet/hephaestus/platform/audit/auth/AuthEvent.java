@@ -141,7 +141,7 @@ public class AuthEvent implements AuthAuditService.Event {
         // Refusals only. Successful replacements go to config audit, new connections to connection audit.
         WORKSPACE_TOKEN_REPLACEMENT,
         WORKSPACE_TOKEN_CONNECTION,
-        WORKSPACE_REVIEW_PERMISSION,
+        CONNECTION_CONVERSATIONS,
         WORKSPACE_CREATION_WITH_TOKEN,
         // Instance LLM catalog: GLOBAL, so the workspace-scoped config trail cannot carry it.
         LLM_CONNECTION_CREATED,
@@ -158,6 +158,10 @@ public class AuthEvent implements AuthAuditService.Event {
         LOGIN_PROVIDER_CREATED,
         LOGIN_PROVIDER_UPDATED,
         LOGIN_PROVIDER_DELETED,
+        /** An organization admin turned Mentoring on or off. */
+        MENTORING_CHANGED,
+        /** An organization admin turned Reviews on or off. */
+        REVIEWS_CHANGED,
         // Instance emergency brake: GLOBAL, so the workspace-scoped config trail cannot carry it.
         SILENT_MODE_CHANGED,
         // An instance admin stopped every review, model call and send, or released that stop.

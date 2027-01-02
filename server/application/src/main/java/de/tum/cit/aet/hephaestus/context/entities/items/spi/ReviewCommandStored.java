@@ -10,8 +10,7 @@ import org.jspecify.annotations.Nullable;
  * a listener that fails keeps the comment out, and the provider event runs again. Work has checked that a person wrote
  * the comment, that it still holds the command, and that the answer does not come too late.
  *
- * @param replyAddress where an answer to the comment goes, in the form that the tool's reply sink reads; null when the
- *     tool named no such place
+ * @param thread the thread of the comment, as the integration names it for a reply; null when the tool named none
  */
 @SourceControlContract
 public record ReviewCommandStored(
@@ -22,4 +21,4 @@ public record ReviewCommandStored(
         long pullRequestId,
         long authorId,
         long commentId,
-        @ContentFree @Nullable String replyAddress) {}
+        @ContentFree @Nullable String thread) {}

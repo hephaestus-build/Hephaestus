@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionVers
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ExpiredCredentialException;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration.Operation;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderTransport;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Change;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.ConnectionClient;
@@ -22,7 +21,6 @@ import java.net.URI;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
@@ -56,7 +54,6 @@ class BoundClients implements ConnectionClients {
             long revision,
             ConnectionConfig config,
             ConnectionVersion version,
-            Set<Operation> operations,
             Optional<CredentialBundle> credential) {
         @Override
         public String toString() {
@@ -97,7 +94,6 @@ class BoundClients implements ConnectionClients {
                     connection.getVersion(),
                     connection.getConfig(),
                     version,
-                    Set.copyOf(connection.getAllowedActions()),
                     credential);
         }));
     }
@@ -134,10 +130,9 @@ class BoundClients implements ConnectionClients {
                         && grant.team().equals(Objects.requireNonNullElse(row.getProviderAccountId(), ""))
                         && grant.origin().toString().equals(row.getOrigin())
                         && (use == Use.SYNC
-                                || (grant.operations().equals(row.getAllowedActions())
-                                        && !Objects.equals(
-                                                grant.config().tokenMetadata(),
-                                                row.getConfig().tokenMetadata()))))
+                                || !Objects.equals(
+                                        grant.config().tokenMetadata(),
+                                        row.getConfig().tokenMetadata())))
                 .isPresent();
     }
 
@@ -193,8 +188,7 @@ class BoundClients implements ConnectionClients {
                 || !next.team().equals(grant.team())
                 || !next.kind().equals(grant.kind())
                 || !next.origin().equals(grant.origin())
-                || !sameSettings(grant.config(), next.config())
-                || !next.operations().equals(grant.operations()))
+                || !sameSettings(grant.config(), next.config()))
             throw new SecurityException("The connection grant changed");
         return next;
     }
@@ -208,13 +202,7 @@ class BoundClients implements ConnectionClients {
                 .filter(t -> grant.provider().equals(t.provider()))
                 .toList());
         var transport = endpoint.bind(
-                receiver,
-                grant.server(),
-                grant.origin(),
-                grant.team(),
-                grant.version(),
-                grant.operations(),
-                grant.credential());
+                receiver, grant.server(), grant.origin(), grant.team(), grant.version(), grant.credential());
         var identity = transport.principal();
         if (identity.server() != grant.server()
                 || !identity.integration().equals(grant.provider())

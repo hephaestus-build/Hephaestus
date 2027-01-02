@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.comm
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.SyncLabelData;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.dto.GitLabWebhookUser;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.events.GitLabPayloads;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.issue.GitLabIssue;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.issue.GitLabIssueRepository;
@@ -282,25 +283,50 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
     public MergeRequest process(GitLabMergeRequestEventDTO event, ProcessingContext context) {
         Processed processed = processInternal(event, context);
         if (processed == null) return null;
-        recordReviewRequests(event, processed.mergeRequest(), context);
+        recordReviewRequests(event, processed, context);
         return processed.mergeRequest();
     }
 
     /** GitLab dates a request only by the merge request's own update. */
     private void recordReviewRequests(
-            GitLabMergeRequestEventDTO event, MergeRequest mergeRequest, ProcessingContext context) {
+            GitLabMergeRequestEventDTO event, Processed processed, ProcessingContext context) {
+        var mergeRequest = processed.mergeRequest();
         var asked = event.askedReviewers();
+        var removed = event.removedReviewers();
         var attrs = event.objectAttributes();
         Instant at = attrs == null ? null : parseGitLabTimestamp(attrs.updatedAt());
-        if (asked.isEmpty() || at == null) return;
+        if ((asked.isEmpty() && removed.isEmpty()) || at == null) return;
         long serverId = context.serverId();
         ProviderUser by = event.user() == null ? null : findOrCreateUser(event.user(), serverId);
+        var newly = readiness.recordRequests(mergeRequest, people(asked, serverId), at, by);
+        if (processed.silent()) return;
+        var data = GitLabPayloads.pullRequest(mergeRequest);
+        var acted = context.withActorUserId(by == null ? null : by.getId()).event();
+        for (ProviderUser person : newly) {
+            var key = ScmEventIdentity.request(mergeRequest.getId(), "review_requested", false, person.getId(), at);
+            eventPublisher.publishEvent(
+                    new ScmDomainEvent.PullRequestReviewRequested(data, person.getId(), at, acted.withSourceKey(key)));
+        }
+        for (GitLabWebhookUser named : removed) {
+            Long id = named.id();
+            if (id == null || gitLabUserService.erased(serverId, id)) continue;
+            // A delivery reads from GitLab only the people who are listed now, so this person has the stored row.
+            ProviderUser person =
+                    userRepository.findByNativeIdAndServerId(id, serverId).orElse(null);
+            if (person == null) continue;
+            var key = ScmEventIdentity.request(mergeRequest.getId(), "request_removed", false, person.getId(), at);
+            eventPublisher.publishEvent(
+                    new ScmDomainEvent.PullRequestReviewRequestRemoved(data, person.getId(), acted.withSourceKey(key)));
+        }
+    }
+
+    private List<ProviderUser> people(List<GitLabWebhookUser> named, long serverId) {
         List<ProviderUser> people = new ArrayList<>();
-        for (var person : asked) {
+        for (var person : named) {
             ProviderUser user = findOrCreateUser(person, serverId);
             if (user != null) people.add(user);
         }
-        readiness.recordRequests(mergeRequest, people, at, by);
+        return people;
     }
 
     /**

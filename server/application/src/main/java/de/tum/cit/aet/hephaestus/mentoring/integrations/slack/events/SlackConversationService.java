@@ -14,6 +14,8 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackInt
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMembershipUnavailableException;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackSendException;
+import de.tum.cit.aet.hephaestus.mentoring.settings.Conversations;
+import de.tum.cit.aet.hephaestus.mentoring.settings.MentoringPermission;
 import de.tum.cit.aet.hephaestus.mentoring.spi.ConversationReadinessQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.errors.TransientFailures;
@@ -55,6 +57,7 @@ public class SlackConversationService {
     private final SlackConversationInputGuard inputGuard;
     private final ConversationReadinessQuery conversationReadinessQuery;
     private final ConversationAdmission conversationAdmission;
+    private final MentoringPermission permission;
 
     public SlackConversationService(
             SlackConversationWrites writes,
@@ -64,7 +67,8 @@ public class SlackConversationService {
             SlackConversationIdentityResolver identityResolver,
             SlackConversationInputGuard inputGuard,
             ConversationReadinessQuery conversationReadinessQuery,
-            ConversationAdmission conversationAdmission) {
+            ConversationAdmission conversationAdmission,
+            MentoringPermission permission) {
         this.writes = writes;
         this.slack = slack;
         this.interactiveReplies = interactiveReplies;
@@ -73,6 +77,7 @@ public class SlackConversationService {
         this.inputGuard = inputGuard;
         this.conversationReadinessQuery = conversationReadinessQuery;
         this.conversationAdmission = conversationAdmission;
+        this.permission = permission;
     }
 
     /**
@@ -117,6 +122,20 @@ public class SlackConversationService {
             return false;
         }
         String replyTs = threadTs.equals(messageTs) ? null : threadTs;
+        // A person who asks for human help gets this one reply without an account, while private conversations are off,
+        // and also when the message waited for long.
+        Optional<String> support = inputGuard.supportReply(text);
+        if (support.isPresent()) {
+            var notice = new SlackNotice(channelId, replyTs, messageTs, support.get(), false);
+            replyOnce(source, teamId, slackUserId, messageTs, notice, attempt);
+            return false;
+        }
+        // No other fixed reply either, such as the one that says how to link an account: each is a private message.
+        var off = permission.off(workspaceId, source.connection().connectionId(), Conversations.PRIVATE);
+        if (off.isPresent()) {
+            attempt.unanswered(off.get().unanswered());
+            return false;
+        }
         Optional<Long> account = identityResolver.resolveActiveAccountId(workspaceId, teamId, slackUserId);
         if (account.isEmpty()) {
             var notice = new SlackNotice(channelId, replyTs, messageTs, NOT_LINKED, true);
@@ -126,13 +145,6 @@ public class SlackConversationService {
                     attempt.unanswered(Unanswered.NOT_LINKED);
                 return true;
             });
-            return false;
-        }
-        // A person who asks for human help gets this one reply also when the message waited for long.
-        Optional<String> support = inputGuard.supportReply(text);
-        if (support.isPresent()) {
-            var notice = new SlackNotice(channelId, replyTs, messageTs, support.get(), false);
-            replyOnce(source, teamId, slackUserId, messageTs, notice, attempt);
             return false;
         }
         // The question is not stored either: a person who got no answer for this long asks again.

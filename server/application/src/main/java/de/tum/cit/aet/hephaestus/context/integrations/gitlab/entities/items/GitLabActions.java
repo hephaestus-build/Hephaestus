@@ -68,7 +68,26 @@ public class GitLabActions {
                         react,
                         Set.of(GitLabNotes.REACT),
                         Set.of(GitLabNotes.REMOVE),
-                        new Usage<>("React to one message. Use eyes while checking a question.", Target::of)));
+                        new Usage<>("React to one message. Use eyes while checking a question.", Target::of)),
+                resolution(true),
+                resolution(false));
+    }
+
+    private Act<ActionInput.Address> resolution(boolean resolve) {
+        return new Act<>(
+                resolve ? Operation.RESOLVE : Operation.REOPEN,
+                new ActionHandler.Irreversible<>(
+                        resolve ? "resolve" : "reopen",
+                        ActionInput.Address.class,
+                        Absence.INCONCLUSIVE,
+                        new Resolution(resolve)),
+                Set.of(resolve ? GitLabNotes.RESOLVE : GitLabNotes.REOPEN),
+                Set.of(),
+                new Usage<>(
+                        resolve
+                                ? "Resolve a thread that Hephaestus started when the question has been answered."
+                                : "Reopen a thread that Hephaestus started and resolved when a question remains.",
+                        (input, state) -> input.address()));
     }
 
     record Target(
@@ -179,6 +198,48 @@ public class GitLabActions {
                 .flatMap(d -> d.notes().stream())
                 .filter(n -> n.location(location.place()).equals(location))
                 .findFirst();
+    }
+
+    @RequiredArgsConstructor
+    private final class Resolution implements ActionHandler<ActionInput.Address> {
+        private final boolean resolve;
+
+        private Optional<Discussion> discussion(ReadClient client, Work work, ActionInput.Address target) {
+            return discussions(client, work, Optional.of(target.thread().orElseThrow())).stream()
+                    .filter(d -> d.notes().getFirst().by(client.principal().account()))
+                    .findFirst();
+        }
+
+        private static Performed done(Work work, Discussion discussion) {
+            return new Performed(List.of(
+                    new Location("discussion:" + discussion.id(), work.subject().path())));
+        }
+
+        @Override
+        public PerformResult perform(Action<ActionInput.Address, ActionClient> action) {
+            var client = action.client();
+            var work = work(client, action.target().item()).orElse(null);
+            if (work == null) return Failure.REFUSED;
+            var discussion = discussion(client, work, action.target()).orElse(null);
+            if (discussion == null || !discussion.resolved().equals(Optional.of(!resolve))) return Failure.REFUSED;
+            // Who resolved the thread decided that it is done.
+            if (!resolve && !discussion.resolvedBy(client.principal().account())) return Failure.REFUSED;
+            boolean confirmed = client.sendAtTransport(
+                    resolve ? GitLabNotes.RESOLVE : GitLabNotes.REOPEN,
+                    permit -> new GitLabNotes.Resolution(work.subject(), discussion.id(), permit));
+            return confirmed ? done(work, discussion) : Failure.UNKNOWN;
+        }
+
+        @Override
+        public FindResult find(Action<ActionInput.Address, ConnectionClient> action) {
+            var client = action.client();
+            var work = work(client, action.target().item()).orElse(null);
+            if (work == null) return Failure.REFUSED;
+            return discussion(client, work, action.target())
+                    .filter(d -> d.resolved().equals(Optional.of(resolve)))
+                    .<FindResult>map(d -> done(work, d))
+                    .orElse(FindResult.Missing.ABSENT);
+        }
     }
 
     @RequiredArgsConstructor

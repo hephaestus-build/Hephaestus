@@ -93,7 +93,7 @@ class ScmDeliveryMarkers implements DeliveryMarkers {
 
     private static void add(WorkMarkerReader.NativePart part, List<Marker> markers) {
         if (!part.own()) return;
-        // A declared action finds its own texts. One text can carry the markers of several such actions.
+        // An integration action finds its own texts. One text can carry the markers of several such actions.
         var parsed = DeliveryKeys.trailingWorkMarkers(part.body()).stream()
                 .filter(marker -> !DeliveryKeys.isActionKey(marker.key()))
                 .toList();

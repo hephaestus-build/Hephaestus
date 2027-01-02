@@ -587,10 +587,10 @@ async function d3(evidence: Evidence, notes: string[]): Promise<void> {
 	);
 	const [latest] = await sqlRows(
 		cluster,
-		`SELECT item_version, occurred_at FROM item_event WHERE item_id = ${item} ORDER BY occurred_at DESC LIMIT 1`,
+		`SELECT item_version, recorded_at FROM item_event WHERE item_id = ${item} ORDER BY recorded_at DESC LIMIT 1`,
 		errors,
 		"item_event",
-		{ item_version: "string", occurred_at: "string" },
+		{ item_version: "string", recorded_at: "string" },
 	);
 	evidence.raw("d3-reviews.json", { reviews, latest, errors });
 	if (errors.length > 0) {

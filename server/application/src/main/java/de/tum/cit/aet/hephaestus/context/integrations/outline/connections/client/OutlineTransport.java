@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contra
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineRequests.Update;
 import java.net.URI;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -63,7 +64,6 @@ class OutlineTransport implements ProviderTransport {
             URI origin,
             String team,
             ConnectionVersion version,
-            Set<Operation> allowed,
             Optional<CredentialBundle> credential) {
         if (team.isBlank()
                 || !(credential.orElseThrow() instanceof CredentialBundle.BearerToken bearer)
@@ -91,7 +91,8 @@ class OutlineTransport implements ProviderTransport {
             public <Q, R> R read(Read<Q, R> operation, Q request) {
                 return (R) OutlineKeys.Attempt.call(keys, access, () -> {
                     if (operation == AUTH && receiver.equals(request))
-                        return new Server(origin, Optional.empty(), owner, Set.of("auth.info"), allowed);
+                        return new Server(
+                                origin, Optional.empty(), owner, Set.of("auth.info"), EnumSet.allOf(Operation.class));
                     if (operation == IMAGE && request instanceof Attachment file) {
                         if (!version.equals(file.version()))
                             throw new SecurityException("The Outline connection changed");
@@ -119,9 +120,7 @@ class OutlineTransport implements ProviderTransport {
             @SuppressWarnings("unchecked")
             public <Q, R> R change(Change<Q, R> operation, Q request) {
                 var body = new HashMap<String, Object>();
-                Operation action;
                 if (operation == CREATE && request instanceof Create create) {
-                    action = create.parentCommentId().isPresent() ? Operation.REPLY : Operation.COMMENT;
                     body.put("id", create.id().toString());
                     body.put("documentId", create.documentId().toString());
                     create.parentCommentId().ifPresent(parent -> body.put("parentCommentId", parent.toString()));
@@ -132,21 +131,16 @@ class OutlineTransport implements ProviderTransport {
                     });
                     body.put("data", document(create.paragraphs()));
                 } else if (operation == UPDATE && request instanceof Update update) {
-                    action = Operation.EDIT;
                     body.put("id", update.id().toString());
                     body.put("data", document(update.paragraphs()));
                 } else if ((operation == REACT || operation == UNREACT) && request instanceof Reaction reaction) {
-                    action = Operation.REACT;
                     body.put("id", reaction.id().toString());
                     body.put("emoji", reaction.emoji());
                 } else if ((operation == RESOLVE || operation == UNRESOLVE) && request instanceof UUID id) {
-                    action = operation == RESOLVE ? Operation.RESOLVE : Operation.REOPEN;
                     body.put("id", id.toString());
                 } else if (operation == DELETE && request instanceof Delete deletion) {
-                    action = deletion.reply() ? Operation.REPLY : Operation.COMMENT;
                     body.put("id", deletion.id().toString());
                 } else throw new IllegalArgumentException("Unknown Outline change");
-                if (!allowed.contains(action)) throw new SecurityException("Outline action disabled");
                 return (R) OutlineKeys.Attempt.call(keys, access, () -> {
                     try {
                         client.write(url, key, "/api/" + operation.operation(), body);

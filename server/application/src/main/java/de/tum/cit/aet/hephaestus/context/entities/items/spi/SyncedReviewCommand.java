@@ -9,7 +9,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * A command found when a sync first stores a comment. The transaction still owns the comment.
  *
- * @param replyAddress as in {@link ReviewCommandStored}
+ * @param thread as in {@link ReviewCommandStored}
  */
 @SourceControlContract
 public record SyncedReviewCommand(
@@ -21,5 +21,5 @@ public record SyncedReviewCommand(
         long authorId,
         long commentId,
         long repositoryNativeId,
-        @ContentFree @Nullable String replyAddress,
+        @ContentFree @Nullable String thread,
         @Nullable Instant createdAt) {}

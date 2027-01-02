@@ -4,14 +4,11 @@ import { useState } from "react";
 import type {
 	FeedbackModeAssignment,
 	FeedbackModeRollup,
-	FeedbackSettings,
 	Practice,
 	PracticeGroup,
 	PracticeSettings,
-	UpdateFeedbackSettingsRequest,
 } from "@/api/types.gen";
 import { PracticeTreeSkeleton } from "@/areas/learning/catalog/adoption/admin/PracticeSkeletons";
-import { WorkspaceFeedbackSendingSettings } from "@/areas/learning/catalog/adoption/admin/WorkspaceFeedbackSendingSettings";
 import {
 	type BulkReviewer,
 	MAX_REASON_LENGTH,
@@ -120,15 +117,14 @@ type AutomaticPromotion =
 
 export interface PracticeFeedbackModePendingState {
 	workspaceDefault: boolean;
-	sending: boolean;
 	groupSlugs: ReadonlySet<string>;
 	practiceSlugs: ReadonlySet<string>;
 	bulk: { done: number; total: number } | null;
 }
 
 /**
- * The practice list loads apart from the workspace settings above it, so a failed or slow list
- * never takes the workspace default or pause and resume with it.
+ * The practice list loads apart from the workspace default above it, so a failed or slow list
+ * never takes the workspace default with it.
  */
 export type FeedbackModeTreeState =
 	| { status: "loading" }
@@ -143,7 +139,6 @@ export type FeedbackModeTreeState =
 export interface PracticeFeedbackModeSectionProps {
 	workspaceSlug: string;
 	practiceSettings: PracticeSettings;
-	feedbackSettings: FeedbackSettings;
 	tree: FeedbackModeTreeState;
 	pending: PracticeFeedbackModePendingState;
 	overridesOnly: boolean;
@@ -151,7 +146,6 @@ export interface PracticeFeedbackModeSectionProps {
 	onSetWorkspaceDefault: (feedbackMode: FeedbackMode) => void;
 	onClearWorkspaceDefault: () => void;
 	onSetWorkspaceWorkCopy: (enabled: boolean) => void;
-	onSetSending: (update: UpdateFeedbackSettingsRequest) => void;
 	onSetGroupFeedbackMode: (groupSlug: string, feedbackMode: FeedbackMode) => void;
 	onClearGroupFeedbackMode: (groupSlug: string) => void;
 	/** Saves the mode that the group shows now, with its own choice of posting on the work. */
@@ -169,7 +163,6 @@ export interface PracticeFeedbackModeSectionProps {
 export function PracticeFeedbackModeSection({
 	workspaceSlug,
 	practiceSettings,
-	feedbackSettings,
 	tree,
 	pending,
 	overridesOnly,
@@ -177,7 +170,6 @@ export function PracticeFeedbackModeSection({
 	onSetWorkspaceDefault,
 	onClearWorkspaceDefault,
 	onSetWorkspaceWorkCopy,
-	onSetSending,
 	onSetGroupFeedbackMode,
 	onClearGroupFeedbackMode,
 	onSetGroupWorkCopy,
@@ -310,11 +302,6 @@ export function PracticeFeedbackModeSection({
 				}}
 				onClearWorkspaceDefault={onClearWorkspaceDefault}
 				onSetWorkspaceWorkCopy={onSetWorkspaceWorkCopy}
-			/>
-			<WorkspaceFeedbackSendingSettings
-				settings={feedbackSettings}
-				pending={pending.sending}
-				onSet={onSetSending}
 			/>
 			{tree.status === "loading" && <PracticeTreeSkeleton groups={3} practicesPerGroup={3} />}
 			{tree.status === "error" && (

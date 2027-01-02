@@ -59,6 +59,8 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.metrics.SlackMetri
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook.SlackConversationDmMessageHandler;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook.SlackQuestions;
+import de.tum.cit.aet.hephaestus.mentoring.settings.MentoringPermission;
+import de.tum.cit.aet.hephaestus.mentoring.settings.MentoringSwitchFixtures;
 import de.tum.cit.aet.hephaestus.mentoring.spi.ConversationReadinessQuery;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
@@ -144,6 +146,9 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Autowired
     private TransactionTemplate transactionTemplate;
+
+    @Autowired
+    private MentoringPermission permission;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -276,11 +281,12 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 new SlackConversationWrites(teams, history, locks, workspaceLocks, storedEvents, transactionTemplate),
                 slack,
                 new SlackInteractiveReplyAdapter(slack),
-                new SlackNoticeActions(actions, revisions, mapper, registry),
+                new SlackNoticeActions(actions, revisions, mapper, registry, teams, permission),
                 identities,
                 new KeywordSlackConversationInputGuard(operator),
                 readiness,
-                admission);
+                admission,
+                permission);
         doAnswer(call -> {
                     revised.add(new Revised(call.getArgument(3), null));
                     return null;
@@ -1610,6 +1616,61 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(unanswered(first)).isNull();
         assertThat(unanswered(second)).isEqualTo("NOT_LINKED");
         assertSubmissions(0);
+    }
+
+    /** The sender is not linked. Else the first answer would be how to link the account. */
+    @Test
+    void shouldStaySilentAndRecordTheLevelWhenPrivateConversationsAreOff() {
+        when(identities.resolveActiveAccountId(workspace.getId(), TEAM, SLACK_USER))
+                .thenReturn(Optional.empty());
+        MentoringSwitchFixtures.setPrivate(workspace.getId(), false);
+        long whileOff = storedMessageEvent("slack.T1.U1.message_im", QUESTION);
+        handleStored(whileOff);
+
+        assertThat(countNotices()).isZero();
+        assertThat(ephemeralReplies).isEmpty();
+        assertThat(unanswered(whileOff)).isEqualTo("OFF_FOR_WORKSPACE");
+        assertSubmissions(0);
+
+        MentoringSwitchFixtures.setPrivate(workspace.getId(), true);
+        handleStored(storedMessageEvent("slack.T1.U1.message_im", QUESTION.replace("100.1", "101.1")));
+        assertThat(countNotices())
+                .as("only the message from after the switch went on")
+                .isOne();
+    }
+
+    /** The sender is not linked: a person who needs human help needs no account. */
+    @ParameterizedTest
+    @EnumSource(SwitchLevel.class)
+    void shouldPointToHelpAtEveryLevelWherePrivateConversationsAreOff(SwitchLevel level) {
+        when(identities.resolveActiveAccountId(workspace.getId(), TEAM, SLACK_USER))
+                .thenReturn(Optional.empty());
+        try {
+            switch (level) {
+                case ORGANIZATION -> MentoringSwitchFixtures.setOrganization(workspace.getId(), false);
+                case WORKSPACE -> MentoringSwitchFixtures.setPrivate(workspace.getId(), false);
+                case CONNECTION ->
+                    MentoringSwitchFixtures.setPrivateOnConnection(workspace.getId(), receivingConnection, false);
+            }
+            long question = storedMessageEvent("slack.T1.U1.message_im", QUESTION);
+            handleStored(question);
+            assertThat(unanswered(question)).as("the switch is off").isEqualTo("OFF_FOR_" + level);
+
+            handleStored(storedMessageEvent("slack.T1.U1.message_im", HELP_NEEDED.replace("100.1", "101.1")));
+
+            assertNoticeFor("101.1:support", null, KeywordSlackConversationInputGuard.SELF_HARM_RESPONSE, false);
+            assertThat(countNotices()).isOne();
+            assertSubmissions(0);
+            verifyNoInteractions(readiness, admission);
+        } finally {
+            MentoringSwitchFixtures.setOrganization(workspace.getId(), true);
+        }
+    }
+
+    private enum SwitchLevel {
+        ORGANIZATION,
+        WORKSPACE,
+        CONNECTION
     }
 
     /** Ends the event as the consumer does, with the reason that its handler gave. */

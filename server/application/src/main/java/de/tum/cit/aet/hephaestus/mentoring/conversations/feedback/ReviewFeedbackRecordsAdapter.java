@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
-import de.tum.cit.aet.hephaestus.context.commands.declared.DeclaredActions;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.mentoring.spi.SilenceReason;
 import de.tum.cit.aet.hephaestus.mentoring.together.Entry;
@@ -50,7 +49,7 @@ public class ReviewFeedbackRecordsAdapter implements ReviewEnded, BoardFeedbackP
     private final ReviewSnapshotQuery snapshots;
     private final FeedbackReviews reviews;
     private final ItemPlans plans;
-    private final DeclaredActions actions;
+    private final SessionComments comments;
     private final ApplicationEventPublisher events;
 
     @Override
@@ -115,7 +114,7 @@ public class ReviewFeedbackRecordsAdapter implements ReviewEnded, BoardFeedbackP
                 ReviewFeedbackAudience.WORK,
                 null,
                 silence(end).onWork(),
-                item != null && actions.address(workspace, item).isPresent());
+                item != null && comments.handles(workspace, item));
         if (item == null) return;
         plans.reviewEnded(workspace, item, FeedbackDecisions.ended(review));
         events.publishEvent(new CommentRequest.Ended(workspace, review));

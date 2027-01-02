@@ -30,6 +30,9 @@ public final class GitLabMergeRequestDescriptor extends PullRequestItemDescripto
                 ScmItemEvents.declare(ScmItemEvents.MERGE_REQUEST_EDITED, "Title or description edited", false, true),
                 ScmItemEvents.declare(
                         ScmItemEvents.MERGE_REQUEST_LINKED_ISSUE_UPDATED, "Linked issue outcome updated", false, false),
+                ScmItemEvents.declare(ScmItemEvents.MERGE_REQUEST_REVIEW_REQUESTED, "Review requested", false, false),
+                ScmItemEvents.declare(
+                        ScmItemEvents.MERGE_REQUEST_REQUEST_REMOVED, "Review request removed", false, false),
                 ScmItemEvents.declare(ScmItemEvents.MERGE_REQUEST_MERGED, "Merged", false, true),
                 ScmItemEvents.declare(ScmItemEvents.MERGE_REQUEST_CLOSED, "Closed without merging", false, true));
     }

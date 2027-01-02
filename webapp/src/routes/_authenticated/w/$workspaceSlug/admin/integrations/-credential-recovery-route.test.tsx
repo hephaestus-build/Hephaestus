@@ -169,8 +169,8 @@ function mockConnection(kind: "GITHUB" | "GITLAB", installationId?: number) {
 			"*/workspaces/:workspaceSlug/practices/reviews/connections/:connectionId/last-change",
 			() => HttpResponse.json({}),
 		),
-		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/reviews", () =>
-			HttpResponse.json({ enabled: false }),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/conversations", () =>
+			HttpResponse.json({ sharedConversations: { enabled: false } }),
 		),
 		http.get(
 			"*/workspaces/:workspaceSlug/practices/reviews/connections/:connectionId/last-change",
@@ -748,7 +748,7 @@ describe("GitLab", () => {
 			const dialog = await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
 			const level = within(dialog);
 			await level.findByText("Hephaestus can read these projects.", undefined, ROUTE_RENDER_WAIT);
-			await level.findByRole("group", { name: "May Hephaestus comment in these projects?" });
+			await level.findByRole("switch", { name: "Shared conversations" });
 			level.getByRole("button", { name: "Sync now" });
 			// The form for the new token stands open before the projects.
 			expect(placesOf(dialog).slice(0, 2)).toStrictEqual(["access", "reads"]);

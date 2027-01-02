@@ -107,7 +107,6 @@ class FigmaCourseTest implements ListingContract {
                 FigmaApi.ORIGIN,
                 "writer",
                 new ConnectionVersion(1, 1),
-                Set.of(),
                 Optional.of(new OAuthToken(UUID.randomUUID(), "test", "renew", expires)));
         return new ConnectionClient(receiver, transport, FigmaApi.READS);
     }

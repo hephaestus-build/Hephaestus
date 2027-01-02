@@ -23,20 +23,6 @@ export const zAccountAppRole = z.enum(["USER", "APP_ADMIN"]);
 export const zAccountStatus = z.string();
 
 /**
- * One action. A name without <code>byDefault</code> comes from an earlier release, and can only be reset.
- */
-export const zActionSetting = z.object({
-	action: z.string(),
-	byDefault: z.boolean().optional(),
-	chosen: z.boolean().optional(),
-	description: z.string().optional(),
-	enabled: z.boolean(),
-	nativeName: z.string().optional(),
-	tool: z.string(),
-	toolName: z.string().optional(),
-});
-
-/**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export const zActiveSyncStatus = z.string();
@@ -539,10 +525,6 @@ export const zCheckState = z.enum([
 	"NO_PIPELINE",
 	"SKIPPED",
 ]);
-
-export const zChooseAction = z.object({
-	enabled: z.boolean(),
-});
 
 export const zCitationProof = z.object({
 	itemSha256: z.string(),
@@ -1675,16 +1657,12 @@ export const zFeedbackOfChecksState = z.enum([
 
 export const zFeedbackPlanEntryState = z.enum(["PLANNED", "SAYING", "SAID", "CLOSED"]);
 
-export const zFeedbackPlanRemoval = z.enum(["AVAILABLE", "ASKED", "HELD", "FAILED", "REMOVED"]);
-
 export const zFeedbackPlanEntry = z.object({
-	commentKey: z.string().optional(),
 	decidedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	decidedBy: z.string().optional(),
 	person: z.int().optional(),
 	problemId: z.uuid(),
 	reason: z.string().optional(),
-	removal: zFeedbackPlanRemoval.optional(),
 	sendKey: z.string().optional(),
 	state: zFeedbackPlanEntryState,
 	unsure: z.boolean(),

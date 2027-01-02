@@ -33,6 +33,7 @@ public class ReviewSettingsService {
     private final AuditLog configAudit;
     private final PracticeReviewCoverageService coverageService;
     private final PracticeReviewVolumeQuery volumeQuery;
+    private final ReviewPermission permission;
 
     public ReviewSettingsDTO getSettings(WorkspaceContext workspaceContext) {
         var workspace = requireWorkspace(workspaceContext);
@@ -99,7 +100,8 @@ public class ReviewSettingsService {
                 EntityTagPrecondition.format(Long.toString(s.getVersion())),
                 coverageService.wireScope(workspace),
                 coverageService.summary(workspace, recentVolume),
-                coverageService.generatedPaths(workspace));
+                coverageService.generatedPaths(workspace),
+                !permission.enabled());
     }
 
     private int recentVolume(ReviewWorkspace workspace) {

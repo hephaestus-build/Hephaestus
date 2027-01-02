@@ -52,7 +52,8 @@ public class DocumentItemDescriptor implements ItemDescriptor {
                         true,
                         true,
                         OccasionKind.MILESTONE,
-                        ItemEventDefinition.Signal.OPENED),
+                        ItemEventDefinition.Signal.OPENED,
+                        true),
                 new ItemEventDefinition(
                         DocumentEvents.UPDATED,
                         "Content changed",
@@ -61,7 +62,8 @@ public class DocumentItemDescriptor implements ItemDescriptor {
                         true,
                         true,
                         OccasionKind.CONTINUING,
-                        ItemEventDefinition.Signal.VERSION),
+                        ItemEventDefinition.Signal.VERSION,
+                        true),
                 new ItemEventDefinition(
                         DocumentEvents.ARCHIVED,
                         "Archived",
@@ -70,7 +72,8 @@ public class DocumentItemDescriptor implements ItemDescriptor {
                         false,
                         true,
                         OccasionKind.IMMEDIATE,
-                        ItemEventDefinition.Signal.ARCHIVED));
+                        ItemEventDefinition.Signal.ARCHIVED,
+                        true));
     }
 
     @Override

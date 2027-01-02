@@ -35,10 +35,10 @@ class GetReviewHealthTool implements McpTool {
              "items": {"type": "object", "additionalProperties": false,
                "required": ["code", "severity", "evidence", "drillDown"],
                "properties": {
-                 "code": {"type": "string", "enum": ["RUN_STALLED", "QUEUE_STALLED", "REVIEWS_OFF", "AUTOMATIC_REVIEWS_OFF", "NO_MODEL", "UNOFFERED_CAPABILITIES", "UNCAPTURABLE_READS", "DELIVERY_PAUSED", "FEEDBACK_OFF", "NOTHING_IN_SCOPE"],
-                   "description": "REVIEWS_OFF: no review of the practices can start. Practice reviews are off, or the switch that a practice needs is off: a practice without a review event starts only when requested reviews are on. AUTOMATIC_REVIEWS_OFF: work activity does not start the practices, but requested, scheduled and backfill reviews do. NO_MODEL: no review model is ready. An admin changes these three in the web app: the first two on Review settings, the model on AI models. UNOFFERED_CAPABILITIES: the item kind does not offer an event or the About role that the practice names. UNCAPTURABLE_READS: Hephaestus cannot read a source that the practice declares for its item kind. These two stop reviews of an item of that kind. For these two, change the definition of each practice named in the evidence."},
+                 "code": {"type": "string", "enum": ["RUN_STALLED", "QUEUE_STALLED", "REVIEWS_OFF", "AUTOMATIC_REVIEWS_OFF", "NO_MODEL", "UNOFFERED_CAPABILITIES", "UNCAPTURABLE_READS", "COMMENTS_OFF", "FEEDBACK_OFF", "NOTHING_IN_SCOPE"],
+                   "description": "REVIEWS_OFF: no review of the practices can start. Practice reviews are off, or the switch that a practice needs is off: a practice without a review event starts only when requested reviews are on. AUTOMATIC_REVIEWS_OFF: work activity does not start the practices, but requested, scheduled and backfill reviews do. NO_MODEL: no review model is ready. An admin changes these three in the web app: the first two on Review settings, the model on AI models. UNOFFERED_CAPABILITIES: the item kind does not offer an event or the About role that the practice names. UNCAPTURABLE_READS: Hephaestus cannot read a source that the practice declares for its item kind. These two stop reviews of an item of that kind. For these two, change the definition of each practice named in the evidence. COMMENTS_OFF: Hephaestus writes no comment on work, and reviews still run."},
                  "severity": {"type": "string", "enum": ["CRITICAL", "WARNING"]},
-                 "drillDown": {"type": "string", "enum": ["get_review_queue", "get_review_settings", "get_feedback_settings", "list_practices"]},
+                 "drillDown": {"type": "string", "enum": ["get_review_queue", "get_review_settings", "get_mentoring_settings", "list_practices"]},
                  "evidence": {"oneOf": [
                    {"type": "object", "additionalProperties": false,"required":["stalledRuns"],"properties":{"stalledRuns":{"type":"integer"}}},
                    {"type": "object", "additionalProperties": false,
@@ -52,8 +52,8 @@ class GetReviewHealthTool implements McpTool {
                     "properties": {
                       "practicesStopped": {"type": "integer", "description": "How many practices the problem stops, of those that Hephaestus reviews"},
                       "slugs": {"type": "array", "maxItems": 20, "items": {"type": "string"}, "description": "The slugs of the first 20 of them"}}},
-                   {"type": "object", "additionalProperties": false, "required": ["deliveryStatus"],
-                    "properties": {"deliveryStatus": {"type": "string", "enum": ["PAUSED"]}}},
+                   {"type": "object", "additionalProperties": false, "required": ["offForOrganization"],
+                    "properties": {"offForOrganization": {"type": "boolean", "description": "True when only an admin of the instance can turn comments on"}}},
                    {"type": "object", "additionalProperties": false, "required": ["practicesInUse", "practicesOff"],
                     "properties": {"practicesInUse": {"type": "integer"}, "practicesOff": {"type": "integer"}}},
                    {"type": "object", "additionalProperties": false, "required": ["selectedRepositories", "selectedPeople"],
@@ -76,7 +76,7 @@ class GetReviewHealthTool implements McpTool {
                         + " practices whose reviews a problem stops."
                         + " An empty list means no known problem. Individual reviews can still fail."
                         + " Follow drillDown to get_review_queue, get_review_settings,"
-                        + " get_feedback_settings, or list_practices."
+                        + " get_mentoring_settings, or list_practices."
                         + " Use get_review_timing to inspect stage times.",
                 McpTools.NO_INPUT,
                 OUTPUT_SCHEMA);

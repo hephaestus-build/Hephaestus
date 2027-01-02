@@ -20,20 +20,23 @@ final class MaySpeak {
      * @param review null when the review is gone
      * @param policyFound whether the workspace has a policy for the developer
      * @param deliveryEnabled false on the work when comments on the work are off, and for a removed person
+     * @param sharedOffSinceReview whether shared conversations were turned off after the review started. Only for feedback on
+     *     the work
+     * @param sharedOff whether they are off now. Only for feedback on the work
      * @param work null for feedback that names no work or that only its developer sees
      */
     record Facts(
             FeedbackDestination destination,
             @Nullable Review review,
             boolean policyFound,
-            boolean pausedSinceReview,
+            boolean sharedOffSinceReview,
             boolean inScope,
             boolean deliveryEnabled,
             boolean markedIncorrect,
             Basis basis,
             @Nullable Work work,
             boolean evidencePermitted,
-            boolean deliveryPaused) {}
+            boolean sharedOff) {}
 
     /** @param answer whether work for the developer may go on */
     record Review(ReviewStatus status, ReviewOrigin origin, ServingAnswer answer) {}
@@ -81,7 +84,7 @@ final class MaySpeak {
         if (!facts.policyFound()
                 || (!(review.answer() instanceof ServingAnswer.Go) && holds.test(LateFact.WORKSPACE_OFF)))
             return FeedbackStopReason.WORKSPACE_DISABLED;
-        if (facts.pausedSinceReview()) return FeedbackStopReason.WORKSPACE_DELIVERY_PAUSED;
+        if (facts.sharedOffSinceReview()) return FeedbackStopReason.WORKSPACE_DELIVERY_PAUSED;
         if (!facts.inScope()) return FeedbackStopReason.OUTSIDE_CURRENT_SCOPE;
         if (holds.test(LateFact.PERSON_REMOVED)) return FeedbackStopReason.PERSON_SUPPRESSED;
         var refused = answerRefusal(review.answer(), facts.destination());
@@ -107,7 +110,7 @@ final class MaySpeak {
             if (closed != null) return closed;
         }
         if (!facts.evidencePermitted()) return FeedbackStopReason.EVIDENCE_NOT_PERMITTED;
-        if (facts.deliveryPaused()) return FeedbackStopReason.WORKSPACE_DELIVERY_PAUSED;
+        if (facts.sharedOff()) return FeedbackStopReason.WORKSPACE_DELIVERY_PAUSED;
         if (facts.destination() == FeedbackDestination.ON_WORK && holds.test(LateFact.SILENT_MODE))
             return FeedbackStopReason.INSTANCE_SILENCED;
         return null;

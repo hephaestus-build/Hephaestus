@@ -162,6 +162,14 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         """, nativeQuery = true)
     List<Running> runningSince(@Param("at") Instant at);
 
+    @WorkspaceAgnostic("The switch of an organization ends its reviews; each one ends in its own workspace")
+    @Query(value = """
+        SELECT r.id AS id, r.workspace_id AS "workspaceId" FROM review r
+        WHERE r.status IN ('QUEUED', 'RUNNING') AND NOT r.cancel_requested AND r.created_at <= :at
+        ORDER BY r.workspace_id, r.id
+        """, nativeQuery = true)
+    List<Running> unfinishedSince(@Param("at") Instant at);
+
     @WorkspaceAgnostic("Selects workspaces with expired proof; each workspace is erased in its own scoped transaction")
     @Query(value = """
         SELECT DISTINCT workspace_id

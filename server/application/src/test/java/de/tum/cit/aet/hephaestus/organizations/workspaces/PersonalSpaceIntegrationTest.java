@@ -241,7 +241,7 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM membership WHERE workspace_id = ?", Long.class, spaceId))
                 .isZero();
-        for (String settings : List.of("practice_settings", "feedback_settings", "review_settings"))
+        for (String settings : List.of("practice_settings", "review_settings"))
             assertThat(databaseOwner.queryForList("SELECT workspace_id FROM " + settings, Long.class))
                     .as(settings)
                     .contains(team.getId())

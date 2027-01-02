@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.operations.recovery;
 
-import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimitExempt;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.accounts.sessions.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.accounts.signin.access.RequiresRecentSignIn;
@@ -156,7 +155,6 @@ public class RestoreBarrierAdminController {
                     description = "The heldSince of the barrier whose checks to stop, unchanged as read")
             Instant heldSince) {}
 
-    @RateLimitExempt(reason = "ends pending checks and sends nothing itself")
     @PostMapping("/stop-checks")
     @RequiresRecentSignIn
     @Audited(ledger = AuditLedger.AUTH_EVENT, type = "RESTORE_CHECKS_STOPPED")

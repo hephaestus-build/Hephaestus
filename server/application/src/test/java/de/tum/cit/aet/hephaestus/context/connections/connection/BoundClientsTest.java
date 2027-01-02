@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionVers
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ExpiredCredentialException;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration.Operation;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderTransport;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
@@ -35,7 +34,6 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Tag;
@@ -96,7 +94,7 @@ class BoundClientsTest {
         when(transports.stream()).thenAnswer(call -> Stream.of(endpoint));
         when(endpoint.provider()).thenReturn("notebook");
         when(transport.principal()).thenReturn(new Principal(1, 2, 3, "notebook", "book", "bot"));
-        when(endpoint.bind(receiver, 3, NotebookProvider.ORIGIN, "book", new ConnectionVersion(0, 0), Set.of(), token))
+        when(endpoint.bind(receiver, 3, NotebookProvider.ORIGIN, "book", new ConnectionVersion(0, 0), token))
                 .thenAnswer(call -> {
                     assertThat(inside).isFalse();
                     return transport;
@@ -129,7 +127,7 @@ class BoundClientsTest {
 
         when(row.getState()).thenReturn(ConnectionState.ACTIVE, ConnectionState.DISCONNECTED);
         assertThatThrownBy(() -> clients.open(receiver)).isExactlyInstanceOf(SecurityException.class);
-        verify(endpoint, never()).bind(any(), anyLong(), any(), any(), any(), any(), any());
+        verify(endpoint, never()).bind(any(), anyLong(), any(), any(), any(), any());
     }
 
     @Test
@@ -165,7 +163,6 @@ class BoundClientsTest {
                         NotebookProvider.ORIGIN,
                         "book",
                         new ConnectionVersion(0, 1),
-                        Set.of(),
                         Optional.of(new CredentialBundle.BearerToken("example", null))))
                 .thenReturn(next);
         var client = clients.open(receiver);
@@ -210,9 +207,6 @@ class BoundClientsTest {
         when(row.getServerId()).thenReturn(4L);
         assertThatThrownBy(() -> client.send(NotebookProvider.FIND, "second")).isInstanceOf(SecurityException.class);
         when(row.getServerId()).thenReturn(3L);
-        when(row.getAllowedActions()).thenReturn(Set.of(Operation.COMMENT));
-        assertThatThrownBy(() -> client.send(NotebookProvider.FIND, "second")).isInstanceOf(SecurityException.class);
-        when(row.getAllowedActions()).thenReturn(Set.of());
         when(rows.shareGrant(1, 2, "NOTEBOOK", 0, 0)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> client.send(NotebookProvider.FIND, "second")).isInstanceOf(SecurityException.class);
         verify(transport, never()).read(NotebookProvider.FIND, "second");

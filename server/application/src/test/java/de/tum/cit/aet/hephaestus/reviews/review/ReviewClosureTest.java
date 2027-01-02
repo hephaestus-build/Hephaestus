@@ -44,7 +44,7 @@ class ReviewClosureTest {
         checks.putObject(Review.COMMENT_ANSWER)
                 .put("kind", "GITHUB")
                 .put("commentId", 81)
-                .put("address", "pulls/3/comments/81");
+                .put("thread", "issue:81");
         var review = Review.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(7)
@@ -63,6 +63,6 @@ class ReviewClosureTest {
         verify(ended).reviewEnded(end.capture());
         assertThat(end.getValue().itemId()).isEqualTo(9);
         assertThat(end.getValue().comment())
-                .isEqualTo(new ReviewRequest.CommentAnswer(IntegrationKind.GITHUB, 81, "pulls/3/comments/81"));
+                .isEqualTo(new ReviewRequest.CommentAnswer(IntegrationKind.GITHUB, 81, "issue:81"));
     }
 }

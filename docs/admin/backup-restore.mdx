@@ -323,7 +323,8 @@ Then a mistake in the values cannot change the source's backups.
      < "chart-$VERSION/hephaestus/files/restore-clone-lockdown.sql"
    ```
 
-   It turns on silent mode, pauses feedback and review triggers in each workspace, and turns off each conversation model.
+   It turns on silent mode, and turns off Mentoring and Reviews for each organization.
+   It also turns off the review triggers of each workspace and each conversation model.
    It also holds changes to webhooks and tokens at the providers.
    If it prints an error, stop, and start no server.
 7. Resolve provider write receipts before the server starts.
@@ -407,7 +408,7 @@ An account that you create after the restore sees no banner.
    ```
 
    The result is `Silent mode is on`. If the command prints an error, stop, and start no server.
-   Check the delivery status, the review triggers and the conversation models of each workspace against the intended live settings.
+   Check Mentoring and Reviews of each organization, the review triggers and the conversation models of each workspace against the intended live settings.
 6. Upgrade with `migration.enabled=true` and `server.stopped=true`. Wait until the migration Job of the revision is `Complete`.
    Use the chart and signed release lock of the backup.
 

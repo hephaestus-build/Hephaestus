@@ -29,7 +29,6 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.encryption.Crede
 import de.tum.cit.aet.hephaestus.context.connections.contract.RepositorySelection;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration.Operation;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncProgress;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.RepositoryAlreadyMonitoredException;
@@ -299,7 +298,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 var connection = connectionRepository
                         .findActive(workspace.getId(), IntegrationKind.GITHUB)
                         .orElseThrow();
-                connection.allowActions(Set.of(Operation.COMMENT, Operation.REPLY));
+                connection.setDisplayName("Changed during setup");
                 connectionRepository.saveAndFlush(connection);
             });
             return List.of(snapshot(92L, "HephaestusTest/during-setup", "during-setup", true));

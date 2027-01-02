@@ -269,6 +269,9 @@ The meter `integration_event_unanswered_total` counts these messages by `kind` a
 | `BEFORE_CONNECTION` | The person wrote the message before the current connection to the tool. |
 | `INSULT` | The message contains an insult. |
 | `TOOL_UNREACHABLE` | The question could not be read, because its tool gave no answer for 24 hours. The pauses of the session do not count. |
+| `OFF_FOR_ORGANIZATION` | An instance admin turned Mentoring off for the organization. |
+| `OFF_FOR_WORKSPACE` | A workspace admin turned off conversations of this kind for the workspace. |
+| `OFF_FOR_CONNECTION` | Conversations of this kind are off for the connection. Shared conversations are off until an admin turns them on. |
 
 If Hephaestus wrote an answer and then did not send it, the reason is in the column `stop_reason` of `agent_action`.
 

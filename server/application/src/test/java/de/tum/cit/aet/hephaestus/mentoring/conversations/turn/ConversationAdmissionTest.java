@@ -19,6 +19,10 @@ import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.ai.usage.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalSessionRuntime;
+import de.tum.cit.aet.hephaestus.mentoring.settings.Conversations;
+import de.tum.cit.aet.hephaestus.mentoring.settings.MentoringPermission;
+import de.tum.cit.aet.hephaestus.mentoring.settings.MentoringSwitchFixtures;
+import de.tum.cit.aet.hephaestus.mentoring.settings.SwitchLevel;
 import de.tum.cit.aet.hephaestus.mentoring.usage.LlmBudgetExhaustedException;
 import de.tum.cit.aet.hephaestus.mentoring.usage.LlmBudgetNotChosenException;
 import de.tum.cit.aet.hephaestus.mentoring.usage.LlmUnpricedUsageBlockedException;
@@ -47,8 +51,9 @@ class ConversationAdmissionTest extends BaseUnitTest {
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final RestoreHold restore = mock(RestoreHold.class);
     private final EmergencyStop stop = mock(EmergencyStop.class);
+    private final MentoringPermission permission = MentoringSwitchFixtures.allOn();
     private final ConversationAdmission admission = new ConversationAdmission(
-            runtime, routes, preferences, mock(Removals.class), models, budgets, meters, stop, restore);
+            runtime, routes, preferences, mock(Removals.class), models, budgets, meters, stop, permission, restore);
 
     private static final ModelTarget TARGET = new ModelTarget(UsageFundingSource.WORKSPACE, 8L, 9L, 1L);
     private static final ModelRoute ROUTE =
@@ -179,5 +184,16 @@ class ConversationAdmissionTest extends BaseUnitTest {
                 .thenReturn(modelReady);
 
         assertThat(admission.refusal(1L, 20L)).contains(expected);
+    }
+
+    @Test
+    void shouldRefuseAConversationWhereAnAdminTurnedPrivateConversationsOff() {
+        lenient().when(routes.route(1L, RunModelUse.CONVERSATION, 20L)).thenReturn(Optional.of(ROUTE));
+        when(permission.off(1L, 7L, Conversations.PRIVATE)).thenReturn(Optional.of(SwitchLevel.CONNECTION));
+        assertThat(admission.refusal(1L, 20L, 7L)).contains(ConversationRefusal.OFF);
+        assertThat(admission.refusal(1L, 20L)).as("the app is no connection").isEmpty();
+
+        when(permission.off(1L, null, Conversations.PRIVATE)).thenReturn(Optional.of(SwitchLevel.WORKSPACE));
+        assertThat(admission.refusal(1L, 20L)).contains(ConversationRefusal.OFF);
     }
 }

@@ -497,10 +497,26 @@ final class PersonErasureAllStoresFixture {
                 "v1",
                 "actor_user_id",
                 person.user(),
+                "on_behalf_of_user_id",
+                person.user(),
                 "requested_by_id",
                 account,
                 "evidence",
                 "{\"participants\":[{\"userId\":" + person.user() + "}],\"text\":\"" + CANARY + "\"}");
+        row(
+                "item_event_change",
+                "workspace_id",
+                workspace,
+                "event_id",
+                event,
+                "n",
+                1,
+                "field",
+                "assignee",
+                "side",
+                "NEW",
+                "user_id",
+                person.user());
         OccasionHistory.decide(event, "STARTED", null, null);
         row(
                 "llm_usage_event",

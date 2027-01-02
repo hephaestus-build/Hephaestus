@@ -219,6 +219,6 @@ public class GitLabNoteEventHandler extends GitLabEventHandling<GitLabNoteEventD
                 mergeRequest.getId(),
                 user.id(),
                 note.id(),
-                GitLabNoteProcessor.replyAddress(mergeRequest, discussion(note))));
+                GitLabNoteProcessor.thread(discussion(note))));
     }
 }

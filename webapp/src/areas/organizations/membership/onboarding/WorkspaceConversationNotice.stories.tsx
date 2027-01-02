@@ -106,6 +106,17 @@ export const Paused = meta.story({
 	},
 });
 
+/** An admin turned private conversations off. The member can only wait, so there is no link. */
+export const Off = meta.story({
+	args: { notice: { reason: "off" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { level: 2 })).toHaveTextContent(
+			"Private conversations are off",
+		);
+		await expect(canvas.queryByRole("link")).not.toBeInTheDocument();
+	},
+});
+
 export const Unavailable = meta.story({
 	args: { notice: { reason: "unavailable", choice: "CLOUD" } },
 	play: async ({ canvas }) => {

@@ -56,7 +56,11 @@ class GuardTriggerTimingDatabaseTest {
                     "keeps an erased person's tombstone by setting NEW.login and clearing the profile"),
             Map.entry(
                     "item_event.trg_item_event_actor_skips_erased_user",
-                    "clears an erased actor by setting NEW.actor_user_id; no writer names an unchanged key column"),
+                    "clears an erased person by setting NEW.actor_user_id or NEW.on_behalf_of_user_id; no writer names an"
+                            + " unchanged key column"),
+            Map.entry(
+                    "item_event_change.trg_item_event_change_skips_erased_user",
+                    "clears an erased person by setting NEW.user_id"),
             Map.entry("git.commit.trg_keep_erased_text", "clears the message and keeps the mark on a commit"),
             Map.entry(
                     "git.commit_actor.trg_keep_erased_actor",

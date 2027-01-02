@@ -284,6 +284,29 @@ Workspace admins choose these settings:
 
 To hide members or teams from workspace activity, see [Activity](./activity).
 
+## Choose where Hephaestus takes part [#conversations]
+
+Hephaestus takes part in two kinds of conversations:
+
+- **Shared conversations**: everyone who can read the work or the channel can read them. Examples are comments on a pull request and answers in a Slack thread.
+- **Private conversations**: only one person can read them, in the app or in a Slack direct message.
+
+Both have a switch for the workspace, under **Mentoring** in the workspace settings, and for each connection, on the page of the connection.
+Only Slack has a switch for private conversations. Only a workspace admin can change them.
+
+| | When it is off |
+| --- | --- |
+| **Shared conversations** | Hephaestus writes nothing there and does not answer. It still reads, and reviews still run. |
+| **Private conversations** | Nobody can write with Hephaestus in private. Each person can still read, export and delete earlier messages. |
+
+Hephaestus takes part only where every level is on: the organization, the workspace and the connection.
+A new workspace starts with both on. A new connection starts with shared conversations off.
+If an organization admin turns Mentoring off, your switches keep their values and apply again later.
+
+When you turn a switch off, a message that has not left is not sent. It is also not sent after you turn the switch on again.
+Hephaestus can still correct or remove its own messages while a switch is off.
+Its [fixed reply about self-harm](./ask-hephaestus) in a Slack direct message also goes out at every level.
+
 ## What workspace admins see about people
 
 Workspace admins see Checks and problems without names, and they cannot filter them by person.
@@ -529,3 +552,4 @@ Turn them on under **Reviews**, on the **Settings** tab, and check the [setup su
 ### Hephaestus does not answer
 
 [Who can use Ask Hephaestus](./ask-hephaestus#who-can-use-ask-hephaestus) explains what to do.
+Also check [where Hephaestus takes part](#conversations).

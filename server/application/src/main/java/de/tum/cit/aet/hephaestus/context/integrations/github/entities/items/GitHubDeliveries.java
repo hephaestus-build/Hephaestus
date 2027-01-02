@@ -65,7 +65,11 @@ public class GitHubDeliveries {
                 state,
                 new ProviderVersion(pull.head().sha()),
                 pull.author(),
-                pull.updatedAt(),
+                switch (payload.actionType()) {
+                    case OPENED -> pull.createdAt();
+                    case CLOSED -> pull.isMerged() ? pull.mergedAt() : pull.closedAt();
+                    default -> null;
+                },
                 null,
                 null,
                 null,

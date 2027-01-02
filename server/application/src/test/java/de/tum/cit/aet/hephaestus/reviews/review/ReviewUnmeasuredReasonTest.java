@@ -80,6 +80,16 @@ class ReviewUnmeasuredReasonTest {
         assertThat(ReviewWithholdings.FOLLOW_UP).doesNotContain(ReviewStopReason.BOARD_REVIEWS_OFF.name());
     }
 
+    /** An admin turned Reviews off on purpose, so no practice of the review reads as a failure or as owed. */
+    @Test
+    void shouldKeepTheSwitchAsTheReasonOfEveryPracticeThatItLeftUnmeasured() {
+        var off = ReviewStopReason.PRACTICES_DISABLED;
+        assertThat(ReviewWithholdings.unmeasured(off)).isEqualTo(off);
+        assertThat(ReviewWithholdings.DELIBERATE).contains(off.name());
+        assertThat(ReviewWithholdings.CARRIED).doesNotContain(off.name());
+        assertThat(ReviewWithholdings.FOLLOW_UP).doesNotContain(off.name());
+    }
+
     @Test
     void shouldEndAsNotReadyForEachOtherReasonThatWithholdsAPracticeOnPurpose() {
         assertThat(ReviewWithholdings.DELIBERATE)

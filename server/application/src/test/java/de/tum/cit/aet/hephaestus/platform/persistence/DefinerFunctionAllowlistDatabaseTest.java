@@ -64,7 +64,6 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.review_people(ws bigint, review_key uuid)",
             "public.reassign_review_people(claimed bigint, unclaimed bigint)",
             "public.workspaces_with_expired_copy_locations(cutoff timestamp with time zone)",
-            "public.workspace_action_choice(p_workspace bigint, p_tool text, p_action text)",
             "public.record_review_feedback(p_workspace bigint, p_review uuid, p_audience character varying,"
                     + " p_account bigint, p_state character varying, p_reason character varying, may_create boolean)",
             "public.settled_review_occasions(ws bigint, work_id bigint, event_keys uuid[])",
@@ -90,7 +89,7 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.delete_practice_workflows(p_workspace bigint)",
             "public.take_sessions(rule text, subject_id bigint, other_id bigint)",
             "public.workspace_feedback_defaults(p_workspace bigint)",
-            "public.workspace_feedback_sending(p_workspace bigint)",
+            "public.mentoring_switches(p_workspace bigint, p_connection bigint)",
             "public.workspace_review_scope(p_workspace bigint)",
             "public.llm_organization_totals(p_month date)",
             "public.llm_workspace_budgets(p_workspace bigint, lock_purse text)",

@@ -31,11 +31,12 @@ public final class EventRouter {
     @NamedInterface(name = "integrations", propagate = false)
     public record Finding(String check, String finding, ProviderVersion version) {}
 
+    /** @param off why Hephaestus may not write here, or empty when it may */
     @NamedInterface(name = "integrations", propagate = false)
     public record Facts(
             boolean current,
             boolean readable,
-            boolean silent,
+            Optional<Unanswered> off,
             boolean reviewEnabled,
             boolean discussionOpen,
             boolean ownMessage,
@@ -94,6 +95,7 @@ public final class EventRouter {
             default -> false;
         };
         if (!asked || event.actor() != Actor.PERSON || facts.ownMessage()) return Optional.empty();
+        if (facts.off().isPresent()) return facts.off();
         if (!facts.readable())
             return Optional.of(event.address() == Address.DIRECT ? Unanswered.NOT_LINKED : Unanswered.NOT_AVAILABLE);
         if (late) return Optional.of(Unanswered.TOO_LATE);
@@ -108,7 +110,8 @@ public final class EventRouter {
     public static List<Route> decide(Observed source, Facts facts, boolean late) {
         var event = source.event();
         if (!facts.readable() || facts.ownMessage() || event.actor() == Actor.SELF) return List.of();
-        boolean respond = !late && facts.current() && !facts.silent() && event.actor() == Actor.PERSON;
+        boolean live = !late && facts.current() && event.actor() == Actor.PERSON;
+        boolean respond = live && facts.off().isEmpty();
         boolean message = event.kind() == Observation.Kind.MESSAGE_ADDED
                 || (event.kind() == Observation.Kind.MESSAGE_EDITED && event.address() != Address.DIRECT);
         boolean addressed = event.address() == Address.MENTION || event.address() == Address.REPLY_TO_US;
@@ -128,9 +131,14 @@ public final class EventRouter {
         boolean closed = event.kind() == Observation.Kind.STATE
                 && (event.state().equals("closed") || event.state().equals("merged"));
         Effect effect = Effect.NOTE;
-        if (respond) {
+        boolean reviewed = event.kind() == Observation.Kind.OPENED
+                || event.kind() == Observation.Kind.READY
+                || event.kind() == Observation.Kind.VERSION;
+        if (reviewed) {
+            // A Review runs also where Hephaestus may not comment.
+            if (live && facts.reviewEnabled()) effect = Effect.REVIEW;
+        } else if (respond) {
             effect = switch (event.kind()) {
-                case OPENED, READY, VERSION -> facts.reviewEnabled() ? Effect.REVIEW : Effect.NOTE;
                 case MESSAGE_ADDED, MESSAGE_EDITED -> {
                     if (!addressed) yield Effect.NOTE;
                     if (event.address() != Address.REPLY_TO_US
@@ -153,7 +161,7 @@ public final class EventRouter {
             result.add(new Route(
                     source,
                     Destination.PERSONAL,
-                    closed && respond ? Effect.TURN : Effect.NOTE,
+                    closed && live ? Effect.TURN : Effect.NOTE,
                     facts.account(),
                     Set.of(),
                     Optional.empty(),

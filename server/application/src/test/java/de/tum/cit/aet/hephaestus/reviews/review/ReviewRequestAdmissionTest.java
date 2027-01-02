@@ -38,7 +38,11 @@ class ReviewRequestAdmissionTest extends BaseUnitTest {
     private final ReviewRequestAdmission admission = new ReviewRequestAdmission(
             reviews,
             policy,
-            new ReviewGate(mock(ReviewPracticeQueries.class), mock(ItemDescriptorRegistry.class), new JsonMapper()),
+            new ReviewGate(
+                    mock(ReviewPracticeQueries.class),
+                    mock(ItemDescriptorRegistry.class),
+                    new JsonMapper(),
+                    ReviewSwitchFixtures.on()),
             budget,
             items,
             bindings,

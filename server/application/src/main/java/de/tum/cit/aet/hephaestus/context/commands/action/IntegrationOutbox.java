@@ -2,8 +2,9 @@ package de.tum.cit.aet.hephaestus.context.commands.action;
 
 import de.tum.cit.aet.hephaestus.context.commands.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.context.commands.spi.IntegrationActions;
-import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionActions;
+import de.tum.cit.aet.hephaestus.context.commands.spi.SendPermission;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionClients;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionTools;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionDispatcher;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionHandler;
@@ -27,7 +28,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -35,6 +38,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -46,8 +50,7 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 @RequiredArgsConstructor
 class IntegrationOutbox implements ActionAdapter, IntegrationActions {
-    private static final ActionKind KIND =
-            ActionKind.readBack("INTEGRATION", "integration", RestoreScopeRule.SOURCE_TIME);
+    static final ActionKind KIND = ActionKind.readBack("INTEGRATION", "integration", RestoreScopeRule.SOURCE_TIME);
     private static final Duration RETRY = Duration.ofMinutes(1);
     /** The tool can be away for a while. After this time the removal ends as one that did not happen. */
     private static final Duration REMOVAL = Duration.ofHours(24);
@@ -55,15 +58,23 @@ class IntegrationOutbox implements ActionAdapter, IntegrationActions {
     private final AgentActions actions;
     private final AgentActionRepository rows;
     private final ConnectionClients clients;
-    private final ConnectionActions permissions;
+    private final ConnectionTools connections;
+    private final List<SendPermission> permissions;
     private final OutboundEgressGuard egress;
     private final ObjectMapper mapper;
     private final ApplicationEventPublisher events;
-    private final List<ActionDispatcher.Provider> providers;
+    /** Read when it is needed: an integration reaches this class again through the erasure of its work. */
+    private final ObjectProvider<ActionDispatcher.Provider> providers;
+
     private final List<Authority> authorities;
     private final List<DirectMessagePermission> messages;
 
-    record Payload(Source source, JsonNode target, boolean acknowledgement) {}
+    /** @param timesOff how often a switch that the action obeys was off before its decision, and null if one was off then */
+    record Payload(
+            Source source,
+            JsonNode target,
+            boolean acknowledgement,
+            @Nullable Long timesOff) {}
 
     record Part(Location location, Set<Finding> findings) {}
 
@@ -79,16 +90,19 @@ class IntegrationOutbox implements ActionAdapter, IntegrationActions {
         }
     }
 
-    /** The session receives only actions the administrator and the current authenticated server both allow. */
+    /**
+     * The session receives only actions that the switches and the current authenticated server both allow. A correction
+     * of its own message is always allowed.
+     */
     @Override
     public List<Offered> available(ConnectionClient client) {
         var owner = client.principal();
         var provider = provider(owner);
         var supported = provider.supported(client);
-        var enabled = permissions.enabled(owner);
+        boolean on = ask(owner, false, false).off() == null;
         return provider.actions().stream()
                 .filter(act -> act.operation() != Operation.DIRECT_MESSAGE)
-                .filter(act -> supported.contains(act.operation()) && enabled.contains(act.operation()))
+                .filter(act -> supported.contains(act.operation()) && (on || act.operation() == Operation.EDIT))
                 .map(act -> new Offered(
                         act.binding().name(),
                         act.operation(),
@@ -102,7 +116,7 @@ class IntegrationOutbox implements ActionAdapter, IntegrationActions {
     /** The executor also checks live server support before it sends. No network read under the event lock. */
     @Override
     public Optional<String> reaction(Principal owner) {
-        if (!permissions.enabled(owner).contains(Operation.REACT)) return Optional.empty();
+        if (ask(owner, false, false).off() != null) return Optional.empty();
         return provider(owner).actions().stream()
                 .filter(act -> act.operation() == Operation.REACT && !act.undo().isEmpty())
                 .map(act -> act.binding().name())
@@ -276,30 +290,41 @@ class IntegrationOutbox implements ActionAdapter, IntegrationActions {
             @Nullable Long account,
             @Nullable PersonIdentity recipient,
             Instant expiresAt) {
-        return queue(source, map(source, input), account, recipient, expiresAt, false);
+        return queue(source, source.id(source.undo()), map(source, input), account, recipient, expiresAt, false);
+    }
+
+    @Override
+    public Set<String> removable(long workspaceId, String item) {
+        return reversible(workspaceId, item).keySet();
+    }
+
+    /** What the session wrote on the item and its tool can remove, by the id of the message in the tool. */
+    private Map<String, Source> reversible(long workspaceId, String item) {
+        Map<String, Source> messages = new LinkedHashMap<>();
+        for (var raw : rows.receiptsOn(workspaceId, List.of(item))) {
+            var receipt = mapper.readValue(raw, Receipt.class);
+            var source = receipt.source();
+            if (!source.authority().equals("session") || receipt.parts().size() != 1) continue;
+            // An edit has the same receipt as the message that it changed, and only the message can be removed.
+            if (dispatcher(source).declaration(source.action()).binding() instanceof ActionHandler.ReversibleAction<?>)
+                messages.putIfAbsent(receipt.parts().getFirst().location().object(), source);
+        }
+        return messages;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     @Override
     public TakeBack takeBack(long workspaceId, String item, String nativeId, String decision, Instant now) {
-        var written = rows.receiptsOn(workspaceId, List.of(item)).stream()
-                .map(raw -> mapper.readValue(raw, Receipt.class))
-                .filter(receipt -> receipt.source().authority().equals("session")
-                        && receipt.parts().size() == 1
-                        && receipt.parts().getFirst().location().object().equals(nativeId)
-                        // An edit has the same receipt as the message that it changed.
-                        && dispatcher(receipt.source())
-                                        .declaration(receipt.source().action())
-                                        .operation()
-                                != Operation.EDIT)
-                .map(Receipt::source)
-                .findFirst()
-                .orElse(null);
-        if (written == null
-                || !(dispatcher(written).declaration(written.action()).binding()
-                        instanceof ActionHandler.ReversibleAction<?>)) return TakeBack.IMPOSSIBLE;
-        var earlier = actions.byKeys(workspaceId, List.of(written.id(true))).get(written.id(true));
-        if (earlier != null) return earlier.state() == ActionState.DONE ? TakeBack.GONE : TakeBack.IMPOSSIBLE;
+        var written = reversible(workspaceId, item).get(nativeId);
+        if (written == null) return TakeBack.IMPOSSIBLE;
+        // Each try has a key of its own. It waits in the lane of the message until an earlier one has ended.
+        String removal = written.id(true);
+        for (int again = 2; ; again++) {
+            var earlier = actions.byKeys(workspaceId, List.of(removal)).get(removal);
+            if (earlier == null) break;
+            if (earlier.state() == ActionState.DONE) return TakeBack.GONE;
+            removal = written.id(true) + "." + again;
+        }
         var source = new Source(
                 written.owner(),
                 new Cause(written.cause().receiver(), Optional.empty(), decision, now),
@@ -312,12 +337,14 @@ class IntegrationOutbox implements ActionAdapter, IntegrationActions {
                 written.key(),
                 true,
                 written.findings());
-        enqueue(
+        queue(
                 source,
-                new ActionInput.Remove(new ActionInput.Address(item, written.thread()), written.key()),
+                removal,
+                map(source, new ActionInput.Remove(new ActionInput.Address(item, written.thread()), written.key())),
                 null,
                 null,
-                now.plus(REMOVAL));
+                now.plus(REMOVAL),
+                false);
         return TakeBack.QUEUED;
     }
 
@@ -338,7 +365,7 @@ class IntegrationOutbox implements ActionAdapter, IntegrationActions {
                 .findFirst();
         if (action.isEmpty()) return;
         var target = new ActionInput.DirectMessage(account, recipient.subject(), text);
-        if (!permitted(owner, target)) return;
+        if (!permitted(owner, target) || ask(owner, true, false).off() != null) return;
         var id = receipt.toString();
         var cause = new Cause(new Receiver(workspace, owner.connection()), Optional.empty(), id, at);
         var source = new Source(
@@ -356,6 +383,7 @@ class IntegrationOutbox implements ActionAdapter, IntegrationActions {
                 account);
         queue(
                 source,
+                source.id(false),
                 target,
                 account,
                 PersonIdentity.of(owner.server(), target.subject(), owner.team()),
@@ -364,7 +392,7 @@ class IntegrationOutbox implements ActionAdapter, IntegrationActions {
     }
 
     private boolean permitted(Principal owner, ActionInput.DirectMessage target) {
-        return permissions.permits(owner, Operation.DIRECT_MESSAGE, false)
+        return connections.hold(owner)
                 && messages.stream().anyMatch(rule -> rule.allows(owner, target.accountId(), target.subject()));
     }
 
@@ -391,12 +419,13 @@ class IntegrationOutbox implements ActionAdapter, IntegrationActions {
                 || declaration.undo().isEmpty())
             throw new IllegalArgumentException("Only a reaction that can be removed can acknowledge a question");
         var reaction = map(source, input);
-        queue(source, reaction, account, recipient, expiresAt, true);
-        queue(source.withdrawal(), reaction, account, recipient, null, true);
+        queue(source, source.id(false), reaction, account, recipient, expiresAt, true);
+        queue(source.withdrawal(), source.id(true), reaction, account, recipient, null, true);
     }
 
     private UUID queue(
             Source source,
+            String idempotencyKey,
             ActionHandler.Destination target,
             @Nullable Long account,
             @Nullable PersonIdentity recipient,
@@ -412,8 +441,8 @@ class IntegrationOutbox implements ActionAdapter, IntegrationActions {
                 KIND,
                 source.owner().workspace(),
                 source.id(false),
-                source.id(source.undo()),
-                mapper.valueToTree(new Payload(source, mapper.valueToTree(target), acknowledgement)),
+                idempotencyKey,
+                mapper.valueToTree(new Payload(source, mapper.valueToTree(target), acknowledgement, timesOff(source))),
                 new ActionRequest.Options(
                         account,
                         6,
@@ -455,8 +484,44 @@ class IntegrationOutbox implements ActionAdapter, IntegrationActions {
         var action = action(payload, dispatcher);
         if (action.target() instanceof ActionInput.DirectMessage message)
             return authority(source).hold(source) && permitted(source.owner(), message);
-        var operation = dispatcher.declaration(source.action()).operation();
-        return authority(source).hold(source) && permissions.permits(source.owner(), operation, source.undo());
+        return authority(source).hold(source) && connections.hold(source.owner());
+    }
+
+    @Override
+    public @Nullable ActionStopReason switchedOff(@Nullable Long workspaceId, JsonNode raw, boolean writeStarted) {
+        var payload = payload(workspaceId, raw);
+        var source = payload.source();
+        // Hephaestus can always correct and remove what it wrote itself.
+        if (source.undo() || dispatcher(source).declaration(source.action()).operation() == Operation.EDIT) return null;
+        var message = message(source);
+        var now = permissions.stream()
+                .map(permission -> permission.hold(message))
+                .reduce(SendPermission.Answer.FREE, SendPermission.Answer::and);
+        if (now.off() != null) return now.off().reason();
+        return Objects.equals(payload.timesOff(), now.timesOff()) ? null : ActionStopReason.OFF_MEANWHILE;
+    }
+
+    private static SendPermission.Message message(Source source) {
+        return new SendPermission.Message(
+                source.owner().workspace(),
+                source.owner().connection(),
+                source.targetAccount() != null,
+                source.findings().stream().anyMatch(part -> !part.isEmpty()));
+    }
+
+    private SendPermission.Answer ask(SendPermission.Message message) {
+        return permissions.stream()
+                .map(permission -> permission.ask(message))
+                .reduce(SendPermission.Answer.FREE, SendPermission.Answer::and);
+    }
+
+    private SendPermission.Answer ask(Principal owner, boolean direct, boolean findings) {
+        return ask(new SendPermission.Message(owner.workspace(), owner.connection(), direct, findings));
+    }
+
+    private @Nullable Long timesOff(Source source) {
+        var now = ask(message(source));
+        return now.off() == null ? now.timesOff() : null;
     }
 
     @Override

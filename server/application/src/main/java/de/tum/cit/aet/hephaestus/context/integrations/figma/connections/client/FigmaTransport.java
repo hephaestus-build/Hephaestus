@@ -8,7 +8,6 @@ import static de.tum.cit.aet.hephaestus.context.integrations.figma.connections.F
 import de.tum.cit.aet.hephaestus.context.connections.contract.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration.Operation;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderTransport;
@@ -34,7 +33,6 @@ import java.time.Clock;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import org.springframework.core.io.buffer.DataBufferLimitException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
@@ -90,7 +88,6 @@ public class FigmaTransport implements ProviderTransport, FigmaLimits {
             URI origin,
             String team,
             ConnectionVersion version,
-            Set<Operation> allowed,
             Optional<CredentialBundle> credential) {
         if (!FigmaApi.ORIGIN.equals(origin)
                 || team.isBlank()

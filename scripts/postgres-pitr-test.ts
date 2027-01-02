@@ -466,11 +466,11 @@ try {
                 PERFORM set_config('hephaestus.owner_workspace', id::text, true)
                 FROM workspace WHERE slug = 'restore-probe';
             END $$;
-            SELECT current_user || ':' || delivery_status || ':' || ${conversationBindingsEnabled} FROM workspace CROSS JOIN LATERAL workspace_feedback_sending(workspace.id) WHERE slug = 'restore-probe'`,
+            SELECT current_user || ':' || organization_on || ':' || ${conversationBindingsEnabled} FROM workspace CROSS JOIN LATERAL mentoring_switches(workspace.id, NULL) WHERE slug = 'restore-probe'`,
 			"hephaestus_app",
-		) !== "hephaestus_app:PAUSED:false"
+		) !== "hephaestus_app:false:false"
 	) {
-		throw new Error("restored workspace did not pause feedback delivery and conversation");
+		throw new Error("restored workspace did not turn off Mentoring and its conversations");
 	}
 	applyFile("restore-close-public-pages.sql");
 	if (sql(publicPagesClosed) !== "t") {

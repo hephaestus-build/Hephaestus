@@ -35,7 +35,6 @@ feedback_plan_ended_session
 feedback_plan_problem
 feedback_preference
 feedback_response
-feedback_settings
 figma.file
 figma.file_access
 figma.member_grant
@@ -98,6 +97,7 @@ issued_jwt
 item
 item_connection
 item_event
+item_event_change
 item_news
 item_news_head
 item_relation
@@ -108,10 +108,13 @@ learning_goal
 learning_settings
 llm_model_workspace_grant
 mcp_client_grant
+mentoring_connection
+mentoring_organization
 mentoring_plan
 mentoring_plan_person
 mentoring_plan_person_milestone
 mentoring_plan_version
+mentoring_settings
 notice
 notification_subscription
 oauth_state_nonce
@@ -155,6 +158,7 @@ review_item_copied_identity
 review_occasion
 review_person
 review_practice
+review_organization
 review_schedule
 review_scope_repository
 review_settings
@@ -194,11 +198,9 @@ slack.participant_consent
 slack.team_member
 slack.thread
 text_source
-tool_action
 workflow_decision
 workflow_head
 workflow_version
-workspace_action_setting
 workspace_join_link
 workspace_llm_connection
 workspace_llm_model

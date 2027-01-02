@@ -45,7 +45,7 @@ public class ReviewCommandListener {
     private void answer(BotCommandReceivedEvent command) {
         var key = UUID.nameUUIDFromBytes((command.kind() + ":" + command.serverId() + ":" + command.commentId())
                 .getBytes(StandardCharsets.UTF_8));
-        var answer = new ReviewRequest.CommentAnswer(command.kind(), command.commentId(), command.replyAddress());
+        var answer = new ReviewRequest.CommentAnswer(command.kind(), command.commentId(), command.thread());
         var refusal = request(command, key, answer);
         // A comment can be delivered twice at once. The review that the other delivery started refuses this one, for
         // whatever reason is checked first, and that review answers.

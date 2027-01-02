@@ -122,6 +122,12 @@ public class AdminActionRecorder {
                         .recordInCurrentTransaction();
             }
 
+            case AdminAction.MentoringChanged(var actor, var enabled) ->
+                event(AuthEvent.EventType.MENTORING_CHANGED, actor, fields().put("enabled", enabled))
+                        .recordInCurrentTransaction();
+            case AdminAction.ReviewsChanged(var actor, var enabled) ->
+                event(AuthEvent.EventType.REVIEWS_CHANGED, actor, fields().put("enabled", enabled))
+                        .recordInCurrentTransaction();
             case AdminAction.SilentModeChanged(var engaged, var reason) -> {
                 var details = fields().put("engaged", engaged);
                 if (reason != null) details.put("reason", reason);

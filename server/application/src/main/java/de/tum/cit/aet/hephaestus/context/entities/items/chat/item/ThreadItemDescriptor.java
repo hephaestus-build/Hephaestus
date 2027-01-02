@@ -60,7 +60,8 @@ public class ThreadItemDescriptor implements ItemDescriptor {
                 true,
                 true,
                 OccasionKind.CONTINUING,
-                ItemEventDefinition.Signal.OTHER));
+                ItemEventDefinition.Signal.OTHER,
+                true));
     }
 
     @Override

@@ -43,7 +43,7 @@ public class ReviewOccasions {
         evaluation = observer;
     }
 
-    public record View(ItemEventName name, @Nullable String itemVersion, ItemEventState state, Instant occurredAt) {}
+    public record View(ItemEventName name, @Nullable String itemVersion, ItemEventState state, Instant recordedAt) {}
 
     @Transactional(readOnly = true)
     public Optional<View> find(long workspaceId, UUID id) {
@@ -54,7 +54,7 @@ public class ReviewOccasions {
                         new ItemEventName(row.getName()),
                         row.getItemVersion(),
                         ItemEventState.valueOf(row.getState()),
-                        row.getOccurredAt()));
+                        row.getRecordedAt()));
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -150,7 +150,7 @@ public class ReviewOccasions {
         for (var id : repository.unopened(workspaceId, ids))
             facts.find(workspaceId, id)
                     .filter(other -> other.stop() == null)
-                    .filter(other -> other.occurredAt().isAfter(cutoff))
+                    .filter(other -> other.recordedAt().isAfter(cutoff))
                     .ifPresent(other -> repository.record(workspaceId, id, other, now));
     }
 
@@ -168,7 +168,7 @@ public class ReviewOccasions {
         owners.ofWorkspaceJob(workspaceId);
         var open = openRows(repository.findOpen(workspaceId, itemId));
         for (var event : open) {
-            if (event.occurredAt().isAfter(cutoff)) continue;
+            if (event.recordedAt().isAfter(cutoff)) continue;
             var decision = (OccasionSettlement.Next.Decide) OccasionSettlement.next(
                             event.state(),
                             OccasionSettlement.Role.NEWEST,
@@ -177,7 +177,7 @@ public class ReviewOccasions {
                     .orElseThrow();
             decide(workspaceId, event.id(), event.state(), decision.state(), decision.reason());
         }
-        return open.stream().filter(event -> event.occurredAt().isAfter(cutoff)).toList();
+        return open.stream().filter(event -> event.recordedAt().isAfter(cutoff)).toList();
     }
 
     /** Binds the stored owner, then locks an occasion that the pass found due. The caller holds the item lock. */
@@ -218,7 +218,7 @@ public class ReviewOccasions {
                         row.getItemVersion(),
                         ItemEventState.valueOf(row.getState()),
                         row.getReason() == null ? null : ReviewRequestReason.valueOf(row.getReason()),
-                        row.getOccurredAt(),
+                        row.getRecordedAt(),
                         row.getDecidedAt()))
                 .toList();
     }
@@ -234,7 +234,7 @@ public class ReviewOccasions {
             String itemVersion,
             ItemEventState state,
             @Nullable ReviewRequestReason reason,
-            Instant occurredAt,
+            Instant recordedAt,
             Instant decidedAt) {}
 
     /**

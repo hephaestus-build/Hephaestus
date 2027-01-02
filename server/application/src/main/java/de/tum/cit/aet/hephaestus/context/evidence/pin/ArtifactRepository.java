@@ -85,7 +85,7 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             SELECT work.item AS itemId, min(work.first) AS since FROM (
                 SELECT i.id AS item, i.created_at AS first FROM item i
                 WHERE i.workspace_id=:workspaceId AND i.id=ANY(CAST(:documents AS bigint[]))
-                UNION ALL SELECT e.item_id, e.occurred_at FROM item_event e
+                UNION ALL SELECT e.item_id, e.recorded_at FROM item_event e
                 WHERE e.workspace_id=:workspaceId AND e.actor_user_id=ANY(CAST(:users AS bigint[]))
                 UNION ALL SELECT i.id, v.captured_at FROM captured_version v
                     JOIN item i ON i.workspace_id=v.workspace_id AND i.submission_id=v.work_id

@@ -126,7 +126,12 @@ public class SlackAppHomeService {
         Optional<Long> accountId = identityResolver.resolveActiveAccountId(workspaceId, teamId, slackUserId);
         Optional<String> login = accountId.flatMap(identityResolver::displayName);
         Optional<ConversationRefusal> refusal = conversationReady
-                ? accountId.flatMap(id -> conversationAdmission.refusal(workspaceId, id))
+                ? accountId.flatMap(id -> conversationAdmission.refusal(
+                        workspaceId,
+                        id,
+                        teams.findActive(workspaceId)
+                                .map(team -> team.connection().connectionId())
+                                .orElse(null)))
                 : Optional.empty();
         boolean channelMessagesAllowed =
                 !participantConsentRepository.blocksIngestion(workspaceId, teamId, slackUserId);
@@ -157,6 +162,7 @@ public class SlackAppHomeService {
                 case NO_AI -> "Off for you";
                 case CHOICE_REQUIRED -> "Choose your AI";
                 case PAUSED -> "Paused by an instance admin";
+                case OFF -> "Turned off by an admin";
                 case UNAVAILABLE -> "Unavailable for your AI choice";
             };
         } else if (!state.linked()) {

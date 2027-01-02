@@ -109,14 +109,18 @@ export const INSTANCE_ROUTES = {
 	"/_authenticated/admin/settings": {
 		url: "/admin/settings",
 		heading: "Settings",
-		mustReach: ["Publish statistics", "Personal admin protection"],
+		mustReach: ["Reviews", "Mentoring", "Publish statistics", "Personal admin protection"],
 	},
 	"/_authenticated/admin/usage": { url: "/admin/usage", heading: "AI models" },
 	"/_authenticated/admin/users": { url: "/admin/users", heading: "People" },
 	"/_authenticated/admin/workspaces": { url: "/admin/workspaces", heading: "Workspaces" },
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 
-const WORKSPACE_SETTING_SWITCHES = ["Require admin passkeys"];
+const WORKSPACE_SETTING_SWITCHES = [
+	"Shared conversations",
+	"Private conversations",
+	"Require admin passkeys",
+];
 
 export const WORKSPACE_ADMIN_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/admin/": {
@@ -205,7 +209,6 @@ export const PRACTICE_REVIEW_ROUTES = {
 			"Post on the work for the workspace",
 			"Feedback mode for Code quality",
 			"Feedback mode for Decisions are written down",
-			"Send feedback",
 			// Behind the closed "Automated review" tab.
 			"Start practice reviews",
 			"Start from work activity",

@@ -24,7 +24,6 @@ class PostedMarkersTest extends BaseUnitTest {
         assertThat(WorkspaceScmProjection.HEPHAESTUS_MARKER).isEqualTo("<!-- hephaestus");
         assertThat(FeedbackTestMarkers.marker("note", "line-1")).startsWith(WorkspaceScmProjection.HEPHAESTUS_MARKER);
         assertThat(GitLabLineNoteWriter.RANGE_PLACEMENT).startsWith(WorkspaceScmProjection.HEPHAESTUS_MARKER);
-        assertThat(ScmCommentFormatter.REQUEST_ANSWER_MARKER).startsWith(WorkspaceScmProjection.HEPHAESTUS_MARKER);
     }
 
     @Test

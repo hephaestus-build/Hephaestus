@@ -40,9 +40,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** A person who asks for a review by a comment gets a review, or the shared session is told why none started. */
 class ReviewCommandListenerTest extends BaseUnitTest {
     private static final ReviewRequest.CommentAnswer COMMAND =
-            new ReviewRequest.CommentAnswer(IntegrationKind.GITLAB, 44L, "gid://gitlab/MergeRequest/7 gid://d/abc");
+            new ReviewRequest.CommentAnswer(IntegrationKind.GITLAB, 44L, "abc123def456");
     private static final BotCommandReceivedEvent EVENT =
-            new BotCommandReceivedEvent(IntegrationKind.GITLAB, 11L, 22L, 1L, 33L, 44L, COMMAND.address());
+            new BotCommandReceivedEvent(IntegrationKind.GITLAB, 11L, 22L, 1L, 33L, 44L, COMMAND.thread());
 
     private final ReviewRequestService requests = mock(ReviewRequestService.class);
     private final ReviewEnded ended = mock(ReviewEnded.class);

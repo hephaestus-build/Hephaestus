@@ -253,7 +253,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractCheckAdmissionInteg
                         + "'kind', ?::text, 'commentId', ?::bigint, 'address', ?::text)) WHERE workspace_id = ? AND id = ?",
                 event.kind().name(),
                 event.commentId(),
-                event.replyAddress(),
+                event.thread(),
                 event.workspaceId(),
                 check.getReviewId());
         return check;

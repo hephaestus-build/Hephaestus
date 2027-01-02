@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.platform.runtime.time.TimeRange;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Code;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.DeliveryEvidenceDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.CommentsOffEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.FeedbackModeEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Problem;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.QueueStallEvidenceDTO;
@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewTimingDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewTimingStageDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.RunStatistics;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackSending;
-import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Duration;
@@ -55,7 +54,7 @@ class ReviewHealthServiceTest extends BaseUnitTest {
     @BeforeEach
     void startWithoutProblems() {
         queue(0, null, 0);
-        settings(PracticeDeliveryStatus.ACTIVE, 1, 2);
+        settings(true, 1, 2);
         when(practices.inUse(WORKSPACE)).thenReturn(List.of());
         lenient().when(modes.effectiveModes(WORKSPACE, List.of())).thenReturn(Map.of());
     }
@@ -139,14 +138,14 @@ class ReviewHealthServiceTest extends BaseUnitTest {
     @Test
     void shouldReportDeliveryOnlyWhilePaused() {
         assertThat(health.health(CONTEXT, READER)).isEmpty();
-        settings(PracticeDeliveryStatus.PAUSED, 1, 2);
+        settings(false, 1, 2);
 
         assertThat(health.health(CONTEXT, READER))
                 .containsExactly(new Problem(
-                        Code.DELIVERY_PAUSED,
+                        Code.COMMENTS_OFF,
                         Severity.WARNING,
-                        new DeliveryEvidenceDTO(PracticeDeliveryStatus.PAUSED),
-                        "get_feedback_settings"));
+                        new CommentsOffEvidenceDTO(false),
+                        "get_mentoring_settings"));
     }
 
     @Test
@@ -190,12 +189,12 @@ class ReviewHealthServiceTest extends BaseUnitTest {
     @Test
     void shouldReportNothingInScopeWhenEitherSelectionIsEmpty() {
         assertThat(health.health(CONTEXT, READER)).isEmpty();
-        settings(PracticeDeliveryStatus.ACTIVE, 0, 2);
+        settings(true, 0, 2);
         assertThat(health.health(CONTEXT, READER))
                 .containsExactly(new Problem(
                         Code.NOTHING_IN_SCOPE, Severity.WARNING, new ScopeEvidenceDTO(0, 2), "get_review_settings"));
 
-        settings(PracticeDeliveryStatus.ACTIVE, 1, 0);
+        settings(true, 1, 0);
         assertThat(health.health(CONTEXT, READER))
                 .containsExactly(new Problem(
                         Code.NOTHING_IN_SCOPE, Severity.WARNING, new ScopeEvidenceDTO(1, 0), "get_review_settings"));
@@ -204,7 +203,7 @@ class ReviewHealthServiceTest extends BaseUnitTest {
     @Test
     void shouldNotReportNothingInScopeWhenThereIsNothingToSelect() {
         assertThat(health.health(CONTEXT, READER)).isEmpty();
-        settings(PracticeDeliveryStatus.ACTIVE, new PracticeReviewScopeSummaryDTO(0, 0, 0, 0, 0, 7));
+        settings(true, new PracticeReviewScopeSummaryDTO(0, 0, 0, 0, 0, 7));
 
         assertThat(health.health(CONTEXT, READER)).isEmpty();
     }
@@ -242,14 +241,14 @@ class ReviewHealthServiceTest extends BaseUnitTest {
                         0L));
     }
 
-    private void settings(PracticeDeliveryStatus status, int repositories, int people) {
-        settings(status, new PracticeReviewScopeSummaryDTO(repositories, 1, people, 2, 0, 7));
+    private void settings(boolean comments, int repositories, int people) {
+        settings(comments, new PracticeReviewScopeSummaryDTO(repositories, 1, people, 2, 0, 7));
     }
 
-    private void settings(PracticeDeliveryStatus status, PracticeReviewScopeSummaryDTO scope) {
+    private void settings(boolean comments, PracticeReviewScopeSummaryDTO scope) {
         var config = mock(ReviewSettingsDTO.class);
         when(config.scopeSummary()).thenReturn(scope);
         when(settings.getSettings(CONTEXT)).thenReturn(config);
-        when(sending.of(WORKSPACE)).thenReturn(new FeedbackSending.State(status, 0));
+        when(sending.of(WORKSPACE)).thenReturn(new FeedbackSending.State(comments, false, 0));
     }
 }

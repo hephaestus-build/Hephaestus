@@ -123,7 +123,7 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
     }
 
     @Test
-    void shouldFindEditAndRemoveTheTextsOfADeclaredAction() {
+    void shouldFindEditAndRemoveTheTextsOfAnIntegrationAction() {
         String key = "act:v1:" + "a".repeat(40);
         String edit = DeliveryKeys.actionMarker("act:v1:" + "b".repeat(40));
         var texts = declared(key);

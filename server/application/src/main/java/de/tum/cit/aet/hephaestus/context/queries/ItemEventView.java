@@ -9,7 +9,7 @@ public record ItemEventView(
         ItemEventName name,
         @Nullable String itemVersion,
         @Nullable Stop stop,
-        Instant occurredAt) {
+        Instant recordedAt) {
     /** A source fact that prevents another attempt to follow the event. */
     public enum Stop {
         DUPLICATE_VERSION,

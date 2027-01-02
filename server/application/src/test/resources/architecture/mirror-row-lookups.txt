@@ -125,4 +125,3 @@ context.integrations.gitlab.entities.items.GitLabWorkRows#work -> GitLabWorkRows
 context.integrations.gitlab.entities.items.monitoring.ConnectionProjectService#rows -> ProjectRepository#findAllByServerIdAndNativeIdIn | HELD the projects that the connection of the workspace includes name the ids
 context.access.scm.ScmItemSourceAccess$Read#repository -> StoredWorkReader#repository | CHECKED the access authorizes the workspace for the repository of the item's source
 context.access.scm.ScmItemSourceAccess$Read#review -> StoredWorkReader#review | CHECKED the access authorizes the workspace for the repository of the item's source
-context.entities.items.scm.domain.item.EvidenceAdapter#locate -> StoredWorkReader#numbered | CHECKED the workspace monitors the repository and the adapter checks the connection again on the item

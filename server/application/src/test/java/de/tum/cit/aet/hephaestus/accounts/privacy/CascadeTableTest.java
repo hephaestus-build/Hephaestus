@@ -450,6 +450,8 @@ class CascadeTableTest extends BaseUnitTest {
             "instance_llm_settings",
             "issued_jwt",
             "item_event",
+            "item_event_on_behalf_of",
+            "item_event_change",
             "item_event_evidence",
             "item_event_requester",
             "llm_usage_event",

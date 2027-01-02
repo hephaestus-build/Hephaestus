@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.context.commands.action.SlackMessageAdapter.Pos
 import de.tum.cit.aet.hephaestus.context.commands.action.SlackRefusal;
 import de.tum.cit.aet.hephaestus.context.commands.action.Wanted;
 import de.tum.cit.aet.hephaestus.context.commands.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.context.commands.spi.SendPermission;
 import de.tum.cit.aet.hephaestus.context.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelActivation;
@@ -26,6 +27,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackConse
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackSendException;
+import de.tum.cit.aet.hephaestus.mentoring.settings.MentoringPermission;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -56,6 +58,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
     private final OutboundEgressGuard egressGuard;
     private final SlackReplyRemoval removals;
     private final SlackChannelActivation activation;
+    private final MentoringPermission permission;
     static final String NOTICE_OUTDATED = "NOTICE_OUTDATED";
 
     /** The recorded address of the first attempt, even if the person has moved to another DM. */
@@ -90,6 +93,22 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
             return true;
         }
         return kind.equals(SlackMessageAdapter.REMOVE);
+    }
+
+    /**
+     * A notice is a private message, so it obeys that switch. An announcement tells the readers of a channel that
+     * Hephaestus reads it, and it goes out also where Hephaestus takes no part in the conversation.
+     */
+    @Override
+    public @Nullable ActionStopReason switchedOff(ActionKind kind, long workspaceId, JsonNode body) {
+        if (!kind.equals(SlackMessageAdapter.NOTICE)) return null;
+        var notice = mapper.treeToValue(body, SlackNotice.class);
+        if (notice.always()) return null;
+        var permit = notice.permit();
+        if (permit == null) return ActionStopReason.OFF_MEANWHILE;
+        var now = permission.hold(new SendPermission.Message(workspaceId, permit.connectionId(), true, false));
+        if (now.off() != null) return now.off().reason();
+        return Objects.equals(permit.timesOff(), now.timesOff()) ? null : ActionStopReason.OFF_MEANWHILE;
     }
 
     private void requireWriteAllowed() {

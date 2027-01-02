@@ -272,7 +272,8 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         }
         if (!changedFields.isEmpty() || event.changes() == null) {
             eventPublisher.publishEvent(
-                    new ScmDomainEvent.IssueUpdated(payload(issue), changedFields, actorContext(event, context)));
+                    new ScmDomainEvent.IssueUpdated(payload(issue), changedFields, actorContext(event, context))
+                            .since(previous));
         }
         return issue;
     }
@@ -424,7 +425,8 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
             Set<String> changedFields = changedReviewFields(previous, current);
             // Without a provider date or a diff, the snapshot proves no new observation.
             if (updatedAt != null || !changedFields.isEmpty()) {
-                eventPublisher.publishEvent(new ScmDomainEvent.IssueUpdated(current, changedFields, context.event()));
+                eventPublisher.publishEvent(
+                        new ScmDomainEvent.IssueUpdated(current, changedFields, context.event()).since(previous));
             }
         }
 
@@ -451,7 +453,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         if (!Objects.equals(previous.milestone(), current.milestone())) changed.add("milestone");
         changed.addAll(changedDates(previous, current));
         if (!new HashSet<>(previous.labels()).equals(new HashSet<>(current.labels()))
-                || !new HashSet<>(previous.assignees()).equals(new HashSet<>(current.assignees()))) {
+                || !new HashSet<>(previous.assigneeIds()).equals(new HashSet<>(current.assigneeIds()))) {
             changed.add("relationships");
         }
         return changed;
@@ -503,7 +505,8 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         if (!processed.superseded() && issue.getState() == GitLabIssue.State.OPENED) {
             ScmEventPayload.IssueData issueData = payload(issue);
             eventPublisher.publishEvent(new ScmDomainEvent.IssueUpdated(
-                    issueData, Set.of("state"), reopened(event, issue, actorContext(event, context))));
+                            issueData, Set.of("state"), reopened(event, issue, actorContext(event, context)))
+                    .since(processed.previous()));
             eventPublisher.publishEvent(
                     new ScmDomainEvent.IssueReopened(issueData, reopened(event, issue, context.event())));
             log.debug("Reopened issue: issueId={}", issue.getId());

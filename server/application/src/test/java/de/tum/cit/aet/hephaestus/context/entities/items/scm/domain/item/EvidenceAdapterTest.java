@@ -2,23 +2,18 @@ package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item;
 
 import static de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.GitHubStoredWorkFixtures.over;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemAccess;
-import de.tum.cit.aet.hephaestus.context.commands.spi.ActionTargets;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService.IndexedItem;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.Evidence;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.ToolStoredRepositories;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
@@ -34,7 +29,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repo
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -88,47 +82,6 @@ class EvidenceAdapterTest extends BaseUnitTest {
         assertThat(place(VERSION)).contains(new Evidence.Place(5L, type.name(), SERVER, subject, 8720, BASE, HEAD));
         assertThat(evidence.work(WORKSPACE, ITEM))
                 .contains(new Evidence.Work(5L, target, SERVER, "group/project", ITEM, null, Instant.EPOCH));
-    }
-
-    @ParameterizedTest
-    @CsvSource({"GITHUB, group/project#23", "GITLAB, group/project!23"})
-    void shouldNameAPullRequestForAnActionAndFindItAgain(IdentityProviderType type, String subject) {
-        provider(type);
-        stored(type, true);
-        var change = type == IdentityProviderType.GITHUB ? ScmItemEvents.PULL_REQUEST : ScmItemEvents.MERGE_REQUEST;
-
-        var address = evidence.address(WORKSPACE, ITEM).orElseThrow();
-
-        assertThat(address)
-                .isEqualTo(new ActionTargets.Address(
-                        Objects.requireNonNull(IntegrationKind.of(type)), 5L, change.value(), "5151#23"));
-        var repo = new StoredRepository(REPOSITORY, PROVIDER, 5151L, "group/project", null, null);
-        doReturn(List.of(new ToolStoredRepositories.Monitored(1, 5, repo.path(), repo)))
-                .when(rows)
-                .monitored(WORKSPACE);
-        doReturn(Optional.of(WORK)).when(rows).numbered(REPOSITORY, change, 23);
-        var item = new ItemRef(WORKSPACE, ITEM, change, 5L);
-        when(selections.work(WORKSPACE, 5L, List.of(item.kind().value()), WORK))
-                .thenReturn(Optional.of(new ScmItemQueryRepository.Selection(
-                        WORKSPACE, 5L, ITEM, item.kind().value())));
-        assertThat(evidence.locate(WORKSPACE, 5L, address.kind(), address.item()))
-                .contains(new ActionTargets.Located(ITEM, SERVER, subject, 8720));
-
-        when(repositories.isConnected(WORKSPACE, 5L, REPOSITORY, true)).thenReturn(false);
-        assertThat(evidence.address(WORKSPACE, ITEM)).isEmpty();
-        assertThat(evidence.locate(WORKSPACE, 5L, address.kind(), address.item()))
-                .isEmpty();
-    }
-
-    @Test
-    void shouldNameNoIssueAndNoUnknownKeyForAnAction() {
-        provider(IdentityProviderType.GITHUB);
-        stored(IdentityProviderType.GITHUB, false);
-
-        assertThat(evidence.address(WORKSPACE, ITEM)).isEmpty();
-        assertThat(evidence.locate(WORKSPACE, 5L, "github.issue", "5151#23")).isEmpty();
-        assertThat(evidence.locate(WORKSPACE, 5L, "github.pull_request", "group/project#23"))
-                .isEmpty();
     }
 
     @Test

@@ -36,7 +36,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckValidity;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
-import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
 import de.tum.cit.aet.hephaestus.reviews.spi.UnverifiableReason;
@@ -243,14 +242,16 @@ public class FeedbackGate {
         boolean modelAllowed = policy.isPresent() && !policy.get().getRefusesAi() && stop != FeedbackStopReason.NO_AI;
         // Comments on your work stops only the copy on the work. The practice page and the conversation reach the
         // developer alone, so they arrive whatever the toggle says.
+        boolean onWork = feedback.getDestination() == FeedbackDestination.ON_WORK;
         boolean deliveryEnabled = policy.isPresent()
-                && (feedback.getDestination() != FeedbackDestination.ON_WORK
-                        || policy.get().getDeliveryEnabled())
+                && (!onWork || policy.get().getDeliveryEnabled())
                 && !reads.accountSuppressed(feedback.getDeveloperId());
-        // The revision rises only when an admin pauses sending, so a resume releases no feedback from before the pause.
+        // The number rises only when an admin turns shared conversations off, so turning them on releases no comment
+        // from
+        // before. The practice page is no conversation, so the switch does not reach it.
         long admitted = review.map(FeedbackReviews.SendFacts::rolloutRevision).orElse(0L);
         long evaluated =
-                policy.map(FeedbackBasisRepository.PolicyRow::getPauseCount).orElse(0L);
+                policy.map(FeedbackBasisRepository.PolicyRow::getSharedTimesOff).orElse(0L);
         var facts = new FeedbackCheckFacts(
                 admitted,
                 evaluated,
@@ -271,14 +272,14 @@ public class FeedbackGate {
                                 : new MaySpeak.Review(
                                         review.get().status(), review.get().origin(), answer),
                         policy.isPresent(),
-                        admitted != evaluated,
+                        onWork && admitted != evaluated,
                         inScope,
                         deliveryEnabled,
                         incorrect,
                         basis,
                         work,
                         authorized,
-                        policy.isPresent() && policy.get().getDeliveryStatus() == PracticeDeliveryStatus.PAUSED),
+                        onWork && policy.isPresent() && !policy.get().getSharedOn()),
                 fact -> isTrue(fact, feedback, support, work, reads));
         if (refusal == FeedbackStopReason.UNCORROBORATED
                 && support.stream()

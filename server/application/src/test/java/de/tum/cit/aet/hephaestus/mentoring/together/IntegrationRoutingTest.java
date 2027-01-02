@@ -24,6 +24,8 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Recei
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.queries.ObservedItems;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalMessageIntake;
+import de.tum.cit.aet.hephaestus.mentoring.settings.MentoringPermission;
+import de.tum.cit.aet.hephaestus.mentoring.settings.MentoringSwitchFixtures;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceMemberships;
 import java.time.Instant;
@@ -36,6 +38,8 @@ import org.springframework.context.ApplicationEventPublisher;
 
 @Tag("unit")
 class IntegrationRoutingTest {
+    private final MentoringPermission permission = MentoringSwitchFixtures.allOn();
+
     @Test
     void directMessagesStayInTheirChannelAndNeedAnActiveMemberButNoWorkItem() {
         var items = mock(ObservedItems.class);
@@ -44,7 +48,17 @@ class IntegrationRoutingTest {
         var events = mock(ApplicationEventPublisher.class);
         var intake = mock(PersonalMessageIntake.class);
         var routing = new IntegrationRouting(
-                items, accounts, members, mock(), mock(), mock(), mock(), events, mock(), Optional.of(intake));
+                items,
+                accounts,
+                members,
+                mock(),
+                mock(),
+                mock(),
+                mock(),
+                events,
+                mock(),
+                permission,
+                Optional.of(intake));
         var principal = new Principal(1, 2, 3, "chat", "team", "bot");
         var fact = new Observation(
                 Observation.Kind.MESSAGE_ADDED,
@@ -78,7 +92,7 @@ class IntegrationRoutingTest {
         var actions = mock(IntegrationActions.class);
         var plans = mock(PlanLock.class);
         var routing = new IntegrationRouting(
-                items, mock(), mock(), actions, mock(), mock(), plans, mock(), mock(), Optional.empty());
+                items, mock(), mock(), actions, mock(), mock(), plans, mock(), mock(), permission, Optional.empty());
         var principal = new Principal(1, 2, 3, "notes", "team", "bot");
         var fact = new Observation(
                 Observation.Kind.MESSAGE_ADDED,
@@ -128,7 +142,7 @@ class IntegrationRoutingTest {
         var members = mock(WorkspaceMemberships.class);
         var plans = mock(PlanLock.class);
         var routing = new IntegrationRouting(
-                items, accounts, members, mock(), mock(), mock(), plans, mock(), mock(), Optional.empty());
+                items, accounts, members, mock(), mock(), mock(), plans, mock(), mock(), permission, Optional.empty());
         var principal = new Principal(1, 2, 3, "notes", "team", "bot");
         var current = Optional.of(new Integration.State(new ProviderVersion("head"), "readers", "msg", "open"));
         when(items.hold(principal, 4)).thenReturn(Optional.of(mock(ItemKind.class)));

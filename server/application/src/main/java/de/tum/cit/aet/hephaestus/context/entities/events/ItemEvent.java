@@ -20,20 +20,16 @@ import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
-// The changelog also holds one event of a name per version in the partial unique index uk_item_event_version, which
-// JPA cannot express: every name except github.pull_request.checks_completed, which records one event per settled run
-// set
-// and dedupes on its source key.
+// The changelog also holds two partial unique indexes, which JPA cannot express. uk_item_event_version: one event of a
+// name per version and part, if the event is once_per_version. uk_item_event_source: one event of a name per source key
+// and part. What an event changed is in item_event_change, which has no entity.
 @Entity
 @Table(
         name = "item_event",
         uniqueConstraints = {
             @UniqueConstraint(
                     name = "uk_item_event_workspace",
-                    columnNames = {"id", "workspace_id"}),
-            @UniqueConstraint(
-                    name = "uk_item_event_source",
-                    columnNames = {"workspace_id", "item_id", "name", "source_key"})
+                    columnNames = {"id", "workspace_id"})
         })
 @Getter
 @Setter
@@ -54,6 +50,16 @@ public class ItemEvent {
     @Column(name = "name", nullable = false, length = 128, updatable = false)
     private String name;
 
+    /** The type of the part that the event is about. Null, with its key, for an event about the item as a whole. */
+    @Nullable
+    @Column(name = "part_type", length = 64, updatable = false)
+    private String partType;
+
+    /** The key of the part, which is unique for its type in the item. */
+    @Nullable
+    @Column(name = "part_key", columnDefinition = "text", updatable = false)
+    private String partKey;
+
     /** The exact evidence version, or null when the source has never pinned one for this occasion. */
     @Nullable
     @Column(name = "item_version", columnDefinition = "text")
@@ -72,10 +78,13 @@ public class ItemEvent {
     @Column(name = "source_key", length = 512)
     private String sourceKey;
 
+    /** When Hephaestus stored the event. Retention, deadlines and the order of reviews count from it. */
     @Column(name = "recorded_at", nullable = false, insertable = false, updatable = false)
     private Instant recordedAt;
 
-    @Column(name = "occurred_at", nullable = false)
+    /** When the act happened, as the provider dates exactly this act. Null if the provider gives no such time. */
+    @Nullable
+    @Column(name = "occurred_at", updatable = false)
     private Instant occurredAt;
 
     @Enumerated(EnumType.STRING)
@@ -85,6 +94,15 @@ public class ItemEvent {
     @Nullable
     @Column(name = "actor_user_id")
     private Long actorUserId;
+
+    /** The person for whom the actor acted. */
+    @Nullable
+    @Column(name = "on_behalf_of_user_id")
+    private Long onBehalfOfUserId;
+
+    /** Whether the kind declared at most one event of this name for each version, when the event was recorded. */
+    @Column(name = "once_per_version", nullable = false, updatable = false)
+    private boolean oncePerVersion;
 
     @Nullable
     @Column(name = "requested_by_id")

@@ -57,6 +57,7 @@ import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.net.URI;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -224,6 +225,35 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
                         "9001",
                         null)))
                 .hasRootCauseInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void shouldFollowAnItemFromItsFirstSupplyOfEachConnectionAndAgainAfterAWithdrawal() {
+        long workspace = workspace();
+        var first = connected(workspace, IdentityProviderType.GITHUB, 42);
+        var second = connected(workspace, IdentityProviderType.GITHUB, 43);
+        var root = new ItemKind(ItemKind.GITHUB_REPOSITORY);
+        long item = open(first, root, "9001", null).itemId();
+        var since = followedSince(first, item);
+        open(first, root, "9001", null);
+        open(second, root, "9001", null);
+        assertThat(followedSince(first, item)).isEqualTo(since);
+        assertThat(followedSince(second, item)).isAfter(since);
+
+        transactions.executeWithoutResult(
+                status -> assertThat(imports.withdraw(first.toRef(), item)).isTrue());
+        open(first, root, "9001", null);
+        assertThat(followedSince(first, item)).isAfter(followedSince(second, item));
+    }
+
+    private Instant followedSince(Connection connection, long item) {
+        return Objects.requireNonNull(new JdbcTemplate(dataSource)
+                        .queryForObject(
+                                "SELECT followed_since FROM item_connection WHERE connection_id=? AND item_id=?",
+                                Timestamp.class,
+                                connection.getId(),
+                                item))
+                .toInstant();
     }
 
     @Test

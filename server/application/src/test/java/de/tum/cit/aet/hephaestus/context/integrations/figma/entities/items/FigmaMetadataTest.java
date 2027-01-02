@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.AccessRule.Rea
 import de.tum.cit.aet.hephaestus.context.connections.integrations.AccessRule.Request;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ExpiredCredentialException;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.AwayException;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
@@ -37,8 +38,10 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 
 @Tag("unit")
 class FigmaMetadataTest {
@@ -73,8 +76,11 @@ class FigmaMetadataTest {
         var source = new FigmaRead(files, clients, mock(), mock(), mock());
         var active = mock(ItemReaders.class);
         when(active.active(1)).thenReturn(Map.of(2L, "figma"));
+        var integration = new FigmaIntegration().figma(source, files);
+        ObjectProvider<Integration<?, ?, ?, ?>> integrations = mock();
+        when(integrations.stream()).thenAnswer(_ -> Stream.of(integration));
         var work = new WorkDeclarations(
-                List.of(new FigmaIntegration().figma(source, files)),
+                integrations,
                 new IntegrationManifestRegistry(List.of(new FigmaManifest())),
                 ReviewDescriptors.all(),
                 active,

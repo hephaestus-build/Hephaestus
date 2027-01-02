@@ -48,9 +48,9 @@ public record ReviewRequest(
     /** The due occasion can be an older member of the window that starts this review. */
     public record OccasionClaim(UUID id, UUID token) {}
 
-    /** The provider comment and, when available, the address for an immediate answer without a feedback send. */
+    /** The comment that asked, and its thread as the integration names it for a reply. */
     public record CommentAnswer(
-            IntegrationKind kind, long commentId, @Nullable String address) {}
+            IntegrationKind kind, long commentId, @Nullable String thread) {}
 
     public ReviewRequest {
         practiceIds = List.copyOf(practiceIds);

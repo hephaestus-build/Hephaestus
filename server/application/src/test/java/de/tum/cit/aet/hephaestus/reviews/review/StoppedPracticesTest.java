@@ -60,7 +60,7 @@ class StoppedPracticesTest extends BaseUnitTest {
     private final PracticeWorkflows workflows = mock(PracticeWorkflows.class);
     private final StoppedPractices stopped = new StoppedPractices(
             WorkspacePortFixtures.queries(workspaces),
-            new ReviewGate(mock(ReviewPracticeQueries.class), items, new JsonMapper()),
+            new ReviewGate(mock(ReviewPracticeQueries.class), items, new JsonMapper(), ReviewSwitchFixtures.on()),
             items,
             models,
             workflows);

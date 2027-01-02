@@ -336,13 +336,6 @@ class ProductionSchemaContractIntegrationTest {
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_practice_settings_default_feedback_mode");
 
-        assertThatThrownBy(() -> jdbcTemplate.update(
-                        "INSERT INTO feedback_settings (workspace_id, version, delivery_status)"
-                                + " VALUES (?, 0, 'INVALID')",
-                        workspaceId))
-                .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("ck_feedback_settings_delivery_status");
-
         assertThat(jdbcTemplate.queryForObject(
                         "SELECT review_scope_repositories FROM review_settings WHERE workspace_id = ?",
                         String.class,

@@ -126,7 +126,7 @@ public class ReviewDue {
             return null;
         }
         if (!state.isTerminal()
-                && !Objects.requireNonNull(row.getOccurredAt()).isAfter(now.minus(properties.pendingLapseAfter()))) {
+                && !Objects.requireNonNull(row.getRecordedAt()).isAfter(now.minus(properties.pendingLapseAfter()))) {
             var reason = row.getReason() == null ? null : ReviewRequestReason.valueOf(row.getReason());
             var decision = (OccasionSettlement.Next.Decide) OccasionSettlement.next(
                             state, OccasionSettlement.Role.NEWEST, OccasionSettlement.Outcome.EXPIRED, reason)

@@ -271,8 +271,13 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
         var canonical = itemSource.pin(item, null).version();
         assertThat(canonical).isNotEqualTo(original);
         var occasion = occasionRows
-                .findByWorkspaceIdAndItemIdAndNameAndItemVersion(
-                        item.workspaceId(), item.itemId(), ScmItemEvents.ISSUE_UPDATED.value(), canonical.value())
+                .findByWorkspaceIdAndItemIdAndNameAndItemVersionAndPartTypeAndPartKey(
+                        item.workspaceId(),
+                        item.itemId(),
+                        ScmItemEvents.ISSUE_UPDATED.value(),
+                        canonical.value(),
+                        null,
+                        null)
                 .orElseThrow();
         assertThat(occasion.getFoundBy()).isEqualTo(FoundBy.SYNC);
         resetSync(workspace);
@@ -304,11 +309,13 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
                         .count())
                 .isOne();
         assertThat(occasionRows
-                        .findByWorkspaceIdAndItemIdAndNameAndItemVersion(
+                        .findByWorkspaceIdAndItemIdAndNameAndItemVersionAndPartTypeAndPartKey(
                                 item.workspaceId(),
                                 item.itemId(),
                                 ScmItemEvents.ISSUE_UPDATED.value(),
-                                canonical.value())
+                                canonical.value(),
+                                null,
+                                null)
                         .orElseThrow()
                         .getId())
                 .isEqualTo(occasion.getId());

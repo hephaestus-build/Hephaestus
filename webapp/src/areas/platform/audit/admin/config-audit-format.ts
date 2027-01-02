@@ -15,6 +15,7 @@ export const ENTITY_TYPE_LABELS: Record<EntityType, string> = {
 	ACTIVITY_AUTOMATION: "Activity automation",
 	WORKSPACE_FEATURES: "Feature flags",
 	MENTORING_PLAN: "Mentoring plan",
+	MENTORING_SETTINGS: "Conversations",
 	WORKSPACE_SUPPORT_RESOURCES: "Support resources",
 	PROJECT_SELECTION: "Followed GitLab projects",
 	MEMBER_CONNECTION: "People who join from a connection",

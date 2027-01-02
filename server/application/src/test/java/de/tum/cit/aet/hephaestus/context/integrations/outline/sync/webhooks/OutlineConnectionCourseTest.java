@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionVers
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration.Operation;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration.State;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
@@ -53,7 +52,6 @@ import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import java.net.URI;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -100,7 +98,7 @@ class OutlineConnectionCourseTest extends BaseUnitTest {
             new ActionDispatcher(integration.actions(), key -> Optional.ofNullable(receipts.get(key)));
     private ConnectionClient client;
 
-    private ConnectionClient connect(String team, Set<Operation> operations) {
+    private ConnectionClient connect(String team) {
         var receiver = new Receiver(1, 5);
         var transport = OutlineClientFixture.transport(OutlineClientFixture.client(wiki::answer, SERVER));
         return new ConnectionClient(
@@ -111,7 +109,6 @@ class OutlineConnectionCourseTest extends BaseUnitTest {
                         URI.create(SERVER),
                         team,
                         new ConnectionVersion(1, 1),
-                        operations,
                         Optional.of(new BearerToken("key", null))),
                 integration.connect().reads());
     }
@@ -120,7 +117,7 @@ class OutlineConnectionCourseTest extends BaseUnitTest {
     void setUp() {
         lenient().when(documents.selectedDocument(1, 5, 3, 17)).thenReturn(Optional.of(DOCUMENT));
         wiki.comment(QUESTION, DOCUMENT, null, PERSON, "Why this lock?");
-        client = connect("team", EnumSet.allOf(Operation.class));
+        client = connect("team");
     }
 
     private UnconfirmedAction<ActionHandler.Target> action(String name, String key, ActionInput input) {
@@ -182,7 +179,16 @@ class OutlineConnectionCourseTest extends BaseUnitTest {
         var routing = mock(EventRouter.Routing.class);
         when(routing.facts(any(), eq(client.principal()), any()))
                 .thenReturn(new EventRouter.Facts(
-                        true, true, false, false, false, false, false, Optional.empty(), Set.of(), Set.of()));
+                        true,
+                        true,
+                        Optional.empty(),
+                        false,
+                        false,
+                        false,
+                        false,
+                        Optional.empty(),
+                        Set.of(),
+                        Set.of()));
         var readers = mock(ItemReaders.class);
         PartReads<?> shared = mock();
         var body = new ItemParts.Address("outline.document", "17", "body", Optional.empty(), Optional.of("3"));
@@ -512,10 +518,8 @@ class OutlineConnectionCourseTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRequireTheRightTeamAndExplicitPermission() {
-        assertThatThrownBy(() -> connect("other", Set.of())).isInstanceOf(SecurityException.class);
-        client = connect("team", Set.of());
-        assertThatThrownBy(() -> dispatcher.perform(reply(), client, op -> {})).isInstanceOf(SecurityException.class);
+    void shouldRequireTheRightTeam() {
+        assertThatThrownBy(() -> connect("other")).isInstanceOf(SecurityException.class);
         assertThat(wiki.writes).isEmpty();
     }
 

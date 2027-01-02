@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeMode;
-import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -66,20 +65,20 @@ public interface FeedbackBasisRepository extends JpaRepository<TextSource, UUID>
             @Param("claimedAccountId") long claimedAccountId, @Param("unclaimedAccountId") long unclaimedAccountId);
 
     @Query(value = """
-        SELECT s.delivery_status AS deliveryStatus,s.pause_count AS pauseCount,
+        SELECT s.organization_on AND s.workspace_shared AS sharedOn,s.shared_off_count AS sharedTimesOff,
           r.repositories AS repositoryScope,r.people AS peopleScope,m.review_selected AS selected,NOT m.is_current AS departed,
           a.refuses_ai AS refusesAi,a.feedback_delivery_enabled AS deliveryEnabled
         FROM public.member_view m JOIN account_view a ON a.account_id=m.account_id
-          CROSS JOIN LATERAL public.workspace_feedback_sending(m.workspace_id) s
+          CROSS JOIN LATERAL public.mentoring_switches(m.workspace_id, NULL) s
           CROSS JOIN LATERAL public.workspace_review_scope(m.workspace_id) r
         WHERE m.workspace_id=:workspaceId AND a.account_id=:developerId
         """, nativeQuery = true)
     Optional<PolicyRow> policy(@Param("workspaceId") long workspaceId, @Param("developerId") long developerId);
 
     interface PolicyRow {
-        PracticeDeliveryStatus getDeliveryStatus();
+        boolean getSharedOn();
 
-        long getPauseCount();
+        long getSharedTimesOff();
 
         ReviewScopeMode getRepositoryScope();
 

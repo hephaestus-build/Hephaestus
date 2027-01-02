@@ -1,4 +1,4 @@
-import type { WorkspaceListItem, WorkspaceMembership } from "@/api/types.gen";
+import type { MentoringSettings, WorkspaceListItem, WorkspaceMembership } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 import { exampleWireReference } from "@/stories/integrations/test-data";
 
@@ -62,3 +62,9 @@ export function ownMembership(
 		...overrides,
 	};
 }
+
+export const mentoringSettings = {
+	sharedConversations: true,
+	privateConversations: true,
+	offForOrganization: false,
+} satisfies MentoringSettings;

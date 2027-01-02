@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.context.entities.items.spi;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.List;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -13,8 +15,14 @@ import org.jspecify.annotations.Nullable;
  *     {@code participants}, with each mirror user id and exact native identity, to find it when a person is erased
  * @param sourceKey the provider event's own identity; a second occasion of this name with the same key is the same
  *     event delivered again and records nothing
+ * @param occurredAt when the act happened, as the provider dates exactly this act; null if the provider gives no such
+ *     time. The last update of the work is not such a time
  * @param providerTime when the provider dates work that no webhook named: what a sync found, or what a webhook showed
  *     beside its own event. It decides whether the work is too late for a review; null for any other work
+ * @param part the part of the item that the occasion is about, such as one review; null for the item as a whole
+ * @param onBehalfOfUserId the person for whom the actor acted, such as the owner of a token that an app used; null if
+ *     the provider names nobody
+ * @param changes what the occasion changed, at most {@link #MAX_CHANGES}
  */
 public record ItemEventInput(
         long workspaceId,
@@ -22,18 +30,76 @@ public record ItemEventInput(
         ItemEventName name,
         @Nullable String itemVersion,
         @Nullable String pendingFence,
-        Instant occurredAt,
+        @Nullable Instant occurredAt,
         FoundBy foundBy,
         @Nullable Long actorUserId,
         @Nullable Long requestedById,
         @Nullable String evidence,
         @Nullable String sourceKey,
-        @Nullable ProviderTime providerTime) {
+        @Nullable ProviderTime providerTime,
+        @Nullable Part part,
+        @Nullable Long onBehalfOfUserId,
+        List<ItemEventChange> changes) {
     /** @param actedAt when the act happened at the provider, or null if the provider does not say */
     public record ProviderTime(@Nullable Instant actedAt) {}
 
+    /**
+     * A part of an item.
+     *
+     * @param type a common name, such as {@code review}, or a name of one tool, such as {@code figma.node}
+     * @param key unique for the type in the item, at most {@link #MAX_KEY_BYTES} as UTF-8
+     */
+    public record Part(String type, String key) {
+        /** The unique indexes hold the key, and PostgreSQL limits the bytes of an index entry. */
+        public static final int MAX_KEY_BYTES = 1024;
+
+        private static final Pattern TYPE = Pattern.compile("[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)?");
+
+        public Part {
+            if (type.length() > 64
+                    || !TYPE.matcher(type).matches()
+                    || key.isBlank()
+                    || key.getBytes(StandardCharsets.UTF_8).length > MAX_KEY_BYTES)
+                throw new IllegalArgumentException("Invalid part of an item");
+        }
+    }
+
     /** The largest retained evidence, as UTF-8. A source does not retain a larger record and never truncates one. */
     public static final int MAX_EVIDENCE_BYTES = 1024 * 1024;
+
+    public static final int MAX_CHANGES = 1000;
+
+    /** An occasion about the item as a whole. */
+    public ItemEventInput(
+            long workspaceId,
+            long itemId,
+            ItemEventName name,
+            @Nullable String itemVersion,
+            @Nullable String pendingFence,
+            @Nullable Instant occurredAt,
+            FoundBy foundBy,
+            @Nullable Long actorUserId,
+            @Nullable Long requestedById,
+            @Nullable String evidence,
+            @Nullable String sourceKey,
+            @Nullable ProviderTime providerTime) {
+        this(
+                workspaceId,
+                itemId,
+                name,
+                itemVersion,
+                pendingFence,
+                occurredAt,
+                foundBy,
+                actorUserId,
+                requestedById,
+                evidence,
+                sourceKey,
+                providerTime,
+                null,
+                null,
+                List.of());
+    }
 
     public ItemEventInput(
             long workspaceId,
@@ -41,7 +107,7 @@ public record ItemEventInput(
             ItemEventName name,
             @Nullable String itemVersion,
             @Nullable String pendingFence,
-            Instant occurredAt,
+            @Nullable Instant occurredAt,
             FoundBy foundBy,
             @Nullable Long actorUserId,
             @Nullable Long requestedById) {
@@ -66,7 +132,7 @@ public record ItemEventInput(
             ItemEventName name,
             @Nullable String itemVersion,
             @Nullable String pendingFence,
-            Instant occurredAt,
+            @Nullable Instant occurredAt,
             FoundBy foundBy,
             @Nullable Long actorUserId,
             @Nullable Long requestedById,
@@ -91,7 +157,7 @@ public record ItemEventInput(
             long itemId,
             ItemEventName name,
             String itemVersion,
-            Instant occurredAt,
+            @Nullable Instant occurredAt,
             FoundBy foundBy,
             @Nullable Long actorUserId,
             @Nullable Long requestedById) {
@@ -111,6 +177,7 @@ public record ItemEventInput(
     }
 
     public ItemEventInput {
+        changes = List.copyOf(changes);
         // A provider's occasion is found by its webhook or a sync; Hephaestus schedules only the follow-up of carried
         // practices, which no provider latency measure counts.
         if ((foundBy == FoundBy.SCHEDULE
@@ -123,9 +190,51 @@ public record ItemEventInput(
                 || (pendingFence != null && (pendingFence.isBlank() || pendingFence.length() > 1024))
                 || (actorUserId != null && actorUserId <= 0)
                 || (requestedById != null && requestedById <= 0)
+                || (onBehalfOfUserId != null && onBehalfOfUserId <= 0)
+                || changes.size() > MAX_CHANGES
                 || (evidence != null && !fits(evidence))
                 || (sourceKey != null && (sourceKey.isBlank() || sourceKey.length() > 512)))
             throw new IllegalArgumentException("Invalid item event");
+    }
+
+    /** The same occasion, about one part of the item. */
+    public ItemEventInput about(Part about) {
+        return new ItemEventInput(
+                workspaceId,
+                itemId,
+                name,
+                itemVersion,
+                pendingFence,
+                occurredAt,
+                foundBy,
+                actorUserId,
+                requestedById,
+                evidence,
+                sourceKey,
+                providerTime,
+                about,
+                onBehalfOfUserId,
+                changes);
+    }
+
+    /** The same occasion, with what it changed and the person for whom the actor acted. */
+    public ItemEventInput changing(@Nullable Long actedForUserId, List<ItemEventChange> changed) {
+        return new ItemEventInput(
+                workspaceId,
+                itemId,
+                name,
+                itemVersion,
+                pendingFence,
+                occurredAt,
+                foundBy,
+                actorUserId,
+                requestedById,
+                evidence,
+                sourceKey,
+                providerTime,
+                part,
+                actedForUserId,
+                changed);
     }
 
     /** Whether {@code evidence} is a record core can retain: not blank and at most {@link #MAX_EVIDENCE_BYTES}. */

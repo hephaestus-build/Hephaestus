@@ -648,15 +648,17 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                         importRepository(workspaceId, fixture.repository().id());
                 var parent = StoredWorkFixtures.selectWork(workspaceId, repositoryItem.itemId(), pull.id());
                 var child = StoredWorkFixtures.selectReview(workspaceId, parent.itemId(), review);
-                var event = events.findByWorkspaceIdAndItemIdAndNameAndItemVersion(
+                var event = events.findByWorkspaceIdAndItemIdAndNameAndItemVersionAndPartTypeAndPartKey(
                                 workspaceId,
                                 child.itemId(),
                                 ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED.value(),
-                                pin(child, null).version().value())
+                                pin(child, null).version().value(),
+                                null,
+                                null)
                         .orElseThrow();
                 assertThat(event.getActorUserId()).isEqualTo(fixture.author().getId());
                 assertThat(event.getRequestedById()).isNull();
-                assertThat(event.getOccurredAt()).isEqualTo(context.occurredAt());
+                assertThat(event.getOccurredAt()).isEqualTo(submission.submittedAt());
             }
             assertThat(reviewSnapshot.state()).containsEntry("baseBranch", "main");
             assertThat(currentVersion(reviewRef)).contains(reviewSnapshot.version());
@@ -2288,7 +2290,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                     payloads().issue(setup.parent().id()),
                     Set.of(ScmItemEvents.ISSUE_PROGRESS_FIELD),
                     Instant.now().minus(Duration.ofHours(expired ? 7 : 0)),
-                    foundBySync(setup.fixture(), type)));
+                    foundBySync(setup.fixture(), type),
+                    null));
         });
 
         assertThat(PostgreSQLTestContainer.ownerJdbc()

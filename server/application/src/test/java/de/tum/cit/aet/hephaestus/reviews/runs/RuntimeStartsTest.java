@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.platform.telemetry.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewSwitchFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -59,6 +60,7 @@ class RuntimeStartsTest {
                 client,
                 outcomes,
                 EmergencyStops.off(),
+                ReviewSwitchFixtures.on(),
                 mock(RestoreHold.class),
                 mock(RuntimeStartBody.class),
                 Clock.systemUTC());
@@ -104,6 +106,7 @@ class RuntimeStartsTest {
                 client,
                 outcomes,
                 EmergencyStops.off(),
+                ReviewSwitchFixtures.on(),
                 mock(RestoreHold.class),
                 mock(RuntimeStartBody.class),
                 Clock.systemUTC());
@@ -162,6 +165,7 @@ class RuntimeStartsTest {
         var restore = mock(RestoreHold.class);
         var bodies = mock(RuntimeStartBody.class);
         var json = JsonMapper.builder().build();
+        var permission = ReviewSwitchFixtures.on();
         var starts = new RuntimeStarts(
                 runs,
                 mock(ReviewRepository.class),
@@ -172,6 +176,7 @@ class RuntimeStartsTest {
                 client,
                 outcomes,
                 stop,
+                permission,
                 restore,
                 bodies,
                 Clock.fixed(startsAt.plusSeconds(3600), ZoneOffset.UTC));
@@ -215,6 +220,12 @@ class RuntimeStartsTest {
         starts.start(7, run.getRunId());
         assertThat(review.firstStartedAt()).as("the stop is on").isNull();
         when(outcomes.reconcile(held, "running")).thenReturn(false, true);
+        when(permission.hold()).thenReturn(false, true);
+        starts.start(7, run.getRunId());
+        assertThat(review.firstStartedAt())
+                .as("an admin turned Reviews off after the start was proposed")
+                .isNull();
+        when(outcomes.reconcile(held, "running")).thenReturn(false, true);
         starts.start(7, run.getRunId());
 
         assertThat(review.firstStartedAt()).isEqualTo(startsAt);
@@ -238,6 +249,7 @@ class RuntimeStartsTest {
                 mock(RuntimeClient.class),
                 outcomes,
                 stop,
+                ReviewSwitchFixtures.on(),
                 restore,
                 mock(RuntimeStartBody.class),
                 Clock.systemUTC());
@@ -275,6 +287,7 @@ class RuntimeStartsTest {
                 mock(RuntimeClient.class),
                 outcomes,
                 EmergencyStops.off(),
+                ReviewSwitchFixtures.on(),
                 mock(RestoreHold.class),
                 mock(RuntimeStartBody.class),
                 Clock.systemUTC());
@@ -317,6 +330,7 @@ class RuntimeStartsTest {
                 mock(RuntimeClient.class),
                 outcomes,
                 EmergencyStops.off(),
+                ReviewSwitchFixtures.on(),
                 mock(RestoreHold.class),
                 mock(RuntimeStartBody.class),
                 Clock.systemUTC());

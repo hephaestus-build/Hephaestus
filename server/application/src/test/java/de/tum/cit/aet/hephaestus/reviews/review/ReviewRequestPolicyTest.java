@@ -31,8 +31,11 @@ class ReviewRequestPolicyTest {
     private final ReviewRepository reviews = mock(ReviewRepository.class);
     private final PracticeReviewProperties properties = mock(PracticeReviewProperties.class);
     private final MembershipReviewSelection selection = mock(MembershipReviewSelection.class);
-    private final ReviewGate gate =
-            new ReviewGate(mock(ReviewPracticeQueries.class), mock(ItemDescriptorRegistry.class), new JsonMapper());
+    private final ReviewGate gate = new ReviewGate(
+            mock(ReviewPracticeQueries.class),
+            mock(ItemDescriptorRegistry.class),
+            new JsonMapper(),
+            ReviewSwitchFixtures.on());
     private final ReviewRequestPolicy policy = new ReviewRequestPolicy(
             reviews, properties, selection, Clock.fixed(Instant.parse("2026-10-16T12:00:00Z"), ZoneOffset.UTC), gate);
     private final Workspace workspace = new Workspace();

@@ -56,6 +56,7 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -68,6 +69,8 @@ import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentMatchers;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -572,6 +575,12 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         assertThat(count("item_event", "actor_user_id", erased))
                 .as("no item event actor")
                 .isZero();
+        assertThat(count("item_event", "on_behalf_of_user_id", erased))
+                .as("no person for whom the actor acted")
+                .isZero();
+        assertThat(count("item_event_change", "user_id", erased))
+                .as("no person in a change")
+                .isZero();
         for (var link : LINKS)
             assertThat(count(link.getKey(), link.getValue(), other))
                     .as("the other person's " + link.getKey())
@@ -797,21 +806,40 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
             Map.entry("github.pull_request", "closed_by_id"),
             Map.entry("github.issue", "closed_by_id"),
             Map.entry("github.review_thread", "resolved_by_id"),
-            Map.entry("item_event", "actor_user_id"));
+            Map.entry("item_event", "actor_user_id"),
+            Map.entry("item_event", "on_behalf_of_user_id"),
+            Map.entry("item_event_change", "user_id"));
 
-    /** One read of the item events finds every erased person whose only link is an actor. */
-    @Test
-    void shouldSweepErasedPeopleWhoseOnlyLinkIsAnItemEventActor() {
+    private Map<String, Object> change(UUID event, long person) {
+        return Map.of(
+                "event_id",
+                event,
+                "workspace_id",
+                workspace.getId(),
+                "n",
+                1,
+                "field",
+                "assignee",
+                "side",
+                "NEW",
+                "user_id",
+                person);
+    }
+
+    /** The sweep finds every erased person whose only link is an item event, whatever the event says of the person. */
+    @ParameterizedTest
+    @CsvSource({"item_event,actor_user_id", "item_event,on_behalf_of_user_id", "item_event_change,user_id"})
+    void shouldSweepErasedPeopleWhoseOnlyLinkIsAnItemEvent(String table, String column) {
         List<Long> erased = List.of(user(ERASED_ID), user(OTHER_ID));
-        seedTombstonedActors(erased);
+        seedTombstoned(erased, table, column);
         restrict(ERASED_ID);
         restrict(OTHER_ID);
 
         // A scheduled pass can repair the rows first, so only the rows are asserted, not this pass's count.
         sweep.repairAll();
         for (long person : erased)
-            assertThat(count("item_event", "actor_user_id", person))
-                    .as("the actor link alone makes each person a candidate")
+            assertThat(count(table, column, person))
+                    .as("this link alone makes each person a candidate")
                     .isZero();
     }
 
@@ -820,7 +848,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
     void shouldFailAPassThatCouldNotReadTheActorsAfterItRepairedTheOtherPeople() {
         long actor = user(ERASED_ID);
         long restored = user(OTHER_ID);
-        seedTombstonedActors(List.of(actor));
+        seedTombstoned(List.of(actor), "item_event", "actor_user_id");
         restrict(ERASED_ID);
         restrict(OTHER_ID);
         var itemEventReads = spy(new NamedParameterJdbcTemplate(jdbc));
@@ -855,27 +883,27 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
     }
 
     /** People whose mirror row is erased already, each still named by one item event. */
-    private void seedTombstonedActors(List<Long> people) {
+    private void seedTombstoned(List<Long> people, String table, String column) {
         transactions.executeWithoutResult(status -> {
             fixtureRows.execute("SET LOCAL session_replication_role = 'replica'");
             var rows = new SchemaRowSeeder(fixtureRows);
             for (long person : people) {
                 fixtureRows.update("UPDATE provider_user SET login = 'erased:' || id WHERE id = ?", person);
-                rows.insert(
-                        "item_event",
-                        Map.of(
-                                "id",
-                                UUID.randomUUID(),
-                                "workspace_id",
-                                workspace.getId(),
-                                "name",
-                                "github.pull_request.merged",
-                                "found_by",
-                                "WEBHOOK",
-                                "item_version",
-                                "v" + person,
-                                "actor_user_id",
-                                person));
+                var event = UUID.randomUUID();
+                var facts = new HashMap<String, Object>(Map.of(
+                        "id",
+                        event,
+                        "workspace_id",
+                        workspace.getId(),
+                        "name",
+                        "github.pull_request.merged",
+                        "found_by",
+                        "WEBHOOK",
+                        "item_version",
+                        "v" + person));
+                if (table.equals("item_event")) facts.put(column, person);
+                rows.insert("item_event", facts);
+                if (table.equals("item_event_change")) rows.insert(table, change(event, person));
             }
         });
     }
@@ -1067,11 +1095,12 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                                 Objects.requireNonNull(gitHub.getId()),
                                 "resolved_by_id",
                                 person));
+                var event = UUID.randomUUID();
                 rows.insert(
                         "item_event",
                         Map.of(
                                 "id",
-                                UUID.randomUUID(),
+                                event,
                                 "workspace_id",
                                 workspace.getId(),
                                 "name",
@@ -1081,7 +1110,10 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                                 "item_version",
                                 "v" + person,
                                 "actor_user_id",
+                                person,
+                                "on_behalf_of_user_id",
                                 person));
+                rows.insert("item_event_change", change(event, person));
             }
         });
     }

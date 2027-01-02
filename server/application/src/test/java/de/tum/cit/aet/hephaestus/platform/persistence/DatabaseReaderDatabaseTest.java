@@ -64,7 +64,7 @@ class DatabaseReaderDatabaseTest {
             // The review and model calls below refer to jobs outside this sample.
             statement.execute("SET LOCAL session_replication_role = replica");
             statement.execute("""
-                    INSERT INTO public.review_occasion (id,workspace_id,item_id,event_id,name,occurred_at,state,reason,decided_at,
+                    INSERT INTO public.review_occasion (id,workspace_id,item_id,event_id,name,recorded_at,state,reason,decided_at,
                         retry_at,waiting_since,source_unavailable)
                     VALUES ('%s',%d,%d,'%s','github.pull_request.opened',now(),'WAITING','QUIET_WINDOW',now(),
                         '2026-01-02T00:05:00Z',now(),true)
@@ -99,9 +99,8 @@ class DatabaseReaderDatabaseTest {
                             MENTOR_ATTEMPT_ID));
             statement.execute(
                     "INSERT INTO public.review_settings (workspace_id, version) VALUES (" + WORKSPACE + ", 42)");
-            statement.execute(
-                    "INSERT INTO public.feedback_settings (workspace_id, version, delivery_status, pause_count)"
-                            + " VALUES (" + WORKSPACE + ", 0, 'PAUSED', 3)");
+            statement.execute("INSERT INTO public.mentoring_settings (workspace_id, shared_enabled) VALUES ("
+                    + WORKSPACE + ", false)");
             // The user information of a URL can hold a credential: the host projection drops it.
             statement.execute("""
                     INSERT INTO public.llm_connection (id, slug, display_name, base_url, api_protocol, auth_mode,
@@ -179,15 +178,14 @@ class DatabaseReaderDatabaseTest {
 
     /** The table has row-level security, so a grant on it would show the reader no row. */
     @Test
-    void shouldReturnTheReviewVersionAndThePauseOfSending() throws SQLException {
+    void shouldReturnTheReviewVersionAndTheSwitchesOfMentoring() throws SQLException {
         try (Connection connection = connect(asReader())) {
             assertThat(jdbc(connection)
                             .queryForMap(
-                                    "SELECT delivery_status, pause_count FROM diagnosis.feedback_sending()"
-                                            + " WHERE workspace_id = ?",
-                                    WORKSPACE))
-                    .containsEntry("delivery_status", "PAUSED")
-                    .containsEntry("pause_count", 3L);
+                                    "SELECT * FROM diagnosis.mentoring_switches() WHERE workspace_id = ?", WORKSPACE))
+                    .containsEntry("organization_on", true)
+                    .containsEntry("shared", false)
+                    .containsEntry("private", true);
             assertThat(jdbc(connection)
                             .queryForMap("SELECT * FROM diagnosis.review_settings() WHERE workspace_id = ?", WORKSPACE))
                     .hasSize(2)
@@ -251,7 +249,7 @@ class DatabaseReaderDatabaseTest {
                 "SELECT * FROM diagnosis.review_job_llm_calls()",
                 "SELECT * FROM diagnosis.review_occasions()",
                 "SELECT * FROM diagnosis.model_connection_hosts()",
-                "SELECT * FROM diagnosis.feedback_sending()",
+                "SELECT * FROM diagnosis.mentoring_switches()",
                 "SELECT * FROM diagnosis.review_settings()",
             })
     void shouldRefuseAnotherLoginWhenItReadsDiagnosisData(String statement) throws SQLException {
@@ -276,7 +274,7 @@ class DatabaseReaderDatabaseTest {
                             ORDER BY p.proname
                             """, String.class))
                     .containsExactly(
-                            "feedback_sending",
+                            "mentoring_switches",
                             "model_connection_hosts",
                             "review_job_llm_calls",
                             "review_occasions",

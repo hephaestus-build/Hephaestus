@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.ReadC
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubRequests;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubRequests.Conversation;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubRequests.Message;
+import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubRequests.ReviewThread;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubRequests.Write;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
@@ -67,7 +68,26 @@ public class GitHubActions {
                         react,
                         Set.of(GitHubRequests.REACT),
                         Set.of(GitHubRequests.REMOVE),
-                        new Usage<>("React to one message. Use eyes while checking a question.", Target::of)));
+                        new Usage<>("React to one message. Use eyes while checking a question.", Target::of)),
+                resolution(true),
+                resolution(false));
+    }
+
+    private Act<ActionInput.Address> resolution(boolean resolve) {
+        return new Act<>(
+                resolve ? Operation.RESOLVE : Operation.REOPEN,
+                new ActionHandler.Irreversible<>(
+                        resolve ? "resolve" : "reopen",
+                        ActionInput.Address.class,
+                        Absence.INCONCLUSIVE,
+                        new Resolution(resolve)),
+                Set.of(resolve ? GitHubRequests.RESOLVE : GitHubRequests.REOPEN),
+                Set.of(),
+                new Usage<>(
+                        resolve
+                                ? "Resolve a thread that Hephaestus started when the question has been answered."
+                                : "Reopen a thread that Hephaestus started and resolved when a question remains.",
+                        (input, state) -> input.address()));
     }
 
     record Target(
@@ -203,6 +223,53 @@ public class GitHubActions {
 
     private static String marker(String key) {
         return "<!-- hephaestus:v1 key=" + key + " part=action -->";
+    }
+
+    @RequiredArgsConstructor
+    private final class Resolution implements ActionHandler<ActionInput.Address> {
+        private final boolean resolve;
+
+        /** GitHub resolves only a thread on the code. */
+        private Optional<ReviewThread> thread(ReadClient client, ActionInput.Address target) {
+            String first = target.thread().orElseThrow();
+            if (first.startsWith("issue:")) return Optional.empty();
+            var principal = client.principal();
+            return subjects
+                    .find(principal.workspace(), principal.connection(), Long.parseLong(target.item()))
+                    .map(s -> new Conversation(s.nameWithOwner(), s.number(), true, Optional.empty()))
+                    .stream()
+                    .flatMap(at -> client.send(GitHubRequests.THREADS, at).stream())
+                    .filter(found -> found.own() && first.equals(Long.toString(found.firstComment())))
+                    .findFirst();
+        }
+
+        private static Performed done(ReviewThread thread) {
+            return new Performed(List.of(new Location("thread:" + thread.id(), "review:" + thread.firstComment())));
+        }
+
+        @Override
+        public PerformResult perform(Action<ActionInput.Address, ActionClient> action) {
+            var thread = thread(action.client(), action.target()).orElse(null);
+            if (thread == null || thread.resolved() == resolve) return Failure.REFUSED;
+            // Who resolved the thread decided that it is done.
+            if (!resolve && !thread.resolvedByApp()) return Failure.REFUSED;
+            return switch (action.client()
+                    .sendAtTransport(
+                            resolve ? GitHubRequests.RESOLVE : GitHubRequests.REOPEN,
+                            permit -> new GitHubRequests.Resolution(thread.id(), permit))) {
+                case CONFIRMED -> done(thread);
+                case REFUSED -> Failure.REFUSED;
+                case UNKNOWN -> Failure.UNKNOWN;
+            };
+        }
+
+        @Override
+        public FindResult find(Action<ActionInput.Address, ConnectionClient> action) {
+            return thread(action.client(), action.target())
+                    .filter(found -> found.resolved() == resolve)
+                    .<FindResult>map(Resolution::done)
+                    .orElse(FindResult.Missing.ABSENT);
+        }
     }
 
     @RequiredArgsConstructor

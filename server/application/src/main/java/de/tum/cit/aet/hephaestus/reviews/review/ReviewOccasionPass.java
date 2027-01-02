@@ -44,7 +44,7 @@ public class ReviewOccasionPass {
         private volatile @Nullable Seen recovered;
     }
 
-    private record Seen(Instant occurredAt, UUID id) {}
+    private record Seen(Instant recordedAt, UUID id) {}
 
     @OrganizationJob
     @Scheduled(fixedDelay = 10, timeUnit = TimeUnit.SECONDS)
@@ -76,7 +76,7 @@ public class ReviewOccasionPass {
         var seen = own.recovered;
         var from = seen == null ? new Seen(now.minus(properties.historyFor()), new UUID(0, 0)) : seen;
         while (true) {
-            var page = work.page(from.occurredAt(), from.id(), now.minusSeconds(60), limit);
+            var page = work.page(from.recordedAt(), from.id(), now.minusSeconds(60), limit);
             var stored = repository.stored(page.stream().map(WorkEvents.Key::id).toArray(UUID[]::new)).stream()
                     .collect(Collectors.toMap(ReviewOccasionRepository.Stored::getId, Function.identity()));
             for (var key : page) {
@@ -89,7 +89,7 @@ public class ReviewOccasionPass {
                             key.workspaceId(),
                             key.id(),
                             () -> listener.recover(new ItemEventRecorded(key.workspaceId(), key.id(), key.itemId())));
-                from = new Seen(key.occurredAt(), key.id());
+                from = new Seen(key.recordedAt(), key.id());
             }
             if (page.size() < limit) {
                 own.recovered = null;

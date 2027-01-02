@@ -26,7 +26,7 @@ record StoredPayloads(StoredWorkReader stored) {
                 issue.type(),
                 work.milestone(),
                 work.labels(),
-                work.assignees().stream().map(ProviderUser::getLogin).toList(),
+                work.assignees().stream().map(ProviderUser::getId).toList(),
                 work.createdAt(),
                 work.updatedAt(),
                 work.closedAt());

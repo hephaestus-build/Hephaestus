@@ -1,12 +1,15 @@
 package de.tum.cit.aet.hephaestus.context.queries;
 
 import de.tum.cit.aet.hephaestus.context.entities.events.ItemEvent;
+import de.tum.cit.aet.hephaestus.context.entities.events.ItemEventChangeRepository;
 import de.tum.cit.aet.hephaestus.context.entities.events.ItemEventLedgerProperties;
 import de.tum.cit.aet.hephaestus.context.entities.events.ItemEventRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventChange;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
@@ -39,6 +42,8 @@ public class ItemEventService {
     private static final Logger log = LoggerFactory.getLogger(ItemEventService.class);
 
     private final ItemEventRepository repository;
+    private final ItemEventChangeRepository changes;
+    private final ItemDescriptorRegistry registry;
     private final ItemRepository items;
     private final ApplicationEventPublisher publisher;
     private final Clock clock;
@@ -79,7 +84,7 @@ public class ItemEventService {
                         new ItemEventName(event.getName()),
                         event.getItemVersion(),
                         event.getStopReason(),
-                        event.getOccurredAt()));
+                        event.getRecordedAt()));
     }
 
     /** Empty until the first opening. A withheld opening without a fence can still acquire a version. */
@@ -92,13 +97,16 @@ public class ItemEventService {
     }
 
     public UUID record(ItemEventInput input) {
-        requireEventItem(input.workspaceId(), input.itemId(), input.name());
+        boolean oncePerVersion = oncePerVersion(input.workspaceId(), input.itemId(), input.name(), input.sourceKey());
         UUID id = UUID.randomUUID();
         String version = input.itemVersion();
         var stop = stopped(input);
         String evidence = input.evidence();
         // The event and the Reviews that reference it keep this record until erasure or event deletion.
         Instant now = clock.instant();
+        var part = input.part();
+        String partType = part == null ? null : part.type();
+        String partKey = part == null ? null : part.key();
         if (version == null) {
             var fence = Objects.requireNonNull(input.pendingFence());
             // No unique key covers a row with no version, so the item lock serializes the existence check.
@@ -111,18 +119,25 @@ public class ItemEventService {
                             fence,
                             input.sourceKey(),
                             input.occurredAt(),
+                            now,
                             input.foundBy().name(),
                             input.actorUserId(),
                             stop == null ? null : stop.name(),
                             stop == null ? now.plus(properties.pendingRetryAfter()) : null,
-                            evidence)
+                            evidence,
+                            partType,
+                            partKey,
+                            input.onBehalfOfUserId(),
+                            oncePerVersion)
                     == 1) {
+                changes.insert(input.workspaceId(), id, input.changes());
                 publisher.publishEvent(new ItemEventRecorded(input.workspaceId(), id, input.itemId()));
                 return id;
             }
+            if (!oncePerVersion) return bySource(input).orElseThrow().getId();
             return repository
-                    .findByWorkspaceIdAndItemIdAndNameAndItemVersionIsNullAndPendingFence(
-                            input.workspaceId(), input.itemId(), input.name().value(), fence)
+                    .findByWorkspaceIdAndItemIdAndNameAndItemVersionIsNullAndPendingFenceAndPartTypeAndPartKey(
+                            input.workspaceId(), input.itemId(), input.name().value(), fence, partType, partKey)
                     .or(() -> bySource(input))
                     .orElseThrow()
                     .getId();
@@ -135,22 +150,28 @@ public class ItemEventService {
                 version,
                 input.sourceKey(),
                 input.occurredAt(),
+                now,
                 input.foundBy().name(),
                 input.actorUserId(),
                 input.requestedById(),
                 stop == null ? null : stop.name(),
-                evidence);
-        // A redelivered occasion keeps the evidence of its first record.
+                evidence,
+                partType,
+                partKey,
+                input.onBehalfOfUserId(),
+                oncePerVersion);
+        // A redelivered occasion keeps the evidence and the changes of its first record.
         if (inserted == 1) {
+            changes.insert(input.workspaceId(), id, input.changes());
             publisher.publishEvent(new ItemEventRecorded(input.workspaceId(), id, input.itemId()));
             return id;
         }
         // A conflict is a redelivery of one provider event, found by its source key, or a second occasion at a version
-        // that keeps one occasion of the name. The checks event repeats per version and always has a source key, so
-        // it never reaches the version lookup, which could match more than one of its rows.
+        // that keeps one occasion of the name. An event that repeats at a version always has a source key, so it never
+        // reaches the version lookup, which could match more than one of its rows.
         var existing = bySource(input)
-                .or(() -> repository.findByWorkspaceIdAndItemIdAndNameAndItemVersion(
-                        input.workspaceId(), input.itemId(), input.name().value(), version))
+                .or(() -> repository.findByWorkspaceIdAndItemIdAndNameAndItemVersionAndPartTypeAndPartKey(
+                        input.workspaceId(), input.itemId(), input.name().value(), version, partType, partKey))
                 .orElseThrow();
         return existing.getId();
     }
@@ -168,32 +189,54 @@ public class ItemEventService {
     public void recordWithheld(
             ItemRef item,
             ItemEventName name,
-            Instant occurredAt,
+            @Nullable Instant occurredAt,
             FoundBy foundBy,
             @Nullable Long actorUserId,
-            @Nullable String sourceKey) {
+            @Nullable String sourceKey,
+            List<ItemEventChange> changed) {
         long workspaceId = item.workspaceId();
-        requireEventItem(workspaceId, item.itemId(), name);
+        boolean oncePerVersion = oncePerVersion(workspaceId, item.itemId(), name, sourceKey);
         UUID id = UUID.randomUUID();
         if (repository.insertSettledIfAbsent(new ItemEventRepository.SettledOccasion(
-                        id, workspaceId, item.itemId(), name.value(), sourceKey, occurredAt, foundBy, actorUserId))
-                == 1) publisher.publishEvent(new ItemEventRecorded(workspaceId, id, item.itemId()));
+                        id,
+                        workspaceId,
+                        item.itemId(),
+                        name.value(),
+                        sourceKey,
+                        occurredAt,
+                        clock.instant(),
+                        foundBy,
+                        actorUserId,
+                        oncePerVersion))
+                != 1) return;
+        changes.insert(workspaceId, id, changed);
+        publisher.publishEvent(new ItemEventRecorded(workspaceId, id, item.itemId()));
     }
 
-    private void requireEventItem(long workspaceId, long itemId, ItemEventName name) {
+    private boolean oncePerVersion(long workspaceId, long itemId, ItemEventName name, @Nullable String sourceKey) {
         var item = items.findByIdAndWorkspaceId(itemId, workspaceId)
                 .orElseThrow(() -> new IllegalArgumentException("Item does not belong to workspace"));
         if (!name.value().startsWith(item.getKind().value() + "."))
             throw new IllegalArgumentException("Event does not belong to item kind");
+        boolean once = registry.oncePerVersion(item.getKind(), name);
+        if (!once && sourceKey == null)
+            throw new IllegalArgumentException("An event that can repeat at a version needs its own identity");
+        return once;
     }
 
     /** The occasion an earlier delivery of the same provider event recorded, whatever version it named. */
     private Optional<ItemEvent> bySource(ItemEventInput input) {
         String sourceKey = input.sourceKey();
+        var part = input.part();
         return sourceKey == null
                 ? Optional.empty()
-                : repository.findByWorkspaceIdAndItemIdAndNameAndSourceKey(
-                        input.workspaceId(), input.itemId(), input.name().value(), sourceKey);
+                : repository.findByWorkspaceIdAndItemIdAndNameAndSourceKeyAndPartTypeAndPartKey(
+                        input.workspaceId(),
+                        input.itemId(),
+                        input.name().value(),
+                        sourceKey,
+                        part == null ? null : part.type(),
+                        part == null ? null : part.key());
     }
 
     /** Open occasions on the item that still have no pinned version, oldest first. Reads no retained record. */
@@ -232,7 +275,8 @@ public class ItemEventService {
 
     /**
      * Pins the exact version an unresolved occasion now has and offers it for review. An occasion whose version
-     * another occasion of the same name already holds is withheld as a duplicate version.
+     * another occasion of the same name and part already holds is withheld as a duplicate version, unless the event can
+     * repeat at a version.
      *
      * @param evidence the occasion's retained evidence completed with what the version adds, or an
      *     {@link ItemEventInput#unretained} statement when the source cannot complete it; it never introduces evidence
@@ -242,8 +286,7 @@ public class ItemEventService {
     public boolean pin(long workspaceId, long itemId, Unresolved event, String itemVersion, @Nullable String evidence) {
         if (evidence != null && !ItemEventInput.fits(evidence))
             throw new IllegalArgumentException("Invalid item event evidence");
-        if (repository.existsByWorkspaceIdAndItemIdAndNameAndItemVersion(
-                workspaceId, itemId, event.name().value(), itemVersion)) {
+        if (repository.holdsVersion(workspaceId, itemId, event.id(), itemVersion)) {
             stop(workspaceId, itemId, event, Stop.DUPLICATE_VERSION);
             return false;
         }
@@ -325,7 +368,7 @@ public class ItemEventService {
         }
     }
 
-    /** States that every occasion on an item no longer in the workspace's source keeps no record. */
+    /** States that every occasion on an item no longer in the workspace's source keeps no record and no value. */
     public void forgetEvidence(long workspaceId, long itemId) {
         publisher.publishEvent(new SourceErased(workspaceId, SourceDependencies.item(workspaceId, itemId)));
         repository.forgetItemEvidence(workspaceId, itemId, ItemEventInput.REMOVED);

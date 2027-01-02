@@ -27,19 +27,9 @@ Each other kind has no operation.
 
 When a comment asks for a review and none starts, the server only keeps the reason in the plan of the work.
 The shared session then decides by a fixed rule, without a model, whether the comment gets this reason as its answer.
-The answer is a `COMMENT` of the session.
+The answer is a `REPLY` of the session in the thread of the comment.
 
-Only actions that an earlier version queued use `REVIEW_COMMAND_REPLY`.
-Each action identifies the workspace, provider and native comment.
-Before the write, the adapter reads the comments on the pull request or the notes on the merge request.
-It looks for the command and a reply that the connected account wrote with the same delivery key.
-If it finds a reply, the provider's comment ID becomes the receipt.
-An incomplete read prevents the write. A complete read without the command cancels the reply.
-If an earlier attempt may have written, the adapter reads again and does not write a second time.
-Somebody can have deleted the reply, so a complete read without it does not prove that nothing was posted.
-If no read finds the reply, the action ends `UNCERTAIN` at its last attempt.
-The exception is a [restore check](#the-restore-barrier) that ends `ABSENT`: if the action has no write marker then, the reply is posted.
-GitLab replies stay in the original discussion.
+The server does not write it again after a write that may have arrived ([Declare an action of an integration](#declare-an-action-of-an-integration)).
 
 A channel answer uses the integration outbox. For a direct answer, `personal_message_delivery` records the claim before the write and the receipt after it.
 `SLACK_NOTICE` sends a fixed notice, such as a request to link an account.
@@ -170,8 +160,8 @@ Each adapter answers `whileInactive` for its action. The executor asks before th
 
 | Answer | Actions | What happens |
 | --- | --- | --- |
-| `WITHHELD` | A Slack post or notice, feedback on the work and its edit, and the reply to a review command | With a write marker, the adapter decides whether it can read back the result. Without a marker, a Slack answer with an unconfirmed first post ends `UNCERTAIN` with `WRITE_UNCONFIRMED`, including when the second post is reserved. Other due actions end `CANCELLED` with `WORKSPACE_INACTIVE`. A later resume does not send them. |
-| `WAITS` | A channel join, a consent announcement, the removal of feedback from the work and a declared action that the server takes back | The action waits for the resume and spends no attempt. If its write may have started, it keeps its fence, and it reads back after the resume. This also holds when a readback found the write. |
+| `WITHHELD` | A Slack notice, feedback on the work and its edit, and an integration action that is no undo | With a write marker, the adapter decides whether it can read back the result. Without a marker, a Slack answer with an unconfirmed first post ends `UNCERTAIN` with `WRITE_UNCONFIRMED`, including when the second post is reserved. Other due actions end `CANCELLED` with `WORKSPACE_INACTIVE`. A later resume does not send them. |
+| `WAITS` | A channel join, a consent announcement, the removal of feedback from the work, and the undo of an integration action | The action waits for the resume and spends no attempt. If its write may have started, it keeps its fence, and it reads back after the resume. This also holds when a readback found the write. |
 | `ADAPTER_DECIDES` | A deletion for an erasure, an effect of a conversation, and an email | The action runs. |
 
 A `WITHHELD` action without a write marker also ends when silent mode was on after the action was queued.
@@ -188,11 +178,12 @@ Slack has no such purpose, so a Slack notice that started of a suspended workspa
 An erasure or a retention run that stops for such a write queues the readback itself, one time (`UnresolvedCopyChecks`).
 
 A purge does not wait for the outcome of a comment, because nobody can decide about it in a closed workspace.
-It refuses only while an attempt holds the write now (`DeclaredActionPurge`, `UnresolvedCopyPurgeGuard`).
+It refuses only while an attempt holds the write now (`StartedWrites`, `UnresolvedCopyPurgeGuard`).
 The removal of a workspace runs these steps in this order:
 
 1. It suspends the workspace under the workspace lock. From then on, no attempt starts to write a comment on the work.
-2. It gives each comment without an outcome one readback, before it ends a connection (`UnsettledComments.lookOnce`).
+2. It gives each comment of a review without an outcome one readback, before it ends a connection (`UnsettledComments.lookOnce`).
+   An integration action has no readback then, because its client needs an active workspace.
 3. It counts the comments that stay unsettled, and deletes their feedback before it ends the connections.
    The end of a connection refuses an unsettled comment (`WorkspaceFeedbackPurgeAdapter`).
 
@@ -204,7 +195,7 @@ Until then, this stops an attempt that would start a write:
 | Actions | What stops the write |
 | --- | --- |
 | Feedback on the work, a channel, an effect of a conversation, a reply to a question | The row that the action serves is gone, or the purge holds it and the attempt waits |
-| A Slack notice, the reply to a review command | The workspace is closed before its purge starts (`WITHHELD`) |
+| A Slack notice | The workspace is closed before its purge starts (`WITHHELD`) |
 | An email | Nothing. It names its own recipients, and an email that was sent a moment earlier is the same |
 | The deletion of a reply in Slack | Nothing. It only takes back what Hephaestus posted |
 
@@ -264,10 +255,10 @@ So a change of the domain that holds its row can cancel, repeat or delete an act
 
 | Kind | The write starts only while |
 |---|---|
-| `REVIEW_COMMAND_REPLY` | Mentoring still wants the reply (`MessageOwner`): the workspace monitors the work. The connection that the reply was queued under is active (locks the connection) |
+| `INTEGRATION` | the owner of the decision still wants it (`Authority.hold`), and the switches of Mentoring and Reviews have been on since the decision (`SendPermission.hold`). The correction or removal of an own message needs no switch. |
 | `EMAIL` | the notice still sends to the address of the composed email (the proof of the write, no lock) |
 | `SLACK_JOIN`, `SLACK_CONSENT` | the channel setup or its activation is still the current one (locks the channel) |
-| `SLACK_NOTICE` | Silent Mode is off |
+| `SLACK_NOTICE` | Silent Mode is off, and private conversations have been on since the decision (`SendPermission.hold`) |
 | `WORK_COMMENT` | its own proof holds, which the adapter passes to `beginWrite` |
 | `SLACK_REMOVE` | no check: nothing takes the erasure back |
 
@@ -547,7 +538,7 @@ Add a migration note with the stop instruction when a change modifies either sto
 ## Add a kind
 
 A kind is a value, not a member of a closed list. The server knows the kinds that its adapters carry out at start.
-For an action that a session proposes in a tool, do not write an adapter: [declare the action](#declare-an-action-of-a-tool).
+For an action that a session proposes in a tool, do not write an adapter: [declare the action](#declare-an-action-of-an-integration).
 
 1. Declare the kind as a constant in the class that owns the effect.
    Use `ActionKind.readBack` for a provider that can find an earlier write, and `ActionKind.atMostOnce` for one that cannot.
@@ -563,71 +554,44 @@ For an action that a session proposes in a tool, do not write an adapter: [decla
 The server does not start if two adapters carry out one kind.
 A row whose name no adapter carries out stays as it is and holds its lane: it is neither claimed nor ended.
 
-## Declare an action of a tool
+## Declare an action of an integration
 
-An integration declares what Hephaestus can do in its tool. No session, workflow or page names a tool or lists its actions.
-A session gets the actions that the tool, the account and the workspace's setting allow on one item now.
+Each integration declares what Hephaestus can do in its tool. GitHub, GitLab, Slack, Outline and Figma use one contract: `Integration.actions` in `context.connections.integrations`.
+No session, workflow or page names a tool or lists its actions.
 
-Each tool has one `ToolActions` bean in its own package under `delivery/provider`. It returns one `ActionDeclaration` for each action.
+One `Act` is one action.
 
 | Part | What it states |
 | --- | --- |
-| `name` | The stable name. Each row stores it, so never change it after a release. |
-| `nativeName`, `words` | What the tool calls the action, and what the action does, for a session and for the settings page. |
-| `on` | The kinds of work or place, the native part, and whether the target must be Hephaestus's own. |
-| `as` | The account that acts: the app, or the person with their own access. |
-| `asked` | `BySession` with the default of the workspace's setting and the `ActionPerformer`, or `ByServer` for an action that only a server rule starts. |
-| `inputs` | The named inputs. An `OWN` input takes the key of an earlier action of Hephaestus on the same item. |
-| `needs` | The permissions or scopes that the tool requires. |
-| `change` | The names of the actions that edit, remove or undo this one. |
-| `proof` | How Hephaestus finds out that the action happened: `Marker`, `NativeId`, `State` or `None`. |
-| `landsWithin` | The time after the last try after which the tool accepts the call no more. Declare `null` if the tool documents no such time. The timeout of our own call is no such time. |
-| `answeredBy` | The events of the tool that answer the action. |
-| `outcome` | How the result looks in the tool. |
+| `operation` | The common name of the action: `COMMENT`, `REPLY`, `REACT`, `EDIT`, `RESOLVE`, `REOPEN`, `DIRECT_MESSAGE` or `ANNOUNCE`. It also states the input. |
+| `binding` | The name of the action in this integration, its target, its handler, and what an absent result proves. |
+| `perform`, `undo` | The provider changes that the action can send. An empty `undo` says that Hephaestus cannot take the action back. |
+| `usage` | The instructions for a session, and where the tool can show a reply. |
 
-`DeclaredActionCatalog` checks the declarations at start. For example, the server does not start if a tool declares one name twice.
-The catalog gives each action of a performer one outbox kind with the declared name.
-A proof of `None` gives an at-most-once kind. Each other proof gives a kind that reads back.
-A proof of `State` that a complete read can refute also lets an absent effect wait without the fence.
+The binding also says how the action changes later:
 
-`DeclaredActions` is the one entry for a caller:
+- `ReversibleAction` has an undo, such as a comment that Hephaestus can remove.
+- `IntegrationActions.takeBack` removes one message of a session for the server, also when a switch is off.
+  `AuthorRemovals` calls it when the author of the work wants a comment removed. `ErasureRemovals` calls it when the comment rests on the work of an erased person.
+  No session decides about these removals, and no news stops them. The shared session reads the result as news.
+- `Edit` names the reversible actions whose text it corrects.
+- `Irreversible` has no undo. To take back `RESOLVE`, use `REOPEN`.
 
-- `address` returns the connection and the key with which the actions name an item. It reads only the database.
-- `offered` returns the actions of a tool for one item and one account. It asks the workspace's setting and the performer.
-- `propose` saves the intent as an outbox action and a `tool_action` row under the caller's key. A second proposal with the same key returns the first. It refuses a `TEXT` or `NOTES` input that breaks `FeedbackTextPolicy`, so no proposer can miss that check. A link must be in a quote that the proposer gives.
-- `find` and `on` read the outcome: `PENDING`, `CONFIRMED`, `FAILED`, `UNCERTAIN`, `NOT_ATTEMPTED`, `REMOVED` or `UNDONE`.
-- `written` returns what each action wrote or edited, and whether the tool declares its removal.
-- `takeBack` removes or undoes an own action for the server, also when the workspace's setting is off. After a removal that ended without a proof, the next call tries again under a new key.
-  `AuthorRemovals` calls it when the author of the work wants a comment removed. No session decides about that removal, and no news stops it. The shared session reads the result as news.
-- `forget` deletes the rows of the given keys. A later proposal under one of these keys is refused while the outbox still holds the key.
+`IntegrationOutbox` is the one adapter for these actions. Their outbox kind is `INTEGRATION`.
 
-The generic `DeclaredActionAdapter` carries out each proposed action. Before the one write, it asks the setting and the performer again.
-It also holds the connection of the target until the start of the write commits.
-Before these locks, it asks each `ActionGate` bean whether the action is still wanted. The owner of the sessions can lock the work there.
-If the setting, the performer, the gate or the connection refuses, the action ends `NOT_ATTEMPTED` and nothing leaves.
-If the gate throws an exception, nothing leaves, and a later attempt asks again. This spends no attempt.
-Silent Mode also ends an action that a session proposed: it is `NOT_ATTEMPTED` and is not sent later.
-While silent mode is on, `propose` refuses a new action. After that, it refuses an action whose cause (`causeAt`) is older than the end of silent mode, because a new key can repeat a text that was held back. Only `takeBack` waits for the end of Silent Mode.
-A performer that prepares its texts in private asks the gate again right before the call that publishes them.
-After a write that may have arrived, it calls `find` of the performer. While Silent Mode or a restore holds deliveries, that lookup waits.
-It writes again only for a `State` proof, when a complete read shows that the state was not reached.
-When the action ends, each `ActionReceipts` bean gets one receipt in the transaction of the end.
+- `available` returns the actions that the connected server supports and that the connection allows.
+- `enqueue` saves the action under the key of the caller. The same key gives the same action.
+- Before the one write, it reads the item again. If the item changed, the action ends and nothing leaves.
+- The authority that decided the action can lock its decision before the write starts.
+- After a write that may have arrived, it only looks for the result. It does not write again.
 
-A workspace switches an action on or off in `workspace_action_setting`. Without a row, the default of the declaration applies.
-A `tool_action` row holds no text of a session and names no person: it holds the key, the names, the item, the outcome, the reason and the native id.
-Thus an item key is an id of the tool, never a name or a path. For a repository it is the native id of the repository and the number of the work, such as `77#42`.
-A name that a later release does not declare stays readable by its key, and `forget` and the workspace purge delete it.
+`RESOLVE` and `REOPEN` change only a thread that Hephaestus started.
+On GitHub and GitLab, `REOPEN` refuses a thread that another account resolved.
+GitHub resolves only threads on the code. GitLab resolves only discussions that it marks as resolvable.
+No session gets these two actions now, because a session can only propose a text.
 
-`propose` refuses a connection that is not active in the workspace of the target.
-Only the performer knows its tool, so `allowed` checks that the connection is one of that tool and that the workspace follows the work.
-For a repository, `RepositoryActions` does both. It also posts the text of a session as untrusted text, with the AI disclosure.
-
-An action can write several texts, such as `COMMENT` on GitHub and GitLab: a summary and notes on lines, with one notification.
-Its native id names each part, and the receipt lists the parts that a complete read did not find.
-`EDIT_OWN` and `REMOVE_OWN` take the name of one part. The action is `REMOVED` when no part is left.
-
-To add an action, add one declaration to the bean of its tool and write its performer. Nothing else changes.
-`DeclaredActionJourneyIntegrationTest` proves it with a test integration whose action no other code knows.
+To add an action, add one `Act` to the integration and write its handler.
+`ActionContractTest` tests the rules of the contract.
 
 ## Test it
 

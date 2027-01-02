@@ -32,16 +32,23 @@ public final class ScmDomainEvent {
 
     /**
      * @param actedAt when the change happened, as far as the provider dates it, or null if it gives no time
+     * @param before the issue as it was stored before the change, or null if the producer did not read it
      */
     public record IssueUpdated(
             ScmEventPayload.IssueData issue,
             Set<String> changedFields,
             @Nullable Instant actedAt,
-            EventContext context) implements IssueEvent {
+            EventContext context,
+            ScmEventPayload.@Nullable IssueData before)
+            implements IssueEvent {
 
         /** An edit has no date of its own, so it takes the last update of the issue. */
         public IssueUpdated(ScmEventPayload.IssueData issue, Set<String> changedFields, EventContext context) {
-            this(issue, changedFields, issue.updatedAt(), context);
+            this(issue, changedFields, issue.updatedAt(), context, null);
+        }
+
+        public IssueUpdated since(ScmEventPayload.@Nullable IssueData stored) {
+            return new IssueUpdated(issue, changedFields, actedAt, context, stored);
         }
     }
 
@@ -69,6 +76,8 @@ public final class ScmDomainEvent {
                     PullRequestReady,
                     PullRequestDrafted,
                     PullRequestSynchronized,
+                    PullRequestReviewRequested,
+                    PullRequestReviewRequestRemoved,
                     PullRequestChecksCompleted {
         ScmEventPayload.PullRequestData pullRequest();
     }
@@ -109,6 +118,30 @@ public final class ScmDomainEvent {
 
     public record PullRequestSynchronized(ScmEventPayload.PullRequestData pullRequest, EventContext context)
             implements PullRequestEvent {}
+
+    /**
+     * Somebody asked one person or one team for a review.
+     *
+     * @param reviewerId the person, or null for a team
+     * @param askedAt when it was asked. A webhook gives the last update of the pull request instead
+     */
+    public record PullRequestReviewRequested(
+            ScmEventPayload.PullRequestData pullRequest,
+            @Nullable Long reviewerId,
+            Instant askedAt,
+            EventContext context)
+            implements PullRequestEvent {}
+
+    /**
+     * Somebody took back what they asked of one person or one team. A submitted review ends a request too, and is no
+     * such event.
+     *
+     * @param reviewerId the person, or null for a team
+     */
+    public record PullRequestReviewRequestRemoved(
+            ScmEventPayload.PullRequestData pullRequest,
+            @Nullable Long reviewerId,
+            EventContext context) implements PullRequestEvent {}
 
     /**
      * Every check run of the pull request's head has ended, as a read of the provider listed them.

@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.platform.telemetry.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewPermission;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
@@ -46,6 +47,7 @@ class RuntimeStarts {
     private final RuntimeClient client;
     private final RunOutcomes outcomes;
     private final EmergencyStop stop;
+    private final ReviewPermission permission;
     private final RestoreHold restore;
     private final RuntimeStartBody bodies;
     private final Clock clock;
@@ -57,6 +59,8 @@ class RuntimeStarts {
     public void dispatch() {
         // The queue keeps its reviews. After a release each one passes the checks of its start again.
         if (stop.isOn() || restore.isUp()) return;
+        // SwitchedOffReviews ends what waits.
+        if (!permission.enabled()) return;
         for (long workspace : reviews.unfinishedReviewWorkspaces()) {
             for (var run : transactions.writeOfWorkspace(
                     workspace, () -> runs.pending(workspace, clock.instant().minusSeconds(60)))) {
@@ -161,7 +165,7 @@ class RuntimeStarts {
                 var startsAt = transactions.maintenanceBarrierLifted() && !restore.heldForStart()
                         ? stop.holdOff()
                         : Optional.<Instant>empty();
-                if (startsAt.isEmpty()) return Optional.empty();
+                if (startsAt.isEmpty() || !permission.hold()) return Optional.empty();
                 held.active();
                 var review = held.review();
                 require(

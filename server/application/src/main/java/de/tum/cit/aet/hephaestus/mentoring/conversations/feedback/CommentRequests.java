@@ -54,12 +54,12 @@ class CommentRequests {
         if (ended == null) return;
         owners.keepWorkspaceJob(workspaceId);
         String comment = Long.toString(ended.command().commentId());
-        if (!sends.unanswered(workspaceId, ended.itemId(), comment)) return;
+        if (!sends.unanswered(workspaceId, ended.itemId(), thread(ended.command()))) return;
         plans.asked(
                 workspaceId,
                 ended.itemId(),
                 WorkDoor.asked(ended.command().kind().name(), comment),
-                comment,
+                thread(ended.command()),
                 switch (ended.did()) {
                     case REVIEWED ->
                         "the review that a person asked for in a comment ended, and the comment has no answer";
@@ -80,8 +80,13 @@ class CommentRequests {
                 workspaceId,
                 itemId,
                 WorkDoor.asked(tool, comment),
-                comment,
+                thread(command),
                 text(reason, words.name(tool, kind).one(), command.kind().displayName()));
+    }
+
+    /** A tool that named no thread still gives the comment a place in the plan. */
+    private static String thread(CommentAnswer command) {
+        return Objects.requireNonNullElseGet(command.thread(), () -> Long.toString(command.commentId()));
     }
 
     private static String text(NotStarted reason, String work, String tool) {

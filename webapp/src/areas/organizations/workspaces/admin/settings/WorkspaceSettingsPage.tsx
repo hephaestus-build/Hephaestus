@@ -5,6 +5,7 @@ import {
 	ClipboardList,
 	KeyRound,
 	LifeBuoy,
+	MessagesSquare,
 	Plug,
 	StickyNote,
 	UserRoundX,
@@ -51,6 +52,8 @@ export interface WorkspaceSettingsPageProps {
 	/** Whether members get value from the workspace yet. */
 	setupSummary?: ReactNode;
 	notices?: ReactNode;
+	/** Whether Hephaestus takes part in the conversations of the workspace. */
+	mentoring?: ReactNode;
 	/** The support resources that the workspace saved itself. Absent when it has none. */
 	supportResources?: ReactNode;
 	security?: ReactNode;
@@ -71,6 +74,7 @@ export interface WorkspaceSettingsPageProps {
 export function WorkspaceSettingsPage({
 	setupSummary,
 	notices,
+	mentoring,
 	supportResources,
 	security,
 	mcpClients,
@@ -98,6 +102,12 @@ export function WorkspaceSettingsPage({
 					practicesEnabled={practicesEnabled}
 				/>
 			),
+		},
+		{
+			id: "mentoring",
+			label: "Mentoring",
+			icon: <MessagesSquare aria-hidden />,
+			content: mentoring,
 		},
 		{
 			id: "board-reviews",

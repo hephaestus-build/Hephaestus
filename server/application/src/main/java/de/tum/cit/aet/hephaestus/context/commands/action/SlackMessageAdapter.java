@@ -44,6 +44,11 @@ public record SlackMessageAdapter(ActionKind kind, Owner owner) implements Actio
     public interface Owner {
         boolean mayGo(ActionKind kind, long workspace, JsonNode payload, boolean started);
 
+        /** Why a switch keeps the post back, or null. Asked in the transaction that starts the write. */
+        default @Nullable ActionStopReason switchedOff(ActionKind kind, long workspace, JsonNode payload) {
+            return null;
+        }
+
         Plan prepare(ActionAttempt attempt);
 
         ActionResult confirmAnnouncement(ActionAttempt attempt, ActionResult.Done posted);
@@ -58,6 +63,11 @@ public record SlackMessageAdapter(ActionKind kind, Owner owner) implements Actio
     @Override
     public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
         return owner.mayGo(kind, Objects.requireNonNull(workspaceId), payload, writeStarted);
+    }
+
+    @Override
+    public @Nullable ActionStopReason switchedOff(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
+        return owner.switchedOff(kind, Objects.requireNonNull(workspaceId), payload);
     }
 
     @Override

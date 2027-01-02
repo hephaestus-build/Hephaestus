@@ -197,7 +197,6 @@ export async function teamWorkspace(
 	);
 	await query("INSERT INTO practice_settings (workspace_id, version) VALUES ($1, 0)", [id]);
 	await query("INSERT INTO review_settings (workspace_id, version) VALUES ($1, 0)", [id]);
-	await query("INSERT INTO feedback_settings (workspace_id, version) VALUES ($1, 0)", [id]);
 	const native = String(100_000_000 + Number(id));
 	await query(
 		`INSERT INTO integration_server (organization_id, type, server_url, created_at) SELECT organization_id, 'GITLAB', $1, now() FROM workspace WHERE id=$2
@@ -214,6 +213,10 @@ export async function teamWorkspace(
 			gitlab_group_id, root_native_id, root_path, root_type, config, created_at, updated_at, version, server_id)
 		VALUES ($1, 'GITLAB', $2::text || ':', 'ACTIVE', $2::text, $2::text, $3, $3, $4, 'ORG', '{"mode":"GITLAB"}'::jsonb, now(), now(), 0, $5)`,
 		[id, gitlab, native, slug, serverId],
+	);
+	await query(
+		"INSERT INTO mentoring_connection (connection_id, workspace_id, shared_enabled) VALUES ($1, $2, true)",
+		[connectionId, id],
 	);
 	const group = await insert(
 		`INSERT INTO gitlab."group" (workspace_id, connection_id, full_path, name, web_url, native_id, server_id, created_at, updated_at)

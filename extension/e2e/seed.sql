@@ -64,10 +64,6 @@ INSERT INTO review_settings (workspace_id, version)
 VALUES (20, 0), (21, 0)
 ON CONFLICT DO NOTHING;
 
-INSERT INTO feedback_settings (workspace_id, version)
-VALUES (20, 0), (21, 0)
-ON CONFLICT DO NOTHING;
-
 INSERT INTO connection (workspace_id, server_id, kind, credentials_associated_data, state, server_url, origin, gitlab_group_id, root_native_id, root_type, root_path, config, created_at, updated_at, version)
 SELECT workspaces.workspace_id, server.id, 'GITLAB', 'https://gitlab.example.test:', 'ACTIVE', 'https://gitlab.example.test', 'https://gitlab.example.test', 920000, 920000, 'ORG', 'ext',
   '{"mode":"GITLAB"}'::jsonb,
@@ -76,6 +72,11 @@ FROM (VALUES (20), (21)) AS workspaces(workspace_id)
 JOIN integration_server server ON server.organization_id = current_organization() AND server.workspace_id IS NULL
   AND server.type = 'GITLAB' AND server.server_url = 'https://gitlab.example.test'
 WHERE NOT EXISTS (SELECT 1 FROM connection existing WHERE existing.workspace_id = workspaces.workspace_id);
+
+-- Only the workspace with the two reviews sends comments to the GitLab stand-in.
+INSERT INTO mentoring_connection (connection_id, workspace_id, shared_enabled)
+SELECT id, workspace_id, true FROM connection WHERE workspace_id = 20 AND kind = 'GITLAB'
+ON CONFLICT DO NOTHING;
 
 INSERT INTO gitlab.project (id, server_id, native_id, path_with_namespace, name, web_url, visibility, archived,
   issues_access, merge_requests_access, repository_access, feature_access_read_at, created_at, updated_at)

@@ -30,7 +30,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -56,25 +55,18 @@ class SlackProviderTransport implements ProviderTransport {
             URI origin,
             String team,
             ConnectionVersion version,
-            Set<Operation> allowed,
             Optional<CredentialBundle> credential) {
         var grant = grants.findWithBot(receiver.workspaceId(), receiver.connectionId(), team, ConnectionPurpose.WORK)
                 .filter(g -> g.lifecycleGeneration() == version.lifecycle())
                 .orElseThrow(SecurityException::new);
         var bot = Objects.requireNonNull(grant.botUserId());
         var principal = new Principal(receiver.workspaceId(), receiver.connectionId(), server, provider(), team, bot);
-        return new Bound(principal, receiver, origin, allowed, grant, calls);
+        return new Bound(principal, receiver, origin, grant, calls);
     }
 
     /** The delivery gateway issues a single-use permit. Slack checks it at the last hop. */
     @EgressExempt(EgressExemption.TRANSPORT)
-    private record Bound(
-            Principal principal,
-            Receiver receiver,
-            URI origin,
-            Set<Operation> allowed,
-            MessageGrant grant,
-            SlackCalls calls)
+    private record Bound(Principal principal, Receiver receiver, URI origin, MessageGrant grant, SlackCalls calls)
             implements Transport {
         @Override
         // The SDK exception can include private message content or a response from the provider.
@@ -99,7 +91,6 @@ class SlackProviderTransport implements ProviderTransport {
                         supported.add(Operation.EDIT);
                     }
                     if (scopes.contains("reactions:write")) supported.add(Operation.REACT);
-                    supported.retainAll(allowed);
                     return (R) new Server(origin, Optional.empty(), principal.account(), scopes, supported);
                 }
                 if (request == SlackRequests.REPLIES && input instanceof SlackRequests.ChannelThread address) {
@@ -127,14 +118,11 @@ class SlackProviderTransport implements ProviderTransport {
             boolean start = request == SlackRequests.START;
             if (start != (write.thread() instanceof SlackRequests.Member))
                 throw new SecurityException("Invalid Slack destination");
-            // Channel review settings govern channel writes. A direct reply checks the original sender,
-            // and starting a conversation requires the recipient's grant at the write fence.
-            if (write.thread() instanceof SlackRequests.ChannelThread) {
-                var operation = request == SlackRequests.POST || request == SlackRequests.DELETE
-                        ? Operation.REPLY
-                        : request == SlackRequests.EDIT ? Operation.EDIT : Operation.REACT;
-                if (!allowed.contains(operation)) throw new SecurityException("Slack action disabled");
-            } else if (!start
+            // The write fence of the outbox asked the switches. A direct reply checks the original sender, and starting
+            // a
+            // conversation requires the recipient's grant.
+            if (!(write.thread() instanceof SlackRequests.ChannelThread)
+                    && !start
                     && request != SlackRequests.POST
                     && request != SlackRequests.EDIT
                     && request != SlackRequests.DELETE) {

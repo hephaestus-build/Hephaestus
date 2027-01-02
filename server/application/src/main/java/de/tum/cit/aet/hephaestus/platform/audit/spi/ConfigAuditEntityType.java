@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.platform.audit.spi;
 public enum ConfigAuditEntityType {
     PROVIDER_RESOURCE_RELEASE,
     PRACTICE_REVIEW_SETTINGS,
+    /** Whether Hephaestus takes part in conversations, for the workspace or for one connection. */
+    MENTORING_SETTINGS,
     /** Which model, with what limits, runs practice reviews / the conversation for a workspace. */
     MODEL_ASSIGNMENT,
     /**

@@ -25,7 +25,8 @@ Each switch stops one kind of work:
 | `config.slack.enabled: false` | Slack deliveries, conversations in Slack, channel reading and Slack messages | GitHub, GitLab and Outline |
 | `server.stopped: true` | The server and the workflow runtime: the API, provider deliveries, reviews, conversations and every write | The web app and PostgreSQL |
 
-For one workspace, a workspace admin can pause sending or set the feedback mode to **Off**, as [Feedback mode, review scope and delivery](/user/practice-reviews#feedback-mode) describes.
+An organization admin can turn **Mentoring** or **Reviews** off for the organization with [two switches](./instance-admin#reviews-and-mentoring).
+For one workspace or one connection, a workspace admin can turn off [shared or private conversations](/user/workspace#conversations).
 Silent mode does not stop model calls or spending.
 Silent mode holds back GitLab token rotation and the email that warns of an expiring token. If silent mode stays on until a GitLab token expires, sync of that workspace stops until an admin replaces the token. Replace an expiring token by hand, or turn silent mode off before it expires.
 

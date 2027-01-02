@@ -43,7 +43,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class GitLabNoteProcessor extends BaseGitLabProcessor {
     private static final Logger log = LoggerFactory.getLogger(GitLabNoteProcessor.class);
 
-    private static final Pattern DISCUSSION = Pattern.compile("gid://gitlab/Discussion/[0-9a-f]+");
+    private static final Pattern DISCUSSION = Pattern.compile("gid://gitlab/Discussion/([0-9a-f]+)");
 
     private final NoteRepository notes;
     private final DiscussionRepository discussions;
@@ -269,15 +269,15 @@ public class GitLabNoteProcessor extends BaseGitLabProcessor {
                 author.getNativeId(),
                 note.getNativeId(),
                 parent.getProject().getNativeId(),
-                replyAddress(parent, data.discussionId()),
+                thread(data.discussionId()),
                 data.createdAt()));
     }
 
-    /** Where an answer to a note goes: the merge request and the discussion, or null when GitLab names no discussion. */
-    static @Nullable String replyAddress(MergeRequest mergeRequest, @Nullable String discussionId) {
-        return discussionId == null || !DISCUSSION.matcher(discussionId).matches()
-                ? null
-                : "gid://gitlab/MergeRequest/" + mergeRequest.getNativeId() + " " + discussionId;
+    /** The thread that a reply names: the id of the discussion without its global prefix, or null without one. */
+    static @Nullable String thread(@Nullable String discussionId) {
+        if (discussionId == null) return null;
+        var discussion = DISCUSSION.matcher(discussionId);
+        return discussion.matches() ? discussion.group(1) : null;
     }
 
     /**

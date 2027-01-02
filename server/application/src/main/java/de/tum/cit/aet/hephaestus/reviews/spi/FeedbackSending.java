@@ -1,14 +1,16 @@
 package de.tum.cit.aet.hephaestus.reviews.spi;
 
-/** Answers for one workspace whether it sends feedback. The module that sends the feedback stores the setting. */
+/** Answers for one workspace whether comments on work may leave. Mentoring stores the switches. */
 public interface FeedbackSending {
 
     /** The answer needs no bound owner: a review is recorded for a person, for a board or for a workspace. */
     State of(long workspaceId);
 
     /**
-     * @param pauses how often sending was paused. A review keeps the count of its start, and its feedback is sent only
-     *     while the two are equal.
+     * @param on whether comments on work may leave now
+     * @param offForOrganization whether they are off because of the organization
+     * @param timesOff how often this was turned off. A review keeps the number of its start, and its feedback is sent only
+     *     while the two are equal
      */
-    record State(PracticeDeliveryStatus status, long pauses) {}
+    record State(boolean on, boolean offForOrganization, long timesOff) {}
 }

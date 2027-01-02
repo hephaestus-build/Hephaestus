@@ -85,8 +85,17 @@ import tools.jackson.databind.JsonNode;
 public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPersonWriteListener {
     private static final Logger log = LoggerFactory.getLogger(ScmRestrictedIdentitySweep.class);
     private static final String PROFILE = "provider_user";
-    /** The item event actor store. The sweep uses the same predicate as the erasure request. */
-    private static final String ACTOR = "item_event";
+    /**
+     * The stores of the people of an item event, each with the exported field that names the person. The sweep uses the
+     * same predicates as the erasure request.
+     */
+    private static final Map<String, String> EVENT_PEOPLE = Map.of(
+            "item_event",
+            "actor_user_id",
+            "item_event_on_behalf_of",
+            "on_behalf_of_user_id",
+            "item_event_change",
+            "user_id");
 
     private static final RetryPolicy CONFLICTS = RetryPolicy.builder()
             .includes(ConcurrencyFailureException.class)
@@ -138,12 +147,13 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
                         tools.stream().flatMap(tool -> tool.stores().stream()),
                         Stream.<PersonDataCatalog>of(scmCatalog, itemEventCatalog)
                                 .flatMap(catalog -> catalog.contributors().stream())
-                                .filter(store -> Set.of(PROFILE, ACTOR).contains(store.store())))
+                                .filter(store ->
+                                        store.store().equals(PROFILE) || EVENT_PEOPLE.containsKey(store.store())))
                 .forEach(store -> {
                     if (stores.put(store.store(), store) != null)
                         throw new IllegalStateException("Two owners name the store " + store.store());
                 });
-        if (!stores.keySet().containsAll(Set.of(PROFILE, ACTOR)))
+        if (!stores.containsKey(PROFILE) || !stores.keySet().containsAll(EVENT_PEOPLE.keySet()))
             throw new IllegalStateException("A catalog lacks a store that the restricted-identity sweep repairs");
         if (!stores.values().stream().allMatch(StillMatchingErasure.class::isInstance))
             throw new IllegalStateException(
@@ -257,7 +267,7 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
 
     /**
      * Each user of an erased identity that shows data: a login other than its tombstone, a profile field, a
-     * membership, an item link, an item's author or creator, or an item event that names it as actor. The restrictions
+     * membership, an item link, an item's author or creator, or an item event that names it. The restrictions
      * come from core; {@code person_identity_erased} decides each row, as the triggers do. An Outline
      * restriction without a team names the person in each team.
      */
@@ -293,7 +303,8 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
         var unknown = withoutData(erased, Set.of());
         Set<Long> restored = new HashSet<>();
         if (!unknown.isEmpty()) tools.forEach(tool -> restored.addAll(tool.named(unknown)));
-        restored.addAll(actors(withoutData(erased, restored), deferred));
+        EVENT_PEOPLE.forEach((store, field) ->
+                restored.addAll(peopleOfEvents(store, field, withoutData(erased, restored), deferred)));
         return erased.stream()
                 .filter(candidate -> candidate.profile() || restored.contains(candidate.userId()))
                 .toList();
@@ -308,26 +319,26 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
     }
 
     /**
-     * Read all actors through the same store as an erasure request. On a read failure, finish the other
-     * repairs and fail this pass so the next pass reads the actors again.
+     * Read the people through the same store as an erasure request. On a read failure, finish the other
+     * repairs and fail this pass so the next pass reads them again.
      */
-    private Set<Long> actors(List<Long> userIds, AtomicInteger deferred) {
+    private Set<Long> peopleOfEvents(String storeName, String field, List<Long> userIds, AtomicInteger deferred) {
         if (userIds.isEmpty()) return Set.of();
-        var store = PersonDataCatalog.Store.class.cast(Objects.requireNonNull(stores.get(ACTOR)));
+        var store = PersonDataCatalog.Store.class.cast(Objects.requireNonNull(stores.get(storeName)));
         try {
             var scope = new PersonScope(null, List.of(), userIds);
             var selection = rows.select(store, scope);
             if (selection.rows().isEmpty()) return Set.of();
-            // The export reads the selected rows by key: a row whose actor was cleared since then names nobody.
+            // The export reads the selected rows by key: a row whose person was cleared since then names nobody.
             return rows.export(store, selection, scope).stream()
-                    .map(row -> row.path("actor_user_id"))
+                    .map(row -> row.path(field))
                     .filter(JsonNode::isIntegralNumber)
                     .map(JsonNode::longValue)
                     .collect(Collectors.toUnmodifiableSet());
         } catch (RuntimeException failure) {
             log.atWarn()
                     .addKeyValue("event.name", "person_data.restricted_sweep.deferred")
-                    .addKeyValue("person_data.store", ACTOR)
+                    .addKeyValue("person_data.store", storeName)
                     .addKeyValue("error.type", failure.getClass().getSimpleName())
                     .log("Left a restricted identity's rows for the next sweep pass");
             deferred.incrementAndGet();

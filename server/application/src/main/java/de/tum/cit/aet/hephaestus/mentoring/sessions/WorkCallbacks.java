@@ -342,8 +342,8 @@ class WorkCallbacks implements SessionCallbacks {
         if (!say.isBoolean()) throw new IllegalArgumentException("invalid");
         transactions.executeWithoutResult(status -> {
             if (!workspaces.holdActive(workspace)) throw new IllegalStateException("The workspace is not active");
-            work.answer(workspace, item, request, say.asBoolean());
         });
+        work.answer(workspace, item, request, say.asBoolean());
         return JsonNodeFactory.instance.objectNode().put("recorded", true);
     }
 

@@ -84,7 +84,7 @@ class WorkspaceSettingsDatabaseTest {
     }
 
     @Test
-    void shouldAnswerWhetherOneWorkspaceSendsWhateverElseIsBound() throws Exception {
+    void shouldAnswerTheSwitchesOfOneWorkspaceWhateverElseIsBound() throws Exception {
         var owner = settings();
 
         for (String binding : List.of(
@@ -93,31 +93,32 @@ class WorkspaceSettingsDatabaseTest {
                 "-c%20hephaestus.owner_workspace=979913"
                         + "%20-c%20hephaestus.owner_team=5b0c2a52-5f0b-4a35-9d5c-1f2d3e4f5a6b",
                 "-c%20hephaestus.owner_workspace=979913")) {
-            assertThat(PracticeDatabase.column(bound(owner, binding), sendingOf(979913)))
+            assertThat(PracticeDatabase.column(bound(owner, binding), switchesOf(979913)))
                     .as("bound with '%s'", binding)
-                    .containsExactly("PAUSED 1");
+                    .containsExactly("f t 1 0");
         }
         var unbound = bound(owner, "");
-        assertThat(PracticeDatabase.column(unbound, sendingOf(979912))).containsExactly("ACTIVE 3");
-        assertThat(PracticeDatabase.column(unbound, sendingOf(979999)))
+        assertThat(PracticeDatabase.column(unbound, switchesOf(979912))).containsExactly("t t 3 0");
+        assertThat(PracticeDatabase.column(unbound, switchesOf(979999)))
                 .as("a workspace that is gone")
                 .isEmpty();
-        assertThatThrownBy(() -> PracticeDatabase.column(unbound, sendingOf(979914)))
-                .hasStackTraceContaining("workspace 979914 has no feedback settings");
+        assertThat(PracticeDatabase.column(unbound, switchesOf(979914)))
+                .as("a workspace whose switches nobody changed")
+                .containsExactly("t t 0 0");
         assertThatThrownBy(() -> PracticeDatabase.column(
-                        bound(owner, "-c%20hephaestus.owner_workspace=979913"), sendingOf(979912)))
+                        bound(owner, "-c%20hephaestus.owner_workspace=979913"), switchesOf(979912)))
                 .hasStackTraceContaining("another workspace is bound");
     }
 
-    private static String sendingOf(long workspaceId) {
-        return "SELECT concat_ws(' ', delivery_status, pause_count) FROM workspace_feedback_sending(" + workspaceId
-                + ")";
+    private static String switchesOf(long workspaceId) {
+        return "SELECT concat_ws(' ', workspace_shared, workspace_private, shared_off_count, private_off_count)"
+                + " FROM mentoring_switches(" + workspaceId + ", NULL)";
     }
 
     @Test
     void shouldHideOtherOrganizationsSettingsEvenWhenNoWorkspaceIsBound() {
         var other = NativeOrganization.otherApplication(settings());
-        for (String query : List.of(defaultsOf(979712), scopeOf(979913), sendingOf(979912), defaultsOf(979714))) {
+        for (String query : List.of(defaultsOf(979712), scopeOf(979913), switchesOf(979912), defaultsOf(979714))) {
             assertThat(PracticeDatabase.column(other, query)).as(query).isEmpty();
         }
     }
@@ -134,8 +135,8 @@ class WorkspaceSettingsDatabaseTest {
         PracticeDatabase.execute(owner, """
                 INSERT INTO practice_settings(workspace_id,version,default_feedback_mode,work_copy_enabled)
                 VALUES (979712,0,NULL,true),(979713,0,'OFF',false);
-                INSERT INTO feedback_settings(workspace_id,version,delivery_status,pause_count)
-                VALUES (979912,0,'ACTIVE',3),(979913,0,'PAUSED',1);
+                INSERT INTO mentoring_settings(workspace_id,shared_enabled,shared_off_count)
+                VALUES (979912,true,3),(979913,false,1);
                 INSERT INTO review_settings(workspace_id,version,review_scope_repositories,review_scope_people)
                 VALUES (979912,0,'SELECTED','ALL'),(979913,0,'ALL','SELECTED');
                 """);

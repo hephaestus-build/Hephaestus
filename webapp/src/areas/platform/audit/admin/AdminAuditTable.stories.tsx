@@ -343,7 +343,7 @@ export const ReviewsSettingRefused = meta.story({
 			{
 				id: 23,
 				occurredAt: daysBefore(1),
-				eventType: "WORKSPACE_REVIEW_PERMISSION",
+				eventType: "CONNECTION_CONVERSATIONS",
 				result: "FAILURE",
 				elevatedViaInstanceAdmin: false,
 				accountId: 7,
@@ -355,10 +355,12 @@ export const ReviewsSettingRefused = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await userEvent.click(
-			canvas.getByRole("button", { name: /View details for Reviews setting change refused/u }),
+			canvas.getByRole("button", {
+				name: /View details for Conversations of a connection, change refused/u,
+			}),
 		);
 		const detail = within(
-			await screen.findByRole("dialog", { name: "Reviews setting change refused" }),
+			await screen.findByRole("dialog", { name: "Conversations of a connection, change refused" }),
 		);
 		await expectSettledVisible(detail.getByText("step_up_required"));
 	},

@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemAccess;
-import de.tum.cit.aet.hephaestus.context.commands.spi.ActionTargets;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.Evidence;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredChange;
@@ -15,7 +14,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -25,10 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-class EvidenceAdapter implements Evidence, ActionTargets {
-    /** The number that a tool gives a pull request in its repository, after the tool's own id of the repository. */
-    private static final Pattern ACTION_ITEM = Pattern.compile("([1-9][0-9]{0,17})#([1-9][0-9]{0,8})");
-
+class EvidenceAdapter implements Evidence {
     private final ScmItemAccess items;
     private final StoredWorkReader stored;
     private final IdentityProviderLookup providers;
@@ -94,43 +89,6 @@ class EvidenceAdapter implements Evidence, ActionTargets {
                     author == null ? null : author.getId(),
                     found.work().createdAt());
         });
-    }
-
-    @Override
-    public Optional<ActionTargets.Address> address(long workspaceId, long itemId) {
-        return monitored(workspaceId, itemId)
-                .filter(found -> found.item().kind().isChange())
-                .map(found -> new ActionTargets.Address(
-                        found.manifest().kind(),
-                        Objects.requireNonNull(found.item().connectionId()),
-                        found.item().kind().value(),
-                        found.work().repository().nativeId() + "#"
-                                + found.work().number()));
-    }
-
-    @Override
-    public Optional<ActionTargets.Located> locate(long workspaceId, long connectionId, String kind, String item) {
-        var key = ACTION_ITEM.matcher(item);
-        if (!key.matches()) return Optional.empty();
-        var change = ScmItemEvents.CHANGES.stream()
-                .filter(k -> k.isChange() && k.value().equals(kind))
-                .findFirst()
-                .orElse(null);
-        if (change == null) return Optional.empty();
-        long nativeId = Long.parseLong(key.group(1));
-        int number = Integer.parseInt(key.group(2));
-        return stored.monitored(workspaceId).stream()
-                .filter(row ->
-                        row.connectionId() == connectionId && row.repository().nativeId() == nativeId)
-                .findFirst()
-                .flatMap(row -> stored.numbered(row.repository().id(), change, number))
-                .flatMap(id -> items.findOnConnection(workspaceId, connectionId, change, id))
-                .flatMap(this::monitored)
-                .map(found -> new ActionTargets.Located(
-                        found.item().itemId(),
-                        found.serverUrl(),
-                        found.subject(),
-                        Objects.requireNonNull(found.work().nativeId())));
     }
 
     private Optional<Monitored> monitored(long workspaceId, long itemId) {

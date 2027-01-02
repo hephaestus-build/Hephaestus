@@ -1937,7 +1937,7 @@ CREATE FUNCTION public.due_review_occasions(due timestamp with time zone, expire
     AS $$
     SELECT k.workspace_id,k.item_id,k.id FROM (
         SELECT q.workspace_id,q.item_id,q.id,q.retry_at,false AS decided FROM public.review_occasion q
-        WHERE (q.state IN ('RECORDED','WAITING') AND q.occurred_at <= expired)
+        WHERE (q.state IN ('RECORDED','WAITING') AND q.recorded_at <= expired)
            OR (q.retry_at <= due AND (q.claim_until IS NULL OR q.claim_until <= due)
                AND (q.waiting_since IS NOT NULL OR (enabled AND q.item_version IS NOT NULL)))
         UNION ALL
@@ -2467,8 +2467,9 @@ CREATE FUNCTION public.guard_item_event_facts() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
 BEGIN
- IF ROW(NEW.id,NEW.workspace_id,NEW.item_id,NEW.name,NEW.occurred_at,NEW.found_by,NEW.pending_fence,NEW.recorded_at)
-    IS DISTINCT FROM ROW(OLD.id,OLD.workspace_id,OLD.item_id,OLD.name,OLD.occurred_at,OLD.found_by,OLD.pending_fence,OLD.recorded_at)
+ IF ROW(NEW.id,NEW.workspace_id,NEW.item_id,NEW.name,NEW.occurred_at,NEW.found_by,NEW.pending_fence,NEW.recorded_at,NEW.part_type,NEW.part_key,NEW.once_per_version)
+    IS DISTINCT FROM ROW(OLD.id,OLD.workspace_id,OLD.item_id,OLD.name,OLD.occurred_at,OLD.found_by,OLD.pending_fence,OLD.recorded_at,OLD.part_type,OLD.part_key,OLD.once_per_version)
+    OR (NEW.on_behalf_of_user_id IS NOT NULL AND NEW.on_behalf_of_user_id IS DISTINCT FROM OLD.on_behalf_of_user_id)
     OR (OLD.item_version IS NOT NULL AND NEW.item_version IS DISTINCT FROM OLD.item_version)
     OR (OLD.stop_reason IS NOT NULL AND NEW.stop_reason IS DISTINCT FROM OLD.stop_reason)
     OR (OLD.item_version IS NULL AND NEW.item_version IS NOT NULL
@@ -2788,6 +2789,9 @@ CREATE FUNCTION public.item_event_actor_skips_erased_user() RETURNS trigger
 BEGIN
     IF NEW.actor_user_id IS NOT NULL AND public.scm_user_erased(NEW.actor_user_id) THEN
         NEW.actor_user_id := NULL;
+    END IF;
+    IF NEW.on_behalf_of_user_id IS NOT NULL AND public.scm_user_erased(NEW.on_behalf_of_user_id) THEN
+        NEW.on_behalf_of_user_id := NULL;
     END IF;
     RETURN NEW;
 END
@@ -4253,7 +4257,6 @@ CREATE TABLE public.connection (
     server_id bigint,
     CONSTRAINT uk_connection_source UNIQUE (workspace_id, id, server_id),
     CONSTRAINT uk_connection_server UNIQUE (workspace_id, id, kind, server_id),
-    allowed_actions jsonb DEFAULT '[]'::jsonb NOT NULL CHECK (jsonb_typeof(allowed_actions) = 'array'),
     id bigint NOT NULL,
     workspace_id bigint NOT NULL,
     kind character varying(48) NOT NULL,
@@ -4477,7 +4480,7 @@ CREATE FUNCTION public.unfinished_review_occasions(workspace_ids bigint[], lapse
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
     SELECT q.id, coalesce(q.reason,q.state), least(
-        CASE WHEN q.state IN ('RECORDED','WAITING') THEN q.occurred_at + lapse END,
+        CASE WHEN q.state IN ('RECORDED','WAITING') THEN q.recorded_at + lapse END,
         CASE WHEN q.waiting_since IS NOT NULL OR (enabled AND q.item_version IS NOT NULL)
              THEN greatest(q.retry_at,q.claim_until) END)
     FROM public.review_occasion q
@@ -4527,19 +4530,6 @@ BEGIN
 END
 $$;
 
-CREATE FUNCTION public.workspace_action_choice(p_workspace bigint, p_tool text, p_action text) RETURNS boolean
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO 'pg_catalog', 'pg_temp'
-    AS $$
-    SELECT CASE WHEN coalesce(public.current_owner_workspace(), p_workspace) = p_workspace THEN (
-        SELECT s.enabled FROM public.workspace_action_setting s
-        JOIN public.workspace w ON w.id=s.workspace_id AND w.organization_id=public.current_organization()
-        WHERE s.workspace_id = p_workspace AND s.tool = p_tool AND s.action = p_action
-    ) ELSE false END
-$$;
-
-ALTER FUNCTION public.workspace_action_choice(p_workspace bigint, p_tool text, p_action text) OWNER TO hephaestus_owner;
-
 CREATE FUNCTION public.workspace_feedback_defaults(p_workspace bigint) RETURNS TABLE(stored_mode character varying, stored_work_copy boolean)
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -4562,7 +4552,11 @@ END $$;
 
 ALTER FUNCTION public.workspace_feedback_defaults(p_workspace bigint) OWNER TO hephaestus_owner;
 
-CREATE FUNCTION public.workspace_feedback_sending(p_workspace bigint) RETURNS TABLE(delivery_status character varying, pause_count bigint)
+-- Whether Hephaestus may speak, at each level, and how often a level was turned off. A level without a row keeps its
+-- default. The levels of the connection are null without a connection.
+CREATE FUNCTION public.mentoring_switches(p_workspace bigint, p_connection bigint) RETURNS TABLE(
+        organization_on boolean, workspace_shared boolean, workspace_private boolean, connection_shared boolean,
+        connection_private boolean, shared_off_count bigint, private_off_count bigint)
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -4572,17 +4566,22 @@ BEGIN
         RETURN;
     END IF;
     IF p_workspace <> public.current_owner_workspace() THEN
-        RAISE EXCEPTION 'workspace_feedback_sending: another workspace is bound' USING ERRCODE = 'insufficient_privilege';
+        RAISE EXCEPTION 'mentoring_switches: another workspace is bound' USING ERRCODE = 'insufficient_privilege';
     END IF;
-    RETURN QUERY SELECT s.delivery_status, s.pause_count FROM public.feedback_settings s
-        WHERE s.workspace_id = p_workspace;
-    IF NOT FOUND AND EXISTS (SELECT FROM public.workspace w WHERE w.id = p_workspace) THEN
-        RAISE EXCEPTION 'workspace_feedback_sending: workspace % has no feedback settings', p_workspace
-            USING ERRCODE = 'no_data_found';
-    END IF;
+    RETURN QUERY SELECT coalesce(o.enabled, true), coalesce(s.shared_enabled, true), coalesce(s.private_enabled, true),
+            CASE WHEN c.id IS NOT NULL THEN coalesce(k.shared_enabled, false) END,
+            CASE WHEN c.id IS NOT NULL THEN coalesce(k.private_enabled, true) END,
+            coalesce(o.off_count, 0) + coalesce(s.shared_off_count, 0) + coalesce(k.shared_off_count, 0),
+            coalesce(o.off_count, 0) + coalesce(s.private_off_count, 0) + coalesce(k.private_off_count, 0)
+        FROM public.workspace w
+        LEFT JOIN public.mentoring_organization o ON o.organization_id = w.organization_id
+        LEFT JOIN public.mentoring_settings s ON s.workspace_id = w.id
+        LEFT JOIN public.connection c ON c.workspace_id = w.id AND c.id = p_connection
+        LEFT JOIN public.mentoring_connection k ON k.workspace_id = w.id AND k.connection_id = c.id
+        WHERE w.id = p_workspace;
 END $$;
 
-ALTER FUNCTION public.workspace_feedback_sending(p_workspace bigint) OWNER TO hephaestus_owner;
+ALTER FUNCTION public.mentoring_switches(p_workspace bigint, p_connection bigint) OWNER TO hephaestus_owner;
 
 CREATE FUNCTION public.workspace_review_scope(p_workspace bigint) RETURNS TABLE(repositories character varying, people character varying)
     LANGUAGE plpgsql STABLE SECURITY DEFINER
@@ -5869,7 +5868,7 @@ CASE
     ELSE true
 END)),
     CONSTRAINT ck_agent_action_state CHECK (((state)::text = ANY ((ARRAY['ADMITTED'::character varying, 'EXECUTING'::character varying, 'DONE'::character varying, 'UNCERTAIN'::character varying, 'FAILED'::character varying, 'CANCELLED'::character varying])::text[]))),
-    CONSTRAINT ck_agent_action_stop_reason CHECK (((stop_reason IS NULL) OR ((stop_reason)::text = ANY ((ARRAY['COMPLETED'::character varying, 'REJECTED'::character varying, 'RECIPIENT_UNAVAILABLE'::character varying, 'NOT_CONFIGURED'::character varying, 'WITHDRAWN'::character varying, 'SUPERSEDED'::character varying, 'WORKSPACE_INACTIVE'::character varying, 'SILENCED'::character varying, 'ATTEMPTS_EXHAUSTED'::character varying, 'EXPIRED'::character varying, 'ABSENT'::character varying, 'WRITE_UNCONFIRMED'::character varying, 'LEASE_LOST_AFTER_WRITE'::character varying, 'RESTORE_UNPROVEN'::character varying, 'RESTORE_HELD'::character varying])::text[])))),
+    CONSTRAINT ck_agent_action_stop_reason CHECK (((stop_reason IS NULL) OR ((stop_reason)::text = ANY ((ARRAY['COMPLETED'::character varying, 'REJECTED'::character varying, 'RECIPIENT_UNAVAILABLE'::character varying, 'NOT_CONFIGURED'::character varying, 'WITHDRAWN'::character varying, 'SUPERSEDED'::character varying, 'WORKSPACE_INACTIVE'::character varying, 'SILENCED'::character varying, 'OFF_FOR_ORGANIZATION'::character varying, 'OFF_FOR_WORKSPACE'::character varying, 'OFF_FOR_CONNECTION'::character varying, 'REVIEWS_OFF'::character varying, 'OFF_MEANWHILE'::character varying, 'ATTEMPTS_EXHAUSTED'::character varying, 'EXPIRED'::character varying, 'ABSENT'::character varying, 'WRITE_UNCONFIRMED'::character varying, 'LEASE_LOST_AFTER_WRITE'::character varying, 'RESTORE_UNPROVEN'::character varying, 'RESTORE_HELD'::character varying])::text[])))),
     CONSTRAINT ck_agent_action_uncertainty_resolution CHECK (((uncertainty_resolution IS NULL) OR ((uncertainty_resolution)::text = ANY ((ARRAY['FOUND'::character varying, 'ABSENT'::character varying, 'REFUSED'::character varying, 'RECONCILED'::character varying, 'ERASED'::character varying])::text[])))),
     CONSTRAINT ck_agent_action_wanted CHECK (wanted_revision >= 1 AND wanted IN ('PRESENT', 'GONE', 'NOT_SENT')
         AND (wanted <> 'NOT_SENT' OR (write_started_at IS NULL AND state IN ('EXECUTING','CANCELLED')))),
@@ -5924,7 +5923,7 @@ CREATE TABLE public.auth_event (
     details text,
     elevated_via_instance_admin boolean DEFAULT false NOT NULL,
     emergency_access_id bigint,
-    CONSTRAINT ck_auth_event_event_type CHECK (((event_type)::text = ANY ((ARRAY['ORGANIZATION_CHANGED'::character varying, 'EMERGENCY_ACCESS_CHANGED'::character varying, 'INTEGRATION_APP_CHANGED'::character varying, 'FIRST_ADMIN_ASSIGNED'::character varying, 'WORKSPACE_REVIEW_PERMISSION'::character varying, 'ORGANIZATION_CREATED'::character varying, 'ORGANIZATION_ROLE_CHANGED'::character varying, 'LOGIN'::character varying, 'PASSKEY_CHANGED'::character varying, 'PASSKEY_VERIFIED'::character varying, 'LOGIN_FAILED'::character varying, 'LOGOUT'::character varying, 'TOKEN_REFRESH'::character varying, 'JWT_REVOKED'::character varying, 'IDENTITY_LINKED'::character varying, 'IDENTITY_UNLINKED'::character varying, 'IMPERSONATION_BEGIN'::character varying, 'IMPERSONATION_END'::character varying, 'ACCOUNT_DELETED'::character varying, 'EXPORT_REQUESTED'::character varying, 'PERSON_DATA_PREVIEWED'::character varying, 'PERSON_DATA_EXPORTED'::character varying, 'PERSON_DATA_ERASURE_REQUESTED'::character varying, 'APP_ROLE_CHANGED'::character varying, 'ACCOUNT_STATUS_CHANGED'::character varying, 'RESEARCH_CONSENT_REVOKED'::character varying, 'WORKSPACE_ELEVATION'::character varying, 'WORKSPACE_OWNER_CHANGE'::character varying, 'WORKSPACE_DELETION'::character varying, 'PROVIDER_RESOURCE_RELEASE'::character varying, 'WORKSPACE_LLM_CONNECTION_CHANGE'::character varying, 'LLM_CONNECTION_CREATED'::character varying, 'LLM_CONNECTION_UPDATED'::character varying, 'LLM_CONNECTION_DELETED'::character varying, 'LLM_MODEL_CREATED'::character varying, 'LLM_MODEL_UPDATED'::character varying, 'LLM_MODEL_DELETED'::character varying, 'LLM_MODEL_PRICE_CHANGED'::character varying, 'LLM_MODEL_SHARING_CHANGED'::character varying, 'LLM_SETTINGS_CHANGED'::character varying, 'LOGIN_PROVIDER_CREATED'::character varying, 'LOGIN_PROVIDER_UPDATED'::character varying, 'LOGIN_PROVIDER_DELETED'::character varying, 'SILENT_MODE_CHANGED'::character varying, 'PUBLIC_USAGE_CHANGED'::character varying, 'RESEARCH_DATASET_RELEASED'::character varying, 'RESEARCH_REMOVAL_RECORDED'::character varying, 'MCP_CLIENT_APPROVED'::character varying, 'MCP_CLIENT_REFUSED'::character varying, 'MCP_CLIENT_REVOKED'::character varying, 'OPERATOR_STATEMENT_CHANGED'::character varying, 'PERSON_DATA_NAMESPACE_REMEDIED'::character varying, 'RESTORE_CHECKS_STOPPED'::character varying, 'RESTORE_HOLD_RAISED'::character varying, 'RESTORE_HOLD_CONFIRMED'::character varying, 'PUBLIC_ADDRESS_CONFIRMED'::character varying, 'PROVIDER_CHANGES_HELD'::character varying, 'RESEARCH_RESERVED_DAYS_CHANGED'::character varying, 'WORKSPACE_TOKEN_REPLACEMENT'::character varying, 'WORKSPACE_TOKEN_CONNECTION'::character varying, 'WORKSPACE_CREATION_WITH_TOKEN'::character varying, 'EMERGENCY_STOP_CHANGED'::character varying])::text[]))),
+    CONSTRAINT ck_auth_event_event_type CHECK (((event_type)::text = ANY ((ARRAY['ORGANIZATION_CHANGED'::character varying, 'EMERGENCY_ACCESS_CHANGED'::character varying, 'INTEGRATION_APP_CHANGED'::character varying, 'FIRST_ADMIN_ASSIGNED'::character varying, 'CONNECTION_CONVERSATIONS'::character varying, 'ORGANIZATION_CREATED'::character varying, 'ORGANIZATION_ROLE_CHANGED'::character varying, 'LOGIN'::character varying, 'PASSKEY_CHANGED'::character varying, 'PASSKEY_VERIFIED'::character varying, 'LOGIN_FAILED'::character varying, 'LOGOUT'::character varying, 'TOKEN_REFRESH'::character varying, 'JWT_REVOKED'::character varying, 'IDENTITY_LINKED'::character varying, 'IDENTITY_UNLINKED'::character varying, 'IMPERSONATION_BEGIN'::character varying, 'IMPERSONATION_END'::character varying, 'ACCOUNT_DELETED'::character varying, 'EXPORT_REQUESTED'::character varying, 'PERSON_DATA_PREVIEWED'::character varying, 'PERSON_DATA_EXPORTED'::character varying, 'PERSON_DATA_ERASURE_REQUESTED'::character varying, 'APP_ROLE_CHANGED'::character varying, 'ACCOUNT_STATUS_CHANGED'::character varying, 'RESEARCH_CONSENT_REVOKED'::character varying, 'WORKSPACE_ELEVATION'::character varying, 'WORKSPACE_OWNER_CHANGE'::character varying, 'WORKSPACE_DELETION'::character varying, 'PROVIDER_RESOURCE_RELEASE'::character varying, 'WORKSPACE_LLM_CONNECTION_CHANGE'::character varying, 'LLM_CONNECTION_CREATED'::character varying, 'LLM_CONNECTION_UPDATED'::character varying, 'LLM_CONNECTION_DELETED'::character varying, 'LLM_MODEL_CREATED'::character varying, 'LLM_MODEL_UPDATED'::character varying, 'LLM_MODEL_DELETED'::character varying, 'LLM_MODEL_PRICE_CHANGED'::character varying, 'LLM_MODEL_SHARING_CHANGED'::character varying, 'LLM_SETTINGS_CHANGED'::character varying, 'LOGIN_PROVIDER_CREATED'::character varying, 'LOGIN_PROVIDER_UPDATED'::character varying, 'LOGIN_PROVIDER_DELETED'::character varying, 'SILENT_MODE_CHANGED'::character varying, 'MENTORING_CHANGED'::character varying, 'RESTORE_HOLD_CONFIRMED'::character varying, 'REVIEWS_CHANGED'::character varying, 'PUBLIC_USAGE_CHANGED'::character varying, 'RESEARCH_DATASET_RELEASED'::character varying, 'RESEARCH_REMOVAL_RECORDED'::character varying, 'MCP_CLIENT_APPROVED'::character varying, 'MCP_CLIENT_REFUSED'::character varying, 'MCP_CLIENT_REVOKED'::character varying, 'OPERATOR_STATEMENT_CHANGED'::character varying, 'PERSON_DATA_NAMESPACE_REMEDIED'::character varying, 'RESTORE_CHECKS_STOPPED'::character varying, 'RESTORE_HOLD_RAISED'::character varying, 'PUBLIC_ADDRESS_CONFIRMED'::character varying, 'PROVIDER_CHANGES_HELD'::character varying, 'RESEARCH_RESERVED_DAYS_CHANGED'::character varying, 'WORKSPACE_TOKEN_REPLACEMENT'::character varying, 'WORKSPACE_TOKEN_CONNECTION'::character varying, 'WORKSPACE_CREATION_WITH_TOKEN'::character varying, 'EMERGENCY_STOP_CHANGED'::character varying])::text[]))),
     CONSTRAINT ck_auth_event_result CHECK (((result)::text = ANY (ARRAY[('SUCCESS'::character varying)::text, ('FAILURE'::character varying)::text])))
 )
 PARTITION BY RANGE (occurred_at);
@@ -6204,7 +6203,7 @@ CREATE TABLE public.config_audit_event (
     mcp_client_grant_id uuid,
     CONSTRAINT ck_config_audit_event_action CHECK (((action)::text = ANY (ARRAY[('CREATED'::character varying)::text, ('UPDATED'::character varying)::text, ('DELETED'::character varying)::text]))),
     CONSTRAINT ck_config_audit_event_actor_kind CHECK (((actor_kind)::text = ANY (ARRAY[('USER'::character varying)::text, ('SYSTEM'::character varying)::text, ('IMPERSONATED'::character varying)::text]))),
-    CONSTRAINT ck_config_audit_event_entity_type CHECK (entity_type IN ('PROVIDER_RESOURCE_RELEASE', 'PRACTICE_REVIEW_SETTINGS', 'MODEL_ASSIGNMENT', 'WORKSPACE_ROLE', 'ACTIVITY_AUTOMATION', 'WORKSPACE_FEATURES', 'MENTORING_PLAN', 'PROJECT_SELECTION', 'MEMBER_CONNECTION', 'REPOSITORY_CONNECTION', 'STOPPED_PROJECT_WORK', 'WORKSPACE_STATUS', 'WORKSPACE_TOKEN', 'WORKSPACE_VISIBILITY', 'WORKSPACE_SUPPORT_RESOURCES', 'PRACTICE_USAGE', 'PRACTICE_DEFINITION', 'PRACTICE_GROUP', 'LEARNING_ENTRY', 'LEARNING_CATALOG_ENTRY', 'CATALOG_PRACTICE', 'CATALOG_GROUP', 'WORKSPACE_INSTANCE_LLM_BUDGET', 'WORKSPACE_OWN_PROVIDER_LLM_BUDGET', 'REVIEW_BATCH', 'REVIEW_SCHEDULE', 'FEEDBACK_DELIVERY_RECHECK', 'WORKSPACE_LLM_CONNECTION', 'WORKSPACE_LLM_MODEL')),
+    CONSTRAINT ck_config_audit_event_entity_type CHECK (entity_type IN ('PROVIDER_RESOURCE_RELEASE', 'PRACTICE_REVIEW_SETTINGS', 'MENTORING_SETTINGS', 'MODEL_ASSIGNMENT', 'WORKSPACE_ROLE', 'ACTIVITY_AUTOMATION', 'WORKSPACE_FEATURES', 'MENTORING_PLAN', 'PROJECT_SELECTION', 'MEMBER_CONNECTION', 'REPOSITORY_CONNECTION', 'STOPPED_PROJECT_WORK', 'WORKSPACE_STATUS', 'WORKSPACE_TOKEN', 'WORKSPACE_VISIBILITY', 'WORKSPACE_SUPPORT_RESOURCES', 'PRACTICE_USAGE', 'PRACTICE_DEFINITION', 'PRACTICE_GROUP', 'LEARNING_ENTRY', 'LEARNING_CATALOG_ENTRY', 'CATALOG_PRACTICE', 'CATALOG_GROUP', 'WORKSPACE_INSTANCE_LLM_BUDGET', 'WORKSPACE_OWN_PROVIDER_LLM_BUDGET', 'REVIEW_BATCH', 'REVIEW_SCHEDULE', 'FEEDBACK_DELIVERY_RECHECK', 'WORKSPACE_LLM_CONNECTION', 'WORKSPACE_LLM_MODEL')),
     CONSTRAINT ck_config_audit_event_scope CHECK ((((entity_type)::text = 'PROVIDER_RESOURCE_RELEASE'::text) OR ((entity_type IN ('CATALOG_PRACTICE', 'CATALOG_GROUP', 'LEARNING_CATALOG_ENTRY')) AND (workspace_id IS NULL)) OR ((entity_type NOT IN ('CATALOG_PRACTICE', 'LEARNING_CATALOG_ENTRY')) AND (workspace_id IS NOT NULL))))
 );
 
@@ -6569,14 +6568,6 @@ CREATE TABLE public.feedback_response (
     CONSTRAINT ck_feedback_response_usefulness CHECK (((usefulness IS NULL) OR ((usefulness)::text = ANY (ARRAY[('HELPFUL'::character varying)::text, ('UNHELPFUL'::character varying)::text]))))
 );
 
-CREATE TABLE public.feedback_settings (
-    workspace_id bigint NOT NULL,
-    version bigint NOT NULL,
-    delivery_status character varying(16) DEFAULT 'ACTIVE'::character varying NOT NULL,
-    pause_count bigint DEFAULT 0 NOT NULL,
-    CONSTRAINT ck_feedback_settings_delivery_status CHECK (((delivery_status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'PAUSED'::character varying])::text[])))
-);
-
 CREATE TABLE public.fx_rate (
     id bigint NOT NULL,
     rate_date date NOT NULL,
@@ -6770,6 +6761,7 @@ CREATE TABLE public.item_connection (
     parent_item_id bigint,
     link_keys text[],
     words tsvector,
+    followed_since timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT ck_item_connection_parent CHECK (parent_item_id <> item_id)
 );
 
@@ -6843,7 +6835,7 @@ CREATE TABLE public.item_event (
     item_id bigint NOT NULL,
     name character varying(128) NOT NULL,
     item_version text,
-    occurred_at timestamp with time zone NOT NULL,
+    occurred_at timestamp with time zone,
     found_by character varying(16) NOT NULL,
     actor_user_id bigint,
     requested_by_id bigint,
@@ -6853,9 +6845,18 @@ CREATE TABLE public.item_event (
     stop_reason character varying(24),
     pin_due_at timestamp with time zone,
     recorded_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    part_type character varying(64),
+    part_key text,
+    on_behalf_of_user_id bigint,
+    once_per_version boolean DEFAULT true NOT NULL,
+    CONSTRAINT ck_item_event_once_per_version CHECK (once_per_version OR (source_key IS NOT NULL)),
     CONSTRAINT ck_item_event_evidence_shape CHECK (((evidence IS NULL) OR (jsonb_typeof(evidence) = 'object'::text))),
     CONSTRAINT ck_item_event_found_by CHECK (((found_by)::text = ANY (ARRAY[('WEBHOOK'::character varying)::text, ('SYNC'::character varying)::text, ('REQUEST'::character varying)::text, ('BACKFILL'::character varying)::text, ('SCHEDULE'::character varying)::text]))),
     CONSTRAINT ck_item_event_name CHECK (((name)::text ~ '^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$'::text)),
+    CONSTRAINT ck_item_event_part CHECK (
+        num_nonnulls(part_type, part_key) IN (0, 2)
+        AND (part_type IS NULL OR part_type ~ '^[a-z][a-z0-9_]*([.][a-z][a-z0-9_]*)?$')
+        AND (part_key IS NULL OR (btrim(part_key) <> '' AND octet_length(part_key) <= 1024))),
     CONSTRAINT ck_item_event_pin CHECK (((pin_due_at IS NULL) OR ((item_version IS NULL) AND (pending_fence IS NOT NULL) AND (stop_reason IS NULL)))),
     CONSTRAINT ck_item_event_stop CHECK (((stop_reason)::text = ANY ((ARRAY['REMOVED'::character varying, 'DUPLICATE_VERSION'::character varying, 'VERSION_MOVED'::character varying, 'NO_RECORD'::character varying, 'ARRIVED_LATE'::character varying, 'TIME_UNKNOWN'::character varying])::text[]))),
     CONSTRAINT ck_item_event_version CHECK ((btrim(item_version) <> ''::text)),
@@ -7636,7 +7637,7 @@ CREATE TABLE public.provider_event (
     closed_at timestamp(6) with time zone,
     close_reason character varying(16),
     closed_by bigint,
-    CONSTRAINT ck_provider_event_unanswered CHECK (unanswered IS NULL OR (state = 'DONE' AND unanswered IN ('TOO_LATE', 'OLD_VERSION', 'NOT_LINKED', 'NOT_AVAILABLE', 'BEFORE_CONNECTION', 'INSULT', 'TOOL_UNREACHABLE'))),
+    CONSTRAINT ck_provider_event_unanswered CHECK (unanswered IS NULL OR (state = 'DONE' AND unanswered IN ('TOO_LATE', 'OLD_VERSION', 'NOT_LINKED', 'NOT_AVAILABLE', 'BEFORE_CONNECTION', 'INSULT', 'TOOL_UNREACHABLE', 'OFF_FOR_ORGANIZATION', 'OFF_FOR_WORKSPACE', 'OFF_FOR_CONNECTION'))),
     CONSTRAINT ck_provider_event_closed CHECK ((closed_at IS NULL) = (close_reason IS NULL)
         AND (closed_at IS NULL OR state = 'DEAD') AND (closed_by IS NULL OR closed_at IS NOT NULL)),
     CONSTRAINT ck_provider_event_close_reason CHECK (close_reason IN ('HANDLED', 'OUTDATED', 'NOT_NEEDED')),
@@ -8013,7 +8014,7 @@ CREATE TABLE public.review_occasion (
     event_id uuid,
     name character varying(128),
     item_version text,
-    occurred_at timestamp with time zone,
+    recorded_at timestamp with time zone,
     state character varying(16) NOT NULL,
     reason character varying(48),
     decided_at timestamp with time zone NOT NULL,
@@ -8023,7 +8024,7 @@ CREATE TABLE public.review_occasion (
     claim_id uuid,
     claim_until timestamp with time zone,
     waiting_since timestamp with time zone,
-    CONSTRAINT ck_review_occasion_cause CHECK (((event_id IS NOT NULL) AND (name IS NOT NULL) AND (occurred_at IS NOT NULL) AND (id = event_id) AND ((state)::text = ANY ((ARRAY['RECORDED'::character varying, 'WAITING'::character varying, 'STARTED'::character varying, 'WITHHELD'::character varying, 'EXPIRED'::character varying])::text[])))),
+    CONSTRAINT ck_review_occasion_cause CHECK (((event_id IS NOT NULL) AND (name IS NOT NULL) AND (recorded_at IS NOT NULL) AND (id = event_id) AND ((state)::text = ANY ((ARRAY['RECORDED'::character varying, 'WAITING'::character varying, 'STARTED'::character varying, 'WITHHELD'::character varying, 'EXPIRED'::character varying])::text[])))),
     CONSTRAINT ck_review_occasion_claim CHECK ((((claim_id IS NULL) = (claim_until IS NULL)) AND ((claim_id IS NULL) OR (retry_at IS NOT NULL)))),
     CONSTRAINT ck_review_occasion_reason CHECK (((reason IS NULL) OR ((reason)::text = ANY ((ARRAY['GATE_WITHHELD'::character varying, 'COOLDOWN_ACTIVE'::character varying, 'REQUEST_COOLDOWN_ACTIVE'::character varying, 'REQUESTER_QUOTA_EXHAUSTED'::character varying, 'CONCURRENT_DUPLICATE'::character varying, 'COALESCED'::character varying, 'OUT_OF_REVIEW_SCOPE'::character varying, 'BOT_AUTHOR'::character varying, 'BOT_REVIEWER'::character varying, 'STALE_ROLLOUT_REVISION'::character varying, 'WORKSPACE_INACTIVE'::character varying, 'PRACTICES_DISABLED'::character varying, 'NO_ACTIVE_PRACTICE'::character varying, 'REVIEW_MODEL_UNBOUND'::character varying, 'PERSON_DATA_ERASED'::character varying, 'FEEDBACK_MODE_OFF'::character varying, 'SUBJECT_UNLINKED'::character varying, 'MERGE_ACTOR_UNAVAILABLE'::character varying, 'MODEL_UNAVAILABLE'::character varying, 'BUDGET_EXHAUSTED'::character varying, 'ITEM_NOT_VISIBLE'::character varying, 'VERSION_SUPERSEDED'::character varying, 'PENDING_DEADLINE_EXCEEDED'::character varying, 'ITEM_GONE'::character varying, 'ITEM_CLOSED'::character varying, 'LEGACY_REVIEW_UNBOUND'::character varying, 'OCCASION_EVIDENCE_UNAVAILABLE'::character varying, 'EVIDENCE_TOO_LARGE'::character varying, 'CONSENT_WITHHELD'::character varying, 'COMMIT_AUTHOR_UNKNOWN'::character varying, 'COMMITS_UNREADABLE'::character varying, 'QUIET_WINDOW'::character varying, 'REVIEW_IN_PROGRESS'::character varying, 'ALREADY_CURRENT'::character varying])::text[]))))
 );
@@ -8196,6 +8197,37 @@ CREATE TABLE public.finding (
     CONSTRAINT ck_finding_severity CHECK (((severity)::text = ANY ((ARRAY['CRITICAL'::character varying, 'MAJOR'::character varying, 'MINOR'::character varying, 'TRIVIAL'::character varying])::text[])))
 );
 
+CREATE TABLE public.mentoring_organization (
+    organization_id bigint DEFAULT nullif(current_setting('hephaestus.organization_id', true), '')::bigint NOT NULL,
+    enabled boolean DEFAULT true NOT NULL,
+    off_count bigint DEFAULT 0 NOT NULL
+);
+
+CREATE TABLE public.mentoring_settings (
+    workspace_id bigint NOT NULL,
+    shared_enabled boolean DEFAULT true NOT NULL,
+    private_enabled boolean DEFAULT true NOT NULL,
+    shared_off_count bigint DEFAULT 0 NOT NULL,
+    private_off_count bigint DEFAULT 0 NOT NULL
+);
+
+CREATE TABLE public.mentoring_connection (
+    connection_id bigint NOT NULL,
+    workspace_id bigint NOT NULL,
+    shared_enabled boolean DEFAULT false NOT NULL,
+    private_enabled boolean DEFAULT true NOT NULL,
+    shared_off_count bigint DEFAULT 0 NOT NULL,
+    private_off_count bigint DEFAULT 0 NOT NULL
+);
+
+CREATE TABLE public.review_organization (
+    organization_id bigint DEFAULT nullif(current_setting('hephaestus.organization_id', true), '')::bigint NOT NULL,
+    enabled boolean DEFAULT true NOT NULL,
+    off_count bigint DEFAULT 0 NOT NULL,
+    off_at timestamp(6) with time zone,
+    CONSTRAINT ck_review_organization_off_at CHECK (enabled OR off_at IS NOT NULL)
+);
+
 CREATE TABLE public.silent_mode (
     organization_id bigint DEFAULT nullif(current_setting('hephaestus.organization_id', true), '')::bigint NOT NULL,
     engaged boolean DEFAULT true NOT NULL,
@@ -8293,24 +8325,6 @@ END)),
     CONSTRAINT ck_text_source_review_audience CHECK (((review_audience)::text = ANY ((ARRAY['OPERATIONAL'::character varying, 'BOARD'::character varying, 'PERSONAL'::character varying])::text[]))),
     CONSTRAINT ck_text_source_source_kind CHECK (((source_kind)::text = ANY ((ARRAY['ENTRY'::character varying, 'OUTLINE_DOCUMENT'::character varying, 'DOCUMENT_ITEM'::character varying, 'REPOSITORY'::character varying, 'GOAL'::character varying, 'PERSON'::character varying, 'SCM_ITEM'::character varying, 'WORK_ITEM'::character varying, 'CHAT_THREAD'::character varying, 'CHECK'::character varying, 'FEEDBACK'::character varying])::text[]))),
     CONSTRAINT ck_text_source_via CHECK (((via)::text = ANY ((ARRAY['ARCHIVE'::character varying, 'FETCH'::character varying, 'LOAD'::character varying, 'SITUATION'::character varying])::text[])))
-);
-
-CREATE TABLE public.tool_action (
-    workspace_id bigint NOT NULL,
-    action_key character varying(200) NOT NULL,
-    tool character varying(16) NOT NULL,
-    name character varying(32) NOT NULL,
-    connection_id bigint NOT NULL,
-    item_kind character varying(64) NOT NULL,
-    item character varying(200) NOT NULL,
-    target_key character varying(200),
-    outcome character varying(16) NOT NULL,
-    native_id text,
-    reason text,
-    created_at timestamp with time zone NOT NULL,
-    ended_at timestamp with time zone,
-    CONSTRAINT ck_tool_action_ended CHECK ((((outcome)::text = 'PENDING'::text) = (ended_at IS NULL))),
-    CONSTRAINT ck_tool_action_outcome CHECK (((outcome)::text = ANY ((ARRAY['PENDING'::character varying, 'CONFIRMED'::character varying, 'FAILED'::character varying, 'UNCERTAIN'::character varying, 'NOT_ATTEMPTED'::character varying, 'REMOVED'::character varying, 'UNDONE'::character varying])::text[])))
 );
 
 CREATE TABLE public.provider_user (
@@ -8433,14 +8447,6 @@ END),
     CONSTRAINT ck_workspace_status CHECK (((status)::text = ANY (ARRAY[('ACTIVE'::character varying)::text, ('SUSPENDED'::character varying)::text, ('PURGED'::character varying)::text]))),
     CONSTRAINT ck_workspace_stopped CHECK ((((status)::text = 'SUSPENDED'::text) OR (num_nonnulls(suspended_by_admin_at, closing_at, deletion_requested_at) = 0))),
     CONSTRAINT ck_workspace_support_resources_not_blank CHECK (((support_resources)::text ~ '\S'::text))
-);
-
-CREATE TABLE public.workspace_action_setting (
-    workspace_id bigint NOT NULL,
-    tool character varying(16) NOT NULL,
-    action character varying(32) NOT NULL,
-    enabled boolean NOT NULL,
-    changed_at timestamp with time zone NOT NULL
 );
 
 ALTER TABLE public.workspace ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
@@ -9350,8 +9356,17 @@ ALTER TABLE ONLY public.feedback_preference
 ALTER TABLE ONLY public.feedback_response
     ADD CONSTRAINT feedback_response_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY public.feedback_settings
-    ADD CONSTRAINT "feedback_settingsPK" PRIMARY KEY (workspace_id);
+ALTER TABLE ONLY public.mentoring_organization
+    ADD CONSTRAINT "mentoring_organizationPK" PRIMARY KEY (organization_id);
+
+ALTER TABLE ONLY public.mentoring_settings
+    ADD CONSTRAINT "mentoring_settingsPK" PRIMARY KEY (workspace_id);
+
+ALTER TABLE ONLY public.mentoring_connection
+    ADD CONSTRAINT "mentoring_connectionPK" PRIMARY KEY (connection_id);
+
+ALTER TABLE ONLY public.review_organization
+    ADD CONSTRAINT "review_organizationPK" PRIMARY KEY (organization_id);
 
 ALTER TABLE ONLY git.repository
     ADD CONSTRAINT git_repository_pkey PRIMARY KEY (id);
@@ -9511,12 +9526,6 @@ ALTER TABLE ONLY public.shedlock
 
 ALTER TABLE ONLY public.sync_job
     ADD CONSTRAINT pk_sync_job PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.tool_action
-    ADD CONSTRAINT pk_tool_action PRIMARY KEY (workspace_id, action_key);
-
-ALTER TABLE ONLY public.workspace_action_setting
-    ADD CONSTRAINT pk_workspace_action_setting PRIMARY KEY (workspace_id, tool, action);
 
 ALTER TABLE ONLY public.workspace_llm_connection
     ADD CONSTRAINT pk_workspace_llm_connection PRIMARY KEY (id);
@@ -9748,9 +9757,6 @@ ALTER TABLE ONLY public.host_pairing
 
 ALTER TABLE ONLY public.identity_restriction
     ADD CONSTRAINT uk_identity_restriction_key UNIQUE (server_id, provider_user_key, provider_team_id, kind);
-
-ALTER TABLE ONLY public.item_event
-    ADD CONSTRAINT uk_item_event_source UNIQUE (workspace_id, item_id, name, source_key);
 
 ALTER TABLE ONLY public.item_event
     ADD CONSTRAINT uk_item_event_workspace UNIQUE (id, workspace_id);
@@ -10421,15 +10427,17 @@ CREATE INDEX idx_identity_active_identifier ON public.identity USING btree (serv
 
 CREATE INDEX idx_item_event_actor_user_id ON public.item_event USING btree (actor_user_id);
 
-CREATE INDEX idx_item_event_age ON public.item_event USING btree (occurred_at, id);
+CREATE INDEX idx_item_event_on_behalf_of_user_id ON public.item_event USING btree (on_behalf_of_user_id);
+
+CREATE INDEX idx_item_event_age ON public.item_event USING btree (recorded_at, id);
 
 CREATE INDEX idx_item_event_pin ON public.item_event USING btree (pin_due_at, id) WHERE (pin_due_at IS NOT NULL);
 
-CREATE INDEX idx_item_event_request_quota ON public.item_event USING btree (workspace_id, requested_by_id, occurred_at DESC) WHERE (requested_by_id IS NOT NULL);
+CREATE INDEX idx_item_event_request_quota ON public.item_event USING btree (workspace_id, requested_by_id, recorded_at DESC) WHERE (requested_by_id IS NOT NULL);
 
 CREATE INDEX idx_item_event_requested_by_id ON public.item_event USING btree (requested_by_id);
 
-CREATE INDEX idx_item_event_trace ON public.item_event USING btree (workspace_id, item_id, occurred_at DESC, id);
+CREATE INDEX idx_item_event_trace ON public.item_event USING btree (workspace_id, item_id, recorded_at DESC, id);
 
 CREATE INDEX idx_item_news_head_workspace ON public.item_news_head USING btree (workspace_id);
 
@@ -10581,13 +10589,13 @@ CREATE INDEX idx_review_item_job ON public.review_item USING btree (job_id) WHER
 
 CREATE INDEX idx_review_item_pending ON public.review_item USING btree (workspace_id, review_id, item_id, practice_id) WHERE ((state)::text = 'LISTED'::text);
 
-CREATE INDEX idx_review_occasion_age ON public.review_occasion USING btree (occurred_at, id) WHERE ((state)::text = ANY ((ARRAY['RECORDED'::character varying, 'WAITING'::character varying])::text[]));
+CREATE INDEX idx_review_occasion_age ON public.review_occasion USING btree (recorded_at, id) WHERE ((state)::text = ANY ((ARRAY['RECORDED'::character varying, 'WAITING'::character varying])::text[]));
 
 CREATE INDEX idx_review_occasion_closed ON public.review_occasion USING btree (decided_at, id) WHERE ((state)::text = ANY ((ARRAY['STARTED'::character varying, 'WITHHELD'::character varying, 'EXPIRED'::character varying])::text[]));
 
 CREATE INDEX idx_review_occasion_due ON public.review_occasion USING btree (retry_at, id) WHERE (retry_at IS NOT NULL);
 
-CREATE INDEX idx_review_occasion_item ON public.review_occasion USING btree (workspace_id, item_id, occurred_at, id);
+CREATE INDEX idx_review_occasion_item ON public.review_occasion USING btree (workspace_id, item_id, recorded_at, id);
 
 CREATE INDEX idx_review_occasion_wait ON public.review_occasion USING btree (waiting_since, id) WHERE (waiting_since IS NOT NULL);
 
@@ -10749,15 +10757,15 @@ CREATE INDEX ix_sync_job_connection_created ON public.sync_job USING btree (conn
 
 CREATE INDEX ix_sync_job_workspace_connection ON public.sync_job USING btree (workspace_id, connection_id);
 
-CREATE INDEX ix_tool_action_item ON public.tool_action USING btree (workspace_id, connection_id, item_kind, item);
-
 CREATE UNIQUE INDEX uk_feedback_copy_location_answer ON public.feedback_copy_location USING btree (workspace_id, copy_id, locator) WHERE (recorded_at IS NULL);
 
 CREATE UNIQUE INDEX uk_identity_account_provider ON public.identity USING btree (account_id, server_id, provider_team_id) WHERE (disabled_at IS NULL);
 
 CREATE UNIQUE INDEX uk_identity_provider_key ON public.identity USING btree (organization_id, server_id, provider_user_key, provider_team_id) WHERE (disabled_at IS NULL);
 
-CREATE UNIQUE INDEX uk_item_event_version ON public.item_event USING btree (workspace_id, item_id, name, item_version) WHERE ((name)::text <> 'github.pull_request.checks_completed'::text);
+CREATE UNIQUE INDEX uk_item_event_source ON public.item_event USING btree (workspace_id, item_id, name, source_key, part_type, part_key) NULLS NOT DISTINCT WHERE (source_key IS NOT NULL);
+
+CREATE UNIQUE INDEX uk_item_event_version ON public.item_event USING btree (workspace_id, item_id, name, item_version, part_type, part_key) NULLS NOT DISTINCT WHERE ((item_version IS NOT NULL) AND once_per_version);
 
 CREATE UNIQUE INDEX uk_mentoring_plan_person_one ON public.mentoring_plan_person USING btree (plan_id, role) WHERE ((role)::text = ANY ((ARRAY['CONTACT'::character varying, 'PUBLISHER'::character varying])::text[]));
 
@@ -11248,7 +11256,7 @@ CREATE TRIGGER trg_feedback_response_changed_exports AFTER DELETE OR UPDATE OF c
 
 CREATE TRIGGER trg_issued_jwt_browser_session BEFORE INSERT ON public.issued_jwt FOR EACH ROW EXECUTE FUNCTION public.issued_jwt_browser_session();
 
-CREATE TRIGGER trg_item_event_actor_skips_erased_user BEFORE INSERT OR UPDATE OF actor_user_id ON public.item_event FOR EACH ROW EXECUTE FUNCTION public.item_event_actor_skips_erased_user();
+CREATE TRIGGER trg_item_event_actor_skips_erased_user BEFORE INSERT OR UPDATE OF actor_user_id, on_behalf_of_user_id ON public.item_event FOR EACH ROW EXECUTE FUNCTION public.item_event_actor_skips_erased_user();
 
 ALTER TABLE public.item_event ENABLE ALWAYS TRIGGER trg_item_event_actor_skips_erased_user;
 
@@ -12021,8 +12029,11 @@ ALTER TABLE ONLY public.feedback_response
 ALTER TABLE ONLY public.feedback
     ADD CONSTRAINT sfk_feedback_review FOREIGN KEY (review_id, workspace_id) REFERENCES public.review(id, workspace_id) ON DELETE RESTRICT;
 
-ALTER TABLE ONLY public.feedback_settings
-    ADD CONSTRAINT sfk_feedback_settings_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.mentoring_settings
+    ADD CONSTRAINT sfk_mentoring_settings_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.mentoring_connection
+    ADD CONSTRAINT sfk_mentoring_connection_connection FOREIGN KEY (connection_id, workspace_id) REFERENCES public.connection(id, workspace_id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.feedback
     ADD CONSTRAINT sfk_feedback_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE RESTRICT;
@@ -12059,6 +12070,9 @@ ALTER TABLE ONLY public.issued_jwt
 
 ALTER TABLE ONLY public.item_event
     ADD CONSTRAINT sfk_item_event_actor FOREIGN KEY (actor_user_id) REFERENCES public.provider_user(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.item_event
+    ADD CONSTRAINT sfk_item_event_on_behalf_of FOREIGN KEY (on_behalf_of_user_id) REFERENCES public.provider_user(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY public.item_event
     ADD CONSTRAINT sfk_item_event_item FOREIGN KEY (item_id, workspace_id) REFERENCES public.item(id, workspace_id) ON DELETE RESTRICT;
@@ -12451,9 +12465,6 @@ ALTER TABLE ONLY public.text_source
 ALTER TABLE ONLY public.text_source
     ADD CONSTRAINT sfk_text_source_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE RESTRICT;
 
-ALTER TABLE ONLY public.tool_action
-    ADD CONSTRAINT sfk_tool_action_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE RESTRICT;
-
 ALTER TABLE ONLY public.provider_user
     ADD CONSTRAINT sfk_provider_user_server FOREIGN KEY (server_id) REFERENCES public.integration_server(id);
 
@@ -12480,9 +12491,6 @@ ALTER TABLE ONLY public.workflow_head
 
 ALTER TABLE ONLY public.workflow_version
     ADD CONSTRAINT sfk_workflow_version_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE RESTRICT;
-
-ALTER TABLE ONLY public.workspace_action_setting
-    ADD CONSTRAINT sfk_workspace_action_setting_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE RESTRICT;
 
 ALTER TABLE ONLY public.workspace_join_link
     ADD CONSTRAINT sfk_workspace_join_link_workspace_id FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE CASCADE;
@@ -12665,9 +12673,13 @@ ALTER TABLE public.feedback_preference ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY feedback_preference_owner ON public.feedback_preference TO hephaestus_app USING ((account_id = public.current_owner_account())) WITH CHECK ((account_id = public.current_owner_account()));
 
-ALTER TABLE public.feedback_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.mentoring_settings ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY feedback_settings_owner ON public.feedback_settings TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY mentoring_settings_owner ON public.mentoring_settings TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+
+ALTER TABLE public.mentoring_connection ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY mentoring_connection_owner ON public.mentoring_connection TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE public.item_connection ENABLE ROW LEVEL SECURITY;
 
@@ -12793,10 +12805,6 @@ ALTER TABLE public.finding ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY finding_owner ON public.finding TO hephaestus_app USING ((workspace_id = COALESCE(public.current_owner_workspace(), workspace_id))) WITH CHECK ((workspace_id = COALESCE(public.current_owner_workspace(), workspace_id)));
 
-ALTER TABLE public.tool_action ENABLE ROW LEVEL SECURITY;
-
-CREATE POLICY tool_action_owner ON public.tool_action TO hephaestus_app USING ((workspace_id = COALESCE(public.current_owner_workspace(), workspace_id))) WITH CHECK ((workspace_id = COALESCE(public.current_owner_workspace(), workspace_id)));
-
 ALTER TABLE public.workflow_decision ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY workflow_decision_actor_read ON public.workflow_decision FOR SELECT TO hephaestus_app USING ((admin_id = public.current_owner_account()));
@@ -12810,10 +12818,6 @@ CREATE POLICY workflow_head_owner ON public.workflow_head TO hephaestus_app USIN
 ALTER TABLE public.workflow_version ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY workflow_version_owner ON public.workflow_version TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
-
-ALTER TABLE public.workspace_action_setting ENABLE ROW LEVEL SECURITY;
-
-CREATE POLICY workspace_action_setting_owner ON public.workspace_action_setting TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE public.workspace_join_link ENABLE ROW LEVEL SECURITY;
 
@@ -13153,11 +13157,9 @@ REVOKE ALL ON FUNCTION public.take_sessions(rule text, subject_id bigint, other_
 
 REVOKE ALL ON FUNCTION public.unfinished_review_occasions(workspace_ids bigint[], lapse interval, enabled boolean) FROM PUBLIC;
 
-REVOKE ALL ON FUNCTION public.workspace_action_choice(p_workspace bigint, p_tool text, p_action text) FROM PUBLIC;
-
 REVOKE ALL ON FUNCTION public.workspace_feedback_defaults(p_workspace bigint) FROM PUBLIC;
 
-REVOKE ALL ON FUNCTION public.workspace_feedback_sending(p_workspace bigint) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.mentoring_switches(p_workspace bigint, p_connection bigint) FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION public.workspace_review_scope(p_workspace bigint) FROM PUBLIC;
 
@@ -14357,6 +14359,69 @@ CREATE INDEX idx_item_relation_target ON public.item_relation (workspace_id, to_
 ALTER TABLE public.item_relation ENABLE ROW LEVEL SECURITY;
 CREATE POLICY item_relation_owner ON public.item_relation TO hephaestus_app
     USING (workspace_id = public.required_workspace()) WITH CHECK (workspace_id = public.required_workspace());
+
+-- What an event changed, one row for each side. A row without content says that the field changed and that
+-- Hephaestus does not hold what it was: a free text, a long value, an unknown person, or content that was erased.
+CREATE TABLE public.item_event_change (
+    workspace_id bigint NOT NULL,
+    event_id uuid NOT NULL,
+    n smallint NOT NULL,
+    field varchar(64) NOT NULL,
+    side varchar(3) NOT NULL,
+    value text,
+    user_id bigint,
+    item_id bigint,
+    CONSTRAINT item_event_change_pkey PRIMARY KEY (workspace_id, event_id, n),
+    CONSTRAINT ck_item_event_change_field CHECK (field ~ '^[a-z][a-z0-9_]*([.][a-z][a-z0-9_]*)?$'),
+    CONSTRAINT ck_item_event_change_side CHECK (side IN ('OLD', 'NEW')),
+    CONSTRAINT ck_item_event_change_content CHECK (num_nonnulls(value, user_id, item_id) <= 1),
+    CONSTRAINT ck_item_event_change_value CHECK (octet_length(value) <= 1024),
+    CONSTRAINT sfk_item_event_change_event FOREIGN KEY (event_id, workspace_id)
+        REFERENCES public.item_event(id, workspace_id) ON DELETE CASCADE,
+    CONSTRAINT sfk_item_event_change_item FOREIGN KEY (item_id, workspace_id)
+        REFERENCES public.item(id, workspace_id) ON DELETE SET NULL (item_id),
+    CONSTRAINT sfk_item_event_change_user FOREIGN KEY (user_id) REFERENCES public.provider_user(id) ON DELETE SET NULL
+);
+
+CREATE INDEX idx_item_event_change_user ON public.item_event_change (user_id);
+CREATE INDEX idx_item_event_change_item ON public.item_event_change (workspace_id, item_id);
+
+CREATE FUNCTION public.guard_item_event_change() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    IF ROW(NEW.workspace_id, NEW.event_id, NEW.n, NEW.field, NEW.side)
+        IS DISTINCT FROM ROW(OLD.workspace_id, OLD.event_id, OLD.n, OLD.field, OLD.side)
+        OR (NEW.value IS NOT NULL AND NEW.value IS DISTINCT FROM OLD.value)
+        OR (NEW.user_id IS NOT NULL AND NEW.user_id IS DISTINCT FROM OLD.user_id)
+        OR (NEW.item_id IS NOT NULL AND NEW.item_id IS DISTINCT FROM OLD.item_id) THEN
+        RAISE EXCEPTION 'what an event changed can only be removed' USING ERRCODE = '55000';
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER item_event_change_facts AFTER UPDATE ON public.item_event_change
+    FOR EACH ROW EXECUTE FUNCTION public.guard_item_event_change();
+
+CREATE FUNCTION public.item_event_change_skips_erased_user() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    IF NEW.user_id IS NOT NULL AND public.scm_user_erased(NEW.user_id) THEN
+        NEW.user_id := NULL;
+    END IF;
+    RETURN NEW;
+END
+$$;
+
+CREATE TRIGGER trg_item_event_change_skips_erased_user BEFORE INSERT OR UPDATE OF user_id ON public.item_event_change
+    FOR EACH ROW EXECUTE FUNCTION public.item_event_change_skips_erased_user();
+ALTER TABLE public.item_event_change ENABLE ALWAYS TRIGGER trg_item_event_change_skips_erased_user;
+
+ALTER TABLE public.item_event_change ENABLE ROW LEVEL SECURITY;
+CREATE POLICY item_event_change_owner ON public.item_event_change TO hephaestus_app
+    USING (workspace_id = coalesce(public.current_owner_workspace(), workspace_id)) WITH CHECK (workspace_id = coalesce(public.current_owner_workspace(), workspace_id));
 
 -- Shared native rows can disappear in a different workspace or during erasure outside any workspace.
 -- A trigger can invalidate only the imports of the row that changed, and returns no workspace data.
@@ -15652,6 +15717,12 @@ ALTER TABLE public.personal_model_assignment ADD CONSTRAINT fk_personal_model_as
     FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE CASCADE;
 
 ALTER TABLE public.public_usage_policy ADD CONSTRAINT fk_public_usage_policy_organization
+    FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE CASCADE;
+
+ALTER TABLE public.mentoring_organization ADD CONSTRAINT fk_mentoring_organization_organization
+    FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE CASCADE;
+
+ALTER TABLE public.review_organization ADD CONSTRAINT fk_review_organization_organization
     FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE CASCADE;
 
 ALTER TABLE public.silent_mode ADD CONSTRAINT fk_silent_mode_organization

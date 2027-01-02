@@ -60,7 +60,8 @@ final class FixtureIntegration {
                                 false,
                                 true,
                                 OccasionKind.CONTINUING,
-                                ItemEventDefinition.Signal.VERSION),
+                                ItemEventDefinition.Signal.VERSION,
+                                true),
                         new ItemEventDefinition(
                                 WIDGET_SHIPPED,
                                 "Widget shipped",
@@ -69,7 +70,8 @@ final class FixtureIntegration {
                                 false,
                                 true,
                                 OccasionKind.IMMEDIATE,
-                                ItemEventDefinition.Signal.OTHER)),
+                                ItemEventDefinition.Signal.OTHER,
+                                true)),
                 reviewable,
                 roles,
                 lanes);

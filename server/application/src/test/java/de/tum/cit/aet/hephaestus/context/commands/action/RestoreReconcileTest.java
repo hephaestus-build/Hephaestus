@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.context.commands.action;
 
 import static de.tum.cit.aet.hephaestus.context.commands.action.ActionTestSupport.fixtureOperation;
 import static de.tum.cit.aet.hephaestus.context.commands.action.ActionTestSupport.fixtureScope;
+import static de.tum.cit.aet.hephaestus.context.commands.action.ActionTestSupport.undo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -10,19 +11,10 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionTestSupport.StoredKind;
-import de.tum.cit.aet.hephaestus.context.commands.declared.ActionDeclaration;
-import de.tum.cit.aet.hephaestus.context.commands.declared.ActionOutcome;
-import de.tum.cit.aet.hephaestus.context.commands.declared.ActionPerformer.Target;
-import de.tum.cit.aet.hephaestus.context.commands.declared.DeclaredActions;
-import de.tum.cit.aet.hephaestus.context.commands.declared.DeclaredActions.Proposal;
-import de.tum.cit.aet.hephaestus.context.commands.declared.DeclaredActions.Proposed;
-import de.tum.cit.aet.hephaestus.context.commands.declared.StampIntegration;
-import de.tum.cit.aet.hephaestus.context.commands.declared.StampIntegration.StampTool;
 import de.tum.cit.aet.hephaestus.context.commands.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.context.commands.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackSendAction;
-import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.WorkDoor;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery.FeedbackSendAdapter;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelJoinActions;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackConsentActions;
@@ -33,6 +25,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChanne
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
+import de.tum.cit.aet.hephaestus.mentoring.settings.MentoringSwitchFixtures;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailAdapter;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.CoreMetrics;
@@ -115,18 +108,6 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     @Autowired
     private TransactionTemplate transactions;
 
-    @Autowired
-    private DeclaredActions declared;
-
-    @Autowired
-    private StampTool stamps;
-
-    @Autowired
-    private WorkDoor sessions;
-
-    @Autowired
-    private ConnectionRepository connections;
-
     /** One scripted adapter per kind under test: a check returns what its payload's {@code n} names. */
     private final Map<String, CheckResult> script = new ConcurrentHashMap<>();
 
@@ -159,6 +140,12 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         @Override
         public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
             return true;
+        }
+
+        @Override
+        public @Nullable ActionStopReason switchedOff(
+                @Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
+            return null;
         }
 
         @Override
@@ -240,8 +227,6 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         actions = fixtureSql.asCaller(actions);
         barrier = fixtureSql.asCaller(barrier);
         checks = fixtureSql.asCaller(checks);
-        declared = fixtureSql.asCaller(declared);
-        connections = fixtureSql.asCaller(connections);
         transactions = fixtureSql.asCaller(transactions);
     }
 
@@ -299,114 +284,6 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         jdbc.update("UPDATE agent_action SET next_attempt_at = now() WHERE id = ?", absent);
         runNow(absent);
         assertThat(executed).containsExactly(absent);
-    }
-
-    @UnboundEntryPoint
-    @Test
-    void shouldFindAConfirmedDeclaredActionAgainAfterARestoreFromBeforeItWasSent() {
-        long workspaceId = workspace(997_963L);
-        String lane = stamp(workspaceId);
-        var backup = StampBackup.of(jdbc, workspaceId);
-        runStamp(lane);
-
-        restore(backup);
-
-        var stored = declared.find(workspaceId, "stamp").orElseThrow();
-        assertThat(stored.outcome()).isEqualTo(ActionOutcome.CONFIRMED);
-        assertThat(stored.nativeId()).isEqualTo("stamp-1");
-        assertThat(runStamp(lane)).isEmpty();
-        assertThat(stamps.writes).hasValue(1);
-    }
-
-    @UnboundEntryPoint
-    @Test
-    void shouldLeaveADeclaredActionUncertainAfterARestoreWhenItsLostWriteIsNotFound() {
-        long workspaceId = workspace(997_964L);
-        String lane = stamp(workspaceId);
-        stamps.losesAnswer = true;
-        runStamp(lane);
-        // A check waits for the lease of the attempt, and an unanswered write keeps it until its next read.
-        ActionTestSupport.due(jdbc, lane);
-        var backup = StampBackup.of(jdbc, workspaceId);
-        stamps.stamps.clear();
-
-        restore(backup);
-
-        assertThat(declared.find(workspaceId, "stamp").orElseThrow().outcome()).isEqualTo(ActionOutcome.UNCERTAIN);
-        assertThat(runStamp(lane)).isEmpty();
-        assertThat(stamps.writes).as("nothing is sent a second time").hasValue(1);
-    }
-
-    /** Proposes one stamp through a connection of its own, and returns its lane. */
-    private String stamp(long workspaceId) {
-        SilentModeRows.turnOff(fixtureSql);
-        stamps.reset();
-        StampIntegration.agree(sessions);
-        long connectionId = Objects.requireNonNull(connections
-                .saveAndFlush(StampIntegration.connection(workspaceId))
-                .getId());
-        var proposed = declared.propose(new Proposal(
-                new Target(workspaceId, connectionId, StampIntegration.WIDGET, "widget-1"),
-                StampIntegration.TOOL,
-                StampIntegration.STAMP,
-                ActionDeclaration.Account.APP,
-                null,
-                Map.of("text", "Seen"),
-                List.of(),
-                text -> "record of " + text,
-                "stamp",
-                Instant.now()));
-        assertThat(proposed).isEqualTo(new Proposed.Accepted("stamp", ActionOutcome.PENDING));
-        return "act:" + connectionId + ":fixture.widget:widget-1";
-    }
-
-    private Optional<ActionResult> runStamp(String lane) {
-        ActionTestSupport.due(jdbc, lane);
-        return ActionTestSupport.runLane(
-                context, fixtureSql.asCaller(context.getBean(ActionExecutor.class)), jdbc, lane);
-    }
-
-    /** The outbox row and the row of the proposed action, as a backup holds them. */
-    private record StampBackup(long workspaceId, UUID id, String outbox, String action) {
-        static StampBackup of(JdbcTemplate jdbc, long workspaceId) {
-            return Objects.requireNonNull(jdbc.queryForObject(
-                    """
-                    SELECT a.id, to_jsonb(a)::text AS outbox, to_jsonb(t)::text AS action
-                      FROM agent_action a JOIN tool_action t ON t.workspace_id = a.workspace_id
-                       AND a.idempotency_key = 'act:' || t.workspace_id || ':' || t.action_key
-                     WHERE a.workspace_id = ?
-                    """,
-                    (rs, _) -> new StampBackup(
-                            workspaceId,
-                            rs.getObject("id", UUID.class),
-                            rs.getString("outbox"),
-                            rs.getString("action")),
-                    workspaceId));
-        }
-    }
-
-    /** Puts both rows back as the backup has them, raises the barrier and runs the check of the stamp. */
-    private void restore(StampBackup backup) {
-        transactions.executeWithoutResult(_ -> {
-            jdbc.update("DELETE FROM agent_action WHERE workspace_id = ?", backup.workspaceId());
-            jdbc.update("DELETE FROM tool_action WHERE workspace_id = ?", backup.workspaceId());
-            putBack("agent_action", backup.outbox());
-            putBack("tool_action", backup.action());
-        });
-        raise(List.of(backup.id()));
-        scheduled(List.copyOf(context.getBean(ActionKinds.class).adapters())).runDue();
-    }
-
-    /** As pg_restore does, without the columns that PostgreSQL computes. */
-    private void putBack(String table, String row) {
-        String columns = jdbc.queryForObject("""
-                SELECT string_agg(quote_ident(attname), ',' ORDER BY attnum) FROM pg_attribute
-                WHERE attrelid = ?::regclass AND attnum > 0 AND NOT attisdropped AND attgenerated = ''
-                """, String.class, table);
-        jdbc.update(
-                "INSERT INTO %1$s (%2$s) SELECT %2$s FROM jsonb_populate_record(NULL::%1$s, ?::jsonb)"
-                        .formatted(table, columns),
-                row);
     }
 
     @UnboundEntryPoint
@@ -635,7 +512,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         "WORK_COMMENT, NOT_NEEDED, false, RETRACT",
         "SLACK_JOIN, NOT_NEEDED, false,",
         "EMAIL, NOT_NEEDED, false,",
-        "REVIEW_COMMAND_REPLY, NOT_NEEDED, false,"
+        "INTEGRATION, SOURCE_TIME, false,"
     })
     void shouldApplyTheDeclaredScopeToAdmissions(
             @ConvertWith(StoredKind.class) ActionKind kind,
@@ -665,7 +542,8 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         long workspaceId = workspace();
         var providers = mock(GitProviderRegistry.class);
         when(providers.resolveServerId(anyString(), anyString())).thenReturn(1L);
-        var notices = new SlackNoticeActions(actions, revisions, mapper, providers);
+        var notices = new SlackNoticeActions(
+                actions, revisions, mapper, providers, mock(MessageTeams.class), MentoringSwitchFixtures.allOn());
         String channel = "D" + UUID.randomUUID();
         String ts = SlackTs.ofInstant(heldSince.minusSeconds(1));
 
@@ -921,6 +799,12 @@ class RestoreReconcileTest extends BaseIntegrationTest {
             @Override
             public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
                 return true;
+            }
+
+            @Override
+            public @Nullable ActionStopReason switchedOff(
+                    @Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
+                return null;
             }
 
             @Override
@@ -1452,7 +1336,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                 workspaceId,
                 "lane:" + UUID.randomUUID(),
                 "restore:" + UUID.randomUUID() + ":KNOWN",
-                payload(n),
+                kind.equals(IntegrationOutbox.KIND) ? undo().put("n", n) : payload(n),
                 new ActionRequest.Options(null, 3, expiresAt, null, scope, operation));
     }
 

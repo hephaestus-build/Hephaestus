@@ -38,7 +38,7 @@ public interface WorkItems {
 
     Event event(long workspaceId, long itemId, UUID eventId);
 
-    record Event(String name, Instant occurredAt, @Nullable String itemVersion) {}
+    record Event(String name, Instant recordedAt, @Nullable String itemVersion) {}
 
     /** Newest ids first. A private submission has no entry in the directory. */
     Directory directory(long workspaceId, @Nullable Set<String> kinds, int page, int size);

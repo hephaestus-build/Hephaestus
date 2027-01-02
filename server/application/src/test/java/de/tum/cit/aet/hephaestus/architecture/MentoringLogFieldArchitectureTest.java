@@ -175,6 +175,16 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.context.connections.integrations.DeliveryId",
             "de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.QuestionMeters",
             "de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.QuestionMeters$Outcome",
+            // The switches of Mentoring: who may change one, its audit record, and the tools of a connection. None of
+            // them logs.
+            "de.tum.cit.aet.hephaestus.accounts.signin.access.EarlierPasskeyCheckSuffices",
+            "de.tum.cit.aet.hephaestus.accounts.account.access.RequireOrganizationAdmin",
+            "de.tum.cit.aet.hephaestus.accounts.sessions.web.CurrentAccount",
+            "de.tum.cit.aet.hephaestus.platform.audit.spi.AdminAction$MentoringChanged",
+            "de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionTools",
+            "de.tum.cit.aet.hephaestus.context.connections.integrations.Integration$Act",
+            "de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException",
+            "org.springframework.security.access.AccessDeniedException",
             // The link to the conversation in the app. It names a workspace and a message, and logs nothing.
             "de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationAddress",
             "de.tum.cit.aet.hephaestus.platform.web.StorableText",
@@ -228,7 +238,6 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "org.springframework.http.ResponseEntity",
             "org.springframework.http.ResponseEntity$BodyBuilder",
             "de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException",
-            "de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException",
             "de.tum.cit.aet.hephaestus.platform.web.errors.PreconditionFailedException",
             "de.tum.cit.aet.hephaestus.platform.web.errors.PreconditionRequiredException",
             "de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition",

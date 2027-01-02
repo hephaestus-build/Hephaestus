@@ -289,7 +289,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
                             authorId,
                             commentId,
                             repository.getNativeId(),
-                            replyAddress(repository, issue.getNumber()),
+                            thread(commentId),
                             dto.createdAt()));
                 }
             }
@@ -303,9 +303,9 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
         return saved;
     }
 
-    /** Where an answer to a comment goes: the conversation of the pull request, which has no threads. */
-    static String replyAddress(Repository repository, int number) {
-        return repository.getNameWithOwner() + "#" + number;
+    /** The thread that a reply to this comment names. GitHub has no threads here, so each comment is its own. */
+    static String thread(long commentId) {
+        return "issue:" + commentId;
     }
 
     /**

@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmEventIdent
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventChange;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
@@ -41,6 +42,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
@@ -293,9 +295,20 @@ public class ScmWorkItemIndex {
                                         updated.changedFields(), ScmItemEvents.LINKED_PULL_REQUEST_MATERIAL_FIELDS)
                                 ? null
                                 : ScmItemEvents.PULL_REQUEST_EDITED;
+            case ScmDomainEvent.PullRequestReviewRequested ignored -> ScmItemEvents.PULL_REQUEST_REVIEW_REQUESTED;
+            case ScmDomainEvent.PullRequestReviewRequestRemoved ignored -> ScmItemEvents.PULL_REQUEST_REQUEST_REMOVED;
             default -> null;
         };
-        if (name != null) publish(audience, event.pullRequest().id(), CHANGES, null, name, event, actedAt(event));
+        if (name != null)
+            publish(
+                    audience,
+                    event.pullRequest().id(),
+                    CHANGES,
+                    null,
+                    name,
+                    event,
+                    actedAt(event),
+                    ScmEventChanges::of);
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
@@ -317,7 +330,7 @@ public class ScmWorkItemIndex {
                 && !Collections.disjoint(update.changedFields(), ScmItemEvents.LINKED_ISSUE_MATERIAL_FIELDS);
         if (name == null && !linkedChange) return;
         var audience = audience(issue.repository().id(), event.context());
-        if (name != null) publish(audience, issue.id(), ISSUES, null, name, event, actedAt(event));
+        if (name != null) publish(audience, issue.id(), ISSUES, null, name, event, actedAt(event), ScmEventChanges::of);
         boolean stateChanged = event instanceof ScmDomainEvent.IssueClosed
                 || event instanceof ScmDomainEvent.IssueReopened
                 || (event instanceof ScmDomainEvent.IssueUpdated updated
@@ -337,7 +350,8 @@ public class ScmWorkItemIndex {
                                         null,
                                         ScmItemEvents.ISSUE_UPDATED,
                                         event,
-                                        actedAt(event));
+                                        actedAt(event),
+                                        _ -> List.of());
                         });
             }
             if (!linkedChange) continue;
@@ -353,7 +367,8 @@ public class ScmWorkItemIndex {
                         null,
                         ScmItemEvents.PULL_REQUEST_LINKED_ISSUE_UPDATED,
                         event,
-                        actedAt(event));
+                        actedAt(event),
+                        _ -> List.of());
             }
         }
     }
@@ -370,7 +385,8 @@ public class ScmWorkItemIndex {
                     review.pullRequestId(),
                     ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED,
                     event,
-                    review.submittedAt());
+                    review.submittedAt(),
+                    _ -> List.of());
     }
 
     private record Audience(StoredRepository repository, List<ToolStoredRepositories.Reader> imports) {}
@@ -398,7 +414,8 @@ public class ScmWorkItemIndex {
             @Nullable Long parentSourceId,
             ItemEventName name,
             ScmDomainEvent.ContextualEvent event,
-            @Nullable Instant actedAt) {
+            @Nullable Instant actedAt,
+            Function<ScmDomainEvent.ContextualEvent, List<ItemEventChange>> changes) {
         var repository = audience.repository();
         if (audience.imports().isEmpty()) return;
         var provider = access.provider(repository);
@@ -453,11 +470,12 @@ public class ScmWorkItemIndex {
                     item,
                     occurrence,
                     null,
-                    context.occurredAt(),
+                    hasOwnTime(event) ? actedAt : null,
                     context.isWebhook() ? FoundBy.WEBHOOK : FoundBy.SYNC,
                     context.actorUserId(),
                     sourceKey,
-                    context.isReported() ? null : new ItemEventInput.ProviderTime(actedAt)));
+                    context.isReported() ? null : new ItemEventInput.ProviderTime(actedAt),
+                    changes.apply(observed)));
         }
     }
 
@@ -548,6 +566,23 @@ public class ScmWorkItemIndex {
         }
     }
 
+    /** Whether {@code actedAt} gives the time of exactly this act, and not the last update of the work. */
+    private static boolean hasOwnTime(ScmDomainEvent.ContextualEvent event) {
+        return switch (event) {
+            case ScmDomainEvent.PullRequestCreated ignored -> true;
+            case ScmDomainEvent.PullRequestClosed ignored -> true;
+            case ScmDomainEvent.PullRequestMerged ignored -> true;
+            case ScmDomainEvent.PullRequestChecksCompleted ignored -> true;
+            case ScmDomainEvent.ReviewSubmitted ignored -> true;
+            // The timeline that a sync reads dates each request. A webhook dates only the pull request.
+            case ScmDomainEvent.PullRequestReviewRequested asked ->
+                asked.context().isSync();
+            case ScmDomainEvent.IssueCreated ignored -> true;
+            case ScmDomainEvent.IssueClosed ignored -> true;
+            default -> false;
+        };
+    }
+
     /**
      * When the act happened, as the provider dates it. A push, an edit and a leave of the draft state have no date of
      * their own in a page of a sync, so they take the last update of the work.
@@ -559,6 +594,7 @@ public class ScmWorkItemIndex {
             case ScmDomainEvent.PullRequestClosed ignored -> pull.closedAt();
             case ScmDomainEvent.PullRequestMerged ignored -> pull.mergedAt();
             case ScmDomainEvent.PullRequestChecksCompleted checks -> checks.finishedAt();
+            case ScmDomainEvent.PullRequestReviewRequested asked -> asked.askedAt();
             default -> pull.updatedAt();
         };
     }

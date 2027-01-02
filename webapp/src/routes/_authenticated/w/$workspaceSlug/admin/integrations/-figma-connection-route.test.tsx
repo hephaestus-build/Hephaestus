@@ -111,8 +111,8 @@ function serveFigma(entry: IntegrationCatalogEntry, included: FigmaSelection[] =
 		http.get("*/workspaces/:workspaceSlug/connections/7/provider-resource-cleanup", () =>
 			HttpResponse.json([]),
 		),
-		http.get("*/workspaces/:workspaceSlug/connections/7/reviews", () =>
-			HttpResponse.json({ enabled: true }),
+		http.get("*/workspaces/:workspaceSlug/connections/7/conversations", () =>
+			HttpResponse.json({ sharedConversations: { enabled: true } }),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/connections/7/last-change", () =>
 			HttpResponse.json({}),

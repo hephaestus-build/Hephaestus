@@ -14,6 +14,7 @@
             "accounts::auth-reference",
             "accounts::auth-spi",
             "accounts::auth-types",
+            "accounts::current-account",
             "accounts::identity",
             "accounts::mcp-spi",
             "accounts::people",

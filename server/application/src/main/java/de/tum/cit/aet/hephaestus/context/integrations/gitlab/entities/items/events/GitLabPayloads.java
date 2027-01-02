@@ -44,10 +44,7 @@ public final class GitLabPayloads {
                 issue.getType(),
                 milestone == null ? null : milestone.getTitle(),
                 issue.getLabels().stream().map(GitLabLabel::getName).toList(),
-                issue.getAssignees().stream()
-                        .map(ProviderUser::getLogin)
-                        .filter(Objects::nonNull)
-                        .toList(),
+                issue.getAssignees().stream().map(ProviderUser::getId).toList(),
                 issue.getCreatedAt(),
                 issue.getUpdatedAt(),
                 issue.getClosedAt());

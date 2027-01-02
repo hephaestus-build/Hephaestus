@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
@@ -23,7 +24,9 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 
 class WorkDeclarationTest extends BaseUnitTest {
     @Test
@@ -37,8 +40,10 @@ class WorkDeclarationTest extends BaseUnitTest {
         var items = mock(WorkItems.class);
         var descriptors = new ItemDescriptorRegistry(List.of(
                 new PullRequestItemDescriptor(), new PullRequestReviewItemDescriptor(), new IssueItemDescriptor()));
+        ObjectProvider<Integration<?, ?, ?, ?>> integrations = mock();
+        when(integrations.stream()).thenAnswer(_ -> Stream.of(integration));
         var declarations = new WorkDeclarations(
-                List.of(integration),
+                integrations,
                 new IntegrationManifestRegistry(List.of(new GitHubManifest())),
                 descriptors,
                 connections,

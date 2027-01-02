@@ -350,7 +350,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         "llm_usage_event", // The instance keeps its usage totals.
                         "person_data_reply_deletion", // An erasure must still account for the external reply.
                         "review_settings", // The scope modes stay with the workspace and name no person.
-                        "feedback_settings", // It stays with the row of the workspace and names no person.
                         "practice_settings", // It stays with the row of the workspace and names no person.
                         "restore_target_read"); // A restore records which provider targets it checked.
         assertThat(storesWithHistory(kept.getId())).containsExactlyElementsOf(HISTORY_STORES);
@@ -422,7 +421,9 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 WorkspaceTestFixtures.sourceId(removed.getId()),
                 ensureGitLabProvider().getId());
         WorkspaceTestFixtures.selectRepositories(removed, RepositorySelection.SELECTED);
-        assertThat(workspaceLifecycleService.purgeAgain(removed.getId())).isTrue();
+        assertThat(OrganizationJobs.workspace(removed.getId())
+                        .call(() -> workspaceLifecycleService.purgeAgain(removed.getId())))
+                .isTrue();
 
         assertThat(stoppedBy(owner, removed)).isEmpty();
         assertThat(stoppedBy(owner, kept)).containsExactly(7001L);

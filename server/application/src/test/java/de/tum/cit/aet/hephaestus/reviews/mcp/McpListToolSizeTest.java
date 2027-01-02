@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewSignals;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCheckCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Code;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.DeliveryEvidenceDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.CommentsOffEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.FeedbackModeEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Problem;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.QueueStallEvidenceDTO;
@@ -36,7 +36,6 @@ import de.tum.cit.aet.hephaestus.reviews.runs.step.ReviewStepKind;
 import de.tum.cit.aet.hephaestus.reviews.runs.step.ReviewStepView;
 import de.tum.cit.aet.hephaestus.reviews.runs.trace.dto.ReviewCallDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.trace.dto.ReviewCallsDTO;
-import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -159,10 +158,10 @@ class McpListToolSizeTest {
                 new Problem(Code.UNOFFERED_CAPABILITIES, Severity.WARNING, stopped, "list_practices"),
                 new Problem(Code.UNCAPTURABLE_READS, Severity.WARNING, stopped, "list_practices"),
                 new Problem(
-                        Code.DELIVERY_PAUSED,
+                        Code.COMMENTS_OFF,
                         Severity.WARNING,
-                        new DeliveryEvidenceDTO(PracticeDeliveryStatus.PAUSED),
-                        "get_feedback_settings"),
+                        new CommentsOffEvidenceDTO(true),
+                        "get_mentoring_settings"),
                 new Problem(
                         Code.FEEDBACK_OFF,
                         Severity.WARNING,

@@ -73,15 +73,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
      * nothing links them to one.
      */
     private static final Set<String> NOT_PERSONAL_DATA = Set.of(
-            // What a session did in a tool: the key of the proposer, the names of the tool and the action, the item,
-            // the outcome, the
-            // tool's id of what was written, and a sentence of Hephaestus when it did not happen. No words of the text
-            // and
-            // no account. Who proposed it, and whom it is about, stay with the proposer, who deletes the row by its
-            // key.
-            "tool_action",
-            // Whether a workspace allows an action of a tool, and when it chose. The audit entry names who changed it.
-            "workspace_action_setting",
             // The connection that can read an item.
             "item_connection",
             // A relation names two items on the same connection.
@@ -193,8 +184,11 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "workflow_version",
             // Version pointers, the revision and conversion refusal codes keyed by version.
             "workflow_head",
-            // Whether a workspace sends feedback, and how often it was paused, with no person.
-            "feedback_settings",
+            // The switches of Mentoring and Reviews, and how often each was turned off, with no person.
+            "mentoring_organization",
+            "mentoring_settings",
+            "mentoring_connection",
+            "review_organization",
             // Scope modes and version only. The selections stay on memberships and repository targets.
             "review_settings",
             "review_scope_repository",

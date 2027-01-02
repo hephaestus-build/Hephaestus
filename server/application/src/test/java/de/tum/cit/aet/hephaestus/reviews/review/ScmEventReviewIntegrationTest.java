@@ -1325,7 +1325,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         assertThat(admitted.getStatus()).isEqualTo(ReviewStatus.QUEUED);
         assertThat(admitted.getItemVersion()).isEqualTo(prepared.version().value());
         assertThat(admitted.getBaseVersion()).isEqualTo("a".repeat(40));
-        assertThat(admitted.getOrderedAt()).isEqualTo(occasion.getOccurredAt());
+        assertThat(admitted.getOrderedAt()).isEqualTo(occasion.getRecordedAt());
         var member = PostgreSQLTestContainer.ownerJdbc()
                 .queryForMap(
                         "SELECT state, p.account_id::text AS developer FROM review_item m JOIN review_person p USING(workspace_id,review_id)"
@@ -1481,7 +1481,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         assertThat(admitted.getStatus()).isEqualTo(ReviewStatus.QUEUED);
         assertThat(admitted.getItemVersion()).isEqualTo(prepared.version().value());
         assertThat(admitted.getBaseVersion()).isEqualTo("a".repeat(40));
-        assertThat(admitted.getOrderedAt()).isEqualTo(occasion.getOccurredAt());
+        assertThat(admitted.getOrderedAt()).isEqualTo(occasion.getRecordedAt());
         var member = PostgreSQLTestContainer.ownerJdbc()
                 .queryForMap(
                         "SELECT state, p.account_id::text AS developer FROM review_item m JOIN review_person p USING(workspace_id,review_id)"
@@ -1817,11 +1817,13 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             read.release().countDown();
             published.get(30, TimeUnit.SECONDS);
 
-            var occasion = events.findByWorkspaceIdAndItemIdAndNameAndItemVersion(
+            var occasion = events.findByWorkspaceIdAndItemIdAndNameAndItemVersionAndPartTypeAndPartKey(
                             item.workspaceId(),
                             item.itemId(),
                             ScmItemEvents.PULL_REQUEST_SYNCHRONIZED.value(),
-                            version.value())
+                            version.value(),
+                            null,
+                            null)
                     .map(OccasionHistory::of)
                     .orElseThrow();
             assertThat(occasion.getState()).isEqualTo(ItemEventState.STARTED);
@@ -2102,7 +2104,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                         initialReason == null ? null : initialReason.name(),
                         occasion.getId());
 
-        var now = occasion.getOccurredAt().plus(ledger.pendingLapseAfter()).plusSeconds(1);
+        var now = occasion.getRecordedAt().plus(ledger.pendingLapseAfter()).plusSeconds(1);
         reaper.advance(now);
         var expected = (OccasionSettlement.Next.Decide)
                 OccasionSettlement.next(state, OccasionSettlement.Role.NEWEST, OccasionSettlement.Outcome.EXPIRED, null)
@@ -2409,7 +2411,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .isNotNull();
 
         var afterDeadline =
-                occasion.getOccurredAt().plus(ledger.pendingLapseAfter()).plusSeconds(1);
+                occasion.getRecordedAt().plus(ledger.pendingLapseAfter()).plusSeconds(1);
         if (expireFirst) reaper.advance(afterDeadline);
         offerAgain(prepared, occasion);
         var settled = events.findById(occasion.getId()).map(OccasionHistory::of).orElseThrow();
@@ -4496,11 +4498,13 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     /** Records the occasion of {@code prepared} at {@code version}, as the provider event would. */
     private UUID recordOccasion(Prepared prepared, ItemVersion version) {
         publish(prepared);
-        return events.findByWorkspaceIdAndItemIdAndNameAndItemVersion(
+        return events.findByWorkspaceIdAndItemIdAndNameAndItemVersionAndPartTypeAndPartKey(
                         prepared.item().workspaceId(),
                         prepared.item().itemId(),
                         prepared.name().value(),
-                        version.value())
+                        version.value(),
+                        null,
+                        null)
                 .map(OccasionHistory::of)
                 .orElseThrow()
                 .getId();
@@ -4646,7 +4650,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         assertThat(pending.getState()).isEqualTo(ItemEventState.RECORDED);
         assertThat(pending.getItemVersion()).isNull();
 
-        reaper.advance(pending.getOccurredAt().plus(ledger.pendingLapseAfter()).plusSeconds(1));
+        reaper.advance(pending.getRecordedAt().plus(ledger.pendingLapseAfter()).plusSeconds(1));
 
         var withheld = events.findById(pending.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(withheld.getState()).isEqualTo(ItemEventState.EXPIRED);
@@ -4695,7 +4699,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 prepared.item().workspaceId(),
                 Objects.requireNonNull(prepared.item().connectionId()),
                 prepared.item().itemId());
-        var deadline = pending.getOccurredAt().plus(ledger.pendingLapseAfter());
+        var deadline = pending.getRecordedAt().plus(ledger.pendingLapseAfter());
         assertThat(pending.getRetryAt()).isNull();
         var beforeSweep = pending.getLastAttemptedAt();
         reaper.advance(deadline.minusSeconds(1));
@@ -4851,11 +4855,11 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                     item.itemId(),
                     prepared.name().value(),
                     id.toString(),
+                    recorded,
+                    id.equals(stopped) ? Stop.ARRIVED_LATE.name() : null,
                     id.equals(retired)
                             ? Timestamp.from(now.minus(ledger.retainFor()).minusSeconds(1))
-                            : recorded,
-                    id.equals(stopped) ? Stop.ARRIVED_LATE.name() : null,
-                    recorded);
+                            : recorded);
         }
         jdbc.update(
                 """
@@ -4922,11 +4926,13 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 itemRows.findByIdAndWorkspaceId(item.itemId(), item.workspaceId())
                         .orElseThrow());
         synchronizeHead(prepared, "b".repeat(40), false);
-        var original = events.findByWorkspaceIdAndItemIdAndNameAndItemVersion(
+        var original = events.findByWorkspaceIdAndItemIdAndNameAndItemVersionAndPartTypeAndPartKey(
                         item.workspaceId(),
                         item.itemId(),
                         ScmItemEvents.MERGE_REQUEST_SYNCHRONIZED.value(),
-                        prepared.version().value())
+                        prepared.version().value(),
+                        null,
+                        null)
                 .map(OccasionHistory::of)
                 .orElseThrow();
         assertThat(original.getState()).isEqualTo(ItemEventState.WITHHELD);
@@ -4979,11 +4985,11 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         assertThat(duplicate.getReason()).isEqualTo(ReviewRequestReason.CONCURRENT_DUPLICATE);
         assertThat(duplicate.getFact().getStopReason()).isEqualTo(Stop.DUPLICATE_VERSION);
         assertThat(duplicate.getItemVersion()).isNull();
-        assertThat(duplicate.getOccurredAt()).isEqualTo(pending.getOccurredAt());
+        assertThat(duplicate.getRecordedAt()).isEqualTo(pending.getRecordedAt());
         var retained =
                 events.findById(original.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(retained.getItemVersion()).isEqualTo(prepared.version().value());
-        assertThat(retained.getOccurredAt()).isEqualTo(original.getOccurredAt());
+        assertThat(retained.getRecordedAt()).isEqualTo(original.getRecordedAt());
         assertThat(retained.getState()).isEqualTo(original.getState());
         assertThat(jdbc.queryForList(
                         "SELECT id FROM item_event WHERE workspace_id=? AND item_id=?",
@@ -5671,7 +5677,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             for (int delivery = 0; delivery < 2; delivery++) {
                 deliveries.add(executor.submit(() -> {
                     together.await(10, TimeUnit.SECONDS);
-                    command(prepared, author, noteId, "gid://gitlab/MergeRequest/7 gid://gitlab/Discussion/abc");
+                    command(prepared, author, noteId, "abc");
                     return null;
                 }));
             }
@@ -5775,7 +5781,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         command(prepared, commenter, noteId, null);
     }
 
-    private void command(Prepared prepared, ProviderUser commenter, long noteId, @Nullable String address) {
+    private void command(Prepared prepared, ProviderUser commenter, long noteId, @Nullable String thread) {
         write(
                 prepared,
                 () -> publisher.publishEvent(new BotCommandReceivedEvent(
@@ -5785,7 +5791,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                         serverId(commenter),
                         commenter.getNativeId(),
                         noteId,
-                        address)));
+                        thread)));
     }
 
     private long account(ProviderUser user) {
@@ -5802,11 +5808,13 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     }
 
     private OccasionHistory event(Prepared prepared) {
-        return events.findByWorkspaceIdAndItemIdAndNameAndItemVersion(
+        return events.findByWorkspaceIdAndItemIdAndNameAndItemVersionAndPartTypeAndPartKey(
                         prepared.item().workspaceId(),
                         prepared.item().itemId(),
                         prepared.name().value(),
-                        prepared.version().value())
+                        prepared.version().value(),
+                        null,
+                        null)
                 .map(OccasionHistory::of)
                 .orElseThrow();
     }
@@ -6337,7 +6345,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                     .isEqualTo(prepared.version());
 
             advance(ledger.historyFor().plusSeconds(1));
-            assertThat(occasion.getOccurredAt()).isBefore(clock.instant().minus(ledger.historyFor()));
+            assertThat(occasion.getRecordedAt()).isBefore(clock.instant().minus(ledger.historyFor()));
             var admitted = organization.call(
                     () -> reviews.findByWorkspaceIdAndEventId(prepared.item().workspaceId(), occasion.getId())
                             .orElseThrow());
@@ -6490,7 +6498,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 advance(Duration.ofMinutes(5));
                 var second = push(prepared, "d", "c");
                 assertThat(second.getItemVersion()).isNotEqualTo(first.getItemVersion());
-                assertThat(second.getOccurredAt()).isAfter(manual.getOrderedAt());
+                assertThat(second.getRecordedAt()).isAfter(manual.getOrderedAt());
             }
             assertThat(OrganizationJobs.workspace(workspace)
                             .call(() -> freshness.capturedCurrentness(workspace, requested)))
@@ -6733,11 +6741,13 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                     clock.instant());
             var version = pin(item, null).version();
             assertThat(ScmVersion.reviewedHead(version)).isEqualTo(headOid);
-            return events.findByWorkspaceIdAndItemIdAndNameAndItemVersion(
+            return events.findByWorkspaceIdAndItemIdAndNameAndItemVersionAndPartTypeAndPartKey(
                             item.workspaceId(),
                             item.itemId(),
                             ScmItemEvents.PULL_REQUEST_SYNCHRONIZED.value(),
-                            version.value())
+                            version.value(),
+                            null,
+                            null)
                     .map(OccasionHistory::of)
                     .orElseThrow();
         }
@@ -6759,6 +6769,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             var item = prepared.item();
             publish(prepared);
             var older = event(prepared);
+            advance(Duration.ofSeconds(1));
             var newest = Objects.requireNonNull(write(
                     prepared,
                     () -> itemEvents.record(new ItemEventInput(
@@ -6767,7 +6778,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                             ScmItemEvents.PULL_REQUEST_SYNCHRONIZED,
                             prepared.version().value(),
                             null,
-                            older.getOccurredAt().plusSeconds(1),
+                            null,
                             FoundBy.WEBHOOK,
                             null,
                             null,
@@ -6971,6 +6982,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             publish(prepared);
             var older = event(prepared);
             var recorded = requestReview(eventRequest(prepared, older, Set.of()));
+            advance(Duration.ofSeconds(1));
             var newer = Objects.requireNonNull(write(
                     prepared,
                     () -> itemEvents.record(new ItemEventInput(
@@ -6979,7 +6991,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                             ScmItemEvents.PULL_REQUEST_SYNCHRONIZED,
                             prepared.version().value(),
                             null,
-                            older.getOccurredAt().plusSeconds(1),
+                            null,
                             FoundBy.WEBHOOK,
                             null,
                             null,
@@ -7129,7 +7141,9 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                             closesAt.minusSeconds(1)));
             assertWaitingUntil(event(prepared), closesAt);
 
-            var merged = recordMerge(prepared, opened.getOccurredAt().minusSeconds(1));
+            advance(Duration.ofSeconds(-1));
+            var merged = recordMerge(prepared);
+            advance(Duration.ofSeconds(1));
             OccasionHistory.decide(merged, "WAITING", "REVIEW_IN_PROGRESS", start.plus(Duration.ofMinutes(20)));
             advance(Duration.ofMinutes(20));
             closeDueWindows();
@@ -7183,7 +7197,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                     .isOne();
         }
 
-        private UUID recordMerge(Prepared prepared, Instant occurredAt) {
+        private UUID recordMerge(Prepared prepared) {
             return Objects.requireNonNull(write(
                     prepared,
                     () -> itemEvents.record(new ItemEventInput(
@@ -7191,7 +7205,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                             prepared.item().itemId(),
                             ScmItemEvents.PULL_REQUEST_MERGED,
                             prepared.version().value(),
-                            occurredAt,
+                            null,
                             FoundBy.WEBHOOK,
                             null,
                             null))));
@@ -7203,7 +7217,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                     IdentityProviderType.GITHUB, false, Map.of(), false, List.of(ScmItemEvents.PULL_REQUEST_MERGED));
             publish(prepared);
             assertThat(event(prepared).getState()).isEqualTo(ItemEventState.WAITING);
-            var merged = recordMerge(prepared, event(prepared).getOccurredAt().plusSeconds(1));
+            var merged = recordMerge(prepared);
             assertThat(events.findById(merged)
                             .map(OccasionHistory::of)
                             .orElseThrow()
@@ -7773,7 +7787,14 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                         });
             });
 
-            assertExpiredOnlyWhen(old, occasion(prepared, name));
+            var occasion = occasion(prepared, name);
+            assertExpiredOnlyWhen(old, occasion);
+            // The last update of the work is the latest possible time of a push, a ready or an edit, and not its time.
+            var dated = Set.of(
+                    ScmItemEvents.PULL_REQUEST_OPENED,
+                    ScmItemEvents.PULL_REQUEST_CLOSED,
+                    ScmItemEvents.PULL_REQUEST_MERGED);
+            assertThat(occasion.getFact().getOccurredAt()).isEqualTo(dated.contains(name) ? acted : null);
         }
 
         @ParameterizedTest

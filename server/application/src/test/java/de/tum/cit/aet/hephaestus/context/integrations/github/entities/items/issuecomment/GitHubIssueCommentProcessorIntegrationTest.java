@@ -396,8 +396,8 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         @Test
         void shouldKeepTheReplyMarkerFromTheWebhookBody() {
             String body = "Already running.\n"
-                    + DeliveryKeys.replyMarker(
-                            DeliveryKeys.key(DeliveryKeys.Kind.REPLY, testWorkspace.getId(), "webhook fixture"));
+                    + DeliveryKeys.actionMarker(
+                            DeliveryKeys.key(DeliveryKeys.Kind.WORK, testWorkspace.getId(), "webhook fixture"));
             var comment = createCommentDTO(TEST_COMMENT_ID, body);
             var pull = createIssueDTOForNewIssue(NEW_PR_ID, true);
 
@@ -750,8 +750,8 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         detachedIssue.setRepository(detachedRepository);
 
         String body = "Already running.\n"
-                + DeliveryKeys.replyMarker(
-                        DeliveryKeys.key(DeliveryKeys.Kind.REPLY, testWorkspace.getId(), "sync fixture"));
+                + DeliveryKeys.actionMarker(
+                        DeliveryKeys.key(DeliveryKeys.Kind.WORK, testWorkspace.getId(), "sync fixture"));
         var cursors = new ArrayList<@Nullable String>();
         var reads = GitHubRepositoryPagesFixture.reads((grant, document, args, waiter) -> {
             assertThat(document).isEqualTo("GetIssueComments");
