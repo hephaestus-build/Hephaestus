@@ -82,7 +82,6 @@ public final class ActionTestSupport {
         };
     }
 
-    /** What a comment on the work does in a test that does not ask for more: it posts. */
     /** What an integration action stores when it takes back an earlier one. */
     static ObjectNode undo() {
         var payload = JsonNodeFactory.instance.objectNode();
@@ -90,6 +89,7 @@ public final class ActionTestSupport {
         return payload;
     }
 
+    /** What a comment on the work does in a test that does not ask for more: it posts. */
     static @Nullable FeedbackSendAction fixtureOperation(ActionKind kind) {
         return kind.equals(FeedbackSendAdapter.KIND) ? FeedbackSendAction.POST : null;
     }
