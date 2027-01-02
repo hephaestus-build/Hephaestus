@@ -53,7 +53,7 @@ import tools.jackson.databind.ObjectMapper;
  * The SMTP boundary, and the only adapter of {@link #KIND}. Email has no readback, so each message is sent
  * at most once: a send whose outcome the relay left unclear ends {@link EmailOutcome#UNCONFIRMED} and
  * is never sent again. Its Message-ID derives from the action's idempotency key, so a recipient's client can tell one
- * message from another. Delivery policy lives in ADR 0044.
+ * message from another. Delivery policy lives in ADR 0098.
  */
 @Component
 @OutboundEgressGateway

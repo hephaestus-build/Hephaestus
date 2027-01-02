@@ -6,7 +6,7 @@
 
 [/]Open in Hephaestus: [(${workspaceAddress})][(${path})]
 
-Unsubscribe from workspace integration alerts: [(${unsubscribeUrl})]
+Unsubscribe from connection alerts: [(${unsubscribeUrl})]
 
 --
 [(#{email.footer(${webappUrl})})]

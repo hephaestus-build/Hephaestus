@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.notifications.subscriptions.NotificationPrefere
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import java.time.Instant;
 import java.util.List;
@@ -21,6 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.ObjectMapper;
 
@@ -43,11 +45,24 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ObjectMapper mapper;
 
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    private void assertOneOptOut(long account) {
+        assertThat(fixtureRows.queryForObject(
+                        "SELECT count(*) FROM privacy_journal WHERE kind = 'CONNECTION_ALERTS_DISABLED' AND refs->>'accountId' = ?",
+                        Long.class,
+                        Long.toString(account)))
+                .isEqualTo(1L);
+    }
+
     @Test
     void shouldReadAndUpdateOnlyTheAuthenticatedAccountsChoicesWithoutExposingTokens() {
         long first = account();
         long second = account();
         update(second, false);
+        assertOneOptOut(second);
         String path = "/user/notification-preferences?accountId=" + second;
         var initial = web.get()
                 .uri(path)
@@ -296,6 +311,7 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
                     .isEqualTo(new EmailUnsubscribeResultDTO(active));
             active = false;
         }
+        assertOneOptOut(account);
         assertThat(subscriptions.get(account).workspaceAlerts()).isFalse();
     }
 

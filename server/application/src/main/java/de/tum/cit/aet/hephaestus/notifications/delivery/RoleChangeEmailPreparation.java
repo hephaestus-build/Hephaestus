@@ -44,7 +44,7 @@ public class RoleChangeEmailPreparation {
     /**
      * Whether anyone hears of the change: it grants or removes ADMIN or OWNER, and someone other than the affected
      * person made it, or it raises their own role. A change only between MEMBER and no role, and a person lowering
-     * their own role, stay in the audit log alone. The initial provider roster import publishes no new-member grant.
+     * their own role, stay in the change log alone. The initial provider roster import publishes no new-member grant.
      */
     static boolean notifies(RoleChangedEvent change) {
         Long actor = change.actorAccountId();

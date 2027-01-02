@@ -14,7 +14,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * The notification module's two structural promises (ADR 0044): a notification is durable, and it
+ * The notification module's two structural promises (ADR 0098): a notification is durable, and it
  * never reaches into another module's persistence.
  */
 class NotificationArchitectureTest extends HephaestusArchitectureTest {
@@ -40,7 +40,7 @@ class NotificationArchitectureTest extends HephaestusArchitectureTest {
         noMethods()
                 .that()
                 .areDeclaredInClassesThat()
-                .resideInAPackage("..notifications..")
+                .resideInAnyPackage("..notifications..", "..platform.jobs..")
                 .should()
                 .beAnnotatedWith(EventListener.class)
                 .because(DURABLE_LISTENERS_ONLY)
@@ -54,7 +54,7 @@ class NotificationArchitectureTest extends HephaestusArchitectureTest {
         noMethods()
                 .that()
                 .areDeclaredInClassesThat()
-                .resideInAPackage("..notifications..")
+                .resideInAnyPackage("..notifications..", "..platform.jobs..")
                 .should()
                 .beAnnotatedWith(DescribedPredicate.describe(
                         "@TransactionalEventListener outside BEFORE_COMMIT",
@@ -73,7 +73,7 @@ class NotificationArchitectureTest extends HephaestusArchitectureTest {
     void shouldKeepPersistenceOutOfEmailTransport() {
         noClasses()
                 .that()
-                .resideInAPackage("..notifications..")
+                .resideInAnyPackage("..notifications..", "..platform.jobs..")
                 .should()
                 .dependOnClassesThat()
                 .resideInAPackage("de.tum.cit.aet.hephaestus..domain..")
@@ -82,6 +82,8 @@ class NotificationArchitectureTest extends HephaestusArchitectureTest {
         noClasses()
                 .that()
                 .resideInAPackage("..notifications.delivery.email..")
+                .or()
+                .haveFullyQualifiedName(BASE_PACKAGE + ".notifications.subscriptions.EmailUnsubscribeLinks")
                 .should()
                 .dependOnClassesThat()
                 .resideInAnyPackage("..domain..", "jakarta.persistence..", "org.springframework.data..")

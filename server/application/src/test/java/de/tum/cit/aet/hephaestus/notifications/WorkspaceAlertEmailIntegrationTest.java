@@ -153,6 +153,11 @@ class WorkspaceAlertEmailIntegrationTest extends AbstractWorkspaceIntegrationTes
 
         refuse();
 
+        assertThat(jdbc.queryForList("""
+                SELECT subject_account_id FROM agent_action
+                WHERE kind = 'EMAIL' AND payload ->> 'kind' = 'WORKSPACE_ALERT'
+                  AND subject_account_id IN (?, ?)
+                """, Long.class, admin, owner)).containsExactly(owner);
         assertThat(emailsTo(admin)).isEmpty();
         assertThat(emailsTo(owner)).hasSize(1);
     }

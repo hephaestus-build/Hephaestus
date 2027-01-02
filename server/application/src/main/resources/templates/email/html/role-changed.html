@@ -12,7 +12,7 @@
                         <h1 style="margin: 0 0 16px 0; font-size: 20px; line-height: 28px;" th:text="#{email.role-changed.subject}">An admin role changed in Hephaestus</h1>
                         <p style="margin: 0 0 16px 0;" th:text="${summary}">Ada Lovelace became an owner of the workspace “Delivery team”.</p>
                         <p style="margin: 0 0 16px 0;"><span th:text="${attribution}">Grace Hopper made this change on 10 November 2026 at 14:05 UTC.</span> <span th:text="${advice}">If you did not expect this change, review it and change the role back.</span></p>
-                        <p style="margin: 0;"><a th:href="${(workspaceSlug != null ? workspaceAddress : webappUrl) + reviewPath}" style="color: #c63703;" th:text="${reviewLabel}">Review the workspace audit log</a></p>
+                        <p style="margin: 0;"><a th:href="${(workspaceSlug != null ? workspaceAddress : webappUrl) + reviewPath}" style="color: #c63703;" th:text="${reviewLabel}">Open the workspace change log</a></p>
                     </td>
                 </tr>
                 <tr><td th:replace="~{email/html/layout :: footer}"></td></tr>

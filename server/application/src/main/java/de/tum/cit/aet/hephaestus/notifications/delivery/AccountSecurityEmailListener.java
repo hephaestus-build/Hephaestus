@@ -54,8 +54,8 @@ public class AccountSecurityEmailListener implements EmailNotice<AccountSecurity
             return Prepared.withhold(EmailOutcome.NO_RECIPIENT);
         }
         String change = switch (event.kind()) {
-            case IDENTITY_LINKED -> "A sign-in identity is now linked to your account.";
-            case IDENTITY_UNLINKED -> "A sign-in identity is no longer linked to your account.";
+            case IDENTITY_LINKED -> "You added a linked account.";
+            case IDENTITY_UNLINKED -> "You removed a linked account.";
             case PASSKEY_CHANGED ->
                 "Your passkeys or passkey protection changed. If you did not make this change, contact your instance operator.";
             case ACCOUNT_UNBLOCKED -> "An instance admin unblocked your account. You can sign in again.";

@@ -136,6 +136,7 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
                             "..mentoring.conversations..",
                             "..mentoring.sessions.web..",
                             "..notifications..",
+                            "..platform.jobs..",
                             "de.tum.cit.aet.hephaestus.accounts",
                             "..profile..",
                             "..operations.contributors..",

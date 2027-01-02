@@ -139,7 +139,7 @@ public class RoleChangeEmailListener implements EmailNotice<RoleChangeEmailReque
         model.put(
                 "reviewLabel",
                 reviews
-                        ? (workspaceId == null ? "Review the instance audit log" : "Review the workspace audit log")
+                        ? (workspaceId == null ? "Open the instance change log" : "Open the workspace change log")
                         : linksWorkspace ? "Open the workspace" : "Open Hephaestus");
         model.put("reviewPath", reviews ? "/admin/audit" : "");
         if (linksWorkspace) model.put("workspaceSlug", workspace.get().workspaceSlug());

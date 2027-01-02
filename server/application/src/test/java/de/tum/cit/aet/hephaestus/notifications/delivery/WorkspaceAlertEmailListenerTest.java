@@ -94,15 +94,6 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
             3L, 7L, IntegrationKind.SLACK, ConnectionProblemType.CREDENTIAL_REFUSED, false, 1L, NOW);
 
     @Test
-    void shouldSkipTheOutboxWhenTheAccountCannotReceiveNotifications() {
-        when(subscriptions.prepareWorkspaceAlerts(42L)).thenReturn(false);
-
-        listener.on(new WorkspaceAlertEmailRequested(change, 42L));
-
-        verifyNoInteractions(emails);
-    }
-
-    @Test
     void shouldSuppressAnIncidentSupersededByRecovery() {
         assertThat(listener.prepare(new WorkspaceAlertEmailRequested(change, 42L)))
                 .isEqualTo(Prepared.withhold(EmailOutcome.EXPIRED));

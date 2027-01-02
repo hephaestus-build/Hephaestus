@@ -70,7 +70,7 @@ class RoleChangeEmailListenerTest extends BaseUnitTest {
         assertThat(sent.message().text())
                 .contains("Ada Lovelace’s role in the workspace “Delivery team” changed from member to owner.")
                 .contains("Grace Hopper made this change on 10 November 2026 at 15:05 CET.")
-                .contains("Review the workspace audit log: " + EmailTestSupport.WEBAPP_URL
+                .contains("Open the workspace change log: " + EmailTestSupport.WEBAPP_URL
                         + "/w/delivery-team/admin/audit");
         assertThat(sent.message().unsubscribeUrl()).isNull();
     }
@@ -149,7 +149,7 @@ class RoleChangeEmailListenerTest extends BaseUnitTest {
         assertThat(sent.message().text())
                 .contains("Ada Lovelace became an instance admin.")
                 .contains("The instance’s bootstrap admin setting made this change on")
-                .contains("Review the instance audit log: " + EmailTestSupport.WEBAPP_URL + "/admin/audit");
+                .contains("Open the instance change log: " + EmailTestSupport.WEBAPP_URL + "/admin/audit");
     }
 
     @Test

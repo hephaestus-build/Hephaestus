@@ -51,17 +51,13 @@ Thus, the server must choose between a possible duplicate and a possible loss.
    Enforced by: `NotificationSubscriptionIntegrationTest#shouldKeepOldRequestsCancelledAfterReSubscribingToAnyOptionalKind` and `AccountSecurityEmailIntegrationTest#shouldWithholdSecurityNoticesForInactiveAccounts`.
 7. **Silent Mode withholds every email at the gateway.** This includes the admin test email. A withheld email ends `CANCELLED` and never runs again. The gateway exempts no kind.
    Enforced by: `EmailAdapterTest#shouldWithholdUnderSilentModeWithoutTouchingTheRelay` and `EmailAdminControllerIntegrationTest#shouldReportSilentModeInsteadOfSending`.
-8. **The emails at 1.0** are these `EmailKind` values:
-   - Essential: `ACCOUNT_SECURITY_CHANGED` (a sign-in identity, instance admin access or passkeys changed) and `TEST_MESSAGE` (an instance admin proves the relay).
-   - Optional: `MENTOR_DIGEST` (the weekly digest note for a developer whom Slack cannot reach, [ADR 0082](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0082-a-developer-has-one-heph-conversation-and-its-ledger-is-hephs-memory.md)).
-
-   1.0 target: `ACCOUNT_DELETION_SCHEDULED` and `AccountDeletionEmailListener` go, with their templates and their queued actions. Account deletion purges at once ([ADR 0096](0096-1-0-is-one-stopped-cutover-from-1-0-0-rc-1-and-keeps-nothing-for-0-x.md)). No pull request delivers it yet.
-   Not enforced. Review of a new `EmailKind` catches a new email. `EmailAdapter` refuses two notices for one kind at startup.
-9. **A person can turn off each optional email, and no essential email.** Workspace alerts start on. An opt-in needs a verified address. An opt-out never does.
+8. **Only connection alerts are optional.** The five values of `EmailKind` are `WORKSPACE_ALERT` for connection alerts, `ACCOUNT_SECURITY_CHANGED` for account security, `ROLE_CHANGED` for role changes, `WORKSPACE_CLOSED` for workspace closure and `TEST_MESSAGE` for a test email.
+   `EmailAdapter` refuses two notices for one kind at startup.
+9. **A person can turn off each optional email, and no essential email.** Connection alerts start on. An opt-in needs a verified address. An opt-out never does.
    Enforced by: `NotificationSubscriptionIntegrationTest` (`#shouldStartWithWorkspaceAlertsWithoutCreatingRows`, `#shouldRefuseEmailOptInUntilTheCurrentAccountsContactIsVerified`, `#shouldAllowDisablingOneSubscriptionAfterContactLossButRejectReEnablingIt`).
-10. **Each optional email has a one-click unsubscribe link.** The link holds a random token for one account and one kind. It can only turn that kind off. A `POST` unsubscribes, and a `GET` opens a confirmation page. Only an HTTPS link advertises one-click.
+10. **Each optional email has a one-click unsubscribe link.** The server derives a token with a secret key from the subscription ID and the time of the last opt-in. It stores only the digest. A new opt-in invalidates earlier links. It can only turn that kind off. A `POST` reports whether it turned alerts off. A `GET` opens a confirmation page without changing the choice. Only an HTTPS link advertises one-click.
     Enforced by: `NotificationSubscriptionIntegrationTest#shouldRequireExplicitAnonymousPost`, and `EmailAdapterTest#shouldAdvertiseOneClickOnlyForHttpsUnsubscribeLinks` and `#shouldRefuseOptionalMailWithoutAnUnsubscribeCapability`.
-11. **Shared capacity.** A PostgreSQL-backed Bucket4j budget limits attempts across all replicas. The optional budget is smaller than the total, so essential email keeps capacity. When the store fails, the attempt waits.
+11. **Shared capacity.** A PostgreSQL-backed Bucket4j budget limits attempts across all replicas. Essential email uses its reserve first, then the shared budget. Optional email can use only the shared budget. A connection failure before the write returns the permit. When the store fails, the attempt waits.
     Enforced by: `EmailRateLimiterTest#shouldShareCapacityAcrossSendersAndReserveEssentialAttempts` and `#shouldWithholdWhenCapacityStoreIsUnavailable`.
 12. **The transport is Spring Boot's `spring.mail.*`, and the sender is `hephaestus.email.*`.** A blank host registers no sender, and email is then off. Authenticated SMTP requires TLS. SMTP does not gate startup or readiness. [Set up email](../admin/set-up-email.mdx) owns the settings.
     Enforced by: `EmailTransportConfigurationTest` (`#shouldRegisterNoSenderWhenTheHostIsBlank`, `#shouldRejectAuthenticatedSmtpWithoutRequiredEncryption`).
