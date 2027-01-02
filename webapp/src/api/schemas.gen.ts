@@ -19459,6 +19459,15 @@ export const ProblemDetailSchema = {
 		type: {
 			$ref: "#/components/schemas/ProblemType",
 		},
+		updatedAt: {
+			type: "string",
+			format: "date-time",
+			description: "When the draft changed last",
+		},
+		updatedBy: {
+			$ref: "#/components/schemas/AccountRef",
+			description: "Who changed the draft last",
+		},
 		what: {
 			type: "string",
 		},

@@ -9189,6 +9189,8 @@ export const zProblemDetail = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 	title: z.string(),
 	type: zProblemType.optional(),
+	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	updatedBy: zAccountRef.optional(),
 	what: z.string().optional(),
 	withheldReason: z.string().optional(),
 });

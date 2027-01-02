@@ -9688,6 +9688,14 @@ export type ProblemDetail = {
 	status: number;
 	title: string;
 	type?: ProblemType;
+	/**
+	 * When the draft changed last
+	 */
+	updatedAt?: Date;
+	/**
+	 * Who changed the draft last
+	 */
+	updatedBy?: AccountRef;
 	what?: string;
 	withheldReason?: string;
 };
