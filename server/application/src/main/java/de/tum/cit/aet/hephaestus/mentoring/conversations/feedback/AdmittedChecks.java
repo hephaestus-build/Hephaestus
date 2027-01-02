@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
-import de.tum.cit.aet.hephaestus.accounts.identities.people.People.AccountView;
+import de.tum.cit.aet.hephaestus.accounts.account.people.People.AccountView;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackModeQuery;
@@ -9,14 +9,14 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.People;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Where;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.checks.contract.ChecksAdmitted;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.ChecksAdmitted.Admitted;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.ChecksAdmitted.ProblemNews;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.ChecksAdmitted;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.Severity;
-import de.tum.cit.aet.hephaestus.reviews.findings.contract.AdmittedFindings;
 import de.tum.cit.aet.hephaestus.reviews.findings.contract.AdmittedFindings.Finding;
 import de.tum.cit.aet.hephaestus.reviews.findings.contract.AdmittedFindings.Findings;
+import de.tum.cit.aet.hephaestus.reviews.findings.contract.AdmittedFindings;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewSnapshotQuery;
 import java.util.ArrayList;
 import java.util.List;
@@ -50,7 +50,7 @@ class AdmittedChecks {
     private final AdmittedFindings findings;
     private final ReviewSnapshotQuery reviews;
     private final FeedbackModeQuery modes;
-    private final de.tum.cit.aet.hephaestus.accounts.identities.people.People accounts;
+    private final de.tum.cit.aet.hephaestus.accounts.account.people.People accounts;
 
     @EventListener
     @Transactional(propagation = Propagation.MANDATORY)

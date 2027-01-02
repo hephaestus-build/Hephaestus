@@ -41,7 +41,7 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
             // The operator statement supplies workspace support resources in every role.
             "accounts.account.auth.AccountRoleHoldService",
             "accounts.account.auth.AccountSummaryQueryService",
-            "accounts.privacy.adapter.RowSweepAdmission",
+            "accounts.signin.auth.RowSweepAdmission",
             // Any role that runs Liquibase at startup must check existing keys before repairing the sweep key.
             "accounts.sessions.jwt.SigningKeyCheck",
             // Shared consumers still load with the server flag off. AccountProviderRegistry reads provider

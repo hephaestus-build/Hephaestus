@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.context.sync.inbox;
 
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimitExempt;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.account.access.SecurityUtils;
-import de.tum.cit.aet.hephaestus.accounts.signin.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;

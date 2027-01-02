@@ -1,15 +1,15 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
-import de.tum.cit.aet.hephaestus.accounts.identities.people.People.AccountView;
+import de.tum.cit.aet.hephaestus.accounts.account.people.People.AccountView;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.signin.spi.WorkspaceAdminAssurance;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.Evidence;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackPlanDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackPlanDTO.Removal;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackPlanDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.EntryKey;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemSends;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemSends.Settled;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemSends;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.People;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Place;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.WorkspaceAccessService;
@@ -42,7 +42,7 @@ class FeedbackPlans {
     private final Evidence evidence;
     private final GitProviderRegistry actors;
     private final PersonIdentityResolver identities;
-    private final de.tum.cit.aet.hephaestus.accounts.identities.people.People accounts;
+    private final de.tum.cit.aet.hephaestus.accounts.account.people.People accounts;
     private final WorkspaceAccessService access;
     private final WorkspaceAdminAssurance assurance;
 

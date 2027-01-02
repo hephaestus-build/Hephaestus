@@ -177,9 +177,9 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.QuestionMeters$Outcome",
             // The switches of Mentoring: who may change one, its audit record, and the tools of a connection. None of
             // them logs.
-            "de.tum.cit.aet.hephaestus.accounts.signin.access.EarlierPasskeyCheckSuffices",
+            "de.tum.cit.aet.hephaestus.accounts.account.access.EarlierPasskeyCheckSuffices",
             "de.tum.cit.aet.hephaestus.accounts.account.access.RequireOrganizationAdmin",
-            "de.tum.cit.aet.hephaestus.accounts.sessions.web.CurrentAccount",
+            "de.tum.cit.aet.hephaestus.accounts.account.principal.CurrentAccount",
             "de.tum.cit.aet.hephaestus.platform.audit.spi.AdminAction$MentoringChanged",
             "de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionTools",
             "de.tum.cit.aet.hephaestus.context.connections.integrations.Integration$Act",
@@ -201,13 +201,13 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.context.commands.action.LaneAction",
             "de.tum.cit.aet.hephaestus.context.commands.action.RestoreScope$SourceTime",
             "de.tum.cit.aet.hephaestus.accounts.account.access.RateLimitExempt",
-            "de.tum.cit.aet.hephaestus.accounts.signin.access.RequiresRecentSignIn",
-            "de.tum.cit.aet.hephaestus.accounts.signin.access.RequiresRecentSignIn$When",
+            "de.tum.cit.aet.hephaestus.accounts.account.access.RequiresRecentSignIn",
+            "de.tum.cit.aet.hephaestus.accounts.account.access.RequiresRecentSignIn$When",
             "de.tum.cit.aet.hephaestus.platform.audit.AuditLedger",
             "de.tum.cit.aet.hephaestus.platform.audit.Audited",
             "de.tum.cit.aet.hephaestus.accounts.account.domain.Account$Status",
-            "de.tum.cit.aet.hephaestus.accounts.identities.people.People",
-            "de.tum.cit.aet.hephaestus.accounts.identities.people.People$AccountView",
+            "de.tum.cit.aet.hephaestus.accounts.account.people.People",
+            "de.tum.cit.aet.hephaestus.accounts.account.people.People$AccountView",
             "de.tum.cit.aet.hephaestus.reviews.review.contract.ReadableWork",
             "de.tum.cit.aet.hephaestus.accounts.account.domain.AiChoice",
             "de.tum.cit.aet.hephaestus.platform.web.errors.MentoringProblems",
@@ -225,7 +225,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             // A route of a workspace declares its scope, its role and its audit row. An entry of the settings audit is
             // a
             // record of the caller, and ConfigAuditSnapshotArchTest checks its fields.
-            "de.tum.cit.aet.hephaestus.accounts.signin.access.RecentSignInExempt",
+            "de.tum.cit.aet.hephaestus.accounts.account.access.RecentSignInExempt",
             "de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType",
             "de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntry",
             "de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog",
