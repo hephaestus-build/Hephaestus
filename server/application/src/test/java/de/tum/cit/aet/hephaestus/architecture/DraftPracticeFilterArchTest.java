@@ -62,8 +62,6 @@ class DraftPracticeFilterArchTest extends HephaestusArchitectureTest {
     private static final Pattern COMMENT_LINE = Pattern.compile("(?m)^\\s*(?:/?\\*|//).*$");
 
     private static final Pattern CONCATENATION = Pattern.compile("\"\\s*\\+\\s*\"");
-    private static final String THROUGH_RESULTS =
-            "reads practices through results, and a draft has none: a trial records no result";
 
     private static final Map<String, String> EXEMPT = Map.ofEntries(
             Map.entry(
