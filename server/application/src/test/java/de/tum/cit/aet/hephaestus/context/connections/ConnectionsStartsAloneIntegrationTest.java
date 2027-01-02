@@ -389,11 +389,11 @@ class ConnectionsStartsAloneIntegrationTest {
         }
     }
 
-    @PersonDataStores({"provider_event", "provider_event_replay"})
+    @PersonDataStores({"provider_event", "provider_event_replay", "provider_event_closure"})
     private static final class InboxStores implements PersonDataCatalog.ConnectionStores {
         @Override
         public List<PersonDataContributor> contributors() {
-            return List.of(store("provider_event"), store("provider_event_replay"));
+            return List.of(store("provider_event"), store("provider_event_replay"), store("provider_event_closure"));
         }
 
         private static PersonDataContributor store(String name) {
