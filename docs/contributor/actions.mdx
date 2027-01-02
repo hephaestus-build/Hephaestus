@@ -46,7 +46,7 @@ The Tool Writer uses the interfaces and receipts in `context.commands.spi`.
 The adapters in `context.commands.adapter` handle data export and erasure.
 Mentoring owns the responses in `mentoring.conversations.feedback.dto` that tell the browser extension which feedback reached the work.
 
-Notices sends email and lists connection problems for workspace admins. There is no list of undelivered messages for admins.
+Notifications sends email about connection problems to workspace admins. There is no list of undelivered messages for admins.
 See [Outbox](./outbox.mdx) for the order of writes and recovery after a crash or restore.
 See [Transactions](./transactions.mdx) for the locks that protect a write.
 
@@ -62,11 +62,15 @@ Notifications owns email preferences, delivery, export and erasure, while Mentor
 
 A connection problem can affect several administrators.
 The transaction that records the problem publishes a request for each eligible recipient.
-The listener checks membership, the verified address and the subscription again.
+Each listener binds one recipient account in its own transaction before it reads that account’s choice.
+Delivery checks membership, the verified address and the subscription again.
 If a person turns a subscription off and on, a request from before the new start time stays canceled.
 
 The link in an email opens a confirmation page.
-Only a POST request can turn off a subscription.
+Only a POST request can turn off a subscription through the link.
+The database stores a hash of the token.
+The application role can call `unsubscribe_email` with the token to turn off one subscription without reading the account.
+Wrong, used and expired links return the same response.
 See [Email settings](../user/user-settings.mdx#email-notifications) for the choices and [Set up email](../admin/set-up-email.mdx) for the relay.
 
 ## Who uses Actions
