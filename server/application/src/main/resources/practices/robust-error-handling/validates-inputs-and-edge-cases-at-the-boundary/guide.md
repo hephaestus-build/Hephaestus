@@ -1,19 +1,21 @@
 ## How to do it
 
-- Find each value in your change that comes from outside your code. Examples are request data, typed text, a decoded file, a configuration value, and a service response.
-- Find the lines that index it, slice it, divide by it or add it up. Also find the lines that make it a whole number or pass it to code that expects a shape.
+- Find each value in your change that comes from outside your code. Examples are request data, a decoded file, a configuration value, and a service response. Include typed text when you parse it or use it as a number.
+- Find the lines in the same change that index it, slice it or divide by it. Include lines that take its minimum, maximum or average. Also find the lines that make it a whole number or pass it to code that needs a minimum length.
 - For each line, ask what its obvious bad case is, such as empty, missing, zero, or out of range.
 - Rule out that case before the line runs. Return early, reject the input with a clear error, use a safe default, or catch the failure. For example, instead of dividing by the item count from a response, return early when the count is zero.
 
 ## When it does not apply
 
 - Your change is empty.
-- Your change only passes outside values on, saves them, or shows them as they are.
+- Your change only compares, returns, passes on, saves, shows, sorts, filters or counts outside values. Check length only where the operation needs it.
 - Your change holds only generated or vendored files.
 - Your change adds no source code, such as a change to docs, images, or configuration only.
-- Your change uses only typed data from your own app, view state, or controls that already limit the value.
+- Your function, view or component only receives a parameter or prop from your own code. Check outside data where it enters your program.
+- Your change uses only framework callback arguments, view state, local counters or collections, sentinels, literals or constants. The same applies to values that a control already limits.
+- A wrong rule, comparison or classification is a logic error.
 
-It still applies when the value comes from a data file that ships with your app, or from a list that the user fills.
+A data file that ships with your app or a list that the user fills still counts as outside data.
 
 ## Common mistakes
 

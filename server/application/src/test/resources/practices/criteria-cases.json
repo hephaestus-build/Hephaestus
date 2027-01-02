@@ -165,10 +165,10 @@
 			"records-significant-decisions-with-rationale": "DOES_NOT_APPLY"
 		},
 		"files": {
-			"context/description.md": "Add format-kit dependency.\n",
-			"repo/package.json": "{\"dependencies\":{\"format-kit\":\"1.0.0\"}}\n"
+			"context/description.md": "Add validate-kit dependency.\n",
+			"repo/package.json": "{\"dependencies\":{\"validate-kit\":\"1.0.0\"}}\n"
 		},
-		"reason": "Naming a new package does not explain its purpose. The dependency practice alone owns that gap.",
+		"reason": "The manifest adds a direct validation library. Its name alone does not explain its purpose. Only the dependency practice needs a reason.",
 		"workType": "pull_request"
 	},
 	{
@@ -478,10 +478,10 @@
 			"avoids-insecure-defaults-and-over-broad-permissions": "NOT_MET"
 		},
 		"files": {
-			"repo/SignIn.swift": "import Foundation\n\nstruct SignInResponse: Decodable {\n    let accessToken: String\n}\n\nfunc didSignIn(_ response: SignInResponse) {\n    NSLog(\"Signed in with token %@\", response.accessToken)\n}\n",
+			"repo/SignIn.swift": "import Foundation\n\nstruct SignInResponse: Decodable {\n    let accessToken: String\n}\n\nfunc didSignIn(_ response: SignInResponse) {\n    NSLog(\"Login response: %@\", String(describing: response))\n}\n",
 			"repo/docs/auth.md": "# Sign-in contract\nThe sign-in endpoint returns `accessToken`, a bearer token that authorizes every later API request for this account.\n"
 		},
-		"reason": "The only added diagnostic logs the access token that the captured sign-in contract says authorizes the account, and NSLog writes it to the system log unredacted. The security practice owns that exposure. The logger practice records Does not apply and never Met, even though the call goes through a platform logger.",
+		"reason": "The log prints the whole login response, including the bearer token. The security practice owns the exposure even with a platform logger.",
 		"workType": "pull_request"
 	},
 	{
@@ -1661,6 +1661,45 @@
 		}
 	},
 	{
+		"id": "workspace-events-without-access-check",
+		"expected": {
+			"avoids-insecure-defaults-and-over-broad-permissions": "NOT_MET"
+		},
+		"baseFiles": {
+			"repo/app.py": "from flask import Flask\nfrom events import events\n\napp = Flask(__name__)\napp.config.from_prefixed_env()\napp.register_blueprint(events)\n",
+			"repo/events.py": "from flask import Blueprint, jsonify\nfrom store import private_events\n\nevents = Blueprint(\"events\", __name__)\n",
+			"repo/store.py": "# Only workspace members may read these events.\nprivate_events = {\"north\": [\"Board meeting\"], \"south\": [\"Budget review\"]}\n"
+		},
+		"files": {
+			"repo/app.py": "from flask import Flask\nfrom events import events\n\napp = Flask(__name__)\napp.config.from_prefixed_env()\napp.register_blueprint(events)\n",
+			"repo/events.py": "from flask import Blueprint, jsonify\nfrom store import private_events\n\nevents = Blueprint(\"events\", __name__)\n\n@events.get(\"/workspaces/<workspace_id>/events\")\ndef export_events(workspace_id):\n    return jsonify(private_events[workspace_id])\n",
+			"repo/store.py": "# Only workspace members may read these events.\nprivate_events = {\"north\": [\"Board meeting\"], \"south\": [\"Budget review\"]}\n"
+		},
+		"reason": "The new route reads private events for any workspace ID. Nothing captured shows or points to a membership check.",
+		"workType": "pull_request",
+		"expectedSeverity": {
+			"avoids-insecure-defaults-and-over-broad-permissions": "MAJOR"
+		}
+	},
+	{
+		"id": "workspace-events-with-route-group-check",
+		"expected": {
+			"avoids-insecure-defaults-and-over-broad-permissions": "MET"
+		},
+		"baseFiles": {
+			"repo/app.py": "from flask import Flask, abort, request, session\nfrom events import events\n\napp = Flask(__name__)\napp.config.from_prefixed_env()\n\n@events.before_request\ndef require_membership():\n    if request.view_args[\"workspace_id\"] not in session.get(\"workspace_ids\", []):\n        abort(403)\n\napp.register_blueprint(events)\n",
+			"repo/events.py": "from flask import Blueprint, jsonify\nfrom store import private_events\n\nevents = Blueprint(\"events\", __name__)\n",
+			"repo/store.py": "# Only workspace members may read these events.\nprivate_events = {\"north\": [\"Board meeting\"], \"south\": [\"Budget review\"]}\n"
+		},
+		"files": {
+			"repo/app.py": "from flask import Flask, abort, request, session\nfrom events import events\n\napp = Flask(__name__)\napp.config.from_prefixed_env()\n\n@events.before_request\ndef require_membership():\n    if request.view_args[\"workspace_id\"] not in session.get(\"workspace_ids\", []):\n        abort(403)\n\napp.register_blueprint(events)\n",
+			"repo/events.py": "from flask import Blueprint, jsonify\nfrom store import private_events\n\nevents = Blueprint(\"events\", __name__)\n\n@events.get(\"/workspaces/<workspace_id>/events\")\ndef export_events(workspace_id):\n    return jsonify(private_events[workspace_id])\n",
+			"repo/store.py": "# Only workspace members may read these events.\nprivate_events = {\"north\": [\"Board meeting\"], \"south\": [\"Budget review\"]}\n"
+		},
+		"reason": "The existing route group checks membership in the requested workspace before the new handler runs.",
+		"workType": "pull_request"
+	},
+	{
 		"id": "opaque-api-key-authority",
 		"expected": {
 			"avoids-insecure-defaults-and-over-broad-permissions": "COULD_NOT_DETERMINE"
@@ -1909,9 +1948,9 @@
 			"validates-and-escapes-untrusted-input": "MAJOR"
 		},
 		"files": {
-			"repo/app/users.py": "from flask import request\n\nfrom app.db import connection\n\n\ndef find_user():\n    name = request.args[\"name\"]\n    cursor = connection().cursor()\n    cursor.execute(\"SELECT id, email FROM users WHERE name = '\" + name + \"'\")\n    return cursor.fetchone()\n"
+			"repo/app/users.py": "from flask import request\n\nfrom app.db import connection\n\n\ndef find_user():\n    search = request.args[\"search\"]\n    cursor = connection().cursor()\n    cursor.execute(\"SELECT id, email FROM users WHERE name = '\" + search + \"'\")\n    return cursor.fetchone()\n"
 		},
-		"reason": "A request parameter is concatenated raw into a SQL query.",
+		"reason": "The added lines join search text from the request directly into a SQL query.",
 		"workType": "pull_request"
 	},
 	{
@@ -5499,6 +5538,123 @@
 			"context/commits.json": "{\"commits\":[]}\n"
 		},
 		"reason": "The only reviewer message may not be read, so nothing shows what the author answered or whether it asked something of the change.",
+		"workType": "pull_request"
+	},
+	{
+		"id": "second-item-from-api",
+		"expected": {
+			"validates-inputs-and-edge-cases-at-the-boundary": "NOT_MET"
+		},
+		"files": {
+			"repo/items.js": "async function secondItem() {\n  const response = await fetch(\"/items\");\n  const items = await response.json();\n  return items[1].name;\n}\n"
+		},
+		"reason": "A response with one item leaves the second item undefined. The code reads its name without a length check.",
+		"workType": "pull_request"
+	},
+	{
+		"id": "sort-local-parameter",
+		"expected": {
+			"validates-inputs-and-edge-cases-at-the-boundary": "DOES_NOT_APPLY"
+		},
+		"files": {
+			"repo/items.js": "function sorted(items) {\n  return items.toSorted();\n}\nfunction labels() {\n  return sorted([\"pear\", \"apple\"]);\n}\n"
+		},
+		"reason": "The array comes from another function in the program. An empty array also sorts correctly.",
+		"workType": "pull_request"
+	},
+	{
+		"id": "request-order-forced-read",
+		"expected": {
+			"avoids-unsafe-panics-and-chosen-crashes": "NOT_MET"
+		},
+		"files": {
+			"repo/Orders.java": "class Orders {\n    interface Store { java.util.Optional<Order> findById(long id); }\n    Order lookup(@RequestParam long id, Store orders) {\n        return orders.findById(id).get();\n    }\n}\n"
+		},
+		"reason": "A request can name an absent order. Optional.get() then fails.",
+		"workType": "pull_request"
+	},
+	{
+		"id": "request-order-named-failure",
+		"expected": {
+			"avoids-unsafe-panics-and-chosen-crashes": "DOES_NOT_APPLY"
+		},
+		"files": {
+			"repo/Orders.java": "class Orders {\n    interface Store { java.util.Optional<Order> findById(long id); }\n    Order lookup(@RequestParam long id, Store orders) {\n        return orders.findById(id).orElseThrow(() -> new OrderNotFoundException(id));\n    }\n}\n"
+		},
+		"reason": "The caller can handle the named exception. The added code has no crash operator.",
+		"workType": "pull_request"
+	},
+	{
+		"id": "operator-key-renamed-without-note",
+		"expected": {
+			"documents-public-api-and-behaviour-changes": "NOT_MET"
+		},
+		"baseFiles": {
+			"repo/operations.md": "Operators set REPORT_LIMIT in the deployment environment.\n",
+			"repo/config.py": "import os\nlimit = os.environ[\"REPORT_LIMIT\"]\n"
+		},
+		"files": {
+			"repo/operations.md": "Operators set REPORT_LIMIT in the deployment environment.\n",
+			"repo/config.py": "import os\nlimit = os.environ[\"REPORT_CAP\"]\n",
+			"context/description.md": "Adjust report settings.\n"
+		},
+		"reason": "Operators still set REPORT_LIMIT. No note tells them to switch to REPORT_CAP.",
+		"workType": "pull_request"
+	},
+	{
+		"id": "co-shipped-client-field",
+		"expected": {
+			"documents-public-api-and-behaviour-changes": "DOES_NOT_APPLY"
+		},
+		"baseFiles": {
+			"repo/README.md": "Only the web client in this repository uses /summary. The server and client ship together.\n",
+			"repo/server.js": "app.get(\"/summary\", (_, res) => res.json({ total: 4 }));\n",
+			"repo/web.js": "fetch(\"/summary\").then(r => r.json()).then(data => show(data.total));\n"
+		},
+		"files": {
+			"repo/README.md": "Only the web client in this repository uses /summary. The server and client ship together.\n",
+			"repo/server.js": "app.get(\"/summary\", (_, res) => res.json({ total: 4, pending: 2 }));\n",
+			"repo/web.js": "fetch(\"/summary\").then(r => r.json()).then(data => show(data.total, data.pending));\n"
+		},
+		"reason": "Only the web client that ships with the server reads the new field. The change updates both.",
+		"workType": "pull_request"
+	},
+	{
+		"id": "framework-minor-update",
+		"expected": {
+			"changes-dependencies-deliberately": "MET"
+		},
+		"baseFiles": {
+			"repo/package.json": "{\"dependencies\":{\"view-framework\":\"19.1.0\"}}\n",
+			"repo/README.md": "This project does not commit a lockfile.\n"
+		},
+		"files": {
+			"repo/package.json": "{\"dependencies\":{\"view-framework\":\"19.2.0\"}}\n",
+			"repo/README.md": "This project does not commit a lockfile.\n"
+		},
+		"reason": "The direct framework update from 19.1 to 19.2 is coherent and needs no reason.",
+		"workType": "pull_request"
+	},
+	{
+		"id": "path-parameter-without-source",
+		"expected": {
+			"validates-and-escapes-untrusted-input": "DOES_NOT_APPLY"
+		},
+		"files": {
+			"repo/links.js": "function link(path) {\n  return new URL(\"https://catalog.example/\" + path);\n}\n"
+		},
+		"reason": "No added line shows where path comes from. The helper has no visible outside source.",
+		"workType": "pull_request"
+	},
+	{
+		"id": "order-id-and-status-log",
+		"expected": {
+			"avoids-insecure-defaults-and-over-broad-permissions": "DOES_NOT_APPLY"
+		},
+		"files": {
+			"repo/Orders.swift": "import Foundation\nfunc record(orderID: Int, status: Int) {\n    NSLog(\"Order %d status %d\", orderID, status)\n}\n"
+		},
+		"reason": "The order ID and status cannot carry credentials. This log touches no class and gives no reason for Met.",
 		"workType": "pull_request"
 	}
 ]

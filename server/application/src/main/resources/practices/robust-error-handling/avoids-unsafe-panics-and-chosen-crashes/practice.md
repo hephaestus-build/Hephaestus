@@ -75,13 +75,25 @@ For an ITEM, the captured diff bounds the change. For a SCAN, the assigned file 
 REVIEW FOCUS: selected crash-shaped operators are safe under their captured provenance or contract, rather than aborting on recoverable runtime failure.
 
 ## The standard
-Code degrades gracefully on ordinary, recoverable runtime failure rather than deliberately aborting. A chosen crash is an ADDED crash operator the author wrote — force-unwrapping or force-casting a value that can legitimately be absent, `try!` on a call that can throw, or a deliberate abort, panic, exit or fatal error — when its value rides an ordinary runtime path: user input, network, database, disk, a decoded payload, a fallible API's result. Judge two things: can a real input reach the operator and make it fail, and did the change crash on it anyway. Bad, for example: `try! decoder.decode(T.self, from: data)` on a server response; `Int(ageText)!` on text a user typed; `results.first!` on a fetched array; `fatalError` in the catch of a network call. Not a chosen crash, though each looks like one: a genuine programmer invariant that cannot fail unless surrounding code is already broken (an unreachable enum default, a force unwrap of a value just proven non-nil); a fail-fast at a CLI or startup entry point where aborting IS the contract; data the author ships — a literal, a constant, an Info.plist key the change commits, a resource bundled with the app, `URL(string: "https://api.example.com")!`; an operation total by language or platform contract (`String.data(using: .utf8)!`). Code that runs only in an Xcode `#Preview`, a preview-only sample or in tests is not an ordinary runtime path: `try! ModelContainer(…)` or `fatalError` in a preview is scaffolding. A `!` alone is not the defect; whether the operation can ACTUALLY return nil or throw on some real input is. Reason about provenance across languages as an experienced reviewer would, not from the spelling of a construct.
+Code handles a failure that can happen in ordinary use instead of ending the program on purpose. Judge whether a real input can reach a crash operator and make it fail.
+
+Use this closed list of crash operators. The same construct in another language counts.
+
+- A forced read or cast asserts that a value exists or has a specific type. Examples include Swift `x!` and `as!`, Kotlin `!!`, Rust `unwrap()` and `expect()`, and Java `Optional.get()`.
+- Swift `try!` asserts that a call cannot throw.
+- A deliberate stop ends the program with `fatalError`, `preconditionFailure`, `panic`, `abort`, `exit`, `System.exit` or `process.exit`.
+
+Exclude exceptions that the author throws or passes on to name a failure. A caller can handle `throw new IllegalArgumentException(…)`, `raise` or `orElseThrow(…)`. Exclude type assertions with no runtime effect, such as TypeScript `value!` and `as T`. An ordinary unchecked index is an implicit trap.
+
+For a request ID, `orders.findById(id).get()` can fail when the order is absent. The alternative `orders.findById(id).orElseThrow(() -> new OrderNotFoundException(id))` names a failure the caller can handle.
+
+An ordinary runtime path can receive user input, network or disk data, a database result or the result of a fallible call. Code that runs only in an Xcode `#Preview`, a preview-only sample or in tests is not an ordinary runtime path.
 
 ## Applicability
-This is a gate for a review of a change. It applies when the added lines contain a crash operator from the closed list in the standard. Record DOES_NOT_APPLY, name the fact, and stop when the added lines contain no such operator. While an added operator is present, never record DOES_NOT_APPLY: judge it. When the source settles where its value comes from, record MET or NOT_MET as the Judge section says. Record COULD_NOT_DETERMINE only for an operator whose value provenance the source does not settle. In a scan, the In a scan section decides.
+On a change, judge every crash operator in the added lines. If there are none, record DOES_NOT_APPLY and name the reason.
 
 ## In a scan
-Judge every explicit crash operator in this file. Preserve proved invariants, entry-point contracts, tests, and preview-only examples. A file with no such operator does not apply. Cite the assigned file at the pinned commit. Read the full file and relevant permitted context. If a required read fails, withhold the result.
+Judge every crash operator on the list in this file. A file with no such operator does not apply. Cite the assigned file at the pinned commit. Read the full file and relevant permitted context. If a required read fails, withhold the result.
 
 ## Sources
 1. The annotated diff: the added and modified lines with their new line numbers. It establishes the closed set of crash operators the change adds and, where the hunk shows it, where each crashed-on value came from. It never establishes anything about removed lines, unchanged code or code outside the diff, and it never establishes that anything compiled or ran.
@@ -90,8 +102,8 @@ If the diff is truncated or unavailable for a change that adds a crash operator,
 
 ## Judge
 Scan first, then classify. Enumerate every crash operator in the selected lines and trace where each crashed-on value came from and where the code runs; look before you leap. Then assess the standard against all relevant evidence.
-- NOT_MET: a quotable added operator on an ordinary runtime path that crashes on a value with a named runtime source, and a real input you can name — a missing field, a failed request, text a user typed — makes it return nil or throw. Quote the deciding added line, name the source and the input.
-- MET: the selected code contains crash operators from the closed list, you read every one, and each is guarded on its path, sits on a genuine programmer invariant, a total operation, author-shipped data, preview or test code, or an entry-point contract rather than an ordinary runtime path. Looks like a lapse but is not: `try! ModelContainer(for: Note.self, configurations: inMemory)` inside `#Preview`; `URL(string: "https://api.example.com")!` on a literal. State that the review covers the operators the diff adds.
+- NOT_MET: A real input on an ordinary runtime path makes the operator fail or stop the program. Quote the operator and name the input and its source.
+- MET: Each operator has a guard or a contract that rules out failure, or runs outside an ordinary runtime path. Accept a proven invariant, data the author ships and a command-line or startup contract that requires a stop. Examples include a value just proven non-nil, a bundled resource and a literal. Looks like a lapse but is not: `try! ModelContainer(for: Note.self, configurations: inMemory)` inside `#Preview`, or `URL(string: "https://api.example.com")!` on a literal.
 - COULD_NOT_DETERMINE: an operator on an ordinary runtime path whose value provenance the diff and pinned source do not settle — you see the diff, not the whole program. Name the operator and the fact that would settle it. It is earned by the trace running out of evidence, never by skipping the trace, and it is never filed under DOES_NOT_APPLY, which claims no operator was here. A crash you cannot tie to a runtime-sourced value and a real input is not groundable as a negative.
 One result per practice and assigned item. List each distinct problem supported by the evidence. Do not rewrite the whole change.
 
@@ -99,7 +111,7 @@ One result per practice and assigned item. List each distinct problem supported 
 NOT_MET only; never above MAJOR on this practice alone — a defensive-programming practice to grow, not a merge gate. MINOR, the usual band, and the ceiling when the input that makes the operation fail is possible but unusual. MAJOR: a clearly recoverable failure on a clearly ordinary runtime source — decoded or fetched input crashed on outright. Genuine uncertainty about recoverability lowers the band. Identical hunks yield identical severity.
 
 ## Grounding
-Cite the exact added-line span and the value's origin from observable diff evidence. Judge only added or modified lines with new-side markers; never reason about removed lines or code outside the diff, and never claim to compile or run it. Never invent a file, a line, a value source or a clean bill you did not verify. For MET, cite the operators you enumerated and state the boundary you did not cross. Describe the observable behaviour of the code; never impute intent or character.
+On a change, cite the exact added lines. In a scan, cite the operator in the assigned file. Use the permitted sources to trace the value’s origin. Never invent a file, a line, a value source or a clean bill you did not verify. For MET, cite the operators you enumerated and state the boundary you did not cross. Describe the observable behaviour of the code; never impute intent or character.
 
 ## Defer
-Empty or swallowed catches and logged-and-continued errors belong to `handles-errors-instead-of-swallowing-them`; missing input validation and implicit traps — an unchecked subscript or slice, an integer division, a trapping conversion — belong to `validates-inputs-and-edge-cases-at-the-boundary`. Here only: does an added crash operator deliberately crash on a recoverable runtime condition?
+Empty or swallowed catches and logged-and-continued errors belong to `handles-errors-instead-of-swallowing-them`; missing input validation and implicit traps — an unchecked subscript or slice, an integer division, a trapping conversion — belong to `validates-inputs-and-edge-cases-at-the-boundary`.

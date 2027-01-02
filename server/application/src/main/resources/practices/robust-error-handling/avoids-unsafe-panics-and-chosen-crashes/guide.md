@@ -1,13 +1,15 @@
 ## How to do it
 
-- Before you ask for a review, find each crash operator that you added. Examples are `x!`, `try!`, `as!`, `fatalError`, `unwrap()`, `expect()`, `panic`, `!!` and `process.exit`.
+- Before you ask for a review, find each crash operator that you added. Look for forced reads or casts like Swift `x!` and `as!`, Kotlin `!!`, Rust `unwrap()` and `expect()`, or Java `Optional.get()`. Include Swift `try!` and deliberate stops such as `panic` or `process.exit`.
 - For each one, ask where its value comes from and where the code runs. A value from a user, the network, a database, or a file can be missing.
 - On such a path, give the code a way out. Use `if let`, a default value, or an error that the caller can handle. For example, instead of `Int(ageText)!` on text a user typed, use `if let` and show an error when it fails.
-- Keep a crash operator where a failure means the code is already broken. Examples are a value that you just checked or a fixed URL that you wrote. Keep one in a test, in a preview, or at a command-line or startup entry point.
+- Keep a crash operator where a failure means the code is already broken. Examples are a value that you just checked or a fixed URL that you wrote. Tests and previews can use one too. At startup or in a command-line tool, check that stopping is part of the contract.
 
 ## When it does not apply
 
 - The lines that you added have no crash operator. Examples are a change to only docs, configuration or data, or to only generated or copied-in files.
+- You only signal a failure that the caller can handle, such as with `orElseThrow(…)` or `raise`.
+- You only use TypeScript `value!` or `as T`. Neither changes what runs.
 - The only lines that can crash use no crash operator, such as an index into a list or a division. Another practice covers those.
 
 It still applies when you guard the operator on the same path, such as behind `if let` or a nil check.

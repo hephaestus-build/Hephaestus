@@ -2,8 +2,8 @@
 
 - Before you add a package, check whether you need it.
 - Before you add a package, check that its name is exactly the one you meant.
-- When you add a direct dependency or make a notable version change, write one sentence on why. Say what the package does in this change, or why its version changes. For example, instead of “Add yaml-lite”, write “Add yaml-lite to keep comments in plugin config files”.
-- Put that sentence where a reviewer reads it. Use the description, a commit subject, or a comment in the manifest, the file that lists packages.
+- When you add a direct dependency or move it to a new major version, write one sentence on why. Include test and build dependencies. Say what the package does in this change, or why its version changes. For example, instead of “Add yaml-lite”, write “Add yaml-lite to keep comments in plugin config files”.
+- Put that sentence where a reviewer reads it. Use the title, the description, a commit subject, or a comment in the manifest, the file that lists packages.
 - Keep the manifest and any lockfile (the file of chosen versions) consistent with your package manager and repository policy. A compatible lockfile can stay unchanged.
 
 ## When it does not apply
@@ -15,7 +15,7 @@ It still applies when your change only refreshes a lockfile.
 
 ## Common mistakes
 
-- Writing a reason for every version change. A patch or minor version change needs no sentence, and neither does a change to the dependencies of your dependencies. A large lockfile diff from your tool is normal. Instead, explain each new direct dependency and each notable version change.
+- Writing a reason for every version change. A patch or minor version change needs no sentence, even below 1.0. Neither does a change to the dependencies of your dependencies. A large lockfile diff from your tool is normal. A lockfile refresh or a commit or digest pin that keeps the version needs no reason. You can also move or remove a declaration without a note.
 - Giving the package name as the reason. “Add yaml-lite” or “Update yaml-lite to 2.0” only says what changed. This is true even when the name hints at what the package does. Instead, say what the package does in this change, or why its version changes.
 - Removing a fixed version or a lockfile entry to get past a conflict when your repository asks for reproducible builds. Instead, let your package manager resolve the conflict, and keep the lockfile consistent with the manifest.
 
