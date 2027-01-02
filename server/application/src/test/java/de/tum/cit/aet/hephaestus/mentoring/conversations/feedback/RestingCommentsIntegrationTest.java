@@ -293,7 +293,7 @@ class RestingCommentsIntegrationTest extends AbstractWorkspaceIntegrationTest {
             var receipt = mapper.createObjectNode();
             receipt.set("source", call.<ActionAttempt>getArgument(0).payload().required("source"));
             var part = receipt.putArray("parts").addObject();
-            part.putObject("location").put("object", COMMENT).put("place", "");
+            part.putObject("location").put("object", COMMENT).put("place", "conversation");
             part.putArray("findings");
             return new ActionResult.Done(receipt.toString(), COMMENT);
         });

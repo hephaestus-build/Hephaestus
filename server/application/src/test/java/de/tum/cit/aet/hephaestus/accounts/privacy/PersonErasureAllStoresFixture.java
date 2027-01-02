@@ -37,6 +37,8 @@ final class PersonErasureAllStoresFixture {
     static final String OTHER_AUTHORS_MESSAGE = "A message that another author wrote";
     private static final Set<String> OWNER_READ = Set.of(
             "agreed_moment",
+            "mentoring_plan_person",
+            "mentoring_plan_person_milestone",
             "artifact",
             "artifact_dependency",
             "review_target",
