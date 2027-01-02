@@ -35,7 +35,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.dom
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.evaluation.cases.Expectations;
-import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO.TestCaseDTO;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.TrialOutcomeDTO;
 import de.tum.cit.aet.hephaestus.learning.practice.Practice;
@@ -701,19 +700,16 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
         var saved = Objects.requireNonNull(post(tried)
                 .expectStatus()
                 .isCreated()
-                .expectBody(TestCaseDTO.class)
+                .expectBody(ObjectNode.class)
                 .returnResult()
                 .getResponseBody());
-        return new SavedCaseDTO(
-                saved.id(),
-                saved.itemId(),
-                saved.reference(),
-                saved.itemVersion(),
-                saved.capturedAt(),
-                saved.expiresAt(),
-                saved.limitations(),
-                saved.note(),
-                saved.noteEditedAt());
+        UUID id = UUID.fromString(saved.path("id").asString());
+        return inWorkspace(tried, () -> cases.list(PersonActFixture.self(tried.admin()), tried.workspace(), null, 10))
+                .content()
+                .stream()
+                .filter(row -> row.caseRef().equals(id))
+                .findFirst()
+                .orElseThrow();
     }
 
     private void purge() {
