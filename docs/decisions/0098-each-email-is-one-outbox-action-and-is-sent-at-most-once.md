@@ -51,7 +51,8 @@ Thus, the server must choose between a possible duplicate and a possible loss.
    Enforced by: `NotificationSubscriptionIntegrationTest#shouldKeepOldRequestsCancelledAfterReSubscribingToAnyOptionalKind` and `AccountSecurityEmailIntegrationTest#shouldWithholdSecurityNoticesForInactiveAccounts`.
 7. **Silent Mode withholds every email at the gateway.** This includes the admin test email. A withheld email ends `CANCELLED` and never runs again. The gateway exempts no kind.
    Enforced by: `EmailAdapterTest#shouldWithholdUnderSilentModeWithoutTouchingTheRelay` and `EmailAdminControllerIntegrationTest#shouldReportSilentModeInsteadOfSending`.
-8. **Only connection alerts are optional.** The five values of `EmailKind` are `WORKSPACE_ALERT` for connection alerts, `ACCOUNT_SECURITY_CHANGED` for account security, `ROLE_CHANGED` for role changes, `WORKSPACE_CLOSED` for workspace closure and `TEST_MESSAGE` for a test email.
+8. **Only connection alerts are optional.** Their `EmailKind` is `WORKSPACE_ALERT`.
+   The other kinds are `ACCOUNT_SECURITY_CHANGED`, `ROLE_CHANGED`, `WORKSPACE_CLOSED` and `TEST_MESSAGE`.
    `EmailAdapter` refuses two notices for one kind at startup.
 9. **A person can turn off each optional email, and no essential email.** Connection alerts start on. An opt-in needs a verified address. An opt-out never does.
    Enforced by: `NotificationSubscriptionIntegrationTest` (`#shouldStartWithWorkspaceAlertsWithoutCreatingRows`, `#shouldRefuseEmailOptInUntilTheCurrentAccountsContactIsVerified`, `#shouldAllowDisablingOneSubscriptionAfterContactLossButRejectReEnablingIt`).

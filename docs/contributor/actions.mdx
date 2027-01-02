@@ -68,7 +68,11 @@ If a person turns a subscription off and on, a request from before the new start
 The link in an email opens a confirmation page.
 Only a POST request can turn off a subscription through the link.
 The database stores a hash of the token.
-The application role can call `unsubscribe_email` with the token to turn off one subscription without reading the account.
+
+The application role calls `unsubscribe_email` with the token.
+If the function turns off a subscription, it returns the account ID to the service.
+The service records the choice and its time in the privacy journal in the same transaction.
+The HTTP response tells the caller only whether the choice changed.
 Wrong, used and expired links return the same response.
 See [Email settings](../user/user-settings.mdx#email-notifications) for the choices and [Set up email](../admin/set-up-email.mdx) for the relay.
 
