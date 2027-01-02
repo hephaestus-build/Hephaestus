@@ -802,7 +802,7 @@ export function PeopleTable({
 								)}
 								{roles && (
 									<TableCell className="px-1">
-										{entry.workspaceRole && workspaceRoleLabel(entry.workspaceRole)}
+										{entry.workspaceRole !== undefined && workspaceRoleLabel(entry.workspaceRole)}
 									</TableCell>
 								)}
 								{columns.map((column) => (

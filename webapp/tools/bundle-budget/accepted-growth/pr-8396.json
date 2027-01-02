@@ -68,9 +68,9 @@
 		},
 		{
 			"load": "src/components/patterns/details/drawer/level-frame.tsx",
-			"growthBytes": 10111,
+			"growthBytes": 16788,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "The drawers of the detail levels. On main they were part of each page with a level. They now load when the first level opens."
+			"reason": "The drawers of the detail levels. On main they were part of each page with a level. They now load when the first level opens. The head of a level now scrolls when it is tall, which adds the scroll area."
 		},
 		{
 			"load": "src/components/patterns/metrics/bar-chart.tsx",
@@ -247,6 +247,12 @@
 			"reason": "The view of work of Slack. It loads only when a reader opens work of Slack."
 		},
 		{
+			"load": "src/routes/_authenticated/admin.ai-budget.tsx?tsr-split=component",
+			"growthBytes": 70799,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "New page: the AI limit of an organization and the budgets of its workspaces."
+		},
+		{
 			"load": "src/routes/_authenticated/admin.feedback.tsx?tsr-split=component",
 			"growthBytes": 6852,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
@@ -272,7 +278,7 @@
 		},
 		{
 			"load": "src/routes/_authenticated/admin.settings.tsx?tsr-split=component",
-			"growthBytes": 42889,
+			"growthBytes": 44486,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The instance settings page now includes organization enrollment and the choice of a first administrator alongside the operating mode."
 		},
@@ -433,6 +439,12 @@
 			"reason": "The page for administrators loads the Back link and checks membership so that only members get a link to their own mentoring plans."
 		},
 		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/models.tsx?tsr-split=component",
+			"growthBytes": 1195,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "The page of AI models shares code with the usage and budget pages, which now also serve an organization."
+		},
+		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/onboarding.tsx?tsr-split=component",
 			"growthBytes": 19340,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
@@ -518,13 +530,13 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/conversation.tsx?tsr-split=component",
-			"growthBytes": 29708,
+			"growthBytes": 30767,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Names an item, place or account of a tool with the shared reference, which has the icon of the tool. A question can also name the work that it is about, and the entries of a conversation are validated when they arrive."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/feedback.index.tsx?tsr-split=component",
-			"growthBytes": 265884,
+			"growthBytes": 267997,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The Feedback tab in Mentoring opens the same personal record as Practices. The page loads that shared view with its checks and feedback when the person opens the tab."
 		},
@@ -602,7 +614,7 @@
 		},
 		{
 			"load": "src/routes/-GlobalConversationPanel.tsx",
-			"growthBytes": 29019,
+			"growthBytes": 30075,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Names an item, place or account of a tool with the shared reference, which has the icon of the tool. A question can also name the work that it is about, and the entries of a conversation are validated when they arrive."
 		},
