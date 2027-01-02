@@ -56,7 +56,7 @@ public class LlmUsageService {
     @Transactional(readOnly = true)
     public WorkspaceLlmUsageReportDTO getWorkspaceReport(String slug, YearMonth month) {
         long workspaceId =
-                usageRepository.findTeamId(slug).orElseThrow(() -> new EntityNotFoundException("Workspace", slug));
+                workspaceQueries.findTeamId(slug).orElseThrow(() -> new EntityNotFoundException("Workspace", slug));
         return report(workspaceId, month);
     }
 

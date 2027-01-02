@@ -47,6 +47,11 @@ public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProvi
     }
 
     @Override
+    public Optional<Long> findTeamId(String slug) {
+        return workspaces.findByWorkspaceSlug(slug).map(Workspace::getId);
+    }
+
+    @Override
     public Optional<ReviewWorkspace> findById(long workspaceId) {
         return workspaces.findById(workspaceId).map(WorkspaceQueriesAdapter::snapshot);
     }

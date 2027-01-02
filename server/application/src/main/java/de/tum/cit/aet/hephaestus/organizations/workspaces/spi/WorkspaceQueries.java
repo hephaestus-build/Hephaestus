@@ -8,6 +8,9 @@ import org.jspecify.annotations.Nullable;
 
 /** Workspace-owned snapshots; no returned value is a managed entity. */
 public interface WorkspaceQueries {
+    /** Includes inactive teams for their usage history. Personal spaces have no team report. */
+    Optional<Long> findTeamId(String slug);
+
     Optional<ReviewWorkspace> findById(long workspaceId);
 
     Optional<ReviewWorkspace> findByIdForUpdate(long workspaceId);
