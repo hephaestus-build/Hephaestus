@@ -2,34 +2,22 @@ import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tan
 import { useState } from "react";
 import {
 	adminCompleteLlmModelPriceMutation,
-	adminCreateLlmConnectionMutation,
 	adminCreateLlmModelMutation,
-	adminDeleteLlmConnectionMutation,
 	adminDeleteLlmModelMutation,
-	adminGetLlmSettingsOptions,
-	adminGetLlmSettingsQueryKey,
-	adminGetPersonalAiSettingsQueryKey,
 	adminListIncompleteLlmModelPricesOptions,
 	adminListIncompleteLlmModelPricesQueryKey,
-	adminListLlmConnectionsOptions,
-	adminListLlmConnectionsQueryKey,
 	adminListLlmModelsOptions,
 	adminListLlmModelsQueryKey,
-	adminProbeLlmConnectionDraftMutation,
-	adminProbeLlmConnectionMutation,
 	adminProbeLlmModelCapabilitiesMutation,
-	adminUpdateLlmConnectionMutation,
 	adminUpdateLlmModelMutation,
 	adminUpdateLlmModelPriceMutation,
 	adminUpdateLlmModelSharingMutation,
-	adminUpdateLlmSettingsMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type {
 	AdminListWorkspacesResponse,
 	CreateLlmConnectionRequest,
 	LlmConnection,
 	LlmModel,
-	UpdateInstanceLlmSettingsRequest,
 	UpdateLlmConnectionRequest,
 	UpdateLlmModelSharingRequest,
 } from "@/api/types.gen";
@@ -39,7 +27,7 @@ import type { AdminLlmModelAccessDialogProps } from "@/areas/ai/models/admin/ins
 import type { AdminLlmModelCacheRatesDialogProps } from "@/areas/ai/models/admin/instance-llm/AdminLlmModelCacheRatesDialog";
 import type { AdminLlmModelFormDialogProps } from "@/areas/ai/models/admin/instance-llm/AdminLlmModelFormDialog";
 import type { AdminLlmModelsSectionProps } from "@/areas/ai/models/admin/instance-llm/AdminLlmModelsSection";
-import type { InstanceLlmSettingsCardProps } from "@/areas/ai/models/admin/instance-llm/InstanceLlmSettingsCard";
+
 import {
 	type AdminLlmModelSaveBody,
 	AdminLlmModelSaveError,
@@ -49,7 +37,7 @@ import {
 	toolChoiceTestState,
 	warnUntestedToolChoice,
 } from "@/areas/ai/models/forms/llm-tool-choice-test";
-import { reportConnectionError } from "@/areas/ai/models/forms/report-connection-error";
+
 import type { ConfirmAccessDialogProps } from "@/components/patterns/access/ConfirmAccessDialog";
 import { signInChoice } from "@/domain/integrations/login";
 import {
@@ -62,8 +50,9 @@ import { problemDetailOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/
 import { toast } from "@/lib/toast";
 import { useRecentSignIn } from "@/runtime/auth/use-recent-sign-in";
 
-const CONNECTION_TOGGLE_MUTATION_KEY = ["adminToggleLlmConnection"];
-const CONNECTION_WRITE_MUTATION_KEY = ["adminWriteLlmConnection"];
+import { useInstanceConnections } from "./use-instance-connections";
+import { useInstanceSettings } from "./use-instance-settings";
+
 const MODEL_WRITE_MUTATION_KEY = ["adminWriteLlmModel"];
 const PRICE_WRITE_MUTATION_KEY = ["adminWriteLlmModelPrice"];
 
@@ -121,7 +110,6 @@ export function useInstanceModels(
 ) {
 	const queryClient = useQueryClient();
 
-	const [selectedConnectionId, setSelectedConnectionId] = useState<number | null>(null);
 	const [dialog, setDialog] = useState<RouteDialog>(() => ({ kind: "idle" }));
 	const connectionDialog: ConnectionDialog | null =
 		dialog.kind === "addConnection" || dialog.kind === "editConnection" ? dialog : null;
@@ -132,25 +120,10 @@ export function useInstanceModels(
 	const cacheRatesDialog = dialog.kind === "cacheRates" ? dialog : null;
 	const challengeDialog = dialog.kind === "challenge" ? dialog : null;
 	const challenge = challengeDialog?.challenge;
-	const [probedModels, setProbedModels] = useState<{
-		connectionId: number | null;
-		models: string[];
-	} | null>(null);
-
-	const connectionsQuery = useQuery(adminListLlmConnectionsOptions());
-	const connections = connectionsQuery.data ?? [];
-	const selectedConnection =
-		connections.find((c) => c.id === selectedConnectionId) ?? connections[0];
-
-	const invalidateConnections = async () =>
-		queryClient.invalidateQueries({ queryKey: adminListLlmConnectionsQueryKey() });
-	// Whether a model can answer outside a workspace follows every edit of a model or its connection.
-	const invalidateModels = async () =>
-		Promise.all([
-			queryClient.invalidateQueries({ queryKey: adminListLlmModelsQueryKey() }),
-			queryClient.invalidateQueries({ queryKey: adminGetPersonalAiSettingsQueryKey() }),
-		]);
-
+	const providers = useInstanceConnections(async () =>
+		queryClient.invalidateQueries({ queryKey: adminListLlmModelsQueryKey() }),
+	);
+	const { selectedConnection, probedModels, invalidateModels, invalidateConnections } = providers;
 	const capabilityProbe = useMutation({
 		...adminProbeLlmModelCapabilitiesMutation(),
 		// The test calls the provider, which can refuse the connection's key or accept it again.
@@ -183,37 +156,6 @@ export function useInstanceModels(
 		}
 	};
 
-	const createConnection = useMutation({
-		...adminCreateLlmConnectionMutation(),
-		onSuccess: (created) => {
-			void invalidateConnections();
-			setSelectedConnectionId(created.id);
-			// Models fetched in the add form belong to the connection it created; another form's stay.
-			setProbedModels((current) =>
-				current?.connectionId === null
-					? { connectionId: created.id, models: current.models }
-					: current,
-			);
-			toast.success("Provider added");
-		},
-		onError: (error) => reportConnectionError(error, "We could not add the provider"),
-	});
-
-	const connectionUpdate = {
-		...adminUpdateLlmConnectionMutation(),
-		onSuccess: () => {
-			// A model's readiness depends on its connection being on, and the server decides it.
-			void invalidateConnections();
-			void invalidateModels();
-			toast.success("Provider updated");
-		},
-		onError: (error: unknown) => reportConnectionError(error, "We could not update the provider"),
-	};
-	const updateConnection = useMutation(filedUnder(CONNECTION_WRITE_MUTATION_KEY, connectionUpdate));
-	const toggleConnection = useMutation(
-		filedUnder(CONNECTION_TOGGLE_MUTATION_KEY, connectionUpdate),
-	);
-
 	// A write outlives the dialog it came from, which may be dismissed meanwhile, so its result is
 	// applied only to that dialog: a later one is neither closed nor sent through a fresh sign-in.
 	const saveConnectionForm = async (origin: RouteDialog, request: Promise<unknown>) => {
@@ -234,29 +176,6 @@ export function useInstanceModels(
 			askAgainIf(origin, error);
 		}
 	};
-
-	const deleteConnection = useMutation({
-		...filedUnder(CONNECTION_WRITE_MUTATION_KEY, adminDeleteLlmConnectionMutation()),
-		onSuccess: (_data, variables) => {
-			void invalidateConnections();
-			void invalidateModels();
-			if (variables.path.id === selectedConnectionId) {
-				setSelectedConnectionId(null);
-			}
-			toast.success("Provider deleted");
-		},
-		onError: (error) => reportConnectionError(error, "We could not delete the provider"),
-	});
-
-	const togglingIds = usePendingMutationIds(CONNECTION_TOGGLE_MUTATION_KEY, (variables) =>
-		pathNumber(variables, "id"),
-	);
-	const mutatingConnectionIds = usePendingMutationIds(CONNECTION_WRITE_MUTATION_KEY, (variables) =>
-		pathNumber(variables, "id"),
-	);
-
-	const probeDraft = useMutation({ ...adminProbeLlmConnectionDraftMutation() });
-	const probeSaved = useMutation({ ...adminProbeLlmConnectionMutation() });
 
 	const createModel = useMutation({ ...adminCreateLlmModelMutation() });
 	const updateModel = useMutation({ ...adminUpdateLlmModelMutation() });
@@ -304,8 +223,8 @@ export function useInstanceModels(
 	// A form is busy only while its own subject saves: another row's write is not its business.
 	const connectionFormSubmitting =
 		editingConnection === null
-			? createConnection.isPending
-			: mutatingConnectionIds.has(editingConnection.id);
+			? providers.table.addDisabled
+			: providers.table.pending.changes.has(editingConnection.id);
 	const modelFormSubmitting =
 		modelDialog?.kind === "editModel"
 			? mutatingModelIds.has(modelDialog.model.id)
@@ -376,37 +295,28 @@ export function useInstanceModels(
 				} satisfies AdminLlmModelsSectionProps)
 			: undefined;
 	const connectionsTable = {
-		state: panelState(connectionsQuery, (data) => ({
-			status: "ready" as const,
-			connections: data,
-		})),
+		...providers.table,
 		modelCounts: modelsQuery.isSuccess ? modelCounts : undefined,
-		pending: { changes: mutatingConnectionIds, toggles: togglingIds },
-		addDisabled: createConnection.isPending,
-		selectedId: selectedConnection?.id ?? null,
-		onSelect: (connection) => {
-			setSelectedConnectionId(connection.id);
-		},
 		onEdit: (connection) => {
-			setProbedModels({ connectionId: connection.id, models: [] });
+			providers.setProbedModels({ connectionId: connection.id, models: [] });
 			setDialog({ kind: "editConnection", connection });
 		},
 		onToggleEnabled: (connection, enabled) => {
 			void runConnectionAction(
-				toggleConnection.mutateAsync({ path: { id: connection.id }, body: { enabled } }),
+				providers.toggle({ path: { id: connection.id }, body: { enabled } }),
 			);
 		},
 		onDelete: (connection) => {
-			void runConnectionAction(deleteConnection.mutateAsync({ path: { id: connection.id } }));
+			void runConnectionAction(providers.remove({ path: { id: connection.id } }));
 		},
 		onAdd: () => {
-			setProbedModels({ connectionId: null, models: [] });
+			providers.setProbedModels({ connectionId: null, models: [] });
 			setDialog({ kind: "addConnection" });
 		},
 	} satisfies AdminLlmConnectionsTableProps;
 	return {
 		connectionsTable,
-		connectionsReady: connectionsQuery.isSuccess,
+		connectionsReady: providers.ready,
 		models: modelSection,
 		modelsFailure:
 			selectedConnection && modelsQuery.isError
@@ -418,19 +328,19 @@ export function useInstanceModels(
 			onOpenChange: (open) => {
 				if (!open) {
 					setDialog(closedIf(connectionDialog));
-					setProbedModels(null);
+					providers.setProbedModels(null);
 				}
 			},
 			editing: editingConnection,
 			pending: connectionFormSubmitting,
 			onCreate: (body: CreateLlmConnectionRequest) => {
-				void saveConnectionForm(dialog, createConnection.mutateAsync({ body }));
+				void saveConnectionForm(dialog, providers.create({ body }));
 			},
 			onUpdate: (id, body: UpdateLlmConnectionRequest) => {
-				void saveConnectionForm(dialog, updateConnection.mutateAsync({ path: { id }, body }));
+				void saveConnectionForm(dialog, providers.update({ path: { id }, body }));
 			},
 			onProbe: (request, callbacks) => {
-				probeDraft.mutate(
+				providers.probeDraft(
 					{ body: request },
 					{
 						onSuccess: callbacks.onSuccess,
@@ -440,7 +350,7 @@ export function useInstanceModels(
 				);
 			},
 			onProbeSaved: (id, callbacks) => {
-				probeSaved.mutate(
+				providers.probeSaved(
 					{ path: { id } },
 					{
 						onSuccess: callbacks.onSuccess,
@@ -450,7 +360,7 @@ export function useInstanceModels(
 				);
 			},
 			onProbed: (models) =>
-				setProbedModels({ connectionId: editingConnection?.id ?? null, models }),
+				providers.setProbedModels({ connectionId: editingConnection?.id ?? null, models }),
 		} satisfies AdminLlmConnectionFormDialogProps,
 		modelForm: {
 			open: modelDialog !== null,
@@ -463,7 +373,7 @@ export function useInstanceModels(
 			editing: modelDialog?.kind === "editModel" ? modelDialog.model : null,
 			capabilities:
 				modelDialog?.kind === "editModel" &&
-				connections.some(
+				providers.connections.some(
 					(connection) =>
 						connection.id === modelDialog.model.connectionId &&
 						connection.apiProtocol !== "anthropic-messages",
@@ -585,33 +495,4 @@ function useCacheRates({
 			}
 		},
 	} satisfies AdminLlmModelCacheRatesDialogProps;
-}
-
-function useInstanceSettings() {
-	const queryClient = useQueryClient();
-	const settingsQuery = useQuery(adminGetLlmSettingsOptions());
-
-	const updateSettings = useMutation({
-		...adminUpdateLlmSettingsMutation(),
-		onSuccess: () => {
-			void queryClient.invalidateQueries({ queryKey: adminGetLlmSettingsQueryKey() });
-			toast.success("Settings saved");
-		},
-		onError: (error) =>
-			toast.error("We could not save settings", { description: problemDetailOf(error) }),
-	});
-
-	return {
-		settings: settingsQuery.isError
-			? undefined
-			: ({
-					settings: settingsQuery.data,
-					loading: settingsQuery.isLoading,
-					pending: updateSettings.isPending,
-					onSave: (body: UpdateInstanceLlmSettingsRequest) => updateSettings.mutate({ body }),
-				} satisfies InstanceLlmSettingsCardProps),
-		settingsFailure: settingsQuery.isError
-			? { error: settingsQuery.error, ...readRetry(settingsQuery) }
-			: undefined,
-	};
 }
