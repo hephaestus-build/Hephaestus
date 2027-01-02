@@ -4,10 +4,8 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
-import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import java.nio.charset.StandardCharsets;
-import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -27,7 +25,7 @@ class TrialComparisonsService implements TrialComparisons {
     private final ReviewRequestAdmission admission;
     private final ReviewRecorder recorder;
     private final ReviewRepository reviews;
-    private final ReviewTermination termination;
+    private final TrialReviews trials;
     private final ComparisonReports reports;
 
     /** Price resolution locks the model and assignment. */
@@ -64,12 +62,7 @@ class TrialComparisonsService implements TrialComparisons {
     public void cancelTrial(PersonAct act, long ws, UUID trial) {
         long owner = act.requireSelf();
         hold.trial(ws, owner);
-        var saved = reviews.findByIdAndWorkspaceId(trial, ws)
-                .filter(review -> Objects.equals(review.getRequestedById(), owner))
-                .map(Review::getSavedCaseId)
-                .orElseThrow(AvailableCases::unknown);
-        cases.forTrial(ws, owner, saved);
-        termination.cancel(ws, trial);
+        trials.cancelSaved(act, ws, trial);
     }
 
     @Override

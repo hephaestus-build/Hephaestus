@@ -442,6 +442,47 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
                 .orElseThrow();
     }
 
+    @Test
+    void shouldCancelOnlyAnOwnedTrialWhileItsSavedThreadIsAvailable(@Autowired WorkspaceRepository workspaces)
+            throws Exception {
+        var tried = tried(Kind.THREAD);
+        var saved = save(tried);
+        var version =
+                Objects.requireNonNull(tried.practice().getCurrentVersion().getId());
+        var started = Objects.requireNonNull(client.post()
+                .uri("/workspaces/{slug}/practice-trials/comparisons", tried.slug())
+                .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + tried.admin()))
+                .header("Idempotency-Key", UUID.randomUUID().toString())
+                .bodyValue(new ComparisonRequestDTO(saved.caseRef(), List.of(version.toString())))
+                .exchange()
+                .expectStatus()
+                .isAccepted()
+                .expectBody(ComparisonStartedDTO.class)
+                .returnResult()
+                .getResponseBody());
+        var trial = started.reviewIds().getFirst();
+        var other = persistUser("other-" + System.nanoTime());
+        ensureMembership(workspaces.findById(tried.workspace()).orElseThrow(), other, Membership.WorkspaceRole.ADMIN);
+        cancel(as(claimed(accountId(other)), tried), trial).expectStatus().isNotFound();
+        endAccess(Kind.THREAD, tried);
+        cancel(tried, trial).expectStatus().isNotFound();
+        var requested = "SELECT cancel_requested FROM review WHERE workspace_id=? AND id=?";
+        assertThat(jdbc.queryForObject(requested, Boolean.class, tried.workspace(), trial))
+                .isFalse();
+
+        jdbc.update("UPDATE slack.channel SET consent_state='ACTIVE' WHERE workspace_id=?", tried.workspace());
+        cancel(tried, trial).expectStatus().isNoContent();
+        assertThat(jdbc.queryForObject(requested, Boolean.class, tried.workspace(), trial))
+                .isTrue();
+    }
+
+    private WebTestClient.ResponseSpec cancel(Tried tried, UUID trial) {
+        return client.post()
+                .uri("/workspaces/{slug}/practices/reviews/{review}/cancel", tried.slug(), trial)
+                .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + tried.admin()))
+                .exchange();
+    }
+
     @ParameterizedTest
     @EnumSource(Kind.class)
     void shouldHideASavedCopyWhileItsWorkIsNotReadableAndDeleteItWhenConsentEnds(Kind kind) throws Exception {

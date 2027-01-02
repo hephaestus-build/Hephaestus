@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.RawCheckAccess;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
@@ -25,6 +26,9 @@ public interface TrialReviews {
 
     /** The trial, if this account may read it. */
     Optional<Trial> find(long workspaceId, UUID reviewId, long accountId);
+
+    /** Cancel only the caller's saved trial, with the case and the owner held for that trial. */
+    void cancelSaved(PersonAct act, long workspaceId, UUID trial);
 
     /** In practice id order. */
     List<TrialPractice> practices(long workspaceId, UUID reviewId);

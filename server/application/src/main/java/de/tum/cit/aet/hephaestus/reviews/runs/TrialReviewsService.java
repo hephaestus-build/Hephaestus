@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.StandingWorkspaceA
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.NotReadLine;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
@@ -33,10 +34,24 @@ class TrialReviewsService implements TrialReviews {
     private final StandingWorkspaceAccess admins;
     private final WorkReadAccess access;
     private final DeletedReviewCalls calls;
+    private final ReviewTermination termination;
 
     @Override
     public Optional<UUID> replay(long workspaceId, UUID key, String digest) {
         return admission.replay(workspaceId, key, digest, ReviewKind.TRIAL);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void cancelSaved(PersonAct act, long workspaceId, UUID trial) {
+        long owner = act.requireSelf();
+        var review = reviews.findByIdAndWorkspaceId(trial, workspaceId)
+                .filter(row -> row.isSavedTrial() && row.getOrigin() == ReviewOrigin.TRIAL)
+                .filter(row ->
+                        Objects.equals(row.getRequestedById(), owner) && admins.mayAdminister(workspaceId, owner))
+                .filter(saved::available)
+                .orElseThrow(() -> new EntityNotFoundException("We could not find this case or comparison."));
+        termination.cancel(workspaceId, review.getId());
     }
 
     @Override
