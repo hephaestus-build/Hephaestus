@@ -641,7 +641,7 @@ jobs:
               - 'server/generated-clients/src/main/resources/graphql/github/**'
               - 'server/application/src/main/java/**/github/**'
               # ci-path-selection.test.ts names files of these packages, so a move of one runs that test.
-              - 'server/application/src/main/java/**/reviews/runs/step/**'
+              - 'server/application/src/main/java/**/evaluation/traces/step/**'
               - 'server/application/src/main/java/**/ai/*/runtime/**'
               - 'server/application/src/main/java/**/{Application,Auth,BackupSchedule,Cors,DatabaseVolume,GitRepository,Release,Slack}Properties.java'
               # ci-server-image.test.ts checks that each path of `server-image-platform` names a file.
@@ -1038,7 +1038,7 @@ jobs:
               - 'server/application/build.gradle.kts'
               - 'scripts/resolve-release-images.ts'
               - 'scripts/lib/built-images.ts'
-              - 'server/application/src/main/java/**/reviews/runs/step/**'
+              - 'server/application/src/main/java/**/evaluation/traces/step/**'
               - 'server/application/src/main/java/**/ai/*/runtime/**'
               # The removal drill proves on a cluster that a deleted question stops the reply that runs on it,
               # and that no later model request holds the removed text.
@@ -1066,7 +1066,7 @@ jobs:
               - 'scripts/lib/ci-tool-{catalog,resolver}.ts'
               - 'scripts/prepare-kubernetes-runner.ts'
               - 'scripts/lib/runner-disk.ts'
-              - 'server/application/src/main/java/**/reviews/runs/step/**'
+              - 'server/application/src/main/java/**/evaluation/traces/step/**'
               - 'server/application/src/main/resources/application*.yml'
               # The `small` profile, the external PostgreSQL or Calico's host name gives these classes another value.
               - 'server/application/src/main/java/**/{Application,Auth,BackupSchedule,Cors,DatabaseVolume,GitRepository,Release}Properties.java'

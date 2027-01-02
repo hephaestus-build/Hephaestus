@@ -81,6 +81,7 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
             "..reviews.checks.[acrossworkspace|dto|history|trend]..",
             "..reviews.*.checks..",
             "..reviews.*.reviewoutput..",
+            "..evaluation.traces.dto..",
             "..reviews.findings",
             "..reviews.findings.dto..",
             "..reviews.disputes",
