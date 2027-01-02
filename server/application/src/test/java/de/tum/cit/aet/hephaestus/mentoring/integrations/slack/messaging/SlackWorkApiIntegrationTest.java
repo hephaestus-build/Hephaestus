@@ -35,6 +35,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 class SlackWorkApiIntegrationTest extends ToolWorkContract {
     private static final String TEAM = "TCONTRACT";
@@ -42,6 +43,9 @@ class SlackWorkApiIntegrationTest extends ToolWorkContract {
 
     @Autowired
     private ConnectionRepository connections;
+
+    @Autowired
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private ReplaceToken tokens;
