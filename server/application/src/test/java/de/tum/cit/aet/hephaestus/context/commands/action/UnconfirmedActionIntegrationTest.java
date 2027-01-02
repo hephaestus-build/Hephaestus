@@ -200,7 +200,7 @@ class UnconfirmedActionIntegrationTest extends AbstractWorkspaceIntegrationTest 
                         false,
                         List.of(Set.<Finding>of()),
                         person);
-        var payload = mapper.valueToTree(new IntegrationOutbox.Payload(source, mapper.createObjectNode(), false));
+        var payload = mapper.valueToTree(new IntegrationOutbox.Payload(source, mapper.createObjectNode(), false, 0L));
         UUID admitted = store.enqueue(ActionRequest.keyedByIdempotency(
                 outbox.kind(),
                 workspace,
