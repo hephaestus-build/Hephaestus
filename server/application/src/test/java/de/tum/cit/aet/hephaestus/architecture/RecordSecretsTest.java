@@ -63,6 +63,7 @@ class RecordSecretsTest extends HephaestusArchitectureTest {
             "McpAuthorizationService$Approval$Approved.location",
             "McpAuthorizationService$TokenRequest.code",
             "McpConsentRedirectDTO.redirectUri",
+            "ModelPermission$Key.value",
             "PasskeyController$RecoverPasskeyRequestDTO.code",
             "PasskeyController$RegisterPasskeyRequestDTO.credentialJson",
             "PasskeyController$VerifyPasskeyRequestDTO.credentialJson",

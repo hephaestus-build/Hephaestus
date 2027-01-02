@@ -128,14 +128,8 @@ const CORRECTIONS: Readonly<Record<string, Schema>> = {
 	"GET /workspaces/{workspaceSlug}/config-audit/count query entityId": {
 		entityType: "LEARNING_ENTRY",
 	},
-	"GET /workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews/{reviewId}/results/{resultId}/evidence/{index}":
+	"GET /workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews/{reviewId}/checks/{checkId}/evidence/{index}":
 		{ index: 0 },
-	"GET /workspaces/{workspaceSlug}/practices/results/{resultId}/evidence/{piece}": {
-		piece: "HEADER",
-	},
-	"GET /workspaces/{workspaceSlug}/practices/results/{resultId}/evidence/{piece} query problemId": {
-		piece: "PROBLEM",
-	},
 	// A resource says where its words are, and only an example or a guide can point to an item.
 	"POST /workspaces/{workspaceSlug}/learning/entries": {
 		type: "EXAMPLE",

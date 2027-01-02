@@ -34,7 +34,7 @@ class FindingWriterRepository {
                         + "JOIN public.provider_user_view u ON u.id=p.provider_user_id " + OF_FINDINGS)
                 .param("workspace", workspaceId)
                 .param("versions", versionIds)
-                .query((row, _) -> new PersonIdentity(
+                .query((row, _) -> PersonIdentity.of(
                         row.getLong("server_id"),
                         row.getString("provider_user_key"),
                         row.getString("provider_team_id")))

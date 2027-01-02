@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.platform.audit.Audited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -57,6 +58,10 @@ class GoalController {
                     + " can take that back. It works when the goal names no outcome, also after its workspace was"
                     + " deleted.",
             operationId = "saveGoal")
+    @ApiResponse(responseCode = "200", description = "Saved", useReturnTypeSchema = true)
+    @ApiResponse(
+            responseCode = "409",
+            description = "The goal changed since it was read, or is not one that you can change. Nothing is stored")
     List<GoalDTO> save(@PathVariable UUID id, @Valid @RequestBody SaveGoalRequestDTO goal) {
         goals.save(null, id, goal);
         return goals.list();
@@ -66,6 +71,10 @@ class GoalController {
     @Operation(summary = "Remove a goal", operationId = "removeGoal")
     @Audited(ledger = AuditLedger.AUTH_EVENT, type = "PERSON_DATA_ERASURE_REQUESTED")
     @RequiresRecentSignIn
+    @ApiResponse(responseCode = "200", description = "Removed", useReturnTypeSchema = true)
+    @ApiResponse(
+            responseCode = "409",
+            description = "The goal changed since it was read, or is not one that you can change. Nothing is stored")
     List<GoalDTO> remove(@PathVariable UUID id, @RequestParam long revision) {
         goals.remove(id, revision);
         return goals.list();

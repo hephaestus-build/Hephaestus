@@ -244,6 +244,10 @@ public class LlmModelResolver implements RunModelNames {
      */
     @Transactional(readOnly = true)
     public @Nullable ProviderCredential resolveProbeCredential(ConnectionRef ref) {
+        return credential(ref);
+    }
+
+    private @Nullable ProviderCredential credential(ConnectionRef ref) {
         Long modelId = ref.modelId();
         if (modelId == null || ref.connectionId() == null) return null;
         if (ref.scope() == UsageFundingSource.INSTANCE && ref.workspaceId() == null) {
@@ -282,7 +286,7 @@ public class LlmModelResolver implements RunModelNames {
      */
     @Transactional(readOnly = true)
     public @Nullable ProviderCredential resolveCallCredential(ConnectionRef ref) {
-        return resolveProbeCredential(
+        return credential(
                 ref.scope() == UsageFundingSource.INSTANCE
                         ? new ConnectionRef(ref.scope(), ref.connectionId(), ref.modelId(), null)
                         : ref);

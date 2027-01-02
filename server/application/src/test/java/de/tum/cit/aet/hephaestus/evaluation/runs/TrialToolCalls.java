@@ -1,12 +1,11 @@
 package de.tum.cit.aet.hephaestus.evaluation.runs;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.testconfig.McpToolCalls;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -36,13 +35,7 @@ record TrialToolCalls(List<McpTool> tools, ObjectMapper mapper) {
     }
 
     JsonNode call(String name, Map<String, Object> arguments) {
-        var result = tools.stream()
-                .filter(tool -> tool.definition().name().equals(name))
-                .findFirst()
-                .orElseThrow()
-                .call(arguments);
-        assertThat(result.isError()).as("the tool's error").isNotEqualTo(true);
-        return mapper.valueToTree(result.structuredContent());
+        return mapper.valueToTree(McpToolCalls.call(tools, name, arguments));
     }
 
     List<String> listed(Map<String, Object> arguments) {

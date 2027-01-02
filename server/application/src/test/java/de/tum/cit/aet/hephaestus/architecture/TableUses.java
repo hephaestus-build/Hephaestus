@@ -471,7 +471,8 @@ final class TableUses {
     record Erasure(Set<String> steps, Set<String> organizationWrites, Set<String> violations) {}
 
     /** Only the two entry points may call a private step. Neither entry point may name a table. */
-    static Erasure erasure(Map<String, String> bodies, ServerParts modules, Schema schema) {
+    static Erasure erasure(
+            Map<String, String> bodies, Map<String, String> contracts, ServerParts modules, Schema schema) {
         var owners = functionTables(schema);
         var steps = new TreeSet<String>();
         var writes = new TreeSet<String>();
@@ -485,8 +486,8 @@ final class TableUses {
             for (String name : called) {
                 String step = SourceSql.normalized(bodies.getOrDefault(name, ""));
                 if (!name.startsWith("erasure_")) {
-                    // The shared admission check is a read of the private account key, checked by wrongContracts.
-                    if (!name.equals("sweep_admitted") && !isLeaf(step, bodies.keySet())) wrong.add(name);
+                    // wrongContracts checks the tables of each published function.
+                    if (!contracts.containsKey(name) && !isLeaf(step, bodies.keySet())) wrong.add(name);
                     continue;
                 }
                 steps.add(name);

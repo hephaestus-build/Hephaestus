@@ -65,6 +65,7 @@ import de.tum.cit.aet.hephaestus.testconfig.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import jakarta.servlet.Filter;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -82,6 +83,7 @@ import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -371,6 +373,30 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
                 .isEqualTo(replacement.id().toString())
                 .jsonPath("$.paused")
                 .doesNotExist();
+    }
+
+    @Test
+    void shouldAnswerAStaleChangeOfAWorkflowWithAConflictAndStoreNothing() throws Exception {
+        var tried = tried(Kind.DOCUMENT);
+        Map<String, Map<String, Object>> stale = Map.of(
+                "edit",
+                Map.of("draftRevision", 7, "op", "write", "files", Map.of("workflow.ts", "x"), "practices", Map.of()),
+                "setting",
+                Map.of("revision", 7, "mode", "manual", "cases", List.of(), "requireRepair", false),
+                "adopt",
+                Map.of("expectedSetting", 7, "version", "1", "runs", List.of(), "practices", Map.of()));
+        stale.forEach((action, change) -> {
+            var body = new HashMap<>(change);
+            body.put("workflow", WORKFLOW);
+            client.post()
+                    .uri("/workspaces/{slug}/calibration/" + action, tried.slug())
+                    .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + tried.admin()))
+                    .bodyValue(body)
+                    .exchange()
+                    .expectStatus()
+                    .isEqualTo(HttpStatus.CONFLICT);
+        });
+        assertThat(adoptionRows(tried)).doesNotContain("decision");
     }
 
     private WebTestClient.ResponseSpec adoptBy(WebTestClient browser, Tried tried, ChosenCase saved, long revision) {

@@ -279,6 +279,19 @@ describe("an admin prepares a program", () => {
 		]);
 	});
 
+	it("says that a half-typed day is not in the draft, until the saved one is back", async () => {
+		serve(DRAFT_PROGRAM);
+		const user = userEvent.setup();
+		renderRouteAt(PROGRAM);
+		const day = within(await byRole("group", { name: "First day" }));
+		await user.click(day.getByRole("spinbutton", { name: "month" }));
+		await user.keyboard("{Backspace}");
+		await user.click(screen.getByRole("textbox", { name: "Name" }));
+		await screen.findByText(/^This date is not complete/u);
+		await user.click(screen.getByRole("button", { name: "Discard changes" }));
+		await waitFor(() => expect(screen.queryByText(/^This date is not complete/u)).toBeNull());
+	});
+
 	it("saves a moment without its time, and links the problem to the first part of the time", async () => {
 		const held = serve(DRAFT_PROGRAM, () => [
 			{ field: "moments[0].time", message: "Say at what time." },
@@ -294,7 +307,7 @@ describe("an admin prepares a program", () => {
 		await user.click(moment.getByRole("spinbutton", { name: "minute" }));
 		await user.keyboard("{Backspace}");
 		await user.click(screen.getByRole("button", { name: "Save draft" }));
-		const problem = await byRole("link", { name: "Say at what time." });
+		const problem = await byRole("link", { name: "Moment 1: Say at what time." });
 		expect(held.program.draft.moments?.[0]?.time).toBeUndefined();
 		const hour = moment.getByRole<HTMLInputElement>("spinbutton", { name: "hour" });
 		// jsdom does not follow fragment links. The MissingTime story checks focus in a browser.

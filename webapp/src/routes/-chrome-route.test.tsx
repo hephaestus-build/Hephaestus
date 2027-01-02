@@ -15,12 +15,12 @@ import {
 } from "@/test/router-harness";
 
 beforeAll(
-	async () => loadRouteCode("/our-work", "/admin", "/w/acme", "/w/acme/work"),
+	async () => loadRouteCode("/goals", "/admin", "/w/acme", "/w/acme/work"),
 	ROUTE_RENDER_WAIT.timeout,
 );
 
 /**
- * `/our-work` and the instance console name no workspace in their URL, and the chrome renders on
+ * `/goals` and the instance console name no workspace in their URL, and the chrome renders on
  * both — so a member of workspaces must not be told there they belong to none.
  */
 describe("app chrome on a route with no workspace in the URL", () => {
@@ -36,9 +36,9 @@ describe("app chrome on a route with no workspace in the URL", () => {
 		);
 	});
 
-	// The instance console replaces the switcher with its own header, so only /our-work carries one.
+	// The instance console replaces the switcher with its own header, so only /goals carries one.
 	it("names the account's workspace in the switcher", async () => {
-		renderRouteAt("/our-work");
+		renderRouteAt("/goals");
 
 		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
 	});
@@ -48,7 +48,7 @@ describe("app chrome on a route with no workspace in the URL", () => {
 		const user = userEvent.setup();
 		const { username: _none, ...account } = currentUser;
 		server.use(http.get("*/user", () => HttpResponse.json(account)));
-		renderRouteAt("/our-work");
+		renderRouteAt("/goals");
 
 		await user.click(
 			await screen.findByRole("button", { name: currentUser.displayName }, ROUTE_RENDER_WAIT),
@@ -57,8 +57,8 @@ describe("app chrome on a route with no workspace in the URL", () => {
 		await screen.findByRole("menuitem", { name: "Sign out" });
 	});
 
-	it("keeps Activity reachable from /our-work in the sidebar", async () => {
-		renderRouteAt("/our-work");
+	it("keeps Activity reachable from /goals in the sidebar", async () => {
+		renderRouteAt("/goals");
 
 		const activity = await screen.findByRole("link", { name: "Work" }, ROUTE_RENDER_WAIT);
 		expect(activity.getAttribute("href")).toBe("/w/acme/work");
@@ -101,7 +101,7 @@ describe("app chrome with two workspaces", () => {
 		["Ctrl", { ctrlKey: true }],
 		["Cmd", { metaKey: true }],
 	])("leaves %s+2 to the browser", async (_name, modifier) => {
-		const { router } = renderRouteAtWithRouter("/our-work");
+		const { router } = renderRouteAtWithRouter("/goals");
 		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
 
 		let notPrevented = false;
@@ -110,7 +110,7 @@ describe("app chrome with two workspaces", () => {
 		});
 
 		expect(notPrevented).toBe(true);
-		expect(router.state.location.pathname).toBe("/our-work");
+		expect(router.state.location.pathname).toBe("/goals");
 	});
 });
 
@@ -131,7 +131,7 @@ describe("app chrome sidebar shortcut", () => {
 		["Ctrl", { ctrlKey: true }],
 		["Cmd", { metaKey: true }],
 	])("announces %s+B on the toggle and leaves it to a field", async (_name, modifier) => {
-		renderRouteAt("/our-work");
+		renderRouteAt("/goals");
 		// The sidebar's rail carries the same name; the button announces the keys.
 		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
 		const toggle = screen

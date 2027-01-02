@@ -687,7 +687,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         void shouldAnswerNotFoundWhenNonMemberCallsScopedEndpoint() {
             webTestClient
                     .get()
-                    .uri("/workspaces/{slug}/practices/checks", outsiderWorkspace.getWorkspaceSlug())
+                    .uri("/workspaces/{slug}/people", outsiderWorkspace.getWorkspaceSlug())
                     .headers(TestAuthUtils.withCurrentUser())
                     .exchange()
                     .expectStatus()

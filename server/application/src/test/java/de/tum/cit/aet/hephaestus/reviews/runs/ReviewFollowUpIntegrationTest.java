@@ -109,7 +109,7 @@ class ReviewFollowUpIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     @Test
     void shouldLeaveItToAnOccasionOfTheVersionThatStillWaits() {
         var review = ofEvent(0);
-        occasion("commented", null);
+        occasion("comment_added", null);
 
         unanswered(review);
 

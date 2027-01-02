@@ -76,6 +76,29 @@ export const ClearATime = meta.story({
 	},
 });
 
+/** A date with only some of its parts is not in the draft, and the field says so until it is complete or empty. */
+export const HalfTypedDate = meta.story({
+	args: { form: { ...toProgramForm(FINAL_PROJECT), startsOn: "" } },
+	play: async ({ canvas, userEvent }) => {
+		const day = within(canvas.getByRole("group", { name: "First day" }));
+		const month = day.getByRole("spinbutton", { name: "month" });
+		await userEvent.click(month);
+		await userEvent.keyboard("01");
+		await expect(canvas.queryByText(/This date is not complete/u)).toBeNull();
+		await userEvent.click(canvas.getByRole("textbox", { name: "Name" }));
+		await expect(
+			canvas.getByRole("group", {
+				name: "First day",
+				description: "This date is not complete, so the draft does not have it.",
+			}),
+		).toBeVisible();
+		await userEvent.click(month);
+		await userEvent.keyboard("{Backspace}");
+		await userEvent.click(canvas.getByRole("textbox", { name: "Name" }));
+		await expect(canvas.queryByText(/This date is not complete/u)).toBeNull();
+	},
+});
+
 /** The problem of a time describes its whole group. */
 export const TimeProblem = meta.story({
 	args: { problems: new Map([["moments.start-of-the-week.time", "Say at what time."]]) },

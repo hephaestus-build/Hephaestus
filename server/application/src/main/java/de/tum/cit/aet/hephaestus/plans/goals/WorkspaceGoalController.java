@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceConte
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceScopedController;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -53,6 +54,10 @@ class WorkspaceGoalController {
             operationId = "saveWorkspaceGoal",
             summary = "Save what you work on",
             description = "A change of the state alone keeps the words and the outcome.")
+    @ApiResponse(responseCode = "200", description = "Saved", useReturnTypeSchema = true)
+    @ApiResponse(
+            responseCode = "409",
+            description = "The goal changed since it was read, or is not one that you can change. Nothing is stored")
     List<GoalDTO> save(WorkspaceContext workspace, @PathVariable UUID id, @Valid @RequestBody SaveGoalRequestDTO goal) {
         goals.save(workspace.id(), id, goal);
         return goals.listIn(workspace.id());

@@ -166,8 +166,8 @@ function AudienceContent({
 					<DialogTitle>Change who the program is for</DialogTitle>
 					<DialogDescription>
 						{program.status === "PUBLISHED"
-							? "The program is published, so your change counts at once."
-							: "Your change is saved at once. It counts for people when the program is published."}
+							? "The program is published, so your change counts as soon as you save it."
+							: "Your change counts for people when the program is published."}
 					</DialogDescription>
 				</DialogHeader>
 				<DialogBody className="space-y-4 py-1">

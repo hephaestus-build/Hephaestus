@@ -4,6 +4,7 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import type { OwnItemFeedback } from "@/api/types.gen";
+import { WORK_READERS_SEE_REASON } from "@/domain/reviews/dispute-readers";
 import { server } from "@/mocks/server";
 import { detailFeedback, reviewedPullRequest } from "@/stories/own-feedback-examples";
 import { daysBefore } from "@/stories/story-clock";
@@ -95,7 +96,7 @@ describe("the page a comment on the work links to", () => {
 		const field = screen.getByRole("textbox", { name: "Why do you disagree?" });
 		expect(field.hasAttribute("required")).toBe(false);
 		expect(field.getAttribute("aria-required")).not.toBe("true");
-		screen.getByRole("textbox", { description: "Your workspace admins can read this." });
+		screen.getByRole("textbox", { description: WORK_READERS_SEE_REASON });
 		await userEvent.type(field, "The loader never ran on this path.");
 		await userEvent.click(screen.getByRole("button", { name: "Save disagreement" }));
 

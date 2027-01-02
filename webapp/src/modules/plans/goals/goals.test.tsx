@@ -51,7 +51,7 @@ function refuses(status: number, body: object = {}) {
 
 async function openPage() {
 	const user = userEvent.setup();
-	queryClient = renderRouteAt("/our-work");
+	queryClient = renderRouteAt("/goals");
 	await screen.findByRole("button", { name: "Add goal" }, ROUTE_RENDER_WAIT);
 	return user;
 }
@@ -63,7 +63,7 @@ async function writeIn(user: ReturnType<typeof userEvent.setup>, words: string) 
 	await user.click(dialog.getByRole("button", { name: "Save" }));
 }
 
-beforeAll(async () => loadRouteCode("/our-work"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(async () => loadRouteCode("/goals"), ROUTE_RENDER_WAIT.timeout);
 beforeEach(() => {
 	held = [];
 	sent = [];
@@ -129,6 +129,10 @@ it("changes the words, the state and the workspaces of a goal at its revision", 
 	);
 	await user.click(await screen.findByRole("option", { name: "All workspaces" }));
 	await waitFor(() => expect(sent).toHaveLength(3));
+	await waitFor(() => expect(screen.queryAllByText("Goal saved")).not.toHaveLength(0));
+	expect(document.activeElement).toBe(
+		screen.getByRole("combobox", { name: `Workspaces that use ${GOAL.words}` }),
+	);
 	expect(sent.map(({ body }) => body)).toStrictEqual([
 		{ revision: GOAL.revision, state: "ACTIVE", words: "New." },
 		{ revision: GOAL.revision, state: "REACHED" },
@@ -166,6 +170,10 @@ it("deletes a goal at its revision after the person confirmed", async () => {
 	expect(sent).toStrictEqual([]);
 	await user.click(confirm.getByRole("button", { name: "Delete" }));
 	await screen.findByText("You have no goals.");
+	await screen.findByText("Goal deleted");
+	await waitFor(() =>
+		expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add goal" })),
+	);
 	expect(sent).toStrictEqual([
 		{ method: "DELETE", path: `user/plans/goals/goal?revision=${GOAL.revision}`, body: undefined },
 	]);

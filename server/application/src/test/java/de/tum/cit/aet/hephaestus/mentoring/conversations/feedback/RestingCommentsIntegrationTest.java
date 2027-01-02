@@ -92,7 +92,8 @@ class RestingCommentsIntegrationTest extends AbstractToolCommentIntegrationTest 
 
     @BeforeEach
     void commentOnAPullRequest() {
-        told = commentOn(new ItemKind(ItemKind.GITHUB_PULL_REQUEST));
+        // The setup is the caller of its services, also where a nested class binds no organization.
+        told = fixtureSql.first().bind().call(() -> commentOn(new ItemKind(ItemKind.GITHUB_PULL_REQUEST)));
     }
 
     /** The comment tells the author, and it can show what a colleague wrote. Nothing on the work says whose erasure it is. */
@@ -211,31 +212,32 @@ class RestingCommentsIntegrationTest extends AbstractToolCommentIntegrationTest 
 
     /** As the sessions, a comment loses what a deleted Slack message said. What was there before the message stays. */
     @Test
+    @UnboundEntryPoint
     void shouldTakeBackACommentWhoseSenderHadReadAMessageThatIsDeleted() {
+        var caller = fixtureSql.first().bind();
         senderHadLookedAt(900);
         var before = Instant.now().minusSeconds(60);
         var after = Instant.now().plusSeconds(60);
 
         removals.remove(new WorkForgotten(UUID.randomUUID(), ws, Map.of(900L, after), after.plusSeconds(60)));
         removals.remove(new WorkForgotten(UUID.randomUUID(), ws, Map.of(901L, before), after));
-        assertThat(toolRemoves(new ActionResult.Done(null))).isFalse();
+        assertThat(caller.call(() -> toolRemoves(new ActionResult.Done(null)))).isFalse();
 
-        var second = found("review-2", "B");
-        decide("w2", second);
+        caller.run(() -> decide("w2", found("review-2", "B")));
         PostgreSQLTestContainer.ownerJdbc()
                 .update("UPDATE send_intent SET looked=ARRAY['900'] WHERE item_id=? AND intent_key='w2'", item);
         var deleted = new WorkForgotten(UUID.randomUUID(), ws, Map.of(900L, before), after);
         // The proxy runs the listener as an event does, and logs what it throws.
         ErasureRemovals listener = AopTestUtils.getUltimateTargetObject(removals);
-        assertThatThrownBy(() -> listener.remove(deleted))
+        assertThatThrownBy(() -> caller.run(() -> listener.remove(deleted)))
                 .as("the second comment is on its way")
                 .isInstanceOf(ConcurrencyFailureException.class);
-        assertThat(toolRemoves(new ActionResult.Done(null)))
+        assertThat(caller.call(() -> toolRemoves(new ActionResult.Done(null))))
                 .as("the first one does not wait for it")
                 .isTrue();
-        assertThat(entry(told).tookBack()).isTrue();
+        assertThat(caller.call(() -> entry(told)).tookBack()).isTrue();
 
-        sends.receipt(ws, item, "w2", "78", List.of());
+        caller.run(() -> sends.receipt(ws, item, "w2", "78", List.of()));
         removals.remove(deleted);
         assertThat(PostgreSQLTestContainer.ownerJdbc()
                         .queryForObject(
@@ -300,12 +302,16 @@ class RestingCommentsIntegrationTest extends AbstractToolCommentIntegrationTest 
 
     /** A second delivery of the same loss, or one that comes late, takes no comment back twice. */
     @Nested
+    @UnboundEntryPoint
     class SomethingForgotten implements IdempotentListenerIntegrationTest<ErasureRemovals, WorkForgotten> {
         private int subject = 9000;
 
         @Override
         public Events<WorkForgotten> newEvents() {
-            return new Events<>(forgottenUnderAComment(), forgottenUnderAComment());
+            return fixtureSql
+                    .first()
+                    .bind()
+                    .call(() -> new Events<>(forgottenUnderAComment(), forgottenUnderAComment()));
         }
 
         private WorkForgotten forgottenUnderAComment() {
@@ -400,12 +406,17 @@ class RestingCommentsIntegrationTest extends AbstractToolCommentIntegrationTest 
         @Override
         public Object stateAfter(Events<RestingComment> events) {
             for (var event : List.of(events.first(), events.second())) {
-                var decision =
-                        sends.hold(ws, event.itemId(), "erasure:" + event.id()).orElseThrow();
+                var decision = fixtureSql
+                        .asCaller(sends)
+                        .hold(ws, event.itemId(), "erasure:" + event.id())
+                        .orElseThrow();
                 assertThat(decision.state()).isEqualTo(Intent.State.NOT_ATTEMPTED);
                 assertThat(decision.dependsOn()).containsExactly("comment:" + event.receipt());
             }
-            return plans.picture(ws, events.first().itemId()).n();
+            return fixtureSql
+                    .asCaller(plans)
+                    .picture(ws, events.first().itemId())
+                    .n();
         }
     }
 

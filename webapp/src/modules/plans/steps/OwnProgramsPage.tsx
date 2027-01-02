@@ -63,7 +63,7 @@ export function OwnProgramsPage({ state }: OwnProgramsPageProps) {
 			<PageHeader
 				title="Programs"
 				headingId={headingId}
-				description="A workspace admin publishes a program for you or for the whole workspace. What you mark, move or leave out stays private."
+				description="Programs that a workspace admin published for you, for the whole workspace, or with you as the person to ask. What you mark, move or leave out stays private."
 			/>
 			{state.status === "loading" && (
 				<LoadingRegion role="region" label="Loading your programs">

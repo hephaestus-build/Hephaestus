@@ -320,5 +320,5 @@ export interface RunResult {
 	checks: readonly CheckResult[];
 	findings: readonly FindingResult[];
 	/** What each step read, with the receipts that prove it. */
-	coverage: readonly Coverage[];
+	coverage: Some<Coverage>;
 }

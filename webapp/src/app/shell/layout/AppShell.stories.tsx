@@ -104,8 +104,8 @@ export const Member = meta.story({
 		);
 		await expect(entries.map((entry) => entry.textContent)).toStrictEqual([
 			"Mentoring",
+			"Profile",
 			"Work",
-			"Practices",
 			"Learning",
 			"People",
 		]);

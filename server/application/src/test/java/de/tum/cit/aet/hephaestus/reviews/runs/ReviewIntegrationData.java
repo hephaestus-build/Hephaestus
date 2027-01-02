@@ -156,7 +156,9 @@ public class ReviewIntegrationData {
                 orderedAt,
                 person,
                 ReviewKind.ITEM,
-                ReviewVersionKind.ITEM_REVISION,
+                audience == ReviewAudience.BOARD
+                        ? ReviewVersionKind.SUBMITTED_VERSION
+                        : ReviewVersionKind.ITEM_REVISION,
                 audience);
         AnswerRows.store(
                 jdbc,
@@ -266,6 +268,46 @@ public class ReviewIntegrationData {
         comment(check, finding);
         dateComment(ws, finding.getId(), at);
         return finding.getId();
+    }
+
+    /** This person disputes the answer of a check. */
+    public void disputeAnswer(long ws, UUID check, long person) {
+        WorkFixtures.inWorkspace(
+                ws,
+                () -> jdbc.sql("""
+                INSERT INTO reviews.dispute(id,workspace_id,check_id,about,created_by_id)
+                VALUES (gen_random_uuid(),:ws,:check,'ANSWER',:person)
+                """)
+                        .param("ws", ws)
+                        .param("check", check)
+                        .param("person", person)
+                        .update());
+    }
+
+    /** This person disputes a Finding in this version. */
+    public void disputeFinding(long ws, UUID version, long person, String reason, Instant at) {
+        WorkFixtures.inWorkspace(
+                ws,
+                () -> jdbc.sql("""
+                INSERT INTO reviews.dispute(id,workspace_id,finding_version_id,about,reason,created_by_id,created_at)
+                VALUES (gen_random_uuid(),:ws,:version,'CLAIM',:reason,:person,:at)
+                """)
+                        .param("ws", ws)
+                        .param("version", version)
+                        .param("reason", reason)
+                        .param("person", person)
+                        .param("at", Timestamp.from(at))
+                        .update());
+    }
+
+    /** An admin keeps what this person disputed. */
+    public void keepDisputed(long ws, long person) {
+        int kept = WorkFixtures.inWorkspace(
+                ws, () -> jdbc.sql("""
+                UPDATE reviews.dispute SET decision='STANDS',decision_reason='It is right.',decided_at=clock_timestamp()
+                WHERE workspace_id=:ws AND created_by_id=:person
+                """).param("ws", ws).param("person", person).update());
+        if (kept == 0) throw new IllegalStateException("This person disputed nothing.");
     }
 
     public void dateComment(long ws, UUID finding, Instant at) {

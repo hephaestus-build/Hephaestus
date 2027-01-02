@@ -162,3 +162,18 @@ export function placeProblems(
 	}
 	return { fields, other };
 }
+
+/** The problems for a list away from the fields, where a message has to name its step or its moment itself. */
+export function listProblems(
+	fields: PlacedProblems["fields"],
+	{ steps, moments }: ProgramForm,
+): { field: ProgramField; message: string }[] {
+	const rows = new Map<string, string>([
+		...steps.map(({ id }, index) => [`steps.${id}`, `Step ${index + 1}`] as const),
+		...moments.map(({ id }, index) => [`moments.${id}`, `Moment ${index + 1}`] as const),
+	]);
+	return [...fields].map(([field, message]) => {
+		const row = rows.get(field.slice(0, field.lastIndexOf(".")));
+		return { field, message: row === undefined ? message : `${row}: ${message}` };
+	});
+}

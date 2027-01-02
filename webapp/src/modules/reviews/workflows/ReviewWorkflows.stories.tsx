@@ -50,7 +50,7 @@ export const WithoutAnAnswer = meta.story({
 		workflows: [
 			{ key: "a", name: "Description of the change", state: "ANSWERED", reason: "UNREADABLE" },
 			{ key: "b", name: "Small changes", state: "WITHHELD", reason: "PROVIDER_FAILED" },
-			{ key: "c", name: "Tests", state: "WITHHELD", reason: "EMERGENCY_STOP" },
+			{ key: "c", name: "Tests", state: "WITHHELD", reason: "CANCELLED_BY_ADMIN" },
 			{ key: "d", name: "Handover", state: "WITHHELD", reason: "ANOTHER_REASON" },
 			{ key: "e", name: "Review comments", state: "ANSWERED", reason: "WITHHELD" },
 		],
@@ -60,7 +60,7 @@ export const WithoutAnAnswer = meta.story({
 		const reasons = [
 			/Partly answered.*A part of the work could not be read\./u,
 			/No answer.*The model provider could not complete the request\./u,
-			/No answer.*An administrator stopped Hephaestus before the review finished\./u,
+			/No answer.*A workspace admin canceled it\./u,
 			/No answer.*The reason is unavailable\./u,
 			/Partly answered.*Hephaestus was not permitted to read a part of the work/u,
 		];

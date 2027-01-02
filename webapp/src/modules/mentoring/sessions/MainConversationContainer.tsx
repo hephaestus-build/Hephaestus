@@ -86,7 +86,7 @@ export function MainConversationContainer({
 					<Greeting
 						onAsk={drafting ? undefined : askExample}
 						practiceReviews={practiceReviews}
-						goalsLink={<Link to="/our-work" search={{ chromeWorkspace: workspaceSlug }} />}
+						goalsLink={<Link to="/goals" search={{ chromeWorkspace: workspaceSlug }} />}
 					/>
 				) : undefined
 			}

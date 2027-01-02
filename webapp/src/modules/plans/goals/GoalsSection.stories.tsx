@@ -76,14 +76,20 @@ export const Failed = meta.story({
 	},
 });
 
-/** A change runs. No other change can start. */
+/** A change runs. No other change can start, and the changed control keeps the focus. */
 export const Changing = meta.story({
-	args: { state: ready({ pendingId: GOAL.id }) },
+	args: { state: ready({ pending: { id: GOAL.id, change: { everywhere: true } } }) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: `Edit ${EVERYWHERE.words}` })).toHaveAttribute(
 			"aria-disabled",
 			"true",
 		);
+		const places = canvas.getByRole("combobox", { name: `Workspaces that use ${GOAL.words}` });
+		await expect(places).toHaveAttribute("aria-busy", "true");
+		await expect(places).toBeEnabled();
+		await expect(
+			canvas.getByRole("combobox", { name: `State of ${GOAL.words}` }),
+		).not.toHaveAttribute("aria-busy");
 	},
 });
 

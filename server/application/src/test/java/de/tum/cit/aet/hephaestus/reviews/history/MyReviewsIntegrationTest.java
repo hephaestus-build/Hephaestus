@@ -216,7 +216,7 @@ class MyReviewsIntegrationTest extends BaseIntegrationTest {
                 ReviewVersionKind.ITEM_REVISION);
         var board = data.onOtherWork(
                 scenario,
-                new ItemKind("design.board"),
+                new ItemKind("figma.board"),
                 BoardRows.board(scenario.workspace().getId()));
         var boardReview = data.activeReview(
                 board,

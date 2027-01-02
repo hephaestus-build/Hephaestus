@@ -160,6 +160,15 @@ class PersonalSessionOperationsTest {
     }
 
     @Test
+    void shouldRefuseAChangeThatTheSessionRefusesAsStale() {
+        when(authorization.holdMember(eq(7L), eq(11L), any())).thenReturn(Recheck.CURRENT);
+        when(runtime.post(any(), anyLong(), any(), any(), any(), any()))
+                .thenReturn(json.readTree("{\"ok\":false,\"reason\":\"conflict\"}"));
+
+        refused(HttpStatus.CONFLICT, () -> edit("New words"));
+    }
+
+    @Test
     void shouldStoreNoFactOfAVoteAndEndTheExportAfterAnEdit() {
         when(authorization.holdMember(eq(7L), eq(11L), any())).thenReturn(Recheck.CURRENT);
         operations.submit(

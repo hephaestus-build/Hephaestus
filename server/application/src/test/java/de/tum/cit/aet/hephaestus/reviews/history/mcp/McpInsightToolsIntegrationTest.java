@@ -226,16 +226,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     /** A comment on the work about the check, and the disagreement of its developer. */
     private UUID disputed(ReviewCheck check, String words) {
         UUID id = data.commentAt(check, now);
-        jdbc.sql("""
-            INSERT INTO reviews.dispute(id,workspace_id,finding_version_id,about,reason,created_by_id,created_at)
-            VALUES (gen_random_uuid(),:ws,:feedback,'CLAIM',:words,:person,:at)
-            """)
-                .param("ws", check.getWorkspaceId())
-                .param("feedback", id)
-                .param("words", words)
-                .param("person", check.getAboutAccountId())
-                .param("at", Timestamp.from(now))
-                .update();
+        data.disputeFinding(check.getWorkspaceId(), id, Objects.requireNonNull(check.getAboutAccountId()), words, now);
         return id;
     }
 

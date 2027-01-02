@@ -182,7 +182,7 @@ class GoalsTest {
         assertThat(goal.getRevision()).isEqualTo(2);
 
         goals.saveFromSession(1, 7, id, "call", "Write small tests", "active");
-        goals.saveFromSession(1, 7, id, "later call", null, "active");
+        goals.saveFromSession(1, 7, id, "later call", null, "reached");
         assertThat(goal.getWords()).isEqualTo("Write small tests");
         assertThat(goal.getWorkspaceId()).isEqualTo(1);
         assertThat(goal.getOutcomeId()).isEqualTo(21);

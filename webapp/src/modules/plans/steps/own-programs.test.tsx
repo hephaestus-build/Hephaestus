@@ -118,6 +118,7 @@ describe("a person's own programs", () => {
 		await waitFor(() => expect(document.activeElement).toBe(bringBack.closest("li")));
 		await user.click(bringBack);
 		await button("Leave out (First demo)");
+		await screen.findByText("“First demo” is back");
 		expect(held.changes.map(([, { leftOut }]) => leftOut)).toStrictEqual([true, false]);
 	});
 

@@ -105,25 +105,15 @@ class ReviewResponseIntegrationTest extends BaseIntegrationTest {
                     .toList();
         }));
         // The feedback tells one person, so a dispute of somebody else is no answer to it.
-        dispute(ws, version, colleague);
+        data.disputeFinding(ws, version, colleague, "It is tested elsewhere.", Instant.now());
         assertThat(found.apply("DISPUTED")).isEmpty();
 
-        dispute(ws, version, told);
+        data.disputeFinding(ws, version, told, "It is tested elsewhere.", Instant.now());
         assertThat(found.apply("DISPUTED")).containsExactly(version);
         assertThat(found.apply("ANSWERED")).containsExactly(version);
         assertThat(found.apply("ADDRESSED")).isEmpty();
 
-        jdbc.update("""
-                UPDATE reviews.dispute SET decision='STANDS', decision_reason='It is not.', decided_at=clock_timestamp()
-                WHERE workspace_id=? AND created_by_id=?
-                """, ws, told);
+        data.keepDisputed(ws, told);
         assertThat(found.apply("DISPUTED")).isEmpty();
-    }
-
-    private void dispute(long ws, UUID version, long person) {
-        jdbc.update("""
-                INSERT INTO reviews.dispute(id,workspace_id,finding_version_id,about,reason,created_by_id,created_at)
-                VALUES (gen_random_uuid(),?,?,'CLAIM','It is tested elsewhere.',?,clock_timestamp())
-                """, ws, version, person);
     }
 }

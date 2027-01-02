@@ -576,7 +576,7 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @AuditExempt(reason = "A test posts nothing and records no review result")
+        @AuditExempt(reason = "A test estimate starts no work and changes no settings")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value = tools.testCases.estimate(
                     workspace(), account(), tools.input(args, CalibrationDTO.RunTestsDTO.class));

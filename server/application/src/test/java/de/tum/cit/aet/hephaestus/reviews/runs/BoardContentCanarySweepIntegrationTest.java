@@ -199,7 +199,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             W + "/activity",
             W + "/notes");
 
-    private static final String OWN_EVIDENCE = W + "/practices/checks/{checkId}/evidence/{piece}";
     /**
      * GET routes that the sweep does not probe, by path below the API prefix, with the reason. A route that serves review
      * content is never listed for convenience: it is probed.
@@ -751,11 +750,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             if (names.contains("run"))
                 for (Reader reader : Reader.values())
                     probes.add(new Probe(reader + STANDING_RUN, reader, seeded.standingRunValues(reader)));
-            if (route.path().equals(OWN_EVIDENCE)) {
-                var standing = seeded.values(Reader.PLAIN);
-                standing.put("checkId", seeded.standingCheck().toString());
-                probes.add(new Probe("PLAIN(standing)", Reader.PLAIN, standing));
-            }
             // A feedback ID names one destination: a route that reads only practice-page feedback, such as the card,
             // takes the plain member's practice-page piece as its control.
             if (names.contains("feedbackId"))
@@ -1131,7 +1125,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map<Reader, String> trials,
             Map<String, String> twin,
             Map<String, String> twinPage,
-            UUID standingCheck,
             Map<String, String> standingRun,
             Set<String> boardIds,
             String boardKey) {
@@ -1394,7 +1387,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                 trials,
                 twinIds,
                 Map.of("feedbackId", twinFeedback.toString()),
-                standing.checkId(),
                 standing.run(),
                 Set.of(review.checkId().toString(), review.problemId().toString()),
                 review.sourceKey().toString());
@@ -1598,10 +1590,10 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         data.commentAt(checks.findById(id).orElseThrow(), Instant.now());
         var run = Map.of(
                 "review", review.toString(), "run", runOf(id, plain, TWIN).id().toString());
-        return new Standing(Objects.requireNonNull(snapshot.label().url()), id, connectionId, run);
+        return new Standing(Objects.requireNonNull(snapshot.label().url()), connectionId, run);
     }
 
-    private record Standing(String url, UUID checkId, long connectionId, Map<String, String> run) {}
+    private record Standing(String url, long connectionId, Map<String, String> run) {}
 
     private void identity(long account) {
         int rows = jdbc.update(

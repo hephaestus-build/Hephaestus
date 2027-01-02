@@ -304,7 +304,8 @@ public class RuntimePayments {
      */
     @Transactional(propagation = Propagation.NEVER)
     public @Nullable String permittedAddress(Attempt attempt) {
-        var row = existing(attempt, attempt.attempt());
+        var row = ledger.readRuntimeAttempt(attempt.workspace(), attempt.run(), attempt.call(), attempt.attempt())
+                .orElse(null);
         if (row == null || row.getDispatchedAt() != null || row.getCallState() != UsageCallState.OPEN) return null;
         var credential = resolver.resolveCallCredential(connection(row));
         if (credential == null) throw new IllegalArgumentException("unbound");
@@ -329,9 +330,10 @@ public class RuntimePayments {
      * @param permitted what {@link #permittedAddress} returned for this attempt
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public JsonNode dispatch(Attempt attempt, ModelRoute route, String lease, @Nullable String permitted) {
+    public ModelPermission dispatch(Attempt attempt, ModelRoute route, String lease, @Nullable String permitted) {
         var row = leased(attempt, lease);
-        if (row.getDispatchedAt() != null || row.getCallState() != UsageCallState.OPEN) return reconcile();
+        if (row.getDispatchedAt() != null || row.getCallState() != UsageCallState.OPEN)
+            return ModelPermission.RECONCILE;
         requireNoStop();
         var snapshot = Objects.requireNonNull(row.getRuntimeAttempt()).required("frozen");
         check(models.readmit(route, snapshot).isPresent(), "unbound");
@@ -345,24 +347,21 @@ public class RuntimePayments {
         return sent(row, credential);
     }
 
-    private JsonNode reconcile() {
-        return json.createObjectNode().put("state", "reconcile");
-    }
-
-    private JsonNode sent(LlmUsageEvent row, LlmModelResolver.ProviderCredential credential) {
+    private ModelPermission sent(LlmUsageEvent row, LlmModelResolver.ProviderCredential credential) {
         var now = ledger.databaseClock();
         check(send(now, row.getDispatchedAt(), Objects.requireNonNull(row.getRuntimeExpiresAt())), "stale");
         row.setDispatchedAt(now);
         var protocol = LlmApiProtocol.parse(credential.apiProtocol()).orElseThrow();
-        var send = json.createObjectNode()
-                .put("state", "send")
-                .put("url", credential.baseUrl().strip().replaceAll("/+$", "") + protocol.upstreamPath())
-                .put("model", credential.upstreamModelId());
-        if (credential.apiKey() != null)
-            send.putObject("key")
-                    .put("header", credential.authMode() == LlmAuthMode.API_KEY ? "api-key" : "authorization")
-                    .put("value", credential.apiKey());
-        return send;
+        String secret = credential.apiKey();
+        var key = secret == null
+                ? null
+                : new ModelPermission.Key(
+                        credential.authMode() == LlmAuthMode.API_KEY ? "api-key" : "authorization", secret);
+        return new ModelPermission(
+                "send",
+                credential.baseUrl().strip().replaceAll("/+$", "") + protocol.upstreamPath(),
+                credential.upstreamModelId(),
+                key);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

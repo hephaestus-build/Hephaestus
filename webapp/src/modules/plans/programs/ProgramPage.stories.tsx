@@ -73,7 +73,9 @@ export const Problems = meta.story({
 		await expect(
 			canvas.getByText("This version of the program needs one more thing."),
 		).toBeVisible();
-		await userEvent.click(canvas.getByRole("link", { name: "Choose a day of the week." }));
+		await userEvent.click(
+			canvas.getByRole("link", { name: "Moment 2: Choose a day of the week." }),
+		);
 		await waitFor(async () => expect(canvas.getByRole("combobox", { name: "Day" })).toHaveFocus());
 		// A date input is a group of parts, and its first part takes the focus.
 		await userEvent.click(
@@ -101,7 +103,7 @@ export const MissingTime = meta.story({
 	},
 	play: async ({ canvas, userEvent }) => {
 		const moment = within(canvas.getByRole("group", { name: /^Moment 1/u }));
-		await userEvent.click(canvas.getByRole("link", { name: "Say at what time." }));
+		await userEvent.click(canvas.getByRole("link", { name: "Moment 1: Say at what time." }));
 		const hour = moment.getByRole("spinbutton", { name: "hour" });
 		await waitFor(async () => expect(hour).toHaveFocus());
 		await userEvent.keyboard("1430");

@@ -1,3 +1,5 @@
+import { useId } from "react";
+
 import type { Goal } from "@/api/types.gen";
 import { EditDeleteActions } from "@/components/patterns/forms/EditDeleteActions";
 import {
@@ -10,6 +12,7 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { guidanceFor } from "@/domain/integrations/guidance";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import type { PanelState } from "@/lib/panel-state";
 
 import { goalHome, goalLabel } from "./goal-words";
@@ -26,8 +29,8 @@ export type GoalChange = Partial<Pick<Goal, "state" | "everywhere">>;
 export interface GoalsSectionProps {
 	state: PanelState<{
 		goals: readonly Goal[];
-		/** The ID of the goal with a change in flight. */
-		pendingId?: string;
+		/** The change in flight, or a deletion, which has no `change`. */
+		pending?: { id: string; change?: GoalChange };
 		/** Why the last change in a row, or the last deletion, failed. After a conflict, `goals` are the saved ones. */
 		failed: unknown;
 	}>;
@@ -40,6 +43,8 @@ export interface GoalsSectionProps {
 
 /** Every goal of a person, with where it counts. */
 export function GoalsSection({ state, onWrite, onRemove, onChange }: GoalsSectionProps) {
+	const addId = useId();
+	const keepFocusOnPage = useFocusOnLeave(addId);
 	if (state.status === "error") {
 		return (
 			<QueryErrorAlert
@@ -51,14 +56,15 @@ export function GoalsSection({ state, onWrite, onRemove, onChange }: GoalsSectio
 		);
 	}
 	const ready = state.status === "ready" ? state : undefined;
-	const busy = ready?.pendingId !== undefined;
+	const pending = ready?.pending;
+	const busy = pending !== undefined;
 	return (
 		<SettingGroup
 			title="Goals"
 			description={`What you want to reach. Hephaestus keeps your active goals in mind when it talks with you, in the workspaces that you choose. ${guidanceFor("goal")}`}
 			actions={
 				ready && (
-					<Button variant="outline" size="sm" onClick={() => onWrite()}>
+					<Button id={addId} variant="outline" size="sm" onClick={() => onWrite()}>
 						Add goal
 					</Button>
 				)
@@ -79,7 +85,12 @@ export function GoalsSection({ state, onWrite, onRemove, onChange }: GoalsSectio
 						goal.startedBy === "HEPHAESTUS" ? "Hephaestus wrote this after you agreed." : undefined
 					}
 				>
-					<PlaceSelect goal={goal} disabled={busy} onChange={onChange} />
+					<PlaceSelect
+						goal={goal}
+						busy={busy}
+						pending={pending?.id === goal.id && pending.change?.everywhere !== undefined}
+						onChange={onChange}
+					/>
 					<Select
 						items={STATES}
 						value={goal.state}
@@ -88,9 +99,11 @@ export function GoalsSection({ state, onWrite, onRemove, onChange }: GoalsSectio
 								onChange(goal, { state: next });
 							}
 						}}
-						disabled={busy}
+						// A disabled control would lose the focus of the person who just changed it.
+						readOnly={busy}
 					>
 						<SelectTrigger
+							pending={pending?.id === goal.id && pending.change?.state !== undefined}
 							size="sm"
 							className="w-32"
 							aria-label={`State of ${goalLabel(goal)}`}
@@ -103,6 +116,7 @@ export function GoalsSection({ state, onWrite, onRemove, onChange }: GoalsSectio
 					<EditDeleteActions
 						name={goalLabel(goal)}
 						disabled={busy}
+						deleteRef={keepFocusOnPage}
 						onEdit={() => onWrite(goal)}
 						onDelete={() => onRemove(goal)}
 					/>
@@ -115,9 +129,10 @@ export function GoalsSection({ state, onWrite, onRemove, onChange }: GoalsSectio
 /** An outcome belongs to one workspace, so a goal that names one has no choice here. */
 function PlaceSelect({
 	goal,
-	disabled,
+	busy,
+	pending,
 	onChange,
-}: { goal: Goal; disabled: boolean } & Pick<GoalsSectionProps, "onChange">) {
+}: { goal: Goal; busy: boolean; pending: boolean } & Pick<GoalsSectionProps, "onChange">) {
 	const home = goalHome(goal);
 	if (goal.outcome != null) {
 		return <span className="text-muted-foreground">{home}</span>;
@@ -135,9 +150,10 @@ function PlaceSelect({
 					onChange(goal, { everywhere });
 				}
 			}}
-			disabled={disabled}
+			readOnly={busy}
 		>
 			<SelectTrigger
+				pending={pending}
 				size="sm"
 				className="w-44"
 				aria-label={`Workspaces that use ${goalLabel(goal)}`}

@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.triggers.schedule.ReviewBatchCostEstimator;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
@@ -21,7 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /** The review count and the cost that an admin sees before starting reviews leave practice trials out. */
-class ReviewEstimatesIntegrationTest extends BaseIntegrationTest {
+class ReviewEstimatesIntegrationTest extends BaseIntegrationTest implements ServiceWorkspace {
     @Autowired
     ReviewIntegrationData data;
 
@@ -44,6 +45,11 @@ class ReviewEstimatesIntegrationTest extends BaseIntegrationTest {
     void setup() {
         databaseTestUtils.cleanDatabase();
         scenario = data.scenario();
+    }
+
+    @Override
+    public long serviceWorkspaceId() {
+        return scenario.workspace().getId();
     }
 
     @Test

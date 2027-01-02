@@ -5,7 +5,6 @@ import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { DateInput } from "@/components/ui/date-input";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -13,6 +12,7 @@ import { TIME_ZONES } from "@/lib/dates";
 
 import { type ProgramForm, withoutStep } from "./program-form";
 import type { PlacedProblems } from "./program-problems";
+import { ProgramDayField } from "./ProgramDayField";
 import { ProgramFieldProblem } from "./ProgramFieldProblem";
 import { ProgramMomentsFields } from "./ProgramMomentsFields";
 import { ProgramStepsFields } from "./ProgramStepsFields";
@@ -89,24 +89,20 @@ export function ProgramDraftForm({
 						<ProgramFieldProblem>{problems.get("purpose")}</ProgramFieldProblem>
 					</Field>
 					<div className="grid gap-4 sm:grid-cols-2">
-						<Field invalid={problems.has("startsOn")}>
-							<FieldLabel>First day</FieldLabel>
-							<DateInput
-								firstSegmentId={`${id}-startsOn`}
-								value={form.startsOn || null}
-								onValueChange={(day) => set({ startsOn: day ?? "" })}
-							/>
-							<ProgramFieldProblem>{problems.get("startsOn")}</ProgramFieldProblem>
-						</Field>
-						<Field invalid={problems.has("endsOn")}>
-							<FieldLabel>Last day</FieldLabel>
-							<DateInput
-								firstSegmentId={`${id}-endsOn`}
-								value={form.endsOn || null}
-								onValueChange={(day) => set({ endsOn: day ?? "" })}
-							/>
-							<ProgramFieldProblem>{problems.get("endsOn")}</ProgramFieldProblem>
-						</Field>
+						<ProgramDayField
+							id={`${id}-startsOn`}
+							label="First day"
+							value={form.startsOn}
+							problem={problems.get("startsOn")}
+							onChange={(startsOn) => set({ startsOn })}
+						/>
+						<ProgramDayField
+							id={`${id}-endsOn`}
+							label="Last day"
+							value={form.endsOn}
+							problem={problems.get("endsOn")}
+							onChange={(endsOn) => set({ endsOn })}
+						/>
 					</div>
 					<Field invalid={problems.has("timeZone")}>
 						<FieldLabel htmlFor={`${id}-timeZone`}>Time zone</FieldLabel>

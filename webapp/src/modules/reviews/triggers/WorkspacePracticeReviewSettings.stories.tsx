@@ -126,7 +126,7 @@ export const NoModelSelected = meta.story({
 	play: async ({ canvas, args }) => {
 		const startReviews = canvas.getByRole("switch", { name: "Start practice reviews" });
 		await expect(startReviews).toHaveAccessibleDescription(
-			/While Post on the work is on, feedback also appears as comments on the work\. Everyone who can see the work can read them\./u,
+			/Feedback also appears as comments on the work\. Everyone who can see the work can read them\./u,
 		);
 		await userEvent.click(startReviews);
 		await expect(args.workspace.onUpdate).toHaveBeenCalledWith({ practicesEnabled: true });

@@ -984,7 +984,11 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<UUID> findingVersions() {
-        return jdbc.queryForList("SELECT id FROM reviews.finding_version WHERE workspace_id=?", UUID.class, workspace);
+        return jdbc
+                .queryForList("SELECT id FROM reviews.finding_version WHERE workspace_id=?", UUID.class, workspace)
+                .stream()
+                .map(Objects::requireNonNull)
+                .toList();
     }
 
     /** The sentence is too short for a search of its words, so only its writers find it. */

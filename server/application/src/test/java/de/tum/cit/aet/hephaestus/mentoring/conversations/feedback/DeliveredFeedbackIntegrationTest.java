@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -38,6 +39,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executors;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -295,10 +297,7 @@ class DeliveredFeedbackIntegrationTest extends AbstractCheckAdmissionIntegration
 
         // A decision ends the disagreement, and it stays in the Review.
         disagree(root, token, finding, "It is tested elsewhere.");
-        jdbc.update("""
-                UPDATE reviews.dispute SET decision='STANDS',decision_reason='It is not.',decided_by_id=?,
-                    decided_at=statement_timestamp() WHERE workspace_id=?
-                """, author, ws);
+        data.keepDisputed(ws, author);
         http.get()
                 .uri(root + "/" + finding + "/response")
                 .headers(h -> h.setBearerAuth(token))
@@ -323,9 +322,12 @@ class DeliveredFeedbackIntegrationTest extends AbstractCheckAdmissionIntegration
                 .exchange();
     }
 
-    private List<Map<String, Object>> disputes(long ws) {
-        return jdbc.queryForList(
-                "SELECT finding_version_id,created_by_id,reason FROM reviews.dispute WHERE workspace_id=?", ws);
+    private List<Map<String, @Nullable Object>> disputes(long ws) {
+        return WorkFixtures.inWorkspace(
+                ws,
+                () -> jdbc.queryForList(
+                        "SELECT finding_version_id,created_by_id,reason FROM reviews.dispute WHERE workspace_id=?",
+                        ws));
     }
 
     private void assertResponseAccess(String root, String token, long ws, long author, UUID finding) {

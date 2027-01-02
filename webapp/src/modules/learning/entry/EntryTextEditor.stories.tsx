@@ -8,8 +8,9 @@ import { EntryTextEditor } from "./EntryTextEditor";
 import { competencyText, practiceText } from "./manage-examples";
 import { firstText } from "./what-helps";
 
-const [picture] = practiceText.pictures;
-const pictureSvg = picture?.svg ?? "";
+/** The same text with its first picture only. */
+const onePicture = { ...practiceText, pictures: practiceText.pictures.slice(0, 1) };
+const pictureSvg = practiceText.pictures[0]?.svg ?? "";
 const svgFile = (name: string) => new File([pictureSvg], name, { type: "image/svg+xml" });
 
 const meta = preview.meta({
@@ -88,10 +89,7 @@ export const Preview = meta.story({
  */
 export const AddPicture = meta.story({
 	args: {
-		value: {
-			...practiceText,
-			page: "Split the work in this order.",
-		},
+		value: { ...onePicture, page: "Split the work in this order." },
 	},
 	play: async ({ args, canvasElement, canvas }) => {
 		chooseFile(canvasElement, svgFile("Split order.svg"));
@@ -104,7 +102,7 @@ export const AddPicture = meta.story({
 		await expect(canvas.getByText("split-order-2.svg")).toBeVisible();
 		await expect(args.onChange).toHaveBeenLastCalledWith(
 			expect.objectContaining({
-				pictures: [picture, { fileName: "split-order-2.svg", svg: pictureSvg }],
+				pictures: [...onePicture.pictures, { fileName: "split-order-2.svg", svg: pictureSvg }],
 			}),
 		);
 	},
@@ -112,7 +110,7 @@ export const AddPicture = meta.story({
 
 /** Removing a picture takes its line out of the page. Removing the last line leaves no page. */
 export const RemovePicture = meta.story({
-	args: { value: { ...practiceText, page: "![Three steps in order](split-order.svg)" } },
+	args: { value: { ...onePicture, page: "![Three steps in order](split-order.svg)" } },
 	play: async ({ args, canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Remove picture split-order.svg" }));
 

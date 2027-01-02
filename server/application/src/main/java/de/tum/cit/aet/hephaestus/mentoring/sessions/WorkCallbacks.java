@@ -102,7 +102,7 @@ class WorkCallbacks implements SessionCallbacks {
     @Override
     @Transactional
     @OrganizationJob(OrganizationJob.Scope.CURRENT)
-    public JsonNode pay(Binding b, String op, Function<ModelRoute, JsonNode> charge) {
+    public <T> T pay(Binding b, String op, Function<ModelRoute, T> charge) {
         String address = b.owner().substring(OWNER.length());
         return charge.apply(route(b.workspace(), holdPlace(b.workspace(), address)));
     }

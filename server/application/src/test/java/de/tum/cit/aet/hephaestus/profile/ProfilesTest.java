@@ -29,10 +29,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -72,15 +74,19 @@ class ProfilesTest {
     void shouldRefuseAChangeOfAnotherRevisionAndOfARemovedRecord() {
         var id = UUID.randomUUID();
         when(notes.findByAccountId(7)).thenReturn(Optional.of(new OwnNote(id, 7, "I am new to Java")));
-        assertThatThrownBy(() -> profiles.saveNote(id, new SaveOwnNoteDTO(2, "Other")))
-                .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> profiles.saveNote(UUID.randomUUID(), new SaveOwnNoteDTO(1, "Other")))
-                .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> profiles.saveNewNote(new AddOwnNoteDTO("Other")))
-                .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> profiles.removeNote(id, 2)).isInstanceOf(ResponseStatusException.class);
+        refusedAsChanged(() -> profiles.saveNote(id, new SaveOwnNoteDTO(2, "Other")));
+        refusedAsChanged(() -> profiles.saveNote(UUID.randomUUID(), new SaveOwnNoteDTO(1, "Other")));
+        refusedAsChanged(() -> profiles.saveNewNote(new AddOwnNoteDTO("Other")));
+        refusedAsChanged(() -> profiles.removeNote(id, 2));
         verify(notes, never()).saveAndFlush(any());
         verify(notes, never()).delete(any());
+    }
+
+    private static void refusedAsChanged(ThrowingCallable change) {
+        assertThatThrownBy(change)
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
     }
 
     @Test

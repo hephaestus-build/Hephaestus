@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.Storable;
 import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -207,6 +208,8 @@ public class ConversationController {
 
     @RateLimitExempt(reason = PersonalSessionOperations.STARTS_NO_MODEL)
     @PutMapping("/notes/{id}")
+    @ApiResponse(responseCode = "200", description = "Saved", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "409", description = "The note changed since it was read. Nothing is stored")
     public ConversationPositionDTO saveNote(
             WorkspaceContext workspace, @PathVariable String id, @Valid @RequestBody PersonalNoteChangeDTO note) {
         return operations.change(
@@ -221,6 +224,8 @@ public class ConversationController {
     @RateLimitExempt(reason = PersonalSessionOperations.STARTS_NO_MODEL)
     @DeleteMapping("/notes/{id}")
     @RecentSignInExempt(reason = "Removes a personal note without changing access")
+    @ApiResponse(responseCode = "200", description = "Removed", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "409", description = "The note changed since it was read. Nothing is removed")
     public ConversationPositionDTO removeNote(
             WorkspaceContext workspace, @PathVariable String id, @RequestParam long expectedRevision) {
         return operations.change(

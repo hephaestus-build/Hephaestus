@@ -1149,7 +1149,11 @@ it("turns automatic adoption off and offers no conditions to choose", async () =
 it.for([
 	{
 		failure: "conflict",
-		response: () => HttpResponse.json({ ...view, state: "conflict" }),
+		response: () =>
+			HttpResponse.json(
+				{ detail: "The workflow changed. Reload it and try again." },
+				{ status: 409 },
+			),
 		expected: /We could not save the draft/u,
 	},
 	{

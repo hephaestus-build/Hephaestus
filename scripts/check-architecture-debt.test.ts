@@ -164,13 +164,18 @@ class OptionsTest {
 		"notifications\t-\tNotices\nnotifications/subscriptions\tnotifications\tOptions\nnotifications/delivery\tnotifications notifications/subscriptions\tSend",
 	);
 	write(old, source);
+	write(old.replace("Options", "Choices"), source.replaceAll("Options", "Choices"));
+	// Two moves are more than Git compares on its own here, as in a rename of many files.
+	git("config", "diff.renameLimit", "1");
 	git("add", "--all");
 	git("commit", "--quiet", "-m", "record imports");
-	git("rm", old);
+	git("rm", old, old.replace("Options", "Choices"));
 	const changed = source.replace("subscriptions;", "subscriptions.email;");
 	write(moved, changed);
-	git("add", moved);
-	assert.ok(gate().passed);
+	write(moved.replace("Options", "Choices"), changed.replaceAll("Options", "Choices"));
+	git("add", "--all");
+	const kept = gate();
+	assert.ok(kept.passed, kept.output);
 	write(
 		moved,
 		changed.replace(

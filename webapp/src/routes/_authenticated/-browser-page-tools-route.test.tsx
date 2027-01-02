@@ -31,7 +31,7 @@ const PAGE_TOOLS = new Set(["act", "open_page", "query", "snapshot"]);
 beforeAll(async () => {
 	// A switch of the workspace lands on its Activity page, so its code loads here too.
 	await loadRouteCode(
-		"/our-work",
+		"/goals",
 		"/settings/ai",
 		"/w/acme/conversation",
 		"/w/acme/people",
@@ -122,7 +122,7 @@ describe("the page tools for a browser assistant", () => {
 	it("register with the flag, the grant, an AI choice and WebMCP", async () => {
 		serve({});
 		setBrowserAssistantGrant(ACCOUNT, true);
-		renderRouteAtWithRouter("/our-work");
+		renderRouteAtWithRouter("/goals");
 
 		await registeredTools();
 		expect(openPageIds(liveOpenPage())).toContain("members");
@@ -141,7 +141,7 @@ describe("the page tools for a browser assistant", () => {
 	it("register nothing under No AI, and register after another choice", async () => {
 		serve({ choice: "NO_AI" });
 		setBrowserAssistantGrant(ACCOUNT, true);
-		const { queryClient } = renderRouteAtWithRouter("/our-work");
+		const { queryClient } = renderRouteAtWithRouter("/goals");
 		await decided();
 		expect(liveNames()).toStrictEqual(new Set());
 
@@ -165,7 +165,7 @@ describe("the page tools for a browser assistant", () => {
 	it("unregister at once when another tab ends the grant", async () => {
 		serve({});
 		setBrowserAssistantGrant(ACCOUNT, true);
-		renderRouteAtWithRouter("/our-work");
+		renderRouteAtWithRouter("/goals");
 		await registeredTools();
 
 		// The other tab removes the key; this tab hears of it only through the `storage` event.
@@ -182,7 +182,7 @@ describe("the page tools for a browser assistant", () => {
 		// The switch opens the other workspace at its address, which is its conversation.
 		server.use(...new ConversationFake("beta").handlers());
 		const user = userEvent.setup();
-		renderRouteAtWithRouter("/our-work");
+		renderRouteAtWithRouter("/goals");
 		await registeredTools();
 		const first = liveOpenPage();
 		expect(openPageIds(first)).toContain("members");
@@ -289,7 +289,7 @@ describe("open_page", () => {
 		setBrowserAssistantGrant(ACCOUNT, true);
 		const user = userEvent.setup();
 
-		const byClick = renderRouteAtWithRouter("/our-work");
+		const byClick = renderRouteAtWithRouter("/goals");
 		await registeredTools();
 		const clicked = recordRequests();
 		await user.click(await screen.findByRole("link", { name: "People" }, ROUTE_RENDER_WAIT));
@@ -299,7 +299,7 @@ describe("open_page", () => {
 		cleanup();
 		expect(liveNames()).toStrictEqual(new Set());
 
-		const byTool = renderRouteAtWithRouter("/our-work");
+		const byTool = renderRouteAtWithRouter("/goals");
 		await registeredTools();
 		const opened = recordRequests();
 		act(() => {

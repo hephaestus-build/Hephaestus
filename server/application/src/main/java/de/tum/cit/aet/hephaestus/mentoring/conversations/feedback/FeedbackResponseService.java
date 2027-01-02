@@ -45,7 +45,7 @@ public class FeedbackResponseService {
     private final TransactionOperations transactions;
 
     /** What the person answered last to each of these Findings. Nobody answered one that is missing. */
-    Map<UUID, FeedbackResponseDTO> current(long workspaceId, long developerId, Collection<UUID> findings) {
+    public Map<UUID, FeedbackResponseDTO> current(long workspaceId, long developerId, Collection<UUID> findings) {
         if (findings.isEmpty()) return Map.of();
         var said = disputes.of(workspaceId, developerId, findings);
         var current = new HashMap<UUID, FeedbackResponseDTO>();

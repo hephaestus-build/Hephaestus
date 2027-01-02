@@ -35,7 +35,7 @@ export const Section = meta.story({
 		const link = canvas.getByRole("link", { name: "See AI choices (opens in a new tab)" });
 		await expect(link).toHaveAttribute(
 			"href",
-			expect.stringMatching(/\/user\/practices#add-a-guide$/u),
+			expect.stringMatching(/\/user\/ai-models#data-handling-and-ai-choices$/u),
 		);
 	},
 });

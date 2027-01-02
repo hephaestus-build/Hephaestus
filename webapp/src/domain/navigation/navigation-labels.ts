@@ -3,6 +3,7 @@ const learning = "Learning";
 const people = "People";
 const reviews = "Reviews";
 const mentoring = "Mentoring";
+const profile = "Profile";
 const models = "AI models";
 const settings = "Settings";
 const workspaces = "Workspaces";
@@ -18,10 +19,10 @@ const audit = "Change log";
 export const PAGE_LABELS = {
 	"ask-hephaestus": `${mentoring}: Conversation`,
 	"your-feedback": `${mentoring}: Feedback`,
-	"personal-goal": `${mentoring}: Goals`,
 	"your-programs": `${mentoring}: Programs`,
 	programs: `${mentoring}: Programs: Manage`,
-	profile: "Profile",
+	profile: `${profile}: Overview`,
+	"personal-goal": `${profile}: Goals and preferences`,
 	activity: `${work}: ${yours}`,
 	"workspace-activity": `${work}: ${workspace}`,
 	"my-reviews": `${work}: My reviews`,

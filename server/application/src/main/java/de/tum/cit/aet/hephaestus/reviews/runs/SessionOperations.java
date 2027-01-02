@@ -5,6 +5,7 @@ import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.positive;
 import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.require;
 import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.text;
 
+import de.tum.cit.aet.hephaestus.ai.budgets.runtime.ModelPermission;
 import de.tum.cit.aet.hephaestus.ai.budgets.runtime.RuntimePayments;
 import de.tum.cit.aet.hephaestus.ai.models.runtime.SessionCallbacks;
 import de.tum.cit.aet.hephaestus.ai.models.runtime.SessionCallbacks.Binding;
@@ -15,6 +16,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -33,8 +35,7 @@ class SessionOperations {
     private final SessionWaits waits;
 
     JsonNode invoke(Binding binding, String op, JsonNode body) {
-        var owner = body.path("owner");
-        String kind = kind(binding, owner);
+        String kind = kind(binding, body.path("owner"));
         if ("settle".equals(op)) {
             var bill = body.deepCopy();
             // The cause is stored with the grant.
@@ -45,16 +46,43 @@ class SessionOperations {
             return transactions.writeOfWorkspace(
                     binding.workspace(), () -> payments.settle(attempt, bill, RuntimeProtocol.digest(bill)));
         }
-        var session = callbacks.stream()
+        var session = session(kind);
+        return orWait(
+                binding,
+                op,
+                body,
+                () -> op.equals("reserve") ? reserve(binding, body, session, kind) : session.invoke(binding, op, body));
+    }
+
+    /** The answer can carry the key of a provider, so it stays apart from the answers of {@link #invoke}. */
+    ModelPermission dispatch(Binding binding, JsonNode body) {
+        var session = session(kind(binding, body.path("owner")));
+        return orWait(binding, "dispatch", body, () -> {
+            var attempt = attempt(binding, body);
+            var address = payments.permittedAddress(attempt);
+            return session.pay(binding, "dispatch", route -> {
+                require(route.workspaceId() == binding.workspace(), "denied");
+                fields(body, "owner call attempt inputDigest lease cause");
+                return payments.dispatch(attempt, route, text(body, "lease"), address);
+            });
+        });
+    }
+
+    private SessionCallbacks session(String kind) {
+        return callbacks.stream()
                 .filter(s -> s.kind().equals(kind))
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("unsupported"));
+    }
+
+    private <T> T orWait(Binding binding, String op, JsonNode body, Supplier<T> call) {
         try {
-            return call(binding, op, body, session, kind);
+            return call.get();
         } catch (IllegalArgumentException refusal) {
+            var owner = body.path("owner");
             boolean model = Set.of("model", "reserve", "dispatch").contains(op)
                     && Set.of("unbound", "budget").contains(String.valueOf(refusal.getMessage()));
-            if (kind.equals("calibration") || (!model && !"workspacePaused".equals(refusal.getMessage()))) {
+            if (!owner.has("address") || (!model && !"workspacePaused".equals(refusal.getMessage()))) {
                 throw refusal;
             }
             var address = text(owner, "address");
@@ -62,22 +90,16 @@ class SessionOperations {
             waits.register(binding.workspace(), address, id, "budget".equals(refusal.getMessage()));
             // Settings can change between the refusal and the registration. Check the same request under
             // the same call ID once after registration. No model request left the server on a refusal.
-            var result = call(binding, op, body, session, kind);
+            var result = call.get();
             waits.clear(binding.workspace(), address, id);
             return result;
         }
     }
 
-    private JsonNode call(Binding binding, String op, JsonNode body, SessionCallbacks session, String kind) {
-        if (!Set.of("reserve", "dispatch").contains(op)) return session.invoke(binding, op, body);
+    private JsonNode reserve(Binding binding, JsonNode body, SessionCallbacks session, String kind) {
         var attempt = attempt(binding, body);
-        var address = op.equals("dispatch") ? payments.permittedAddress(attempt) : null;
-        return session.pay(binding, op, route -> {
+        return session.pay(binding, "reserve", route -> {
             require(route.workspaceId() == binding.workspace(), "denied");
-            if (op.equals("dispatch")) {
-                fields(body, "owner call attempt inputDigest lease cause");
-                return payments.dispatch(attempt, route, text(body, "lease"), address);
-            }
             fields(body, "owner call attempt inputDigest role maxInput images cause");
             require(kind.equals(text(body, "role")), "denied");
             return payments.reserve(

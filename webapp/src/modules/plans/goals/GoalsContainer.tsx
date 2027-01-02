@@ -14,6 +14,7 @@ import {
 	type StepUpRequest,
 } from "@/lib/problem-detail";
 import { queryOperationId } from "@/lib/query-operation-id";
+import { toast } from "@/lib/toast";
 
 import { goalLabel, type GoalWorkspace } from "./goal-words";
 import { type GoalChange, GoalsSection } from "./GoalsSection";
@@ -73,7 +74,10 @@ export function GoalsContainer({
 		/** Without a change, it deletes the goal. */
 		mutationFn: async ({ goal, next }: { goal: Goal; next?: GoalChange }) =>
 			next === undefined ? remove(goal) : save(goal, next),
-		onSuccess: show,
+		onSuccess: (saved, { next }) => {
+			show(saved);
+			toast.success(next === undefined ? "Goal deleted" : "Goal saved");
+		},
 		onError: async (error) => {
 			const stepUp = stepUpChallengeOf(error);
 			if (stepUp !== undefined) {
@@ -99,7 +103,9 @@ export function GoalsContainer({
 						: panelState(goals, (saved) => ({
 								status: "ready",
 								goals: saved,
-								pendingId: change.isPending ? change.variables.goal.id : undefined,
+								pending: change.isPending
+									? { id: change.variables.goal.id, change: change.variables.next }
+									: undefined,
 								failed: stepUpChallengeOf(change.error) === undefined ? change.error : null,
 							}))
 				}

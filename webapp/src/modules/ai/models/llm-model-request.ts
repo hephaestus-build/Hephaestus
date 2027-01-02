@@ -20,6 +20,7 @@ function modelMetadataOf(fields: LlmModelFieldsValue) {
 		displayName: fields.displayName.trim(),
 		contextWindow: tokenLimitOf(fields.contextWindow),
 		maxOutputTokens: tokenLimitOf(fields.maxOutputTokens),
+		imageTokens: tokenLimitOf(fields.imageTokens),
 		operatedBy: fields.operatedBy,
 		brand: fields.brand,
 		dataHandlingNote: fields.dataHandlingNote.trim() || undefined,
@@ -43,6 +44,7 @@ export function modelUpdateBodyOf(fields: LlmModelFieldsValue): UpdateLlmModelRe
 		// A blank limit field hands the limit back to the provider's metadata.
 		clearContextWindow: !fields.contextWindow.trim(),
 		clearMaxOutputTokens: !fields.maxOutputTokens.trim(),
+		clearImageTokens: !fields.imageTokens.trim(),
 		clearDataHandling: fields.operatedBy === undefined,
 		...reasoningEffortUpdateOf(fields.reasoningEffort),
 	};

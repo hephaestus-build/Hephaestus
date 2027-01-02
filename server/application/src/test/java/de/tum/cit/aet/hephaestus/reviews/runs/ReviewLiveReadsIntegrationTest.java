@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.McpToolCalls;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -342,13 +343,7 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
 
     /** The structured result of an MCP tool, called as the MCP endpoint calls it. */
     private JsonNode call(String name, Map<String, Object> arguments) {
-        var result = tools.stream()
-                .filter(tool -> tool.definition().name().equals(name))
-                .findFirst()
-                .orElseThrow()
-                .call(arguments);
-        assertThat(result.isError()).as("the tool's error").isNotEqualTo(true);
-        return json.valueToTree(result.structuredContent());
+        return json.valueToTree(McpToolCalls.call(tools, name, arguments));
     }
 
     /** The review can stop for a reason that is about somebody else. */

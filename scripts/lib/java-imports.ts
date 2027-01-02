@@ -112,6 +112,8 @@ function javaFiles(cwd: string, start: string, end?: string) {
 			"diff",
 			"--name-status",
 			"--find-renames",
+			// Above its limit, Git reports a renamed file as new, and each of its old uses would count as added.
+			"-l0",
 			end === undefined ? "--diff-filter=AMR" : "--diff-filter=R",
 			start,
 			...(end === undefined ? [] : [end]),

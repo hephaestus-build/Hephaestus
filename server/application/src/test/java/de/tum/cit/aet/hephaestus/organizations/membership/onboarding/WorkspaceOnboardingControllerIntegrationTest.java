@@ -49,6 +49,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -340,6 +341,7 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
                 .isEqualTo(true);
 
         configure(workspace, new WorkspaceOnboardingSettingsDTO(false, policy.revision(), List.of()));
+        put(workspace, policy).expectStatus().isEqualTo(HttpStatus.CONFLICT);
 
         assertThat(settings.findByWorkspaceId(workspace.getId()))
                 .get()
@@ -356,13 +358,17 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
                 .isEqualTo(false);
     }
 
-    private WorkspaceOnboardingSettingsDTO configure(Workspace workspace, WorkspaceOnboardingSettingsDTO change) {
-        return Objects.requireNonNull(client.put()
+    private WebTestClient.ResponseSpec put(Workspace workspace, WorkspaceOnboardingSettingsDTO change) {
+        return client.put()
                 .uri("/workspaces/{slug}/onboarding/settings", workspace.getWorkspaceSlug())
                 .headers(headers -> headers.setBearerAuth(OWNER))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(change)
-                .exchange()
+                .exchange();
+    }
+
+    private WorkspaceOnboardingSettingsDTO configure(Workspace workspace, WorkspaceOnboardingSettingsDTO change) {
+        return Objects.requireNonNull(put(workspace, change)
                 .expectStatus()
                 .isOk()
                 .expectBody(WorkspaceOnboardingSettingsDTO.class)

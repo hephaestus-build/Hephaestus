@@ -68,33 +68,41 @@ class AccountSecurityEmailIntegrationTest extends BaseIntegrationTest {
     private RestoreCheckStore checks;
 
     @Test
+    @UnboundEntryPoint
     void shouldReleaseEachQueuedSecurityNoticeOnceEvenAfterADay() throws Exception {
+        var caller = fixtureSql.first().bind();
         Account admin = new Account("Recovery admin");
         admin.setAppRole(Account.AppRole.APP_ADMIN);
-        long actor = Objects.requireNonNull(repository.save(admin).getId());
-        Account account = account(Account.Status.ACTIVE);
+        long actor =
+                Objects.requireNonNull(caller.call(() -> repository.save(admin)).getId());
+        Account account = caller.call(() -> account(Account.Status.ACTIVE));
         long id = Objects.requireNonNull(account.getId());
         Instant occurred = Instant.parse("2026-01-02T03:04:05Z");
         RestoreRows.turnOn(fixtureSql);
         try {
-            var before = report.read(actor, null, 1);
-            commit(new AccountSecurityChangedEvent(id, AccountSecurityChangedEvent.Kind.PASSKEY_CHANGED, occurred));
-            commit(new AccountSecurityChangedEvent(id, AccountSecurityChangedEvent.Kind.IDENTITY_LINKED, occurred));
+            var before = caller.call(() -> report.read(actor, null, 1));
+            caller.run(() -> {
+                commit(new AccountSecurityChangedEvent(id, AccountSecurityChangedEvent.Kind.PASSKEY_CHANGED, occurred));
+                commit(new AccountSecurityChangedEvent(id, AccountSecurityChangedEvent.Kind.IDENTITY_LINKED, occurred));
+            });
             executor.runDue();
             assertThat(executor.awaitIdle(ActionExecutor.LEASE)).isTrue();
             assertThat(sender.sent()).noneMatch(m -> recipient(m).equals(account.getPrimaryEmail()));
-            assertThat(report.read(actor, null, 1).waitingSecurityEmails())
+            assertThat(caller.call(() -> report.read(actor, null, 1)).waitingSecurityEmails())
                     .isEqualTo(before.waitingSecurityEmails() + 2);
-            assertThat(report.read(id, null, 1).waitingSecurityEmails()).isZero();
-            assertThat(fixtureRows.queryForObject(
+            assertThat(caller.call(() -> report.read(id, null, 1)).waitingSecurityEmails())
+                    .isZero();
+            assertThat(caller.call(() -> Objects.requireNonNull(fixtureRows.queryForObject(
                             "SELECT count(*) FROM agent_action WHERE kind='EMAIL' AND subject_account_id=? AND state='ADMITTED' AND lease_epoch=0",
                             Long.class,
-                            id))
+                            id))))
                     .isEqualTo(2L);
-            assertThat(checks.confirm(Objects.requireNonNull(before.heldSince()), () -> {}))
+            assertThat(caller.call(() -> checks.confirm(Objects.requireNonNull(before.heldSince()), () -> {})))
                     .isTrue();
-            ActionTestSupport.drain(executor, fixtureRows);
-            ActionTestSupport.drain(executor, fixtureRows);
+            caller.run(() -> {
+                ActionTestSupport.drain(executor, fixtureRows);
+                ActionTestSupport.drain(executor, fixtureRows);
+            });
             var messages = sender.sent().stream()
                     .filter(m -> recipient(m).equals(account.getPrimaryEmail()))
                     .toList();

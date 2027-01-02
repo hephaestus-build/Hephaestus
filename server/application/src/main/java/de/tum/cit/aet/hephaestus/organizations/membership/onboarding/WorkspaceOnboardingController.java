@@ -96,6 +96,8 @@ public class WorkspaceOnboardingController {
     @RequireWorkspaceOwner
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_FEATURES")
     @Operation(summary = "Configure first-visit setup and required workspace account links")
+    @ApiResponse(responseCode = "200", description = "Saved", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "409", description = "The settings changed since they were read. Nothing is stored")
     public WorkspaceOnboardingSettingsDTO updateMemberOnboardingSettings(
             WorkspaceContext context, @Valid @RequestBody WorkspaceOnboardingSettingsDTO request) {
         return service.configure(context, CurrentAccount.requireId(), request);

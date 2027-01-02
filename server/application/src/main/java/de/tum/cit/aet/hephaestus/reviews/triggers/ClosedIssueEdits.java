@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ProviderOccasion;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -27,15 +28,16 @@ public class ClosedIssueEdits {
     private final ItemIndexService items;
     private final ReviewRequestTransactions transactions;
 
-    void startClosingWork(ItemEventRecorded edit) {
+    /** The open pull requests that close the issue of this event, if the event edited the words of the issue. */
+    List<Long> closing(ItemEventRecorded edit) {
         long workspace = edit.workspaceId();
-        var closing = transactions.readOfWorkspace(workspace, () -> events.openWorkClosing(workspace, edit.eventId()));
-        for (long item : closing) transactions.writeOfWorkspace(workspace, () -> record(edit, item));
+        return transactions.readOfWorkspace(workspace, () -> events.openWorkClosing(workspace, edit.eventId()));
     }
 
-    private boolean record(ItemEventRecorded edit, long item) {
-        if (items.lockIfPresent(edit.workspaceId(), item).isEmpty()) return false;
-        try {
+    /** @throws ItemCaptureException when nobody can read this pull request now. Then no event of it is stored. */
+    void record(ItemEventRecorded edit, long item) {
+        transactions.writeOfWorkspace(edit.workspaceId(), () -> {
+            if (items.lockIfPresent(edit.workspaceId(), item).isEmpty()) return false;
             items.recordObservation(new ProviderOccasion(
                     items.lock(edit.workspaceId(), item),
                     EventType.CLOSED_ISSUE_EDITED,
@@ -46,9 +48,6 @@ public class ClosedIssueEdits {
                     "closed-issue:" + edit.eventId(),
                     null));
             return true;
-        } catch (ItemCaptureException unavailable) {
-            // Nobody can read this pull request now, so no review of it can start.
-            return false;
-        }
+        });
     }
 }
