@@ -435,6 +435,39 @@ export const ClosedSource = meta.story({
 	},
 });
 
+/** A Finding can name a place and quote nothing. That is not the same as a quote whose words were removed. */
+export const PlacesWithoutWords = meta.story({
+	args: {
+		answers: review(
+			[],
+			[
+				problem({
+					explains: [],
+					evidence: [
+						quoted("", { quote: undefined }),
+						quoted("", {
+							quote: undefined,
+							partType: "changed_file",
+							partKey: "src/members/MemberLookup.ts",
+							startLine: 41,
+							endLine: 43,
+						}),
+					],
+				}),
+			],
+		),
+	},
+	play: async ({ canvas }) => {
+		const [named, removed] = within(canvas.getByRole("list", { name: /^Evidence:/u })).getAllByRole(
+			"listitem",
+		);
+		await expect(named).toHaveTextContent("Comment · Open the work");
+		await expect(named).toHaveTextContent("No words are quoted here.");
+		await expect(removed).toHaveTextContent("src/members/MemberLookup.ts, lines 41–43");
+		await expect(removed).toHaveTextContent("The quoted words were removed.");
+	},
+});
+
 /** The work itself asks for something, so there is one answer for each of its requirements. */
 export const AnswersARequirement = meta.story({
 	args: {

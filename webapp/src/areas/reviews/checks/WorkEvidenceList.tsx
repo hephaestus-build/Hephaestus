@@ -72,7 +72,12 @@ function Entry({ entry, within }: { entry: WorkEvidence; within?: string }) {
 				</p>
 			)}
 			{entry.quote === undefined ? (
-				<p className="text-muted-foreground">The quoted words were removed.</p>
+				<p className="text-muted-foreground">
+					{/* Only a quote has lines. A place without lines can also have had no quote from the start. */}
+					{entry.startLine === undefined
+						? "No words are quoted here."
+						: "The quoted words were removed."}
+				</p>
 			) : (
 				<blockquote
 					data-agent-hidden
