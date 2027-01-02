@@ -344,7 +344,7 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-review-detail.tsx",
-			"growthBytes": 217300,
+			"growthBytes": 220013,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The page of a review shows its run while it runs: results, workflow runs on one time axis, evidence and the comments on the work. It also shows the answer to each question of the review, with its evidence, disputes and decisions."
 		},
@@ -380,7 +380,7 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/-FigmaConnection.tsx",
-			"growthBytes": 66445,
+			"growthBytes": 72656,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Workspace admins can connect Figma, select files and set up practice reviews of them. The setup form loads only when an admin opens it."
 		},
@@ -404,19 +404,19 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/-OutlineConnection.tsx",
-			"growthBytes": 115967,
+			"growthBytes": 122216,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The Outline connection opens in the shared drawer over the list of connections. It also loads the shared stylesheet of the Outline library."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/-RepositoryConnection.tsx",
-			"growthBytes": 96043,
+			"growthBytes": 102262,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "A repository connection uses the shared drawer to show the account and the settings for the selected GitHub organization or GitLab group."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/-SlackConnection.tsx",
-			"growthBytes": 96452,
+			"growthBytes": 103270,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The Slack connection loads the shared drawer and section layout to show the account, channel settings and sync status together."
 		},
@@ -464,37 +464,37 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews.tsx?tsr-split=component",
-			"growthBytes": 22331,
+			"growthBytes": 26097,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Names an item, place or account of a tool with the shared reference, which has the icon of the tool. A review also shows its workflow runs and stored evidence."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/checks.tsx?tsr-split=component",
-			"growthBytes": 127777,
+			"growthBytes": 130135,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The checks page replaces the results page. The route now loads the list, filters and summary under its new name."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/feedback.tsx?tsr-split=component",
-			"growthBytes": 19055,
+			"growthBytes": 21421,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Names an item, place or account of a tool with the shared reference, which has the icon of the tool."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/index.tsx?tsr-split=component",
-			"growthBytes": 19747,
+			"growthBytes": 23428,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Names an item, place or account of a tool with the shared reference, which has the icon of the tool. A review also shows its workflow runs and stored evidence."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/problems.tsx?tsr-split=component",
-			"growthBytes": 9108,
+			"growthBytes": 12050,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Names an item, place or account of a tool with the shared reference, which has the icon of the tool."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/runs.$reviewId.$run.tsx?tsr-split=component",
-			"growthBytes": 131990,
+			"growthBytes": 133666,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New page: one workflow run with its steps and evidence, for an admin. It also names the first failure and the longest wait of a review. It also shows the answer to each question of the review, with its evidence, disputes and decisions."
 		},
@@ -506,7 +506,7 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/settings.tsx?tsr-split=component",
-			"growthBytes": 23472,
+			"growthBytes": 30118,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Names an item, place or account of a tool with the shared reference, which has the icon of the tool. It also lists the automation accounts and the hidden people, and the setup of each tool."
 		},
@@ -542,7 +542,7 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/my-reviews_.$review.runs.$run.tsx?tsr-split=component",
-			"growthBytes": 131891,
+			"growthBytes": 133564,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New page: one workflow run with its steps and evidence, for the person that the review is about. It also names the first failure and the longest wait of a review. It also shows the answer to each question of the review, with its evidence, disputes and decisions."
 		},
@@ -584,19 +584,19 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/reviews.$reviewId.tsx?tsr-split=component",
-			"growthBytes": 220971,
+			"growthBytes": 223683,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The page of a review shows its run while it runs. It shares this code with the page of a person's own review. It also shows the answer to each question of the review, with its evidence, disputes and decisions."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/route.tsx?tsr-split=component",
-			"growthBytes": 18085,
+			"growthBytes": 19208,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Opens an item, a practice or a review as a level over the page."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/work_.items.$itemId.tsx?tsr-split=component",
-			"growthBytes": 125021,
+			"growthBytes": 126211,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New page: one item of work with its review results and feedback."
 		},
@@ -671,6 +671,42 @@
 			"growthBytes": 1057,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The Users page names organization admins and lets an instance admin grant or revoke that role."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.catalog.index.tsx?tsr-split=component",
+			"growthBytes": 1693,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "The page itself changed little. It crossed the limit when the Learning pages joined, so the growth comes from code that the pages share."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/learning/catalog.tsx?tsr-split=component",
+			"growthBytes": 41309,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "New page where an admin sees what the shared catalog offers for Learning."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/learning/entries.$key.tsx?tsr-split=component",
+			"growthBytes": 93358,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "New page where an admin edits one entry of Learning."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/learning/index.tsx?tsr-split=component",
+			"growthBytes": 123447,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "New page where an admin manages the entries of Learning."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/learning/releases.tsx?tsr-split=component",
+			"growthBytes": 37844,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "New page where an admin decides about new versions of Learning entries."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/index.tsx?tsr-split=component",
+			"growthBytes": 3177,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "The page itself changed little. It crossed the limit when the Learning pages joined, so the growth comes from code that the pages share."
 		}
 	]
 }
