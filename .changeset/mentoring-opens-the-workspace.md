@@ -7,4 +7,4 @@ A workspace now opens on **Mentoring**, the first entry of the sidebar: on **Con
 
 For workspace admins, **Overview** is its own entry above **Reviews**, and the feedback that Hephaestus sent is the **Feedback** tab of **Reviews**.
 The **Problems** tab of **Reviews** is now **Findings**.
-**Plan setup** opens from the **Plans** tab of **Mentoring**.
+On the **Plans** tab of **Mentoring**, a switch with **View** and **Manage** opens the list of every plan.

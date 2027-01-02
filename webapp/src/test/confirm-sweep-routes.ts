@@ -12,6 +12,7 @@ import type { SweptRoute } from "@/test/confirm-sweep";
 import {
 	DIRECTORY_PERSON,
 	GITLAB_WORKSPACE,
+	LEARNING_ENTRY_KEY,
 	MCP_REQUEST,
 	MENTORING_PLAN_ID,
 	PAIRING_REQUEST,
@@ -164,6 +165,22 @@ export const WORKSPACE_ADMIN_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/admin/onboarding": {
 		url: "/w/acme/admin/onboarding",
 		heading: "Settings",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/learning/": {
+		url: "/w/acme/admin/learning",
+		heading: "Learning",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/learning/entries/$key": {
+		url: `/w/acme/admin/learning/entries/${LEARNING_ENTRY_KEY}`,
+		heading: "Keep each commit to one logical change",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/learning/catalog": {
+		url: "/w/acme/admin/learning/catalog",
+		heading: "Take from the catalog",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/learning/releases": {
+		url: "/w/acme/admin/learning/releases",
+		heading: "New texts of the catalog",
 	},
 	"/_authenticated/w/$workspaceSlug/admin/mentoring-plans/": {
 		url: "/w/acme/admin/mentoring-plans",

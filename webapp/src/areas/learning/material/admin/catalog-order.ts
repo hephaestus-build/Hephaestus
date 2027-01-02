@@ -104,10 +104,7 @@ const catalog = definePrimitive({
 			draft: "groupDraft",
 			preview: true,
 			disabled: ({ key }) => !options().rules.canMoveGroup(key) || store.get().entryDraft !== null,
-			label: (key) => {
-				const name = options().rules.groupLabel(key);
-				return name === undefined ? undefined : `${name} group`;
-			},
+			label: (key) => options().rules.groupLabel(key),
 			message: (message) => moveMessage(message),
 			set: (order, { reason }) => {
 				const draft = store.get().groupDraft;

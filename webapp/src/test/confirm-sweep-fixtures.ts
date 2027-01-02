@@ -54,6 +54,16 @@ import {
 } from "@/areas/learning/catalog/adoption/admin/review/fixtures";
 import { mockDefinitionOptions } from "@/areas/learning/material/admin/fixtures";
 import {
+	catalogItems,
+	entryByKey,
+	entryVersions,
+	entryVersionTexts,
+	managedEntries,
+	offeredPractice,
+	practiceText,
+	releases,
+} from "@/areas/learning/material/manage/learning-fixtures";
+import {
 	DRAFT_PLAN,
 	PLAN_SUMMARIES,
 	TIMELINES,
@@ -127,6 +137,7 @@ export const WORK_ITEM_DETAIL = {
 } satisfies AdmittedWorkDetail;
 
 export const MENTORING_PLAN_ID = DRAFT_PLAN.id;
+export const LEARNING_ENTRY_KEY = "keep-each-commit-to-one-logical-change";
 /** One row of each kind: more of them would only repeat the same controls. */
 const SWEPT_PLAN: MentoringPlan = {
 	...DRAFT_PLAN,
@@ -1139,6 +1150,23 @@ export function workspaceHandlers() {
 		http.get(`*/workspaces/${WORKSPACE}/mentoring-plans`, () =>
 			HttpResponse.json([{ ...OWN_PLAN, contactName: "Ada Lovelace", youAreContact: true }]),
 		),
+		http.get(`*/workspaces/${WORKSPACE}/learning/entries`, () => HttpResponse.json(managedEntries)),
+		http.get(`*/workspaces/${WORKSPACE}/learning/entries/${LEARNING_ENTRY_KEY}/draft`, () =>
+			HttpResponse.json({ ...practiceText, ...entryByKey(LEARNING_ENTRY_KEY).draft }),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/learning/entries/${LEARNING_ENTRY_KEY}/versions`, () =>
+			HttpResponse.json(entryVersions),
+		),
+		http.get<{ number: string }>(
+			`*/workspaces/${WORKSPACE}/learning/entries/${LEARNING_ENTRY_KEY}/versions/:number`,
+			({ params: { number } }) =>
+				HttpResponse.json(entryVersionTexts.find((version) => version.number === Number(number))),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/learning/catalog`, () => HttpResponse.json(catalogItems)),
+		http.get(`*/workspaces/${WORKSPACE}/learning/catalog/:key`, () =>
+			HttpResponse.json(offeredPractice),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/learning/releases`, () => HttpResponse.json(releases)),
 		http.get(`*/workspaces/${WORKSPACE}/admin/mentoring-plans`, () =>
 			HttpResponse.json(PLAN_SUMMARIES),
 		),
