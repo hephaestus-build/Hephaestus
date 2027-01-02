@@ -13,8 +13,7 @@ public class DeletedReviewCalls {
     private final LlmUsageRecorder usage;
 
     /**
-     * Settles each open call at its upper bound, so the budget keeps its charge. The caller holds the locks of the
-     * reviews.
+     * Settles each open call at its upper bound and detaches the receipts. The caller holds the review locks.
      */
     public void settle(long workspaceId, Collection<UUID> reviewIds) {
         usage.settleBeforeDeletion(workspaceId, reviewIds);

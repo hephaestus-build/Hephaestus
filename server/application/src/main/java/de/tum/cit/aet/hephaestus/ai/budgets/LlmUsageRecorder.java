@@ -254,7 +254,10 @@ public class LlmUsageRecorder {
     /** The caller holds the locks of the reviews and deletes them in this transaction. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void settleBeforeDeletion(long workspaceId, Collection<UUID> reviewIds) {
-        if (!reviewIds.isEmpty()) reportSettled(usageRepository.settleCallsOfReviews(workspaceId, reviewIds));
+        if (reviewIds.isEmpty()) return;
+        int settled = usageRepository.settleCallsOfReviews(workspaceId, reviewIds);
+        usageRepository.detachReviews(workspaceId, reviewIds);
+        reportSettled(settled);
     }
 
     private void reportSettled(int count) {

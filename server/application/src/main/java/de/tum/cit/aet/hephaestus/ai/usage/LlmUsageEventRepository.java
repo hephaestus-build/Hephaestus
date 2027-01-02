@@ -331,6 +331,15 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
         """, nativeQuery = true)
     int settleCallsOfReviews(@Param("workspaceId") long workspaceId, @Param("reviewIds") Collection<UUID> reviewIds);
 
+    /** The receipt stays after the review goes. The caller has settled open calls under the review locks. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+        UPDATE llm_usage_event SET review_id=NULL
+        WHERE workspace_id=:workspaceId AND review_id IN (:reviewIds)
+        """, nativeQuery = true)
+    void detachReviews(@Param("workspaceId") long workspaceId, @Param("reviewIds") Collection<UUID> reviewIds);
+
     /** The calls of the sessions of an unclaimed account belong to the account that claimed it. */
     @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("A claim joins two accounts of one person, in every workspace of their sessions")

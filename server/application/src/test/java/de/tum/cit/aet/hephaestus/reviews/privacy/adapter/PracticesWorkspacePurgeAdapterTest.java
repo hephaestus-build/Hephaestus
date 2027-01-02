@@ -90,6 +90,11 @@ class PracticesWorkspacePurgeAdapterTest extends BaseIntegrationTest {
                 null);
         data.openRun(review);
         var call = data.openCall(review);
+        var measured = data.openCall(review);
+        jdbc.sql("UPDATE llm_usage_event SET call_state='SETTLED',cost_usd=0.15 WHERE id=:id AND workspace_id=:ws")
+                .param("id", measured)
+                .param("ws", workspace)
+                .update();
 
         purge.deleteWorkspaceData(workspace);
 
@@ -106,5 +111,14 @@ class PracticesWorkspacePurgeAdapterTest extends BaseIntegrationTest {
                 .containsEntry("call_state", "SETTLED")
                 .containsEntry("review_id", null)
                 .containsEntry("bounded", true);
+        assertThat(jdbc.sql("""
+                        SELECT review_id IS NULL AND call_state='SETTLED' AND cost_usd=0.15
+                        FROM llm_usage_event WHERE id=:id AND workspace_id=:ws
+                        """)
+                        .param("id", measured)
+                        .param("ws", workspace)
+                        .query(Boolean.class)
+                        .single())
+                .isTrue();
     }
 }

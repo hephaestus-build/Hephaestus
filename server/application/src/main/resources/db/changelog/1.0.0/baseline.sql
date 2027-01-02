@@ -12050,9 +12050,6 @@ ALTER TABLE ONLY public.llm_usage_event
     ADD CONSTRAINT sfk_llm_usage_event_payer_account FOREIGN KEY (organization_id, payer_account_id) REFERENCES public.account(organization_id, id) ON DELETE SET NULL (payer_account_id);
 
 ALTER TABLE ONLY public.llm_usage_event
-    ADD CONSTRAINT sfk_llm_usage_event_review FOREIGN KEY (review_id, workspace_id) REFERENCES public.review(id, workspace_id) ON DELETE SET NULL (review_id);
-
-ALTER TABLE ONLY public.llm_usage_event
     ADD CONSTRAINT sfk_llm_usage_event_session_account FOREIGN KEY (organization_id, session_account_id) REFERENCES public.account(organization_id, id) ON DELETE SET NULL (session_account_id);
 
 ALTER TABLE ONLY public.llm_usage_event
