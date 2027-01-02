@@ -26,8 +26,8 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRo
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleService;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspacePurgeContributor;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.host.HostSessionClient;
-import de.tum.cit.aet.hephaestus.reviews.privacy.adapter.PracticesWorkspacePurgeAdapter;
 import de.tum.cit.aet.hephaestus.reviews.requests.host.dto.HostBoardReviewStartedDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.host.AbstractHostSessionIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
@@ -50,6 +50,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -186,7 +187,7 @@ class EndedVersionRunIntegrationTest extends AbstractHostSessionIntegrationTest 
             boolean deleteFirst,
             @Autowired MeetingTransactions meetings,
             @Autowired ReviewRequestTransactions writes,
-            @Autowired PracticesWorkspacePurgeAdapter purge,
+            @Autowired @Qualifier("practicesWorkspacePurgeAdapter") WorkspacePurgeContributor purge,
             @Autowired LlmUsageRecorder usage) {
         var review = requested(submitted());
         var run = run(review);
