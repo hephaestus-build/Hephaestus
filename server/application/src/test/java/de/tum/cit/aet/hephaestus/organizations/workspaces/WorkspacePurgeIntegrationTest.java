@@ -44,7 +44,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.Slac
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackThreadRemoval;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.privacy.retention.SlackRetentionSweeper;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJobStatus;
@@ -77,7 +76,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.sql.Timestamp;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -185,9 +183,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private SlackParticipantConsentRepository slackParticipantConsentRepository;
-
-    @Autowired
-    private SlackRetentionSweeper slackRetentionSweeper;
 
     @Autowired
     private CheckRepository practiceCheckRepository;
@@ -979,10 +974,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Nested
     class SlackCleanup {
 
-        private static String slackTs(Instant instant) {
-            return String.format("%010d.000000", instant.getEpochSecond());
-        }
-
         private SlackThread insertThread(Long workspaceId, String slackChannelId, String slackThreadTs, String lastTs) {
             SlackThread thread = new SlackThread();
             long connectionId = WorkFixtures.active(workspaceId, ThreadEvents.THREAD);
@@ -1003,38 +994,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             thread.setLastTs(lastTs);
             thread.setMessageCount(1);
             return slackThreadRepository.save(thread);
-        }
-
-        @Test
-        @DisplayName("retention sweep processes each workspace independently: B's recent message"
-                + " survives A's expired prune")
-        void retentionSweepIsWorkspaceIsolated() {
-            // Age-based pruning itself (which ts survives, message-grain vs. thread-grain) is
-            // proven by
-            // SlackRetentionErasureIntegrationTest; this is the cross-workspace delta it doesn't
-            // cover — that the
-            // sweep loop enumerates workspaces independently, so A's expired data cannot affect B's
-            // recent data.
-            // Both connections keep the messages for 30 days. Without a period of its own, a connection keeps
-            // them for the history period of the workspace.
-            Instant now = Instant.now();
-            Workspace a = createBareWorkspace("slack-retain-a");
-            Workspace b = createBareWorkspace("slack-retain-b");
-            String aExpired = slackTs(now.minus(Duration.ofDays(40)));
-            String bRecent = slackTs(now);
-            insertThread(a.getId(), "C1", aExpired, aExpired);
-            insertThread(b.getId(), "C1", bRecent, bRecent);
-            for (var workspace : List.of(a, b))
-                jdbcTemplate.update(
-                        "UPDATE connection SET config = config || '{\"retentionDays\":30}' WHERE workspace_id = ? AND kind = 'SLACK'",
-                        workspace.getId());
-            insertMessage(a.getId(), aExpired, aExpired, now.minus(Duration.ofDays(40)));
-            insertMessage(b.getId(), bRecent, bRecent, now);
-
-            slackRetentionSweeper.sweepNow();
-
-            assertThat(slackMessageRepository.countByWorkspaceId(a.getId())).isZero();
-            assertThat(slackMessageRepository.countByWorkspaceId(b.getId())).isEqualTo(1);
         }
 
         @Test

@@ -8,30 +8,24 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.commands.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackThreadRemoval;
-import de.tum.cit.aet.hephaestus.learning.practice.Practice;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.reviews.checks.StoredChecks;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewItemRepository;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewPracticeRepository;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRepository;
-import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace.SelectedByTest;
+import de.tum.cit.aet.hephaestus.testconfig.SlackThreadTestSupport;
+import de.tum.cit.aet.hephaestus.testconfig.StoredCheckFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -50,25 +44,17 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest implements ServiceWorkspace {
 
     @Autowired
-    private ReviewPracticeRepository assignments;
-
-    @Autowired
-    private ReviewItemRepository reviewItems;
+    private ApplicationContext context;
 
     @Autowired
     private MembershipService memberships;
-
-    @Autowired
-    private PracticeVersionService practiceVersions;
-
-    @Autowired
-    private ReviewRepository reviews;
 
     @Autowired
     private SlackRetentionSweeper slackRetentionSweeper;
@@ -77,13 +63,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest implement
     private SlackThreadRepository slackThreadRepository;
 
     @Autowired
-    private CheckRepository practiceCheckRepository;
-
-    @Autowired
     private FeedbackResponseRepository responses;
-
-    @Autowired
-    private StoredChecks stored;
 
     @Autowired
     private ProviderUserRepository userRepository;
@@ -123,7 +103,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest implement
     private Workspace workspace;
     private SlackThreadTestSupport slack;
     private long connectionId;
-    private Practice practice;
+    private StoredCheckFixtures checks;
     private IdentityProvider github;
     private long recipientAccountId;
 
@@ -146,7 +126,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest implement
         slack = new SlackThreadTestSupport(fixtureRows, connectionId);
         slack.seedChannel(workspace.getId(), "T1", "C1", "ACTIVE");
         github = provider;
-        practice = savePractice(workspace);
+        checks = new StoredCheckFixtures(context, fixtureRows, workspace, "retain-practice");
         recipientAccountId = memberships.accountIdForUser(userRepository
                 .save(TestUserFactory.createUser(100L, "retain-recipient", provider))
                 .getId());
@@ -186,7 +166,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest implement
                 .get()
                 .extracting(SlackThread::getLastTs)
                 .isEqualTo(tsOf(reply));
-        assertThat(practiceCheckRepository.findById(check)).isPresent();
+        assertThat(checks.has(check)).isTrue();
         assertThat(responses.findById(lastResponseId)).isPresent();
     }
 
@@ -217,14 +197,14 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest implement
         assertThat(slackThreadRepository.findById(agedThreadId)).isEmpty();
         assertThat(itemEnded(agedItem)).isTrue();
         assertThat(itemEnded(freshItem)).isFalse();
-        assertThat(practiceCheckRepository.findById(agedObs)).isEmpty();
+        assertThat(checks.has(agedObs)).isFalse();
         assertThat(responses.findById(agedResponse)).isEmpty();
 
         assertThat(slackThreadRepository.findById(freshThreadId)).isPresent();
-        assertThat(practiceCheckRepository.findById(freshObs)).isPresent();
+        assertThat(checks.has(freshObs)).isTrue();
         assertThat(responses.findById(freshResponse)).isPresent();
 
-        assertThat(practiceCheckRepository.findById(prObs)).isPresent();
+        assertThat(checks.has(prObs)).isTrue();
 
         assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM slack.message WHERE slack_ts = 'agedmsg.1'", Long.class))
@@ -477,16 +457,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest implement
     }
 
     private UUID seedThreadCheck(long threadId) {
-        var bound = SlackThreadTestSupport.seedThreadCheck(
-                reviews,
-                assignments,
-                reviewItems,
-                fixtureRows,
-                stored,
-                workspace.getId(),
-                practice,
-                threadId,
-                recipientAccountId);
+        var bound = checks.onThread(threadId, recipientAccountId);
         lastResponseId = bound.responseId();
         return bound.checkId();
     }
@@ -499,12 +470,6 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest implement
         StoredWorkFixtures.connect(jdbcTemplate, space.getId(), connection, place);
         var item = StoredWorkFixtures.work(jdbcTemplate, place, true, 1, "Other work", null)
                 .select(space.getId(), connection);
-        return SlackThreadTestSupport.seedCheck(
-                        reviews, assignments, reviewItems, item, stored, space.getId(), practice, account)
-                .getId();
-    }
-
-    private Practice savePractice(Workspace ws) {
-        return SlackThreadTestSupport.newPractice(practiceVersions, ws, "retain-practice");
+        return checks.on(item, account);
     }
 }

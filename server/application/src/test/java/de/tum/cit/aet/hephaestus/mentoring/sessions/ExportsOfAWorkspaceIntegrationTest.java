@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtur
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.commands.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.connection.SlackConnectionStrategy;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.sync.events.SlackDirectChanges;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.sync.events.SlackDirectChanges.Change;
@@ -35,6 +34,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
+import de.tum.cit.aet.hephaestus.testconfig.SlackThreadTestSupport;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;

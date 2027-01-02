@@ -12,23 +12,17 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionReposi
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.access.events.SlackParticipantConsentService;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.commands.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.consent.SlackParticipantConsentRepository;
-import de.tum.cit.aet.hephaestus.learning.practice.Practice;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.reviews.checks.StoredChecks;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewItemRepository;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewPracticeRepository;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRepository;
-import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
+import de.tum.cit.aet.hephaestus.testconfig.SlackThreadTestSupport;
+import de.tum.cit.aet.hephaestus.testconfig.StoredCheckFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import java.time.Duration;
 import java.time.Instant;
@@ -42,6 +36,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
@@ -54,6 +49,9 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
     private static final AtomicLong TEAMS = new AtomicLong(System.nanoTime() % 1_000_000);
     private static final String CHANNEL = "CPREFS";
     private static final String SLACK_USER = "UOWNER";
+
+    @Autowired
+    private ApplicationContext context;
 
     @Autowired
     private WebTestClient http;
@@ -78,25 +76,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
     private SlackParticipantConsentService consentService;
 
     @Autowired
-    private PracticeVersionService practiceVersions;
-
-    @Autowired
-    private ReviewRepository reviews;
-
-    @Autowired
-    private ReviewPracticeRepository assignments;
-
-    @Autowired
-    private ReviewItemRepository reviewItems;
-
-    @Autowired
-    private CheckRepository checks;
-
-    @Autowired
     private FeedbackResponseRepository responses;
-
-    @Autowired
-    private StoredChecks stored;
 
     private Workspace workspace;
     private long account;
@@ -131,9 +111,9 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         insertMessage("own.1", account, SLACK_USER);
         insertMessage("own.2", null, SLACK_USER);
         insertMessage("other.1", otherAccount, "UOTHER");
-        Practice practice = SlackThreadTestSupport.newPractice(practiceVersions, workspace, "prefs-practice");
-        var own = bind(practice, thread, account);
-        var others = bind(practice, thread, otherAccount);
+        var checks = new StoredCheckFixtures(context, fixtureRows, workspace, "prefs-practice");
+        var own = checks.onThread(thread, account);
+        var others = checks.onThread(thread, otherAccount);
 
         var listed = preferencesOfTeam();
         assertThat(listed).singleElement().satisfies(entry -> {
@@ -158,13 +138,11 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         Awaitility.await().pollInSameThread().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
             assertThat(responses.findByIdAndWorkspaceId(own.responseId(), workspace.getId()))
                     .isEmpty();
-            assertThat(checks.findByIdAndWorkspaceId(own.checkId(), workspace.getId()))
-                    .isEmpty();
+            assertThat(checks.has(own.checkId())).isFalse();
         });
         assertThat(responses.findByIdAndWorkspaceId(others.responseId(), workspace.getId()))
                 .isPresent();
-        assertThat(checks.findByIdAndWorkspaceId(others.checkId(), workspace.getId()))
-                .isPresent();
+        assertThat(checks.has(others.checkId())).isTrue();
         assertThat(preferencesOfTeam()).singleElement().satisfies(entry -> {
             assertThat(entry.slackAccountConnected()).isFalse();
             assertThat(entry.channelMessagesAllowed()).isFalse();
@@ -460,11 +438,6 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         return all.workspaces().stream()
                 .filter(entry -> entry.slackTeamId().equals(team))
                 .toList();
-    }
-
-    private SlackThreadTestSupport.ThreadCheck bind(Practice practice, long thread, long about) {
-        return SlackThreadTestSupport.seedThreadCheck(
-                reviews, assignments, reviewItems, fixtureRows, stored, workspace.getId(), practice, thread, about);
     }
 
     private void insertMessage(String slackTs, @Nullable Long authorAccountId, String authorSlackUserId) {

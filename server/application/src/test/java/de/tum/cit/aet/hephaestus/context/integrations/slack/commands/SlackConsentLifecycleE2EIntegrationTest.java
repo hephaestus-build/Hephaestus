@@ -68,8 +68,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.S
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.sync.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEvents;
-import de.tum.cit.aet.hephaestus.learning.practice.Practice;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipService;
@@ -82,14 +80,11 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.reviews.checks.StoredChecks;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewItemRepository;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewPracticeRepository;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRepository;
-import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
+import de.tum.cit.aet.hephaestus.testconfig.SlackThreadTestSupport;
+import de.tum.cit.aet.hephaestus.testconfig.StoredCheckFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.sql.Timestamp;
@@ -132,19 +127,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest implem
     private WorkspaceLocks workspaceLocks;
 
     @Autowired
-    private ReviewPracticeRepository assignments;
-
-    @Autowired
-    private ReviewItemRepository reviewItems;
-
-    @Autowired
     private MembershipService memberships;
-
-    @Autowired
-    private PracticeVersionService practiceVersions;
-
-    @Autowired
-    private ReviewRepository reviews;
 
     @Autowired
     private SlackMonitoredChannelRepository monitoredChannelRepository;
@@ -180,13 +163,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest implem
     private ConversationContextLocks contextFence;
 
     @Autowired
-    private CheckRepository practiceCheckRepository;
-
-    @Autowired
     private FeedbackResponseRepository responses;
-
-    @Autowired
-    private StoredChecks stored;
 
     @Autowired
     private AccountRepository accounts;
@@ -234,7 +211,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest implem
     private long workspaceId;
     private long u1MemberId;
     private long u2MemberId;
-    private Practice practice;
+    private StoredCheckFixtures checks;
 
     @Override
     public long serviceWorkspaceId() {
@@ -265,7 +242,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest implem
         var grant = SlackThreadTestSupport.connect(connectionRepository, workspaceId, TEAM)
                 .connection();
         connectionId = grant.connectionId();
-        practice = savePractice(workspace);
+        checks = new StoredCheckFixtures(context, fixtureRows, workspace, "e2e-practice");
         when(history.findStored(workspaceId))
                 .thenReturn(List.of(new StoredTeam(workspaceId, connectionId, TEAM, null, false)));
         when(teams.findActive(workspaceId))
@@ -450,10 +427,10 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest implem
                 .findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(workspaceId, TEAM, C1, rootTs)
                 .orElseThrow()
                 .getId();
-        SlackThreadTestSupport.ThreadCheck u1Conv = seedThreadCheck(settledThreadId, u1MemberId);
+        SlackThreadTestSupport.ThreadCheck u1Conv = checks.onThread(settledThreadId, u1MemberId);
         UUID u1Obs = u1Conv.checkId();
         UUID u1Response = u1Conv.responseId();
-        SlackThreadTestSupport.ThreadCheck u2Conv = seedThreadCheck(settledThreadId, u2MemberId);
+        SlackThreadTestSupport.ThreadCheck u2Conv = checks.onThread(settledThreadId, u2MemberId);
         UUID u2Obs = u2Conv.checkId();
         UUID u2Response = u2Conv.responseId();
 
@@ -480,9 +457,9 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest implem
         assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, C1, tsAfter))
                 .isFalse();
         assertThat(participantIds(settledThreadId)).containsExactly(u2MemberId);
-        assertThat(practiceCheckRepository.findById(u1Obs)).isEmpty();
+        assertThat(checks.has(u1Obs)).isFalse();
         assertThat(responses.findById(u1Response)).isEmpty();
-        assertThat(practiceCheckRepository.findById(u2Obs)).isPresent();
+        assertThat(checks.has(u2Obs)).isTrue();
         assertThat(responses.findById(u2Response)).isPresent();
 
         consentService.transition(workspaceId, C2, ConsentState.ACTIVE, "sibling active");
@@ -500,7 +477,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest implem
         assertThat(currentChannel(C1).getConsentState()).isEqualTo(ConsentState.REVOKED);
         assertThat(threadCount(C1)).isZero();
         assertThat(messageCount(C1)).isZero();
-        assertThat(practiceCheckRepository.findById(u2Obs)).isEmpty();
+        assertThat(checks.has(u2Obs)).isFalse();
         assertThat(responses.findById(u2Response)).isEmpty();
         assertThat(auditToStates(C1))
                 .containsExactly(
@@ -836,14 +813,5 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest implem
                 workspaceId,
                 channelId);
         return n == null ? 0 : n;
-    }
-
-    private SlackThreadTestSupport.ThreadCheck seedThreadCheck(long threadId, long aboutUserId) {
-        return SlackThreadTestSupport.seedThreadCheck(
-                reviews, assignments, reviewItems, fixtureRows, stored, workspaceId, practice, threadId, aboutUserId);
-    }
-
-    private Practice savePractice(Workspace ws) {
-        return SlackThreadTestSupport.newPractice(practiceVersions, ws, "e2e-practice");
     }
 }

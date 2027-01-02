@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.context.integrations.slack.access.channel;
+package de.tum.cit.aet.hephaestus.context.integrations.slack.privacy.retention;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
@@ -11,12 +11,13 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtur
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.access.channel.SlackChannelConsentService;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.access.channel.SlackChannelJoinActions;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackMonitoredChannel.PauseReason;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackMonitoredChannelRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.privacy.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEventHandling;

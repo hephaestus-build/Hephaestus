@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.context.integrations.slack.sync.events;
+package de.tum.cit.aet.hephaestus.context.integrations.slack.privacy.retention;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -26,7 +26,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.context.evidence.ConversationCopies;
 import de.tum.cit.aet.hephaestus.context.evidence.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.access.events.SlackParticipantConsentService;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.commands.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messaging.SlackTs;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.consent.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.consent.SlackChannelConsentGate;
@@ -47,7 +46,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.S
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackLooks;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackPersonErasureService;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackThreadRemoval;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.privacy.retention.SlackDataEraser;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.sync.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEventHandling;
@@ -66,11 +65,13 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
+import de.tum.cit.aet.hephaestus.testconfig.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -170,6 +171,12 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
 
     @Autowired
     private SlackDataEraser dataEraser;
+
+    @Autowired
+    private SlackLooks looks;
+
+    @Autowired
+    private OwnerScope owners;
 
     private MessageTeams teams;
     private MessageHistory history;
@@ -476,6 +483,29 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                         workspaceId, TEAM, CHANNEL, "100.1"))
                 .hasValueSatisfying(
                         thread -> assertThat(thread.getParticipantAccountIds()).isEmpty());
+    }
+
+    /** An opt-out deletes the messages, so the threads are read before. */
+    @Test
+    void shouldKnowTheThreadsThatAPersonWroteIn() {
+        var slack = new SlackThreadTestSupport(fixtureRows, connectionId);
+        slack.seedThread(workspaceId, CHANNEL, "1795680000.000000", "1795680000.000000", 1, "{}");
+        long theirs = slack.seedThread(workspaceId, CHANNEL, "1795680900.000000", "1795680960.000000", 2, "{}")
+                .itemId();
+        fixtureRows.update("""
+                INSERT INTO slack.message
+                    (workspace_id,connection_id,slack_team_id,slack_channel_id,slack_ts,slack_thread_ts,author_slack_user_id,text)
+                VALUES (?,?,'T1','C1','1795680900.000000',NULL,'UOUT','First'),
+                    (?,?,'T1','C1','1795680960.000000','1795680900.000000','UOUT','Second'),
+                    (?,?,'T1','C1','1795680000.000000',NULL,'UOK','Of somebody else')
+                """, workspaceId, connectionId, workspaceId, connectionId, workspaceId, connectionId);
+
+        var written = new TransactionTemplate(transactionManager).execute(_ -> {
+            owners.ofWorkspaceJob(workspaceId);
+            return looks.written(workspaceId, TEAM, OPTED_OUT_USER, null);
+        });
+
+        assertThat(written).isEqualTo(Map.of(theirs, Instant.ofEpochSecond(1795680900)));
     }
 
     private SlackParticipantConsentService consentService() {

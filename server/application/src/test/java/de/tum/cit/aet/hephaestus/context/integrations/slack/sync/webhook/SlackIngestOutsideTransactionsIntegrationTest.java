@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnecti
 import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnections.StoredTeam;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.context.evidence.ConversationCopies;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.commands.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.client.LocalSlack;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messaging.LocalSlackMessages;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messaging.SlackMembershipUnavailableException;
@@ -49,6 +48,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
+import de.tum.cit.aet.hephaestus.testconfig.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.io.IOException;

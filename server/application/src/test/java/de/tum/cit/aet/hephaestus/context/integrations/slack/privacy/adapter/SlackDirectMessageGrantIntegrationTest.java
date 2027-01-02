@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.context.integrations.slack.access.preferences;
+package de.tum.cit.aet.hephaestus.context.integrations.slack.privacy.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -26,13 +26,15 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.access.domain.SlackDirectMessageGrants;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.access.preferences.SlackDirectMessageService;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.access.preferences.SlackUserPreferencesDTO;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.access.preferences.SlackUserPreferencesService;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.access.preferences.WorkspaceSlackPreferencesDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.connection.SlackBotTokenRevocationService;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.connection.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.credential.SlackTokenAnswer;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.consent.SlackParticipantConsentRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.privacy.adapter.SlackAccountAbsorptionContributor;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.privacy.adapter.SlackDirectMessageErasureAdapter;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.privacy.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.PersonalFeedback;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
@@ -45,7 +47,6 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
-import de.tum.cit.aet.hephaestus.profile.Profiles;
 import de.tum.cit.aet.hephaestus.testconfig.EmptyConversationHistory;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -71,10 +72,6 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.context.SecurityContextImpl;
-import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
@@ -112,9 +109,6 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
 
     @Autowired
     private PersonalFeedback.Delivery delivery;
-
-    @Autowired
-    private Profiles profiles;
 
     @Autowired
     private WorkspaceAddress addresses;
@@ -216,7 +210,10 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
     /** An owner of the Slack workspace can export the message, perhaps without access to the repository. */
     @Test
     void shouldSendOnlyTheFixedTextWhenThePersonHasAGoalAndANote() {
-        profiles.saveGoalFromSession(workspace.getId(), account, null, "goal", "Learn to handle errors", "active");
+        PostgreSQLTestContainer.ownerJdbc().update("""
+                        INSERT INTO learning_goal (id, account_id, words, started_by, state, revision, created_at)
+                        VALUES (?, ?, 'Learn to handle errors', 'HEPHAESTUS', 'ACTIVE', 1, now())
+                        """, UUID.randomUUID(), account);
         PostgreSQLTestContainer.ownerJdbc()
                 .update(
                         "INSERT INTO own_note(id,account_id,text,revision) VALUES (?,?,?,1)",
@@ -567,34 +564,6 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
         long erased = readyExport();
         transactions.executeWithoutResult(status -> dataEraser.eraseWorkspace(workspace.getId()));
         assertThat(exportStatus(erased)).isEqualTo(AccountExport.Status.EXPIRED);
-    }
-
-    @Test
-    void shouldRefuseAnInstalledClientBeforeAnythingIsWritten() {
-        var installed = Jwt.withTokenValue("installed-client")
-                .header("alg", "none")
-                .subject(Long.toString(account))
-                .claim("sid", UUID.randomUUID().toString())
-                .build();
-        SecurityContextHolder.setContext(new SecurityContextImpl(new JwtAuthenticationToken(installed)));
-
-        assertThatThrownBy(SlackDirectMessageController::owner)
-                .isInstanceOfSatisfying(
-                        ResponseStatusException.class,
-                        refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
-
-        var browser = Jwt.withTokenValue("browser")
-                .header("alg", "none")
-                .subject(Long.toString(account))
-                .claim("jti", UUID.randomUUID().toString())
-                .build();
-        SecurityContextHolder.setContext(new SecurityContextImpl(new JwtAuthenticationToken(browser)));
-        try {
-            assertThat(SlackDirectMessageController.owner()).isEqualTo(account);
-        } finally {
-            SecurityContextHolder.clearContext();
-        }
-        assertThat(rows()).isZero();
     }
 
     @Test

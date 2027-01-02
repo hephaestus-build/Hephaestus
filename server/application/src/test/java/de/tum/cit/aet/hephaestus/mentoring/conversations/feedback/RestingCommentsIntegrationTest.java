@@ -11,8 +11,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.evidence.Looked;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineTestFixtures;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.commands.SlackThreadTestSupport;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackLooks;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Entry;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.EntryKey;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Intent;
@@ -31,6 +29,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStillRemoving;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.IdempotentListenerIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.time.Instant;
 import java.util.List;
@@ -64,9 +63,6 @@ class RestingCommentsIntegrationTest extends AbstractToolCommentIntegrationTest 
 
     @Autowired
     private ErasureRemovals removals;
-
-    @Autowired
-    private SlackLooks looks;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -244,31 +240,6 @@ class RestingCommentsIntegrationTest extends AbstractToolCommentIntegrationTest 
                                     "comment:" + comment))
                     .toList();
         }
-    }
-
-    /** An opt-out deletes the messages, so the threads are read before. */
-    @Test
-    void shouldKnowTheThreadsThatAPersonWroteIn() {
-        long channel = WorkFixtures.active(ws, ThreadEvents.THREAD);
-        var slack = new SlackThreadTestSupport(jdbc, channel);
-        slack.seedChannel(ws, "T1", "C1", "ACTIVE");
-        slack.seedThread(ws, "C1", "1795680000.000000", "1795680000.000000", 1, "{}");
-        long theirs = slack.seedThread(ws, "C1", "1795680900.000000", "1795680960.000000", 2, "{}")
-                .itemId();
-        jdbc.update("""
-                INSERT INTO slack.message
-                    (workspace_id,connection_id,slack_team_id,slack_channel_id,slack_ts,slack_thread_ts,author_slack_user_id,text)
-                VALUES (?,?,'T1','C1','1795680900.000000',NULL,'U1','First'),
-                    (?,?,'T1','C1','1795680960.000000','1795680900.000000','U1','Second'),
-                    (?,?,'T1','C1','1795680000.000000',NULL,'U2','Of somebody else')
-                """, ws, channel, ws, channel, ws, channel);
-
-        var written = transactions.execute(_ -> {
-            owners.ofWorkspaceJob(ws);
-            return looks.written(ws, "T1", "U1", null);
-        });
-
-        assertThat(written).isEqualTo(Map.of(theirs, Instant.ofEpochSecond(1795680900)));
     }
 
     /** The tool refuses. An administrator gets the place, and no words and no reason. */

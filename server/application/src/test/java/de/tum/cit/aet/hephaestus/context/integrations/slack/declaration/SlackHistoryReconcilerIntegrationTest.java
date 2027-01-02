@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.context.integrations.slack.sync.sync;
+package de.tum.cit.aet.hephaestus.context.integrations.slack.declaration;
 
 import static de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures.messageUse;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -35,7 +35,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.access.channel.Slack
 import de.tum.cit.aet.hephaestus.context.integrations.slack.access.channel.SlackChannelConsentService.SlackChannelActivatedEvent;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.access.channel.SlackChannelMetadataRefresher;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.access.channel.SlackChannelSyncRequest;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.commands.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messaging.SlackMessageService.ConversationLookup;
@@ -44,7 +43,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messagin
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messaging.SlackMessageService.SlackConversationInfo;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messaging.SlackTs;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.declaration.SlackSync;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.consent.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.consent.SlackChannelConsentGate;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.consent.SlackParticipantConsentGate;
@@ -64,6 +62,11 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.S
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackHistory;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.sync.events.SlackIngestService;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.sync.sync.SlackChannelHistorySyncService;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.sync.sync.SlackChannelMemberSync;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.sync.sync.SlackHistoryReconciler;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.sync.sync.SlackHistoryTestSupport;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.sync.sync.SlackSyncProperties;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJobRequest;
@@ -86,6 +89,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobAspect;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -364,7 +368,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
     }
 
     private void reconcile() {
-        reconciler.reconcileOlder(connection, List.of(channel), RETENTION_FLOOR, null, () -> false);
+        SlackHistoryTestSupport.checkOlder(reconciler, connection, channel, RETENTION_FLOOR);
     }
 
     @Test
@@ -417,14 +421,10 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
         store(workspaceId, TEAM, justStored, "posted a moment ago");
         store(workspaceId, TEAM, settled, "deleted a while ago");
 
-        String oldest = SlackTs.ofInstant(NOW.minus(Duration.ofHours(1)));
-        reconciler.removeAbsent(
-                connection,
-                channel,
-                reconciler.stored(workspaceId, "T1", CHANNEL, oldest, SlackTs.ofInstant(NOW)),
-                Map.of(),
-                new SlackSyncBudget(5, Duration.ZERO),
-                () -> false);
+        channel.setLastHistorySyncedTs(SlackTs.ofInstant(NOW));
+        channel = channelRows.saveAndFlush(channel);
+
+        reconcile();
 
         assertThat(stored(workspaceId, justStored).getText()).isEqualTo("posted a moment ago");
         assertThat(stored(workspaceId, settled).getText()).isNull();

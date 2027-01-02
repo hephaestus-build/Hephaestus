@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.context.entities.items.chat.item;
+package de.tum.cit.aet.hephaestus;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.context.commands.action.AgentActions;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnections.MessageHistory;
+import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.evidence.ConversationCopies;
 import de.tum.cit.aet.hephaestus.context.evidence.ConversationFeedbackErasure;

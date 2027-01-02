@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.context.integrations.slack.queries.item;
+package de.tum.cit.aet.hephaestus.reviews.triggers;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -46,6 +46,9 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.Slac
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackThreadRows;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackChannelErasure;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.privacy.retention.SlackRetentionPurger;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.queries.item.SlackThreadEventScheduler;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.queries.item.ThreadItemSource;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.queries.item.ThreadReferences;
 import de.tum.cit.aet.hephaestus.context.queries.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
@@ -66,8 +69,6 @@ import de.tum.cit.aet.hephaestus.reviews.runs.ItemEventState;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.reviews.triggers.ReviewDue;
-import de.tum.cit.aet.hephaestus.reviews.triggers.ReviewedItemListener;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;

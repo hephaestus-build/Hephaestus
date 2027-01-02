@@ -1,8 +1,8 @@
-package de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle;
+package de.tum.cit.aet.hephaestus.context.integrations.slack.privacy.retention;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.context.integrations.slack.privacy.retention.SlackDataEraser;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackChannelErasure;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationErasureInterleavings;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationErasureInterleavings.Order;

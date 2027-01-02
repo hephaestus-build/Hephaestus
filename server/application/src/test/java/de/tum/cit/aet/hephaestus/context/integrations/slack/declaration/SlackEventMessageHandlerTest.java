@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.context.integrations.slack.sync.webhook;
+package de.tum.cit.aet.hephaestus.context.integrations.slack.declaration;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.commands.events.Slac
 import de.tum.cit.aet.hephaestus.context.integrations.slack.commands.events.SlackMemberJoinedChannelEventHandler;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.commands.onboarding.SlackAppHomeOpenedEventHandler;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.commands.onboarding.SlackAppHomeService;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.sync.webhook.SlackQuestions;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;

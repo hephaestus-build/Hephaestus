@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.context.commands.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageGrant;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionDataErasure;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLocks;
@@ -35,6 +36,7 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.DirectMessageAnswe
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.commands.messaging.SlackInteractiveReplyAdapter;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackCalls;
@@ -46,7 +48,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messagin
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messaging.SlackMetrics;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messaging.SlackTs;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.identity.SlackConversationIdentityResolver;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.privacy.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.sync.events.KeywordSlackConversationInputGuard;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.sync.webhook.SlackQuestions;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.sync.webhooks.ingress.SlackSubjectKeyDeriver;
@@ -68,6 +69,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AiRefusalReason;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -144,7 +146,10 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     private ConnectionProblemRecorder problems;
 
     @Autowired
-    private SlackDataEraser eraser;
+    private List<ConnectionDataErasure> erasures;
+
+    @Autowired
+    private ConversationContextLocks contextFence;
 
     @Autowired
     private TransactionTemplate transactionTemplate;
@@ -1552,7 +1557,14 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         connectionRepository.acquireLifecycleLock(connection.getId(), workspace.getId());
         ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
         connectionRepository.saveAndFlush(connection);
-        eraser.eraseWorkspace(workspace.getId());
+        var ref = new WorkspaceConnectionRef(
+                IntegrationKind.SLACK, workspace.getId(), TEAM, Objects.requireNonNull(connection.getId()));
+        var ofSlack = erasures.stream()
+                .filter(erasure -> erasure.covers(IntegrationKind.SLACK))
+                .toList();
+        ofSlack.forEach(erasure -> erasure.hold(ref));
+        contextFence.exclude(List.of(workspace.getId()));
+        ofSlack.forEach(erasure -> erasure.erase(ref));
     }
 
     @Test

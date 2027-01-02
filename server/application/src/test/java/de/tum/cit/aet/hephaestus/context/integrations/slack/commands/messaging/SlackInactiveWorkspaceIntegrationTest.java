@@ -4,8 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.slack.api.model.view.View;
-import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblemType;
@@ -14,7 +12,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.client.LocalSlack;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.credential.SlackGrants;
@@ -29,6 +27,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace.WorkspaceSta
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.io.IOException;
 import java.util.List;
@@ -141,9 +140,7 @@ class SlackInactiveWorkspaceIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldPostAnAnswerAndReadAChannelWhileGitHubSuspendsTheApp() {
-        var github = new Connection(workspace, IntegrationKind.GITHUB, new GitHubAppConfig(System.nanoTime(), null));
-        ConnectionFixtures.reachState(github, ConnectionState.ACTIVE);
-        long githubId = Objects.requireNonNull(connections.saveAndFlush(github).getId());
+        long githubId = WorkFixtures.active(workspace, new ItemKind(ItemKind.GITHUB_PULL_REQUEST));
         problems.report(githubId, workspace, ConnectionProblemType.PROVIDER_SUSPENDED, false);
 
         assertThat(messages.postAdmitted(workspace, ANSWER, () -> true).ts()).isEqualTo("101.000001");
