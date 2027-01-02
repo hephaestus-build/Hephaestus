@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.PartList;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Principal;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemText;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadProjection;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
@@ -26,7 +27,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.Slac
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackAccess.Selection;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackThreadMessages;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackHistory;
-import de.tum.cit.aet.hephaestus.context.queries.ItemText;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
@@ -95,21 +95,7 @@ public class SlackParts implements ItemParts<Scope> {
 
     @Override
     public Map<String, Kind> kinds() {
-        return Map.of(
-                KIND,
-                new Kind(
-                        "conversation",
-                        "Read the opening message and replies in order. Attribute each decision to its author and link to that message.",
-                        "Find threads by words in a message.",
-                        Map.of(
-                                PartType.COMMENT,
-                                Declared.text("One message by its Slack timestamp. The first one opens the thread.")
-                                        .written(),
-                                PartType.ATTACHMENT,
-                                new Declared(
-                                        "One shared file by message timestamp and file ID.", Set.of(), true, true)),
-                        Map.of("links", "Follow Slack links between threads. Links to other work are on each message."),
-                        List.of("File contents")));
+        return ThreadEvents.KINDS;
     }
 
     @Override

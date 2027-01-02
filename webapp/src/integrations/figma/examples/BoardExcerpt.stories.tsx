@@ -7,7 +7,7 @@ const meta = preview.meta({
 	component: BoardExcerpt,
 	parameters: { layout: "padded" },
 	decorators: [caption("BoardExcerpt")],
-	args: { kind: "design.board", text: "Connector from Home to nothing in the selection" },
+	args: { kind: "figma.board", text: "Connector from Home to nothing in the selection" },
 });
 export const Default = meta.story({});
 export const Rich = meta.story({ args: { board: boardExample.facts.evidence.board } });

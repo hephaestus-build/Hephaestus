@@ -2,14 +2,14 @@ import { createMemoryHistory, createRouter } from "@tanstack/react-router";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { listWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
-import type { WorkspaceRole } from "@/domain/workspaces/workspace-roles";
 import { isRecord } from "@/lib/is-record";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { hasText } from "@/lib/text";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import type { WorkspaceRole } from "@/modules/organizations/workspaces/shared/workspace-roles";
+import { workspaceListOptions } from "@/modules/organizations/workspaces/workspace-cache";
 import { routeTree } from "@/routeTree.gen";
 import { loadRouteCode, ROUTE_RENDER_WAIT, testQueryClient } from "@/test/router-harness";
 
@@ -154,7 +154,7 @@ describe("workspace-admin route gate", () => {
 		const initialReads = targetReads;
 		server.use(http.get("*/workspaces", () => HttpResponse.json({ status: 503 }, { status: 503 })));
 		await queryClient.invalidateQueries({
-			queryKey: listWorkspacesQueryKey(),
+			queryKey: workspaceListOptions().queryKey,
 			refetchType: "none",
 		});
 		await router.navigate({
@@ -188,7 +188,7 @@ describe("workspace-admin route gate", () => {
 			http.get("*/workspaces/tutors", () => HttpResponse.json({ status: 403 }, { status: 403 })),
 		);
 		await queryClient.invalidateQueries({
-			queryKey: listWorkspacesQueryKey(),
+			queryKey: workspaceListOptions().queryKey,
 			refetchType: "none",
 		});
 		await router.navigate({

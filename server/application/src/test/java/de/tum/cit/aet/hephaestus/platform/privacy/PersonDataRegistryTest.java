@@ -7,10 +7,8 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Owner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataRows;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.ArrayList;
@@ -99,10 +97,10 @@ class PersonDataRegistryTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRefuseACatalogThatDoesNotHoldItsDeclaration() {
-        assertThatThrownBy(() -> OwnedStores.of(new PersonDataRows(), new WrongCatalog()))
+    void shouldRefuseAnEmptyCatalog() {
+        assertThatThrownBy(() -> OwnedStores.of(new PersonDataRows(), List::of))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageStartingWith("Person data catalog does not implement its store declaration");
+                .hasMessageStartingWith("Empty person data catalog");
     }
 
     @Test
@@ -122,23 +120,14 @@ class PersonDataRegistryTest extends BaseUnitTest {
                 .toList();
     }
 
-    @PersonDataStores({"profile"})
     private static final class ChangingCatalog implements PersonDataCatalog {
         private boolean produced;
 
         @Override
-        public List<PersonDataContributor> contributors() {
+        public List<PersonDataCatalog.Store> contributors() {
             if (produced) return List.of(new SelectedStore("undeclared"));
             produced = true;
             return List.of(new SelectedStore("profile"));
-        }
-    }
-
-    @PersonDataStores({"profile"})
-    private static final class WrongCatalog implements PersonDataCatalog {
-        @Override
-        public List<PersonDataContributor> contributors() {
-            return List.of(new SelectedStore("undeclared"));
         }
     }
 

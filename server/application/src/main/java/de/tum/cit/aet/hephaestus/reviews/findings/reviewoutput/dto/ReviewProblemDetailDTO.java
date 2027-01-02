@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.findings.reviewoutput.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.context.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.context.queries.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.learning.practice.dto.GroupRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.checks.dto.ProblemDTO;

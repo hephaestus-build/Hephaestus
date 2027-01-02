@@ -32,7 +32,7 @@ CREATE FUNCTION github.any_workspace_awaits_team_sync(workspaces bigint[], since
     AS $$
     SELECT EXISTS (
         SELECT FROM unnest(workspaces) AS asked(id)
-        JOIN public.workspace w ON w.id=asked.id AND w.organization_id=public.current_organization()
+        JOIN public.workspace_directory w ON w.id=asked.id AND w.organization_id=public.current_organization()
         LEFT JOIN public.active_connection src ON src.workspace_id=asked.id AND src.server_id=provider AND src.kind='GITHUB'
         LEFT JOIN github.workspace_organization link ON link.workspace_id=asked.id AND link.connection_id=src.connection_id
         LEFT JOIN github.organization org ON org.id=link.organization_id AND org.server_id=provider
@@ -114,7 +114,7 @@ CREATE FUNCTION github.erase_repository_readers(identities jsonb) RETURNS bigint
     AS $$
     WITH erased AS (
         DELETE FROM github.repository_access r USING github.repository_reader_keys(identities) k
-    JOIN public.workspace w ON w.id=k.workspace_id AND w.organization_id=public.current_organization()
+    JOIN public.workspace_directory w ON w.id=k.workspace_id AND w.organization_id=public.current_organization()
         WHERE r.workspace_id = k.workspace_id AND r.connected_repository_id = k.connected_repository_id
           AND r.server_id = k.server_id AND r.reader_native_id = k.reader_native_id RETURNING 1
     ) SELECT count(*) FROM erased
@@ -356,7 +356,7 @@ CREATE FUNCTION github.repository_reader_keys(identities jsonb) RETURNS TABLE(wo
     AS $$
     SELECT r.workspace_id, r.connected_repository_id, r.server_id, r.reader_native_id
     FROM github.repository_access r
-    JOIN public.workspace w ON w.id=r.workspace_id AND w.organization_id=public.current_organization()
+    JOIN public.workspace_directory w ON w.id=r.workspace_id AND w.organization_id=public.current_organization()
     WHERE EXISTS (SELECT 1 FROM jsonb_to_recordset(identities) i("serverId" bigint, subject text)
                   WHERE i."serverId" = r.server_id AND i.subject = r.reader_native_id::text)
 $$;
@@ -690,7 +690,7 @@ CREATE FUNCTION gitlab.connections_of_project(p_provider bigint, p_native bigint
     AS $$
     SELECT m.workspace_id, m.connection_id, proof.connection_id IS NOT NULL AND proof.public_observation_at IS NOT NULL
     FROM gitlab.connected_project m JOIN gitlab.project_proof proof ON proof.monitor_id = m.id
-    WHERE m.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+    WHERE m.workspace_id IN (SELECT id FROM public.workspace_directory WHERE organization_id=public.current_organization())
       AND m.server_id = p_provider AND m.native_id = p_native
 $$;
 
@@ -702,7 +702,7 @@ CREATE FUNCTION gitlab.end_listings_of_deleted_project() RETURNS trigger
     AS $$
 BEGIN
     PERFORM 1 FROM gitlab.connected_project m
-    WHERE m.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+    WHERE m.workspace_id IN (SELECT id FROM public.workspace_directory WHERE organization_id=public.current_organization())
       AND m.server_id = OLD.server_id AND m.native_id = OLD.native_id
     ORDER BY m.id FOR UPDATE OF m;
     UPDATE gitlab.connected_project m
@@ -711,7 +711,7 @@ BEGIN
         visibility_class = 'UNPROVEN',
         proof_state = CASE WHEN m.visibility_class = 'UNPROVEN' THEN m.proof_state ELSE 'PENDING' END,
         proof_reason = CASE WHEN m.visibility_class = 'UNPROVEN' THEN m.proof_reason ELSE 'AWAITING_READERS' END
-    WHERE m.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+    WHERE m.workspace_id IN (SELECT id FROM public.workspace_directory WHERE organization_id=public.current_organization())
       AND m.server_id = OLD.server_id AND m.native_id = OLD.native_id;
     RETURN NULL;
 END
@@ -738,7 +738,7 @@ CREATE FUNCTION gitlab.erase_project_readers(identities jsonb) RETURNS bigint
     AS $$
     WITH erased AS (
         DELETE FROM gitlab.project_access r USING gitlab.project_reader_keys(identities) k
-    JOIN public.workspace w ON w.id=k.workspace_id AND w.organization_id=public.current_organization()
+    JOIN public.workspace_directory w ON w.id=k.workspace_id AND w.organization_id=public.current_organization()
         WHERE r.workspace_id = k.workspace_id AND r.connected_project_id = k.connected_project_id
           AND r.server_id = k.server_id AND r.reader_native_id = k.reader_native_id RETURNING 1
     ) SELECT count(*) FROM erased
@@ -754,16 +754,16 @@ DECLARE
     moved integer;
 BEGIN
     PERFORM 1 FROM gitlab.connected_project AS m
-    WHERE m.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+    WHERE m.workspace_id IN (SELECT id FROM public.workspace_directory WHERE organization_id=public.current_organization())
       AND m.server_id = p_provider AND m.native_id = ANY (p_projects)
     ORDER BY m.native_id, m.id FOR UPDATE OF m;
     UPDATE gitlab.connected_project AS m
     SET proof_generation = m.proof_generation + 1
-    WHERE m.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+    WHERE m.workspace_id IN (SELECT id FROM public.workspace_directory WHERE organization_id=public.current_organization())
       AND m.server_id = p_provider AND m.native_id = ANY (p_projects);
     GET DIAGNOSTICS moved = ROW_COUNT;
     DELETE FROM gitlab.project_access AS rr USING gitlab.connected_project m
-    WHERE m.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+    WHERE m.workspace_id IN (SELECT id FROM public.workspace_directory WHERE organization_id=public.current_organization())
       AND m.server_id = p_provider AND m.native_id = ANY (p_projects)
         AND rr.workspace_id = m.workspace_id AND rr.connected_project_id = m.id AND rr.server_id = p_provider
         AND (p_readers IS NULL OR rr.reader_native_id = ANY (p_readers));
@@ -908,7 +908,7 @@ CREATE FUNCTION gitlab.move_connected_projects(p_provider bigint, p_native bigin
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
     UPDATE gitlab.connected_project m SET path_with_namespace = p.path_with_namespace
-    FROM gitlab.project p WHERE m.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+    FROM gitlab.project p WHERE m.workspace_id IN (SELECT id FROM public.workspace_directory WHERE organization_id=public.current_organization())
         AND p.server_id = p_provider AND p.native_id = p_native
         AND m.server_id = p.server_id AND m.native_id = p.native_id AND m.path_with_namespace = p_from
 $$;
@@ -933,7 +933,7 @@ BEGIN
         visibility_class = CASE WHEN m.visibility_class = 'WORKSPACE' THEN 'UNPROVEN' ELSE m.visibility_class END,
         proof_state = CASE WHEN m.visibility_class = 'WORKSPACE' THEN 'PENDING' ELSE m.proof_state END,
         proof_reason = CASE WHEN m.visibility_class = 'WORKSPACE' THEN 'AWAITING_READERS' ELSE m.proof_reason END
-    WHERE m.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+    WHERE m.workspace_id IN (SELECT id FROM public.workspace_directory WHERE organization_id=public.current_organization())
       AND m.server_id = p_server_id AND m.native_id = $2;
     GET DIAGNOSTICS narrowed = ROW_COUNT;
     RETURN narrowed;
@@ -973,7 +973,7 @@ CREATE FUNCTION gitlab.project_reader_keys(identities jsonb) RETURNS TABLE(works
     AS $$
     SELECT r.workspace_id, r.connected_project_id, r.server_id, r.reader_native_id
     FROM gitlab.project_access r
-    JOIN public.workspace w ON w.id=r.workspace_id AND w.organization_id=public.current_organization()
+    JOIN public.workspace_directory w ON w.id=r.workspace_id AND w.organization_id=public.current_organization()
     WHERE EXISTS (SELECT 1 FROM jsonb_to_recordset(identities) i("serverId" bigint, subject text)
                   WHERE i."serverId" = r.server_id AND i.subject = r.reader_native_id::text)
 $$;
@@ -1470,9 +1470,9 @@ CREATE FUNCTION public.evaluation_owners() RETURNS TABLE(workspace_id bigint, ac
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
     SELECT c.workspace_id,c.account_id FROM public.evaluation_case c
-    JOIN public.workspace w ON w.id=c.workspace_id AND w.organization_id=public.current_organization()
+    WHERE public.workspace_in_current_organization(c.workspace_id)
     UNION SELECT s.workspace_id,s.account_id FROM public.workflow_conversation s
-    JOIN public.workspace w ON w.id=s.workspace_id AND w.organization_id=public.current_organization()
+    WHERE public.workspace_in_current_organization(s.workspace_id)
     ORDER BY 1,2
 $$;
 
@@ -1484,9 +1484,8 @@ CREATE FUNCTION public.evaluation_case_reviews(cases uuid[]) RETURNS TABLE(works
     AS $$
     SELECT r.workspace_id, r.id
     FROM public.evaluation_case c
-    JOIN public.workspace w ON w.id=c.workspace_id AND w.organization_id=public.current_organization()
     JOIN public.review r ON (r.workspace_id,r.requested_by_id,r.saved_case_id)=(c.workspace_id,c.account_id,c.id)
-    WHERE c.id=ANY(cases) AND r.saved_case_id IS NOT NULL
+    WHERE c.id=ANY(cases) AND r.saved_case_id IS NOT NULL AND public.workspace_in_current_organization(c.workspace_id)
 $$;
 
 ALTER FUNCTION public.evaluation_case_reviews(cases uuid[]) OWNER TO hephaestus_owner;
@@ -1508,7 +1507,7 @@ CREATE FUNCTION public.captured_version_facts(workspace bigint, works bigint[], 
     AS $_$
 #variable_conflict use_column
 BEGIN
-    IF NOT EXISTS (SELECT FROM public.workspace w
+    IF NOT EXISTS (SELECT FROM public.workspace_directory w
                    WHERE w.id = $1 AND w.organization_id = public.current_organization()) THEN
         RETURN;
     END IF;
@@ -1602,6 +1601,13 @@ BEGIN
 END
 $$;
 
+CREATE FUNCTION public.account_in_current_organization(p_account bigint, require_active boolean DEFAULT false) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT EXISTS (SELECT FROM public.account WHERE id=p_account AND organization_id=public.current_organization()
+                   AND (NOT require_active OR status='ACTIVE'))
+$$;
+REVOKE ALL ON FUNCTION public.account_in_current_organization(bigint,boolean) FROM PUBLIC, hephaestus_app;
+
 CREATE FUNCTION public.claim_person_plan_rows(p_unclaimed bigint, p_claimed bigint) RETURNS SETOF public.session_person
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -1614,12 +1620,12 @@ BEGIN
     IF p_unclaimed IS NULL OR p_claimed IS NULL THEN
         RAISE EXCEPTION 'claim_person_plan_rows: unknown request' USING ERRCODE = 'invalid_parameter_value';
     END IF;
-    IF NOT EXISTS (SELECT FROM public.account a WHERE a.id=p_unclaimed AND a.organization_id=public.current_organization())
-       OR NOT EXISTS (SELECT FROM public.account a WHERE a.id=p_claimed AND a.organization_id=public.current_organization()) THEN
+    IF NOT public.account_in_current_organization(p_unclaimed)
+       OR NOT public.account_in_current_organization(p_claimed) THEN
         RAISE EXCEPTION 'Both accounts must belong to this organization' USING ERRCODE = 'insufficient_privilege';
     END IF;
     IF p_unclaimed = p_claimed THEN
-        IF NOT EXISTS (SELECT FROM public.account a WHERE a.id = p_claimed AND a.status = 'ACTIVE') THEN
+        IF NOT public.account_in_current_organization(p_claimed, true) THEN
             RAISE EXCEPTION 'claim_person_plan_rows: the account is not claimed'
                 USING ERRCODE = 'object_not_in_prerequisite_state';
         END IF;
@@ -1634,7 +1640,7 @@ BEGIN
     END IF;
 
     RETURN QUERY WITH taken AS (
-        DELETE FROM public.session_person s WHERE s.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+        DELETE FROM public.session_person s WHERE public.workspace_in_current_organization(s.workspace_id)
           AND s.subject = before RETURNING s.*
     ), given AS (
         INSERT INTO public.session_person(session, workspace_id, subject)
@@ -1645,14 +1651,14 @@ BEGIN
     -- Every step of a plan takes this lock first, and writes back what it read under it. A send and a piece of news can
     -- name the account after its entry is gone.
     items := ARRAY(
-        SELECT e.item_id FROM public.feedback_plan e WHERE e.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+        SELECT e.item_id FROM public.feedback_plan e WHERE public.workspace_in_current_organization(e.workspace_id)
           AND e.person = before
         UNION SELECT i.item_id FROM public.send_intent i
-            WHERE i.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+            WHERE public.workspace_in_current_organization(i.workspace_id)
               AND (i.writer_account_ids @> ARRAY[p_unclaimed]
                 OR EXISTS (SELECT FROM unnest(i.covers || i.depends_on) x WHERE public.plan_text_names(x, ARRAY[before])))
         UNION SELECT n.item_id FROM public.item_news n
-            WHERE n.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+            WHERE public.workspace_in_current_organization(n.workspace_id)
               AND (split_part(n.news_id, '|', 2) = before
                 OR EXISTS (SELECT FROM unnest(n.touches) x WHERE public.plan_text_names(x, ARRAY[before]))));
     PERFORM FROM public.item_news_head h WHERE h.item_id = ANY(items) ORDER BY h.item_id FOR UPDATE;
@@ -1680,7 +1686,7 @@ BEGIN
     -- is told twice, and the person's own one stays when both are equal. Each send keeps its own receipt.
     UPDATE public.feedback_plan own SET owes = own.owes OR e.owes, took_back = own.took_back AND e.took_back
         FROM public.feedback_plan e
-        WHERE e.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+        WHERE public.workspace_in_current_organization(e.workspace_id)
           AND e.person = before AND own.person = now_named AND e.state = 'SAID' AND own.state = 'SAID'
             AND (own.item_id, own.problem_id, own.place) = (e.item_id, e.problem_id, e.place);
     WITH pair AS (
@@ -1693,13 +1699,13 @@ BEGIN
                 one(person, state, unsure, place)
             ORDER BY CASE one.state WHEN 'SAID' THEN 3 WHEN 'SAYING' THEN 1 + one.unsure::int ELSE 0 END DESC, one.place
             LIMIT 1) told
-        WHERE e.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+        WHERE public.workspace_in_current_organization(e.workspace_id)
           AND e.person = before
     )
     DELETE FROM public.feedback_plan gone USING pair p
         WHERE (gone.item_id, gone.problem_id, gone.place) = (p.item_id, p.problem_id, p.place)
             AND gone.person IN (before, now_named) AND gone.person <> p.further;
-    UPDATE public.feedback_plan e SET person = now_named, account_id = p_claimed WHERE e.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+    UPDATE public.feedback_plan e SET person = now_named, account_id = p_claimed WHERE public.workspace_in_current_organization(e.workspace_id)
           AND e.person = before;
     -- One voice for one point: what is told on the work now is not told in private too.
     UPDATE public.feedback_plan own SET state = 'CLOSED', elsewhere = true, reason = 'told on the work'
@@ -1803,7 +1809,7 @@ CREATE FUNCTION public.connection_webhook_holders(p_target text, p_native_id tex
     SELECT r.workspace_id, r.connection_id, h.id, h.project_id, r.route::text
     FROM public.connection_webhook AS h
     JOIN public.connection_webhook_registration AS r ON r.id = h.registration_id AND r.workspace_id = h.workspace_id
-    JOIN public.workspace AS w ON w.id = r.workspace_id
+    JOIN public.workspace_directory AS w ON w.id = r.workspace_id
     WHERE h.target = p_target AND h.native_id = p_native_id
       AND (public.current_organization() IS NULL OR w.organization_id = public.current_organization())
 $$;
@@ -1862,6 +1868,13 @@ CREATE FUNCTION public.current_owner_slack_users() RETURNS TABLE(slack_team_id t
     SELECT u ->> 'team', u ->> 'user' FROM jsonb_array_elements(
         NULLIF(pg_catalog.current_setting('hephaestus.owner_slack_users', true), '')::jsonb) u
 $$;
+
+-- Organization jobs can visit several workspaces before they bind one. Definers still check each workspace.
+CREATE FUNCTION public.workspace_in_current_organization(p_workspace bigint) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT EXISTS (SELECT FROM public.workspace WHERE id=p_workspace AND organization_id=public.current_organization())
+$$;
+REVOKE ALL ON FUNCTION public.workspace_in_current_organization(bigint) FROM PUBLIC, hephaestus_app;
 
 CREATE FUNCTION public.current_owner_workspace() RETURNS bigint
     LANGUAGE sql STABLE
@@ -1945,23 +1958,11 @@ CREATE FUNCTION public.due_review_occasions(due timestamp with time zone, expire
         SELECT q.workspace_id,q.item_id,q.id,q.retry_at,true FROM public.review_occasion q
         WHERE q.state IN ('STARTED','WITHHELD','EXPIRED') AND q.decided_at < retired AND q.retry_at IS NULL
             AND NOT EXISTS (SELECT FROM public.review r WHERE r.workspace_id=q.workspace_id AND r.event_id=q.id)) k
-    JOIN public.workspace w ON w.id=k.workspace_id AND w.organization_id=public.current_organization()
+    WHERE public.workspace_in_current_organization(k.workspace_id)
     ORDER BY k.decided,k.retry_at NULLS FIRST,k.id LIMIT max_rows OFFSET skip_rows
 $$;
 
 ALTER FUNCTION public.due_review_occasions(due timestamp with time zone, expired timestamp with time zone, retired timestamp with time zone, enabled boolean, max_rows integer, skip_rows integer) OWNER TO hephaestus_owner;
-
-CREATE FUNCTION public.end_mentoring_plan_names() RETURNS trigger
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog', 'pg_temp'
-    AS $$
-BEGIN
-    DELETE FROM public.mentoring_plan_person p
-    WHERE p.account_id = NEW.account_id AND p.workspace_id = NEW.workspace_id AND p.role IN ('AUDIENCE', 'CONTACT');
-    RETURN NULL;
-END $$;
-
-ALTER FUNCTION public.end_mentoring_plan_names() OWNER TO hephaestus_owner;
 
 CREATE FUNCTION public.enforce_consent_decision_append_only() RETURNS trigger
     LANGUAGE plpgsql
@@ -1999,8 +2000,8 @@ CREATE FUNCTION public.erase_evaluation_cases(ws bigint, cases uuid[]) RETURNS b
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
     WITH locked AS MATERIALIZED (SELECT c.id FROM public.evaluation_case c
-        JOIN public.workspace w ON w.id=c.workspace_id AND w.organization_id=public.current_organization()
-        WHERE c.workspace_id=ws AND c.id=ANY(cases) ORDER BY c.id FOR UPDATE OF c),
+        WHERE c.workspace_id=ws AND c.id=ANY(cases) AND public.workspace_in_current_organization(ws)
+        ORDER BY c.id FOR UPDATE OF c),
     gone AS (DELETE FROM public.evaluation_case c USING locked l
              WHERE c.workspace_id=ws AND c.id=l.id RETURNING 1)
     SELECT count(*) FROM gone
@@ -2013,8 +2014,7 @@ CREATE FUNCTION public.erase_evaluation_case_sources(ws bigint, kinds text, item
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
     WITH locked AS MATERIALIZED (SELECT c.id FROM public.evaluation_case c
-        JOIN public.workspace w ON w.id=c.workspace_id AND w.organization_id=public.current_organization()
-        WHERE c.workspace_id=ws
+        WHERE c.workspace_id=ws AND public.workspace_in_current_organization(ws)
         AND (kinds IS NULL OR c.dependencies->>'kind'=kinds)
         AND (items IS NULL OR c.item_id=ANY(items)) ORDER BY c.id FOR UPDATE OF c),
     gone AS (DELETE FROM public.evaluation_case c USING locked l
@@ -2037,16 +2037,21 @@ $$;
 
 ALTER FUNCTION public.erase_person_feedback_copy_locations(identities jsonb, ids bigint[]) OWNER TO hephaestus_owner;
 
-CREATE FUNCTION public.erase_person_mentoring_plans() RETURNS bigint
+CREATE FUNCTION public.erase_person_programs() RETURNS bigint
     LANGUAGE sql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
     WITH erased AS (
-        DELETE FROM public.mentoring_plan_person p WHERE p.account_id = public.current_owner_account() RETURNING 1
-    ) SELECT count(*) FROM erased
+        DELETE FROM public.plan_program_person p WHERE p.account_id = public.current_owner_account() RETURNING 1
+    ), drafts AS (
+        UPDATE public.plan_program p SET author_id = NULL WHERE p.author_id = public.current_owner_account() RETURNING 1
+    ), versions AS (
+        UPDATE public.plan_program_version v SET author_id = NULL
+        WHERE v.author_id = public.current_owner_account() RETURNING 1
+    ) SELECT (SELECT count(*) FROM erased) + (SELECT count(*) FROM drafts) + (SELECT count(*) FROM versions)
 $$;
 
-ALTER FUNCTION public.erase_person_mentoring_plans() OWNER TO hephaestus_owner;
+ALTER FUNCTION public.erase_person_programs() OWNER TO hephaestus_owner;
 
 CREATE FUNCTION public.erase_person_plan_rows(p_table text) RETURNS SETOF jsonb
     LANGUAGE plpgsql SECURITY DEFINER
@@ -2252,9 +2257,9 @@ CREATE FUNCTION public.guard_agent_action() RETURNS trigger
 BEGIN
  IF NEW.subject_account_id IS DISTINCT FROM OLD.subject_account_id
     AND (to_jsonb(OLD) - 'subject_account_id') = (to_jsonb(NEW) - 'subject_account_id')
-    AND EXISTS (SELECT 1 FROM public.account unclaimed, public.account claimed
-                 WHERE unclaimed.id = OLD.subject_account_id AND unclaimed.status = 'UNCLAIMED'
-                   AND claimed.id = NEW.subject_account_id AND claimed.status IN ('ACTIVE','BLOCKED')) THEN
+    AND EXISTS (SELECT 1 FROM public.account_view unclaimed, public.account_view claimed
+                 WHERE unclaimed.account_id = OLD.subject_account_id AND unclaimed.status = 'UNCLAIMED'
+                   AND claimed.account_id = NEW.subject_account_id AND claimed.status IN ('ACTIVE','BLOCKED')) THEN
   RETURN NEW;
  END IF;
  IF NEW.uncertainty_resolution IS DISTINCT FROM OLD.uncertainty_resolution THEN
@@ -2490,11 +2495,30 @@ BEGIN
     RETURN NEW;
 END $$;
 
-CREATE FUNCTION public.guard_mentoring_plan_version() RETURNS trigger
+CREATE FUNCTION public.program_without_words(document jsonb) RETURNS jsonb
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+    SELECT document - 'name' - 'purpose' || jsonb_build_object(
+        'steps', (SELECT jsonb_agg(step.value - 'name' ORDER BY step.ordinality)
+                  FROM jsonb_array_elements(document->'steps') WITH ORDINALITY step),
+        'moments', (SELECT jsonb_agg(moment.value - 'help' ORDER BY moment.ordinality)
+                    FROM jsonb_array_elements(document->'moments') WITH ORDINALITY moment))
+$$;
+
+CREATE FUNCTION public.guard_program_version() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
 BEGIN
-    RAISE EXCEPTION 'a published plan version never changes' USING ERRCODE = '23514';
+    -- Only an erasure changes a version: it clears the author, or it takes words out of the texts and leaves a mark.
+    IF to_jsonb(NEW) - 'author_id' - 'document' = to_jsonb(OLD) - 'author_id' - 'document'
+       AND (NEW.author_id IS NULL OR NEW.author_id = OLD.author_id)
+       AND (NEW.document = OLD.document
+            OR (NEW.document::text LIKE '%[erased]%'
+                AND public.program_without_words(NEW.document) = public.program_without_words(OLD.document))) THEN
+        RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'a published program version never changes' USING ERRCODE = '23514';
 END $$;
 
 CREATE FUNCTION public.guard_person_data_request() RETURNS trigger
@@ -2598,7 +2622,7 @@ DECLARE v public.review%ROWTYPE;
 BEGIN
  SELECT * INTO v FROM public.review WHERE id=NEW.review_id AND workspace_id=NEW.workspace_id;
  IF NOT FOUND THEN RAISE EXCEPTION 'result review is outside workspace' USING ERRCODE='23503'; END IF;
- IF v.kind='TRIAL' THEN RAISE EXCEPTION 'a trial review has no results' USING ERRCODE='23514'; END IF;
+ IF v.kind='TRIAL' THEN RAISE EXCEPTION 'a trial review has no checks' USING ERRCODE='23514'; END IF;
  IF NOT EXISTS(SELECT 1 FROM public.review_practice p WHERE p.review_id=NEW.review_id
       AND p.practice_id=NEW.practice_id AND p.workspace_id=NEW.workspace_id
       AND p.practice_version_id=NEW.practice_version_id) THEN
@@ -2694,8 +2718,7 @@ BEGIN
     IF OLD.disabled_at IS NULL AND (TG_OP = 'DELETE' OR NEW.disabled_at IS NOT NULL
             OR ROW(NEW.account_id, NEW.server_id, NEW.provider_user_key, NEW.provider_team_id)
                 IS DISTINCT FROM ROW(OLD.account_id, OLD.server_id, OLD.provider_user_key, OLD.provider_team_id)) THEN
-        UPDATE public.account SET authority_generation = authority_generation + 1
-            WHERE id = OLD.account_id AND status NOT IN ('DELETING', 'DELETED');
+        PERFORM public.advance_account_authority_generation(OLD.account_id);
     END IF;
     RETURN NULL;
 END $$;
@@ -3011,6 +3034,14 @@ BEGIN
 END;
 $$;
 
+-- A late charge must not recreate a budget after a purge. The usage row names its own tenant.
+CREATE FUNCTION public.workspace_accepts_charges(p_workspace bigint, p_organization bigint) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT EXISTS (SELECT FROM public.workspace
+                   WHERE id=p_workspace AND organization_id=p_organization AND status <> 'PURGED')
+$$;
+REVOKE ALL ON FUNCTION public.workspace_accepts_charges(bigint,bigint) FROM PUBLIC, hephaestus_app;
+
 CREATE FUNCTION public.llm_record_charges() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -3031,8 +3062,7 @@ BEGIN
         upper_bound_usd, open_usd, unmeasured_calls, unknown_calls)
     SELECT gen_random_uuid(), change.organization_id, change.workspace_id, change.purse, 0, current_month, change.confirmed,
         change.bounded, change.held, change.unmeasured, change.unknown_count
-    WHERE change.workspace_id IS NULL OR EXISTS (
-        SELECT 1 FROM public.workspace WHERE id = change.workspace_id AND status <> 'PURGED')
+    WHERE change.workspace_id IS NULL OR public.workspace_accepts_charges(change.workspace_id, change.organization_id)
     ON CONFLICT ON CONSTRAINT uk_llm_budget_purse DO UPDATE
     SET month_start = current_month,
         confirmed_usd = CASE WHEN b.month_start = current_month THEN b.confirmed_usd ELSE 0 END + change.confirmed,
@@ -3073,8 +3103,7 @@ CREATE FUNCTION public.llm_workspace_budgets(p_workspace bigint, lock_purse text
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 BEGIN
-    IF NOT EXISTS (SELECT FROM public.workspace WHERE id=p_workspace AND organization_id=public.current_organization())
-       OR p_workspace <> public.current_owner_workspace() THEN
+    IF NOT public.workspace_in_current_organization(p_workspace) OR p_workspace <> public.current_owner_workspace() THEN
         RAISE EXCEPTION 'llm_workspace_budgets: another workspace is bound' USING ERRCODE = 'insufficient_privilege';
     END IF;
     IF lock_purse IS NULL THEN
@@ -3151,8 +3180,7 @@ BEGIN
        OR (OLD.left_at IS NULL AND NEW.left_at IS NOT NULL)
        OR array_position(ARRAY['OWNER', 'ADMIN', 'MEMBER'], NEW.role::text)
           > array_position(ARRAY['OWNER', 'ADMIN', 'MEMBER'], OLD.role::text) THEN
-        UPDATE public.account SET authority_generation = authority_generation + 1
-            WHERE id = OLD.account_id AND status NOT IN ('DELETING', 'DELETED');
+        PERFORM public.advance_account_authority_generation(OLD.account_id);
     END IF;
     RETURN NULL;
 END $$;
@@ -3192,17 +3220,22 @@ END
 $$;
 
 -- A session that waits for a budget, a model or its workspace does so on purpose. A budget wait ends with the month.
+-- This gauge runs before a workspace is bound. Apply both filters before taking the minimum.
+CREATE FUNCTION public.workspace_runs_practices(p_workspace bigint, p_organization bigint) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT EXISTS (SELECT FROM public.workspace WHERE id=p_workspace AND organization_id=p_organization
+                   AND status='ACTIVE' AND practices_enabled)
+$$;
+REVOKE ALL ON FUNCTION public.workspace_runs_practices(bigint,bigint) FROM PUBLIC, hephaestus_app;
+
 CREATE FUNCTION public.oldest_open_question() RETURNS timestamp with time zone
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
     SELECT min((n.delivery->>'at')::timestamptz) FROM public.item_news n
-    JOIN public.workspace w ON w.id=n.workspace_id AND w.organization_id=public.current_organization()
-        AND w.status='ACTIVE' AND w.practices_enabled
-    JOIN public.item i ON i.workspace_id=n.workspace_id AND i.id=n.item_id AND i.removed_at IS NULL
-    JOIN public.item_actor a ON a.workspace_id=i.workspace_id AND a.item_id=i.id AND a.acting
-        AND a.connection_id=(n.delivery->>'connection')::bigint
     WHERE n.decided_at IS NULL AND n.delivery->>'message' IS NOT NULL
+        AND public.workspace_runs_practices(n.workspace_id, public.current_organization())
+        AND public.acting_connection(n.workspace_id,n.item_id)=(n.delivery->>'connection')::bigint
         AND n.delivery->>'effect' IN ('TURN','CLARIFY','RECHECK')
         AND NOT EXISTS (SELECT FROM public.session s
             WHERE s.workspace_id=n.workspace_id AND s.address=n.delivery->>'session'
@@ -3217,16 +3250,16 @@ CREATE FUNCTION public.oldest_review_wake() RETURNS timestamp with time zone
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
     SELECT least((SELECT min(q.waiting_since) FROM public.review_occasion q
-                    JOIN public.workspace w ON w.id=q.workspace_id AND w.organization_id=public.current_organization()
-                    WHERE q.waiting_since IS NOT NULL),
+                    WHERE public.workspace_in_current_organization(q.workspace_id)
+                      AND q.waiting_since IS NOT NULL),
                  (SELECT min(q.retry_at) FROM public.review_occasion q
-                    JOIN public.workspace w ON w.id=q.workspace_id AND w.organization_id=public.current_organization()
-                    WHERE q.state IN ('RECORDED','WAITING') AND q.item_version IS NOT NULL))
+                    WHERE public.workspace_in_current_organization(q.workspace_id)
+                      AND q.state IN ('RECORDED','WAITING') AND q.item_version IS NOT NULL))
 $$;
 
 ALTER FUNCTION public.oldest_review_wake() OWNER TO hephaestus_owner;
 
-CREATE FUNCTION public.own_mentoring_plans(p_workspace bigint, p_held uuid) RETURNS TABLE(plan_id uuid, document jsonb, contact_id bigint)
+CREATE FUNCTION public.own_programs(p_workspace bigint, p_held uuid) RETURNS TABLE(program_id uuid, document jsonb, contact_id bigint, added_at timestamp with time zone)
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -3237,36 +3270,39 @@ BEGIN
     END IF;
     -- The lock is a statement of its own: a read joined to it could answer from a snapshot taken before the wait.
     IF p_held IS NOT NULL THEN
-        PERFORM FROM public.mentoring_plan p WHERE p.id = p_held AND p.workspace_id = p_workspace FOR SHARE;
+        PERFORM FROM public.plan_program p WHERE p.id = p_held AND p.workspace_id = p_workspace FOR SHARE;
     END IF;
     RETURN QUERY
-        SELECT p.id, v.document, contact.account_id
-        FROM public.mentoring_plan p
-        JOIN public.mentoring_plan_version v
-            ON v.plan_id = p.id AND v.number = p.published_version AND v.workspace_id = p.workspace_id
-        LEFT JOIN public.mentoring_plan_person contact
-            ON contact.plan_id = p.id AND contact.workspace_id = p.workspace_id AND contact.role = 'CONTACT'
+        SELECT p.id, v.document, contact.account_id, added.created_at
+        FROM public.plan_program p
+        JOIN public.plan_program_version v
+            ON v.program_id = p.id AND v.number = p.published_version AND v.workspace_id = p.workspace_id
+        LEFT JOIN public.plan_program_person contact
+            ON contact.program_id = p.id AND contact.workspace_id = p.workspace_id AND contact.role = 'CONTACT'
+        LEFT JOIN public.plan_program_person added
+            ON added.program_id = p.id AND added.workspace_id = p.workspace_id AND added.role = 'AUDIENCE'
+           AND added.account_id = public.current_owner_account()
         WHERE p.workspace_id = p_workspace
           AND EXISTS (SELECT FROM public.membership m
                       WHERE m.workspace_id = p.workspace_id AND m.account_id = public.current_owner_account()
                         AND m.left_at IS NULL)
           AND (p.audience = 'WORKSPACE'
-               OR EXISTS (SELECT FROM public.mentoring_plan_person named
-                          WHERE named.plan_id = p.id AND named.workspace_id = p.workspace_id
+               OR EXISTS (SELECT FROM public.plan_program_person named
+                          WHERE named.program_id = p.id AND named.workspace_id = p.workspace_id
                             AND named.account_id = public.current_owner_account()
                             AND named.role IN ('AUDIENCE', 'CONTACT')));
 END
 $$;
 
-ALTER FUNCTION public.own_mentoring_plans(p_workspace bigint, p_held uuid) OWNER TO hephaestus_owner;
+ALTER FUNCTION public.own_programs(p_workspace bigint, p_held uuid) OWNER TO hephaestus_owner;
 
 CREATE FUNCTION public.person_evaluation_cases(person_account bigint, people jsonb, repositories bigint[], roles jsonb) RETURNS TABLE(workspace_id bigint, id uuid)
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
     SELECT c.workspace_id,c.id FROM public.evaluation_case c
-    JOIN public.workspace w ON w.id=c.workspace_id AND w.organization_id=public.current_organization()
-    WHERE c.account_id=person_account OR EXISTS (
+    WHERE public.workspace_in_current_organization(c.workspace_id)
+      AND (c.account_id=person_account OR EXISTS (
         SELECT 1 FROM jsonb_to_recordset(c.dependencies->'identities')
             AS k("providerType" text,"serverId" bigint,subject text,"teamId" text)
         JOIN jsonb_to_recordset(people)
@@ -3279,7 +3315,7 @@ CREATE FUNCTION public.person_evaluation_cases(person_account bigint, people jso
     OR EXISTS (SELECT 1 FROM unnest(repositories) AS r(id)
                WHERE c.dependencies->'repositories' @> jsonb_build_array(r.id))
     OR EXISTS (SELECT 1 FROM public.case_expectation e
-               WHERE e.workspace_id=c.workspace_id AND e.case_id=c.id AND e.about_account_id=person_account)
+               WHERE e.workspace_id=c.workspace_id AND e.case_id=c.id AND e.about_account_id=person_account))
     ORDER BY c.workspace_id,c.id
 $$;
 
@@ -3313,15 +3349,21 @@ CREATE FUNCTION public.person_identity_erased(provider bigint, user_key text, te
           AND (r.provider_team_id = COALESCE(team, '') OR (p.type = 'OUTLINE' AND r.provider_team_id = '')))
 $$;
 
-CREATE FUNCTION public.person_mentoring_plans() RETURNS TABLE(plan_id uuid, role text, workspace_id bigint, created_at timestamp with time zone)
+CREATE FUNCTION public.person_programs() RETURNS TABLE(program_id uuid, role text, version integer, workspace_id bigint, created_at timestamp with time zone)
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
-    SELECT p.plan_id, p.role, p.workspace_id, p.created_at
-    FROM public.mentoring_plan_person p WHERE p.account_id = public.current_owner_account()
+    SELECT p.program_id, p.role, NULL::integer, p.workspace_id, p.created_at
+    FROM public.plan_program_person p WHERE p.account_id = public.current_owner_account()
+    UNION ALL
+    SELECT p.id, 'AUTHOR', NULL::integer, p.workspace_id, p.updated_at
+    FROM public.plan_program p WHERE p.author_id = public.current_owner_account()
+    UNION ALL
+    SELECT v.program_id, 'AUTHOR', v.number, v.workspace_id, v.published_at
+    FROM public.plan_program_version v WHERE v.author_id = public.current_owner_account()
 $$;
 
-ALTER FUNCTION public.person_mentoring_plans() OWNER TO hephaestus_owner;
+ALTER FUNCTION public.person_programs() OWNER TO hephaestus_owner;
 
 CREATE FUNCTION public.person_plan_rows(p_table text) RETURNS SETOF jsonb
     LANGUAGE plpgsql STABLE SECURITY DEFINER
@@ -3405,7 +3447,7 @@ CREATE FUNCTION public.person_resting_comments(p_writers text[], p_looked text[]
             WHERE gone.workspace_id = t.workspace_id AND gone.item_id = t.item_id AND gone.kind = 'TAKE_BACK'
               AND 'comment:' || t.receipt = ANY(gone.depends_on)), 'NONE'))
     FROM public.send_intent t
-    WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+    WHERE public.workspace_in_current_organization(t.workspace_id)
       AND t.by_session NOT IN ('author', 'erasure')
       AND (t.writer_keys && p_writers OR t.looked && p_looked
         OR t.writer_account_ids @> ARRAY[public.current_owner_account()])
@@ -3425,7 +3467,7 @@ DECLARE
 BEGIN
     PERFORM FROM public.item_news_head h
         WHERE h.item_id IN (SELECT t.item_id FROM public.send_intent t
-            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+            WHERE public.workspace_in_current_organization(t.workspace_id)
               AND t.looked && p_looked)
         ORDER BY h.item_id FOR UPDATE;
     -- The erasure deletes the rows that say which work is theirs. So the comment names the person until its own step.
@@ -3433,7 +3475,7 @@ BEGIN
             writer_keys = ARRAY(SELECT DISTINCT unnest(t.writer_keys || p_writers)),
             writer_account_ids = CASE WHEN reader IS NULL THEN t.writer_account_ids
                 ELSE ARRAY(SELECT DISTINCT unnest(t.writer_account_ids || reader)) END
-        WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+        WHERE public.workspace_in_current_organization(t.workspace_id)
           AND t.looked && p_looked;
 END $$;
 
@@ -3449,13 +3491,13 @@ DECLARE
 BEGIN
     PERFORM FROM public.item_news_head h
         WHERE h.item_id IN (SELECT t.item_id FROM public.send_intent t
-            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+            WHERE public.workspace_in_current_organization(t.workspace_id)
               AND (t.writer_keys && p_writers OR t.writer_account_ids @> ARRAY[reader]))
         ORDER BY h.item_id FOR UPDATE;
     UPDATE public.send_intent t SET
             writer_keys = ARRAY(SELECT x FROM unnest(t.writer_keys) x WHERE x <> ALL(p_writers)),
             writer_account_ids = array_remove(t.writer_account_ids, reader)
-        WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+        WHERE public.workspace_in_current_organization(t.workspace_id)
           AND (t.writer_keys && p_writers OR t.writer_account_ids @> ARRAY[reader]);
     GET DIAGNOSTICS changed = ROW_COUNT;
     RETURN changed;
@@ -3548,8 +3590,8 @@ BEGIN
         DELETE FROM public.feedback_copy_location WHERE workspace_id = subject_id;
         GET DIAGNOSTICS counted = ROW_COUNT;
         changed := changed + counted;
-        -- Its versions and its people go with each plan.
-        DELETE FROM public.mentoring_plan WHERE workspace_id = subject_id;
+        -- Its versions and its people go with each program.
+        DELETE FROM public.plan_program WHERE workspace_id = subject_id;
         GET DIAGNOSTICS counted = ROW_COUNT;
         changed := changed + counted;
         DELETE FROM public.captured_version WHERE workspace_id = subject_id;
@@ -3652,25 +3694,25 @@ BEGIN
         UPDATE public.review_feedback SET account_id = other_id WHERE account_id = subject_id;
         GET DIAGNOSTICS counted = ROW_COUNT;
         changed := changed + counted;
-        -- A plan that names both accounts keeps the row of the claiming account.
-        DELETE FROM public.mentoring_plan_person p WHERE p.account_id = subject_id
-            AND EXISTS (SELECT FROM public.mentoring_plan_person k
-                        WHERE k.plan_id = p.plan_id AND k.role = p.role AND k.account_id = other_id);
+        -- A program that names both accounts keeps the row of the claiming account.
+        DELETE FROM public.plan_program_person p WHERE p.account_id = subject_id
+            AND EXISTS (SELECT FROM public.plan_program_person k
+                        WHERE k.program_id = p.program_id AND k.role = p.role AND k.account_id = other_id);
         GET DIAGNOSTICS counted = ROW_COUNT;
         changed := changed + counted;
-        UPDATE public.mentoring_plan_person SET account_id = other_id WHERE account_id = subject_id;
+        UPDATE public.plan_program_person SET account_id = other_id WHERE account_id = subject_id;
         GET DIAGNOSTICS counted = ROW_COUNT;
         changed := changed + counted;
         -- The answers sent to each message follow it. An export and an erasure of the claiming account then find both.
         UPDATE public.personal_message_place SET account_id = other_id WHERE account_id = subject_id;
         GET DIAGNOSTICS counted = ROW_COUNT;
         changed := changed + counted;
-        -- A person has one active goal for a competency. The one of the claiming account stays active, and no words go.
-        UPDATE public.learning_goal p SET state = 'ENDED', revision = p.revision + 1
-        FROM public.learning_goal k
-        WHERE p.account_id = subject_id AND k.account_id = other_id AND p.competency_id = k.competency_id
+        -- A person has one active goal for an outcome. The one of the claiming account stays active, and no words go.
+        UPDATE public.plan_goal p SET state = 'ENDED', revision = p.revision + 1
+        FROM public.plan_goal k
+        WHERE p.account_id = subject_id AND k.account_id = other_id AND p.outcome_id = k.outcome_id
           AND p.state = 'ACTIVE' AND k.state = 'ACTIVE';
-        UPDATE public.learning_goal SET account_id = other_id WHERE account_id = subject_id;
+        UPDATE public.plan_goal SET account_id = other_id WHERE account_id = subject_id;
         GET DIAGNOSTICS counted = ROW_COUNT;
         changed := changed + counted;
         -- For the same target, what the claiming account says is the newer wish. A row that takes in another one keeps
@@ -4047,8 +4089,8 @@ BEGIN
         = sha256(convert_to(current_setting('hephaestus.sweep_admission', true), 'UTF8'))) THEN
   RAISE EXCEPTION 'reassign_review_people: lifecycle admission required'
    USING ERRCODE='object_not_in_prerequisite_state'; END IF;
-    IF NOT EXISTS (SELECT FROM public.account a WHERE a.id=claimed AND a.organization_id=public.current_organization())
-       OR NOT EXISTS (SELECT FROM public.account a WHERE a.id=unclaimed AND a.organization_id=public.current_organization()) THEN
+    IF NOT public.account_in_current_organization(claimed)
+       OR NOT public.account_in_current_organization(unclaimed) THEN
         RAISE EXCEPTION 'Both accounts must belong to this organization' USING ERRCODE = 'insufficient_privilege';
     END IF;
  -- Accounts holds both person locks. Take all parent locks in one order before touching their children.
@@ -4093,12 +4135,10 @@ CREATE FUNCTION public.record_review_feedback(p_workspace bigint, p_review uuid,
 DECLARE
     written integer;
 BEGIN
-    IF NOT EXISTS (SELECT FROM public.workspace w
-                   WHERE w.id = p_workspace AND w.organization_id = public.current_organization()) THEN
+    IF NOT public.workspace_in_current_organization(p_workspace) THEN
         RETURN;
     END IF;
-    IF (p_account IS NOT NULL AND NOT EXISTS
-        (SELECT FROM public.account a WHERE a.id=p_account AND a.organization_id=public.current_organization()))
+    IF (p_account IS NOT NULL AND NOT public.account_in_current_organization(p_account))
         OR p_account <> public.current_owner_account() THEN
         RAISE EXCEPTION 'record_review_feedback: another account is bound' USING ERRCODE = 'insufficient_privilege';
     END IF;
@@ -4125,8 +4165,8 @@ CREATE FUNCTION public.recorded_review_occasions(event_keys uuid[]) RETURNS TABL
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
     SELECT q.id,q.item_version IS NOT NULL,q.state IN ('RECORDED','WAITING') FROM public.review_occasion q
-    JOIN public.workspace w ON w.id=q.workspace_id AND w.organization_id=public.current_organization()
-    WHERE q.id=ANY(event_keys) AND q.event_id IS NOT NULL
+    WHERE public.workspace_in_current_organization(q.workspace_id)
+      AND q.id=ANY(event_keys) AND q.event_id IS NOT NULL
 $$;
 
 ALTER FUNCTION public.recorded_review_occasions(event_keys uuid[]) OWNER TO hephaestus_owner;
@@ -4198,8 +4238,8 @@ CREATE FUNCTION public.review_people(ws bigint, review_key uuid) RETURNS TABLE(a
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
     SELECT p.account_id,p.role FROM public.review_person p
-    JOIN public.workspace w ON w.id=p.workspace_id AND w.organization_id=public.current_organization()
-    WHERE p.workspace_id=ws AND p.review_id=review_key AND coalesce(public.current_owner_workspace(),ws)=ws
+    WHERE p.workspace_id=ws AND p.review_id=review_key
+      AND public.workspace_in_current_organization(ws) AND coalesce(public.current_owner_workspace(),ws)=ws
 $$;
 
 ALTER FUNCTION public.review_people(ws bigint, review_key uuid) OWNER TO hephaestus_owner;
@@ -4296,6 +4336,9 @@ CREATE TABLE public.connection (
     root_type character varying(10),
     root_path text,
     root_management_url text,
+    paused_at timestamp(6) with time zone,
+    paused_by bigint,
+    CONSTRAINT ck_connection_paused CHECK (((paused_at IS NULL) OR ((state)::text = 'ACTIVE'::text)) AND ((paused_by IS NULL) OR (paused_at IS NOT NULL))),
     CONSTRAINT ck_connection_authorization_generation CHECK ((authorization_generation > 0)),
     CONSTRAINT ck_connection_config_shape CHECK (((config IS NULL) OR (jsonb_typeof(config) = 'object'::text))),
     CONSTRAINT ck_connection_credentials_key_version CHECK (((credentials_key_version IS NULL) OR (credentials_key_version > 0))),
@@ -4375,8 +4418,8 @@ CREATE FUNCTION public.settled_review_occasions(ws bigint, work_id bigint, event
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
     SELECT count(*) FROM public.review_occasion q
-    JOIN public.workspace w ON w.id=q.workspace_id AND w.organization_id=public.current_organization()
-    WHERE q.workspace_id=ws AND q.item_id=work_id
+    WHERE public.workspace_in_current_organization(q.workspace_id)
+      AND q.workspace_id=ws AND q.item_id=work_id
         AND q.event_id=ANY(event_keys) AND q.state IN ('STARTED','WITHHELD','EXPIRED')
 $$;
 
@@ -4424,6 +4467,15 @@ END),
     CONSTRAINT ck_session_state CHECK ((state = ANY (ARRAY['OPEN'::text, 'CLOSED'::text])))
 );
 
+-- A new session takes the key of its workspace. Hold the lock until the purge commits.
+CREATE FUNCTION public.lock_workspace_for_purge(p_workspace bigint) RETURNS boolean
+    LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+    PERFORM FROM public.workspace WHERE id=p_workspace AND organization_id=public.current_organization() FOR UPDATE;
+    RETURN FOUND;
+END $$;
+REVOKE ALL ON FUNCTION public.lock_workspace_for_purge(bigint) FROM PUBLIC, hephaestus_app;
+
 CREATE FUNCTION public.take_sessions(rule text, subject_id bigint, other_id bigint) RETURNS SETOF public.session
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -4443,14 +4495,12 @@ BEGIN
             USING ERRCODE = 'object_not_in_prerequisite_state';
     END IF;
     IF rule = 'WORKSPACE_PURGE' THEN
-        -- A new row takes the key of its workspace, so none can appear after the rows are taken.
-        PERFORM FROM public.workspace w WHERE w.id = subject_id AND w.organization_id=public.current_organization() FOR UPDATE;
-        IF NOT FOUND THEN RETURN; END IF;
+        IF NOT public.lock_workspace_for_purge(subject_id) THEN RETURN; END IF;
         RETURN QUERY DELETE FROM public.session s WHERE s.workspace_id = subject_id RETURNING s.*;
         RETURN;
     END IF;
-    IF NOT EXISTS (SELECT FROM public.account a WHERE a.id=subject_id AND a.organization_id=public.current_organization())
-       OR NOT EXISTS (SELECT FROM public.account a WHERE a.id=other_id AND a.organization_id=public.current_organization()) THEN
+    IF NOT public.account_in_current_organization(subject_id)
+       OR NOT public.account_in_current_organization(other_id) THEN
         RAISE EXCEPTION 'Both accounts must belong to this organization' USING ERRCODE = 'insufficient_privilege';
     END IF;
     -- The Mentor that stays gets a row before its store takes the words in, so an erasure reaches it.
@@ -4482,8 +4532,8 @@ CREATE FUNCTION public.unfinished_review_occasions(workspace_ids bigint[], lapse
         CASE WHEN q.waiting_since IS NOT NULL OR (enabled AND q.item_version IS NOT NULL)
              THEN greatest(q.retry_at,q.claim_until) END)
     FROM public.review_occasion q
-    JOIN public.workspace w ON w.id=q.workspace_id AND w.organization_id=public.current_organization()
-    WHERE q.workspace_id = ANY(workspace_ids) AND (q.state IN ('RECORDED','WAITING') OR q.retry_at IS NOT NULL)
+    WHERE public.workspace_in_current_organization(q.workspace_id)
+      AND q.workspace_id = ANY(workspace_ids) AND (q.state IN ('RECORDED','WAITING') OR q.retry_at IS NOT NULL)
 $$;
 
 ALTER FUNCTION public.unfinished_review_occasions(workspace_ids bigint[], lapse interval, enabled boolean) OWNER TO hephaestus_owner;
@@ -4552,30 +4602,39 @@ ALTER FUNCTION public.workspace_feedback_defaults(p_workspace bigint) OWNER TO h
 
 -- Whether Hephaestus may speak, at each level, and how often a level was turned off. A level without a row keeps its
 -- default. The levels of the connection are null without a connection.
+-- An inactive connection still has settings. A missing connection has no defaults.
+CREATE FUNCTION public.connection_in_workspace(p_workspace bigint, p_connection bigint) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT EXISTS (SELECT FROM public.connection WHERE workspace_id=p_workspace AND id=p_connection)
+$$;
+REVOKE ALL ON FUNCTION public.connection_in_workspace(bigint,bigint) FROM PUBLIC, hephaestus_app;
+
 CREATE FUNCTION public.mentoring_switches(p_workspace bigint, p_connection bigint) RETURNS TABLE(
         organization_on boolean, workspace_shared boolean, workspace_private boolean, connection_shared boolean,
         connection_private boolean, shared_off_count bigint, private_off_count bigint)
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
+DECLARE
+    has_connection boolean;
 BEGIN
-    IF NOT EXISTS (SELECT FROM public.workspace w
+    IF NOT EXISTS (SELECT FROM public.workspace_directory w
                    WHERE w.id = p_workspace AND w.organization_id = public.current_organization()) THEN
         RETURN;
     END IF;
     IF p_workspace <> public.current_owner_workspace() THEN
         RAISE EXCEPTION 'mentoring_switches: another workspace is bound' USING ERRCODE = 'insufficient_privilege';
     END IF;
+    has_connection := public.connection_in_workspace(p_workspace, p_connection);
     RETURN QUERY SELECT coalesce(o.enabled, true), coalesce(s.shared_enabled, true), coalesce(s.private_enabled, true),
-            CASE WHEN c.id IS NOT NULL THEN coalesce(k.shared_enabled, false) END,
-            CASE WHEN c.id IS NOT NULL THEN coalesce(k.private_enabled, true) END,
+            CASE WHEN has_connection THEN coalesce(k.shared_enabled, false) END,
+            CASE WHEN has_connection THEN coalesce(k.private_enabled, true) END,
             coalesce(o.off_count, 0) + coalesce(s.shared_off_count, 0) + coalesce(k.shared_off_count, 0),
             coalesce(o.off_count, 0) + coalesce(s.private_off_count, 0) + coalesce(k.private_off_count, 0)
-        FROM public.workspace w
+        FROM public.workspace_directory w
         LEFT JOIN public.mentoring_organization o ON o.organization_id = w.organization_id
         LEFT JOIN public.mentoring_settings s ON s.workspace_id = w.id
-        LEFT JOIN public.connection c ON c.workspace_id = w.id AND c.id = p_connection
-        LEFT JOIN public.mentoring_connection k ON k.workspace_id = w.id AND k.connection_id = c.id
+        LEFT JOIN public.mentoring_connection k ON k.workspace_id = w.id AND k.connection_id = p_connection AND has_connection
         WHERE w.id = p_workspace;
 END $$;
 
@@ -4586,8 +4645,7 @@ CREATE FUNCTION public.workspace_review_scope(p_workspace bigint) RETURNS TABLE(
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 BEGIN
-    IF NOT EXISTS (SELECT FROM public.workspace w
-                   WHERE w.id = p_workspace AND w.organization_id = public.current_organization()) THEN
+    IF NOT public.workspace_in_current_organization(p_workspace) THEN
         RETURN;
     END IF;
     IF p_workspace <> public.current_owner_workspace() THEN
@@ -4595,7 +4653,7 @@ BEGIN
     END IF;
     RETURN QUERY SELECT s.review_scope_repositories, s.review_scope_people FROM public.review_settings s
         WHERE s.workspace_id = p_workspace;
-    IF NOT FOUND AND EXISTS (SELECT FROM public.workspace w WHERE w.id = p_workspace) THEN
+    IF NOT FOUND THEN
         RAISE EXCEPTION 'workspace_review_scope: workspace % has no review settings', p_workspace
             USING ERRCODE = 'no_data_found';
     END IF;
@@ -4643,19 +4701,25 @@ CREATE FUNCTION public.workspaces_with_expired_review_feedback(cutoff timestamp 
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
     SELECT DISTINCT f.workspace_id FROM public.review_feedback f
-    JOIN public.workspace w ON w.id=f.workspace_id AND w.organization_id=public.current_organization()
-    WHERE f.account_id IS NOT NULL AND f.changed_at <= cutoff
+    WHERE f.account_id IS NOT NULL AND f.changed_at <= cutoff AND public.workspace_in_current_organization(f.workspace_id)
 $$;
 
 ALTER FUNCTION public.workspaces_with_expired_review_feedback(cutoff timestamp with time zone) OWNER TO hephaestus_owner;
+
+CREATE FUNCTION public.moment_is_due(p_workspace bigint, p_moment uuid, p_now timestamptz) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT EXISTS (SELECT FROM public.agreed_moment
+                   WHERE workspace_id=p_workspace AND id=p_moment AND due_at <= p_now)
+$$;
+REVOKE ALL ON FUNCTION public.moment_is_due(bigint,uuid,timestamptz) FROM PUBLIC, hephaestus_app;
 
 CREATE FUNCTION public.workspaces_with_quiet_over(p_now timestamp with time zone) RETURNS SETOF bigint
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
     SELECT DISTINCT q.workspace_id FROM public.person_quiet q
-    JOIN public.workspace w ON w.id=q.workspace_id AND w.organization_id=public.current_organization()
-    JOIN public.agreed_moment m ON m.workspace_id=q.workspace_id AND m.id=q.moment_id WHERE m.due_at <= p_now
+    WHERE public.workspace_in_current_organization(q.workspace_id)
+      AND public.moment_is_due(q.workspace_id, q.moment_id, p_now)
 $$;
 
 ALTER FUNCTION public.workspaces_with_quiet_over(p_now timestamp with time zone) OWNER TO hephaestus_owner;
@@ -4843,6 +4907,7 @@ CREATE TABLE github.pull_request (
     rollup_observed_at timestamp with time zone,
     rollup_awaiting_approval boolean,
     reviewers_observed_at timestamp with time zone,
+    reviews_read_whole_at timestamp with time zone,
     discussions_observed_at timestamp with time zone,
     discussion_read_whole boolean,
     commits_read_head character varying(40),
@@ -5341,7 +5406,7 @@ CREATE TABLE gitlab.merge_request (
     web_url text,
     state character varying(16),
     state_observed_at timestamp with time zone,
-    draft boolean DEFAULT false NOT NULL,
+    draft boolean,
     approved boolean,
     detailed_merge_status character varying(48),
     changes_requested boolean DEFAULT false NOT NULL,
@@ -5372,6 +5437,7 @@ CREATE TABLE gitlab.merge_request (
     tests_partial boolean,
     head_pipeline_observed_at timestamp with time zone,
     reviewers_observed_at timestamp with time zone,
+    reviews_read_whole boolean DEFAULT false NOT NULL,
     discussions_observed_at timestamp with time zone,
     discussions_read_whole boolean,
     discussions_unstored_notes character varying(16),
@@ -6019,7 +6085,7 @@ CREATE TABLE public.captured_work (
     kind character varying(64) NOT NULL,
     source_key uuid NOT NULL,
     created_at timestamp(6) with time zone NOT NULL,
-    CONSTRAINT ck_captured_work_kind CHECK (((kind)::text ~ '^design\.[a-z][a-z0-9_]*$'::text))
+    CONSTRAINT ck_captured_work_kind CHECK (((kind)::text ~ '^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$'::text))
 );
 
 CREATE SEQUENCE public.captured_work_id_seq
@@ -6050,23 +6116,6 @@ CREATE TABLE public.case_expectation (
     CONSTRAINT ck_case_expectation_proven_by CHECK (((proven_by)::text = ANY ((ARRAY['work'::character varying, 'person'::character varying, 'invented'::character varying])::text[]))),
     CONSTRAINT ck_case_expectation_revision CHECK ((revision > 0)),
     CONSTRAINT ck_case_expectation_wrong CHECK (((wrong)::text = ANY ((ARRAY['criteria'::character varying, 'check'::character varying, 'workflow'::character varying, 'guidance'::character varying, 'nothing'::character varying])::text[])))
-);
-
-CREATE TABLE public.catalog_entry (
-    entry_type character varying(16) NOT NULL,
-    slug character varying(64) NOT NULL,
-    kind character varying(64),
-    definition jsonb,
-    base jsonb,
-    "position" integer,
-    excluded_at timestamp with time zone,
-    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    CONSTRAINT ck_catalog_entry_base CHECK (((base IS NULL) OR (jsonb_typeof(base) = 'object'::text))),
-    CONSTRAINT ck_catalog_entry_definition CHECK (((definition IS NULL) OR (jsonb_typeof(definition) = 'object'::text))),
-    CONSTRAINT ck_catalog_entry_kind CHECK ((((((entry_type)::text = 'GROUP'::text) OR (definition IS NULL)) = (kind IS NULL)) AND ((kind IS NULL) OR ((kind)::text ~ '^[a-z][a-z0-9_]*([.][a-z][a-z0-9_]*)?$'::text)))),
-    CONSTRAINT ck_catalog_entry_position CHECK ((("position" IS NULL) OR ("position" >= 0))),
-    CONSTRAINT ck_catalog_entry_type CHECK (((entry_type)::text = ANY (ARRAY[('PRACTICE'::character varying)::text, ('GROUP'::character varying)::text])))
 );
 
 CREATE TABLE public.client_session (
@@ -6210,8 +6259,8 @@ CREATE TABLE public.config_audit_event (
     mcp_client_grant_id uuid,
     CONSTRAINT ck_config_audit_event_action CHECK (((action)::text = ANY (ARRAY[('CREATED'::character varying)::text, ('UPDATED'::character varying)::text, ('DELETED'::character varying)::text]))),
     CONSTRAINT ck_config_audit_event_actor_kind CHECK (((actor_kind)::text = ANY (ARRAY[('USER'::character varying)::text, ('SYSTEM'::character varying)::text, ('IMPERSONATED'::character varying)::text]))),
-    CONSTRAINT ck_config_audit_event_entity_type CHECK (entity_type IN ('PROVIDER_RESOURCE_RELEASE', 'PRACTICE_REVIEW_SETTINGS', 'MENTORING_SETTINGS', 'MODEL_ASSIGNMENT', 'WORKSPACE_ROLE', 'ACTIVITY_AUTOMATION', 'WORKSPACE_FEATURES', 'MENTORING_PLAN', 'PROJECT_SELECTION', 'MEMBER_CONNECTION', 'REPOSITORY_CONNECTION', 'STOPPED_PROJECT_WORK', 'WORKSPACE_STATUS', 'WORKSPACE_TOKEN', 'WORKSPACE_VISIBILITY', 'WORKSPACE_SUPPORT_RESOURCES', 'PRACTICE_USAGE', 'PRACTICE_DEFINITION', 'PRACTICE_GROUP', 'LEARNING_ENTRY', 'LEARNING_CATALOG_ENTRY', 'CATALOG_PRACTICE', 'CATALOG_GROUP', 'WORKSPACE_INSTANCE_LLM_BUDGET', 'WORKSPACE_OWN_PROVIDER_LLM_BUDGET', 'REVIEW_BATCH', 'REVIEW_SCHEDULE', 'FEEDBACK_DELIVERY_RECHECK', 'WORKSPACE_LLM_CONNECTION', 'WORKSPACE_LLM_MODEL')),
-    CONSTRAINT ck_config_audit_event_scope CHECK ((((entity_type)::text = 'PROVIDER_RESOURCE_RELEASE'::text) OR ((entity_type IN ('CATALOG_PRACTICE', 'CATALOG_GROUP', 'LEARNING_CATALOG_ENTRY')) AND (workspace_id IS NULL)) OR ((entity_type NOT IN ('CATALOG_PRACTICE', 'LEARNING_CATALOG_ENTRY')) AND (workspace_id IS NOT NULL))))
+    CONSTRAINT ck_config_audit_event_entity_type CHECK (entity_type IN ('PROVIDER_RESOURCE_RELEASE', 'PRACTICE_REVIEW_SETTINGS', 'MENTORING_SETTINGS', 'MODEL_ASSIGNMENT', 'WORKSPACE_ROLE', 'ACTIVITY_AUTOMATION', 'WORKSPACE_FEATURES', 'PROGRAM', 'PROJECT_SELECTION', 'MEMBER_CONNECTION', 'REPOSITORY_CONNECTION', 'STOPPED_PROJECT_WORK', 'WORKSPACE_STATUS', 'WORKSPACE_TOKEN', 'WORKSPACE_VISIBILITY', 'WORKSPACE_SUPPORT_RESOURCES', 'PRACTICE_USAGE', 'PRACTICE_DEFINITION', 'PRACTICE_GROUP', 'LEARNING_ENTRY', 'LEARNING_CATALOG_ENTRY', 'WORKSPACE_INSTANCE_LLM_BUDGET', 'WORKSPACE_OWN_PROVIDER_LLM_BUDGET', 'REVIEW_BATCH', 'REVIEW_SCHEDULE', 'FEEDBACK_DELIVERY_RECHECK', 'WORKSPACE_LLM_CONNECTION', 'WORKSPACE_LLM_MODEL')),
+    CONSTRAINT ck_config_audit_event_scope CHECK (((entity_type)::text = 'PROVIDER_RESOURCE_RELEASE'::text) OR (((entity_type)::text = 'LEARNING_CATALOG_ENTRY'::text) = (workspace_id IS NULL)))
 );
 
 CREATE SEQUENCE public.config_audit_event_id_seq
@@ -6734,16 +6783,16 @@ CREATE TABLE public.item (
     native_id text,
     -- The ID as a number, for the kinds whose tool numbers them. A GitHub discussion and a project have an opaque ID.
     native_number bigint GENERATED ALWAYS AS (CASE WHEN kind IN (
-        'github.repository', 'github.issue', 'github.pull_request', 'github.pull_request_review',
+        'github.repository', 'github.issue', 'github.pull_request',
         'gitlab.project', 'gitlab.work_item', 'gitlab.merge_request') THEN native_id::bigint END) STORED,
     submission_id bigint,
     created_at timestamptz NOT NULL DEFAULT now(),
     removed_at timestamptz,
     CONSTRAINT ck_item_kind CHECK (kind ~ '^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$'),
     CONSTRAINT ck_item_identity CHECK (
-        (submission_id > 0 AND submission_id IS NOT NULL AND kind = 'design.board'
+        (submission_id > 0 AND submission_id IS NOT NULL AND kind = 'figma.board'
             AND server_id IS NULL AND source_tool IS NULL AND native_id IS NULL)
-        OR (submission_id IS NULL AND kind <> 'design.board' AND server_id IS NOT NULL
+        OR (submission_id IS NULL AND kind <> 'figma.board' AND server_id IS NOT NULL
             AND source_tool IS NOT NULL AND native_id IS NOT NULL AND btrim(native_id) <> '')),
     CONSTRAINT uk_item_server UNIQUE (workspace_id, id, source_tool, server_id),
     CONSTRAINT uk_item_native UNIQUE (workspace_id, server_id, source_tool, kind, native_id),
@@ -6788,6 +6837,7 @@ CREATE INDEX idx_item_connection_root ON public.item_connection (workspace_id, i
 
 -- An explicit pause stops the repository. A disconnected choice, or one waiting for its
 -- first import, lets another connection act until the chosen copy becomes available.
+-- A paused connection keeps its repositories: another connection must not review what the admin paused.
 CREATE VIEW public.root_actor WITH (security_invoker=true) AS
     SELECT c.workspace_id, c.item_id, c.connection_id,
            row_number() OVER (PARTITION BY c.workspace_id, c.item_id
@@ -6850,7 +6900,7 @@ CREATE TABLE public.item_event (
     CONSTRAINT ck_item_event_once_per_version CHECK (once_per_version OR (source_key IS NOT NULL)),
     CONSTRAINT ck_item_event_evidence_shape CHECK (((evidence IS NULL) OR (jsonb_typeof(evidence) = 'object'::text))),
     CONSTRAINT ck_item_event_found_by CHECK (((found_by)::text = ANY (ARRAY[('WEBHOOK'::character varying)::text, ('SYNC'::character varying)::text, ('REQUEST'::character varying)::text, ('BACKFILL'::character varying)::text, ('SCHEDULE'::character varying)::text]))),
-    CONSTRAINT ck_item_event_name CHECK (((name)::text ~ '^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$'::text)),
+    CONSTRAINT ck_item_event_name CHECK (((name)::text ~ '^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)?$'::text)),
     CONSTRAINT ck_item_event_part CHECK (
         num_nonnulls(part_type, part_key) IN (0, 2)
         AND (part_type IS NULL OR part_type ~ '^[a-z][a-z0-9_]*([.][a-z][a-z0-9_]*)?$')
@@ -6861,6 +6911,15 @@ CREATE TABLE public.item_event (
     CONSTRAINT ck_item_event_version_or_fence CHECK (((item_version IS NOT NULL) OR (pending_fence IS NOT NULL) OR (NOT ((stop_reason)::text IS DISTINCT FROM 'NO_RECORD'::text))))
 );
 
+CREATE VIEW public.artifact_contribution WITH (security_invoker = true) AS
+    SELECT a.workspace_id, a.review_id, a.created_at, d.account_id, d.source_key
+    FROM public.artifact a
+    JOIN public.artifact_dependency d ON d.workspace_id=a.workspace_id AND d.artifact_id=a.id
+    WHERE a.review_id IS NOT NULL;
+
+REVOKE ALL ON public.artifact_contribution FROM hephaestus_app;
+GRANT SELECT ON public.artifact_contribution TO hephaestus_app;
+
 CREATE VIEW public.current_item WITH (security_invoker = true) AS
  SELECT i.workspace_id, i.id, a.connection_id, a.acting, i.kind FROM public.item i
  LEFT JOIN public.item_actor a ON a.workspace_id=i.workspace_id AND a.item_id=i.id
@@ -6869,6 +6928,13 @@ CREATE VIEW public.current_item WITH (security_invoker = true) AS
 
 REVOKE ALL ON public.current_item FROM hephaestus_app;
 GRANT SELECT ON public.current_item TO hephaestus_app;
+
+CREATE VIEW public.item_connection_view WITH (security_invoker = true) AS
+    SELECT workspace_id, item_id, connection_id, parent_item_id
+    FROM public.item_connection;
+
+REVOKE ALL ON public.item_connection_view FROM hephaestus_app;
+GRANT SELECT ON public.item_connection_view TO hephaestus_app;
 
 CREATE VIEW public.current_item_event WITH (security_invoker = true) AS
  SELECT e.workspace_id, i.connection_id, i.kind, e.id, e.item_id, e.item_version, e.name, e.found_by,
@@ -6923,26 +6989,6 @@ CREATE TABLE public.jwt_signing_key (
     created_at timestamp with time zone DEFAULT now() NOT NULL
 );
 
-CREATE TABLE public.learning_goal (
-    id uuid NOT NULL,
-    account_id bigint NOT NULL,
-    words text,                                                -- empty only if the goal names a competency
-    workspace_id bigint,                                       -- stays when the competency or the workspace is deleted, so that the goal shows in no other workspace
-    competency_id bigint,
-    competency_chosen_as text,                                 -- its name when the person chose it
-    competency_kind varchar(16) NOT NULL DEFAULT 'COMPETENCY' CONSTRAINT ck_learning_goal_kind CHECK (competency_kind = 'COMPETENCY'),
-    started_by text NOT NULL,
-    state text NOT NULL,
-    revision bigint DEFAULT 1 NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT ck_learning_goal_chosen_as CHECK ((competency_chosen_as IS NULL) = (competency_id IS NULL) AND competency_chosen_as ~ '[^[:space:]]'),
-    CONSTRAINT ck_learning_goal_competency CHECK (competency_id IS NULL OR workspace_id IS NOT NULL),
-    CONSTRAINT ck_learning_goal_named CHECK (words IS NOT NULL OR competency_id IS NOT NULL),
-    CONSTRAINT ck_learning_goal_revision CHECK ((revision > 0)),
-    CONSTRAINT ck_learning_goal_started_by CHECK ((started_by = ANY (ARRAY['PERSON'::text, 'HEPHAESTUS'::text]))),
-    CONSTRAINT ck_learning_goal_state CHECK ((state = ANY (ARRAY['ACTIVE'::text, 'REACHED'::text, 'ENDED'::text]))),
-    CONSTRAINT ck_learning_goal_words CHECK ((words ~ '[^[:space:]]'::text))
-);
 
 CREATE TABLE public.llm_call_permit (
     organization_id bigint,
@@ -7189,48 +7235,72 @@ COMMENT ON COLUMN public.member_view.is_current IS 'The person is a member now.'
 
 COMMENT ON COLUMN public.member_view.has_joined IS 'The person joined the workspace at least once.';
 
-CREATE TABLE public.mentoring_plan (
+CREATE TABLE public.plan_goal (
+    id uuid NOT NULL,
+    account_id bigint NOT NULL,
+    words text,                                                -- empty only if the goal names an outcome
+    workspace_id bigint,                                       -- where it was written; stays when the workspace is deleted, so that the goal shows in no other one
+    everywhere boolean DEFAULT false NOT NULL,                 -- the person said that every workspace may use it
+    outcome_id bigint,
+    outcome_chosen_as text,                                    -- its name when the person chose it
+    outcome_kind varchar(32) NOT NULL DEFAULT 'OUTCOME' CONSTRAINT ck_plan_goal_kind CHECK (outcome_kind = 'OUTCOME'),
+    started_by text NOT NULL,
+    state text NOT NULL,
+    revision bigint DEFAULT 1 NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_plan_goal_chosen_as CHECK ((outcome_chosen_as IS NULL) = (outcome_id IS NULL) AND outcome_chosen_as ~ '[^[:space:]]'),
+    CONSTRAINT ck_plan_goal_outcome CHECK (outcome_id IS NULL OR (workspace_id IS NOT NULL AND NOT everywhere)),
+    CONSTRAINT ck_plan_goal_named CHECK (words IS NOT NULL OR outcome_id IS NOT NULL),
+    CONSTRAINT ck_plan_goal_revision CHECK ((revision > 0)),
+    CONSTRAINT ck_plan_goal_started_by CHECK ((started_by = ANY (ARRAY['PERSON'::text, 'HEPHAESTUS'::text]))),
+    CONSTRAINT ck_plan_goal_state CHECK ((state = ANY (ARRAY['ACTIVE'::text, 'REACHED'::text, 'ENDED'::text]))),
+    CONSTRAINT ck_plan_goal_words CHECK ((words ~ '[^[:space:]]'::text))
+);
+CREATE TABLE public.plan_program (
     id uuid NOT NULL,
     workspace_id bigint NOT NULL,
     draft jsonb NOT NULL,
+    author_id bigint,
     revision bigint NOT NULL,
     audience character varying(16) NOT NULL,
     published_version integer,
     created_at timestamp with time zone NOT NULL,
     updated_at timestamp with time zone NOT NULL,
-    CONSTRAINT ck_mentoring_plan_audience CHECK (((audience)::text = ANY ((ARRAY['WORKSPACE'::character varying, 'NAMED_PEOPLE'::character varying])::text[]))),
-    CONSTRAINT ck_mentoring_plan_draft CHECK ((jsonb_typeof(draft) = 'object'::text))
+    CONSTRAINT ck_plan_program_audience CHECK (((audience)::text = ANY ((ARRAY['WORKSPACE'::character varying, 'NAMED_PEOPLE'::character varying])::text[]))),
+    CONSTRAINT ck_plan_program_draft CHECK ((jsonb_typeof(draft) = 'object'::text))
 );
 
-CREATE TABLE public.mentoring_plan_person (
-    plan_id uuid NOT NULL,
+CREATE TABLE public.plan_program_person (
+    program_id uuid NOT NULL,
     role character varying(16) NOT NULL,
     account_id bigint NOT NULL,
     workspace_id bigint NOT NULL,
     created_at timestamp with time zone NOT NULL,
-    CONSTRAINT ck_mentoring_plan_person_role CHECK (((role)::text = ANY ((ARRAY['AUDIENCE'::character varying, 'CONTACT'::character varying, 'PUBLISHER'::character varying])::text[])))
+    CONSTRAINT ck_plan_program_person_role CHECK (((role)::text = ANY ((ARRAY['AUDIENCE'::character varying, 'CONTACT'::character varying, 'PUBLISHER'::character varying])::text[])))
 );
 
-CREATE TABLE public.mentoring_plan_person_milestone (
-    account_id bigint NOT NULL,
-    plan_id uuid NOT NULL,
-    milestone character varying(64) NOT NULL,
-    workspace_id bigint NOT NULL,
-    days_later integer NOT NULL,
-    left_out boolean NOT NULL,
-    done_at timestamp(6) with time zone,
-    CONSTRAINT ck_mentoring_plan_person_milestone_change CHECK (((NOT (left_out AND (done_at IS NOT NULL))) AND (left_out OR (done_at IS NOT NULL) OR (days_later > 0)))),
-    CONSTRAINT ck_mentoring_plan_person_milestone_days CHECK (((days_later >= 0) AND (days_later <= 365)))
-);
-
-CREATE TABLE public.mentoring_plan_version (
-    plan_id uuid NOT NULL,
+CREATE TABLE public.plan_program_version (
+    program_id uuid NOT NULL,
     number integer NOT NULL,
     workspace_id bigint NOT NULL,
     document jsonb NOT NULL,
+    author_id bigint,
     published_at timestamp with time zone NOT NULL,
-    CONSTRAINT ck_mentoring_plan_version_document CHECK ((jsonb_typeof(document) = 'object'::text)),
-    CONSTRAINT ck_mentoring_plan_version_number CHECK ((number > 0))
+    CONSTRAINT ck_plan_program_version_document CHECK ((jsonb_typeof(document) = 'object'::text)),
+    CONSTRAINT ck_plan_program_version_number CHECK ((number > 0))
+);
+
+CREATE TABLE public.plan_step (
+    id uuid NOT NULL,
+    account_id bigint NOT NULL,
+    workspace_id bigint NOT NULL,
+    program_id uuid NOT NULL,
+    step_key character varying(64) NOT NULL,
+    days_later integer NOT NULL,
+    left_out boolean NOT NULL,
+    done_at timestamp(6) with time zone,
+    CONSTRAINT ck_plan_step_change CHECK ((left_out OR (done_at IS NOT NULL) OR (days_later > 0))),
+    CONSTRAINT ck_plan_step_days CHECK (((days_later >= 0) AND (days_later <= 365)))
 );
 
 CREATE TABLE public.notice (
@@ -7364,6 +7434,9 @@ CREATE TABLE public.person_data_request (
     open_writes_bound xid8,
     selected_again_at timestamp(6) with time zone,
     listed_copies_json text,
+    notice_address text,
+    copies_unconfirmed boolean DEFAULT false NOT NULL,
+    CONSTRAINT ck_person_data_request_notice_address CHECK (((notice_address IS NULL) OR ((state)::text = ANY (ARRAY[('ERASING'::character varying)::text, ('FAILED'::character varying)::text])))),
     CONSTRAINT ck_person_data_request_state CHECK (((state)::text = ANY (ARRAY[('PREVIEW'::character varying)::text, ('ERASING'::character varying)::text, ('FAILED'::character varying)::text, ('COMPLETE'::character varying)::text, ('EXPIRED'::character varying)::text]))),
     CONSTRAINT ck_person_data_request_waiting_for CHECK (((waiting_for)::text = ANY ((ARRAY['SLACK_REPLY_DELETION'::character varying, 'OPEN_WRITES'::character varying])::text[])))
 );
@@ -7443,15 +7516,11 @@ CREATE TABLE public.practice (
     "position" integer DEFAULT 0 NOT NULL,
     current_version_id bigint NOT NULL,
     feedback_mode character varying(16),
-    catalog_slug character varying(64),
-    catalog_base jsonb,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP CONSTRAINT practice_created_at_not_null1 NOT NULL,
     updated_at timestamp with time zone,
     state character varying(8) DEFAULT 'ACTIVE'::character varying NOT NULL,
     work_copy_enabled boolean DEFAULT true NOT NULL,
     stopped_at timestamp(6) with time zone,
-    CONSTRAINT ck_practice_catalog CHECK (((catalog_slug IS NULL) = (catalog_base IS NULL))),
-    CONSTRAINT ck_practice_catalog_base CHECK (((catalog_base IS NULL) OR (jsonb_typeof(catalog_base) = 'object'::text))),
     CONSTRAINT ck_practice_feedback_mode CHECK (((feedback_mode IS NULL) OR ((feedback_mode)::text = ANY ((ARRAY['OFF'::character varying, 'ON_REQUEST'::character varying, 'AUTOMATIC'::character varying])::text[])))),
     CONSTRAINT ck_practice_kind CHECK (((kind)::text ~ '^[a-z][a-z0-9_]*([.][a-z][a-z0-9_]*)?$'::text)),
     CONSTRAINT ck_practice_position CHECK (("position" >= 0)),
@@ -7470,13 +7539,9 @@ CREATE TABLE public.practice_group (
     "position" integer DEFAULT 0 NOT NULL,
     shown_to_people boolean DEFAULT true CONSTRAINT practice_group_shown_to_developers_not_null NOT NULL,
     feedback_mode character varying(16),
-    catalog_slug character varying(64),
-    catalog_base jsonb,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp with time zone,
     work_copy_enabled boolean DEFAULT true NOT NULL,
-    CONSTRAINT ck_practice_group_catalog CHECK (((catalog_slug IS NULL) = (catalog_base IS NULL))),
-    CONSTRAINT ck_practice_group_catalog_base CHECK (((catalog_base IS NULL) OR (jsonb_typeof(catalog_base) = 'object'::text))),
     CONSTRAINT ck_practice_group_feedback_mode CHECK (((feedback_mode IS NULL) OR ((feedback_mode)::text = ANY ((ARRAY['OFF'::character varying, 'ON_REQUEST'::character varying, 'AUTOMATIC'::character varying])::text[])))),
     CONSTRAINT ck_practice_group_position CHECK (("position" >= 0))
 );
@@ -7877,6 +7942,7 @@ CREATE TABLE public.review_assignment (
     earlier_run_id uuid,
     signals jsonb,
     start_digest character varying(64),
+    told_correction_ids uuid[],
     result_digest character varying(64),
     outcome text,
     CONSTRAINT ck_review_assignment_dependencies CHECK ((jsonb_typeof(dependencies) = 'array'::text)),
@@ -7919,7 +7985,7 @@ CREATE TABLE public.review_batch (
     CONSTRAINT ck_review_batch_pause_reason CHECK (((pause_reason IS NULL) OR ((pause_reason)::text = ANY (ARRAY[('BUDGET_EXHAUSTED'::character varying)::text, ('REVIEW_MODEL_UNBOUND'::character varying)::text, ('WORKSPACE_UNAVAILABLE'::character varying)::text, ('PAUSED_BY_ADMIN'::character varying)::text])))),
     CONSTRAINT ck_review_batch_skip_reason_counts CHECK (
 CASE
-    WHEN (jsonb_typeof(skip_reason_counts) = 'object'::text) THEN (((skip_reason_counts - ARRAY['BOT_AUTHOR'::text, 'BOT_REVIEWER'::text, 'GATE_WITHHELD'::text, 'ITEM_INELIGIBLE'::text, 'ITEM_NOT_VISIBLE'::text, 'NO_ACTIVE_PRACTICE'::text, 'OUT_OF_REVIEW_SCOPE'::text, 'PRACTICES_DISABLED'::text, 'REQUEST_CONFLICT'::text, 'SOURCE_UNAVAILABLE'::text]) = '{}'::jsonb) AND (NOT jsonb_path_exists(skip_reason_counts, 'strict $.*?(((@.type() != "number" || @ < 1) || @ > 2147483647) || @ != @.floor())'::jsonpath)))
+    WHEN (jsonb_typeof(skip_reason_counts) = 'object'::text) THEN (((skip_reason_counts - ARRAY['BOT_AUTHOR'::text, 'GATE_WITHHELD'::text, 'ITEM_INELIGIBLE'::text, 'ITEM_NOT_VISIBLE'::text, 'NO_ACTIVE_PRACTICE'::text, 'OUT_OF_REVIEW_SCOPE'::text, 'PRACTICES_DISABLED'::text, 'REQUEST_CONFLICT'::text, 'SOURCE_UNAVAILABLE'::text]) = '{}'::jsonb) AND (NOT jsonb_path_exists(skip_reason_counts, 'strict $.*?(((@.type() != "number" || @ < 1) || @ > 2147483647) || @ != @.floor())'::jsonpath)))
     ELSE false
 END),
     CONSTRAINT ck_review_batch_status CHECK (((status)::text = ANY ((ARRAY['AWAITING_CONFIRMATION'::character varying, 'RUNNING'::character varying, 'PAUSED'::character varying, 'COMPLETED'::character varying, 'CANCELLED'::character varying])::text[]))),
@@ -7997,7 +8063,7 @@ CREATE TABLE public.review_occasion (
     waiting_since timestamp with time zone,
     CONSTRAINT ck_review_occasion_cause CHECK (((event_id IS NOT NULL) AND (name IS NOT NULL) AND (recorded_at IS NOT NULL) AND (id = event_id) AND ((state)::text = ANY ((ARRAY['RECORDED'::character varying, 'WAITING'::character varying, 'STARTED'::character varying, 'WITHHELD'::character varying, 'EXPIRED'::character varying])::text[])))),
     CONSTRAINT ck_review_occasion_claim CHECK ((((claim_id IS NULL) = (claim_until IS NULL)) AND ((claim_id IS NULL) OR (retry_at IS NOT NULL)))),
-    CONSTRAINT ck_review_occasion_reason CHECK (((reason IS NULL) OR ((reason)::text = ANY ((ARRAY['GATE_WITHHELD'::character varying, 'COOLDOWN_ACTIVE'::character varying, 'REQUEST_COOLDOWN_ACTIVE'::character varying, 'REQUESTER_QUOTA_EXHAUSTED'::character varying, 'CONCURRENT_DUPLICATE'::character varying, 'COALESCED'::character varying, 'OUT_OF_REVIEW_SCOPE'::character varying, 'BOT_AUTHOR'::character varying, 'BOT_REVIEWER'::character varying, 'STALE_ROLLOUT_REVISION'::character varying, 'WORKSPACE_INACTIVE'::character varying, 'PRACTICES_DISABLED'::character varying, 'NO_ACTIVE_PRACTICE'::character varying, 'REVIEW_MODEL_UNBOUND'::character varying, 'PERSON_DATA_ERASED'::character varying, 'FEEDBACK_MODE_OFF'::character varying, 'SUBJECT_UNLINKED'::character varying, 'MERGE_ACTOR_UNAVAILABLE'::character varying, 'MODEL_UNAVAILABLE'::character varying, 'BUDGET_EXHAUSTED'::character varying, 'ITEM_NOT_VISIBLE'::character varying, 'VERSION_SUPERSEDED'::character varying, 'PENDING_DEADLINE_EXCEEDED'::character varying, 'ITEM_GONE'::character varying, 'ITEM_CLOSED'::character varying, 'LEGACY_REVIEW_UNBOUND'::character varying, 'OCCASION_EVIDENCE_UNAVAILABLE'::character varying, 'EVIDENCE_TOO_LARGE'::character varying, 'CONSENT_WITHHELD'::character varying, 'COMMIT_AUTHOR_UNKNOWN'::character varying, 'COMMITS_UNREADABLE'::character varying, 'QUIET_WINDOW'::character varying, 'REVIEW_IN_PROGRESS'::character varying, 'ALREADY_CURRENT'::character varying])::text[]))))
+    CONSTRAINT ck_review_occasion_reason CHECK (((reason IS NULL) OR ((reason)::text = ANY ((ARRAY['GATE_WITHHELD'::character varying, 'COOLDOWN_ACTIVE'::character varying, 'REQUEST_COOLDOWN_ACTIVE'::character varying, 'REQUESTER_QUOTA_EXHAUSTED'::character varying, 'CONCURRENT_DUPLICATE'::character varying, 'COALESCED'::character varying, 'OUT_OF_REVIEW_SCOPE'::character varying, 'BOT_AUTHOR'::character varying, 'STALE_ROLLOUT_REVISION'::character varying, 'WORKSPACE_INACTIVE'::character varying, 'PRACTICES_DISABLED'::character varying, 'NO_ACTIVE_PRACTICE'::character varying, 'REVIEW_MODEL_UNBOUND'::character varying, 'PERSON_DATA_ERASED'::character varying, 'FEEDBACK_MODE_OFF'::character varying, 'SUBJECT_UNLINKED'::character varying, 'MERGE_ACTOR_UNAVAILABLE'::character varying, 'MODEL_UNAVAILABLE'::character varying, 'BUDGET_EXHAUSTED'::character varying, 'ITEM_NOT_VISIBLE'::character varying, 'VERSION_SUPERSEDED'::character varying, 'PENDING_DEADLINE_EXCEEDED'::character varying, 'ITEM_GONE'::character varying, 'ITEM_CLOSED'::character varying, 'LEGACY_REVIEW_UNBOUND'::character varying, 'OCCASION_EVIDENCE_UNAVAILABLE'::character varying, 'EVIDENCE_TOO_LARGE'::character varying, 'CONSENT_WITHHELD'::character varying, 'COMMIT_AUTHOR_UNKNOWN'::character varying, 'COMMITS_UNREADABLE'::character varying, 'QUIET_WINDOW'::character varying, 'REVIEW_IN_PROGRESS'::character varying, 'ALREADY_CURRENT'::character varying])::text[]))))
 );
 
 CREATE TABLE public.review_person (
@@ -8211,6 +8277,9 @@ CREATE VIEW public.standing_link_view WITH (security_invoker='true') AS
    FROM public.identity i
   WHERE (disabled_at IS NULL);
 
+REVOKE ALL ON public.standing_link_view, public.account_view FROM hephaestus_app;
+GRANT SELECT ON public.standing_link_view, public.account_view TO hephaestus_app;
+
 COMMENT ON VIEW public.standing_link_view IS 'The provider accounts that each account has linked now. Accounts owns it. Statements of other modules read it instead of the table identity. A link that the person removed is not in it, so an erasure or an export must never read it: it would miss the data of that link.';
 
 COMMENT ON COLUMN public.standing_link_view.link_id IS 'The key of the link. It gives a stable order. A link that the person removed and made again can keep its earlier key.';
@@ -8318,6 +8387,13 @@ ALTER TABLE public.provider_user ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDE
     NO MAXVALUE
     CACHE 1
 );
+
+CREATE VIEW public.provider_user_view WITH (security_invoker = true) AS
+    SELECT id, server_id, provider_user_key, provider_team_id, name, login, avatar_url, html_url
+    FROM public.provider_user;
+
+REVOKE ALL ON public.provider_user_view FROM hephaestus_app;
+GRANT SELECT ON public.provider_user_view TO hephaestus_app;
 
 -- provider_user: A person, bot or organization as a provider names it: one row for each server, key and team. An erased person keeps an empty row.
 
@@ -8569,37 +8645,25 @@ CREATE VIEW public.scm_place_row WITH (security_invoker = true) AS
     UNION ALL
     SELECT id, server_id, native_id, kind, path FROM gitlab.place_row;
 
-CREATE VIEW github.item_row (id, server_id, native_id, kind, repository_id, parent_row_id) WITH (security_invoker = true) AS
-    SELECT id, server_id, native_id, 'github.issue', repository_id, NULL::bigint FROM github.issue
+CREATE VIEW github.item_row (id, server_id, native_id, kind, repository_id) WITH (security_invoker = true) AS
+    SELECT id, server_id, native_id, 'github.issue', repository_id FROM github.issue
     UNION ALL
-    SELECT id, server_id, native_id, 'github.pull_request', repository_id, NULL::bigint FROM github.pull_request
-    UNION ALL
-    SELECT v.id, v.server_id, v.native_id, 'github.pull_request_review',
-           (SELECT p.repository_id FROM github.pull_request p WHERE p.id=v.pull_request_id), v.pull_request_id
-    FROM github.review v;
+    SELECT id, server_id, native_id, 'github.pull_request', repository_id FROM github.pull_request;
 
-CREATE VIEW gitlab.item_row (id, server_id, native_id, kind, repository_id, parent_row_id) WITH (security_invoker = true) AS
-    SELECT id, server_id, native_id, 'gitlab.work_item', project_id, NULL::bigint FROM gitlab.issue
+CREATE VIEW gitlab.item_row (id, server_id, native_id, kind, repository_id) WITH (security_invoker = true) AS
+    SELECT id, server_id, native_id, 'gitlab.work_item', project_id FROM gitlab.issue
     UNION ALL
-    SELECT id, server_id, native_id, 'gitlab.merge_request', project_id, NULL::bigint FROM gitlab.merge_request;
+    SELECT id, server_id, native_id, 'gitlab.merge_request', project_id FROM gitlab.merge_request;
 
 CREATE VIEW public.scm_item_row WITH (security_invoker = true) AS
-    SELECT id, server_id, native_id, kind, repository_id, parent_row_id FROM github.item_row
+    SELECT id, server_id, native_id, kind, repository_id FROM github.item_row
     UNION ALL
-    SELECT id, server_id, native_id, kind, repository_id, parent_row_id FROM gitlab.item_row;
-
-CREATE VIEW github.review_parent WITH (security_invoker = true) AS
-    SELECT id, server_id, native_id, repository_id FROM github.pull_request;
-
-CREATE VIEW public.scm_review_parent WITH (security_invoker = true) AS
-    SELECT id, server_id, native_id, repository_id FROM github.review_parent;
+    SELECT id, server_id, native_id, kind, repository_id FROM gitlab.item_row;
 
 REVOKE ALL ON github.place_row, gitlab.place_row, public.scm_place_row,
-    github.item_row, gitlab.item_row, public.scm_item_row,
-    github.review_parent, public.scm_review_parent FROM hephaestus_app;
+    github.item_row, gitlab.item_row, public.scm_item_row FROM hephaestus_app;
 GRANT SELECT ON github.place_row, gitlab.place_row, public.scm_place_row,
-    github.item_row, gitlab.item_row, public.scm_item_row,
-    github.review_parent, public.scm_review_parent TO hephaestus_app;
+    github.item_row, gitlab.item_row, public.scm_item_row TO hephaestus_app;
 
 -- An index entry can still name work whose text was erased. Lists omit that work, and the index keeps its identity.
 CREATE VIEW github.work_row (
@@ -9249,9 +9313,6 @@ ALTER TABLE ONLY public.captured_work
 ALTER TABLE ONLY public.case_expectation
     ADD CONSTRAINT case_expectation_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY public.catalog_entry
-    ADD CONSTRAINT catalog_entry_pkey PRIMARY KEY (entry_type, slug);
-
 ALTER TABLE ONLY public.client_session
     ADD CONSTRAINT "client_sessionPK" PRIMARY KEY (id);
 
@@ -9360,8 +9421,8 @@ ALTER TABLE ONLY public.item
 ALTER TABLE ONLY public.jwt_signing_key
     ADD CONSTRAINT jwt_signing_key_pkey PRIMARY KEY (kid);
 
-ALTER TABLE ONLY public.learning_goal
-    ADD CONSTRAINT learning_goal_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.plan_goal
+    ADD CONSTRAINT plan_goal_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY public.llm_call_permit
     ADD CONSTRAINT "llm_call_permitPK" PRIMARY KEY (id);
@@ -9378,17 +9439,17 @@ ALTER TABLE ONLY public.mcp_client_grant
 ALTER TABLE ONLY public.membership
     ADD CONSTRAINT membership_pkey PRIMARY KEY (account_id, workspace_id);
 
-ALTER TABLE ONLY public.mentoring_plan
-    ADD CONSTRAINT "mentoring_planPK" PRIMARY KEY (id);
+ALTER TABLE ONLY public.plan_program
+    ADD CONSTRAINT "plan_programPK" PRIMARY KEY (id);
 
-ALTER TABLE ONLY public.mentoring_plan_person
-    ADD CONSTRAINT "mentoring_plan_personPK" PRIMARY KEY (plan_id, role, account_id);
+ALTER TABLE ONLY public.plan_program_person
+    ADD CONSTRAINT "plan_program_personPK" PRIMARY KEY (program_id, role, account_id);
 
-ALTER TABLE ONLY public.mentoring_plan_person_milestone
-    ADD CONSTRAINT mentoring_plan_person_milestone_pkey PRIMARY KEY (account_id, plan_id, milestone);
+ALTER TABLE ONLY public.plan_step
+    ADD CONSTRAINT "plan_stepPK" PRIMARY KEY (id);
 
-ALTER TABLE ONLY public.mentoring_plan_version
-    ADD CONSTRAINT "mentoring_plan_versionPK" PRIMARY KEY (plan_id, number);
+ALTER TABLE ONLY public.plan_program_version
+    ADD CONSTRAINT "plan_program_versionPK" PRIMARY KEY (program_id, number);
 
 ALTER TABLE ONLY public.notice
     ADD CONSTRAINT "noticePK" PRIMARY KEY (workspace_id, tool, cause);
@@ -9726,8 +9787,11 @@ ALTER TABLE ONLY public.llm_usage_event
 ALTER TABLE ONLY public.llm_usage_event
     ADD CONSTRAINT uk_llm_usage_runtime_attempt UNIQUE (workspace_id, source_id, runtime_call, source_attempt);
 
-ALTER TABLE ONLY public.mentoring_plan
-    ADD CONSTRAINT uk_mentoring_plan_workspace UNIQUE (id, workspace_id);
+ALTER TABLE ONLY public.plan_program
+    ADD CONSTRAINT uk_plan_program_workspace UNIQUE (id, workspace_id);
+
+ALTER TABLE ONLY public.plan_step
+    ADD CONSTRAINT uk_plan_step_program UNIQUE (account_id, program_id, step_key);
 
 ALTER TABLE ONLY public.notification_subscription
     ADD CONSTRAINT uk_notification_subscription_account_kind UNIQUE (account_id, kind);
@@ -10420,17 +10484,21 @@ CREATE INDEX idx_membership_review_scope ON public.membership USING btree (works
 
 CREATE INDEX idx_membership_workspace_account ON public.membership USING btree (workspace_id, account_id);
 
-CREATE INDEX idx_mentoring_plan_person_account ON public.mentoring_plan_person USING btree (account_id, workspace_id);
+CREATE INDEX idx_plan_program_author ON public.plan_program USING btree (author_id);
 
-CREATE INDEX idx_mentoring_plan_person_milestone_plan ON public.mentoring_plan_person_milestone USING btree (plan_id, workspace_id);
+CREATE INDEX idx_plan_program_version_author ON public.plan_program_version USING btree (author_id);
 
-CREATE INDEX idx_mentoring_plan_person_plan ON public.mentoring_plan_person USING btree (plan_id, workspace_id);
+CREATE INDEX idx_plan_program_person_account ON public.plan_program_person USING btree (account_id, workspace_id);
 
-CREATE INDEX idx_mentoring_plan_published_version ON public.mentoring_plan USING btree (id, published_version);
+CREATE INDEX idx_plan_step_program ON public.plan_step USING btree (program_id, workspace_id);
 
-CREATE INDEX idx_mentoring_plan_version_plan ON public.mentoring_plan_version USING btree (plan_id, workspace_id);
+CREATE INDEX idx_plan_program_person_program ON public.plan_program_person USING btree (program_id, workspace_id);
 
-CREATE INDEX idx_mentoring_plan_workspace ON public.mentoring_plan USING btree (workspace_id);
+CREATE INDEX idx_plan_program_published_version ON public.plan_program USING btree (id, published_version);
+
+CREATE INDEX idx_plan_program_version_program ON public.plan_program_version USING btree (program_id, workspace_id);
+
+CREATE INDEX idx_plan_program_workspace ON public.plan_program USING btree (workspace_id);
 
 CREATE INDEX idx_notice_connection ON public.notice USING btree (connection_id, workspace_id);
 
@@ -10441,10 +10509,6 @@ CREATE INDEX idx_person_data_request_state ON public.person_data_request USING b
 CREATE INDEX idx_person_quiet_account ON public.person_quiet USING btree (account_id);
 
 CREATE INDEX idx_personal_model_assignment_model ON public.personal_model_assignment USING btree (llm_model_id);
-
-CREATE INDEX idx_practice_catalog_slug ON public.practice USING btree (catalog_slug) WHERE (catalog_slug IS NOT NULL);
-
-CREATE INDEX idx_practice_group_catalog_slug ON public.practice_group USING btree (catalog_slug) WHERE (catalog_slug IS NOT NULL);
 
 CREATE INDEX idx_practice_group_order ON public.practice USING btree (workspace_id, group_id, "position", id);
 
@@ -10660,7 +10724,7 @@ CREATE INDEX ix_issued_jwt_session_id ON public.issued_jwt USING btree (session_
 
 CREATE INDEX ix_jwt_signing_key_active ON public.jwt_signing_key USING btree (active) WHERE (active = true);
 
-CREATE INDEX ix_learning_goal_account ON public.learning_goal USING btree (account_id);
+CREATE INDEX ix_plan_goal_account ON public.plan_goal USING btree (account_id);
 
 CREATE INDEX ix_mcp_client_grant_account_id ON public.mcp_client_grant USING btree (account_id);
 
@@ -10704,7 +10768,7 @@ CREATE UNIQUE INDEX uk_item_event_source ON public.item_event USING btree (works
 
 CREATE UNIQUE INDEX uk_item_event_version ON public.item_event USING btree (workspace_id, item_id, name, item_version, part_type, part_key) NULLS NOT DISTINCT WHERE ((item_version IS NOT NULL) AND once_per_version);
 
-CREATE UNIQUE INDEX uk_mentoring_plan_person_one ON public.mentoring_plan_person USING btree (plan_id, role) WHERE ((role)::text = ANY ((ARRAY['CONTACT'::character varying, 'PUBLISHER'::character varying])::text[]));
+CREATE UNIQUE INDEX uk_plan_program_person_one ON public.plan_program_person USING btree (program_id, role) WHERE ((role)::text = ANY ((ARRAY['CONTACT'::character varying, 'PUBLISHER'::character varying])::text[]));
 
 CREATE UNIQUE INDEX uk_check_mark_active ON public.check_mark USING btree (check_id, kind) WHERE (removed_at IS NULL);
 
@@ -10862,7 +10926,7 @@ ALTER TABLE github.pull_request ENABLE ALWAYS TRIGGER trg_pull_request_drops_rol
 REVOKE ALL ON FUNCTION github.pull_request_drops_rollup_contexts() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION github.pull_request_drops_rollup_contexts() TO hephaestus_app;
 
-CREATE TRIGGER trg_status_check_rollup_context_needs_rollup BEFORE INSERT OR UPDATE OF pull_request_id ON github.status_check_rollup_context
+CREATE TRIGGER trg_status_check_rollup_context_needs_rollup AFTER INSERT OR UPDATE OF pull_request_id ON github.status_check_rollup_context
     FOR EACH ROW EXECUTE FUNCTION github.status_check_rollup_context_needs_rollup();
 ALTER TABLE github.status_check_rollup_context ENABLE ALWAYS TRIGGER trg_status_check_rollup_context_needs_rollup;
 REVOKE ALL ON FUNCTION github.status_check_rollup_context_needs_rollup() FROM PUBLIC;
@@ -10985,10 +11049,10 @@ ALTER TABLE gitlab.merge_request ENABLE ALWAYS TRIGGER trg_merge_request_drops_p
 REVOKE ALL ON FUNCTION gitlab.merge_request_drops_pipeline_parts() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION gitlab.merge_request_drops_pipeline_parts() TO hephaestus_app;
 
-CREATE TRIGGER trg_pipeline_job_needs_pipeline BEFORE INSERT OR UPDATE OF merge_request_id ON gitlab.pipeline_job
+CREATE TRIGGER trg_pipeline_job_needs_pipeline AFTER INSERT OR UPDATE OF merge_request_id ON gitlab.pipeline_job
     FOR EACH ROW EXECUTE FUNCTION gitlab.pipeline_part_needs_pipeline();
 ALTER TABLE gitlab.pipeline_job ENABLE ALWAYS TRIGGER trg_pipeline_job_needs_pipeline;
-CREATE TRIGGER trg_pipeline_test_suite_needs_pipeline BEFORE INSERT OR UPDATE OF merge_request_id ON gitlab.pipeline_test_suite
+CREATE TRIGGER trg_pipeline_test_suite_needs_pipeline AFTER INSERT OR UPDATE OF merge_request_id ON gitlab.pipeline_test_suite
     FOR EACH ROW EXECUTE FUNCTION gitlab.pipeline_part_needs_pipeline();
 ALTER TABLE gitlab.pipeline_test_suite ENABLE ALWAYS TRIGGER trg_pipeline_test_suite_needs_pipeline;
 REVOKE ALL ON FUNCTION gitlab.pipeline_part_needs_pipeline() FROM PUBLIC;
@@ -11019,6 +11083,15 @@ CREATE TRIGGER trg_reviewer_skips_erased_user BEFORE INSERT OR UPDATE OF user_id
 ALTER TABLE gitlab.reviewer ENABLE ALWAYS TRIGGER trg_reviewer_skips_erased_user;
 
 CREATE CONSTRAINT TRIGGER trg_export_expiry_at_commit AFTER INSERT ON lifecycle_private.export_expiry_queue DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.account_export_expire_at_commit();
+
+CREATE FUNCTION public.advance_account_authority_generation(p_account bigint) RETURNS void
+    LANGUAGE sql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    UPDATE public.account SET authority_generation = authority_generation + 1
+        WHERE id = p_account AND status NOT IN ('DELETING', 'DELETED')
+$$;
+
+REVOKE ALL ON FUNCTION public.advance_account_authority_generation(bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.advance_account_authority_generation(bigint) TO hephaestus_app;
 
 CREATE FUNCTION public.check_account_authority() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -11087,8 +11160,6 @@ CREATE TRIGGER llm_record_charges AFTER INSERT ON public.llm_usage_event REFEREN
 
 CREATE TRIGGER llm_usage_event_guards_call_transition AFTER UPDATE ON public.llm_usage_event FOR EACH ROW EXECUTE FUNCTION public.guard_usage_call_transition();
 
-CREATE TRIGGER membership_end_mentoring_plan_names AFTER UPDATE OF left_at ON public.membership FOR EACH ROW WHEN ((new.left_at IS NOT NULL)) EXECUTE FUNCTION public.end_mentoring_plan_names();
-
 CREATE TRIGGER membership_last_left BEFORE INSERT OR UPDATE OF left_at ON public.membership FOR EACH ROW WHEN (((new.left_at IS NOT NULL) AND (new.joined_at IS NOT NULL))) EXECUTE FUNCTION public.membership_last_left();
 
 CREATE TRIGGER membership_narrows_authority AFTER DELETE OR UPDATE OF workspace_id, account_id, role, left_at ON public.membership FOR EACH ROW EXECUTE FUNCTION public.membership_narrows_authority();
@@ -11099,7 +11170,7 @@ CREATE TRIGGER membership_personal_owner BEFORE INSERT ON public.membership FOR 
 
 CREATE TRIGGER membership_personal_owner_kept AFTER UPDATE OF workspace_id, account_id, role ON public.membership FOR EACH ROW EXECUTE FUNCTION public.guard_personal_membership();
 
-CREATE TRIGGER mentoring_plan_version_immutable AFTER UPDATE ON public.mentoring_plan_version FOR EACH ROW EXECUTE FUNCTION public.guard_mentoring_plan_version();
+CREATE TRIGGER plan_program_version_immutable AFTER UPDATE ON public.plan_program_version FOR EACH ROW EXECUTE FUNCTION public.guard_program_version();
 
 CREATE TRIGGER person_data_request_transition AFTER UPDATE OF state ON public.person_data_request FOR EACH ROW EXECUTE FUNCTION public.guard_person_data_request();
 
@@ -11199,7 +11270,7 @@ CREATE TRIGGER trg_item_event_actor_skips_erased_user BEFORE INSERT OR UPDATE OF
 
 ALTER TABLE public.item_event ENABLE ALWAYS TRIGGER trg_item_event_actor_skips_erased_user;
 
-CREATE TRIGGER trg_learning_goal_export_changed AFTER INSERT OR DELETE OR UPDATE ON public.learning_goal FOR EACH ROW EXECUTE FUNCTION public.profile_export_changed();
+CREATE TRIGGER trg_plan_goal_export_changed AFTER INSERT OR DELETE OR UPDATE ON public.plan_goal FOR EACH ROW EXECUTE FUNCTION public.profile_export_changed();
 
 CREATE TRIGGER trg_own_note_export_changed AFTER INSERT OR DELETE OR UPDATE ON public.own_note FOR EACH ROW EXECUTE FUNCTION public.profile_export_changed();
 
@@ -11882,6 +11953,9 @@ ALTER TABLE ONLY public.connection_activity
 ALTER TABLE ONLY public.connection_activity
     ADD CONSTRAINT sfk_connection_activity_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id);
 
+ALTER TABLE ONLY public.connection
+    ADD CONSTRAINT sfk_connection_paused_by FOREIGN KEY (paused_by) REFERENCES public.account(id) ON DELETE SET NULL;
+
 ALTER TABLE ONLY public.connection_audit
     ADD CONSTRAINT sfk_connection_audit_actor_account FOREIGN KEY (actor_account_id) REFERENCES public.account(id) ON DELETE SET NULL;
 
@@ -12028,8 +12102,8 @@ ALTER TABLE ONLY public.item_news_head
 ALTER TABLE ONLY public.item
     ADD CONSTRAINT sfk_item_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE RESTRICT;
 
-ALTER TABLE ONLY public.learning_goal
-    ADD CONSTRAINT sfk_learning_goal_account FOREIGN KEY (account_id) REFERENCES public.account(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.plan_goal
+    ADD CONSTRAINT sfk_plan_goal_account FOREIGN KEY (account_id) REFERENCES public.account(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.llm_budget
     ADD CONSTRAINT sfk_llm_budget_workspace FOREIGN KEY (organization_id, workspace_id) REFERENCES public.workspace(organization_id, id) ON DELETE CASCADE;
@@ -12064,26 +12138,32 @@ ALTER TABLE ONLY public.membership
 ALTER TABLE ONLY public.membership
     ADD CONSTRAINT sfk_membership_workspace FOREIGN KEY (organization_id, workspace_id) REFERENCES public.workspace(organization_id, id) ON DELETE RESTRICT;
 
-ALTER TABLE ONLY public.mentoring_plan_person
-    ADD CONSTRAINT sfk_mentoring_plan_person_account FOREIGN KEY (account_id) REFERENCES public.account(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.plan_program_person
+    ADD CONSTRAINT sfk_plan_program_person_account FOREIGN KEY (account_id) REFERENCES public.account(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY public.mentoring_plan_person_milestone
-    ADD CONSTRAINT sfk_mentoring_plan_person_milestone_account FOREIGN KEY (account_id) REFERENCES public.account(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.plan_step
+    ADD CONSTRAINT sfk_plan_step_account FOREIGN KEY (account_id) REFERENCES public.account(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY public.mentoring_plan_person_milestone
-    ADD CONSTRAINT sfk_mentoring_plan_person_milestone_plan FOREIGN KEY (plan_id, workspace_id) REFERENCES public.mentoring_plan(id, workspace_id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.plan_step
+    ADD CONSTRAINT sfk_plan_step_program FOREIGN KEY (program_id, workspace_id) REFERENCES public.plan_program(id, workspace_id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY public.mentoring_plan_person
-    ADD CONSTRAINT sfk_mentoring_plan_person_plan FOREIGN KEY (plan_id, workspace_id) REFERENCES public.mentoring_plan(id, workspace_id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.plan_program_person
+    ADD CONSTRAINT sfk_plan_program_person_program FOREIGN KEY (program_id, workspace_id) REFERENCES public.plan_program(id, workspace_id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY public.mentoring_plan
-    ADD CONSTRAINT sfk_mentoring_plan_published_version FOREIGN KEY (id, published_version) REFERENCES public.mentoring_plan_version(plan_id, number);
+ALTER TABLE ONLY public.plan_program
+    ADD CONSTRAINT sfk_plan_program_published_version FOREIGN KEY (id, published_version) REFERENCES public.plan_program_version(program_id, number);
 
-ALTER TABLE ONLY public.mentoring_plan_version
-    ADD CONSTRAINT sfk_mentoring_plan_version_plan FOREIGN KEY (plan_id, workspace_id) REFERENCES public.mentoring_plan(id, workspace_id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.plan_program
+    ADD CONSTRAINT sfk_plan_program_author FOREIGN KEY (author_id) REFERENCES public.account(id) ON DELETE SET NULL;
 
-ALTER TABLE ONLY public.mentoring_plan
-    ADD CONSTRAINT sfk_mentoring_plan_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.plan_program_version
+    ADD CONSTRAINT sfk_plan_program_version_author FOREIGN KEY (author_id) REFERENCES public.account(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.plan_program_version
+    ADD CONSTRAINT sfk_plan_program_version_program FOREIGN KEY (program_id, workspace_id) REFERENCES public.plan_program(id, workspace_id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.plan_program
+    ADD CONSTRAINT sfk_plan_program_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.notice
     ADD CONSTRAINT sfk_notice_connection FOREIGN KEY (connection_id, workspace_id) REFERENCES public.connection(id, workspace_id) ON DELETE CASCADE;
@@ -12619,9 +12699,9 @@ CREATE POLICY item_news_head_owner ON public.item_news_head TO hephaestus_app US
 
 CREATE POLICY item_news_owner ON public.item_news TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
-ALTER TABLE public.learning_goal ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.plan_goal ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY learning_goal_owner ON public.learning_goal TO hephaestus_app USING ((account_id = public.current_owner_account())) WITH CHECK ((account_id = public.current_owner_account()));
+CREATE POLICY plan_goal_owner ON public.plan_goal TO hephaestus_app USING ((account_id = public.current_owner_account())) WITH CHECK ((account_id = public.current_owner_account()));
 
 ALTER TABLE public.llm_budget ENABLE ROW LEVEL SECURITY;
 
@@ -12629,21 +12709,21 @@ CREATE POLICY llm_budget_instance ON public.llm_budget TO hephaestus_app USING (
 
 CREATE POLICY llm_budget_workspace ON public.llm_budget TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
 
-ALTER TABLE public.mentoring_plan ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.plan_program ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY mentoring_plan_owner ON public.mentoring_plan TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY plan_program_owner ON public.plan_program TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
-ALTER TABLE public.mentoring_plan_person ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.plan_program_person ENABLE ROW LEVEL SECURITY;
 
-ALTER TABLE public.mentoring_plan_person_milestone ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.plan_step ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY mentoring_plan_person_milestone_owner ON public.mentoring_plan_person_milestone TO hephaestus_app USING ((account_id = public.current_owner_account())) WITH CHECK ((account_id = public.current_owner_account()));
+CREATE POLICY plan_step_owner ON public.plan_step TO hephaestus_app USING ((account_id = public.current_owner_account())) WITH CHECK ((account_id = public.current_owner_account()));
 
-CREATE POLICY mentoring_plan_person_owner ON public.mentoring_plan_person TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY plan_program_person_owner ON public.plan_program_person TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
-ALTER TABLE public.mentoring_plan_version ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.plan_program_version ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY mentoring_plan_version_owner ON public.mentoring_plan_version TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY plan_program_version_owner ON public.plan_program_version TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE public.notice ENABLE ROW LEVEL SECURITY;
 
@@ -12997,15 +13077,13 @@ REVOKE ALL ON FUNCTION public.delete_practice_workflows(p_workspace bigint) FROM
 
 REVOKE ALL ON FUNCTION public.due_review_occasions(due timestamp with time zone, expired timestamp with time zone, retired timestamp with time zone, enabled boolean, max_rows integer, skip_rows integer) FROM PUBLIC;
 
-REVOKE ALL ON FUNCTION public.end_mentoring_plan_names() FROM PUBLIC;
-
 REVOKE ALL ON FUNCTION public.erase_evaluation_cases(ws bigint, cases uuid[]) FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION public.erase_evaluation_case_sources(ws bigint, kinds text, items bigint[]) FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION public.erase_person_feedback_copy_locations(identities jsonb, ids bigint[]) FROM PUBLIC;
 
-REVOKE ALL ON FUNCTION public.erase_person_mentoring_plans() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.erase_person_programs() FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION public.erase_person_plan_rows(p_table text) FROM PUBLIC;
 
@@ -13037,13 +13115,13 @@ REVOKE ALL ON FUNCTION public.oldest_open_question() FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION public.oldest_review_wake() FROM PUBLIC;
 
-REVOKE ALL ON FUNCTION public.own_mentoring_plans(p_workspace bigint, p_held uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.own_programs(p_workspace bigint, p_held uuid) FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION public.person_evaluation_cases(person_account bigint, people jsonb, repositories bigint[], roles jsonb) FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION public.person_feedback_copy_locations(identities jsonb) FROM PUBLIC;
 
-REVOKE ALL ON FUNCTION public.person_mentoring_plans() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.person_programs() FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION public.person_plan_rows(p_table text) FROM PUBLIC;
 
@@ -13289,7 +13367,6 @@ ALTER DEFAULT PRIVILEGES FOR ROLE hephaestus_owner IN SCHEMA slack GRANT ALL ON 
 ALTER DEFAULT PRIVILEGES FOR ROLE hephaestus_owner IN SCHEMA slack GRANT SELECT,INSERT,DELETE,UPDATE ON TABLES TO hephaestus_app;
 
 REVOKE ALL ON FUNCTION public.delete_board_feedback_of_source() FROM hephaestus_app;
-REVOKE ALL ON FUNCTION public.end_mentoring_plan_names() FROM hephaestus_app;
 REVOKE ALL ON FUNCTION git.repository_gives_its_id() FROM hephaestus_app;
 REVOKE ALL ON FUNCTION git.repository_goes_with_its_tool() FROM hephaestus_app;
 REVOKE ALL ON FUNCTION public.llm_adjust_charges() FROM hephaestus_app;
@@ -13325,18 +13402,23 @@ $$;
 ALTER TABLE public.artifact ADD COLUMN organization_id bigint NOT NULL
     DEFAULT public.current_organization() REFERENCES public.organization(id);
 
+-- The artifact can outlive the workspace. Hold its key until the insert commits.
+CREATE FUNCTION public.lock_workspace_owner(p_workspace bigint, p_organization bigint) RETURNS boolean
+    LANGUAGE sql VOLATILE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT EXISTS (SELECT FROM public.workspace
+                   WHERE id=p_workspace AND organization_id=p_organization FOR KEY SHARE)
+$$;
+REVOKE ALL ON FUNCTION public.lock_workspace_owner(bigint,bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.lock_workspace_owner(bigint,bigint) TO hephaestus_app;
+
 CREATE FUNCTION public.check_artifact_owner() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF TG_OP='UPDATE' THEN
         IF (NEW.workspace_id, NEW.organization_id) IS DISTINCT FROM (OLD.workspace_id, OLD.organization_id) THEN
             RAISE EXCEPTION 'The owner of an artifact cannot change.' USING ERRCODE='23514';
         END IF;
-    ELSE
-        PERFORM FROM public.workspace
-        WHERE id=NEW.workspace_id AND organization_id=NEW.organization_id FOR KEY SHARE;
-        IF NOT FOUND THEN
-            RAISE EXCEPTION 'The workspace does not belong to this organization.' USING ERRCODE='23503';
-        END IF;
+    ELSIF NOT public.lock_workspace_owner(NEW.workspace_id, NEW.organization_id) THEN
+        RAISE EXCEPTION 'The workspace does not belong to this organization.' USING ERRCODE='23503';
     END IF;
     RETURN NEW;
 END $$;
@@ -13433,16 +13515,28 @@ ALTER TABLE public.connection ADD CONSTRAINT fk_connection_app FOREIGN KEY (app_
     REFERENCES public.integration_app(id) ON DELETE SET NULL;
 CREATE INDEX idx_connection_app ON public.connection(app_id) WHERE app_id IS NOT NULL;
 
+CREATE FUNCTION public.connection_app_available(p_app uuid, p_server bigint, p_workspace bigint,
+        p_organization bigint, p_kind text, p_address text, p_state text) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT EXISTS (
+        SELECT FROM public.integration_app a
+        LEFT JOIN public.integration_server s ON s.id=a.server_id
+        WHERE a.id=p_app AND (p_state <> 'ACTIVE' OR a.disabled_at IS NULL)
+          AND (a.workspace_id IS NULL OR a.workspace_id=p_workspace)
+          AND ((a.organization_id=p_organization AND s.id=p_server AND s.type=p_kind)
+               OR (a.type=p_kind AND a.server_url=p_address))
+          AND (p_kind <> 'SLACK' OR p_state <> 'ACTIVE' OR a.native_app_id IS NOT NULL)
+    )
+$$;
+REVOKE ALL ON FUNCTION public.connection_app_available(uuid,bigint,bigint,bigint,text,text,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.connection_app_available(uuid,bigint,bigint,bigint,text,text,text) TO hephaestus_app;
+
 CREATE FUNCTION public.check_connection_app() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF NEW.app_id IS NOT NULL AND NOT EXISTS (
-        SELECT FROM public.integration_app a JOIN public.workspace w ON w.id=NEW.workspace_id
-        LEFT JOIN public.integration_server s ON s.id=a.server_id
-        WHERE a.id=NEW.app_id AND (NEW.state <> 'ACTIVE' OR a.disabled_at IS NULL)
-          AND (a.workspace_id IS NULL OR a.workspace_id=w.id)
-          AND ((a.organization_id=w.organization_id AND s.id=NEW.server_id AND s.type=NEW.kind)
-               OR (a.type=NEW.kind AND a.server_url=coalesce(NEW.server_url, NEW.origin)))
-          AND (NEW.kind <> 'SLACK' OR NEW.state <> 'ACTIVE' OR a.native_app_id IS NOT NULL)
+        SELECT FROM public.workspace_directory w WHERE w.id=NEW.workspace_id
+          AND public.connection_app_available(NEW.app_id, NEW.server_id, w.id, w.organization_id,
+                                              NEW.kind, coalesce(NEW.server_url, NEW.origin), NEW.state)
     ) THEN RAISE EXCEPTION 'This app is not available for the connection.' USING ERRCODE='23503'; END IF;
     RETURN NEW;
 END $$;
@@ -13518,17 +13612,25 @@ CREATE TABLE public.emergency_access (
         AND length(trim(reason)) > 0 AND expires_at = started_at + interval '1 hour' AND (ended_at IS NULL OR ended_at >= started_at))
 );
 
+-- Only the host change below may call this as the owner. Sign-in challenges do not have an account.
+CREATE FUNCTION public.remove_organization_passkeys(p_organization bigint) RETURNS bigint
+    LANGUAGE sql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    WITH people AS (
+        SELECT id FROM public.account WHERE organization_id=p_organization
+    ), codes AS (DELETE FROM public.passkey_recovery_code WHERE account_id IN (SELECT id FROM people)),
+    challenges AS (DELETE FROM public.passkey_challenge WHERE organization_id=p_organization),
+    passkeys AS (DELETE FROM public.passkey_credential WHERE account_id IN (SELECT id FROM people) RETURNING 1)
+    SELECT count(*) FROM passkeys
+$$;
+REVOKE ALL ON FUNCTION public.remove_organization_passkeys(bigint) FROM PUBLIC, hephaestus_app;
+
 -- A passkey works only at the address where it was registered. An organization that gets another address starts without one.
 CREATE FUNCTION public.forget_passkeys(p_organization bigint) RETURNS bigint
     LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-    WITH people AS (
-        SELECT a.id FROM public.account a JOIN public.organization o ON o.id=a.organization_id
-         WHERE o.id=p_organization AND NOT o.first_organization AND public.first_host()
-    ), codes AS (DELETE FROM public.passkey_recovery_code WHERE account_id IN (SELECT id FROM people)),
-    challenges AS (DELETE FROM public.passkey_challenge c USING public.organization o
-         WHERE c.organization_id=p_organization AND o.id=c.organization_id AND NOT o.first_organization AND public.first_host()),
-    passkeys AS (DELETE FROM public.passkey_credential WHERE account_id IN (SELECT id FROM people) RETURNING 1)
-    SELECT count(*) FROM passkeys
+    SELECT coalesce((
+        SELECT public.remove_organization_passkeys(o.id) FROM public.organization o
+        WHERE o.id=p_organization AND NOT o.first_organization AND public.first_host()
+    ), 0)
 $$;
 REVOKE ALL ON FUNCTION public.forget_passkeys(bigint) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.forget_passkeys(bigint) TO hephaestus_app;
@@ -13680,6 +13782,13 @@ ALTER TABLE public.emergency_access ENABLE ROW LEVEL SECURITY;
 CREATE POLICY emergency_access_owner ON public.emergency_access TO hephaestus_app
     USING (workspace_id = public.required_workspace()) WITH CHECK (workspace_id = public.required_workspace());
 
+CREATE FUNCTION public.active_instance_admin(p_account bigint, p_organization bigint) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT EXISTS (SELECT FROM public.account
+                   WHERE id=p_account AND organization_id=p_organization AND status='ACTIVE' AND app_role='APP_ADMIN')
+$$;
+REVOKE ALL ON FUNCTION public.active_instance_admin(bigint,bigint) FROM PUBLIC, hephaestus_app;
+
 -- On the first host this admits a route. In the target it verifies the same grant at the audit write.
 CREATE FUNCTION public.emergency_route(p_workspace bigint, p_actor bigint)
     RETURNS TABLE (organization_id bigint, host text, grant_id bigint, organization_name text, expires_at timestamptz)
@@ -13688,8 +13797,7 @@ CREATE FUNCTION public.emergency_route(p_workspace bigint, p_actor bigint)
       FROM public.emergency_access g
       JOIN public.workspace w ON w.id=g.workspace_id AND w.kind='TEAM'
       JOIN public.organization o ON o.id=w.organization_id AND o.state='ACTIVE'
-      JOIN public.account a ON a.id=g.instance_admin_id AND a.status='ACTIVE' AND a.app_role='APP_ADMIN'
-      JOIN public.organization home ON home.id=a.organization_id AND home.first_organization
+      JOIN public.organization home ON home.first_organization AND public.active_instance_admin(g.instance_admin_id,home.id)
      WHERE g.workspace_id=p_workspace AND g.instance_admin_id=p_actor
        AND g.ended_at IS NULL AND g.started_at <= statement_timestamp() AND g.expires_at > statement_timestamp()
        AND (home.id=public.current_organization() OR
@@ -13756,34 +13864,44 @@ GRANT EXECUTE ON FUNCTION public.person_gitlab_groups() TO hephaestus_app;
 CREATE POLICY group_person ON gitlab."group" FOR SELECT TO hephaestus_app
     USING (id IN (SELECT p.group_id FROM public.person_gitlab_groups() p));
 
+-- A person can own text without a link. A grant must match the exact link, including after unlinking.
+CREATE FUNCTION public.person_matches_identity(p_server bigint, p_subject text, p_team text,
+        p_account bigint, p_link bigint) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT coalesce(bool_or((p_account IS NULL OR i.account_id=p_account) AND (p_link IS NULL OR i.id=p_link)),
+                    p_link IS NULL)
+    FROM public.identity i
+    WHERE i.server_id=p_server AND i.provider_user_key=p_subject
+      AND (i.provider_team_id='' OR i.provider_team_id=p_team)
+$$;
+REVOKE ALL ON FUNCTION public.person_matches_identity(bigint,text,text,bigint,bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.person_matches_identity(bigint,text,text,bigint,bigint) TO hephaestus_app;
+
 -- Ordinary account and workspace requests bind no verified person. A restore can bind identities without an account.
-CREATE FUNCTION public.tool_person_subjects(tool text)
+CREATE FUNCTION public.tool_person_subjects(tool text, link bigint DEFAULT NULL)
 RETURNS TABLE(workspace_id bigint, connection_id bigint, subject text, identity_id bigint, server_id bigint, team_id text)
 LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
     WITH bound AS (
         SELECT nullif(current_setting('hephaestus.owner_person',true),'')::jsonb AS person
     )
-    SELECT DISTINCT c.workspace_id, c.id, s.subject, i.id, p.id, c.provider_team_id::text
+    SELECT DISTINCT c.workspace_id, c.id, s.subject, link, p.id, c.provider_team_id::text
     FROM bound b
     CROSS JOIN LATERAL jsonb_to_recordset(b.person->'identities') s(provider bigint, subject text, team text)
-    JOIN public.integration_server p ON p.id=s.provider AND p.type=tool
+    JOIN public.integration_server_view p ON p.id=s.provider AND p.type=tool
     JOIN public.connection c ON c.server_id=p.id AND c.kind=p.type
-    JOIN public.workspace w ON w.id=c.workspace_id AND w.organization_id=p.organization_id
-        AND (p.workspace_id IS NULL OR p.workspace_id=w.id)
         AND (s.team IS NULL OR c.provider_team_id=s.team)
-    LEFT JOIN public.identity i ON i.server_id=p.id AND i.provider_user_key=s.subject
-        AND (i.provider_team_id='' OR i.provider_team_id=c.provider_team_id)
+    JOIN public.workspace_directory w ON w.id=c.workspace_id AND public.server_in_workspace(p.id,w.id,w.organization_id)
     WHERE public.current_owner_workspace() IS NULL AND public.current_owner_board() IS NULL
       AND (b.person->>'account')::bigint IS NOT DISTINCT FROM public.current_owner_account()
-      AND (public.current_owner_account() IS NULL OR i.id IS NULL OR i.account_id=public.current_owner_account())
+      AND public.person_matches_identity(p.id,s.subject,c.provider_team_id,public.current_owner_account(),link)
 $$;
-REVOKE ALL ON FUNCTION public.tool_person_subjects(text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.tool_person_subjects(text) TO hephaestus_app;
+REVOKE ALL ON FUNCTION public.tool_person_subjects(text,bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.tool_person_subjects(text,bigint) TO hephaestus_app;
 
 -- An UPDATE must pass the SELECT policy on its new row too. The statement snapshot still has the old author.
 -- Return only keys, only for a role installed by the migration owner, and never query through a caller's search path.
 CREATE FUNCTION public.tool_person_rows(target regclass, role_column name, tool text)
-RETURNS TABLE(workspace_id bigint, connection_id bigint, id bigint)
+RETURNS TABLE(workspace_id bigint, connection_id bigint, id text)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
     source text;
@@ -13796,8 +13914,8 @@ BEGIN
     JOIN pg_catalog.pg_policy p ON p.polrelid=c.oid AND p.polname='read_'||role_column
     WHERE c.oid=target AND c.relowner=current_user::regrole AND c.relkind='r'
       AND c.relrowsecurity AND role_column ~ '_subject$';
-    RETURN QUERY EXECUTE format('SELECT r.workspace_id,r.connection_id,r.id FROM %s r
-        JOIN public.workspace w ON w.id=r.workspace_id AND w.organization_id=public.current_organization()
+    RETURN QUERY EXECUTE format('SELECT r.workspace_id,r.connection_id,r.id::text FROM %s r
+        JOIN public.workspace_directory w ON w.id=r.workspace_id AND w.organization_id=public.current_organization()
         WHERE (r.workspace_id,r.connection_id,r.%I) IN
         (SELECT s.workspace_id,s.connection_id,s.subject FROM public.tool_person_subjects($1) s)',source,role_column)
         USING tool;
@@ -13824,8 +13942,9 @@ BEGIN
             RAISE EXCEPTION 'Missing workspace policy for %', t.target;
         END IF;
         access := format('(workspace_id,connection_id,%I) IN
-            (SELECT s.workspace_id,s.connection_id,s.%I FROM public.tool_person_subjects(%L) s)',
-            t.col, CASE WHEN t.col='identity_id' THEN 'identity_id' ELSE 'subject' END, tool);
+            (SELECT s.workspace_id,s.connection_id,s.%I FROM public.tool_person_subjects(%L%s) s)',
+            t.col, CASE WHEN t.col='identity_id' THEN 'identity_id' ELSE 'subject' END,
+            tool, CASE WHEN t.col='identity_id' THEN ',identity_id' ELSE '' END);
         IF t.col='identity_id' THEN
             access := access || ' OR (identity_id=nullif(current_setting(''hephaestus.unlink_identity'',true),'''')::bigint
                 AND public.current_owner_workspace() IS NULL
@@ -13833,7 +13952,7 @@ BEGIN
         END IF;
         EXECUTE format('CREATE POLICY %I ON %s FOR SELECT TO hephaestus_app USING (%s)',
             'read_'||t.col,t.target,CASE WHEN t.required THEN access ELSE
-                format('(workspace_id,connection_id,id) IN
+                format('(workspace_id,connection_id,id::text) IN
                     (SELECT s.workspace_id,s.connection_id,s.id FROM public.tool_person_rows(%L,%L,%L) s)',
                     t.target::text,t.col,tool) END);
         IF t.required THEN
@@ -14082,16 +14201,35 @@ DO $$ DECLARE t text; BEGIN
 END $$;
 SELECT public.install_tool_person_policies('figma','FIGMA');
 
--- Every organization can depend on an installation app. Only the owner of an app can count what depends on it.
+-- Only the definer below needs installation-wide totals. Keep the identity rows in Accounts.
+CREATE FUNCTION public.app_login_totals(p_app uuid, OUT organization_id bigint, OUT sign_ins bigint,
+        OUT linked_accounts bigint) RETURNS record
+    LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT a.organization_id, (SELECT count(*) FROM public.login_provider p WHERE p.app_id=a.id),
+           (SELECT count(DISTINCT i.account_id) FROM public.identity i
+              JOIN public.login_provider p ON p.server_id=i.server_id
+             WHERE p.app_id=a.id AND i.disabled_at IS NULL)
+    FROM public.integration_app a WHERE a.id=p_app
+$$;
+REVOKE ALL ON FUNCTION public.app_login_totals(uuid) FROM PUBLIC, hephaestus_app;
+
+CREATE FUNCTION public.app_signs_in_account(p_app uuid, p_account bigint) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT EXISTS (SELECT FROM public.identity i JOIN public.login_provider p ON p.server_id=i.server_id
+                   WHERE p.app_id=p_app AND i.account_id=p_account AND i.disabled_at IS NULL)
+$$;
+REVOKE ALL ON FUNCTION public.app_signs_in_account(uuid,bigint) FROM PUBLIC, hephaestus_app;
+
+-- Count an account once, even if it signed in and gave one or more file grants.
 CREATE FUNCTION public.app_dependents(p_app uuid) RETURNS TABLE (connections bigint, sign_ins bigint, linked_accounts bigint)
     LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-    SELECT (SELECT count(*) FROM public.connection c WHERE c.app_id=a.id AND c.state='ACTIVE'),
-           (SELECT count(*) FROM public.login_provider p WHERE p.app_id=a.id),
-           (SELECT count(DISTINCT i.account_id) FROM public.identity i WHERE i.disabled_at IS NULL AND
-                (i.server_id IN (SELECT p.server_id FROM public.login_provider p WHERE p.app_id=a.id)
-                 OR i.id IN (SELECT g.identity_id FROM figma.member_grant g WHERE g.app_id=a.id)))
-      FROM public.integration_app a
-     WHERE a.id=p_app AND (a.organization_id=public.current_organization()
+    SELECT (SELECT count(*) FROM public.connection c WHERE c.app_id=p_app AND c.state='ACTIVE'),
+           a.sign_ins, a.linked_accounts + (
+               SELECT count(DISTINCT i.account_id) FROM figma.member_grant g
+               JOIN public.standing_link_view i ON i.link_id=g.identity_id
+               WHERE g.app_id=p_app AND (a.sign_ins=0 OR NOT public.app_signs_in_account(p_app,i.account_id)))
+      FROM public.app_login_totals(p_app) a
+     WHERE a.sign_ins IS NOT NULL AND (a.organization_id=public.current_organization()
                            OR (a.organization_id IS NULL AND public.first_host()))
 $$;
 REVOKE ALL ON FUNCTION public.app_dependents(uuid) FROM PUBLIC;
@@ -14137,13 +14275,26 @@ ALTER TABLE public.connection ADD CONSTRAINT fk_connection_server
 ALTER TABLE public.item ADD CONSTRAINT fk_item_server
     FOREIGN KEY (server_id) REFERENCES public.integration_server(id);
 
+-- A workspace server belongs to one workspace. An organization server can serve any of its workspaces.
+CREATE FUNCTION public.server_in_workspace(p_server bigint, p_workspace bigint, p_organization bigint) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT EXISTS (SELECT FROM public.integration_server s WHERE s.id=p_server AND s.organization_id=p_organization
+                   AND (s.workspace_id IS NULL OR s.workspace_id=p_workspace))
+$$;
+REVOKE ALL ON FUNCTION public.server_in_workspace(bigint,bigint,bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.server_in_workspace(bigint,bigint,bigint) TO hephaestus_app;
+
+CREATE FUNCTION public.organization_of_workspace(p_workspace bigint) RETURNS bigint
+    LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT organization_id FROM public.workspace WHERE id=p_workspace
+$$;
+REVOKE ALL ON FUNCTION public.organization_of_workspace(bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.organization_of_workspace(bigint) TO hephaestus_app;
+
 CREATE FUNCTION public.check_workspace_server() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-    IF NEW.server_id IS NOT NULL AND NOT EXISTS (
-        SELECT FROM public.workspace w
-        JOIN public.integration_server s ON s.organization_id=w.organization_id
-        WHERE w.id=NEW.workspace_id AND s.id=NEW.server_id AND (s.workspace_id IS NULL OR s.workspace_id=w.id)
-    ) THEN
+    IF NEW.server_id IS NOT NULL AND NOT public.server_in_workspace(
+            NEW.server_id, NEW.workspace_id, public.organization_of_workspace(NEW.workspace_id)) THEN
         RAISE EXCEPTION 'The server is not available in this workspace.' USING ERRCODE='23503';
     END IF;
     RETURN NEW;
@@ -14180,35 +14331,51 @@ CREATE INDEX idx_item_connection_item ON public.item_connection (workspace_id, i
 CREATE INDEX idx_item_connection_parent ON public.item_connection (workspace_id, connection_id, parent_item_id);
 
 
+-- A relation of one item or part to another. The provider states it, or a text has a link.
+-- A part has a type and a key. Without them, the relation is a fact of the item itself.
 CREATE TABLE public.item_relation (
     id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
     workspace_id bigint NOT NULL,
     connection_id bigint NOT NULL,
     from_item_id bigint NOT NULL,
-    kind varchar(64) NOT NULL,
+    from_part_type varchar(64),
+    from_part_key text,
+    from_version text NOT NULL,
+    type varchar(64) NOT NULL,
+    native_type varchar(64),
     to_item_id bigint,
     to_link varchar(64),
-    from_part text NOT NULL,
-    from_member text,
-    from_place text NOT NULL,
-    version text NOT NULL,
-    to_part text NOT NULL,
-    to_member text,
-    to_place text,
+    to_part_type varchar(64),
+    to_part_key text,
     to_version text,
-    CONSTRAINT ck_item_relation_endpoints CHECK (
-        (to_item_id IS NOT NULL AND from_item_id <> to_item_id AND to_link IS NULL)
-        OR (to_item_id IS NULL AND kind = 'mentions' AND to_link IS NOT NULL AND length(to_link) = 64)),
+    since timestamptz,
+    until timestamptz,
+    origin varchar(8) NOT NULL,
+    CONSTRAINT ck_item_relation_origin CHECK (origin IN ('PROVIDER', 'TEXT')),
+    CONSTRAINT ck_item_relation_from_part CHECK (
+        num_nonnulls(from_part_type, from_part_key) IN (0, 2) AND octet_length(from_part_key) <= 1024),
+    CONSTRAINT ck_item_relation_to_part CHECK (
+        num_nonnulls(to_part_type, to_part_key) IN (0, 2) AND octet_length(to_part_key) <= 1024),
+    CONSTRAINT ck_item_relation_period CHECK (until >= since),
+    -- A link in a text can wait for an item that is not imported yet.
+    CONSTRAINT ck_item_relation_target CHECK (
+        num_nonnulls(to_item_id, to_link) = 1
+        AND (to_link IS NULL OR (origin = 'TEXT' AND length(to_link) = 64))),
+    CONSTRAINT ck_item_relation_self CHECK (
+        from_item_id <> to_item_id
+        OR (num_nonnulls(from_part_type, to_part_type) = 2
+            AND (from_part_type, from_part_key) IS DISTINCT FROM (to_part_type, to_part_key))),
     FOREIGN KEY (workspace_id, connection_id, from_item_id)
         REFERENCES public.item_connection(workspace_id, connection_id, item_id) ON DELETE CASCADE,
     FOREIGN KEY (workspace_id, to_item_id)
         REFERENCES public.item(workspace_id, id) ON DELETE CASCADE
 );
 
-CREATE UNIQUE INDEX uq_item_relation_native ON public.item_relation (workspace_id, connection_id, from_item_id, kind, to_item_id)
-    WHERE kind IN ('blocks', 'related', 'duplicate', 'closes');
+CREATE UNIQUE INDEX uq_item_relation_native ON public.item_relation (workspace_id, connection_id, from_item_id,
+        from_part_type, from_part_key, type, to_item_id, to_part_type, to_part_key, since) NULLS NOT DISTINCT
+    WHERE origin = 'PROVIDER';
 CREATE UNIQUE INDEX uq_item_relation_parent ON public.item_relation (workspace_id, connection_id, from_item_id)
-    WHERE kind = 'parent';
+    WHERE type = 'parent';
 CREATE INDEX idx_item_connection_links ON public.item_connection USING gin (link_keys);
 CREATE INDEX idx_item_connection_words ON public.item_connection USING gin (words);
 
@@ -14287,8 +14454,8 @@ REVOKE ALL ON FUNCTION public.feedback_preferences_on_item(bigint, bigint) FROM 
 GRANT EXECUTE ON FUNCTION public.feedback_preferences_on_item(bigint, bigint) TO hephaestus_app;
 
 CREATE INDEX idx_item_relation_pending ON public.item_relation (workspace_id, to_link) WHERE to_link IS NOT NULL;
-CREATE INDEX idx_item_relation_source ON public.item_relation (workspace_id, connection_id, from_item_id, kind);
-CREATE INDEX idx_item_relation_target ON public.item_relation (workspace_id, to_item_id, kind, from_item_id);
+CREATE INDEX idx_item_relation_source ON public.item_relation (workspace_id, connection_id, from_item_id, type);
+CREATE INDEX idx_item_relation_target ON public.item_relation (workspace_id, to_item_id, type, from_item_id);
 
 ALTER TABLE public.item_relation ENABLE ROW LEVEL SECURITY;
 CREATE POLICY item_relation_owner ON public.item_relation TO hephaestus_app
@@ -14378,7 +14545,7 @@ BEGIN
     )
     DELETE FROM public.item_relation r USING copies c
     WHERE r.workspace_id = c.workspace_id AND r.connection_id = c.connection_id
-      AND r.from_item_id = c.item_id AND r.kind = 'mentions';
+      AND r.from_item_id = c.item_id AND r.type = 'mentions';
     RETURN NULL;
 END
 $$;
@@ -14412,6 +14579,287 @@ CREATE TRIGGER clear_description_after_edit AFTER UPDATE ON gitlab.merge_request
     EXECUTE FUNCTION public.clear_work_description('gitlab.merge_request');
 CREATE TRIGGER clear_description_after_delete AFTER DELETE ON gitlab.merge_request
     FOR EACH ROW EXECUTE FUNCTION public.clear_work_description('gitlab.merge_request');
+
+-- GitHub Discussions and Projects. Each connection has its own copy, under GitHub's node IDs.
+CREATE TABLE github.discussion (
+    workspace_id bigint NOT NULL,
+    connection_id bigint NOT NULL,
+    id varchar(255) NOT NULL,
+    item_id bigint NOT NULL,
+    number integer NOT NULL,
+    author_subject varchar(255),
+    title text,
+    body text,
+    category_id varchar(255) NOT NULL,
+    category varchar(255) NOT NULL,
+    answerable boolean NOT NULL,
+    answer_id varchar(255),
+    chosen_by_subject varchar(255),
+    answer_chosen_at timestamptz,
+    closed boolean NOT NULL,
+    created_at timestamptz NOT NULL,
+    updated_at timestamptz NOT NULL,
+    observed_at timestamptz NOT NULL,
+    url text NOT NULL,
+    PRIMARY KEY (workspace_id, connection_id, id),
+    CONSTRAINT uk_discussion_item UNIQUE (workspace_id, connection_id, item_id),
+    CONSTRAINT ck_discussion_answer CHECK (answer_id IS NOT NULL OR (chosen_by_subject IS NULL AND answer_chosen_at IS NULL)),
+    FOREIGN KEY (workspace_id, connection_id, item_id)
+        REFERENCES public.item_connection(workspace_id, connection_id, item_id) ON DELETE CASCADE
+);
+
+CREATE TABLE github.discussion_comment (
+    workspace_id bigint NOT NULL,
+    connection_id bigint NOT NULL,
+    id varchar(255) NOT NULL,
+    item_id bigint NOT NULL,
+    parent_id varchar(255),
+    deleted_at timestamptz,
+    author_subject varchar(255),
+    body text,
+    created_at timestamptz NOT NULL,
+    updated_at timestamptz NOT NULL,
+    url text NOT NULL,
+    PRIMARY KEY (workspace_id, connection_id, id),
+    CONSTRAINT uk_discussion_comment_item UNIQUE (workspace_id, connection_id, item_id, id),
+    CONSTRAINT ck_discussion_comment_parent CHECK (parent_id <> id),
+    CONSTRAINT ck_discussion_comment_deleted CHECK (deleted_at IS NULL OR (author_subject IS NULL AND body IS NULL)),
+    FOREIGN KEY (workspace_id, connection_id, item_id)
+        REFERENCES github.discussion(workspace_id, connection_id, item_id) ON DELETE CASCADE,
+    CONSTRAINT fk_discussion_comment_parent FOREIGN KEY (workspace_id, connection_id, item_id, parent_id)
+        REFERENCES github.discussion_comment(workspace_id, connection_id, item_id, id) DEFERRABLE INITIALLY DEFERRED
+);
+CREATE INDEX idx_discussion_comment_parent ON github.discussion_comment (workspace_id, connection_id, item_id, parent_id);
+CREATE INDEX idx_discussion_comment_list ON github.discussion_comment (workspace_id, connection_id, item_id, created_at, id);
+
+ALTER TABLE github.discussion ADD CONSTRAINT fk_discussion_answer FOREIGN KEY (workspace_id, connection_id, item_id, answer_id)
+    REFERENCES github.discussion_comment(workspace_id, connection_id, item_id, id) DEFERRABLE INITIALLY DEFERRED;
+CREATE INDEX idx_discussion_answer ON github.discussion (workspace_id, connection_id, item_id, answer_id);
+
+CREATE TABLE github.project (
+    workspace_id bigint NOT NULL,
+    connection_id bigint NOT NULL,
+    id varchar(255) NOT NULL,
+    item_id bigint NOT NULL,
+    owner_id varchar(255) NOT NULL,
+    number integer NOT NULL,
+    creator_subject varchar(255),
+    title text,
+    description text,
+    readme text,
+    closed boolean NOT NULL,
+    created_at timestamptz NOT NULL,
+    updated_at timestamptz NOT NULL,
+    observed_at timestamptz NOT NULL,
+    url text NOT NULL,
+    PRIMARY KEY (workspace_id, connection_id, id),
+    CONSTRAINT uk_project_item UNIQUE (workspace_id, connection_id, item_id),
+    FOREIGN KEY (workspace_id, connection_id, item_id)
+        REFERENCES public.item_connection(workspace_id, connection_id, item_id) ON DELETE CASCADE
+);
+
+CREATE TABLE github.project_item (
+    workspace_id bigint NOT NULL,
+    connection_id bigint NOT NULL,
+    id varchar(255) NOT NULL,
+    item_id bigint NOT NULL,
+    member_item_id bigint NOT NULL,
+    archived boolean NOT NULL,
+    updated_at timestamptz NOT NULL,
+    PRIMARY KEY (workspace_id, connection_id, id),
+    CONSTRAINT uk_project_item_member UNIQUE (workspace_id, connection_id, item_id, member_item_id),
+    FOREIGN KEY (workspace_id, connection_id, item_id)
+        REFERENCES github.project(workspace_id, connection_id, item_id) ON DELETE CASCADE,
+    FOREIGN KEY (workspace_id, connection_id, member_item_id)
+        REFERENCES public.item_connection(workspace_id, connection_id, item_id) ON DELETE CASCADE
+);
+CREATE INDEX idx_project_item_member ON github.project_item (workspace_id, connection_id, member_item_id);
+
+CREATE TABLE github.project_field (
+    workspace_id bigint NOT NULL,
+    connection_id bigint NOT NULL,
+    id varchar(255) NOT NULL,
+    item_id bigint NOT NULL,
+    name varchar(255) NOT NULL,
+    data_type varchar(255) NOT NULL,
+    issue_field_id varchar(255),
+    PRIMARY KEY (workspace_id, connection_id, id),
+    FOREIGN KEY (workspace_id, connection_id, item_id)
+        REFERENCES github.project(workspace_id, connection_id, item_id) ON DELETE CASCADE
+);
+CREATE INDEX idx_project_field_project ON github.project_field (workspace_id, connection_id, item_id);
+
+-- An iteration has a start and a duration. An option of a select field has neither.
+CREATE TABLE github.project_field_option (
+    workspace_id bigint NOT NULL,
+    connection_id bigint NOT NULL,
+    field_id varchar(255) NOT NULL,
+    id varchar(255) NOT NULL,
+    name varchar(255) NOT NULL,
+    start_date date,
+    duration integer,
+    PRIMARY KEY (workspace_id, connection_id, field_id, id),
+    CONSTRAINT ck_project_field_option_iteration CHECK ((start_date IS NULL) = (duration IS NULL)),
+    FOREIGN KEY (workspace_id, connection_id, field_id)
+        REFERENCES github.project_field(workspace_id, connection_id, id) ON DELETE CASCADE
+);
+
+-- The options and the iteration are the choice of the person who set the value. They stay in this row with their names,
+-- so an export gives them and an erasure clears them with the person.
+CREATE TABLE github.project_field_value (
+    workspace_id bigint NOT NULL,
+    connection_id bigint NOT NULL,
+    id varchar(255) NOT NULL,
+    membership_id varchar(255) NOT NULL,
+    field_id varchar(255) NOT NULL,
+    creator_subject varchar(255),
+    text_value text,
+    number_value numeric,
+    date_value date,
+    options jsonb,
+    updated_at timestamptz NOT NULL,
+    PRIMARY KEY (workspace_id, connection_id, id),
+    CONSTRAINT uk_project_field_value UNIQUE (workspace_id, connection_id, membership_id, field_id),
+    CONSTRAINT ck_project_field_value_one CHECK (num_nonnulls(text_value, number_value, date_value, options) <= 1),
+    FOREIGN KEY (workspace_id, connection_id, membership_id)
+        REFERENCES github.project_item(workspace_id, connection_id, id) ON DELETE CASCADE,
+    FOREIGN KEY (workspace_id, connection_id, field_id)
+        REFERENCES github.project_field(workspace_id, connection_id, id) ON DELETE CASCADE
+);
+CREATE INDEX idx_project_field_value_field ON github.project_field_value (workspace_id, connection_id, field_id);
+
+CREATE TABLE github.project_status_update (
+    workspace_id bigint NOT NULL,
+    connection_id bigint NOT NULL,
+    id varchar(255) NOT NULL,
+    item_id bigint NOT NULL,
+    creator_subject varchar(255),
+    body text,
+    status varchar(255),
+    start_date date,
+    target_date date,
+    created_at timestamptz NOT NULL,
+    updated_at timestamptz NOT NULL,
+    PRIMARY KEY (workspace_id, connection_id, id),
+    FOREIGN KEY (workspace_id, connection_id, item_id)
+        REFERENCES github.project(workspace_id, connection_id, item_id) ON DELETE CASCADE
+);
+CREATE INDEX idx_project_status_update_list ON github.project_status_update (workspace_id, connection_id, item_id, created_at DESC, id DESC);
+
+CREATE TABLE github.discussion_label (
+    workspace_id bigint NOT NULL,
+    connection_id bigint NOT NULL,
+    discussion_id varchar(255) NOT NULL,
+    label_id bigint NOT NULL REFERENCES github.label(id) ON DELETE CASCADE,
+    PRIMARY KEY (workspace_id, connection_id, discussion_id, label_id),
+    FOREIGN KEY (workspace_id, connection_id, discussion_id)
+        REFERENCES github.discussion(workspace_id, connection_id, id) ON DELETE CASCADE
+);
+CREATE INDEX idx_discussion_label_label ON github.discussion_label (label_id);
+
+-- Each relation of a workspace, one row per connection that states it. A provider table that holds a relation adds its
+-- own branch, and item_relation then has no copy of it. Access to the two ends is checked by the reader of this view.
+-- The home of an item, such as its repository, is a column of item_connection and has such a branch.
+CREATE VIEW public.relation_edge WITH (security_invoker='true') AS
+ SELECT r.workspace_id, r.connection_id, r.id::text AS key,
+    r.from_item_id, r.from_part_type, r.from_part_key, r.from_version,
+    r.type, r.native_type,
+    r.to_item_id, r.to_part_type, r.to_part_key, r.to_version,
+    r.since, r.until, r.origin, NULL::jsonb AS fields
+   FROM public.item_relation r
+  WHERE r.to_item_id IS NOT NULL
+UNION ALL
+-- GitHub gives the time of the last change of a project item, but not its start.
+-- A field value has the key "field id:field name:option id", or "value" in place of the option.
+-- A relation has no author to ask, so the words of a person who chose No AI are left out here.
+ SELECT m.workspace_id, m.connection_id, m.id::text,
+    m.member_item_id, NULL, NULL, NULL,
+    'planned_in', 'ProjectV2Item',
+    m.item_id, NULL, NULL, NULL,
+    NULL, NULL, 'PROVIDER',
+    jsonb_build_object('membership', m.id, 'archived', m.archived::text,
+        'updatedAt', to_char(m.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))
+    || coalesce((
+        SELECT jsonb_object_agg(f.id || ':' || f.name || ':' || coalesce(chosen.id, 'value') || shown.suffix, shown.value)
+        FROM github.project_field_value v
+        JOIN public.item_connection c ON c.workspace_id = v.workspace_id AND c.connection_id = v.connection_id
+            AND c.item_id = m.item_id
+        JOIN github.project_field f ON f.workspace_id = v.workspace_id AND f.connection_id = v.connection_id
+            AND f.id = v.field_id
+        LEFT JOIN LATERAL jsonb_to_recordset(v.options) chosen(id text, name text) ON true
+        LEFT JOIN github.project_field_option o ON o.workspace_id = v.workspace_id
+            AND o.connection_id = v.connection_id AND o.field_id = v.field_id
+            AND o.id = chosen.id
+        CROSS JOIN LATERAL (VALUES
+            ('', coalesce(v.text_value, v.number_value::text, v.date_value::text, chosen.name)),
+            (':start', o.start_date::text),
+            (':duration', o.duration::text)) shown(suffix, value)
+        WHERE v.workspace_id = m.workspace_id AND v.connection_id = m.connection_id AND v.membership_id = m.id
+          AND shown.value IS NOT NULL
+          AND (v.creator_subject IS NULL OR NOT public.person_identity_erased(c.server_id, v.creator_subject, ''))
+          AND (v.text_value IS NULL OR NOT EXISTS (SELECT FROM public.person_view p
+              WHERE p.refuses_ai AND p.server_id = c.server_id AND p.provider_user_key = v.creator_subject))
+    ), '{}'::jsonb)
+   FROM github.project_item m
+UNION ALL
+ SELECT c.workspace_id, c.connection_id, 'in:' || c.item_id AS key,
+    c.item_id AS from_item_id, NULL AS from_part_type, NULL AS from_part_key, NULL AS from_version,
+    'contained_in' AS type, NULL AS native_type,
+    c.parent_item_id AS to_item_id, NULL AS to_part_type, NULL AS to_part_key, NULL AS to_version,
+    NULL::timestamp with time zone AS since, NULL::timestamp with time zone AS until, 'PROVIDER' AS origin,
+    NULL::jsonb AS fields
+   FROM public.item_connection c
+  WHERE c.parent_item_id IS NOT NULL;
+
+-- The words and the mentions of an item come from all its texts. An erasure has no workspace, so the owner of the
+-- function clears them. The writer stores both again after its rows.
+CREATE FUNCTION public.clear_item_text() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    UPDATE public.item_connection SET words = NULL
+    WHERE (workspace_id, connection_id, item_id) = (OLD.workspace_id, OLD.connection_id, OLD.item_id) AND words IS NOT NULL;
+    DELETE FROM public.item_relation
+    WHERE (workspace_id, connection_id, from_item_id) = (OLD.workspace_id, OLD.connection_id, OLD.item_id)
+      AND type = 'mentions';
+    RETURN NULL;
+END
+$$;
+REVOKE ALL ON FUNCTION public.clear_item_text() FROM PUBLIC, hephaestus_app;
+
+CREATE TRIGGER clear_text_after_edit AFTER UPDATE ON github.discussion
+    FOR EACH ROW WHEN (OLD.title IS DISTINCT FROM NEW.title OR OLD.body IS DISTINCT FROM NEW.body)
+    EXECUTE FUNCTION public.clear_item_text();
+CREATE TRIGGER clear_text_after_delete AFTER DELETE ON github.discussion
+    FOR EACH ROW EXECUTE FUNCTION public.clear_item_text();
+CREATE TRIGGER clear_text_after_edit AFTER UPDATE ON github.discussion_comment
+    FOR EACH ROW WHEN (OLD.body IS DISTINCT FROM NEW.body)
+    EXECUTE FUNCTION public.clear_item_text();
+CREATE TRIGGER clear_text_after_delete AFTER DELETE ON github.discussion_comment
+    FOR EACH ROW EXECUTE FUNCTION public.clear_item_text();
+CREATE TRIGGER clear_text_after_edit AFTER UPDATE ON github.project
+    FOR EACH ROW WHEN (OLD.title IS DISTINCT FROM NEW.title OR OLD.description IS DISTINCT FROM NEW.description OR OLD.readme IS DISTINCT FROM NEW.readme)
+    EXECUTE FUNCTION public.clear_item_text();
+CREATE TRIGGER clear_text_after_delete AFTER DELETE ON github.project
+    FOR EACH ROW EXECUTE FUNCTION public.clear_item_text();
+CREATE TRIGGER clear_text_after_edit AFTER UPDATE ON github.project_status_update
+    FOR EACH ROW WHEN (OLD.body IS DISTINCT FROM NEW.body)
+    EXECUTE FUNCTION public.clear_item_text();
+CREATE TRIGGER clear_text_after_delete AFTER DELETE ON github.project_status_update
+    FOR EACH ROW EXECUTE FUNCTION public.clear_item_text();
+
+DO $$ DECLARE t text; BEGIN
+    FOREACH t IN ARRAY ARRAY['discussion','discussion_comment','discussion_label','project','project_item','project_field',
+            'project_field_option','project_field_value','project_status_update'] LOOP
+        EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON github.%I TO hephaestus_app', t);
+        EXECUTE format('ALTER TABLE github.%I ENABLE ROW LEVEL SECURITY', t);
+        EXECUTE format('CREATE POLICY %1$s_owner ON github.%1$I TO hephaestus_app
+            USING (workspace_id = public.required_workspace())
+            WITH CHECK (workspace_id = public.required_workspace())', t);
+    END LOOP;
+END $$;
+SELECT public.install_tool_person_policies('github','GITHUB');
 
 CREATE TABLE public.agreed_moment (
     id uuid PRIMARY KEY,
@@ -14447,8 +14895,8 @@ CREATE FUNCTION public.workspaces_with_session_moments(p_now timestamptz) RETURN
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
     SELECT DISTINCT m.workspace_id FROM public.agreed_moment m
-    JOIN public.workspace w ON w.id=m.workspace_id AND w.organization_id=public.current_organization()
     WHERE m.item_id IS NOT NULL AND workflow_id IS NULL AND run_id IS NULL AND due_at <= p_now AND reached_by IS NULL
+      AND public.workspace_in_current_organization(m.workspace_id)
 $$;
 
 REVOKE ALL ON FUNCTION public.workspaces_with_session_moments(timestamptz) FROM PUBLIC;
@@ -14655,17 +15103,21 @@ CREATE TRIGGER release_finding_artifacts AFTER DELETE ON public.finding
 CREATE TRIGGER release_check_artifacts AFTER DELETE ON public.review_check
     FOR EACH ROW EXECUTE FUNCTION public.release_owned_artifacts('CHECK');
 
--- Learning: competencies, and the material that explains them. A practice is one kind of material.
+-- Learning: outcomes say what someone can do, activities are what someone does to get there, and resources explain it.
 -- A text lies in a version. A published version stays as it is; an entry has at most one draft.
 CREATE TABLE public.learning_entry (
     id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
     workspace_id bigint NOT NULL REFERENCES public.workspace (id),
-    kind varchar(16) NOT NULL CONSTRAINT ck_learning_entry_kind CHECK (kind IN ('COMPETENCY', 'PRACTICE')),
+    type varchar(32) NOT NULL CONSTRAINT ck_learning_entry_type
+        CHECK (type IN ('COMPETENCY', 'LEARNING_OUTCOME', 'ACTIVITY', 'PRACTICE', 'GUIDE', 'EXAMPLE', 'CASE')),
+    kind varchar(32) GENERATED ALWAYS AS (CASE WHEN type IN ('COMPETENCY', 'LEARNING_OUTCOME') THEN 'OUTCOME'
+        WHEN type = 'ACTIVITY' THEN 'ACTIVITY' ELSE 'RESOURCE' END) STORED,
     key varchar(64) NOT NULL CONSTRAINT ck_learning_entry_key CHECK (key ~ '^[a-z0-9]+(-[a-z0-9]+)*$' AND length(key) >= 3),
-    "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
+    "position" integer CHECK ("position" >= 0),                 -- of a competency in the workspace. Everything else has its place in a link
     icon varchar(64),
     color varchar(32),
-    CONSTRAINT ck_learning_entry_look CHECK (kind = 'COMPETENCY' OR num_nonnulls(icon, color) = 0),
+    CONSTRAINT ck_learning_entry_position CHECK ((type = 'COMPETENCY') = ("position" IS NOT NULL)),
+    CONSTRAINT ck_learning_entry_look CHECK (type = 'COMPETENCY' OR num_nonnulls(icon, color) = 0),
     state varchar(8) NOT NULL DEFAULT 'DRAFT' CHECK (state IN ('DRAFT', 'ACTIVE', 'ARCHIVED')),
     current_version_id bigint,
     catalog_key varchar(64),                                   -- the entry of the instance catalog that it came from
@@ -14675,7 +15127,8 @@ CREATE TABLE public.learning_entry (
     CONSTRAINT ck_learning_entry_catalog CHECK ((catalog_key IS NULL) = (catalog_version_id IS NULL)),
     CONSTRAINT uk_learning_entry_key UNIQUE (workspace_id, key),
     CONSTRAINT uk_learning_entry_workspace UNIQUE (id, workspace_id),
-    CONSTRAINT uk_learning_entry_kind UNIQUE (id, kind, workspace_id)
+    CONSTRAINT uk_learning_entry_kind UNIQUE (id, kind, workspace_id),
+    CONSTRAINT uk_learning_entry_type UNIQUE (id, type, workspace_id)
 );
 -- Names one save of one draft. A number never comes back, so an old page cannot pass for the draft of today.
 CREATE SEQUENCE public.learning_draft_revision_seq AS integer;
@@ -14683,10 +15136,18 @@ CREATE TABLE public.learning_entry_version (
     id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
     workspace_id bigint NOT NULL,
     learning_entry_id bigint NOT NULL,
+    type varchar(32) NOT NULL,                                 -- of its entry
     number integer NOT NULL CHECK (number >= 1),
     name varchar(128) NOT NULL CHECK (btrim(name) <> ''),
     summary varchar(300) NOT NULL,
     page text CHECK (btrim(page) <> '' AND length(page) <= 12000),
+    done_when varchar(300) CHECK (btrim(done_when) <> ''),     -- how someone notices that the activity worked
+    minutes smallint CHECK (minutes BETWEEN 1 AND 600),
+    source varchar(8) CHECK (source IN ('PAGE', 'WEB', 'ITEM')),  -- where the words of a resource are
+    web_address varchar(2048) CHECK (web_address ~ '^https://[^[:space:]]+$'),
+    item_id bigint,                                            -- only a pointer. Empty in a published version: the item is gone
+    part_type varchar(64),
+    part_key text CHECK (octet_length(part_key) <= 1024),
     from_catalog boolean NOT NULL DEFAULT false,               -- the words are those of the instance catalog; never a draft of an admin
     source_commit varchar(64),                                 -- only if it came from the team's Git repository
     created_by_id bigint REFERENCES public.account (id) ON DELETE SET NULL,
@@ -14695,43 +15156,57 @@ CREATE TABLE public.learning_entry_version (
     updated_at timestamptz NOT NULL DEFAULT now(),
     revision integer NOT NULL DEFAULT nextval('public.learning_draft_revision_seq') CHECK (revision >= 1),
     published_at timestamptz,                                  -- empty: a draft
+    CONSTRAINT ck_learning_entry_version_activity CHECK (CASE WHEN type = 'ACTIVITY'
+        THEN published_at IS NULL OR done_when IS NOT NULL ELSE num_nonnulls(done_when, minutes) = 0 END),
+    CONSTRAINT ck_learning_entry_version_source CHECK (CASE
+        WHEN type IN ('COMPETENCY', 'LEARNING_OUTCOME', 'ACTIVITY') THEN num_nonnulls(source, web_address, item_id, part_type, part_key) = 0
+        WHEN source IS NULL OR (type = 'PRACTICE' AND source <> 'PAGE') THEN false
+        WHEN source = 'PAGE' THEN num_nonnulls(web_address, item_id, part_type, part_key) = 0 AND (published_at IS NULL OR page IS NOT NULL)
+        WHEN source = 'WEB' THEN num_nonnulls(page, item_id, part_type, part_key) = 0 AND (published_at IS NULL OR web_address IS NOT NULL)
+        ELSE num_nonnulls(page, web_address) = 0 END),
+    CONSTRAINT ck_learning_entry_version_place CHECK ((item_id IS NOT NULL OR part_type IS NULL) AND (part_type IS NOT NULL OR part_key IS NULL)),
     CONSTRAINT uk_learning_entry_version_number UNIQUE (learning_entry_id, number),
     CONSTRAINT uk_learning_entry_version_entry UNIQUE (id, learning_entry_id, workspace_id),
     CONSTRAINT uk_learning_entry_version_workspace UNIQUE (id, workspace_id),
-    CONSTRAINT fk_learning_entry_version_entry FOREIGN KEY (learning_entry_id, workspace_id)
-        REFERENCES public.learning_entry (id, workspace_id) ON DELETE CASCADE
+    CONSTRAINT uk_learning_entry_version_type UNIQUE (id, type, workspace_id),
+    CONSTRAINT fk_learning_entry_version_entry FOREIGN KEY (learning_entry_id, type, workspace_id)
+        REFERENCES public.learning_entry (id, type, workspace_id) ON DELETE CASCADE,
+    CONSTRAINT fk_learning_entry_version_item FOREIGN KEY (item_id, workspace_id)
+        REFERENCES public.item (id, workspace_id) ON DELETE SET NULL (item_id)
 );
-ALTER TABLE public.learning_goal ADD CONSTRAINT sfk_learning_goal_competency
-    FOREIGN KEY (competency_id, competency_kind, workspace_id)
-    REFERENCES public.learning_entry (id, kind, workspace_id) ON DELETE SET NULL (competency_id);
-CREATE INDEX ix_learning_goal_competency ON public.learning_goal (competency_id, competency_kind, workspace_id);
-CREATE UNIQUE INDEX uk_learning_goal_active ON public.learning_goal (account_id, competency_id)
-    WHERE state = 'ACTIVE' AND competency_id IS NOT NULL;
--- A goal never loses its meaning with its competency: the name that the person chose becomes its words, unless it has words.
-CREATE FUNCTION public.keep_goal_without_competency() RETURNS trigger LANGUAGE plpgsql
+CREATE INDEX idx_learning_entry_version_entry ON public.learning_entry_version (learning_entry_id, type, workspace_id);
+CREATE INDEX idx_learning_entry_version_item ON public.learning_entry_version (item_id, workspace_id) WHERE item_id IS NOT NULL;
+ALTER TABLE public.plan_goal ADD CONSTRAINT sfk_plan_goal_outcome
+    FOREIGN KEY (outcome_id, outcome_kind, workspace_id)
+    REFERENCES public.learning_entry (id, kind, workspace_id) ON DELETE SET NULL (outcome_id);
+CREATE INDEX ix_plan_goal_outcome ON public.plan_goal (outcome_id, outcome_kind, workspace_id);
+CREATE UNIQUE INDEX uk_plan_goal_active ON public.plan_goal (account_id, outcome_id)
+    WHERE state = 'ACTIVE' AND outcome_id IS NOT NULL;
+-- A goal never loses its meaning with its outcome: the name that the person chose becomes its words, unless it has words.
+CREATE FUNCTION public.keep_goal_without_outcome() RETURNS trigger LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 BEGIN
-    NEW.words := coalesce(NEW.words, OLD.competency_chosen_as);
-    NEW.competency_chosen_as := NULL;
+    NEW.words := coalesce(NEW.words, OLD.outcome_chosen_as);
+    NEW.outcome_chosen_as := NULL;
     NEW.revision := OLD.revision + 1;
     RETURN NEW;
 END
 $$;
-CREATE TRIGGER keep_goal_without_competency BEFORE UPDATE OF competency_id ON public.learning_goal
-    FOR EACH ROW WHEN (OLD.competency_id IS NOT NULL AND NEW.competency_id IS NULL)
-    EXECUTE FUNCTION public.keep_goal_without_competency();
+CREATE TRIGGER keep_goal_without_outcome BEFORE UPDATE OF outcome_id ON public.plan_goal
+    FOR EACH ROW WHEN (OLD.outcome_id IS NOT NULL AND NEW.outcome_id IS NULL)
+    EXECUTE FUNCTION public.keep_goal_without_outcome();
 -- A person reads their goals of every workspace at once, also of one that they left. The name is the one in use now, so they also see a later rename there.
-CREATE FUNCTION public.competency_names(ids bigint[])
-    RETURNS TABLE(competency_id bigint, workspace_slug text, key text, name text)
+CREATE FUNCTION public.outcome_names(ids bigint[])
+    RETURNS TABLE(outcome_id bigint, key text, type text, name text)
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
-    SELECT e.id, w.slug::text, e.key::text, v.name::text
+    SELECT e.id, e.key::text, e.type::text, v.name::text
     FROM public.learning_entry e
     JOIN public.workspace w ON w.id = e.workspace_id
     JOIN public.learning_entry_version v ON v.id = e.current_version_id AND v.workspace_id = e.workspace_id
-    WHERE e.id = ANY(ids) AND e.kind = 'COMPETENCY' AND w.organization_id = public.current_organization()
+    WHERE e.id = ANY(ids) AND e.kind = 'OUTCOME' AND w.organization_id = public.current_organization()
 $$;
 CREATE INDEX idx_learning_entry_version_created_by ON public.learning_entry_version (created_by_id) WHERE created_by_id IS NOT NULL;
 CREATE INDEX idx_learning_entry_version_updated_by ON public.learning_entry_version (updated_by_id) WHERE updated_by_id IS NOT NULL;
@@ -14741,6 +15216,10 @@ ALTER TABLE public.learning_entry
         REFERENCES public.learning_entry_version (id, learning_entry_id, workspace_id),
     ADD CONSTRAINT fk_learning_entry_catalog_version FOREIGN KEY (catalog_version_id, id, workspace_id)
         REFERENCES public.learning_entry_version (id, learning_entry_id, workspace_id);
+CREATE INDEX idx_learning_entry_current_version ON public.learning_entry (current_version_id, id, workspace_id)
+    WHERE current_version_id IS NOT NULL;
+CREATE INDEX idx_learning_entry_catalog_version ON public.learning_entry (catalog_version_id, id, workspace_id)
+    WHERE catalog_version_id IS NOT NULL;
 CREATE TABLE public.learning_entry_picture (
     workspace_id bigint NOT NULL,
     learning_entry_version_id bigint NOT NULL,
@@ -14750,23 +15229,41 @@ CREATE TABLE public.learning_entry_picture (
     CONSTRAINT fk_learning_entry_picture_version FOREIGN KEY (learning_entry_version_id, workspace_id)
         REFERENCES public.learning_entry_version (id, workspace_id) ON DELETE CASCADE
 );
-CREATE TABLE public.competency_material (
+CREATE INDEX idx_learning_entry_picture_version ON public.learning_entry_picture (learning_entry_version_id, workspace_id);
+-- "from" helps with "to". Types have one order, COMPETENCY < LEARNING_OUTCOME < ACTIVITY < PRACTICE < GUIDE, EXAMPLE, CASE,
+-- and a link only goes down in it, so that no cycle can exist.
+CREATE TABLE public.learning_link (
     workspace_id bigint NOT NULL,
-    competency_id bigint NOT NULL,
-    competency_kind varchar(16) NOT NULL DEFAULT 'COMPETENCY' CONSTRAINT ck_competency_material_competency CHECK (competency_kind = 'COMPETENCY'),
-    material_id bigint NOT NULL,
-    material_kind varchar(16) NOT NULL CONSTRAINT ck_competency_material_material CHECK (material_kind <> 'COMPETENCY'),
-    "position" integer NOT NULL CHECK ("position" >= 0),
-    PRIMARY KEY (competency_id, material_id),
-    CONSTRAINT fk_competency_material_competency FOREIGN KEY (competency_id, competency_kind, workspace_id)
-        REFERENCES public.learning_entry (id, kind, workspace_id) ON DELETE CASCADE,
-    CONSTRAINT fk_competency_material_material FOREIGN KEY (material_id, material_kind, workspace_id)
-        REFERENCES public.learning_entry (id, kind, workspace_id) ON DELETE CASCADE
+    from_id bigint NOT NULL,
+    from_type varchar(32) NOT NULL,
+    to_id bigint NOT NULL,
+    to_type varchar(32) NOT NULL,
+    "position" integer NOT NULL CHECK ("position" >= 0),        -- the place of "from" in the list of "to"
+    PRIMARY KEY (to_id, from_id),
+    CONSTRAINT ck_learning_link_pair CHECK (CASE to_type
+        WHEN 'COMPETENCY' THEN from_type <> 'COMPETENCY'
+        WHEN 'LEARNING_OUTCOME' THEN from_type NOT IN ('COMPETENCY', 'LEARNING_OUTCOME')
+        WHEN 'ACTIVITY' THEN from_type IN ('PRACTICE', 'GUIDE', 'EXAMPLE', 'CASE')
+        WHEN 'PRACTICE' THEN from_type IN ('GUIDE', 'EXAMPLE', 'CASE')
+        ELSE false END),
+    CONSTRAINT fk_learning_link_from FOREIGN KEY (from_id, from_type, workspace_id)
+        REFERENCES public.learning_entry (id, type, workspace_id) ON DELETE CASCADE,
+    CONSTRAINT fk_learning_link_to FOREIGN KEY (to_id, to_type, workspace_id)
+        REFERENCES public.learning_entry (id, type, workspace_id) ON DELETE CASCADE
 );
-CREATE INDEX idx_competency_material_material ON public.competency_material (material_id, material_kind, workspace_id);
+CREATE INDEX idx_learning_link_to ON public.learning_link (to_id, to_type, workspace_id);
+CREATE INDEX idx_learning_link_from ON public.learning_link (from_id, from_type, workspace_id);
+CREATE FUNCTION public.keep_entry_identity() RETURNS trigger LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+BEGIN
+    RAISE EXCEPTION 'an entry keeps its key and its type' USING ERRCODE = '55000';
+END $$;
+CREATE TRIGGER learning_entry_identity AFTER UPDATE OF key, type ON public.learning_entry FOR EACH ROW
+    WHEN (NEW.key <> OLD.key OR NEW.type <> OLD.type) EXECUTE FUNCTION public.keep_entry_identity();
 CREATE FUNCTION public.keep_published_entry_version() RETURNS trigger LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'pg_temp' AS $$
-DECLARE people text[] := '{created_by_id,updated_by_id}';
+DECLARE may_go text[] := '{created_by_id,updated_by_id,item_id,part_type,part_key}';
+        words text[] := '{name,summary,page,done_when}';
 BEGIN
     IF TG_OP = 'DELETE' THEN
         IF OLD.published_at IS NOT NULL AND EXISTS (SELECT 1 FROM public.learning_entry WHERE id = OLD.learning_entry_id) THEN
@@ -14774,9 +15271,23 @@ BEGIN
         END IF;
         RETURN OLD;
     END IF;
-    IF (to_jsonb(NEW) - people) = (to_jsonb(OLD) - people)
+    -- A person and an item can be erased. The part goes with the item, because a path or a heading is words of the item.
+    IF NEW.item_id IS NULL AND OLD.item_id IS NOT NULL THEN
+        NEW.part_type := NULL;
+        NEW.part_key := NULL;
+    END IF;
+    IF (to_jsonb(NEW) - may_go) = (to_jsonb(OLD) - may_go)
         AND (NEW.created_by_id IS NULL OR NEW.created_by_id IS NOT DISTINCT FROM OLD.created_by_id)
-        AND (NEW.updated_by_id IS NULL OR NEW.updated_by_id IS NOT DISTINCT FROM OLD.updated_by_id) THEN
+        AND (NEW.updated_by_id IS NULL OR NEW.updated_by_id IS NOT DISTINCT FROM OLD.updated_by_id)
+        AND (NEW.item_id IS NULL OR (NEW.item_id, NEW.part_type, NEW.part_key) IS NOT DISTINCT FROM (OLD.item_id, OLD.part_type, OLD.part_key)) THEN
+        RETURN NEW;
+    END IF;
+    -- An erasure puts [erased] in the place of words. Everything around it stays, and no other word comes in.
+    IF OLD.published_at IS NOT NULL AND (to_jsonb(NEW) - words) = (to_jsonb(OLD) - words) AND NOT EXISTS (
+        SELECT 1 FROM unnest(words) AS w(word)
+         WHERE to_jsonb(NEW) ->> w.word IS DISTINCT FROM to_jsonb(OLD) ->> w.word
+           AND (to_jsonb(OLD) ->> w.word LIKE replace(
+                regexp_replace(to_jsonb(NEW) ->> w.word, '([\\%_])', '\\\1', 'g'), '[erased]', '%')) IS NOT TRUE) THEN
         RETURN NEW;
     END IF;
     IF OLD.published_at IS NOT NULL THEN
@@ -14800,7 +15311,7 @@ BEGIN
     IF TG_OP = 'UPDATE' AND NEW.learning_entry_version_id <> OLD.learning_entry_version_id THEN
         RAISE EXCEPTION 'a picture stays with its version' USING ERRCODE = '55000';
     END IF;
-    RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+    RETURN NULL;
 END $$;
 CREATE FUNCTION public.refuse_draft_version() RETURNS trigger LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'pg_temp' AS $$
@@ -14809,24 +15320,25 @@ BEGIN
                 WHERE id = (to_jsonb(NEW) ->> TG_ARGV[0])::bigint AND published_at IS NULL) THEN
         RAISE EXCEPTION '% points to a draft', TG_ARGV[0] USING ERRCODE = '23514';
     END IF;
-    RETURN NEW;
+    RETURN NULL;
 END $$;
 CREATE TRIGGER learning_entry_version_published BEFORE UPDATE OR DELETE ON public.learning_entry_version FOR EACH ROW EXECUTE FUNCTION public.keep_published_entry_version();
-CREATE TRIGGER learning_entry_picture_published BEFORE INSERT OR UPDATE OR DELETE ON public.learning_entry_picture FOR EACH ROW EXECUTE FUNCTION public.keep_published_entry_picture();
-CREATE TRIGGER learning_entry_current_published BEFORE INSERT OR UPDATE OF current_version_id ON public.learning_entry FOR EACH ROW EXECUTE FUNCTION public.refuse_draft_version('current_version_id');
-CREATE TRIGGER learning_entry_catalog_published BEFORE INSERT OR UPDATE OF catalog_version_id ON public.learning_entry FOR EACH ROW EXECUTE FUNCTION public.refuse_draft_version('catalog_version_id');
+CREATE TRIGGER learning_entry_picture_published AFTER INSERT OR UPDATE OR DELETE ON public.learning_entry_picture FOR EACH ROW EXECUTE FUNCTION public.keep_published_entry_picture();
+CREATE TRIGGER learning_entry_current_published AFTER INSERT OR UPDATE OF current_version_id ON public.learning_entry FOR EACH ROW EXECUTE FUNCTION public.refuse_draft_version('current_version_id');
+CREATE TRIGGER learning_entry_catalog_published AFTER INSERT OR UPDATE OF catalog_version_id ON public.learning_entry FOR EACH ROW EXECUTE FUNCTION public.refuse_draft_version('catalog_version_id');
 
 -- The changes of the instance admins to the entries that a release brings, and the entries that they added.
 CREATE TABLE public.learning_catalog_entry (
     key varchar(64) PRIMARY KEY CONSTRAINT ck_learning_catalog_entry_key CHECK (key ~ '^[a-z0-9]+(-[a-z0-9]+)*$' AND length(key) >= 3),
-    kind varchar(16) NOT NULL CONSTRAINT ck_learning_catalog_entry_kind CHECK (kind IN ('COMPETENCY', 'PRACTICE')),
+    type varchar(32) NOT NULL CONSTRAINT ck_learning_catalog_entry_type
+        CHECK (type IN ('COMPETENCY', 'LEARNING_OUTCOME', 'ACTIVITY', 'PRACTICE', 'GUIDE', 'EXAMPLE', 'CASE')),
     content jsonb CONSTRAINT ck_learning_catalog_entry_content CHECK (jsonb_typeof(content) = 'object'),  -- empty: as released
     base jsonb CONSTRAINT ck_learning_catalog_entry_base CHECK (jsonb_typeof(base) = 'object'),           -- the released text that the admin last saw
     "position" integer CONSTRAINT ck_learning_catalog_entry_position CHECK ("position" >= 0),             -- only of a competency; empty: as released
     excluded_at timestamptz,                                                                              -- workspaces cannot take it
     updated_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT ck_learning_catalog_entry_changed CHECK (base IS NULL OR content IS NOT NULL),
-    CONSTRAINT ck_learning_catalog_entry_place CHECK (kind = 'COMPETENCY' OR "position" IS NULL)
+    CONSTRAINT ck_learning_catalog_entry_place CHECK (type = 'COMPETENCY' OR "position" IS NULL)
 );
 ALTER TABLE public.learning_catalog_entry OWNER TO hephaestus_owner;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.learning_catalog_entry TO hephaestus_app;
@@ -14839,7 +15351,7 @@ CREATE TABLE public.learning_settings (
 DO $$
 DECLARE t text;
 BEGIN
-    FOREACH t IN ARRAY ARRAY['learning_entry','learning_entry_version','learning_entry_picture','competency_material','learning_settings'] LOOP
+    FOREACH t IN ARRAY ARRAY['learning_entry','learning_entry_version','learning_entry_picture','learning_link','learning_settings'] LOOP
         EXECUTE format('ALTER TABLE public.%I OWNER TO hephaestus_owner', t);
         EXECUTE format('GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.%I TO hephaestus_app', t);
         EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
@@ -14851,14 +15363,27 @@ DO $$
 DECLARE f text;
 BEGIN
     FOREACH f IN ARRAY ARRAY['keep_published_entry_version', 'keep_published_entry_picture', 'refuse_draft_version',
-            'keep_goal_without_competency'] LOOP
+            'keep_entry_identity', 'keep_goal_without_outcome'] LOOP
         EXECUTE format('ALTER FUNCTION public.%I() OWNER TO hephaestus_owner', f);
         EXECUTE format('REVOKE ALL ON FUNCTION public.%I() FROM PUBLIC, hephaestus_app', f);
     END LOOP;
 END $$;
-ALTER FUNCTION public.competency_names(bigint[]) OWNER TO hephaestus_owner;
-REVOKE ALL ON FUNCTION public.competency_names(bigint[]) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.competency_names(bigint[]) TO hephaestus_app;
+ALTER FUNCTION public.outcome_names(bigint[]) OWNER TO hephaestus_owner;
+REVOKE ALL ON FUNCTION public.outcome_names(bigint[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.outcome_names(bigint[]) TO hephaestus_app;
+
+-- A workflow must distinguish an unpublished key from a missing one. Only published text can support a review.
+CREATE VIEW public.learning_entry_view WITH (security_invoker = true) AS
+    SELECT id, workspace_id, key, type, state, current_version_id
+    FROM public.learning_entry;
+
+CREATE VIEW public.learning_entry_version_view WITH (security_invoker = true) AS
+    SELECT id, workspace_id, learning_entry_id, number, name, summary, published_at
+    FROM public.learning_entry_version
+    WHERE published_at IS NOT NULL;
+
+REVOKE ALL ON public.learning_entry_view, public.learning_entry_version_view FROM hephaestus_app;
+GRANT SELECT ON public.learning_entry_view, public.learning_entry_version_view TO hephaestus_app;
 
 -- What a Workflow asks, what a Review answered, and what it concluded.
 -- The names review_check, finding and evidence still belong to the earlier model in the schema public. These tables
@@ -14877,7 +15402,7 @@ BEGIN
         RAISE EXCEPTION '% rows do not change', TG_TABLE_NAME USING ERRCODE = '55000';
     END IF;
     IF EXISTS (SELECT 1 FROM jsonb_each_text(to_jsonb(NEW)) n
-                WHERE n.key IN ('quote', 'quote_before', 'quote_after', 'requirement_quote', 'example')
+                WHERE n.key IN ('quote', 'quote_before', 'quote_after', 'example')
                   AND n.value IS NOT NULL AND n.value IS DISTINCT FROM to_jsonb(OLD) ->> n.key) THEN
         RAISE EXCEPTION 'quoted words can only be taken away' USING ERRCODE = '55000';
     END IF;
@@ -15038,7 +15563,9 @@ CREATE TABLE reviews.criterion_basis (
     workspace_id bigint NOT NULL,
     criterion_version_id bigint NOT NULL,
     ordinal smallint NOT NULL CHECK (ordinal >= 0),
-    learning_entry_version_id bigint,
+    learning_entry_id bigint,                                  -- a practice: only what the team works by gives a right to ask
+    learning_entry_type varchar(32) DEFAULT 'PRACTICE' NOT NULL CHECK (learning_entry_type = 'PRACTICE'),
+    learning_entry_version_id bigint,                          -- the words of that time
     item_id bigint,
     version text,
     connection_id bigint,                                      -- without it the words would outlive a disconnect
@@ -15046,29 +15573,30 @@ CREATE TABLE reviews.criterion_basis (
     part_key text CHECK (octet_length(part_key) <= 1024),
     start_line integer,
     end_line integer,
-    node_key text,                                             -- a node inside a frame
     quote text CHECK (btrim(quote) <> ''),                     -- null only after an erasure; publishing and admission demand it
     quote_before varchar(32),
     quote_after varchar(32),
     source_digest varchar(64) CHECK (source_digest ~ '^[0-9a-f]{64}$'),
     PRIMARY KEY (criterion_version_id, ordinal),
     CONSTRAINT ck_criterion_basis_one CHECK (CASE WHEN learning_entry_version_id IS NOT NULL
-        THEN num_nonnulls(item_id, version, connection_id, part_type, part_key, start_line, node_key, quote, source_digest) = 0
+        THEN num_nonnulls(item_id, version, connection_id, part_type, part_key, start_line, quote, source_digest) = 0
         ELSE num_nonnulls(item_id, version, source_digest) = 3 AND (part_key IS NULL OR part_type IS NOT NULL) END),
+    CONSTRAINT ck_criterion_basis_entry CHECK ((learning_entry_id IS NULL) = (learning_entry_version_id IS NULL)),
     CONSTRAINT ck_criterion_basis_range CHECK ((start_line IS NULL) = (end_line IS NULL) AND start_line >= 1 AND end_line >= start_line),
-    CONSTRAINT ck_criterion_basis_node CHECK (node_key IS NULL OR part_type = 'frame'),
     CONSTRAINT ck_criterion_basis_words CHECK (quote IS NOT NULL OR num_nonnulls(quote_before, quote_after) = 0),
     CONSTRAINT fk_criterion_basis_version FOREIGN KEY (criterion_version_id, workspace_id)
         REFERENCES reviews.criterion_version (id, workspace_id),
-    CONSTRAINT fk_criterion_basis_learning FOREIGN KEY (learning_entry_version_id, workspace_id)
-        REFERENCES public.practice_version (id, workspace_id),
+    CONSTRAINT fk_criterion_basis_learning FOREIGN KEY (learning_entry_version_id, learning_entry_id, workspace_id)
+        REFERENCES public.learning_entry_version (id, learning_entry_id, workspace_id),
+    CONSTRAINT fk_criterion_basis_practice FOREIGN KEY (learning_entry_id, learning_entry_type, workspace_id)
+        REFERENCES public.learning_entry (id, type, workspace_id),
     CONSTRAINT fk_criterion_basis_item FOREIGN KEY (item_id, workspace_id)
         REFERENCES public.item (id, workspace_id) ON DELETE CASCADE,
     CONSTRAINT fk_criterion_basis_connection FOREIGN KEY (workspace_id, connection_id)
         REFERENCES public.connection (workspace_id, id) ON DELETE SET NULL (connection_id)
 );
 CREATE INDEX idx_criterion_basis_connection ON reviews.criterion_basis (connection_id, workspace_id) WHERE connection_id IS NOT NULL;
-CREATE INDEX idx_criterion_basis_learning ON reviews.criterion_basis (learning_entry_version_id) WHERE learning_entry_version_id IS NOT NULL;
+CREATE INDEX idx_criterion_basis_learning ON reviews.criterion_basis (learning_entry_id, learning_entry_version_id) WHERE learning_entry_id IS NOT NULL;
 CREATE INDEX idx_criterion_basis_item ON reviews.criterion_basis (item_id) WHERE item_id IS NOT NULL;
 
 -- Related guidance: what helps to understand the answer or to do better. A plain link: it says nothing about an answer.
@@ -15076,13 +15604,14 @@ CREATE TABLE reviews.criterion_learning (
     workspace_id bigint NOT NULL,
     criterion_version_id bigint NOT NULL,
     learning_entry_id bigint NOT NULL,
+    learning_entry_version_id bigint NOT NULL,                  -- the words of that time
     PRIMARY KEY (criterion_version_id, learning_entry_id),
     CONSTRAINT fk_criterion_learning_version FOREIGN KEY (criterion_version_id, workspace_id)
         REFERENCES reviews.criterion_version (id, workspace_id),
-    CONSTRAINT fk_criterion_learning_entry FOREIGN KEY (learning_entry_id, workspace_id)
-        REFERENCES public.practice (id, workspace_id)
+    CONSTRAINT fk_criterion_learning_entry FOREIGN KEY (learning_entry_version_id, learning_entry_id, workspace_id)
+        REFERENCES public.learning_entry_version (id, learning_entry_id, workspace_id)
 );
-CREATE INDEX idx_criterion_learning_entry ON reviews.criterion_learning (learning_entry_id, workspace_id);
+CREATE INDEX idx_criterion_learning_entry ON reviews.criterion_learning (learning_entry_id, learning_entry_version_id);
 
 CREATE TABLE reviews.workflow_version_criterion (
     workspace_id bigint NOT NULL,
@@ -15149,8 +15678,7 @@ CREATE TABLE reviews.review_check (
     subject_digest varchar(64) CHECK (subject_digest ~ '^[0-9a-f]{64}$'),
     requirement_item_id bigint,
     requirement_item_version text,
-    requirement_key varchar(64) CHECK (requirement_key ~ '^[0-9a-f]{64}$'),
-    requirement_quote text,                                    -- null after an erasure
+    requirement_key varchar(64) CHECK (requirement_key ~ '^[0-9a-f]{64}$'),   -- its words are the evidence with is_requirement
     status varchar(16) NOT NULL CHECK (status IN ('ANSWERED', 'NOT_APPLICABLE', 'INCONCLUSIVE')),
     inconclusive_reason varchar(24) CHECK (inconclusive_reason IN
         ('NOT_ENOUGH_EVIDENCE', 'EVALUATORS_DISAGREE', 'BELOW_THRESHOLD', 'REFUSED')),
@@ -15166,8 +15694,7 @@ CREATE TABLE reviews.review_check (
     replaces_id uuid,
     CONSTRAINT ck_review_check_place CHECK (part_key IS NULL OR part_type IS NOT NULL),
     CONSTRAINT ck_review_check_requirement CHECK (
-        num_nonnulls(requirement_item_id, requirement_item_version, requirement_key) IN (0, 3)
-        AND (requirement_quote IS NULL OR requirement_key IS NOT NULL)),
+        num_nonnulls(requirement_item_id, requirement_item_version, requirement_key) IN (0, 3)),
     CONSTRAINT ck_review_check_reason CHECK ((status = 'INCONCLUSIVE') = (inconclusive_reason IS NOT NULL)),
     CONSTRAINT ck_review_check_answer CHECK (
         CASE WHEN status <> 'ANSWERED' THEN num_nonnulls(option_key, value, total) = 0
@@ -15201,6 +15728,8 @@ CREATE UNIQUE INDEX uk_review_check_in_force ON reviews.review_check
 CREATE UNIQUE INDEX uk_review_check_replaces ON reviews.review_check (replaces_id, criterion_id, workspace_id)
     WHERE replaces_id IS NOT NULL;
 CREATE INDEX idx_review_check_coverage ON reviews.review_check (review_id, criterion_id, item_id);
+CREATE INDEX idx_review_check_criterion ON reviews.review_check (criterion_id);
+CREATE INDEX idx_review_check_option ON reviews.review_check (criterion_version_id, option_key);
 CREATE INDEX idx_review_check_requirement ON reviews.review_check (requirement_item_id, workspace_id)
     WHERE requirement_item_id IS NOT NULL;
 -- No index on option keys here and on evaluator_output: options are never deleted alone.
@@ -15289,6 +15818,7 @@ CREATE TABLE reviews.evaluator_output (
         REFERENCES public.review_assignment (workspace_id, run_id) ON DELETE SET NULL (run_id)
 );
 CREATE INDEX idx_evaluator_output_run ON reviews.evaluator_output (run_id, workspace_id) WHERE run_id IS NOT NULL;
+CREATE INDEX idx_evaluator_output_option ON reviews.evaluator_output (criterion_version_id, option_key);
 CREATE INDEX idx_evaluator_output_account ON reviews.evaluator_output (account_id) WHERE account_id IS NOT NULL;
 
 -- The conclusion.
@@ -15337,14 +15867,16 @@ CREATE TABLE reviews.finding_version (
 CREATE INDEX idx_finding_version_review ON reviews.finding_version (review_id, workspace_id) WHERE review_id IS NOT NULL;
 CREATE INDEX idx_finding_version_run ON reviews.finding_version (run_id, workspace_id) WHERE run_id IS NOT NULL;
 
--- By what right the Finding says it: a published version of an entry, or a place in a document.
+-- By what right the Finding says it: a published version of a practice, or a place in a document.
 -- Erasure of a person: quote, quote_before and quote_after go in every row whose item this person wrote or edited
 -- (the integration names these items). The link to the place stays. So no table of people is needed here.
 CREATE TABLE reviews.finding_basis (
     workspace_id bigint NOT NULL,
     finding_version_id uuid NOT NULL,
     ordinal smallint NOT NULL CHECK (ordinal >= 0),
-    learning_entry_version_id bigint,
+    learning_entry_id bigint,                                  -- a practice: only what the team works by gives a right to ask
+    learning_entry_type varchar(32) DEFAULT 'PRACTICE' NOT NULL CHECK (learning_entry_type = 'PRACTICE'),
+    learning_entry_version_id bigint,                          -- the words of that time
     item_id bigint,
     version text,
     connection_id bigint,                                      -- without it the words would outlive a disconnect
@@ -15352,29 +15884,30 @@ CREATE TABLE reviews.finding_basis (
     part_key text CHECK (octet_length(part_key) <= 1024),
     start_line integer,
     end_line integer,
-    node_key text,                                             -- a node inside a frame
     quote text CHECK (btrim(quote) <> ''),                     -- null only after an erasure; publishing and admission demand it
     quote_before varchar(32),
     quote_after varchar(32),
     source_digest varchar(64) CHECK (source_digest ~ '^[0-9a-f]{64}$'),
     PRIMARY KEY (finding_version_id, ordinal),
     CONSTRAINT ck_finding_basis_one CHECK (CASE WHEN learning_entry_version_id IS NOT NULL
-        THEN num_nonnulls(item_id, version, connection_id, part_type, part_key, start_line, node_key, quote, source_digest) = 0
+        THEN num_nonnulls(item_id, version, connection_id, part_type, part_key, start_line, quote, source_digest) = 0
         ELSE num_nonnulls(item_id, version, source_digest) = 3 AND (part_key IS NULL OR part_type IS NOT NULL) END),
+    CONSTRAINT ck_finding_basis_entry CHECK ((learning_entry_id IS NULL) = (learning_entry_version_id IS NULL)),
     CONSTRAINT ck_finding_basis_range CHECK ((start_line IS NULL) = (end_line IS NULL) AND start_line >= 1 AND end_line >= start_line),
-    CONSTRAINT ck_finding_basis_node CHECK (node_key IS NULL OR part_type = 'frame'),
     CONSTRAINT ck_finding_basis_words CHECK (quote IS NOT NULL OR num_nonnulls(quote_before, quote_after) = 0),
     CONSTRAINT fk_finding_basis_version FOREIGN KEY (finding_version_id, workspace_id)
         REFERENCES reviews.finding_version (id, workspace_id) ON DELETE CASCADE,
-    CONSTRAINT fk_finding_basis_learning FOREIGN KEY (learning_entry_version_id, workspace_id)
-        REFERENCES public.practice_version (id, workspace_id),
+    CONSTRAINT fk_finding_basis_learning FOREIGN KEY (learning_entry_version_id, learning_entry_id, workspace_id)
+        REFERENCES public.learning_entry_version (id, learning_entry_id, workspace_id),
+    CONSTRAINT fk_finding_basis_practice FOREIGN KEY (learning_entry_id, learning_entry_type, workspace_id)
+        REFERENCES public.learning_entry (id, type, workspace_id),
     CONSTRAINT fk_finding_basis_item FOREIGN KEY (item_id, workspace_id)
         REFERENCES public.item (id, workspace_id) ON DELETE CASCADE,
     CONSTRAINT fk_finding_basis_connection FOREIGN KEY (workspace_id, connection_id)
         REFERENCES public.connection (workspace_id, id) ON DELETE SET NULL (connection_id)
 );
 CREATE INDEX idx_finding_basis_connection ON reviews.finding_basis (connection_id, workspace_id) WHERE connection_id IS NOT NULL;
-CREATE INDEX idx_finding_basis_learning ON reviews.finding_basis (learning_entry_version_id) WHERE learning_entry_version_id IS NOT NULL;
+CREATE INDEX idx_finding_basis_learning ON reviews.finding_basis (learning_entry_id, learning_entry_version_id) WHERE learning_entry_id IS NOT NULL;
 CREATE INDEX idx_finding_basis_item ON reviews.finding_basis (item_id) WHERE item_id IS NOT NULL;
 
 -- Related Learning that the Workflow itself names. On the version: a later version can name something better.
@@ -15382,13 +15915,14 @@ CREATE TABLE reviews.finding_learning (
     workspace_id bigint NOT NULL,
     finding_version_id uuid NOT NULL,
     learning_entry_id bigint NOT NULL,
+    learning_entry_version_id bigint NOT NULL,                  -- the words of that time
     PRIMARY KEY (finding_version_id, learning_entry_id),
     CONSTRAINT fk_finding_learning_version FOREIGN KEY (finding_version_id, workspace_id)
         REFERENCES reviews.finding_version (id, workspace_id) ON DELETE CASCADE,
-    CONSTRAINT fk_finding_learning_entry FOREIGN KEY (learning_entry_id, workspace_id)
-        REFERENCES public.practice (id, workspace_id)
+    CONSTRAINT fk_finding_learning_entry FOREIGN KEY (learning_entry_version_id, learning_entry_id, workspace_id)
+        REFERENCES public.learning_entry_version (id, learning_entry_id, workspace_id)
 );
-CREATE INDEX idx_finding_learning_entry ON reviews.finding_learning (learning_entry_id, workspace_id);
+CREATE INDEX idx_finding_learning_entry ON reviews.finding_learning (learning_entry_id, learning_entry_version_id);
 
 -- This Finding explains or supports this answer. Written only if it does.
 CREATE TABLE reviews.check_finding (
@@ -15437,7 +15971,7 @@ CREATE INDEX idx_dispute_created_by ON reviews.dispute (created_by_id) WHERE cre
 CREATE INDEX idx_dispute_decided_by ON reviews.dispute (decided_by_id) WHERE decided_by_id IS NOT NULL;
 
 -- part_type and part_key name what the integration can open; also a field or an event of the item. The location in it is
--- lines, words or a node: side names one of the two texts of a changed file, and the lines are those of that text. The
+-- lines or words: side names one of the two texts of a changed file, and the lines are those of that text. The
 -- quote with the words around it finds it again. version is that of the part if the part changes on its own (a comment),
 -- else that of the item. That of a changed file names base and head, because an OLD line exists only in the base.
 CREATE TABLE reviews.evidence (
@@ -15449,6 +15983,7 @@ CREATE TABLE reviews.evidence (
     ordinal integer NOT NULL CHECK (ordinal >= 0),
     kind varchar(8) NOT NULL CHECK (kind IN ('LOCATION', 'SEARCH')),
     is_subject boolean NOT NULL DEFAULT false,                 -- the place that the Finding is about; a comment goes there
+    is_requirement boolean NOT NULL DEFAULT false,             -- the sentence that the answer is measured against
     note text CHECK (btrim(note) <> ''),                       -- what this shows; goes with the words
     item_id bigint,                                            -- null: the source is no longer available
     version text NOT NULL,
@@ -15458,7 +15993,6 @@ CREATE TABLE reviews.evidence (
     side varchar(3) CHECK (side IN ('OLD', 'NEW')),
     start_line integer,
     end_line integer,
-    node_key text,                                             -- a node inside a frame: a button, a sticky note
     quote text CHECK (btrim(quote) <> ''),
     quote_before varchar(32),
     quote_after varchar(32),
@@ -15467,9 +16001,9 @@ CREATE TABLE reviews.evidence (
     search_relation varchar(64),
     searched_count integer CHECK (searched_count >= 0),
     CONSTRAINT ck_evidence_owner CHECK (num_nonnulls(check_id, finding_version_id, dispute_id) = 1),
-    CONSTRAINT ck_evidence_part CHECK ((part_key IS NULL OR part_type IS NOT NULL) AND (side IS NULL OR part_key IS NOT NULL)
-        AND (node_key IS NULL OR part_type = 'frame')),
+    CONSTRAINT ck_evidence_part CHECK ((part_key IS NULL OR part_type IS NOT NULL) AND (side IS NULL OR part_key IS NOT NULL)),
     CONSTRAINT ck_evidence_subject CHECK (NOT is_subject OR (finding_version_id IS NOT NULL AND kind = 'LOCATION')),
+    CONSTRAINT ck_evidence_requirement CHECK (NOT is_requirement OR (check_id IS NOT NULL AND kind = 'LOCATION')),
     CONSTRAINT ck_evidence_range CHECK ((start_line IS NULL) = (end_line IS NULL) AND start_line >= 1 AND end_line >= start_line),
     CONSTRAINT ck_evidence_words CHECK (quote IS NOT NULL OR num_nonnulls(quote_before, quote_after) = 0),
     CONSTRAINT ck_evidence_search CHECK (CASE WHEN kind = 'SEARCH'
@@ -15491,6 +16025,7 @@ CREATE UNIQUE INDEX uk_evidence_check ON reviews.evidence (check_id, ordinal) WH
 CREATE UNIQUE INDEX uk_evidence_finding_version ON reviews.evidence (finding_version_id, ordinal)
     WHERE finding_version_id IS NOT NULL;
 CREATE UNIQUE INDEX uk_evidence_subject ON reviews.evidence (finding_version_id) WHERE is_subject;
+CREATE UNIQUE INDEX uk_evidence_requirement ON reviews.evidence (check_id) WHERE is_requirement;
 CREATE UNIQUE INDEX uk_evidence_dispute ON reviews.evidence (dispute_id, ordinal) WHERE dispute_id IS NOT NULL;
 CREATE INDEX idx_evidence_item ON reviews.evidence (item_id, workspace_id);
 CREATE INDEX idx_evidence_connection ON reviews.evidence (connection_id, workspace_id) WHERE connection_id IS NOT NULL;
@@ -15510,37 +16045,37 @@ CREATE INDEX idx_evidence_person_provider_user ON reviews.evidence_person (provi
 CREATE INDEX idx_evidence_person_account ON reviews.evidence_person (account_id, evidence_id) WHERE account_id IS NOT NULL;
 
 -- Triggers.
-CREATE TRIGGER criterion_fixed BEFORE UPDATE ON reviews.criterion FOR EACH ROW EXECUTE FUNCTION reviews.refuse_change();
-CREATE TRIGGER criterion_version_fixed BEFORE UPDATE ON reviews.criterion_version FOR EACH ROW EXECUTE FUNCTION reviews.refuse_change();
+CREATE TRIGGER criterion_fixed AFTER UPDATE ON reviews.criterion FOR EACH ROW EXECUTE FUNCTION reviews.refuse_change();
+CREATE TRIGGER criterion_version_fixed AFTER UPDATE ON reviews.criterion_version FOR EACH ROW EXECUTE FUNCTION reviews.refuse_change();
 CREATE TRIGGER criterion_version_expectation BEFORE INSERT ON reviews.criterion_version FOR EACH ROW EXECUTE FUNCTION reviews.refuse_expected_measurement();
 CREATE TRIGGER answer_option_interpretation BEFORE INSERT ON reviews.answer_option FOR EACH ROW EXECUTE FUNCTION reviews.require_interpretation();
-CREATE TRIGGER answer_option_fixed BEFORE UPDATE ON reviews.answer_option FOR EACH ROW EXECUTE FUNCTION reviews.refuse_change('example');
-CREATE TRIGGER criterion_learning_fixed BEFORE UPDATE ON reviews.criterion_learning FOR EACH ROW EXECUTE FUNCTION reviews.refuse_change();
+CREATE TRIGGER answer_option_fixed AFTER UPDATE ON reviews.answer_option FOR EACH ROW EXECUTE FUNCTION reviews.refuse_change('example');
+CREATE TRIGGER criterion_learning_fixed AFTER UPDATE ON reviews.criterion_learning FOR EACH ROW EXECUTE FUNCTION reviews.refuse_change();
 CREATE TRIGGER criterion_basis_cleared BEFORE UPDATE OF connection_id ON reviews.criterion_basis FOR EACH ROW
     EXECUTE FUNCTION reviews.clear_words_without_source('quote', 'quote_before', 'quote_after');
-CREATE TRIGGER criterion_basis_fixed BEFORE UPDATE ON reviews.criterion_basis FOR EACH ROW
+CREATE TRIGGER criterion_basis_fixed AFTER UPDATE ON reviews.criterion_basis FOR EACH ROW
     EXECUTE FUNCTION reviews.refuse_change('connection_id', 'quote', 'quote_before', 'quote_after');
-CREATE TRIGGER workflow_version_criterion_fixed BEFORE UPDATE ON reviews.workflow_version_criterion FOR EACH ROW EXECUTE FUNCTION reviews.refuse_change();
-CREATE TRIGGER review_check_fixed BEFORE UPDATE ON reviews.review_check FOR EACH ROW
-    EXECUTE FUNCTION reviews.refuse_change('ended_at', 'end_reason', 'replaces_id', 'explanation', 'requirement_quote');
-CREATE TRIGGER review_check_end BEFORE UPDATE OF ended_at, end_reason ON reviews.review_check FOR EACH ROW EXECUTE FUNCTION reviews.end_check_once();
-CREATE TRIGGER evaluator_output_fixed BEFORE UPDATE ON reviews.evaluator_output FOR EACH ROW EXECUTE FUNCTION reviews.refuse_change('run_id', 'account_id');
-CREATE TRIGGER finding_fixed BEFORE UPDATE ON reviews.finding FOR EACH ROW EXECUTE FUNCTION reviews.refuse_change('duplicate_of_id');
-CREATE TRIGGER finding_version_fixed BEFORE UPDATE ON reviews.finding_version FOR EACH ROW EXECUTE FUNCTION reviews.refuse_change('review_id', 'run_id', 'statement', 'explanation');
+CREATE TRIGGER workflow_version_criterion_fixed AFTER UPDATE ON reviews.workflow_version_criterion FOR EACH ROW EXECUTE FUNCTION reviews.refuse_change();
+CREATE TRIGGER review_check_fixed AFTER UPDATE ON reviews.review_check FOR EACH ROW
+    EXECUTE FUNCTION reviews.refuse_change('ended_at', 'end_reason', 'replaces_id', 'explanation');
+CREATE TRIGGER review_check_end AFTER UPDATE OF ended_at, end_reason ON reviews.review_check FOR EACH ROW EXECUTE FUNCTION reviews.end_check_once();
+CREATE TRIGGER evaluator_output_fixed AFTER UPDATE ON reviews.evaluator_output FOR EACH ROW EXECUTE FUNCTION reviews.refuse_change('run_id', 'account_id');
+CREATE TRIGGER finding_fixed AFTER UPDATE ON reviews.finding FOR EACH ROW EXECUTE FUNCTION reviews.refuse_change('duplicate_of_id');
+CREATE TRIGGER finding_version_fixed AFTER UPDATE ON reviews.finding_version FOR EACH ROW EXECUTE FUNCTION reviews.refuse_change('review_id', 'run_id', 'statement', 'explanation');
 CREATE CONSTRAINT TRIGGER finding_version_supported AFTER INSERT ON reviews.finding_version DEFERRABLE INITIALLY DEFERRED
     FOR EACH ROW EXECUTE FUNCTION reviews.require_finding_support();
 CREATE TRIGGER finding_basis_cleared BEFORE UPDATE OF connection_id ON reviews.finding_basis FOR EACH ROW
     EXECUTE FUNCTION reviews.clear_words_without_source('quote', 'quote_before', 'quote_after');
-CREATE TRIGGER finding_basis_fixed BEFORE UPDATE ON reviews.finding_basis FOR EACH ROW
+CREATE TRIGGER finding_basis_fixed AFTER UPDATE ON reviews.finding_basis FOR EACH ROW
     EXECUTE FUNCTION reviews.refuse_change('connection_id', 'quote', 'quote_before', 'quote_after');
-CREATE TRIGGER check_finding_same_item BEFORE INSERT OR UPDATE ON reviews.check_finding FOR EACH ROW EXECUTE FUNCTION reviews.require_same_item();
-CREATE TRIGGER finding_learning_fixed BEFORE UPDATE ON reviews.finding_learning FOR EACH ROW EXECUTE FUNCTION reviews.refuse_change();
-CREATE TRIGGER dispute_fixed BEFORE UPDATE ON reviews.dispute FOR EACH ROW
+CREATE TRIGGER check_finding_same_item AFTER INSERT OR UPDATE ON reviews.check_finding FOR EACH ROW EXECUTE FUNCTION reviews.require_same_item();
+CREATE TRIGGER finding_learning_fixed AFTER UPDATE ON reviews.finding_learning FOR EACH ROW EXECUTE FUNCTION reviews.refuse_change();
+CREATE TRIGGER dispute_fixed AFTER UPDATE ON reviews.dispute FOR EACH ROW
     EXECUTE FUNCTION reviews.refuse_change('reason', 'created_by_id', 'decision', 'decision_reason', 'decided_by_id', 'decided_at');
-CREATE TRIGGER dispute_decided BEFORE UPDATE OF decision, decided_at ON reviews.dispute FOR EACH ROW EXECUTE FUNCTION reviews.decide_dispute_once();
+CREATE TRIGGER dispute_decided AFTER UPDATE OF decision, decided_at ON reviews.dispute FOR EACH ROW EXECUTE FUNCTION reviews.decide_dispute_once();
 CREATE TRIGGER evidence_source BEFORE UPDATE OF item_id, connection_id ON reviews.evidence FOR EACH ROW
     EXECUTE FUNCTION reviews.clear_words_without_source('quote', 'quote_before', 'quote_after', 'note', 'search_text');
-CREATE TRIGGER evidence_source_then_fixed BEFORE UPDATE ON reviews.evidence FOR EACH ROW
+CREATE TRIGGER evidence_source_then_fixed AFTER UPDATE ON reviews.evidence FOR EACH ROW
     EXECUTE FUNCTION reviews.refuse_change('item_id', 'connection_id', 'quote', 'quote_before', 'quote_after', 'note', 'search_text');
 
 -- Isolation.
@@ -15558,6 +16093,7 @@ BEGIN
         EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON reviews.%I TO hephaestus_app', t);
     END LOOP;
 END $$;
+GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA reviews TO hephaestus_app;
 
 GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA reviews TO hephaestus_app;
 
@@ -15707,9 +16243,7 @@ CREATE FUNCTION public.restore_email_counts(p_actor bigint, held timestamptz)
                              AND (a.stop_reason IN ('EXPIRED','RESTORE_HELD') OR (a.state='ADMITTED' AND a.write_started_at IS NULL)))
       FROM public.restore_barrier b JOIN public.agent_action a ON a.kind='EMAIL'
      WHERE b.id=1 AND b.held_since=held AND (a.state='ADMITTED' OR a.stop_reason IN ('EXPIRED','RESTORE_HELD'))
-       AND EXISTS (SELECT FROM public.account actor JOIN public.organization_authority o ON o.id=actor.organization_id
-                    WHERE actor.id=p_actor AND actor.organization_id=public.current_organization()
-                      AND actor.status='ACTIVE' AND actor.app_role='APP_ADMIN' AND o.first_organization)
+       AND public.first_host() AND public.active_instance_admin(p_actor, public.current_organization())
 $$;
 REVOKE ALL ON FUNCTION public.restore_email_counts(bigint,timestamptz) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.restore_email_counts(bigint,timestamptz) TO hephaestus_app;
@@ -15912,6 +16446,7 @@ CREATE INDEX idx_auth_event_organization_id ON public.auth_event (organization_i
 CREATE INDEX idx_check_mark_created_by_id ON public.check_mark (created_by_id);
 CREATE INDEX idx_check_mark_removed_by_id ON public.check_mark (removed_by_id);
 CREATE INDEX idx_config_audit_event_organization_id ON public.config_audit_event (organization_id);
+CREATE INDEX idx_connection_paused_by ON public.connection (paused_by);
 CREATE INDEX idx_connection_server_id ON public.connection (server_id);
 CREATE INDEX idx_emergency_access_instance_admin_id ON public.emergency_access (instance_admin_id);
 CREATE INDEX idx_emergency_access_workspace_id ON public.emergency_access (workspace_id);

@@ -75,6 +75,8 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
             write(HttpMethod.POST, WORKSPACE + "/connections", "{\"kind\": \"GITHUB\"}"),
             read(WORKSPACE + "/connections/{id}"),
             write(HttpMethod.DELETE, WORKSPACE + "/connections/{id}", null),
+            write(HttpMethod.PUT, WORKSPACE + "/connections/{id}/pause", null),
+            write(HttpMethod.DELETE, WORKSPACE + "/connections/{id}/pause", null),
             read(WORKSPACE + "/connections/catalog"),
             read(CONNECTION + "/check"),
             read(WORKSPACE + "/connections/setups"),
@@ -235,9 +237,8 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final Set<String> PROVIDER = Set.of("GET /oauth/callback/{kind}", "POST /webhooks/{kind}/{*path}");
 
     /** Connections, the sync, and each package of a provider in the modules that use them. */
-    private static final Pattern PACKAGES = Pattern.compile(
-            "de\\.tum\\.cit\\.aet\\.hephaestus\\."
-                    + "(context\\.(connections|sync|commands\\.action)|(\\w+\\.)+(scm|github|gitlab|slack|outline|figma))\\..*");
+    private static final Pattern PACKAGES = Pattern.compile("de\\.tum\\.cit\\.aet\\.hephaestus\\."
+            + "(context\\.(connections|sync|actions\\.outbox)|(\\w+\\.)+(scm|github|gitlab|slack|outline|figma))\\..*");
 
     @Autowired
     private WebTestClient webTestClient;

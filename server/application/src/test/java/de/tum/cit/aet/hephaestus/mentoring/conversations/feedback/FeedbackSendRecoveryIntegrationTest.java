@@ -6,21 +6,21 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionAttempt;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionRequest;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionResult;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionStopReason;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionTestSupport;
-import de.tum.cit.aet.hephaestus.context.commands.action.CheckResult;
-import de.tum.cit.aet.hephaestus.context.commands.action.RestoreScope;
-import de.tum.cit.aet.hephaestus.context.commands.spi.CommentTarget;
-import de.tum.cit.aet.hephaestus.context.commands.spi.CopyDisposition;
-import de.tum.cit.aet.hephaestus.context.commands.spi.CopyReceipt;
-import de.tum.cit.aet.hephaestus.context.commands.spi.CopyUpdateKind;
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackSendAction;
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackSendState;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionAttempt;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionRequest;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionResult;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionStopReason;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.CheckResult;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.RestoreScope;
+import de.tum.cit.aet.hephaestus.context.actions.spi.CommentTarget;
+import de.tum.cit.aet.hephaestus.context.actions.spi.CopyDisposition;
+import de.tum.cit.aet.hephaestus.context.actions.spi.CopyReceipt;
+import de.tum.cit.aet.hephaestus.context.actions.spi.CopyUpdateKind;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackSendAction;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
@@ -118,12 +118,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
     }
 
     @ParameterizedTest(name = "{0}, marker from before delivery keys: {1}")
-    @CsvSource({
-        "scm.issue,false",
-        "scm.issue,true",
-        "github.pull_request_review,false",
-        "github.pull_request_review,true"
-    })
+    @CsvSource({"scm.issue,false", "scm.issue,true", "github.pull_request,false", "github.pull_request,true"})
     void shouldSettleARecheckWhenTheLegacyReaderRecordedTheSummaryReceipt(String kind, boolean releasedMarker) {
         long workspaceId = workspace.getId();
         prepare(false);

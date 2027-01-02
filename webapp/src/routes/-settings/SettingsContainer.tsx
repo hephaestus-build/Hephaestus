@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
 import { searchableSettings } from "@/app/settings/searchable-settings";
-import { SettingsDialog } from "@/areas/accounts/account/settings/SettingsDialog";
+import { SettingsDialog } from "@/app/settings/SettingsDialog";
 import {
 	FIRST_SETTINGS_SECTION,
 	settingPlace,
@@ -18,7 +18,7 @@ import {
 import { useIsMobile } from "@/lib/hooks/use-mobile";
 import { SettingsTargetContext } from "@/modules/platform/navigation/shared/SettingsGroup";
 
-import { useAvailableSettings } from "@/areas/accounts/privacy/hooks/use-available-settings";
+import { useAvailableSettings } from "@/app/settings/use-available-settings";
 import { EmailPreferencesContainer } from "@/modules/notifications/subscriptions/EmailPreferencesContainer";
 import { AccountSettings } from "./AccountSettings";
 import { AiSettings } from "./AiSettings";

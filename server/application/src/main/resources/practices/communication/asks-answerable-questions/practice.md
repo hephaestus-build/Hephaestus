@@ -1,7 +1,7 @@
 ---
 format: hephaestus.practice/1
 name: Ask questions a teammate can answer
-kind: conversation
+kind: thread
 group: communication
 reviewOn:
   events:

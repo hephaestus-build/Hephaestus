@@ -6,9 +6,9 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnections;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.ProjectStops;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.context.sync.scm.ScmReadTarget;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;

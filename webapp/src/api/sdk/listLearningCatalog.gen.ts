@@ -10,7 +10,7 @@ import type {
 } from "../types.gen";
 
 /**
- * List the catalog: the competencies in their order, then the material by its name
+ * List the catalog: outcomes, activities and resources
  */
 export const listLearningCatalog = <ThrowOnError extends boolean = false>(
 	options?: Options<ListLearningCatalogData, ThrowOnError>,

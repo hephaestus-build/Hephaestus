@@ -19,6 +19,7 @@ const words = (quote: string) => (
 		evidence={[
 			{
 				kind: "LOCATION",
+				ofReviewedWork: true,
 				partType: "comment",
 				open: true,
 				quote,

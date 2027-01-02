@@ -20,7 +20,7 @@ public final class Publication {
     /** Whether a trial of the same check gave an answer before the publication. */
     @Schema(name = "PracticeTestState")
     public enum TestState {
-        /** The check comes from the catalog unchanged, or the version changed nothing that Hephaestus checks. */
+        /** The version changed nothing that Hephaestus checks. */
         NOT_NEEDED,
         NOT_TESTED,
         TESTED

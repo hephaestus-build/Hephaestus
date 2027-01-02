@@ -5,7 +5,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * Deletes the rows of a purged workspace that belong to many people: captured work, Mentoring Plans and the kept places
+ * Deletes the rows of a purged workspace that belong to many people: captured work, programs and the kept places
  * of feedback copies. Only the owner function {@code person_row_sweep} reaches the rows of every person.
  */
 @Component

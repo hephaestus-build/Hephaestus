@@ -207,7 +207,7 @@ DECLARE
         "review_schedule": ["id", "workspace_id", "kind", "cadence", "lookback_days", "enabled",
             "last_run_at"],
         "practice": ["id", "workspace_id", "slug", "kind", "group_id", "state", "current_version_id", "feedback_mode",
-            "catalog_slug", "created_at", "updated_at"],
+            "created_at", "updated_at"],
         "review_check": ["id", "workspace_id", "practice_id", "outcome", "recorded_at"],
         "practice_version": ["id", "workspace_id", "practice_id", "number", "review_digest", "meaning_key", "tried",
             "workflow_version_id", "workflow_practice_key",

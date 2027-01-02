@@ -112,7 +112,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             JOIN item parent ON parent.server_id=p.server_id AND parent.native_number=p.native_id
                 AND parent.kind='github.issue' AND parent.removed_at IS NULL
             JOIN item_relation r ON r.workspace_id=parent.workspace_id AND r.to_item_id=parent.id
-                AND r.kind='parent'
+                AND r.type='parent'
             JOIN item_actor actor ON actor.workspace_id=parent.workspace_id AND actor.item_id=parent.id
                 AND actor.connection_id=r.connection_id AND actor.acting
             JOIN item s ON s.workspace_id=r.workspace_id AND s.id=r.from_item_id AND s.kind=parent.kind

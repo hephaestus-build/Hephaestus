@@ -114,7 +114,7 @@ This is the same rule as for a practice that waits for checks.
 
 A refusal that can pass, such as an exhausted budget, keeps every event of the window waiting, so that the retry still selects their union.
 
-Before the server records a pull request review, it reads who the commits of the pinned range name.
+Before the server records a Hephaestus review of a pull request, it reads who the commits of the pinned range name.
 It fetches the range only when the mirror does not hold it.
 If it does not know one of these people, the request is refused with `COMMIT_AUTHOR_UNKNOWN`.
 If it cannot read the commits, the request is refused with `COMMITS_UNREADABLE`.
@@ -172,7 +172,7 @@ It ends with `STALE_ROLLOUT_REVISION` when every one has that reason, which only
 Otherwise it ends with `READINESS_REFUSED`, which selection also records when it withholds every practice.
 
 When selection withholds every practice and carries none, and a bot holds a role or the work is out of scope, no review starts.
-The event is withheld with `BOT_REVIEWER`, `BOT_AUTHOR` or `OUT_OF_REVIEW_SCOPE`, in that order, and a request is refused with it.
+The event is withheld with `BOT_AUTHOR` or `OUT_OF_REVIEW_SCOPE`, in that order, and a request is refused with it.
 A later event selects again. It does not carry these practices.
 
 A practice that the run left open, or one that a run or admission withheld for a fault, gives `EXECUTION_INCOMPLETE`, which points to the runtime.
@@ -232,12 +232,17 @@ No later review carries or owes what such a review left out.
 A trial of a stopped practice is permitted.
 
 An ITEM review pins one item.
-A provider pull request review is its own item, with its pull request as parent.
+A submitted review is a part of its pull request and not an item.
+The event `review_submitted` names that part.
+A Hephaestus review that this event starts has only the person who submitted the review in the role `REVIEWER`.
+Any other Hephaestus review gives this role to each person who submitted a review.
+The author of the change never has this role.
 
 The server freezes the eligible holders of each role in `review_person`.
 A practice can return one Check for each eligible holder of its role.
 If no eligible holder exists, selection records `ROLE_UNAVAILABLE`.
-When only confirmed bots hold the author or reviewer role, selection can record `BOT_AUTHOR` or `BOT_REVIEWER`.
+When only confirmed bots hold the author role, selection can record `BOT_AUTHOR`.
+A review that a confirmed bot submitted makes no event.
 A confirmed bot is an account that the provider identifies as a bot.
 
 Explicit `about=null` permits a developerless Check.
@@ -275,7 +280,7 @@ If the request skips a target, the batch adds one to the total and one to its [s
 The counts and the cursor change in the same row update.
 
 A pause or a deferral leaves the cursor at the last target that the batch processed.
-If the provider suspended the connection that a target needs, the batch defers the target and offers it again later.
+If the provider suspended the connection that a target needs, or an admin paused it, the batch defers the target and offers it again later.
 The batch starts from that cursor after a restart.
 
 A person's AI choice skips no target.
@@ -530,7 +535,7 @@ When the reader needs a discussion, it checks the coverage of the stored message
 Hephaestus reads from the provider if the last read stopped early or GitLab note coverage is unknown.
 For GitHub work and GitLab issues, this read covers one page.
 
-For a pull request or a submitted review, GitHub supplies comments, reviews and threads.
+For a pull request, GitHub supplies comments, reviews and threads.
 A review can have no inline comments, so the two webhook counts cannot prove that the discussion is empty.
 A GitHub pull request with more than 50 comments, reviews or threads stays partial until a full sync.
 The read covers 10 comments per thread, including the first comment. Further replies also need a full sync.
@@ -618,8 +623,8 @@ If the descriptor does not declare a source, the server records `source_contract
 That practice is withheld, and its sources are not captured.
 Other eligible practices can still run.
 
-Selection compares each practice's review events and About role with the item kind's descriptor, for events and for requests.
-Authoring checks the same descriptor facts, but a stored version can predate them.
+Selection compares each practice's review events and About role with the declaration of the item kind, for events and for requests.
+Authoring checks the same declaration, but a stored version can predate it.
 A practice that declares an event or an About role that the item kind does not offer is not selected.
 Its page in practice administration says that Hephaestus does not run it.
 
@@ -648,7 +653,7 @@ The reason names no person and says nothing about the work or its evidence.
 Nothing carries it, so a later event reviews the practice again.
 A review whose practices all end withheld for consent is not ready (`READINESS_REFUSED`).
 
-- GitHub and GitLab check the author of the item and, for a submitted review, its reviewer.
+- GitHub and GitLab check the author of the item.
   The change reader checks the contributors to the commit range.
 - Slack checks access to the thread and the use of messages from its authors.
 - Outline checks access to the document and the permissions of its contributors.
@@ -786,7 +791,7 @@ Erasure uses the copied identities to find what it removes ([personal data map](
 The source check of the work is separate.
 It applies its own rules to the people on the work item.
 
-For an SCM item, only the subjects decide: the item's author, or the reviewer of a submitted review.
+For an SCM item, only the subjects decide: the item's author.
 It refuses AI processing when one of them chose **No AI** or has a blocked account.
 The people of a pull request's commits refuse only a Check that could read the change.
 Such a Check cites a commit record, or its practice declares the diff or the tree.
@@ -827,6 +832,21 @@ A linked committer counts as the author when the author has the same email but n
 For an Outline document, it refuses AI processing when a person who worked on it chose **No AI** or has a blocked account.
 For a Slack thread, it refuses AI processing when every author chose **No AI**.
 It also refuses when one author opted out of message use or is erased.
+
+### Review comparison
+
+Each Workflow compares the work with its most recent earlier Review of the same item.
+A trial does not count.
+A failed or cancelled Review counts only if it recorded an answer for this Workflow.
+The first Review of a Workflow has no comparison.
+
+To match two answers, use the criterion, the part of the work and the requirement.
+Read the option and its meaning from the version of the criterion that each Review used.
+If the new Review did not examine a subject, the comparison says **Not checked**.
+An open Finding stays open until a Review resolves it or a person withdraws it.
+
+A member must still have access to the work.
+The same access and erasure rules apply to the answers and to the comparison.
 
 ### A key in a Check [#a-key-in-a-result]
 

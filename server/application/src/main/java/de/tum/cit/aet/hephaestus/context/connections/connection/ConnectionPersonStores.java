@@ -32,9 +32,9 @@ public class ConnectionPersonStores implements IntegrationRows.Stores {
                     SELECT s.workspace_id,s.connection_id,s.%s
                     FROM jsonb_to_recordset(CAST(:identities AS jsonb)) i("serverId" bigint,subject text,"teamId" text)
                     JOIN public.integration_server_view p ON p.id=i."serverId"
-                    CROSS JOIN LATERAL public.tool_person_subjects(p.type) s
+                    CROSS JOIN LATERAL public.tool_person_subjects(p.type%s) s
                     WHERE (s.server_id,s.subject)=(i."serverId",i.subject) AND (i."teamId" IS NULL OR s.team_id=i."teamId"))
-                """.formatted(column, target);
+                """.formatted(column, target, link ? ",t.identity_id" : "");
 
         return new SelectedRows(jdbc, mapper, step, table, predicate, fields, keys, redact);
     }

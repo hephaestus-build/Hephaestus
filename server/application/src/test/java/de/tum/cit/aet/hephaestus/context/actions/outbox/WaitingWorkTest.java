@@ -1,0 +1,763 @@
+package de.tum.cit.aet.hephaestus.context.actions.outbox;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionTestSupport.StoredKind;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.MessageRule.Step;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackSendAction;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.access.channel.SlackChannelJoinActions;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery.FeedbackSendAdapter;
+import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailAdapter;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.converter.ConvertWith;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import tools.jackson.databind.node.JsonNodeFactory;
+
+/**
+ * What happens to work that waits. {@link #WORK} has one row for each kind of it, and {@link Happens} one column for
+ * each thing that can happen. Whatever happens, the work ends with one effect or with one recorded reason: it is never
+ * done twice, and it never repeats for ever. A module adds its work as rows and needs no other column.
+ */
+class WaitingWorkTest extends BaseUnitTest {
+    private static final Instant NOW = Instant.parse("2026-01-01T12:00:00Z");
+    private static final Duration WAIT = Duration.ofMinutes(1);
+    private static final int MAX_ATTEMPTS = 3;
+
+    // --- The rule for one message ------------------------------------------------------------------------------------
+
+    /** An attempt reports, of at most three. The mark is of this attempt (NOW) or of one before it (EARLIER). */
+    @ParameterizedTest(name = "{0} attempt {1}, mark {2}, {3}")
+    @CsvSource(textBlock = """
+            # Refused, or not now, before any write
+            SLACK_NOTICE,           1, NONE,    NOT_WRITTEN,      wait
+            SLACK_NOTICE,           1, NONE,    DEFER,            wait
+            SLACK_NOTICE,           1, NONE,    RETRY,            wait spent
+            EMAIL,                1, NONE,    DEFER,            wait
+            # The provider refused the write of this attempt, which proves that it holds nothing
+            SLACK_NOTICE,           1, NOW,     NOT_WRITTEN,      wait
+            SLACK_NOTICE,           1, NOW,     RETRY,            wait spent
+            EMAIL,                1, NOW,     NOT_WRITTEN,      wait
+            EMAIL,                1, NOW,     RETRY,            wait spent
+            # A wait after a write that may exist: also when a first call went out and the second was held
+            SLACK_NOTICE,           1, NOW,     DEFER,            wait read
+            SLACK_NOTICE,           1, EARLIER, DEFER,            wait read
+            EMAIL,                1, NOW,     DEFER,            UNCERTAIN WRITE_UNCONFIRMED
+            SLACK_NOTICE,           1, NOW,     REREAD,           wait read spent
+            # A refusal says nothing about an earlier attempt
+            SLACK_NOTICE,           2, EARLIER, NOT_WRITTEN,      wait read
+            SLACK_NOTICE,           2, EARLIER, RETRY,            wait read spent
+            # An empty read clears the earlier write for a channel join
+            SLACK_JOIN,           2, EARLIER, ABSENT_SPENT,     wait spent
+            # A change of an integration keeps its mark and reads again
+            INTEGRATION,          2, EARLIER, ABSENT,           wait read spent
+            # The last attempt
+            SLACK_NOTICE,           3, NOW,     NOT_WRITTEN,      wait
+            SLACK_NOTICE,           3, NOW,     DEFER,            wait read
+            SLACK_NOTICE,           3, NONE,    RETRY,            FAILED ATTEMPTS_EXHAUSTED
+            SLACK_NOTICE,           3, NOW,     RETRY,            FAILED ATTEMPTS_EXHAUSTED
+            SLACK_NOTICE,           3, EARLIER, RETRY,            UNCERTAIN WRITE_UNCONFIRMED
+            SLACK_NOTICE,           3, NOW,     REREAD,           UNCERTAIN WRITE_UNCONFIRMED
+            SLACK_JOIN,           3, EARLIER, ABSENT_SPENT,     FAILED ATTEMPTS_EXHAUSTED
+            INTEGRATION,          3, EARLIER, ABSENT,           UNCERTAIN WRITE_UNCONFIRMED
+            # What an adapter ends
+            SLACK_NOTICE,           1, NOW,     DONE,             DONE COMPLETED
+            SLACK_NOTICE,           1, NOW,     UNCERTAIN,        UNCERTAIN WRITE_UNCONFIRMED
+            SLACK_NOTICE,           1, NOW,     FAILED,           FAILED REJECTED
+            SLACK_NOTICE,           1, NONE,    CANCELLED,        CANCELLED WITHDRAWN
+            # Another attempt holds the message now
+            SLACK_NOTICE,           1, NOW,     ABANDONED,        nothing
+            """)
+    void shouldDecideTheStepAfterAnAttempt(
+            @ConvertWith(StoredKind.class) ActionKind kind, int attempts, Mark mark, Answer answer, String expected) {
+        assertThat(shown(MessageRule.after(message(kind, attempts, mark), answer.result())))
+                .isEqualTo(expected);
+    }
+
+    /** Only a confirmed write answers a pending restore check. Any other end leaves the message to the check. */
+    @ParameterizedTest(name = "attempt {0}, mark {1}, {2}")
+    @CsvSource(textBlock = """
+            1, NOW,     DONE,         DONE COMPLETED
+            1, NOW,     UNCERTAIN,    check read
+            1, NONE,    UNCERTAIN,    check
+            1, NOW,     FAILED,       check
+            1, EARLIER, FAILED,       check read
+            1, NOW,     CANCELLED,    check
+            2, EARLIER, CANCELLED,    check read
+            1, NOW,     RETRY,        wait spent
+            1, NOW,     DEFER,        wait read
+            3, NOW,     DEFER,        wait read
+            3, NOW,     RETRY,        check
+            3, EARLIER, RETRY,        check read
+            3, NOW,     REREAD,       check read
+            """)
+    void shouldLeaveAnUnconfirmedMessageToItsRestoreCheck(int attempts, Mark mark, Answer answer, String expected) {
+        var pending = message(SlackMessageAdapter.NOTICE, Wanted.PRESENT, attempts, mark, null, null, Restore.PENDING);
+
+        assertThat(shown(MessageRule.after(pending, answer.result()))).isEqualTo(expected);
+    }
+
+    /** No attempt reports: the message waits for its first attempt, or its process stopped and the lease ran out. */
+    @ParameterizedTest(name = "{0} {1} attempt {2}, mark {3}, lease {4}, start before {5}, restore {6}")
+    @CsvSource(textBlock = """
+            SLACK_NOTICE, PRESENT, 0, NONE,    NONE, NONE,   NONE,    write
+            SLACK_NOTICE, PRESENT, 0, NONE,    NONE, AHEAD,  NONE,    write
+            SLACK_NOTICE, PRESENT, 0, NONE,    NONE, PASSED, NONE,    CANCELLED EXPIRED
+            SLACK_NOTICE, PRESENT, 0, NONE,    NONE, PASSED, DECIDED, CANCELLED RESTORE_HELD
+            SLACK_NOTICE, PRESENT, 1, NONE,    LIVE, PASSED, NONE,    wait spent
+            SLACK_NOTICE, PRESENT, 1, EARLIER, LIVE, NONE,   PENDING, wait read spent
+            SLACK_NOTICE, PRESENT, 1, NONE,    LOST, NONE,   NONE,    write
+            SLACK_NOTICE, PRESENT, 1, NONE,    LOST, PASSED, NONE,    CANCELLED EXPIRED
+            SLACK_NOTICE, PRESENT, 3, NONE,    LOST, NONE,   NONE,    FAILED ATTEMPTS_EXHAUSTED
+            SLACK_NOTICE, PRESENT, 3, NONE,    LOST, PASSED, NONE,    CANCELLED EXPIRED
+            SLACK_NOTICE, PRESENT, 1, EARLIER, LOST, NONE,   NONE,    read
+            SLACK_NOTICE, PRESENT, 1, EARLIER, LOST, PASSED, NONE,    read
+            SLACK_NOTICE, PRESENT, 3, EARLIER, LOST, NONE,   NONE,    UNCERTAIN LEASE_LOST_AFTER_WRITE
+            SLACK_NOTICE, PRESENT, 3, EARLIER, LOST, NONE,   PENDING, check read
+            SLACK_NOTICE, PRESENT, 0, NONE,    NONE, PASSED, PENDING, check
+            EMAIL,      PRESENT, 1, NONE,    LOST, NONE,   NONE,    write
+            EMAIL,      PRESENT, 1, EARLIER, LOST, NONE,   NONE,    UNCERTAIN LEASE_LOST_AFTER_WRITE
+            # A removal deletes again, but never after its last time
+            SLACK_REMOVE,  GONE, 1, EARLIER, LOST, AHEAD,  NONE, read
+            SLACK_REMOVE,  GONE, 1, EARLIER, LOST, PASSED, NONE, UNCERTAIN LEASE_LOST_AFTER_WRITE
+            # Its owner withdrew it before the write, so no attempt follows
+            SLACK_NOTICE, NOT_SENT, 1, NONE,   LIVE, NONE,   NONE, wait spent
+            SLACK_NOTICE, NOT_SENT, 1, NONE,   LOST, NONE,   NONE, CANCELLED WITHDRAWN
+            SLACK_NOTICE, NOT_SENT, 3, NONE,   LOST, PASSED, NONE, CANCELLED WITHDRAWN
+            """)
+    void shouldDecideTheStepOfAMessageThatNoAttemptReportsOn(
+            @ConvertWith(StoredKind.class) ActionKind kind,
+            Wanted wanted,
+            int attempts,
+            Mark mark,
+            Lease lease,
+            Start start,
+            Restore restore,
+            String expected) {
+        var message = message(kind, wanted, attempts, mark, lease.until, start.before, restore);
+
+        assertThat(shown(MessageRule.due(message))).isEqualTo(expected);
+    }
+
+    /** An adapter threw. */
+    @ParameterizedTest(name = "{0}, may have written {1}, limit of {2} s")
+    @CsvSource(textBlock = """
+            SLACK_NOTICE, false,    , RETRY 60
+            SLACK_NOTICE, false, 300, DEFER 300
+            SLACK_NOTICE, true,     , REREAD 60
+            SLACK_NOTICE, true,  300, REREAD 300
+            SLACK_NOTICE, true,   10, REREAD 60
+            EMAIL,      false,    , RETRY 60
+            EMAIL,      true,  300, UNCERTAIN
+            """)
+    void shouldReadBackAfterAnAttemptThatBrokeOff(
+            @ConvertWith(StoredKind.class) ActionKind kind,
+            boolean mayHaveWritten,
+            @Nullable Integer limit,
+            String expected) {
+        var result = MessageRule.brokeOff(kind, mayHaveWritten, WAIT, limit == null ? null : Duration.ofSeconds(limit));
+
+        String shown = switch (result) {
+            case ActionResult.Retry(var after) -> "RETRY " + after.toSeconds();
+            case ActionResult.Defer(var after) -> "DEFER " + after.toSeconds();
+            case ActionResult.Reread(var after) -> "REREAD " + after.toSeconds();
+            case ActionResult.Uncertain _ -> "UNCERTAIN";
+            default -> result.toString();
+        };
+        assertThat(shown).isEqualTo(expected);
+    }
+
+    @Test
+    void shouldLimitWhichKindsCanWriteAgainAfterACompleteRead() {
+        var sentAgain = ActionTestSupport.KINDS.stream()
+                .filter(kind -> Arrays.stream(Answer.values())
+                        .map(answer -> MessageRule.after(message(kind, 2, Mark.EARLIER), answer.result()))
+                        .anyMatch(step -> step instanceof Step.Wait wait && !wait.keepsMark()));
+
+        assertThat(sentAgain).containsExactly(SlackChannelJoinActions.KIND);
+    }
+
+    /**
+     * What was seen after a step. BEFORE is what was seen before the attempt: NOTHING for a first revision, and also
+     * UNKNOWN without a mark for a later one, which an earlier revision left.
+     */
+    @ParameterizedTest(name = "{0} attempt {1}, mark {2}, before {3}, {4}")
+    @CsvSource(textBlock = """
+            SLACK_NOTICE,          1, NOW,     NOTHING, DONE,         PRESENT
+            WORK_COMMENT,        1, NOW,     NOTHING, DONE,         PRESENT
+            # The provider refused the only write, so nothing is there
+            SLACK_NOTICE,          1, NOW,     NOTHING, RETRY,        NOTHING
+            SLACK_NOTICE,          1, NOW,     NOTHING, NOT_WRITTEN,  NOTHING
+            SLACK_NOTICE,          1, NOW,     NOTHING, FAILED,       NOTHING
+            SLACK_NOTICE,          3, NOW,     NOTHING, RETRY,        NOTHING
+            # The refusal says nothing about an earlier attempt or an earlier revision
+            SLACK_NOTICE,          2, EARLIER, UNKNOWN, RETRY,        UNKNOWN
+            SLACK_NOTICE,          2, EARLIER, UNKNOWN, FAILED,       UNKNOWN
+            SLACK_NOTICE,        1, NOW,     UNKNOWN, NOT_WRITTEN,  UNKNOWN
+            SLACK_NOTICE,        1, NOW,     UNKNOWN, FAILED,       UNKNOWN
+            SLACK_NOTICE,        1, NONE,    UNKNOWN, CANCELLED,    UNKNOWN
+            # Nobody knows
+            SLACK_NOTICE,          1, NOW,     NOTHING, DEFER,        UNKNOWN
+            SLACK_NOTICE,          1, NOW,     NOTHING, REREAD,       UNKNOWN
+            SLACK_NOTICE,          1, NOW,     NOTHING, UNCERTAIN,    UNKNOWN
+            EMAIL,               1, NOW,     NOTHING, DEFER,        UNKNOWN
+            SLACK_NOTICE,          1, NONE,    NOTHING, DEFER,        NOTHING
+            SLACK_JOIN,          3, EARLIER, UNKNOWN, ABSENT_SPENT, NOTHING
+            INTEGRATION,          2, EARLIER, UNKNOWN, ABSENT,      UNKNOWN
+            """)
+    void shouldSayWhatWasSeenAtTheProvider(
+            @ConvertWith(StoredKind.class) ActionKind kind,
+            int attempts,
+            Mark mark,
+            Seen before,
+            Answer answer,
+            Seen expected) {
+        var message = new MessageRule.Message(
+                kind,
+                Wanted.PRESENT,
+                attempts,
+                MAX_ATTEMPTS,
+                mark != Mark.NONE,
+                mark == Mark.EARLIER,
+                before,
+                null,
+                null,
+                false,
+                false,
+                NOW);
+        Seen seen = switch (MessageRule.after(message, answer.result())) {
+            case Step.Wait wait -> wait.seen();
+            case Step.End end -> end.seen();
+            case null, default -> throw new AssertionError("The attempt ends or waits");
+        };
+
+        assertThat(seen).isEqualTo(expected);
+    }
+
+    /**
+     * A new revision has no mark. While an earlier one may have arrived, each of its attempts looks before the write. Its
+     * own unclear write then follows the rule of the kind: it is read back, never repeated by itself.
+     */
+    @ParameterizedTest(name = "mark {0}, seen {1}")
+    @CsvSource(textBlock = """
+            false, NOTHING, write
+            false, UNKNOWN, look
+            false, PRESENT, look
+            true,  UNKNOWN, read
+            """)
+    void shouldLookBeforeTheWriteOfALaterRevision(boolean mark, Seen seen, String expected) {
+        assertThat(shown(MessageRule.begin(mark, seen))).isEqualTo(expected);
+    }
+
+    /**
+     * A withdrawn message has no mark, so its attempt wrote nothing and it ends, whatever the attempt reports. DONE can
+     * come from a look that found an earlier revision, so then nobody knows what is there.
+     */
+    @ParameterizedTest
+    @EnumSource(Answer.class)
+    void shouldEndAWithdrawnMessageWhateverItsAttemptReports(Answer answer) {
+        var withdrawn = message(SlackMessageAdapter.NOTICE, Wanted.NOT_SENT, 1, Mark.NONE, null, null, Restore.NONE);
+
+        assertThat(MessageRule.after(withdrawn, answer.result()))
+                .isEqualTo(
+                        switch (answer) {
+                            case ABANDONED -> null;
+                            case DONE -> new Step.End(ActionState.CANCELLED, ActionStopReason.WITHDRAWN, Seen.UNKNOWN);
+                            default -> new Step.End(ActionState.CANCELLED, ActionStopReason.WITHDRAWN, Seen.NOTHING);
+                        });
+    }
+
+    private enum Mark {
+        NONE,
+        NOW,
+        EARLIER
+    }
+
+    private enum Lease {
+        NONE(null),
+        LIVE(NOW.plusSeconds(1)),
+        LOST(NOW);
+
+        private final @Nullable Instant until;
+
+        Lease(@Nullable Instant until) {
+            this.until = until;
+        }
+    }
+
+    private enum Start {
+        NONE(null),
+        AHEAD(NOW.plusSeconds(1)),
+        PASSED(NOW);
+
+        private final @Nullable Instant before;
+
+        Start(@Nullable Instant before) {
+            this.before = before;
+        }
+    }
+
+    private enum Restore {
+        NONE,
+        PENDING,
+        DECIDED
+    }
+
+    private enum Answer {
+        DONE,
+        RETRY,
+        NOT_WRITTEN,
+        DEFER,
+        REREAD,
+        ABSENT,
+        ABSENT_SPENT,
+        UNCERTAIN,
+        FAILED,
+        CANCELLED,
+        ABANDONED;
+
+        private ActionResult result() {
+            return switch (this) {
+                case DONE -> new ActionResult.Done("ref");
+                case RETRY -> new ActionResult.Retry(WAIT);
+                case NOT_WRITTEN -> new ActionResult.NotWritten(WAIT);
+                case DEFER -> new ActionResult.Defer(WAIT);
+                case REREAD -> new ActionResult.Reread(WAIT);
+                case ABSENT -> new ActionResult.Absent(WAIT, false);
+                case ABSENT_SPENT -> new ActionResult.Absent(WAIT, true);
+                case UNCERTAIN -> new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED);
+                case FAILED -> new ActionResult.Failed(ActionStopReason.REJECTED);
+                case CANCELLED -> new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
+                case ABANDONED -> new ActionResult.Abandoned();
+            };
+        }
+    }
+
+    private static MessageRule.Message message(ActionKind kind, int attempts, Mark mark) {
+        return message(kind, Wanted.PRESENT, attempts, mark, null, null, Restore.NONE);
+    }
+
+    private static MessageRule.Message message(
+            ActionKind kind,
+            Wanted wanted,
+            int attempts,
+            Mark mark,
+            @Nullable Instant leasedUntil,
+            @Nullable Instant startBefore,
+            Restore restore) {
+        return new MessageRule.Message(
+                kind,
+                wanted,
+                attempts,
+                MAX_ATTEMPTS,
+                mark != Mark.NONE,
+                mark == Mark.EARLIER,
+                mark == Mark.EARLIER ? Seen.UNKNOWN : Seen.NOTHING,
+                leasedUntil,
+                startBefore,
+                restore == Restore.PENDING,
+                restore != Restore.NONE,
+                NOW);
+    }
+
+    /** {@code read}: the next attempt reads first. {@code spent}: the attempt counts. */
+    private static String shown(@Nullable Step step) {
+        return switch (step) {
+            case null -> "nothing";
+            case Step.Write _ -> "write";
+            case Step.LookFirst _ -> "look";
+            case Step.ReadFirst _ -> "read";
+            case Step.Wait wait when wait.keepsMark() && wait.seen() != Seen.UNKNOWN -> "a mark that is not unknown";
+            case Step.Check check
+            when check.keepsMark() && check.seen() != Seen.UNKNOWN -> "a mark that is not unknown";
+            case Step.Wait wait -> "wait" + (wait.keepsMark() ? " read" : "") + (wait.counts() ? " spent" : "");
+            case Step.Check check -> "check" + (check.keepsMark() ? " read" : "");
+            case Step.End end -> end.state() + " " + end.reason();
+        };
+    }
+
+    // --- The table ---------------------------------------------------------------------------------------------------
+
+    /** The columns. A stop is a process that ends there. */
+    enum Happens {
+        CALLED_TWICE,
+        STOPPED_BEFORE_THE_WRITE,
+        STOPPED_BEFORE_THE_WRITE_ARRIVED,
+        STOPPED_AFTER_THE_WRITE_ARRIVED,
+        FAILURE_THAT_PASSES,
+        FAILURE_THAT_NEVER_PASSES,
+        /** A write of the last release was under way when the new one started. */
+        ROW_OF_THE_LAST_RELEASE
+    }
+
+    /**
+     * @param effects how often the effect exists
+     * @param end how the work ended, with the recorded reason
+     * @param attempts how often it was tried
+     */
+    record Ending(int effects, String end, int attempts) {}
+
+    /**
+     * One row.
+     *
+     * @param name a kind of work that waits
+     * @param run plays the column and returns how the work ended
+     * @param limit the most attempts it may take
+     * @param expected the end in each column
+     */
+    record Work(String name, Function<Happens, Ending> run, int limit, Map<Happens, Expected> expected) {}
+
+    record Expected(int effects, String end) {}
+
+    private static final String COMPLETED = "DONE COMPLETED";
+    private static final String REJECTED = "FAILED REJECTED";
+    private static final String UNCONFIRMED = "UNCERTAIN WRITE_UNCONFIRMED";
+
+    /**
+     * Messages. The names in a key say which values of the adapter make it. A message whose adapter hides these values
+     * behind services stands here with a copy of them, so a fault in that adapter does not show here.
+     */
+    private static final List<Work> WORK = Stream.of(
+                    new Sent(EmailAdapter.KIND, "email:<notice>:<address>")
+                            .lost(0, "UNCERTAIN LEASE_LOST_AFTER_WRITE")
+                            .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED),
+                    // Its copies record a refusal and an absence. The action only says that the send is over.
+                    new Sent(FeedbackSendAction.POST, "work:v1:<developer>:<work>:<problems>:<generation>")
+                            .notFound(new ActionResult.Done(null))
+                            .lost(0, COMPLETED)
+                            .never(new ActionResult.Done(null), COMPLETED),
+                    // A read that proves the change is absent ends it. Nothing writes it again.
+                    new Sent(IntegrationOutbox.KIND, "integration:<workspace>:<connection>:do:<decision>")
+                            .notFound(new ActionResult.Failed(ActionStopReason.ABSENT))
+                            .lost(0, "FAILED ABSENT")
+                            .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED),
+                    new Sent(FeedbackSendAction.RETRACT, "<feedback>:<time>:RETRACT")
+                            .repeats()
+                            .lost(1, COMPLETED)
+                            .never(new ActionResult.Done(null), COMPLETED),
+                    new Sent(SlackMessageAdapter.REMOVE, "slack_reply:<message>")
+                            .repeats()
+                            .lost(1, COMPLETED)
+                            .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED),
+                    new Sent(SlackMessageAdapter.NOTICE, "slack_notice:<workspace>:<source>")
+                            .notFound(new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED))
+                            .lost(0, UNCONFIRMED)
+                            .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED),
+                    new Sent(SlackChannelJoinActions.KIND, "slack_join:<workspace>:<channel>:<request>")
+                            .repeats()
+                            .notFound(new ActionResult.Absent(Duration.ZERO, true))
+                            .lost(1, COMPLETED)
+                            .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED),
+                    new Sent(SlackMessageAdapter.CONSENT, "slack_consent:<workspace>:<request>")
+                            .notFound(new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED))
+                            .lost(0, UNCONFIRMED)
+                            .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED))
+            .map(Sent::row)
+            .toList();
+
+    @Test
+    void shouldHaveOneRowForEachKindOfMessage() {
+        assertThat(WORK)
+                .extracting(Work::name)
+                .containsAll(ActionTestSupport.KINDS.stream()
+                        .filter(kind -> !kind.equals(FeedbackSendAdapter.KIND))
+                        .map(ActionKind::name)
+                        .toList())
+                .contains("WORK_COMMENT POST", "WORK_COMMENT RETRACT")
+                .doesNotHaveDuplicates();
+        assertThat(WORK).allSatisfy(work -> assertThat(work.expected()).containsOnlyKeys(Happens.values()));
+    }
+
+    static Stream<Arguments> cells() {
+        return WORK.stream()
+                .flatMap(
+                        work -> Arrays.stream(Happens.values()).map(column -> Arguments.of(work.name(), column, work)));
+    }
+
+    @ParameterizedTest(name = "{0}: {1}")
+    @MethodSource("cells")
+    void shouldEndWithOneEffectOrOneRecordedReason(String name, Happens column, Work work) {
+        var ending = work.run().apply(column);
+
+        assertThat(ending.effects()).as("effects").isLessThanOrEqualTo(1);
+        assertThat(ending.attempts()).as("attempts").isLessThanOrEqualTo(work.limit());
+        assertThat(new Expected(ending.effects(), ending.end()))
+                .isEqualTo(work.expected().get(column));
+    }
+
+    // --- How a message plays a column --------------------------------------------------------------------------------
+
+    /** The process ended here. No attempt reports, and the lease runs out. */
+    private static final class Stopped extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
+
+    /** The provider will refuse this message each time. */
+    private static final class Refused extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
+
+    /** A provider in memory. What happens to the write happens once, except a refusal that never passes. */
+    private static final class Tool {
+        private final Happens column;
+        private final boolean keepsOne;
+        private final List<String> holds = new ArrayList<>();
+        private boolean happened;
+
+        Tool(Happens column, boolean keepsOne) {
+            this.column = column;
+            this.keepsOne = keepsOne;
+        }
+
+        boolean refusesAlways() {
+            return column == Happens.FAILURE_THAT_NEVER_PASSES;
+        }
+
+        void stopBeforeTheWrite() {
+            if (first(Happens.STOPPED_BEFORE_THE_WRITE)) throw new Stopped();
+        }
+
+        void write(String key) {
+            if (refusesAlways()) throw new Refused();
+            if (first(Happens.FAILURE_THAT_PASSES))
+                throw new IllegalStateException("limited", new ProviderReply.ThrottleException(NOW));
+            if (first(Happens.STOPPED_BEFORE_THE_WRITE_ARRIVED)) throw new Stopped();
+            if (!keepsOne || !holds.contains(key)) holds.add(key);
+            if (first(Happens.STOPPED_AFTER_THE_WRITE_ARRIVED)) throw new Stopped();
+        }
+
+        private boolean first(Happens now) {
+            if (happened || column != now) return false;
+            happened = true;
+            return true;
+        }
+    }
+
+    /** One message as plain values, taken from its adapter. */
+    private static final class Sent {
+        private final ActionKind kind;
+        private final @Nullable FeedbackSendAction operation;
+        private final String key;
+        /** Writing it again changes nothing. */
+        private boolean repeats;
+        /** The answer after a read that finds nothing; null when the adapter writes again. */
+        private @Nullable ActionResult notFound;
+
+        private ActionResult never = new ActionResult.Failed(ActionStopReason.REJECTED);
+        private String neverEnds = REJECTED;
+        private Expected lost = new Expected(1, COMPLETED);
+
+        Sent(ActionKind kind, String key) {
+            this(kind, null, key);
+        }
+
+        /** A comment on the work. */
+        Sent(FeedbackSendAction operation, String key) {
+            this(FeedbackSendAdapter.KIND, operation, key);
+        }
+
+        private Sent(ActionKind kind, @Nullable FeedbackSendAction operation, String key) {
+            this.kind = kind;
+            this.operation = operation;
+            this.key = key;
+        }
+
+        Sent repeats() {
+            repeats = true;
+            return this;
+        }
+
+        Sent notFound(ActionResult answer) {
+            notFound = answer;
+            return this;
+        }
+
+        /** The end when the process stopped after the mark, and nothing arrived. */
+        Sent lost(int effects, String end) {
+            lost = new Expected(effects, end);
+            return this;
+        }
+
+        /** The answer to a refusal that never passes, and the end that follows. */
+        Sent never(ActionResult answer, String end) {
+            never = answer;
+            neverEnds = end;
+            return this;
+        }
+
+        Work row() {
+            var once = new Expected(1, COMPLETED);
+            var arrived = kind.atMostOnce() ? new Expected(1, "UNCERTAIN LEASE_LOST_AFTER_WRITE") : once;
+            return new Work(
+                    operation == null ? kind.name() : kind + " " + operation,
+                    column -> play(column, new Tool(column, repeats)),
+                    MAX_ATTEMPTS,
+                    Map.of(
+                            Happens.CALLED_TWICE, once,
+                            Happens.STOPPED_BEFORE_THE_WRITE, once,
+                            Happens.STOPPED_BEFORE_THE_WRITE_ARRIVED, lost,
+                            Happens.STOPPED_AFTER_THE_WRITE_ARRIVED, arrived,
+                            Happens.FAILURE_THAT_PASSES, once,
+                            Happens.FAILURE_THAT_NEVER_PASSES, new Expected(0, neverEnds),
+                            Happens.ROW_OF_THE_LAST_RELEASE, arrived));
+        }
+
+        private Ending play(Happens column, Tool tool) {
+            var adapter = new Described(this, tool);
+            // As the outbox does, one row for each key.
+            var queued = new HashMap<String, ActionRequest>();
+            var request = adapter.request();
+            queued.put(request.idempotencyKey(), request);
+            if (column == Happens.CALLED_TWICE) {
+                var again = adapter.request();
+                queued.putIfAbsent(again.idempotencyKey(), again);
+            }
+            var ends = queued.values().stream()
+                    .map(row -> run(row, adapter, tool, column == Happens.ROW_OF_THE_LAST_RELEASE))
+                    .toList();
+            assertThat(ends).as("one row for one message").hasSize(1);
+            return ends.getFirst();
+        }
+    }
+
+    /** Runs a message to its end as the executor does, with {@link MessageRule} for each step. */
+    private static Ending run(ActionRequest request, Described adapter, Tool tool, boolean writing) {
+        if (writing) tool.holds.add(request.deliveryKey());
+        int attempts = writing ? 1 : 0;
+        boolean mark = writing;
+        Instant leasedUntil = writing ? NOW : null;
+        for (int tries = attempts; tries <= 2 * MAX_ATTEMPTS; tries++) {
+            var due = MessageRule.due(row(request, attempts, mark, mark, leasedUntil));
+            if (due instanceof Step.End end) return new Ending(tool.holds.size(), shown(end), tries);
+            assertThat(due).isEqualTo(mark ? new Step.ReadFirst() : new Step.Write());
+            attempts++;
+            boolean earlier = mark;
+            var fence = new Fence(tool, mark);
+            ActionResult result;
+            try {
+                result = adapter.execute(attempt(request, attempts, mark, fence));
+            } catch (Stopped _) {
+                mark = fence.mark;
+                leasedUntil = NOW;
+                continue;
+            } catch (RuntimeException failure) {
+                result = MessageRule.brokeOff(request.kind(), fence.mark, WAIT, null);
+            }
+            var step = MessageRule.after(row(request, attempts, fence.mark, earlier, null), result);
+            if (step instanceof Step.End end) return new Ending(tool.holds.size(), shown(end), tries + 1);
+            assertThat(step).isInstanceOf(Step.Wait.class);
+            var wait = (Step.Wait) step;
+            mark = wait.keepsMark();
+            leasedUntil = mark ? NOW : null;
+            if (!wait.counts()) attempts--;
+        }
+        return new Ending(tool.holds.size(), "repeats for ever", Integer.MAX_VALUE);
+    }
+
+    private static final class Fence implements ActionAttempt.Fence {
+        private final Tool tool;
+        private boolean mark;
+
+        Fence(Tool tool, boolean mark) {
+            this.tool = tool;
+            this.mark = mark;
+        }
+
+        @Override
+        public boolean beginWrite(BooleanSupplier additionalProof) {
+            tool.stopBeforeTheWrite();
+            if (!additionalProof.getAsBoolean()) return false;
+            mark = true;
+            return true;
+        }
+    }
+
+    private static MessageRule.Message row(
+            ActionRequest request, int attempts, boolean mark, boolean earlier, @Nullable Instant leasedUntil) {
+        return new MessageRule.Message(
+                request.kind(),
+                request.wanted(),
+                attempts,
+                MAX_ATTEMPTS,
+                mark,
+                earlier,
+                earlier ? Seen.UNKNOWN : Seen.NOTHING,
+                leasedUntil,
+                null,
+                false,
+                false,
+                NOW);
+    }
+
+    private static ActionAttempt attempt(ActionRequest request, int attempt, boolean mark, ActionAttempt.Fence fence) {
+        return new ActionAttempt(
+                UUID.randomUUID(),
+                request.workspaceId(),
+                request.kind(),
+                request.idempotencyKey(),
+                request.deliveryKey(),
+                request.payload(),
+                attempt,
+                attempt,
+                mark,
+                false,
+                null,
+                fence,
+                null);
+    }
+
+    /** Answers as the plain values of its message say. */
+    private record Described(Sent message, Tool tool) {
+        ActionRequest request() {
+            var request = ActionRequest.keyedByIdempotency(
+                    message.kind,
+                    message.kind.instanceLevel() ? null : 2L,
+                    message.key,
+                    message.key,
+                    JsonNodeFactory.instance.objectNode(),
+                    new ActionRequest.Options(
+                            null,
+                            MAX_ATTEMPTS,
+                            null,
+                            null,
+                            message.operation == null
+                                    ? ActionTestSupport.fixtureScope(message.kind)
+                                    : ActionTestSupport.fixtureScope(message.operation),
+                            message.operation));
+            return message.kind.equals(SlackMessageAdapter.REMOVE) ? request.removing() : request;
+        }
+
+        ActionResult execute(ActionAttempt attempt) {
+            if (attempt.writeStarted()) {
+                if (tool.holds.contains(attempt.deliveryKey())) return new ActionResult.Done("found");
+                if (message.notFound != null) return message.notFound;
+            }
+            if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
+            try {
+                tool.write(attempt.deliveryKey());
+                return new ActionResult.Done("written");
+            } catch (Refused _) {
+                return message.never;
+            } catch (IllegalStateException _) {
+                return new ActionResult.NotWritten(WAIT);
+            }
+        }
+    }
+}

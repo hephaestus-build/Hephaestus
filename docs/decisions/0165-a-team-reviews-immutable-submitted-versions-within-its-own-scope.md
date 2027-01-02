@@ -244,7 +244,7 @@ The rules for team work do not change.
 
 1. **The owner is one member.** The work belongs to the member's account in one workspace.
    It has its own two stores, `captured_work` and `captured_version`, under the owner row policy of [ADR 0127](0127-every-record-and-route-resolves-to-concrete-readers.md).
-   A captured version is immutable. A change is a new version. The first kind is `design.board`.
+   A captured version is immutable. A change is a new version. The first kind is `figma.board`.
 2. **What the server knows about the source.** The editor does not give a file or a version of the source tool.
    The record holds the captured bytes, their digest, the time of the capture and a random source key.
    It also holds whether the editor sent the whole page or a part of it. The same bytes with the other value are a new version.

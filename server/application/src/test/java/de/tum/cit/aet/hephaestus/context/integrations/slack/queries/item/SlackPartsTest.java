@@ -22,40 +22,52 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.AccessRule;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionHandler;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionInput;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads.ItemAccess;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ReadingContract;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemText;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadProjection;
+import de.tum.cit.aet.hephaestus.context.entities.items.conformance.ActionsContract;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ThreadDiscussion;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.access.item.ChannelReaders;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackCalls;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackRequests;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackRequests.ChannelThread;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackRequests.Result;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackRequests.Write;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messaging.SlackMessageDetails;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackAccess;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackAccess.Selection;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackThreadMessages;
-import de.tum.cit.aet.hephaestus.context.queries.ItemText;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import tools.jackson.databind.ObjectMapper;
 
-class SlackPartsTest extends BaseUnitTest {
+class SlackPartsTest extends BaseUnitTest implements ActionsContract {
     @Mock
     private ItemAccess<SlackAccess.Scope> access;
 
@@ -282,5 +294,100 @@ class SlackPartsTest extends BaseUnitTest {
             messages.addObject().put("ts", reply).put("author", "U2").put("text", "reply");
         when(projection.threadPayload(7, "T1", "C1", root)).thenReturn(payload);
         return new Selection(item, 3, "T1", "C1", root, root, true, true);
+    }
+
+    private final SlackScript script = new SlackScript();
+
+    @Override
+    public IntegrationKind kind() {
+        return IntegrationKind.SLACK;
+    }
+
+    @Override
+    public Ground ground() {
+        String root = "1700000000.000100";
+        script.write(root, null, "U0PERSON", "Why this limit?");
+        SlackAccess readable = mock();
+        when(readable.inChannel(any(), eq(4L), eq(root)))
+                .thenReturn(Optional.of(new Selection(4, 3, "T1", "C123", root, root, true, true)));
+        SlackThreadRepository threads = mock();
+        var replies = new SlackReplies(readable, threads, workspace -> Set.of());
+        return new Ground(
+                new Requests.ConnectionClient(new Requests.Receiver(1, 2), script, SlackRequests.READS),
+                replies.declarations(),
+                root,
+                new ActionInput.Address("4", Optional.empty()),
+                "channel",
+                new ActionInput.Address("4", Optional.of(root)),
+                new ActionHandler.Location(root, root),
+                Optional.of(new ActionInput.DirectMessage(9, "U0PERSON", "Your change waits for an answer.")));
+    }
+
+    @Override
+    public List<String> shown() {
+        return Stream.concat(
+                        script.messages.stream()
+                                .filter(message -> SlackScript.BOT.equals(message.getUser()))
+                                .map(Message::getText),
+                        script.reactions.stream())
+                .toList();
+    }
+
+    /** Keeps messages and reactions as Slack does. */
+    private static final class SlackScript implements Requests.Transport {
+        static final String BOT = "U0BOT";
+        final List<Message> messages = new ArrayList<>();
+        final List<String> reactions = new ArrayList<>();
+        private int sent;
+
+        @Override
+        public Requests.Principal principal() {
+            return new Requests.Principal(1, 2, 3, "slack", "T1", BOT);
+        }
+
+        @Override
+        @SuppressWarnings("unchecked")
+        public <Q, R> R read(Requests.Read<Q, R> operation, Q request) {
+            if (operation != SlackRequests.REPLIES || !(request instanceof ChannelThread thread))
+                throw new AssertionError(operation);
+            return (R) messages.stream()
+                    .filter(message -> thread.root().equals(message.getTs())
+                            || thread.root().equals(message.getThreadTs()))
+                    .toList();
+        }
+
+        @Override
+        @SuppressWarnings("unchecked")
+        public <Q, R> R change(Requests.Change<Q, R> operation, Q request) {
+            var write = (Write) request;
+            write.permit().admit(operation);
+            String stamp = write.stamp();
+            String reaction = write.value() + " on " + stamp;
+            if (operation == SlackRequests.POST || operation == SlackRequests.START) {
+                stamp = "1700000001.00000" + sent++;
+                write(stamp, write.thread().root(), BOT, write.value());
+            } else if (operation == SlackRequests.EDIT) at(stamp).setText(write.value());
+            else if (operation == SlackRequests.DELETE) messages.remove(at(stamp));
+            else if (operation == SlackRequests.REACT) reactions.add(reaction);
+            else if (operation == SlackRequests.UNREACT) reactions.remove(reaction);
+            else throw new AssertionError(operation);
+            return (R) new Result(true, stamp, write.thread().channel());
+        }
+
+        void write(String stamp, @Nullable String root, String author, String text) {
+            var message = new Message();
+            message.setTs(stamp);
+            message.setThreadTs(root);
+            message.setUser(author);
+            message.setText(text);
+            messages.add(message);
+        }
+
+        private Message at(String stamp) {
+            return messages.stream()
+                    .filter(message -> stamp.equals(message.getTs()))
+                    .findFirst()
+                    .orElseThrow();
+        }
     }
 }

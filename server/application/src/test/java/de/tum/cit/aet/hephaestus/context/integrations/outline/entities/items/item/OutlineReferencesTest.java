@@ -107,8 +107,7 @@ class OutlineReferencesTest {
                 .thenReturn(List.of(new OutlineDocumentRepository.Binding(19L, 41L, 21L)));
         when(sources.active(7)).thenReturn(List.of(source));
         when(viewers.viewer(7, 5, source)).thenReturn(Optional.of(viewer));
-        when(words.name("OUTLINE", DocumentEvents.DOCUMENT.value()))
-                .thenReturn(new ItemOrigins.Name("document", "documents"));
+        when(words.name(DocumentEvents.DOCUMENT.value())).thenReturn(new ItemOrigins.Name("document", "documents"));
         when(documents.references(7, source, viewer, Set.of(19L))).thenReturn(List.of(row));
         when(viewers.permitted(source, List.of(19L))).thenReturn(Set.of(19L));
         when(activities.activity(7, 21, Set.of(19L)))

@@ -19,14 +19,14 @@ const meta = preview.meta({
 
 /**
  * What a person sees first in a new workspace: what Hephaestus does here, a question to start with,
- * and the way to their learning goals. Selecting an example hands its words to the composer; it sends nothing.
+ * and the way to their goals. Selecting an example hands its words to the composer; it sends nothing.
  */
 export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(
 			canvas.getByText(/Hephaestus checks your work against the practices/u),
 		).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "Set a learning goal" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "Set a goal" })).toHaveAttribute(
 			"href",
 			"/our-work",
 		);
@@ -40,31 +40,19 @@ export const Default = meta.story({
 });
 
 const change = {
-	key: "gitlab.merge_request",
 	statuses: [],
 	provider: "GITLAB",
 	kind: "gitlab.merge_request",
-	group: "Code changes",
 	name: { one: "merge request", many: "merge requests" },
-	part: { one: "file", many: "files" },
-	roles: ["AUTHOR"],
 	events: [],
-	peopleRoles: [],
-	onWork: [],
 } satisfies WorkOption;
 
 const documentOption = {
-	key: "outline.document",
 	statuses: [],
 	provider: "OUTLINE",
 	kind: "outline.document",
-	group: "Documents",
 	name: { one: "document", many: "documents" },
-	part: { one: "section", many: "sections" },
-	roles: ["AUTHOR"],
 	events: [],
-	peopleRoles: [],
-	onWork: [],
 } satisfies WorkOption;
 
 function withKinds(...options: WorkOption[]): Decorator {
@@ -122,6 +110,6 @@ export const WithoutExamples = meta.story({
 	args: { onAsk: undefined, goalsLink: undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("list", { name: "Example questions" })).toBeNull();
-		await expect(canvas.queryByRole("link", { name: "Set a learning goal" })).toBeNull();
+		await expect(canvas.queryByRole("link", { name: "Set a goal" })).toBeNull();
 	},
 });

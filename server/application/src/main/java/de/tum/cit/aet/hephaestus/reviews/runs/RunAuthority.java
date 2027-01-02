@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingUse;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.StandingWorkspaceAccess;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewWriteGuard;

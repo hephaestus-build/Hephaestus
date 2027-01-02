@@ -12,6 +12,8 @@ class IdentityProviderReferenceBoundaryTest extends HephaestusArchitectureTest {
         noClasses()
                 .that()
                 .resideInAnyPackage(
+                        "..context.access..",
+                        "..context.actions..",
                         "..context.queries..",
                         "..context.entities..",
                         "..context.integrations.git..",

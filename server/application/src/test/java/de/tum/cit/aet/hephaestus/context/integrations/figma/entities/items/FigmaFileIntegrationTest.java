@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ReadingContract;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncRun;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.UnconfirmedAction;
@@ -238,7 +239,10 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         {"version":"41","document":{"type":"DOCUMENT","id":"0:0","children":[
                           {"id":"1:2","type":"CANVAS","name":"Checkout","children":[{"type":"FRAME","name":"Pay","id":"6:7"}]}]}}
                         """;
-                    case "/v1/files/abc123/nodes" -> FigmaCourseTest.NODE;
+                    case "/v1/files/abc123/nodes" -> uri.getQuery().contains("ids=1:2") ? """
+                            {"version":"41","nodes":{"1:2":{"document":{"id":"1:2","type":"CANVAS","name":"Checkout",
+                            "children":[{"id":"6:7","type":"FRAME","name":"Pay"}]},"components":{}}}}
+                            """ : FigmaCourseTest.NODE;
                     case "/v1/images/abc123" -> FigmaCourseTest.IMAGE;
                     default -> throw new AssertionError("Unexpected Figma request to " + uri.getPath());
                 };
@@ -332,8 +336,8 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                                         receiver,
                                         SyncRun.Pass.FULL,
                                         mock(),
-                                        family -> integration.read().coverage(receiver, family));
-                                integration.read().sync(run);
+                                        family -> integration.sync().coverage(receiver, family));
+                                integration.sync().sync(run);
                                 return true;
                             } catch (SecurityException refused) {
                                 return false;
@@ -476,6 +480,8 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                             .extracting(address -> address.item())
                             .containsExactly(item);
                     assertThat(names.gap()).contains(Gap.INCOMPLETE);
+                    // Each part type of the file answers as the one reading contract says.
+                    ReadingContract.item(reader, names.items().getFirst());
                     var folder = reader.find(new Find(FigmaSync.KIND, "12345", new Page(0, 10)));
                     assertThat(folder.items()).isEqualTo(names.items());
                     assertThat(reader.find(new Find(FigmaSync.KIND, "folder:12345", new Page(0, 10)))

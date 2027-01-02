@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
-import de.tum.cit.aet.hephaestus.context.commands.spi.SendPermission;
+import de.tum.cit.aet.hephaestus.context.actions.spi.SendPermission;
 import java.time.Instant;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.decision;
 
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackDecisionAction;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackDecisionAction;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

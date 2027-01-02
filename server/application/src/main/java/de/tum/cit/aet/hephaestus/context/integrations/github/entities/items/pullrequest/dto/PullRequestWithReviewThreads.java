@@ -33,7 +33,8 @@ public record PullRequestWithReviewThreads(
      * @return PullRequestWithReviewThreads or null if ghPullRequest is null
      */
     @Nullable
-    public static PullRequestWithReviewThreads fromPullRequest(@Nullable GHPullRequest ghPullRequest) {
+    public static PullRequestWithReviewThreads fromPullRequest(
+            @Nullable GHPullRequest ghPullRequest, boolean reviewsAnswered) {
         if (ghPullRequest == null) {
             return null;
         }
@@ -45,7 +46,7 @@ public record PullRequestWithReviewThreads(
             return null;
         }
         EmbeddedCommentsDTO comments = EmbeddedCommentsDTO.fromConnection(ghPullRequest.getComments(), context);
-        EmbeddedReviewsDTO reviews = EmbeddedReviewsDTO.fromConnection(ghPullRequest.getReviews(), context);
+        EmbeddedReviewsDTO reviews = EmbeddedReviewsDTO.fromConnection(ghPullRequest.getReviews(), reviewsAnswered);
         EmbeddedReviewThreadsDTO threads =
                 EmbeddedReviewThreadsDTO.fromConnection(ghPullRequest.getReviewThreads(), context);
 

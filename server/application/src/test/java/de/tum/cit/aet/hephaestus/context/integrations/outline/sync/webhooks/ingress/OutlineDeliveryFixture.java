@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.connection.OutlineConnectionResolver;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.Outline;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.webhook.OutlineDeliveryProof;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventStore;
 import java.time.Instant;

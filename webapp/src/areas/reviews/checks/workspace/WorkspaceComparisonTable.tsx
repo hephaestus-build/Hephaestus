@@ -3,15 +3,15 @@ import { type ReactNode, useId } from "react";
 
 import type { WorkspaceSplit } from "@/api/types.gen";
 import type { PracticeGroupStandingValue } from "@/areas/reviews/vocabulary/practice-group-standing-defs";
+import type { StandingBasis } from "@/areas/reviews/vocabulary/standing-basis-defs";
+import { StandingBasisNote } from "@/areas/reviews/vocabulary/StandingBasisNote";
 import {
 	OPEN_ROW_BAR,
 	PracticeTableFrame,
 	PracticeTableRow,
 	STACKED,
 	SubjectCell,
-} from "@/areas/reviews/vocabulary/PracticeTable";
-import type { StandingBasis } from "@/areas/reviews/vocabulary/standing-basis-defs";
-import { StandingBasisNote } from "@/areas/reviews/vocabulary/StandingBasisNote";
+} from "@/components/patterns/results/RecordRow";
 import { CurrentListItem } from "@/components/ui/current-list";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TableCell, TableHead } from "@/components/ui/table";

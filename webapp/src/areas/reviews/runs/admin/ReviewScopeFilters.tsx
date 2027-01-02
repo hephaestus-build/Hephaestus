@@ -15,9 +15,9 @@ import { workKindFilterLabel } from "@/domain/items/item-kinds";
 import { fromDateRange, toDateRange } from "@/lib/date-range-search";
 import { nonEmpty } from "@/lib/search-params";
 
-import { AppliedFacetPills, facetPills } from "@/areas/reviews/vocabulary/AppliedFacetPills";
-import type { PracticeFacetOption } from "./CheckFilters";
+import { AppliedFacetPills, facetPills } from "@/components/patterns/results/AppliedFacetPills";
 import { GlobalScopeRow } from "./GlobalScopeRow";
+import type { PracticeFacetOption } from "./practice-facet";
 import {
 	ORDERED_TABS,
 	type ReviewScope,

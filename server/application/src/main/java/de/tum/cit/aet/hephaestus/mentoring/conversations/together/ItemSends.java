@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Answer.Reason;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Answer.Refused;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.findings.FindingWriters;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingWriters;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;

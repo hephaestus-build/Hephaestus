@@ -1,7 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { refresh } from "@/api/sdk.gen";
-import type { ProblemDetail } from "@/api/types.gen";
 import { deferred } from "@/test/async";
 
 import {
@@ -9,10 +7,15 @@ import {
 	refreshAccessToken,
 	sessionRefreshedRecently,
 } from "./session-refresh";
+import { installSessionRequests, type SessionRequests } from "./session-requests";
 
-vi.mock("@/api/sdk.gen", () => ({ refresh: vi.fn() }));
-
-const refreshMock = vi.mocked(refresh);
+const refreshMock = vi.fn<SessionRequests["renew"]>();
+installSessionRequests({
+	identityKey: vi.fn(),
+	readIdentity: vi.fn(),
+	signOut: vi.fn(),
+	renew: refreshMock,
+});
 const NOW = Date.parse("2026-10-28T05:17:00Z");
 
 const rotated = {
@@ -90,8 +93,7 @@ describe("refreshAccessToken", () => {
 	it("reports unavailable when the generated client returns a transport error without a response", async () => {
 		refreshMock.mockResolvedValue({
 			data: undefined,
-			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The generated type names the server's problem body. On a transport failure the client returns the thrown error instead, which this test reproduces.
-			error: new Error("offline") as unknown as ProblemDetail,
+			error: new Error("offline"),
 		});
 		await expect(refreshAccessToken()).resolves.toBe("unavailable");
 	});

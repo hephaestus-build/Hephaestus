@@ -37,18 +37,18 @@ context.entities.items.integrations.scm.LinkedIssues#read -> StoredWorkReader#cl
 context.entities.items.integrations.scm.LinkedIssues#read -> StoredWorkReader#issues | CHECKED the admitted change names the repository, and the read keeps only issues that its workspace admits
 context.entities.items.scm.domain.capture.PullRequestContentSource#commentsForRead -> StoredWorkReader#lineComments | HELD ChangeEvidence uses the change returned for the item in this workspace and connection
 context.integrations.git.queries.GitReviewRepository#access -> StoredWorkReader#change | CHECKED the preparer checks that the workspace monitors the repository of the work
-context.entities.items.scm.domain.item.EvidenceAdapter#stored -> StoredWorkReader#change | CHECKED the adapter checks that the workspace monitors the repository of the row before it returns a place
-context.entities.items.scm.domain.item.EvidenceAdapter#stored -> StoredWorkReader#issue | CHECKED the adapter checks that the workspace monitors the repository of the row before it returns a place
-context.entities.items.scm.domain.item.EvidenceAdapter#stored -> StoredWorkReader#review | CHECKED the adapter checks that the workspace monitors the repository of the row before it returns a place
+context.actions.scm.EvidenceAdapter#stored -> StoredWorkReader#change | CHECKED the adapter checks that the workspace monitors the repository of the row before it returns a place
+context.actions.scm.EvidenceAdapter#stored -> StoredWorkReader#issue | CHECKED the adapter checks that the workspace monitors the repository of the row before it returns a place
+context.actions.scm.EvidenceAdapter#stored -> StoredWorkReader#review | CHECKED the adapter checks that the workspace monitors the repository of the row before it returns a place
 context.entities.items.scm.domain.item.IssueEvidenceVersion#of -> StoredWorkReader#issue | HELD the version is of an item that the source access admitted
 context.entities.items.scm.domain.item.IssueEvidenceVersion#reviewedComments -> StoredWorkReader#messages | HELD the version is of an item that the source access admitted
 context.entities.items.scm.domain.item.PullRequestChecksSource#checks -> StoredWorkReader#change | HELD the source id comes from an item of the workspace
-context.access.scm.ScmItemAccess#work -> StoredWorkReader#revision | HELD the source id comes from an item of the workspace
+context.entities.items.scm.domain.item.ScmItemAccess#work -> StoredWorkReader#revision | HELD the source id comes from an item of the workspace
 context.access.scm.ScmItemSourceAccess$Direct#repository -> StoredWorkReader#repository | CHECKED the access authorizes the workspace for the repository of the item's source
 context.access.scm.ScmItemSourceAccess$Direct#review -> StoredWorkReader#review | CHECKED the access authorizes the workspace for the repository of the item's source
 context.access.scm.ScmItemSourceAccess$Read#<init> -> StoredWorkReader#repositories | CHECKED the access authorizes the workspace for the repository of the item's source
 context.access.scm.ScmItemSourceAccess$Read#<init> -> StoredWorkReader#reviews | CHECKED the access authorizes the workspace for the repository of the item's source
-context.access.scm.ScmRepositoryAccess#require -> StoredWorkReader#repository | HELD the workspace item or its work names the repository and the caller checks monitoring before use
+context.entities.items.scm.domain.item.ScmRepositoryAccess#require -> StoredWorkReader#repository | HELD the workspace item or its work names the repository and the caller checks monitoring before use
 context.entities.items.scm.domain.item.ScmWorkLookup#closedBy -> StoredWorkReader#closedBy | HELD the change is the source of an item of the workspace
 context.entities.items.scm.domain.item.ScmWorkLookup#current -> StoredWorkReader#change | HELD the source id comes from an item of the workspace
 context.entities.items.scm.domain.item.ScmWorkLookup#current -> StoredWorkReader#issue | HELD the source id comes from an item of the workspace
@@ -63,8 +63,8 @@ context.entities.items.scm.domain.item.DeliveredCommentLookupService#findForPull
 context.entities.items.scm.domain.item.DeliveredCommentLookupService#findForPullRequest -> StoredWorkReader#reviewsOf | CHECKED the method reads only after it found the item of the workspace for the pull request
 context.entities.items.scm.domain.item.ScmItemRows#join -> StoredWorkReader#repositories | HELD the ids come from items of the workspace
 context.entities.items.scm.domain.item.ScmItemRows#join -> StoredWorkReader#sources | HELD the ids come from items of the workspace
-context.access.scm.ScmRepositoryAccess#claim -> StoredWorkReader#claimForIndex | CHECKED the method first checks that the workspace monitors the repository
-context.integrations.git.privacy.GitRepositoryHistoryPersonDataStore#export -> StoredWorkReader#repositories | NO_REQUEST an export of a person names the repositories of their own commits
+context.entities.items.scm.domain.item.ScmRepositoryAccess#claim -> StoredWorkReader#claimForIndex | CHECKED the method first checks that the workspace monitors the repository
+context.integrations.git.entities.GitRepositoryHistoryPersonDataStore#export -> StoredWorkReader#repositories | NO_REQUEST an export of a person names the repositories of their own commits
 context.entities.items.scm.workspace.adapter.ItemReadersAdapter#undivided -> StoredWorkReader#repositories | HELD the ids are the sources of repository items of the workspace
 context.entities.items.scm.workspace.adapter.RepositoryRemovalRecoveryAdapter#removeStoppedProjectAgain -> StoredWorkReader#repository | NO_REQUEST the recovery after a restore names a recorded removal
 context.integrations.git.sync.CommitDetailsPersister#capture -> CommitRepository#deleteFileChanges | NO_REQUEST a sync or webhook writes the row that the provider named
@@ -77,19 +77,19 @@ context.integrations.git.entities.GitActors#actor -> CommitErasureRepository#tex
 context.integrations.git.entities.GitActors#backfillUserIdByEmail -> GitActorAccountRepository#backfill | NO_REQUEST the GitLab sync supplies the repository and an account on its host
 context.integrations.git.entities.GitActors#credit -> CommitErasureRepository#deleteDetachedActor | NO_REQUEST the sync replaced the actor of a commit and holds the old actor's lock
 context.integrations.git.entities.GitActors#credit -> CommitErasureRepository#eraseMessage | NO_REQUEST the sync found an erased writer of the commit it stored
-context.integrations.git.privacy.CommitEmailErasure#eraseLocked -> CommitErasureRepository#erase | NO_REQUEST an erasure removes the person whom the provider named
-context.integrations.git.privacy.CommitEmailErasure#inBatches -> CommitErasureRepository#findActorsWithEmail | NO_REQUEST an erasure removes the person whom the provider named
-context.integrations.git.privacy.CommitEmailErasure#lock -> CommitErasureRepository#actorsOf | NO_REQUEST an erasure removes the person whom the provider named
-context.integrations.git.privacy.CommitEmailErasure#lockActors -> CommitErasureRepository#lockActors | NO_REQUEST an erasure removes the person whom the provider named
-context.integrations.git.privacy.CommitEmailErasure#lockActors -> CommitErasureRepository#lockCommits | NO_REQUEST an erasure removes the person whom the provider named
-context.integrations.git.privacy.CommitEmailErasure#lockActors -> CommitErasureRepository#lockQuestions | NO_REQUEST an erasure removes the person whom the provider named
-context.integrations.git.privacy.CommitEmailErasure#lockAndRemove -> CommitErasureRepository#removable | NO_REQUEST an erasure removes the person whom the provider named
-context.integrations.git.privacy.CommitEmailErasure#mark -> CommitErasureRepository#eraseMessage | NO_REQUEST an erasure removes the person whom the provider named
-context.integrations.git.privacy.CommitEmailErasure#mark -> CommitErasureRepository#named | NO_REQUEST an erasure removes the person whom the provider named
-context.integrations.git.privacy.CommitEmailErasure#removeFromOne -> CommitErasureRepository#actorsOf | NO_REQUEST an erasure removes the person whom the provider named
-context.integrations.git.privacy.CommitEmailErasure#removeUnlinked -> CommitErasureRepository#unlinkedAddresses | NO_REQUEST an erasure removes the person whom the provider named
-context.integrations.git.privacy.CommitEmailErasure#stillTheirs -> CommitErasureRepository#stillTheirs | NO_REQUEST an erasure removes the person whom the provider named
-context.integrations.git.privacy.CommitIdentityChangeRetentionJob#deleteExpired -> GitActorAccountRepository#deleteOlderThan | NO_REQUEST a scheduled job expires old account links
+context.integrations.git.entities.CommitEmailErasure#eraseLocked -> CommitErasureRepository#erase | NO_REQUEST an erasure removes the person whom the provider named
+context.integrations.git.entities.CommitEmailErasure#inBatches -> CommitErasureRepository#findActorsWithEmail | NO_REQUEST an erasure removes the person whom the provider named
+context.integrations.git.entities.CommitEmailErasure#lock -> CommitErasureRepository#actorsOf | NO_REQUEST an erasure removes the person whom the provider named
+context.integrations.git.entities.CommitEmailErasure#lockActors -> CommitErasureRepository#lockActors | NO_REQUEST an erasure removes the person whom the provider named
+context.integrations.git.entities.CommitEmailErasure#lockActors -> CommitErasureRepository#lockCommits | NO_REQUEST an erasure removes the person whom the provider named
+context.integrations.git.entities.CommitEmailErasure#lockActors -> CommitErasureRepository#lockQuestions | NO_REQUEST an erasure removes the person whom the provider named
+context.integrations.git.entities.CommitEmailErasure#lockAndRemove -> CommitErasureRepository#removable | NO_REQUEST an erasure removes the person whom the provider named
+context.integrations.git.entities.CommitEmailErasure#mark -> CommitErasureRepository#eraseMessage | NO_REQUEST an erasure removes the person whom the provider named
+context.integrations.git.entities.CommitEmailErasure#mark -> CommitErasureRepository#named | NO_REQUEST an erasure removes the person whom the provider named
+context.integrations.git.entities.CommitEmailErasure#removeFromOne -> CommitErasureRepository#actorsOf | NO_REQUEST an erasure removes the person whom the provider named
+context.integrations.git.entities.CommitEmailErasure#removeUnlinked -> CommitErasureRepository#unlinkedAddresses | NO_REQUEST an erasure removes the person whom the provider named
+context.integrations.git.entities.CommitEmailErasure#stillTheirs -> CommitErasureRepository#stillTheirs | NO_REQUEST an erasure removes the person whom the provider named
+context.integrations.git.entities.CommitIdentityChangeRetentionJob#deleteExpired -> GitActorAccountRepository#deleteOlderThan | NO_REQUEST a scheduled job expires old account links
 context.integrations.git.entities.CommitIdentityResolutionService#write -> GitActorAccountRepository#answer | NO_REQUEST the host gave the answer for this repository and email
 context.integrations.git.entities.CommitObservation#store -> CommitRepository#upsertCommit | NO_REQUEST a sync or webhook writes the row that the provider named
 context.integrations.git.entities.CommitObservation#storePush -> CommitRepository#upsertPushedCommit | NO_REQUEST a sync or webhook writes the row that the provider named

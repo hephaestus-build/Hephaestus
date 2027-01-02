@@ -1,18 +1,17 @@
 package de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract;
 
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Actor;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Address;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Kind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.stream.Stream;
 import tools.jackson.databind.JsonNode;
 
@@ -81,12 +80,6 @@ public final class OutlineWebhookEvents implements Integration.Listen<OutlineWeb
     }
 
     @Override
-    public Set<Kind> reports() {
-        return Set.of(
-                Kind.OPENED, Kind.VERSION, Kind.STATE, Kind.MESSAGE_ADDED, Kind.MESSAGE_EDITED, Kind.MESSAGE_REMOVED);
-    }
-
-    @Override
     public List<Observation> translate(Payload payloadEvent) {
         if (!(payloadEvent instanceof Delivery delivery))
             throw new IllegalArgumentException("Refresh the delivery first");
@@ -100,19 +93,21 @@ public final class OutlineWebhookEvents implements Integration.Listen<OutlineWeb
         if (!comment && !DOCUMENTS.contains(event)) return List.of();
         var document = comment ? reference(model.path("documentId")) : id;
         if (document.isEmpty()) return List.of();
-        var kind = switch (event) {
-            case "documents.publish" -> Kind.OPENED;
+        var type = switch (event) {
+            case "documents.publish" -> EventType.PUBLISHED;
             case "documents.update", "documents.title_change", "documents.restore", "documents.unarchive" ->
-                Kind.VERSION;
-            case "comments.create" -> Kind.MESSAGE_ADDED;
-            case "comments.update" -> Kind.MESSAGE_EDITED;
-            case "comments.delete" -> Kind.MESSAGE_REMOVED;
-            default -> Kind.STATE;
+                EventType.NEW_VERSION;
+            case "documents.archive" -> EventType.ARCHIVED;
+            case "documents.delete", "documents.permanent_delete" -> EventType.REMOVED;
+            case "comments.create" -> EventType.COMMENT_ADDED;
+            case "comments.update" -> EventType.COMMENT_EDITED;
+            case "comments.delete" -> EventType.COMMENT_REMOVED;
+            default -> EventType.EDITED;
         };
         var message = comment ? id : Optional.<String>empty();
         var parent = comment ? reference(model.path("parentCommentId")) : Optional.<String>empty();
         return List.of(new Observation(
-                kind,
+                type,
                 Long.toString(delivery.itemId()),
                 event,
                 Optional.of(new ProviderVersion(Long.toString(delivery.revision()))),
@@ -121,11 +116,12 @@ public final class OutlineWebhookEvents implements Integration.Listen<OutlineWeb
                 parent.map(MessageId::new),
                 delivery.actor(),
                 delivery.subject(),
-                switch (kind) {
-                    case OPENED -> time(model.path("publishedAt")).or(() -> time(root.path("createdAt")));
-                    case VERSION -> time(model.path("updatedAt")).or(() -> time(root.path("createdAt")));
-                    default -> time(root.path("createdAt"));
-                },
+                (type.equals(EventType.PUBLISHED)
+                                ? time(model.path("publishedAt"))
+                                : type.equals(EventType.NEW_VERSION)
+                                        ? time(model.path("updatedAt"))
+                                        : Optional.<Instant>empty())
+                        .or(() -> time(root.path("createdAt"))),
                 delivery.address(),
                 delivery.messageAddress()));
     }

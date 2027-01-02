@@ -38,7 +38,7 @@ class PracticeServiceUpdateIntegrationTest extends AbstractWorkspaceIntegrationT
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "edit-practice",
-                new PracticeKind("change"),
+                new PracticeKind("pull_request"),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,

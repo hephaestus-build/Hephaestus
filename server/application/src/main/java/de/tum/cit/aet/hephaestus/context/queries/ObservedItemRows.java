@@ -1,11 +1,9 @@
 package de.tum.cit.aet.hephaestus.context.queries;
 
-import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Principal;
-import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.WorkReferences;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
 import java.util.Locale;
@@ -22,10 +20,10 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class ObservedItemRows implements ObservedItems {
     private final JdbcClient jdbc;
-    private final ItemDescriptorRegistry descriptors;
     private final WorkspaceLocks workspaces;
     private final ConnectionLocks connections;
     private final WorkReferences references;
+    private final IntegrationManifestRegistry manifests;
 
     private record Native(ItemKind kind, String id, long server) {}
 
@@ -43,34 +41,24 @@ class ObservedItemRows implements ObservedItems {
     @Transactional(readOnly = true)
     public String place(long workspaceId, long itemId) {
         var item = item(workspaceId, itemId);
-        return descriptors
-                .descriptorFor(item.kind())
-                .flatMap(descriptor -> descriptor.sharedPlace(item.id()))
-                .map(name -> workspaceId + "/" + item.server() + "/" + name)
-                .orElseGet(() -> Long.toString(itemId));
+        // The key of a thread is the key of its channel and its first message. People talk in the channel as one place.
+        return manifests.common(item.kind()).equals("thread")
+                ? workspaceId + "/" + item.server() + "/"
+                        + item.id().substring(0, item.id().lastIndexOf('/'))
+                : Long.toString(itemId);
     }
 
     @Override
     @Transactional(readOnly = true)
     public String noun(long workspaceId, long itemId) {
-        var kind = item(workspaceId, itemId).kind();
-        return tool(workspaceId, itemId)
-                .map(tool -> references
-                        .noun(IntegrationKind.fromName(tool.provider().toUpperCase(Locale.ROOT)), kind)
-                        .one())
-                .or(() -> descriptors
-                        .descriptorFor(kind)
-                        .map(descriptor -> descriptor.words().name().one()))
-                .orElse("work");
+        return references.noun(item(workspaceId, itemId).kind()).one();
     }
 
     @Override
     @Transactional(readOnly = true)
     public boolean onItem(long workspaceId, long itemId, String thread) {
-        return descriptors
-                .descriptorFor(item(workspaceId, itemId).kind())
-                .filter(descriptor -> descriptor.onItem(thread))
-                .isPresent();
+        // GitHub gives a comment on the whole item no thread of its own. Such comments follow each other.
+        return item(workspaceId, itemId).kind().isRepositoryWork() && thread.startsWith("issue:");
     }
 
     @Override
@@ -152,11 +140,10 @@ class ObservedItemRows implements ObservedItems {
         return hold(owner, itemId, true, false).isPresent();
     }
 
-    /** The descriptor must come from the same locked item as the acting connection. */
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public Optional<ItemDescriptor> actionTarget(Principal owner, long itemId) {
-        return hold(owner, itemId, true, true).flatMap(descriptors::descriptorFor);
+    public boolean holdToAct(Principal owner, long itemId) {
+        return hold(owner, itemId, true, true).isPresent();
     }
 
     @Override

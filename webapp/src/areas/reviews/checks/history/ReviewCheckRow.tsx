@@ -43,8 +43,8 @@ import { OUTCOME_DEFS, outcomeLabel } from "@/domain/reviews/outcome-defs";
 import { rendersContent } from "@/lib/react-node";
 import { hasText } from "@/lib/text";
 
+import { resultSummary } from "@/areas/reviews/runs/reviews";
 import { type EvidenceCheck, toEvidenceCheck } from "./evidence";
-import { resultSummary } from "./reviews";
 
 // The reviewer's words are the content under each label, so they take the foreground, as the
 // feedback card's do; the prose default would grey them into their labels.

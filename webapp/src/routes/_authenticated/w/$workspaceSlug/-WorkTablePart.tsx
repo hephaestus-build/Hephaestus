@@ -11,7 +11,7 @@ import { groupLink, groupOf, groupsOf } from "@/areas/context/items/work-pages";
 import { tableQuestion } from "@/areas/context/items/work-question";
 import { WorkTable } from "@/areas/context/items/WorkTable";
 import { WorkTableFilters } from "@/areas/context/items/WorkTableFilters";
-import { workTypeOfKey } from "@/domain/integrations/registry";
+import { workTypeOfKind } from "@/domain/integrations/registry";
 import { itemLevel, listLevel } from "@/domain/items/levels/level-kinds";
 import { WorkLevelLink } from "@/domain/items/levels/WorkLevelLink";
 import { useWorkspaceTools, workTypeOf } from "@/domain/workspaces/workspace-tools";
@@ -66,7 +66,7 @@ export function useWorkTablePart(workspaceSlug: string) {
 		),
 		statusName: (type, status) => statusesOf(type).find(({ code }) => code === status)?.label,
 	});
-	const types = (search.type ?? []).flatMap((key) => workTypeOfKey(key)?.label ?? []);
+	const types = (search.type ?? []).flatMap((key) => workTypeOfKind(key)?.label ?? []);
 	const choices = workFilterChoices(tools, search);
 	const statuses = choices.statuses.filter(({ value }) => search.status?.includes(value) === true);
 	// On the work of everyone, a role is that of the chosen person.

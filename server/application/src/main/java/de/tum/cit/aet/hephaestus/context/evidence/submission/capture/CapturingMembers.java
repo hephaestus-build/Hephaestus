@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.context.evidence.submission.capture;
 import static de.tum.cit.aet.hephaestus.context.entities.items.spi.CaptureRefusedException.Reason.WORKSPACE_UNAVAILABLE;
 
 import de.tum.cit.aet.hephaestus.accounts.account.people.People;
+import de.tum.cit.aet.hephaestus.context.access.spi.WorkReaders;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.CaptureRefusedException;
-import de.tum.cit.aet.hephaestus.context.queries.WorkReaders;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;

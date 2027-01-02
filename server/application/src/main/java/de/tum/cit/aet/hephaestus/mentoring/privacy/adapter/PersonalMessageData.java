@@ -11,8 +11,6 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.LiveJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackDeliveries;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -37,7 +35,6 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
-@PersonDataStores({"personal_message_delivery", "personal_message_place"})
 @ErasesColumns({
     "personal_message_place.account_id",
     "personal_message_place.sender",
@@ -131,7 +128,7 @@ public class PersonalMessageData
     }
 
     @Override
-    public List<PersonDataContributor> contributors() {
+    public List<PersonDataCatalog.Store> contributors() {
         return List.of(
                 new LiveJdbcPersonDataStore(
                         jdbc,

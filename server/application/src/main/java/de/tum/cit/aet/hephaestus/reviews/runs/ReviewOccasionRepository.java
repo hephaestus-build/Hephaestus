@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemEventView;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
-import de.tum.cit.aet.hephaestus.context.queries.ItemEventView;
 import de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrier;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.testmode.EvaluationWork;
@@ -26,7 +26,7 @@ public interface ReviewOccasionRepository extends Repository<ReviewOccasion, UUI
     @Modifying
     @Query(value = """
         INSERT INTO review_occasion(id,workspace_id,item_id,event_id,name,item_version,recorded_at,state,decided_at,retry_at,waiting_since)
-        VALUES (:eventId,:workspaceId,:#{#fact.itemId()},:eventId,:#{#fact.name().value()},:#{#fact.itemVersion()},
+        VALUES (:eventId,:workspaceId,:#{#fact.itemId()},:eventId,:#{#fact.name().wire()},:#{#fact.itemVersion()},
                 :#{#fact.recordedAt()},'RECORDED',:now,:now,:now)
         ON CONFLICT (id) DO UPDATE SET item_version=excluded.item_version, retry_at=excluded.retry_at,
             waiting_since=:now,claim_id=NULL,claim_until=NULL,source_unavailable=false
@@ -81,10 +81,6 @@ public interface ReviewOccasionRepository extends Repository<ReviewOccasion, UUI
             value = "SELECT public.settled_review_occasions(:workspaceId,:itemId,CAST(:ids AS uuid[]))",
             nativeQuery = true)
     long settled(long workspaceId, long itemId, UUID[] ids);
-
-    @WorkspaceAgnostic("The migration lock applies to every workspace and reads no table.")
-    @Query(value = "SELECT " + MaintenanceBarrier.LIFTED, nativeQuery = true)
-    boolean maintenanceBarrierLifted();
 
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying

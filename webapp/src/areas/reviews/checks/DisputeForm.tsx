@@ -7,9 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { hasText } from "@/lib/text";
 
 import { Choices } from "./Choices";
-
-/** The limit on DisputeRequest.reason and DisputeDecisionRequest.reason. */
-export const REASON_MAX_LENGTH = 4000;
+import { REASON_MAX_LENGTH } from "./dispute-defs";
 
 const ABOUT: Record<DisputeAbout, string> = {
 	ANSWER: "The answer is wrong",

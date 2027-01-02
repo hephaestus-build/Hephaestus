@@ -19,18 +19,18 @@ import de.tum.cit.aet.hephaestus.ai.models.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineTestFixtures;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackChannelErasure;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.privacy.retention.SlackRetentionPurger;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackRetentionPurger;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationErasureInterleavings;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationErasureInterleavings.Order;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
@@ -507,6 +507,24 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
 
         assertThat(state(erased)).isEqualTo(tuple(stopped ? "CANCELLED" : "RUNNING", stopped));
         assertThat(state(kept)).isEqualTo(tuple("RUNNING", false));
+    }
+
+    @Test
+    void aReviewShowsTheWorkOfItsSourceWithoutAnItemReference(@Autowired ReviewedWork reviews) {
+        var shown = running("slack.thread");
+        var other = running("slack.thread");
+        readAndClosed(shown);
+        readAndClosed(other);
+        var writer = linkedAuthor();
+        PostgreSQLTestContainer.ownerJdbc()
+                .update("""
+                INSERT INTO artifact_dependency(workspace_id,artifact_id,ordinal,source_key) VALUES (?,?,2,?)
+                """, workspace, shown.review().getId(), SourceDependencies.writer(writer));
+        var person = new PersonScope(null, List.of(writer), List.of());
+
+        OrganizationJobs.workspace(workspace)
+                .run(() -> transactions.executeWithoutResult(
+                        status -> assertThat(reviews.of(workspace, person)).containsOnlyKeys(itemId(shown))));
     }
 
     /** The steps and the closures of a run can quote the work that it read. */

@@ -1,17 +1,10 @@
 import { expect, it } from "vitest";
 import type { Problem } from "@/api/types.gen";
 import { reviewDetail } from "@/mocks/fixtures/review-records";
-import {
-	firstFailure,
-	longestWait,
-	reviewCost,
-	shownState,
-	uncheckedPractices,
-	type Check,
-	type RunStep,
-	type WorkflowRun,
-} from "./live-review";
-import { liveReview, selectionAddress, selectionAt, type RecordedRun } from "./live-review-data";
+import type { Check, RecordedRun, RunStep, WorkflowRun } from "./live-review";
+import { liveReview, reviewCost, selectionAddress, selectionAt } from "./live-review-data";
+import { shownState, uncheckedPractices } from "./review-tally";
+import { firstFailure, longestWait } from "./run-times";
 
 const target = { run: "run", practiceVersionId: 1 };
 const review = reviewDetail({

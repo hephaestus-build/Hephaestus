@@ -61,17 +61,19 @@ erDiagram
         BIGINT workspace_id FK "NOT NULL"
         BIGINT connection_id FK "NOT NULL"
         BIGINT from_item_id FK "NOT NULL"
-        VARCHAR(64) kind "NOT NULL"
+        VARCHAR(64) from_part_type
+        TEXT from_part_key
+        TEXT from_version "NOT NULL"
+        VARCHAR(64) type "NOT NULL"
+        VARCHAR(64) native_type
         BIGINT to_item_id FK
         VARCHAR(64) to_link
-        TEXT from_part "NOT NULL"
-        TEXT from_member
-        TEXT from_place "NOT NULL"
-        TEXT version "NOT NULL"
-        TEXT to_part "NOT NULL"
-        TEXT to_member
-        TEXT to_place
+        VARCHAR(64) to_part_type
+        TEXT to_part_key
         TEXT to_version
+        TIMESTAMPTZ since
+        TIMESTAMPTZ until
+        VARCHAR(8) origin "NOT NULL"
     }
 
     ProviderUser {

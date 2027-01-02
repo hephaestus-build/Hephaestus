@@ -9,11 +9,9 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStillRemoving;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.HashSet;
@@ -45,17 +43,6 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @OwnerScope.StoredOwnerOperation
-@PersonDataStores({
-    "feedback_plan",
-    "send_intent",
-    RestingComments.STORE,
-    "item_news",
-    "person_quiet",
-    "send_pass",
-    "session_item_read",
-    "feedback_plan_ended_session",
-    "session_person"
-})
 @ErasesColumns({
     "feedback_plan.account_id",
     "person_quiet.account_id",
@@ -79,7 +66,7 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.Conversa
     private final TransactionTemplate transactions;
 
     @Override
-    public List<PersonDataContributor> contributors() {
+    public List<PersonDataCatalog.Store> contributors() {
         return List.of(
                 new PersonRows(
                         jdbc,

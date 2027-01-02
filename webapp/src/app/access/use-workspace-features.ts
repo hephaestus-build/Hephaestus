@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { listWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
+import { workspaceListOptions } from "@/modules/organizations/workspaces/workspace-cache";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
 export interface WorkspaceFeaturesResult {
@@ -16,7 +16,7 @@ export function useWorkspaceFeatures(workspaceSlug: string | undefined): Workspa
 	const { isAuthenticated, isLoading: authLoading } = useAuth();
 
 	const query = useQuery({
-		...listWorkspacesOptions(),
+		...workspaceListOptions(),
 		enabled: isAuthenticated && !authLoading,
 	});
 

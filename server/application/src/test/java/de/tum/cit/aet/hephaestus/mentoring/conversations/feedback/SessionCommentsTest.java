@@ -11,7 +11,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.context.commands.spi.IntegrationActions;
+import de.tum.cit.aet.hephaestus.context.actions.spi.IntegrationActions;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionHandler.Location;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionInput;
@@ -24,8 +24,6 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Conne
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Transport;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.context.queries.ObservedItems;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationAddress;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.provenance.ProvenanceSigner;
@@ -206,10 +204,7 @@ class SessionCommentsTest {
     @BeforeEach
     void prepare() {
         when(restoreHold.allowsSendFor(any())).thenReturn(true);
-        var descriptor = mock(ItemDescriptor.class);
-        when(items.actionTarget(owner, 4)).thenReturn(Optional.of(descriptor));
-        when(descriptor.providerVersion(new ItemVersion("reviewed", null))).thenReturn(new ProviderVersion("head"));
-        when(descriptor.providerVersion(new ItemVersion("head", null))).thenReturn(new ProviderVersion("head"));
+        when(items.holdToAct(owner, 4)).thenReturn(true);
         when(points.hold(1, List.of())).thenReturn(new PointsOnWork.Points(Map.of(), Map.of()));
         when(sends.notAllowed(eq(1L), eq(4L), eq(send), anyString()))
                 .thenReturn(new Answer.Refused<>(Answer.Reason.NOT_ALLOWED, 4, List.of()));
@@ -362,7 +357,7 @@ class SessionCommentsTest {
         var current = new OnWork.Current(owner, 4, Optional.empty(), seen, List.of(offer), Set.of(), "first");
         var target = mock(DeliveryTarget.class);
         when(target.itemId()).thenReturn(4L);
-        when(target.itemVersion()).thenReturn("reviewed");
+        when(target.itemVersion()).thenReturn("head");
         when(reviews.target(1, review)).thenReturn(Optional.of(target));
         when(points.hold(1, List.of(entry)))
                 .thenReturn(new PointsOnWork.Points(

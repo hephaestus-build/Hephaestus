@@ -3,12 +3,12 @@ package de.tum.cit.aet.hephaestus.context.entities.events;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventChange;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventChange.Side;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventInput.Part;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -17,6 +17,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.json.JsonMapper;
 
 class ItemEventGrammarTest extends BaseUnitTest {
     @ParameterizedTest
@@ -25,14 +27,7 @@ class ItemEventGrammarTest extends BaseUnitTest {
             names = {"REQUEST", "BACKFILL", "SCHEDULE"})
     void shouldRejectSyntheticOriginsForANewItemEvent(FoundBy origin) {
         assertThatThrownBy(() -> new ItemEventInput(
-                        1,
-                        2,
-                        new ItemEventName("github.issue.updated"),
-                        "known-version",
-                        Instant.EPOCH,
-                        origin,
-                        null,
-                        null))
+                        1, 2, EventType.NEW_VERSION, "known-version", Instant.EPOCH, origin, null, null))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -42,9 +37,25 @@ class ItemEventGrammarTest extends BaseUnitTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"opened", "github.auto_merge_enabled", "hephaestus.carried"})
+    void shouldReadACommonNameAndTheNameOfOneTool(String name) {
+        assertThat(EventType.of(name).wire()).isEqualTo(name);
+    }
+
+    /** A common name that nobody knows is a mistake. An unknown event of a tool is not. */
+    @ParameterizedTest
+    @ValueSource(strings = {"synchronized", "github.pull_request.opened", "Opened", ""})
+    void shouldRejectAnUnknownCommonNameAndAKindInTheName(String name) {
+        assertThat(EventType.find(name)).isEmpty();
+        assertThatThrownBy(() -> EventType.of(name)).isInstanceOf(IllegalArgumentException.class);
+    }
+
     @Test
-    void shouldRejectMissingEventSegment() {
-        assertThatThrownBy(() -> new ItemEventName("github.pull_request")).isInstanceOf(IllegalArgumentException.class);
+    void shouldStoreAnEventAsItsNameAlone() {
+        var json = JsonMapper.shared();
+        assertThat(json.writeValueAsString(EventType.MERGED)).isEqualTo("\"merged\"");
+        assertThat(json.readValue("\"merged\"", EventType.class)).isEqualTo(EventType.MERGED);
     }
 
     @Test

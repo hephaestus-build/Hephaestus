@@ -37,7 +37,7 @@ const startedBy: ItemEvent = {
 	id: "5e5e0010-0000-4000-8000-000000000001",
 	itemId: "1",
 	itemVersion: "27f4e88c9f5a",
-	name: "github.pull_request.ready_for_review",
+	name: "ready_for_review",
 	occurredAt: new Date("2026-07-28T13:34:40Z"),
 	decidedAt: new Date("2026-07-28T13:34:41Z"),
 	foundBy: "WEBHOOK",

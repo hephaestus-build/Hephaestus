@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.eve
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.context.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.contract.GitHubResource;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubWaitingEvents;
-import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
 import java.util.List;
 import java.util.Objects;

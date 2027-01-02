@@ -9,7 +9,7 @@ import {
 	expectReachableInlineLinks,
 } from "@/stories/reflow";
 
-import { ItemReviewsExample } from "@/stories/feedback-rows";
+import { ItemReviewsExample } from "@/app/own-feedback-example";
 import { detailReviews } from "@/stories/practice-detail-story-mock-data";
 
 import { ItemFeedback } from "./ItemFeedback";

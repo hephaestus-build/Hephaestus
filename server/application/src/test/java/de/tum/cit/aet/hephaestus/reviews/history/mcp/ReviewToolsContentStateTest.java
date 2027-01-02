@@ -84,7 +84,7 @@ class ReviewToolsContentStateTest {
                 UUID.randomUUID(),
                 state,
                 ReviewKind.ITEM,
-                new ItemRefDTO("9001", "design.board", null, null, ProviderReference.UNAVAILABLE),
+                new ItemRefDTO("9001", "figma.board", null, null, ProviderReference.UNAVAILABLE),
                 null,
                 ReviewOrigin.REQUEST,
                 ReviewStatus.COMPLETE,

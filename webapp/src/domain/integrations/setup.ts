@@ -1,10 +1,12 @@
 import type {
 	CreateConnectionRequest,
+	ProviderResourceCleanup,
 	IntegrationCatalogEntry,
 	ScopeWords,
 	WorkNoun,
 } from "@/api/types.gen";
 import type { KnownItemKind } from "@/domain/items/item-kinds";
+import { andList } from "@/lib/text";
 import type { LibraryAdapter } from "./contract/define-integration";
 
 export interface ScmSettings {
@@ -16,6 +18,8 @@ export interface ScmSettings {
 	changeKind: KnownItemKind;
 	scopeKind: KnownItemKind;
 	change: WorkNoun;
+	/** Other work that only this tool has, such as "Discussions". */
+	otherWork?: readonly string[];
 	requestNumber: (number: number) => string;
 	scope: ScopeWords;
 	teams: string;
@@ -72,7 +76,15 @@ export interface Setup {
 	credentials: CredentialWords;
 	scm?: ScmSettings;
 	installationUrl?: (entry: IntegrationCatalogEntry) => string | undefined;
-	manualTokenRevocation?: string;
+	sharedConversation: string;
+	reviewChange?: string;
+	connectionFailures?: readonly [string, string][];
+	manualTokenRevocation?: {
+		resourceType: ProviderResourceCleanup["resourceType"];
+		states: Record<Exclude<ProviderResourceCleanup["state"], "REGISTERING">, string>;
+	};
+	/** What the deletion of a workspace leaves at the tool, and when it revokes the credential there. */
+	deletion?: { keeps: string; revokes?: string };
 	/** The words of a disconnect. A tool with more than one way to connect says which way this connection has. */
 	disconnect?: (connection: DisconnectedConnection) => DisconnectWords;
 }
@@ -83,6 +95,32 @@ const setups = Object.values(
 export const setupByProvider = new Map(setups.map((setup) => [setup.source.provider, setup]));
 if (setupByProvider.size !== setups.length) {
 	throw new Error("Duplicate setup provider");
+}
+
+export function setupForName(name: string) {
+	const setup = setups.find(({ source }) => source.name === name);
+	if (!setup) {
+		throw new Error(`Missing setup for ${name}`);
+	}
+	return setup;
+}
+
+/** What the deletion of a workspace leaves at each tool, and the sentences about what it revokes. */
+export function workspaceDeletion() {
+	const deletions = setups.flatMap(({ deletion }) => deletion ?? []);
+	return {
+		keeps: deletions.map(({ keeps }) => keeps),
+		revokes: deletions.flatMap(({ revokes }) => revokes ?? []),
+	};
+}
+
+/** The work that only one code host has, with its name: "GitHub Discussions and Projects". */
+export function otherCodeHostWork() {
+	return andList.format(
+		setups.flatMap(({ scm }) =>
+			scm?.otherWork ? [`${scm.name} ${andList.format(scm.otherWork)}`] : [],
+		),
+	);
 }
 
 interface SourceSettings {

@@ -83,7 +83,7 @@ class SessionCalls {
 
     JsonNode invoke(Caller caller, String op, JsonNode body) {
         return switch (op) {
-            case "find", "open", "search", "follow" -> read(caller, op, body);
+            case "find", "open", "search", "follow", "history" -> read(caller, op, body);
             case "model" ->
                 held(caller, go -> {
                     var model = models.describe(caller.route().apply(go).orElseThrow(SessionModel::unbound));

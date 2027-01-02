@@ -14,9 +14,6 @@ import { multiValue, narrowToEnum, nonEmpty } from "@/lib/search-params";
 
 const SORT_DIRECTIONS = ["asc", "desc"] as const satisfies readonly SortDirection[];
 
-/** How many reviews a page of Reviews of your work holds, and so how many rows its skeleton draws. */
-export const PROFILE_REVIEWS_PAGE_SIZE = 10;
-
 /** The orders the reviews list offers besides its default, newest first. */
 export const REVIEW_ORDERS = ["OLDEST"] as const;
 
@@ -68,13 +65,6 @@ export const practiceGroupSortSchema = z
 	.enum(SORT_DIRECTIONS)
 	.default(DEFAULT_PRACTICE_GROUP_SORT)
 	.catch(DEFAULT_PRACTICE_GROUP_SORT);
-
-export const checkFilters = {
-	check: z.uuid().optional().catch(undefined),
-	checkQuery: z.string().min(1).max(REVIEW_FILTER_MAX_LENGTH).optional().catch(undefined),
-	checkOutcome: multiValue.transform((values) => narrowToEnum(values, statusValues(OUTCOME_DEFS))),
-	checkSince: z.enum(REVIEW_TIMEFRAMES).optional().catch(undefined),
-};
 
 export const checkWorkSchema = itemIdSchema.optional().catch(undefined);
 

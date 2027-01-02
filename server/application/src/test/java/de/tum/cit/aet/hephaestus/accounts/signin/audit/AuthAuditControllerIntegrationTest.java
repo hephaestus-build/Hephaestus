@@ -261,7 +261,7 @@ class AuthAuditControllerIntegrationTest extends RealAuthIntegrationTest {
                 .expectHeader()
                 .value("Content-Type", ct -> assertThat(ct).contains("text/csv"))
                 .expectHeader()
-                .value("Content-Disposition", cd -> assertThat(cd).contains("audit-log.csv"))
+                .value("Content-Disposition", cd -> assertThat(cd).contains("change-log.csv"))
                 .expectHeader()
                 .valueEquals("X-Left-Out-Count", "0")
                 .expectBody(String.class)

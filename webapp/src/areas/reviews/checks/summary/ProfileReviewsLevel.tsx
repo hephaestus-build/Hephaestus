@@ -1,5 +1,6 @@
 import { XIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { PROFILE_REVIEWS_PAGE_SIZE, type ReviewFeedState } from "@/areas/reviews/runs/reviews";
 import { levelInfo } from "@/components/patterns/details/drawer/level-info";
 import { isVisibleReference } from "@/domain/navigation/reference-visibility";
 
@@ -9,9 +10,9 @@ import {
 	type ReviewSelectionName,
 } from "@/areas/reviews/runs/admin/ReviewSelectionBar";
 import { type ReviewSortItem, ReviewSortSelect } from "@/areas/reviews/runs/admin/ReviewSortSelect";
-import { AppliedFacetPills, listFacet } from "@/areas/reviews/vocabulary/AppliedFacetPills";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
+import { AppliedFacetPills, listFacet } from "@/components/patterns/results/AppliedFacetPills";
 import type { FacetOption } from "@/components/patterns/results/FacetMultiSelect";
 import { FilterToggle } from "@/components/patterns/results/FilterToggle";
 import { LoadMore } from "@/components/patterns/results/LoadMore";
@@ -29,16 +30,12 @@ import {
 	REVIEWS_OF_YOUR_WORK,
 	type ReviewStatus,
 } from "@/domain/reviews/review-status-defs";
-
-import type { PanelState } from "@/lib/panel-state";
 import { nonEmpty } from "@/lib/search-params";
 import { hasText } from "@/lib/text";
-import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
 
 import {
 	ALL_TIME,
 	LISTED_REVIEW_STATUSES,
-	PROFILE_REVIEWS_PAGE_SIZE,
 	REVIEW_TIMEFRAME_OPTIONS,
 	type ReviewOrder,
 	type ReviewTimeframe,
@@ -88,12 +85,10 @@ function trackedName(item: ItemRef | undefined, loading: boolean): ReviewSelecti
 	return loading ? { status: "loading" } : { status: "ready", name: "a piece of work" };
 }
 
-export type ProfileReviewListState = PanelState<{ reviews: ProfileReview[] } & MorePages>;
-
 export interface ProfileReviewsLevelProps {
 	nested?: boolean;
 	path: LevelPath;
-	feed: ProfileReviewListState;
+	feed: ReviewFeedState;
 	workspaceSlug: string;
 	/** The review whose level is open over this one. */
 	openReviewId?: string;

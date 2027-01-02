@@ -15,7 +15,7 @@ beforeAll(async () => loadRouteCode(path), ROUTE_RENDER_WAIT.timeout);
 const proposal: PracticeProposal = {
 	etag: '"first"',
 	slug: "explain-the-change",
-	kind: "change",
+	kind: "pull_request",
 	state: "ACTIVE",
 	versionId: "505",
 	versionNumber: 5,
@@ -40,7 +40,7 @@ async function review(saved: PracticeProposal, versionNumber = 1) {
 				testState: "TESTED",
 				needsExpectation: false,
 				removed: false,
-				workflow: { kind: "STANDARD", itemKind: "change" },
+				workflow: { kind: "STANDARD", itemKind: "pull_request" },
 			};
 			const candidate = {
 				...practice.currentVersion,

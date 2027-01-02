@@ -20,10 +20,9 @@ import de.tum.cit.aet.hephaestus.accounts.signin.webauthn.PasskeyRequiredExcepti
 import de.tum.cit.aet.hephaestus.ai.models.spi.ConversationContextShare;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
-import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmLabelFixtures;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
@@ -39,6 +38,7 @@ import de.tum.cit.aet.hephaestus.platform.web.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewRequestStatus;
 import de.tum.cit.aet.hephaestus.reviews.requests.spi.ReviewModelBindings;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRefusal;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewQuestion;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewService;
@@ -55,6 +55,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
 class ReviewRequestServiceTest extends BaseUnitTest {
     final AccountIdentityQuery identities = mock(AccountIdentityQuery.class);
@@ -63,7 +64,6 @@ class ReviewRequestServiceTest extends BaseUnitTest {
     final ReviewService reviews = mock(ReviewService.class);
     final MembershipRepository memberships = mock(MembershipRepository.class);
     final WorkspaceAdminAssurance assurance = mock(WorkspaceAdminAssurance.class);
-    final ItemDescriptorRegistry descriptors = mock(ItemDescriptorRegistry.class);
     final ReviewRequestAdmission admission = mock(ReviewRequestAdmission.class);
     final ReviewRequestService service = new ReviewRequestService(
             items,
@@ -72,13 +72,13 @@ class ReviewRequestServiceTest extends BaseUnitTest {
             reviews,
             WorkspacePortFixtures.memberships(memberships),
             assurance,
-            descriptors,
+            ScmLabelFixtures.manifests(),
             admission,
             new ReviewRequestTransactions(
                     mock(ConversationContextShare.class),
                     mock(ItemIndexService.class),
                     mock(OwnerScope.class),
-                    mock(ReviewOccasionRepository.class)),
+                    mock(JdbcClient.class)),
             mock(ReviewModelBindings.class));
 
     @Test
@@ -382,9 +382,6 @@ class ReviewRequestServiceTest extends BaseUnitTest {
 
     void requesting(ItemSnapshot snapshot) {
         lenient().when(items.require(1, 3)).thenReturn(snapshot.item());
-        var descriptor = mock(ItemDescriptor.class);
-        when(descriptor.roles()).thenReturn(Set.of(AboutRole.AUTHOR));
-        when(descriptors.descriptorFor(snapshot.item().kind())).thenReturn(Optional.of(descriptor));
         lenient().when(items.pin(snapshot.item(), null)).thenReturn(snapshot);
     }
 

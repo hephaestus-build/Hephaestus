@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Recei
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 
@@ -22,6 +23,8 @@ public final class GitLabWorkRequests {
 
     public static final Read<String, ClientGraphQlResponse> JOB_VISIBILITY = new Read<>("gitlab.job-visibility");
     public static final Read<Report, ClientGraphQlResponse> TESTS = new Read<>("gitlab.tests");
+    public static final Set<Read<?, ?>> READS =
+            Set.of(INSPECT, REVISION, DIFFS, JOB_VISIBILITY, TESTS, GitLabNotes.DISCUSSIONS, GitLabNotes.AWARDS);
 
     /** A suite page without a build, otherwise the cases of exactly one attempt. */
     public record Report(String path, int iid, Optional<String> build, Optional<String> after) {
@@ -56,7 +59,7 @@ public final class GitLabWorkRequests {
             int iid,
             @Nullable String state,
             @Nullable String sha,
-            @JsonSetter(nulls = Nulls.AS_EMPTY) boolean draft,
+            @Nullable Boolean draft,
             @Nullable Boolean confidential,
 
             @JsonProperty("discussion_locked") @JsonSetter(nulls = Nulls.AS_EMPTY)

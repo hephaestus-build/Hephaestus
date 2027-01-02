@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.ai.models.spi.ConversationContextShare;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewContentState;
@@ -22,6 +23,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
 @Tag("unit")
 class ReviewDetailQueryServiceTest {
@@ -57,7 +59,7 @@ class ReviewDetailQueryServiceTest {
                                 mock(ConversationContextShare.class),
                                 mock(ItemIndexService.class),
                                 mock(OwnerScope.class),
-                                mock(ReviewOccasionRepository.class)))
+                                mock(JdbcClient.class)))
                 .detailForRequester(1L, id, 2L);
 
         assertThat(detail.live()).isEqualTo(new ReviewLiveDTO(ReviewStatus.FAILED, false, null, List.of()));

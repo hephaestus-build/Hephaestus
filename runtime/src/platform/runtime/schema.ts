@@ -269,8 +269,6 @@ const findingKind = z.enum(["POSITIVE", "NEGATIVE"]);
 export const questions = z.strictObject({
 	reads: z.array(source).max(32),
 	criteria: z.tuple([assigned], assigned).refine(unique),
-	/** The names under which the tools read each type of part. They go when the tools use the types themselves. */
-	names: z.partialRecord(partType, scope),
 	earlier: z.array(
 		z.strictObject({
 			id,
@@ -553,6 +551,10 @@ function validResult({ receipt: record, result, pages }: Read & { result: ReadRe
 			result.field === q.field &&
 			(q.version === undefined || result.version === q.version)
 		);
+	}
+	if (result.state === "events") {
+		// It always has a gap, so a complete receipt is refused above.
+		return q.op === "history" && result.item === q.item && record.matches === result.events.length;
 	}
 	return (
 		record.status !== "complete" ||

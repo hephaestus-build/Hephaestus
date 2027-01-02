@@ -14,7 +14,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
-/** The types of work of all tools: the key that addresses and answers carry, and the stored kind behind it. */
+/** The types of work that the lists of all tools show, by the kind that addresses and answers carry. */
 @Component
 @ConditionalOnServerRole
 class WorkTypes {
@@ -24,14 +24,12 @@ class WorkTypes {
             return kind.isRepositoryWork();
         }
 
-        /** The tool and the kind as the database has them. */
-        String code() {
-            return tool.name() + ":" + kind.value();
+        String key() {
+            return kind.value();
         }
     }
 
     private final Map<String, Type> byKey = new HashMap<>();
-    private final Map<String, String> keys = new HashMap<>();
     private final Map<String, String> measures = new HashMap<>();
     private final Map<IntegrationKind, List<Counted>> counted = new HashMap<>();
 
@@ -44,31 +42,22 @@ class WorkTypes {
     WorkTypes(IntegrationManifestRegistry manifests) {
         for (var tool : manifests.registeredKinds()) {
             var manifest = manifests.manifestFor(tool).orElseThrow();
-            manifest.workTypes().stream()
-                    .filter(declared -> declared.kind().isRepository())
-                    .forEach(declared -> {
-                        if (places.putIfAbsent(declared.code(), tool) != null)
-                            throw new IllegalStateException("Two tools have the word " + declared.code());
-                    });
-            manifest.workTypes().stream()
-                    // A repository, a file and a review are parts of work, and no list has them as items.
-                    .filter(declared -> !declared.kind().isRepositoryWork()
-                            || declared.kind().isChange()
-                            || declared.kind().isIssue())
-                    .forEach(declared -> {
-                        var type = new Type(tool, declared.kind());
-                        var key = declared.key(tool);
-                        if (byKey.putIfAbsent(key, type) != null)
-                            throw new IllegalStateException("Two kinds of work have the type " + key);
-                        keys.put(type.code(), key);
-                    });
+            for (var kind : manifest.listed()) {
+                if (kind.isRepository()) {
+                    String word = kind.value().substring(kind.value().indexOf('.') + 1);
+                    if (places.putIfAbsent(word, tool) != null)
+                        throw new IllegalStateException("Two tools have the word " + word);
+                } else {
+                    byKey.put(kind.value(), new Type(tool, kind));
+                }
+            }
             var counts = new LinkedHashSet<Counted>();
             for (var word : manifest.activityWords()) {
                 measures.put(tool.name() + ":" + word.code(), word.measure());
                 word.on().stream()
                         .sorted(Comparator.comparing(ItemKind::value))
                         .map(kind -> new Type(tool, kind))
-                        .filter(type -> keys.containsKey(type.code()))
+                        .filter(type -> byKey.containsKey(type.kind().value()))
                         .forEach(type -> counts.add(new Counted(word.measure(), type)));
             }
             counted.put(tool, List.copyOf(counts));
@@ -119,15 +108,5 @@ class WorkTypes {
     /** The types whose facts Hephaestus stores: the work in a repository or project. */
     Set<Type> stored() {
         return byKey.values().stream().filter(Type::stored).collect(Collectors.toSet());
-    }
-
-    String key(String code) {
-        var key = keys.get(code);
-        if (key == null) throw new IllegalStateException("No tool declares the work " + code);
-        return key;
-    }
-
-    String key(String tool, String kind) {
-        return key(tool + ":" + kind);
     }
 }

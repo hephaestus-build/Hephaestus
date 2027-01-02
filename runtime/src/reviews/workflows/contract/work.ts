@@ -74,6 +74,14 @@ export const readSchemas = {
 		incoming: opt(bool({ description: "Follow incoming references. The default is outgoing." })),
 		cursor,
 	}),
+	history: obj({
+		item: reference.item,
+		partType: opt(name("List only the events about parts of this type.")),
+		partKey: opt(name("List only the events about this part.")),
+		after: opt(name("List only what happened after this time, such as 2026-01-31T08:00:00Z.")),
+		before: opt(name("List only what happened before this time.")),
+		cursor,
+	}),
 };
 
 export type ReadName = keyof typeof readSchemas;
@@ -84,6 +92,7 @@ export const validators = {
 	open: compile(readSchemas.open),
 	search: compile(readSchemas.search),
 	follow: compile(readSchemas.follow),
+	history: compile(readSchemas.history),
 };
 
 const gap = oneOf([
@@ -195,15 +204,53 @@ const opened = obj({
 		}),
 	),
 	gap: opt(gap),
+	// What the answer can lack, in words. Only an answer with a gap has it.
+	missing: opt(str()),
 	// The messages that this shows, without their words. A session asks for them again. No model sees this.
 	told: opt(arr(obj({ item: str(), id: str(), words: str(), size: opt(int({ minimum: 1 })) }))),
 });
 const page = union([candidates, refused]);
+// What happened, from the newest. The list is never known to be whole, so it always has a gap.
+const events = obj({
+	state: lit("events"),
+	item: str(),
+	// Hephaestus follows the item and keeps its events from this time on.
+	since: time,
+	events: arr(
+		obj({
+			event: str(),
+			label: str(),
+			partType: opt(str()),
+			partKey: opt(str()),
+			version: opt(str()),
+			// As the tool dates the event. Absent if the tool does not say.
+			time: opt(time),
+			recorded: time,
+			by: opt(obj(person)),
+			onBehalfOf: opt(obj(person)),
+			// A side without a value, a person and an item changed, and Hephaestus does not hold it.
+			changes: arr(
+				obj({
+					field: str(),
+					side: oneOf(["old", "new"]),
+					value: opt(str()),
+					person: opt(obj(person)),
+					item: opt(str()),
+					kind: opt(str()),
+				}),
+			),
+		}),
+		{ maxItems: 100 },
+	),
+	cursor: opt(str()),
+	gap,
+});
 
 export const readResults = {
 	find: page,
 	open: union([opened, refused]),
 	search: page,
 	follow: page,
+	history: union([events, refused]),
 };
 export type ReadResult<Name extends ReadName> = Static<(typeof readResults)[Name]>;

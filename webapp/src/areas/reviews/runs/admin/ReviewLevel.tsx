@@ -40,7 +40,7 @@ import { formatOptionalNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
-import { ReviewPageWorkspace, ReviewRecordLink } from "./ReviewRecordLink";
+import { ReviewRecordLink } from "./ReviewRecordLink";
 
 import { LevelBodySkeleton } from "@/components/patterns/details/drawer/LevelBodySkeleton";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
@@ -57,7 +57,6 @@ import { CountLink } from "./CountLink";
 import { levelFoldKey } from "./level-folds";
 import {
 	type SheetEvent,
-	ReviewActor,
 	SheetHistory,
 	SheetSection,
 	SheetStatusLine,
@@ -69,6 +68,7 @@ import { itemLevel } from "./review-levels";
 import { neverStarted } from "./review-practices";
 import { isLongWait } from "./review-queue";
 import { ReviewActions, type ReviewActionsProps } from "./ReviewActions";
+import { ReviewActor } from "./ReviewActor";
 import { ReviewStatusMark } from "./ReviewStatusMark";
 
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
@@ -226,7 +226,7 @@ export function ReviewLevel({
 	}
 	const cancellable = isActiveReview(review.status);
 	return (
-		<ReviewPageWorkspace value={path === undefined ? workspaceSlug : undefined}>
+		<>
 			{header}
 			<Body className="flex flex-col gap-8 pt-2">
 				{refreshFailure !== undefined && (
@@ -319,7 +319,7 @@ export function ReviewLevel({
 					)}
 				</Footer>
 			)}
-		</ReviewPageWorkspace>
+		</>
 	);
 }
 

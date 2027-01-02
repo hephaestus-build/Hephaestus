@@ -4,9 +4,10 @@ import { PersonAvatar } from "@/components/ui/avatar";
 import { RefGroup } from "@/domain/items/RefGroup";
 import { hasText } from "@/lib/text";
 
-import { developerLabel, visibleIdentities } from "./review-format";
+import { group, sentence, writeSentence } from "@/domain/items/phrasing";
+import { isVisibleReference } from "@/domain/navigation/reference-visibility";
 
-export interface ReviewPersonProps {
+interface ReviewPersonProps {
 	person: ReviewPersonData | null;
 	/**
 	 * Says which person this is when a surface shows two people. Omitted everywhere only one person is in play, where a
@@ -46,4 +47,19 @@ export function ReviewPerson({ person, prefix, className }: ReviewPersonProps) {
 			</span>
 		</span>
 	);
+}
+
+function visibleIdentities(developer: ReviewPersonData | null) {
+	return developer?.identities.filter((identity) => isVisibleReference(identity)) ?? [];
+}
+
+export function developerLabel(developer: ReviewPersonData | null): string {
+	if (!developer) {
+		return "Unavailable developer";
+	}
+	if (hasText(developer.displayName)) {
+		return developer.displayName;
+	}
+	const identities = visibleIdentities(developer);
+	return identities.length > 0 ? writeSentence(sentence(group(identities))) : "Unnamed developer";
 }

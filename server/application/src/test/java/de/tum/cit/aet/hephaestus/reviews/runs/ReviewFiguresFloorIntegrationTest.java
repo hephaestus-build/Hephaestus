@@ -386,7 +386,8 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
         var at = DAY.plusSeconds(3600);
         var accepted = at.plusSeconds(150);
         var completed = accepted.plusSeconds(secondsPastAcceptance);
-        var check = data.check(of, CheckOutcome.MET, at, accepted);
+        var check = data.operationalCheck(of, CheckOutcome.NOT_MET, at, accepted);
+        data.commentAt(check, accepted);
         data.run(check.getWorkspaceId(), check.getReviewId(), at.plusSeconds(30), at.plusSeconds(60), completed);
         fixtureRows
                 .sql("UPDATE review SET completed_at = :completed WHERE id = :id")
@@ -411,7 +412,7 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 scenario.workspace().getId(),
                 slug,
-                new PracticeKind("change"),
+                new PracticeKind("pull_request"),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,

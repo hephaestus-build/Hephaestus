@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.context.queries.people;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Words;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ActivityWord;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PlaceKind;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.WorkTypeDTO;
@@ -51,7 +51,7 @@ public record ToolDTO(
         @NonNull List<ActivityWordDTO> activities) {
 
     public record WordsDTO(@NonNull String one, @NonNull String many) {
-        static WordsDTO from(ItemDescriptor.Words words) {
+        static WordsDTO from(Words words) {
             return new WordsDTO(words.one(), words.many());
         }
     }

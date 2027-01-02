@@ -3,8 +3,9 @@ import { statusFacetOptions } from "@/components/patterns/status/status-def";
 import { SEVERITY_DEFS } from "@/domain/reviews/severity-defs";
 import { nonEmpty } from "@/lib/search-params";
 
-import { listFacet } from "@/areas/reviews/vocabulary/AppliedFacetPills";
-import { hasMarkFilter, markFilterPills, type PracticeFacetOption } from "./CheckFilters";
+import { listFacet } from "@/components/patterns/results/AppliedFacetPills";
+import { hasMarkFilter, markFilterPills } from "./CheckFilters";
+import type { PracticeFacetOption } from "./practice-facet";
 import { clearedScopeFilters, hasAppliedScope, readScope } from "./review-scope";
 import type { ProblemsSearch } from "./review-search";
 import { ReviewFilterBar } from "./ReviewFilterBar";

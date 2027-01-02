@@ -4,13 +4,13 @@ import { HttpResponse, http } from "msw";
 import { assert, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { boardPage } from "@/integrations/figma/components/work-fixtures";
 
-import { getOwnCheckQueryKey, getWorkItemQueryKey } from "@/api/@tanstack/react-query.gen";
 import type {
 	FigJamBoard,
 	GetWorkItemResponse,
 	GitHubDetail,
 	OutlineDocumentPage,
 } from "@/api/types.gen";
+import { workItemKey } from "@/areas/context/items/work-cache";
 import { merge, openPull } from "@/domain/items/token-fixtures";
 import {
 	issueDetail as gitHubIssue,
@@ -35,6 +35,7 @@ import { pull, issue } from "@/stories/integrations/examples";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { detailCheck } from "@/stories/practice-detail-story-mock-data";
 import { deferred } from "@/test/async";
+import { cachedReadKey } from "@/test/cached-read-key";
 import { ConversationFake } from "@/test/conversation-server";
 import { ObserverStub } from "@/test/observers";
 import { openConversationPanel } from "@/test/open-conversation-panel";
@@ -56,7 +57,7 @@ const bug = { id: "902", kind: issue.kind, reference: issue };
 const requestLevel = `item:github.pull_request:${request.id}`;
 const bugLevel = `item:github.issue:${bug.id}`;
 const checkPath = "*/workspaces/acme/practices/checks/:checkId";
-const queryKey = getWorkItemQueryKey({ path: { workspaceSlug: "acme", itemId: request.id } });
+const queryKey = workItemKey({ workspaceSlug: "acme", itemId: request.id });
 const reviewId = "6a3f581d-338a-473c-9037-28ca4c36c17a";
 const detail = {
 	outcome: {
@@ -642,7 +643,7 @@ it("shows only the evidence and suggestion for the admitted review on this work"
 	server.use(http.get(checkPath, () => HttpResponse.json({ ...record, reviewId: "another" })));
 	await act(async () => {
 		await client.invalidateQueries({
-			queryKey: getOwnCheckQueryKey({ path: { workspaceSlug: "acme", checkId } }),
+			queryKey: cachedReadKey("getOwnCheck", { workspaceSlug: "acme", checkId }),
 		});
 	});
 	await waitFor(() => expect(screen.queryByText("Check the last stop after a reload.")).toBeNull());

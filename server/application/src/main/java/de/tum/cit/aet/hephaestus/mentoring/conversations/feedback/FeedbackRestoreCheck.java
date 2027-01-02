@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionCheck;
-import de.tum.cit.aet.hephaestus.context.commands.action.CheckResult;
-import de.tum.cit.aet.hephaestus.context.commands.action.DeliveryKeys;
-import de.tum.cit.aet.hephaestus.context.commands.action.DeliveryMarkers;
-import de.tum.cit.aet.hephaestus.context.commands.action.RestoreFollowUp;
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackSendAction;
-import de.tum.cit.aet.hephaestus.context.commands.spi.WorkCopyGenerations;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionCheck;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.CheckResult;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.DeliveryMarkers;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.RestoreFollowUp;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackSendAction;
+import de.tum.cit.aet.hephaestus.context.actions.spi.WorkCopyGenerations;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.ArrayList;
 import java.util.HashMap;

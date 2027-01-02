@@ -37,7 +37,7 @@ A change of the host name can make each registered passkey unusable ([Passkeys](
    See [GitHub App mode](./github-integration#github-app-mode).
 6. If you use the Slack app, replace the old host name in its redirect URL and its two request URLs.
    See [Create the Slack app](./connect-slack#create-the-slack-app).
-7. Sign in at the new address as an instance admin, and open **Instance administration → Instance settings**.
+7. Sign in at the new address as an instance admin, and open **Instance administration → Settings**.
 8. On **Public address of this server**, read the two addresses.
    The card shows **New address**.
 9. Make sure that the server at the old address no longer runs.
@@ -87,7 +87,7 @@ Then finish the removal under [Provider resource cleanup](./instance-admin#provi
 
 1. On **Public address of this server**, check that both addresses are the new one.
    The card shows **Changes are on**.
-2. In the audit log, find **New public address confirmed**.
+2. In the change log, find **New public address confirmed**.
 3. For each GitLab group and each Outline workspace, check that the webhook shows the new host name.
 
 ## Troubleshooting

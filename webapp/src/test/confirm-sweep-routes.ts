@@ -12,9 +12,8 @@ import type { SweptRoute } from "@/test/confirm-sweep";
 import {
 	DIRECTORY_PERSON,
 	GITLAB_WORKSPACE,
-	LEARNING_ENTRY_KEY,
 	MCP_REQUEST,
-	MENTORING_PLAN_ID,
+	PROGRAM_ID,
 	PAIRING_REQUEST,
 	RUN_ADDRESS,
 	WORK_ITEM_DETAIL,
@@ -79,16 +78,10 @@ export const SETTINGS_SECTION_ROUTES = {
 export const INSTANCE_ROUTES = {
 	"/_authenticated/admin/": { url: "/admin", heading: "Overview" },
 	"/_authenticated/admin/audit": { url: "/admin/audit", heading: "Settings" },
-	"/_authenticated/admin/catalog/": {
-		url: "/admin/catalog",
-		heading: "Practice catalog",
-		mustReach: ["Include Keep changes small for workspaces", "Include Retired work for workspaces"],
-	},
 	"/_authenticated/admin/ai-budget": { url: "/admin/ai-budget", heading: "Settings" },
 	"/_authenticated/admin/integration-apps": {
 		url: "/admin/integration-apps",
-		heading: "Installation apps",
-		level: 2,
+		heading: "Settings",
 	},
 	"/_authenticated/admin/login-providers": {
 		url: "/admin/login-providers",
@@ -165,29 +158,13 @@ export const WORKSPACE_ADMIN_ROUTES = {
 		url: "/w/acme/admin/onboarding",
 		heading: "Settings",
 	},
-	"/_authenticated/w/$workspaceSlug/admin/learning/": {
-		url: "/w/acme/admin/learning",
-		heading: "Learning",
-	},
-	"/_authenticated/w/$workspaceSlug/admin/learning/entries/$key": {
-		url: `/w/acme/admin/learning/entries/${LEARNING_ENTRY_KEY}`,
-		heading: "Keep each commit to one logical change",
-	},
-	"/_authenticated/w/$workspaceSlug/admin/learning/catalog": {
-		url: "/w/acme/admin/learning/catalog",
-		heading: "Take from the catalog",
-	},
-	"/_authenticated/w/$workspaceSlug/admin/learning/releases": {
-		url: "/w/acme/admin/learning/releases",
-		heading: "New texts of the catalog",
-	},
-	"/_authenticated/w/$workspaceSlug/admin/mentoring-plans/": {
-		url: "/w/acme/admin/mentoring-plans",
+	"/_authenticated/w/$workspaceSlug/admin/plans/programs/": {
+		url: "/w/acme/admin/plans/programs",
 		heading: "Mentoring",
 	},
-	"/_authenticated/w/$workspaceSlug/admin/mentoring-plans/$planId": {
-		url: `/w/acme/admin/mentoring-plans/${MENTORING_PLAN_ID}`,
-		heading: "Final project plan",
+	"/_authenticated/w/$workspaceSlug/admin/plans/programs/$programId": {
+		url: `/w/acme/admin/plans/programs/${PROGRAM_ID}`,
+		heading: "Final project",
 		parts: 3,
 	},
 	"/_authenticated/w/$workspaceSlug/admin/usage": {
@@ -239,10 +216,6 @@ export const PRACTICE_ADMIN_ROUTES = {
 		heading: "Practice setup",
 		mustReach: ["Show Code quality on Practices pages"],
 	},
-	"/_authenticated/w/$workspaceSlug/admin/practices/releases": {
-		url: "/w/acme/admin/practices/releases",
-		heading: "Catalog updates",
-	},
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/": {
 		url: "/w/acme/admin/practices/reviews",
 		heading: "Reviews",
@@ -271,17 +244,12 @@ export const MEMBER_ROUTES = {
 		url: `/w/acme/people/${DIRECTORY_PERSON.key}`,
 		heading: "Ada Lovelace",
 	},
-	"/_authenticated/w/$workspaceSlug/practices_/$practiceSlug": {
-		url: "/w/acme/practices/explain-the-change",
-		heading: "Explain the change",
-		level: 2,
-	},
 	"/_authenticated/w/$workspaceSlug/reviews/$reviewId": {
 		url: `/w/acme/reviews/${openProfileReviewDetail.review.id}`,
 		heading: "Review",
 	},
-	"/_authenticated/w/$workspaceSlug/mentoring-plans": {
-		url: "/w/acme/mentoring-plans",
+	"/_authenticated/w/$workspaceSlug/plans/programs": {
+		url: "/w/acme/plans/programs",
 		heading: "Mentoring",
 	},
 	"/_authenticated/w/$workspaceSlug/conversation": {
@@ -323,6 +291,83 @@ export const MEMBER_ROUTES = {
 	},
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 
+/** The catalog of Learning, for the admins of the instance. */
+export const LEARNING_CATALOG_ROUTES = {
+	"/_authenticated/admin/learning-catalog/": {
+		url: "/admin/learning-catalog",
+		heading: "Learning catalog",
+	},
+	"/_authenticated/admin/learning-catalog/$key": {
+		url: "/admin/learning-catalog/one-logical-change",
+		heading: "Keep each commit to one logical change",
+	},
+} satisfies Partial<Record<RouteId, SweptRoute>>;
+
+/** Learning, which every member reads, and its pages under Manage. */
+export const LEARNING_ROUTES = {
+	"/_authenticated/w/$workspaceSlug/learning/": { url: "/w/acme/learning", heading: "Learning" },
+	"/_authenticated/w/$workspaceSlug/learning/outcomes/": {
+		url: "/w/acme/learning/outcomes",
+		heading: "Learning",
+	},
+	"/_authenticated/w/$workspaceSlug/learning/outcomes/$key": {
+		url: "/w/acme/learning/outcomes/choose-the-cases-that-would-find-a-mistake",
+		heading: "Choose the few cases that would find a mistake",
+	},
+	"/_authenticated/w/$workspaceSlug/learning/activities/": {
+		url: "/w/acme/learning/activities",
+		heading: "Learning",
+	},
+	"/_authenticated/w/$workspaceSlug/learning/activities/$key": {
+		url: "/w/acme/learning/activities/list-five-inputs-before-you-test",
+		heading: "List five inputs before you write a test",
+	},
+	"/_authenticated/w/$workspaceSlug/learning/resources/": {
+		url: "/w/acme/learning/resources",
+		heading: "Learning",
+	},
+	"/_authenticated/w/$workspaceSlug/learning/resources/$key": {
+		url: "/w/acme/learning/resources/how-to-debug",
+		heading: "How to debug",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/learning/": {
+		url: "/w/acme/admin/learning",
+		heading: "Learning",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/learning/outcomes/": {
+		url: "/w/acme/admin/learning/outcomes",
+		heading: "Learning",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/learning/outcomes/$key": {
+		url: "/w/acme/admin/learning/outcomes/make-parts-that-work-alone",
+		heading: "Split a large change into parts that each work alone",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/learning/activities/": {
+		url: "/w/acme/admin/learning/activities",
+		heading: "Learning",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/learning/activities/$key": {
+		url: "/w/acme/admin/learning/activities/split-your-next-change",
+		heading: "Split your next change",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/learning/resources/": {
+		url: "/w/acme/admin/learning/resources",
+		heading: "Learning",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/learning/resources/$key": {
+		url: "/w/acme/admin/learning/resources/keep-each-commit-to-one-logical-change",
+		heading: "Keep each commit to one logical change",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/learning/catalog": {
+		url: "/w/acme/admin/learning/catalog",
+		heading: "Take from the catalog",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/learning/releases": {
+		url: "/w/acme/admin/learning/releases",
+		heading: "New texts of the catalog",
+	},
+} satisfies Partial<Record<RouteId, SweptRoute>>;
+
 /** The workflow runs and the workflows of the workspace, and the reader's own run and Hephaestus activity. */
 export const RUNTIME_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/admin/runs/": { url: "/w/acme/admin/runs", heading: "Runs" },
@@ -356,6 +401,8 @@ export const SWEPT_ROUTE_IDS: readonly string[] = [
 	PRACTICE_ADMIN_ROUTES,
 	PRACTICE_REVIEW_ROUTES,
 	MEMBER_ROUTES,
+	LEARNING_ROUTES,
+	LEARNING_CATALOG_ROUTES,
 	RUNTIME_ROUTES,
 ].flatMap((group) => Object.keys(group));
 
@@ -388,6 +435,8 @@ const ALL_SWEPT_ROUTES: readonly SweptRoute[] = [
 	PRACTICE_ADMIN_ROUTES,
 	PRACTICE_REVIEW_ROUTES,
 	MEMBER_ROUTES,
+	LEARNING_ROUTES,
+	LEARNING_CATALOG_ROUTES,
 	RUNTIME_ROUTES,
 ].flatMap((group) => Object.values<SweptRoute>(group));
 

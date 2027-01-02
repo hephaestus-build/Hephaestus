@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.context.entities.events;
 
 import de.tum.cit.aet.hephaestus.context.entities.events.ItemEventRepository.RetentionCandidate;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemEventTiming;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.ReferencedEvents;
-import de.tum.cit.aet.hephaestus.context.queries.ItemEventTiming;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import java.util.HashSet;

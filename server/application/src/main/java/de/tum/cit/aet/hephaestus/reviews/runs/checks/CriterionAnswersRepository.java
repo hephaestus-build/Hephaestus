@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.runs.checks;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.checks.AnswerPeople;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CriterionAnswers.Conclusion;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CriterionAnswers.Disagreement;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CriterionAnswers.Question;
@@ -34,11 +35,11 @@ class CriterionAnswersRepository {
         WITH mine AS MATERIALIZED (
           SELECT p.check_id FROM reviews.check_person p WHERE p.workspace_id=:workspace AND p.account_id=:account
           UNION
-          SELECT p.check_id FROM public.identity i
-            JOIN public.provider_user u ON u.server_id=i.server_id AND u.provider_user_key=i.provider_user_key
+          SELECT p.check_id FROM public.standing_link_view i
+            JOIN public.provider_user_view u ON u.server_id=i.server_id AND u.provider_user_key=i.provider_user_key
               AND u.provider_team_id=i.provider_team_id
             JOIN reviews.check_person p ON p.provider_user_id=u.id AND p.workspace_id=:workspace
-            WHERE i.account_id=:account AND i.disabled_at IS NULL)
+            WHERE i.account_id=:account)
         """;
 
     static final String MINE = OF_PERSON + """
@@ -52,15 +53,15 @@ class CriterionAnswersRepository {
         LEFT JOIN reviews.answer_option o ON o.criterion_version_id=c.criterion_version_id AND o.key=c.option_key
           AND o.workspace_id=c.workspace_id
         WHERE c.criterion_id IN (:criteria) AND c.status<>'NOT_APPLICABLE' AND q.expectation IS NOT NULL AND NOT EXISTS (
-        """ + ReviewAnswersRepository.CHECK_LEAVES + ") AND ";
+        """ + AnswerPeople.CHECK_LEAVES + ") AND ";
 
     /** The links of the question version {@code q}, and whether a workflow in use asks the question. */
     static final String QUESTION = """
          CROSS JOIN LATERAL (SELECT
-            ARRAY(SELECT e.practice_id FROM reviews.criterion_basis s
-              JOIN public.practice_version e ON e.id=s.learning_entry_version_id AND e.workspace_id=s.workspace_id
+            ARRAY(SELECT e.learning_entry_id FROM reviews.criterion_basis s
+              JOIN public.learning_entry_version_view e ON e.id=s.learning_entry_version_id AND e.workspace_id=s.workspace_id
               WHERE s.criterion_version_id=q.id AND s.workspace_id=q.workspace_id
-              GROUP BY e.practice_id ORDER BY min(s.ordinal)) AS based_on,
+              GROUP BY e.learning_entry_id ORDER BY min(s.ordinal)) AS based_on,
             ARRAY(SELECT r.learning_entry_id FROM reviews.criterion_learning r
               WHERE r.criterion_version_id=q.id AND r.workspace_id=q.workspace_id) AS relevant_to,
             EXISTS (SELECT FROM reviews.workflow_version_criterion l JOIN public.workflow_head h
@@ -148,7 +149,7 @@ class CriterionAnswersRepository {
                     WHERE n.finding_id=f.id AND n.workspace_id=f.workspace_id ORDER BY n.number DESC LIMIT 1) now ON true
                 WHERE l.workspace_id=:workspace AND l.check_id = ANY(CAST(:checks AS uuid[]))
                   AND now.state<>'WITHDRAWN' AND NOT EXISTS (
-                """ + ReviewAnswersRepository.FINDING_LEAVES + ") ORDER BY l.check_id,f.id,a.number")
+                """ + AnswerPeople.FINDING_LEAVES + ") ORDER BY l.check_id,f.id,a.number")
                 .param("workspace", workspace)
                 .param("checks", checks.toArray(UUID[]::new))
                 .query((row, _) -> new Linked(
@@ -280,12 +281,7 @@ class CriterionAnswersRepository {
                 JOIN reviews.answer_option o ON o.criterion_version_id=c.criterion_version_id AND o.key=c.option_key
                   AND o.workspace_id=c.workspace_id AND o.interpretation='NOT_MET'
                 JOIN reviews.check_person p ON p.check_id=c.id AND p.workspace_id=c.workspace_id
-                JOIN LATERAL (
-                  SELECT p.account_id WHERE p.account_id IS NOT NULL
-                  UNION ALL
-                  SELECT i.account_id FROM public.provider_user u JOIN public.identity i ON i.server_id=u.server_id
-                    AND i.provider_user_key=u.provider_user_key AND i.provider_team_id=u.provider_team_id
-                    AND i.disabled_at IS NULL WHERE u.id=p.provider_user_id) who ON true
+                """ + AnswerPeople.ACCOUNT + """
                 WHERE c.workspace_id=:workspace AND c.review_id=:review AND c.ended_at IS NULL
                   AND c.recorded_at=CAST(:at AS timestamptz)
                 ORDER BY who.account_id,c.criterion_id,c.id

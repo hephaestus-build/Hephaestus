@@ -4,25 +4,26 @@ import userEvent from "@testing-library/user-event";
 import { addHours } from "date-fns";
 import { HttpResponse, http, type JsonBodyType } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { modelBindings } from "@/modules/ai/models/assignments/use-model-bindings";
 import { exampleWireReference } from "@/stories/integrations/test-data";
 
-import {
-	getWorkspaceQueryKey,
-	listWorkspacesQueryKey,
-	listModelAssignmentsQueryKey,
-	listPeopleInfiniteQueryKey,
-	getWorkspaceSupportResourcesQueryKey,
-} from "@/api/@tanstack/react-query.gen";
-import type { ConnectionProgress, WorkspaceListItem } from "@/api/types.gen";
+import { listPeopleInfiniteQueryKey } from "@/api/@tanstack/react-query.gen";
+import type { ConnectionProgress, Workspace, WorkspaceListItem } from "@/api/types.gen";
 import { SETUP_SYNC_POLL_MS } from "@/areas/context/connections/hooks/use-source-setup";
 import type { Wire } from "@/lib/dates";
 import { toast } from "@/lib/toast";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { mentoringSettings, ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
-import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
+import {
+	ownMembershipOptions,
+	workspaceDetailsOptions,
+	workspaceListOptions,
+	supportResourcesOptions,
+} from "@/modules/organizations/workspaces/workspace-cache";
 import { apiPathOf } from "@/test/api-path";
 import { deferred } from "@/test/async";
+import { dismissConfirmAccess } from "@/test/confirm-access";
 import { expectPendingRetry } from "@/test/read-retry";
 import {
 	loadRouteCode,
@@ -31,6 +32,7 @@ import {
 	renderRouteAtWithRouter,
 	testQueryClient,
 } from "@/test/router-harness";
+import { signInAgain } from "@/test/serve";
 import { switchWorkspace } from "@/test/workspace-switcher";
 
 beforeAll(
@@ -482,6 +484,48 @@ describe("a suspended workspace", () => {
 		expect(changes).toStrictEqual(["set", "cancel"]);
 	});
 
+	it("asks for a recent sign-in when the server refuses the erasure date without one", async () => {
+		serveSuspended();
+		server.use(
+			http.get("*/workspaces", () =>
+				HttpResponse.json([
+					workspaceListItem("acme", {
+						displayName: "Acme",
+						status: "SUSPENDED",
+						closingAt: new Date("2026-12-01T00:00:00Z"),
+					}),
+				]),
+			),
+			http.put("*/workspaces/acme/status/erasure", async ({ request }) => signInAgain(request)),
+		);
+		renderRouteAt("/w/acme/admin/settings");
+		await userEvent.click(
+			await screen.findByRole("button", { name: "Erase in 30 days" }, ROUTE_RENDER_WAIT),
+		);
+		await userEvent.click(
+			within(await screen.findByRole("alertdialog")).getByRole("button", {
+				name: "Erase in 30 days",
+			}),
+		);
+		await dismissConfirmAccess();
+	});
+
+	it("asks for a recent sign-in when the server refuses to delete it without one", async () => {
+		serveSuspended();
+		server.use(
+			http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership("OWNER"))),
+			http.delete("*/workspaces/acme", async ({ request }) => signInAgain(request)),
+		);
+		renderRouteAt("/w/acme/admin/settings");
+		await userEvent.click(
+			await screen.findByRole("button", { name: "Delete workspace" }, ROUTE_RENDER_WAIT),
+		);
+		const dialog = within(await screen.findByRole("alertdialog"));
+		await userEvent.type(dialog.getByLabelText(/to confirm/iu), "acme");
+		await userEvent.click(dialog.getByRole("button", { name: "Delete workspace" }));
+		await dismissConfirmAccess();
+	});
+
 	it("shows the settings again once the admin resumes it", async () => {
 		const resumed = serveSuspended();
 		renderRouteAt("/w/acme/admin/settings");
@@ -548,7 +592,7 @@ describe("the setup summary", () => {
 		await waitFor(() => expect(setupRow("Review model").textContent).toContain("Unknown"));
 		expect(setupRow("Tools").textContent).toContain("Connect a tool");
 		expect(setupRow("Practice reviews").textContent).toContain("Off");
-		expect(setupRow("Practices").textContent).toContain("None chosen");
+		expect(setupRow("Practices").textContent).toContain("None yet");
 		expect(setupRow("First review").textContent).toContain("None yet");
 		expect(screen.getByRole("link", { name: "Review recent work" }).getAttribute("href")).toBe(
 			"/w/acme/admin/practices/review?section=past-work",
@@ -577,15 +621,15 @@ describe("the setup summary", () => {
 
 		// The cache still holds the ready model; the failed read must not keep claiming it.
 		assignments.answer = { status: 503 };
-		await reread(queryClient, listModelAssignmentsQueryKey(ACME));
+		await reread(queryClient, modelBindings(ACME.path.workspaceSlug).queryKey);
 		await waitFor(() => expect(setupRow("Review model").textContent).toContain("Unknown"));
 		expect(setupRow("Review model").textContent).not.toContain("Ready for every AI choice");
 
 		assignments.answer = { status: 200, body: [] };
-		await reread(queryClient, listModelAssignmentsQueryKey(ACME));
+		await reread(queryClient, modelBindings(ACME.path.workspaceSlug).queryKey);
 		await waitFor(() =>
 			expect(setupRow("Review model").textContent).toContain(
-				"Choose a review model so Hephaestus can answer questions in shared threads, including Slack channels. Until then, only practices that need no model can run.",
+				"Choose a review model so Hephaestus can answer questions in shared threads. Until then, only practices that need no model can run.",
 			),
 		);
 	});
@@ -969,11 +1013,16 @@ describe("workspace settings lifetime", () => {
 });
 
 function serveTarget(status: WorkspaceListItem["status"] = "ACTIVE") {
-	const target = workspaceListItem("tutors", {
-		displayName: "Tutors",
-		practicesEnabled: true,
-		status,
-	});
+	const target: Workspace = {
+		...workspaceListItem("tutors", { displayName: "Tutors", practicesEnabled: true, status }),
+		hasRoster: true,
+		hasScmIdentity: true,
+		ownActivitySources: [],
+		practiceReviewEventEnabled: false,
+		practiceReviewRequestEnabled: false,
+		boardReviewsEnabled: false,
+		updatedAt: new Date("2026-01-01T00:00:00Z"),
+	};
 	server.use(
 		http.get("*/user", () => HttpResponse.json(currentUser)),
 		http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])),
@@ -1032,7 +1081,7 @@ describe("instance administrator workspace settings", () => {
 		const read = serveRead("*/workspaces/tutors", { status: 503 });
 		await act(async () => {
 			await queryClient.resetQueries({
-				queryKey: getWorkspaceQueryKey({ path: { workspaceSlug: "tutors" } }),
+				queryKey: workspaceDetailsOptions("tutors").queryKey,
 			});
 		});
 		const main = screen.getByRole("main");
@@ -1058,7 +1107,7 @@ describe("instance administrator workspace settings", () => {
 		);
 		expect(screen.queryByRole("button", { name: "Delete workspace" })).toBeNull();
 		await act(async () => {
-			queryClient.setQueryData(getWorkspaceQueryKey({ path: { workspaceSlug: "tutors" } }), {
+			queryClient.setQueryData(workspaceDetailsOptions("tutors").queryKey, {
 				...target,
 				displayName: "Tutors updated",
 				practicesEnabled: false,
@@ -1066,7 +1115,7 @@ describe("instance administrator workspace settings", () => {
 		});
 		await screen.findByText("Tutors updated administration");
 		within(screen.getByRole("region", { name: "Capabilities" })).getByText("Off");
-		expect(queryClient.getQueryData(listWorkspacesQueryKey())).toStrictEqual([
+		expect(queryClient.getQueryData(workspaceListOptions().queryKey)).toStrictEqual([
 			workspaceListItem("acme"),
 		]);
 	});
@@ -1140,9 +1189,9 @@ describe("instance administrator workspace settings", () => {
 		);
 		await act(async () => {
 			await Promise.all([
-				queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() }),
+				queryClient.invalidateQueries({ queryKey: workspaceListOptions().queryKey }),
 				queryClient.invalidateQueries({
-					queryKey: getWorkspaceQueryKey({ path: { workspaceSlug: "tutors" } }),
+					queryKey: workspaceDetailsOptions("tutors").queryKey,
 				}),
 			]);
 		});
@@ -1152,7 +1201,7 @@ describe("instance administrator workspace settings", () => {
 		expect(screen.queryByRole("link", { name: /Review settings/u })).toBeNull();
 		expect(screen.queryByRole("link", { name: "Mentoring" })).toBeNull();
 		expect(otherRequests).toStrictEqual([]);
-		expect(queryClient.getQueryData(listWorkspacesQueryKey())).toStrictEqual([
+		expect(queryClient.getQueryData(workspaceListOptions().queryKey)).toStrictEqual([
 			workspaceListItem("acme"),
 		]);
 	});
@@ -1175,7 +1224,7 @@ it("reads again only the failed membership when Retry is pressed", async () => {
 	// The route guard passed; the page's own membership read now fails, so the page offers Retry.
 	membership.answer = { status: 503 };
 	await act(async () => {
-		await client.resetQueries({ queryKey: workspaceMembershipQueryOptions("acme").queryKey });
+		await client.resetQueries({ queryKey: ownMembershipOptions("acme").queryKey });
 	});
 	const retry = await within(screen.getByRole("main")).findByRole("button", { name: "Retry" });
 
@@ -1209,7 +1258,7 @@ it("keeps Retry focused while the member workspace list loads again", async () =
 	);
 	const read = serveRead("*/workspaces", { status: 503 });
 	const client = renderRouteAt("/w/acme/admin/settings", testQueryClient({ retryOnMount: false }));
-	const listKey = listWorkspacesQueryKey();
+	const listKey = workspaceListOptions().queryKey;
 	await waitFor(() => {
 		expect(read.count).toBe(2);
 		expect(client.getQueryState(listKey)).toMatchObject({ status: "error", fetchStatus: "idle" });
@@ -1290,9 +1339,9 @@ describe("the support resources that a workspace saved", () => {
 		renderSettingsRoute(true, [], queryClient);
 		await screen.findByRole("heading", { name: "Capabilities" }, ROUTE_RENDER_WAIT);
 		await waitFor(() =>
-			expect(queryClient.getQueryData(getWorkspaceSupportResourcesQueryKey(ACME))).toStrictEqual(
-				instanceText,
-			),
+			expect(
+				queryClient.getQueryData(supportResourcesOptions(ACME.path.workspaceSlug).queryKey),
+			).toStrictEqual(instanceText),
 		);
 		expect(screen.queryByRole("heading", { name: "Support resources" })).toBeNull();
 	});

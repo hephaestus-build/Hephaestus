@@ -4,11 +4,11 @@ import static de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common
 import static de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.BaseGitLabProcessor.parseGitLabTimestamp;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.context.entities.items.ProviderStateVersion;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabCalls;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.group.Group;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.milestone.dto.GitLabMilestoneDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.Project;
-import de.tum.cit.aet.hephaestus.context.sync.ProviderStateVersion;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;

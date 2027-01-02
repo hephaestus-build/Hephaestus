@@ -2,15 +2,15 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useEffectEvent } from "react";
 
-import { getAccountAiChoiceOptions } from "@/api/@tanstack/react-query.gen";
 import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
 import { openablePages } from "@/app/browser-tools/openable-pages";
 import { commandList } from "@/app/shell/commands/command-list";
 import { useConversationInNavigation } from "@/app/shell/use-conversation-in-navigation";
-import { hasMinimumWorkspaceRole } from "@/domain/workspaces/workspace-roles";
 import { aiChoiceAllowsBrowserAssistant } from "@/lib/page-tools/browser-grant";
 import type { PageToOpen } from "@/lib/page-tools/browser-tools";
 import { loadBrowserTools } from "@/lib/page-tools/load-browser-tools";
+import { aiChoiceOptions } from "@/modules/organizations/membership/member-setup-cache";
+import { hasMinimumWorkspaceRole } from "@/modules/organizations/workspaces/shared/workspace-roles";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
 /**
@@ -23,7 +23,7 @@ export function BrowserPageTools() {
 	const { isAppAdmin } = useAuth();
 	const access = useWorkspaceAccess();
 	const showConversation = useConversationInNavigation();
-	const aiChoice = useQuery(getAccountAiChoiceOptions({}));
+	const aiChoice = useQuery(aiChoiceOptions());
 
 	const commands = commandList({
 		workspaces: access.workspaces,

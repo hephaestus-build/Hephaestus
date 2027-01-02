@@ -96,14 +96,14 @@ The server does not read the discovery document when it adds the provider. If it
 1. Open the sign-in page in a private browser window.
 2. Check that it shows **Continue with** the display name of the provider.
 3. Sign in with a test account of the provider.
-4. Select your name at the bottom of the sidebar, then **Settings → Account**. Under **Connected accounts**, check that the provider is listed.
+4. Select your name at the bottom of the sidebar, then **Settings → Account**. Under **Linked accounts**, check that the provider is listed.
 
 If the button is missing, Hephaestus could not read the discovery document. The server log names the issuer with `auth.oidc`.
 
 ## What people see
 
 - A person who signs in with the provider for the first time gets a new account. Hephaestus never joins two accounts by email.
-- A person who already has an account signs in as before, then connects the provider in their own settings, under **Account → Connected accounts**. The sign-in page says so.
+- A person who already has an account signs in as before, then connects the provider in their own settings, under **Account → Linked accounts**. The sign-in page says so.
 - A person can disconnect the provider in the same place, unless it is their only sign-in method.
 - A first sign-in gives no workspace membership.
 

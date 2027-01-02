@@ -12,6 +12,8 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncProgress;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncRun;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncRun.Saved;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemImports;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemText;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaCatalog.File;
@@ -20,8 +22,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaRec
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaScopes;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items.FigmaSelectionRepository.Included;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items.FigmaSelectionRepository.Selection;
-import de.tum.cit.aet.hephaestus.context.queries.ItemImports;
-import de.tum.cit.aet.hephaestus.context.queries.ItemText;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;

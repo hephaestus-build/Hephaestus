@@ -1,13 +1,12 @@
 package de.tum.cit.aet.hephaestus.reviews.privacy.adapter;
 
-import de.tum.cit.aet.hephaestus.context.evidence.SourceDependencies;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.privacy.spi.ReviewStores;
@@ -34,21 +33,6 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @OwnerScope.StoredOwnerOperation
-@PersonDataStores(
-        value = {
-            "review_person",
-            "review_target",
-            "evidence_author",
-            "check_person",
-            "evidence_person",
-            "dispute_created_actor",
-            "dispute_decided_actor",
-            "evaluator_output_actor"
-        },
-        dependents = {
-            @PersonDataStores.Dependent(table = "run_event", store = "review_target"),
-            @PersonDataStores.Dependent(table = "reviews.evidence", store = "evidence_person")
-        })
 @ErasesColumns({
     "review_target.person_account_id",
     "evidence.writer_keys",
@@ -60,7 +44,7 @@ public class ReviewPeoplePersonDataCatalog implements ReviewStores {
     /** The account of the person, or an identity of the person from a time without an account. */
     private static final String PERSON = """
             t.account_id=:account OR t.provider_user_id IN (
-                SELECT u.id FROM public.provider_user u
+                SELECT u.id FROM public.provider_user_view u
                 JOIN jsonb_to_recordset(CAST(:identities AS jsonb)) AS i("serverId" bigint, subject text, "teamId" text)
                   ON i."serverId"=u.server_id AND i.subject=u.provider_user_key
                     AND coalesce(i."teamId",'')=u.provider_team_id)
@@ -83,7 +67,7 @@ public class ReviewPeoplePersonDataCatalog implements ReviewStores {
     }
 
     @Override
-    public List<PersonDataContributor> contributors() {
+    public List<PersonDataCatalog.Store> contributors() {
         return List.of(
                 new JdbcPersonDataStore(
                         jdbc,
@@ -122,7 +106,7 @@ public class ReviewPeoplePersonDataCatalog implements ReviewStores {
     }
 
     /** The answer stays as an answer about the work. Only the person it names goes. */
-    private PersonDataContributor checks() {
+    private PersonDataCatalog.Store checks() {
         return new WorkspaceStore(
                 "check_person", "reviews.check_person", PERSON, "workspace_id,check_id", "workspace_id,check_id", "") {
             @Override
@@ -145,7 +129,7 @@ public class ReviewPeoplePersonDataCatalog implements ReviewStores {
     }
 
     /** A quote goes with each person who wrote a part of it. Its place and its digest stay. */
-    private PersonDataContributor words() {
+    private PersonDataCatalog.Store words() {
         return new WorkspaceStore(
                 "evidence_person",
                 "reviews.evidence_person",
@@ -153,6 +137,11 @@ public class ReviewPeoplePersonDataCatalog implements ReviewStores {
                 "workspace_id,evidence_id",
                 "workspace_id,evidence_id",
                 "") {
+            @Override
+            public List<String> dependentTables() {
+                return List.of("reviews.evidence");
+            }
+
             @Override
             List<JsonNode> exportHere(PersonDataSelection keys, PersonScope scope) {
                 return querySelected("""
@@ -180,7 +169,7 @@ public class ReviewPeoplePersonDataCatalog implements ReviewStores {
      * The text of a quote goes with each person who wrote a part of it, also in a check about somebody else. The row
      * and its digests stay. The person's key finds a quote from before they had an account, and after they unlinked it.
      */
-    private PersonDataContributor quotes() {
+    private PersonDataCatalog.Store quotes() {
         return new JdbcPersonDataStore(
                 jdbc,
                 mapper,
@@ -205,7 +194,7 @@ public class ReviewPeoplePersonDataCatalog implements ReviewStores {
         };
     }
 
-    private PersonDataContributor targets() {
+    private PersonDataCatalog.Store targets() {
         return new WorkspaceStore(
                 "review_target",
                 "review_target",
@@ -213,6 +202,11 @@ public class ReviewPeoplePersonDataCatalog implements ReviewStores {
                 "workspace_id,id,review_id,run_id,practice_version_id,item_id,person_account_id,role,check_id,reason,closed_at",
                 "workspace_id,review_id,run_id,id",
                 "") {
+            @Override
+            public List<String> dependentTables() {
+                return List.of("run_event");
+            }
+
             @Override
             protected String eraseStatement(String where) {
                 // A journal can contain the words of several people. Keep each peer's own check and status.

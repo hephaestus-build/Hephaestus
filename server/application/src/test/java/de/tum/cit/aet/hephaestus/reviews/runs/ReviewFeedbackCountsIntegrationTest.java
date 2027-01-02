@@ -97,12 +97,9 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
         data.commentAt(personal, from);
         var report = overview.overview(workspaceId, range);
         assertThat(report.buckets().getFirst().feedback()).isNull();
-        assertThat(report.practices()).singleElement().satisfies(practice -> {
-            var feedback = practice.feedback();
-            assertThat(feedback).isNotNull();
-            assertThat(feedback.delivered()).isNull();
-            assertThat(feedback.withheld()).isZero();
-        });
+        assertThat(report.practices())
+                .singleElement()
+                .satisfies(practice -> assertThat(practice.feedback()).isNull());
         assertThat(counts.overview(workspaceId, from, to, new Long[] {from.getEpochSecond()})
                         .reviewsByPractice())
                 .isEqualTo(Map.of(scenario.practice().getId(), 7));
@@ -281,10 +278,15 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
         var ofReviews = reads.measure(() -> byReview(older, newer));
         var ofChecks = reads.measure(() -> byCheck(older, newer));
 
-        assertThat(ofReviews.cost().statements()).isOne();
-        assertThat(ofChecks.cost().statements()).isOne();
+        assertThat(ofReviews.sql()).filteredOn(sql -> !bindsTheWorkspace(sql)).hasSize(1);
+        assertThat(ofChecks.sql()).filteredOn(sql -> !bindsTheWorkspace(sql)).hasSize(1);
         assertThat(plans.fullScans(ofReviews.sql())).isEmpty();
         assertThat(plans.fullScans(ofChecks.sql())).isEmpty();
+    }
+
+    /** Whether the statement tells row security which workspace reads. It reads no row of the page. */
+    private static boolean bindsTheWorkspace(String sql) {
+        return sql.contains("hephaestus.owner_workspace");
     }
 
     private Map<UUID, ReviewFeedbackCounts.Counts> byReview(ReviewCheck... checks) {

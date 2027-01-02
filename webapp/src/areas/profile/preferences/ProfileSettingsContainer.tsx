@@ -1,48 +1,64 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { lazy, useState } from "react";
+import { lazy, type ReactNode, useState } from "react";
 
 import { getProfileOptions, getProfileQueryKey } from "@/api/@tanstack/react-query.gen";
 import {
-	addLearningGoal,
 	addOwnNote,
 	removeFeedbackPreference,
-	removeLearningGoal,
 	removeOwnNote,
 	saveFeedbackPreference,
-	saveLearningGoal,
 	saveOwnNote,
 } from "@/api/sdk.gen";
-import type { LearningGoal, Profile } from "@/api/types.gen";
-import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
+import type { Profile } from "@/api/types.gen";
 import { LoadOnOpen } from "@/components/patterns/content/LoadOnOpen";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
-import { signInChoice } from "@/domain/accounts/login";
 import { readRetry } from "@/lib/panel-state";
-import { problemStatusOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
-import { useRecentSignIn } from "@/runtime/auth/use-recent-sign-in";
+import {
+	problemStatusOf,
+	type StepUpChallenge,
+	stepUpChallengeOf,
+	type StepUpRequest,
+} from "@/lib/problem-detail";
 
-import { type ProfileText, type SavedText, labelOf } from "./profile-text";
+import { type ProfileText, type SavedText, wordsOf } from "./profile-text";
 import { ProfileSettings, type ProfileState } from "./ProfileSettings";
 
-const ProfileTextDialog = lazy(async () => {
-	const { ProfileTextDialog: Dialog } = await import("./ProfileTextDialog");
+const TextDialog = lazy(async () => {
+	const { TextDialog: Dialog } = await import("@/components/patterns/forms/TextDialog");
 	return { default: Dialog };
 });
 
+const COPY = {
+	preference: {
+		add: "Say how you want feedback",
+		edit: "Edit how you want feedback",
+		label: "How do you want feedback?",
+		placeholder: "For example: ask me a question before you give me the answer.",
+	},
+	note: {
+		add: "Write about yourself",
+		edit: "Edit what you wrote about yourself",
+		label: "What should Hephaestus know about you?",
+		placeholder: "For example: I am new to this language, but I know databases well.",
+	},
+} satisfies Record<ProfileText["kind"], object>;
+
 const REMOVAL = {
-	goal: "Delete this learning goal?",
 	preference: "Delete this preference?",
 	note: "Delete your note?",
 } satisfies Record<ProfileText["kind"], string>;
 
 /** What a person tells Hephaestus about themselves, with its dialogs. */
-export function ProfileSettingsContainer() {
+export function ProfileSettingsContainer({
+	confirmAccess,
+}: {
+	confirmAccess: (request: StepUpRequest) => ReactNode;
+}) {
 	const queryClient = useQueryClient();
 	const profileQuery = useQuery(getProfileOptions());
 	const [writing, setWriting] = useState<ProfileText>();
 	const [removing, setRemoving] = useState<SavedText | null>(null);
 	const [challenge, setChallenge] = useState<StepUpChallenge>();
-	const confirmAccess = useRecentSignIn(challenge !== undefined, signInChoice);
 
 	const show = (profile: Profile) => {
 		queryClient.setQueryData(getProfileQueryKey(), profile);
@@ -62,7 +78,7 @@ export function ProfileSettingsContainer() {
 		},
 	});
 	const change = useMutation({
-		mutationFn: applyChange,
+		mutationFn: removeText,
 		onSuccess: show,
 		onError: async (error) => {
 			const stepUp = stepUpChallengeOf(error);
@@ -95,18 +111,17 @@ export function ProfileSettingsContainer() {
 
 	return (
 		<>
-			<ProfileSettings
-				state={state}
-				onWrite={open}
-				onRemove={setRemoving}
-				onGoalState={(saved, next) => change.mutate({ kind: "goal", saved, next })}
-			/>
+			<ProfileSettings state={state} onWrite={open} onRemove={setRemoving} />
 			<LoadOnOpen open={writing !== undefined}>
-				<ProfileTextDialog
-					text={writing}
+				<TextDialog
+					text={writing && shownText(writing)}
 					pending={write.isPending}
 					error={write.error}
-					onSave={(text, words) => write.mutate({ text, words })}
+					onSave={(words) => {
+						if (writing !== undefined) {
+							write.mutate({ text: writing, words });
+						}
+					}}
 					onClose={() => open(undefined)}
 				/>
 			</LoadOnOpen>
@@ -114,22 +129,18 @@ export function ProfileSettingsContainer() {
 				subject={removing}
 				title={(text) => REMOVAL[text.kind]}
 				description="Hephaestus no longer uses it. What Hephaestus already said to you stays in your conversations. You cannot undo this."
-				details={(text) => <p className="text-sm whitespace-pre-wrap">{labelOf(text)}</p>}
+				details={(text) => <p className="text-sm whitespace-pre-wrap">{wordsOf(text)}</p>}
 				confirmLabel="Delete"
 				onConfirm={change.mutate}
 				onClose={() => setRemoving(null)}
 			/>
-			<ConfirmAccessDialog
-				open={challenge !== undefined}
-				onOpenChange={(opened) => {
-					if (!opened) {
-						setChallenge(undefined);
-						change.reset();
-					}
-				}}
-				maxAgeSeconds={challenge?.maxAgeSeconds}
-				{...confirmAccess}
-			/>
+			{confirmAccess({
+				challenge,
+				onClose: () => {
+					setChallenge(undefined);
+					change.reset();
+				},
+			})}
 		</>
 	);
 }
@@ -143,37 +154,21 @@ async function writeText({ text, words }: { text: ProfileText; words: string }) 
 		);
 	}
 	if (text.saved === undefined) {
-		return profileFrom(
-			text.kind === "goal"
-				? addLearningGoal({ body: { words }, throwOnError: true })
-				: addOwnNote({ body: { text: words }, throwOnError: true }),
-		);
+		return profileFrom(addOwnNote({ body: { text: words }, throwOnError: true }));
 	}
 	const { id, revision } = text.saved;
 	return profileFrom(
-		text.kind === "goal"
-			? saveLearningGoal({
-					path: { id },
-					body: { revision, words, state: text.saved.state },
-					throwOnError: true,
-				})
-			: saveOwnNote({ path: { id }, body: { revision, text: words }, throwOnError: true }),
+		saveOwnNote({ path: { id }, body: { revision, text: words }, throwOnError: true }),
 	);
 }
 
-/** Gives a goal its `next` state. Without one, it deletes the text. */
-async function applyChange(text: SavedText & { next?: LearningGoal["state"] }) {
-	const path = { id: text.saved.id };
-	if (text.kind === "preference") {
-		return profileFrom(removeFeedbackPreference({ path, throwOnError: true }));
-	}
-	const { revision } = text.saved;
-	if (text.kind === "goal" && text.next !== undefined) {
-		const body = { revision, words: text.saved.words, state: text.next };
-		return profileFrom(saveLearningGoal({ path, body, throwOnError: true }));
-	}
-	const removal = { path, query: { revision }, throwOnError: true } as const;
-	return profileFrom(text.kind === "goal" ? removeLearningGoal(removal) : removeOwnNote(removal));
+async function removeText({ kind, saved }: SavedText) {
+	const path = { id: saved.id };
+	return profileFrom(
+		kind === "preference"
+			? removeFeedbackPreference({ path, throwOnError: true })
+			: removeOwnNote({ path, query: { revision: saved.revision }, throwOnError: true }),
+	);
 }
 
 async function profileFrom(answer: Promise<{ data: Profile }>) {
@@ -183,8 +178,15 @@ async function profileFrom(answer: Promise<{ data: Profile }>) {
 
 /** The same text as it is saved now. Without `saved`, somebody deleted it. */
 function savedNow(text: ProfileText, profile: Profile): ProfileText {
-	if (text.kind === "goal") {
-		return { kind: "goal", saved: profile.goals.find((goal) => goal.id === text.saved?.id) };
-	}
 	return text.kind === "note" ? { kind: "note", saved: profile.note ?? undefined } : text;
+}
+
+function shownText(text: ProfileText) {
+	const { add, edit, ...copy } = COPY[text.kind];
+	return {
+		...copy,
+		title: text.saved === undefined ? add : edit,
+		description: "Hephaestus reads this when it talks with you, in each of your workspaces.",
+		saved: wordsOf(text),
+	};
 }

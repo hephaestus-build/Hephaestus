@@ -1,27 +1,23 @@
-import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import type { UseQueryResult } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { z } from "zod";
 
-import {
-	getOwnItemEvaluationTraceOptions,
-	listMyReviewsOptions,
-} from "@/api/@tanstack/react-query.gen";
-import type { CursorPageDtoMyReview, FollowedItemTrace } from "@/api/types.gen";
+import type { FollowedItemTrace } from "@/api/types.gen";
 import { useWorkspaceFeatures } from "@/app/access/use-workspace-features";
+import { useOwnItemTrace } from "@/areas/evaluation/traces/use-own-item-trace";
 import { reviewRefetchInterval } from "@/areas/reviews/hooks/review-refetch-interval";
 import { MyReviewsPage } from "@/areas/reviews/runs/mine/MyReviewsPage";
+import { useMyReviews, useMyReviewsOnSettle } from "@/areas/reviews/runs/use-my-reviews";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { PageSectionContext } from "@/components/patterns/page/page-section";
 import { InlineLink } from "@/components/ui/inline-link";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { isActiveReview } from "@/domain/reviews/review-status-defs";
-import { useInvalidateOnSettle } from "@/lib/hooks/use-invalidate-on-settle";
 import { panelState } from "@/lib/panel-state";
 import { problemIsRetryable } from "@/lib/problem-detail";
 import { useSearchPatch } from "@/lib/search-params";
 import { pageHead } from "@/modules/platform/navigation/shared/page-title";
-import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 const searchSchema = z.object({
 	after: z.string().max(128).optional().catch(undefined),
@@ -53,34 +49,20 @@ function MyReviewsRoute() {
 	const { after, review } = Route.useSearch();
 	const patch = useSearchPatch<z.infer<typeof searchSchema>>();
 	const { practicesEnabled } = useWorkspaceFeatures(workspaceSlug);
-	const listOptions = listMyReviewsOptions({
-		path: { workspaceSlug },
-		query: { cursor: after, size: 20 },
-	});
-	const list = useQuery({
-		...listOptions,
-		refetchInterval: reviewRefetchInterval(({ content }: CursorPageDtoMyReview) =>
-			content.some(({ status }) => isActiveReview(status)),
-		),
-	});
-	useQueryReadRefusal(listOptions.queryKey, list.isError, list.error);
+	const list = useMyReviews(workspaceSlug, after);
 	const [reviewId, itemId] = review?.split("/") ?? [];
-	const options = getOwnItemEvaluationTraceOptions({
-		path: { workspaceSlug, itemId: itemId ?? "" },
-		query: { reviewId: reviewId ?? "" },
-	});
-	const detail = useQuery({
-		...options,
-		enabled: review !== undefined && !refused(list),
-		staleTime: 0,
-		gcTime: 0,
-		refetchInterval: reviewRefetchInterval(({ live }: FollowedItemTrace) =>
-			isActiveReview(live.status),
-		),
-	});
-	useQueryReadRefusal(options.queryKey, detail.isError, detail.error);
+	const detail = useOwnItemTrace(
+		workspaceSlug,
+		{ itemId, reviewId },
+		{
+			enabled: review !== undefined && !refused(list),
+			refetchInterval: reviewRefetchInterval(({ live }: FollowedItemTrace) =>
+				isActiveReview(live.status),
+			),
+		},
+	);
 	const active = detail.data !== undefined && isActiveReview(detail.data.live.status);
-	useInvalidateOnSettle(reviewId, active, [listOptions.queryKey]);
+	useMyReviewsOnSettle(workspaceSlug, after, reviewId, active);
 	const trace = detail.data;
 	return (
 		// Work links here from its head, so this page has its own title and none of the tabs of Work.

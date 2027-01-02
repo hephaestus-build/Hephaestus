@@ -78,7 +78,7 @@ class ExactQuoteReadersArchitectureTest extends HephaestusArchitectureTest {
                             base + "reviews/runs/RuntimeProtocol.java",
                             base + "reviews/runs/RunQuotes.java",
                             // Shows the column only to who can open the work, and without the value of a key.
-                            base + "reviews/runs/checks/ReviewAnswersRepository.java",
+                            base + "reviews/history/ReviewAnswersRepository.java",
                             base + "context/evidence/pin/EvidenceCoverage.java",
                             // A run learns the quotes of the problems that the item already has.
                             base + "reviews/runs/KnownWork.java",

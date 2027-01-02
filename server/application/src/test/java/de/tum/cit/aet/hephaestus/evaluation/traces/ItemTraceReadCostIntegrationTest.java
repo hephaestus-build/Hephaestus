@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.evaluation.traces;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.learning.practice.Practice;
-import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
@@ -18,6 +17,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
+import de.tum.cit.aet.hephaestus.testconfig.PracticeKinds;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -137,7 +137,7 @@ class ItemTraceReadCostIntegrationTest extends BaseIntegrationTest {
         return versions.create(new PracticeVersionService.NewPractice(
                 scenario.workspace().getId(),
                 "pinned-alongside-" + UUID.randomUUID().toString().substring(0, 8),
-                PracticeKind.of(scenario.item().getKind()),
+                PracticeKinds.of(scenario.item().getKind()),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,
@@ -164,7 +164,7 @@ class ItemTraceReadCostIntegrationTest extends BaseIntegrationTest {
         var event = UUID.randomUUID();
         jdbc.sql("""
             INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by)
-            VALUES(:id,:ws,:item,'github.pull_request.opened',:version,:at,'WEBHOOK')
+            VALUES(:id,:ws,:item,'opened',:version,:at,'WEBHOOK')
             """)
                 .param("id", event)
                 .param("ws", check.getWorkspaceId())

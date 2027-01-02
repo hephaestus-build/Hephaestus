@@ -1,8 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
+import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.learning.contract.ReviewedByKind;
@@ -34,6 +35,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class ReviewGate {
     private final ReviewPracticeQueries practices;
     private final ItemDescriptorRegistry items;
+    private final IntegrationManifestRegistry manifests;
     private final JsonMapper json;
     private final ReviewPermission permission;
 
@@ -46,7 +48,7 @@ public class ReviewGate {
             ReviewWorkspace workspace,
             ItemSnapshot item,
             ReviewOrigin origin,
-            Set<ItemEventName> occasions,
+            Set<EventType> occasions,
             Set<Long> carried,
             Collection<Long> selected) {
         if (workspace.id() != item.item().workspaceId())
@@ -67,7 +69,7 @@ public class ReviewGate {
             ReviewWorkspace workspace,
             Map<String, String> state,
             ReviewOrigin origin,
-            Set<ItemEventName> occasions,
+            Set<EventType> occasions,
             Set<Long> carried,
             List<Candidate> candidates) {
         var matched = candidates.stream()
@@ -98,7 +100,8 @@ public class ReviewGate {
         var definition = PracticeDefinition.readable(json, version.definition());
         TrialRefusal trialRefusal;
         if (definition == null || definition.script() != null) trialRefusal = TrialRefusal.CANNOT_RUN;
-        else if (!practice.kind().matches(item.item().kind())) trialRefusal = TrialRefusal.OTHER_KIND;
+        else if (!items.common(item.item().kind()).equals(practice.kind().value()))
+            trialRefusal = TrialRefusal.OTHER_KIND;
         else trialRefusal = refusal(definition, items.require(item.item().kind()));
         if (trialRefusal != null) return GateDecision.Skip.trial(trialRefusal);
         return new GateDecision.Run(workspace, List.of(practice), ReviewOrigin.TRIAL);
@@ -128,7 +131,7 @@ public class ReviewGate {
             Candidate candidate,
             Map<String, String> state,
             ReviewOrigin origin,
-            Set<ItemEventName> occasions,
+            Set<EventType> occasions,
             boolean carried) {
         if (origin != ReviewOrigin.EVENT) return true;
         var definition = candidate.definition();
@@ -136,8 +139,7 @@ public class ReviewGate {
                 && !definition.reviewOn().state().containsKey("draftStatus")) return false;
         return (carried
                         || occasions.stream()
-                                .filter(event -> candidate.practice().kind().matches(event.kind()))
-                                .map(ItemEventName::common)
+                                .map(EventType::wire)
                                 .anyMatch(definition.reviewOn().events()::contains))
                 && definition.reviewOn().state().entrySet().stream()
                         .allMatch(e ->
@@ -180,8 +182,10 @@ public class ReviewGate {
     /** Why the definition is not selectable for the item kind, or null when it is. */
     private @Nullable TrialRefusal refusal(PracticeDefinition definition, @Nullable ItemDescriptor descriptor) {
         if (definition.reviewedBy().by() != ReviewedByKind.HEPHAESTUS) return TrialRefusal.NOT_REVIEWED_BY_HEPHAESTUS;
-        if (descriptor == null || UnofferedItemCapabilities.of(descriptor, definition) != null)
-            return TrialRefusal.UNOFFERED_CAPABILITIES;
+        if (descriptor == null
+                || UnofferedItemCapabilities.of(
+                                manifests.kind(descriptor.kind()).orElseThrow(), definition)
+                        != null) return TrialRefusal.UNOFFERED_CAPABILITIES;
         if (UncapturableReads.of(items, definition.reads(), descriptor.kind().value()) != null)
             return TrialRefusal.UNCAPTURABLE_READS;
         return null;

@@ -524,7 +524,7 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
         fixtureRows
                 .sql("""
                 INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by)
-                VALUES(:id,:workspaceId,:itemId,'github.pull_request.opened',:version,:at,'WEBHOOK')
+                VALUES(:id,:workspaceId,:itemId,'opened',:version,:at,'WEBHOOK')
                 """)
                 .param("id", event)
                 .param("workspaceId", item.getWorkspaceId())

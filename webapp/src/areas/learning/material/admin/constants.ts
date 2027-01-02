@@ -4,7 +4,6 @@ import type { WorkOption } from "@/domain/items/work-options";
 
 const ITEM_KIND_HINTS: Record<string, string> = {
 	change: "Reviews a proposed code change",
-	review: "Reviews one review that someone submitted on a code change",
 	issue: "Reviews work described or discussed in an issue",
 	conversation: "Reviews messages in a conversation thread",
 	document: "Reviews the writing in a published document",

@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemEventRecorded;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemEventService;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemEventTiming;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemEventView;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
-import de.tum.cit.aet.hephaestus.context.queries.ItemEventRecorded;
-import de.tum.cit.aet.hephaestus.context.queries.ItemEventService;
-import de.tum.cit.aet.hephaestus.context.queries.ItemEventTiming;
-import de.tum.cit.aet.hephaestus.context.queries.ItemEventView;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.testmode.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewRequest;
@@ -43,7 +43,7 @@ public class ReviewOccasions {
         evaluation = observer;
     }
 
-    public record View(ItemEventName name, @Nullable String itemVersion, ItemEventState state, Instant recordedAt) {}
+    public record View(EventType name, @Nullable String itemVersion, ItemEventState state, Instant recordedAt) {}
 
     @Transactional(readOnly = true)
     public Optional<View> find(long workspaceId, UUID id) {
@@ -51,7 +51,7 @@ public class ReviewOccasions {
         return repository
                 .find(workspaceId, id)
                 .map(row -> new View(
-                        new ItemEventName(row.getName()),
+                        EventType.of(row.getName()),
                         row.getItemVersion(),
                         ItemEventState.valueOf(row.getState()),
                         row.getRecordedAt()));
@@ -118,16 +118,13 @@ public class ReviewOccasions {
                     instanceof OccasionSettlement.Next.Decide decision)
                 changed = decide(ws, event.eventId(), state, decision.state(), decision.reason());
         } else if (changed && fact.itemVersion() != null) openTogether(ws, fact, now);
-        var terminal = windows.terminalNames(fact.name().kind());
-        if (!terminal.isEmpty()) {
-            for (var early : repository.closed(ws, event.itemId(), terminal))
-                decide(
-                        ws,
-                        early.getId(),
-                        ItemEventState.valueOf(early.getState()),
-                        ItemEventState.WITHHELD,
-                        ReviewRequestReason.ITEM_CLOSED);
-        }
+        for (var early : repository.closed(ws, event.itemId(), OccasionKind.ENDS))
+            decide(
+                    ws,
+                    early.getId(),
+                    ItemEventState.valueOf(early.getState()),
+                    ItemEventState.WITHHELD,
+                    ReviewRequestReason.ITEM_CLOSED);
         return changed;
     }
 
@@ -135,7 +132,7 @@ public class ReviewOccasions {
     private static boolean waitsForItsVersion(ItemEventView.Stop stop, ItemEventView fact) {
         return stop == ItemEventView.Stop.TIME_UNKNOWN
                 && fact.itemVersion() != null
-                && ProductItemQuery.hasWorkVersion(fact.name().kind().value());
+                && ProductItemQuery.hasWorkVersion(fact.kind().value());
     }
 
     /**
@@ -196,7 +193,7 @@ public class ReviewOccasions {
     public void postponeWindow(long workspaceId, long itemId, ItemKind kind, UUID eventId, Instant dueBy) {
         owners.ofWorkspaceJob(workspaceId);
         var open = openRows(repository.findOpen(workspaceId, itemId));
-        var window = windows.offered(kind, open, eventId);
+        var window = windows.offered(open, eventId);
         var others =
                 window.stream().map(Open::id).filter(id -> !id.equals(eventId)).toList();
         if (!others.isEmpty())
@@ -214,7 +211,7 @@ public class ReviewOccasions {
         return rows.stream()
                 .map(row -> new Open(
                         row.getId(),
-                        new ItemEventName(row.getName()),
+                        EventType.of(row.getName()),
                         row.getItemVersion(),
                         ItemEventState.valueOf(row.getState()),
                         row.getReason() == null ? null : ReviewRequestReason.valueOf(row.getReason()),
@@ -230,7 +227,7 @@ public class ReviewOccasions {
      */
     public record Open(
             UUID id,
-            ItemEventName name,
+            EventType name,
             String itemVersion,
             ItemEventState state,
             @Nullable ReviewRequestReason reason,

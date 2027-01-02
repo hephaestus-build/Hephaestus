@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.evidence.host.dto;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.CapturedExtent;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.BoardCaptures;
-import de.tum.cit.aet.hephaestus.context.evidence.CapturedExtent;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;

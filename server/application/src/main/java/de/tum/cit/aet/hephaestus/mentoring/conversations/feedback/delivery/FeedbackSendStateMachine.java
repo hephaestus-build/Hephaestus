@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery;
 
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackStopReason;

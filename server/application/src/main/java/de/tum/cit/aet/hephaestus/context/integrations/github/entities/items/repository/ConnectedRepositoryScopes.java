@@ -43,7 +43,6 @@ class ConnectedRepositoryScopes implements RepositoryScopeProvider {
     }
 
     private static boolean answers(ActiveConnection connection) {
-        return !connection.has(ConnectionProblemType.PROVIDER_SUSPENDED)
-                && !connection.has(ConnectionProblemType.CREDENTIAL_REFUSED);
+        return !connection.paused() && !connection.has(ConnectionProblemType.CREDENTIAL_REFUSED);
     }
 }

@@ -5,17 +5,13 @@ import { PracticeTextPill } from "@/domain/learning/PracticePill";
 
 import { cn } from "cn";
 import type { GroupRef, PracticeGroupStanding, PracticeStanding } from "@/api/types.gen";
+import { PracticeTable, StandingCell } from "@/areas/reviews/checks/summary/PracticeTable";
 import type { SortDirection } from "@/areas/reviews/vocabulary/practice-group-list-order";
 import { PracticeGroupStandingRing } from "@/areas/reviews/vocabulary/PracticeGroupStandingRing";
-import {
-	PracticeTable,
-	PracticeTableRow,
-	StandingCell,
-	SubjectCell,
-} from "@/areas/reviews/vocabulary/PracticeTable";
 import { countPracticeStandings } from "@/areas/reviews/vocabulary/standing-counts";
 import { StandingCountsList } from "@/areas/reviews/vocabulary/StandingCountsList";
 import { InfoTip } from "@/components/patterns/content/InfoTip";
+import { PracticeTableRow, SubjectCell } from "@/components/patterns/results/RecordRow";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TableCell } from "@/components/ui/table";

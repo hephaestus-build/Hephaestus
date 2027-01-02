@@ -7,11 +7,6 @@ import { isVisibleReference } from "@/domain/navigation/reference-visibility";
 import { toast } from "@/lib/toast";
 import { exampleReference } from "@/stories/integrations/test-data";
 
-import {
-	getPracticeTrialQueryKey,
-	getEvaluationTraceCallQueryKey,
-	getReviewQueryKey,
-} from "@/api/@tanstack/react-query.gen";
 import type {
 	ReviewDetail,
 	ReviewLineage,
@@ -29,10 +24,10 @@ import {
 	callJournal,
 	reviewCalls,
 } from "@/areas/evaluation/traces/review-call-fixtures";
-import { practiceCounts } from "@/areas/reviews/runs/admin/overview-fixtures";
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { SEVERITY_DEFS } from "@/domain/reviews/severity-defs";
 import { itemTrace } from "@/mocks/fixtures/review-items";
+import { practiceCounts } from "@/mocks/fixtures/review-overview";
 import {
 	problemDetail,
 	reviewDetail,
@@ -49,6 +44,7 @@ import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/p
 import { ACTIVE_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 import { apiPathOf } from "@/test/api-path";
 import { deferred, pending } from "@/test/async";
+import { cachedReadKey } from "@/test/cached-read-key";
 import { ObserverStub } from "@/test/observers";
 import { holdReadRetry } from "@/test/read-retry";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
@@ -844,7 +840,7 @@ it("shows the answer of this practice test only while the trial read allows it",
 		),
 	);
 	await act(async () => {
-		await queryClient.invalidateQueries({ queryKey: getPracticeTrialQueryKey({ path }) });
+		await queryClient.invalidateQueries({ queryKey: cachedReadKey("getPracticeTrial", path) });
 	});
 	await waitFor(() => expect(screen.queryByText("The timeout has no unit.")).toBeNull());
 	screen.getByText("This was a test of a practice.");
@@ -951,7 +947,9 @@ describe("the calls of a review", () => {
 			),
 		);
 		await act(async () => {
-			await queryClient.invalidateQueries({ queryKey: getEvaluationTraceCallQueryKey({ path }) });
+			await queryClient.invalidateQueries({
+				queryKey: cachedReadKey("getEvaluationTraceCall", path),
+			});
 		});
 		await screen.findByText("The details of this call are no longer available.");
 		expect(screen.queryByText(/The change links issue 42/u)).toBeNull();
@@ -1143,10 +1141,12 @@ describe("the way to a review an accepted ask created", () => {
 		expect(readsOf(NEW_ID).length).toBeGreaterThan(0);
 		expect(bodies).toHaveLength(1);
 		expect(
-			queryClient.getQueryData<ReviewDetail>(
-				getReviewQueryKey({ path: { workspaceSlug: "acme", reviewId: OLD_ID } }),
-			)?.status,
-		).toBe("PARTIAL");
+			queryClient
+				.getQueriesData<ReviewDetail>({
+					queryKey: cachedReadKey("getReview", { workspaceSlug: "acme", reviewId: OLD_ID }),
+				})
+				.map(([, review]) => review?.status),
+		).toStrictEqual(["PARTIAL"]);
 
 		// Back returns to the record asked from, as it was.
 		await act(async () => router.history.back());

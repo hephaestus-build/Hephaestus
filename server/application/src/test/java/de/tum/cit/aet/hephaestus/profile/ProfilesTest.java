@@ -10,27 +10,19 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.learning.material.contract.LearningEntries;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataErasureAudit;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.profile.ProfileChanges.AddLearningGoalDTO;
 import de.tum.cit.aet.hephaestus.profile.ProfileChanges.AddOwnNoteDTO;
 import de.tum.cit.aet.hephaestus.profile.ProfileChanges.SaveFeedbackPreferenceDTO;
-import de.tum.cit.aet.hephaestus.profile.ProfileChanges.SaveLearningGoalDTO;
 import de.tum.cit.aet.hephaestus.profile.ProfileChanges.SaveOwnNoteDTO;
-import de.tum.cit.aet.hephaestus.profile.goals.LearningGoal;
-import de.tum.cit.aet.hephaestus.profile.goals.LearningGoalRepository;
 import de.tum.cit.aet.hephaestus.profile.preferences.FeedbackPreference;
 import de.tum.cit.aet.hephaestus.profile.preferences.FeedbackPreferenceRepository;
 import de.tum.cit.aet.hephaestus.profile.privacy.ProfileRemovalAdapter;
 import de.tum.cit.aet.hephaestus.profile.reflections.OwnNote;
 import de.tum.cit.aet.hephaestus.profile.reflections.OwnNoteRepository;
-import java.time.Clock;
-import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -48,23 +40,14 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Tag("unit")
 class ProfilesTest {
-    private final LearningGoalRepository goals = mock(LearningGoalRepository.class);
     private final FeedbackPreferenceRepository preferences = mock(FeedbackPreferenceRepository.class);
     private final OwnNoteRepository notes = mock(OwnNoteRepository.class);
     private final OwnerScope owners = mock(OwnerScope.class);
     private final Removals removals = mock(Removals.class);
     private final PrivacyJournal journal = mock(PrivacyJournal.class);
-    private final ProfileRemovalAdapter removed = new ProfileRemovalAdapter(goals, preferences, notes, owners, journal);
-    private final Profiles profiles = new Profiles(
-            goals,
-            preferences,
-            notes,
-            mock(LearningEntries.class),
-            owners,
-            removals,
-            removed,
-            mock(PersonDataErasureAudit.class),
-            Clock.systemUTC());
+    private final ProfileRemovalAdapter removed = new ProfileRemovalAdapter(preferences, notes, owners, journal);
+    private final Profiles profiles =
+            new Profiles(preferences, notes, owners, removals, removed, mock(PersonDataErasureAudit.class));
 
     @BeforeEach
     void signIn() {
@@ -96,49 +79,6 @@ class ProfilesTest {
         assertThatThrownBy(() -> profiles.removeNote(id, 2)).isInstanceOf(ResponseStatusException.class);
         verify(notes, never()).saveAndFlush(any());
         verify(notes, never()).delete(any());
-
-        // The goal is gone, so a page that still shows it does not bring it back.
-        assertThatThrownBy(() -> profiles.saveGoal(
-                        null, id, new SaveLearningGoalDTO(3, LearningGoal.State.ACTIVE, "Review faster", null)))
-                .isInstanceOf(ResponseStatusException.class);
-        verify(goals, never()).saveAndFlush(any());
-    }
-
-    @Test
-    void shouldGiveARecreatedRecordAnIdThatNoDeletionNames() {
-        var stored = new ArrayList<LearningGoal>();
-        when(goals.findByAccountIdOrderByCreatedAtAscIdAsc(7)).thenReturn(stored);
-        when(goals.saveAndFlush(any())).thenAnswer(call -> {
-            stored.add(call.getArgument(0));
-            return call.getArgument(0);
-        });
-        profiles.saveNewGoal(null, new AddLearningGoalDTO("Review faster", null));
-        profiles.saveNewGoal(null, new AddLearningGoalDTO("Review faster", null));
-        assertThat(stored).hasSize(1);
-        var first = stored.getFirst().getId();
-        when(goals.findByIdAndAccountId(first, 7)).thenReturn(Optional.of(stored.getFirst()));
-        profiles.removeGoal(first, 1);
-        verify(journal).record(first, PrivacyJournalKind.RECORD_DELETED, Map.of("recordId", first));
-        stored.clear();
-        profiles.saveNewGoal(null, new AddLearningGoalDTO("Review faster", null));
-        assertThat(stored)
-                .singleElement()
-                .satisfies(goal -> assertThat(goal.getId()).isNotEqualTo(first));
-
-        // A restore brings the first goal back beside the second one, and only the first goes again.
-        var second = stored.getFirst();
-        var restored = new LearningGoal(
-                first,
-                7,
-                LearningGoal.StartedBy.PERSON,
-                "Review faster",
-                null,
-                LearningGoal.State.ACTIVE,
-                Instant.EPOCH);
-        stored.addFirst(restored);
-        removed.deleteAgain(7, Set.of(first));
-        verify(goals).deleteAll(List.of(restored));
-        assertThat(second.getId()).isNotEqualTo(first);
     }
 
     @Test
@@ -150,11 +90,9 @@ class ProfilesTest {
                         removed, PrivacyJournalKind.RECORD_DELETED, Map.<String, Object>of("recordId", removed)))
                 .thenReturn(true);
         profiles.removeNote(removed, 1);
-        profiles.removeGoal(removed, 1);
         profiles.removePreference(removed);
         var unknown = UUID.randomUUID();
         assertThatThrownBy(() -> profiles.removeNote(unknown, 1)).isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> profiles.removeGoal(unknown, 1)).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> profiles.removePreference(unknown)).isInstanceOf(ResponseStatusException.class);
         verify(notes, never()).delete(any());
         verify(journal, never()).record(any(), any(), any());
@@ -207,117 +145,6 @@ class ProfilesTest {
     }
 
     @Test
-    void shouldDeleteAForgottenGoalAgainAfterARestoreAndLeaveTheOthers() {
-        var forgotten = new LearningGoal(
-                UUID.randomUUID(),
-                7,
-                LearningGoal.StartedBy.PERSON,
-                "Review faster",
-                null,
-                LearningGoal.State.ACTIVE,
-                Instant.EPOCH);
-        var kept = new LearningGoal(
-                UUID.randomUUID(),
-                7,
-                LearningGoal.StartedBy.PERSON,
-                "Write smaller tests",
-                null,
-                LearningGoal.State.ACTIVE,
-                Instant.EPOCH);
-        when(goals.findByAccountIdOrderByCreatedAtAscIdAsc(7))
-                .thenReturn(List.of(forgotten, kept))
-                .thenReturn(List.of(kept));
-        removed.deleteAgain(7, Set.of(forgotten.getId()));
-        verify(goals).deleteAll(List.of(forgotten));
-        removed.deleteAgain(7, Set.of(forgotten.getId()));
-        verify(goals).deleteAll(List.of());
-        verify(goals, never()).saveAndFlush(any());
-    }
-
-    @Test
-    void shouldMakeTheGoalOfACallOnceAndNeverAfterThePersonRemovedIt() {
-        var made = new ArrayList<LearningGoal>();
-        when(goals.saveAndFlush(any())).thenAnswer(call -> {
-            LearningGoal saved = call.getArgument(0);
-            if (!made.contains(saved)) made.add(saved);
-            when(goals.findByIdAndAccountId(saved.getId(), 7)).thenReturn(Optional.of(saved));
-            return saved;
-        });
-        when(goals.findByAccountIdOrderByCreatedAtAscIdAsc(7)).thenReturn(made);
-        profiles.saveGoalFromSession(1, 7, null, "call", "Write smaller tests", "active");
-        profiles.saveGoalFromSession(1, 7, null, "call", "Write smaller tests", "active");
-        assertThat(made).singleElement().satisfies(goal -> {
-            assertThat(goal.getStartedBy()).isEqualTo(LearningGoal.StartedBy.HEPHAESTUS);
-            assertThat(goal.getRevision()).isEqualTo(1);
-        });
-        var id = made.getFirst().getId();
-        profiles.saveGoalFromSession(1, 7, id, "later call", "Write smaller tests", "reached");
-        assertThat(profiles.forSession(1, 7).goals()).singleElement().satisfies(goal -> {
-            assertThat(goal.state()).isEqualTo(LearningGoal.State.REACHED);
-            assertThat(goal.revision()).isEqualTo(2);
-        });
-        profiles.saveGoalFromSession(1, 7, id, "last call", "Write smaller tests", "ended");
-        assertThat(profiles.forSession(1, 7).goals()).isEmpty();
-        assertThat(profiles.read().goals()).hasSize(1);
-
-        made.clear();
-        when(goals.findByIdAndAccountId(id, 7)).thenReturn(Optional.empty());
-        when(journal.confirmIfRecorded(id, PrivacyJournalKind.RECORD_DELETED, Map.<String, Object>of("recordId", id)))
-                .thenReturn(true);
-        profiles.saveGoalFromSession(1, 7, null, "call", "Write smaller tests", "active");
-        profiles.saveGoalFromSession(1, 7, id, "later call", "Write smaller tests", "active");
-        assertThat(made).isEmpty();
-    }
-
-    /** A mark of a goal as reached sends only the state. */
-    @Test
-    void shouldKeepTheWordsAndTheCompetencyWhenOnlyTheStateChanges() {
-        var id = UUID.randomUUID();
-        var goal = new LearningGoal(
-                id,
-                7,
-                LearningGoal.StartedBy.PERSON,
-                "Write smaller tests",
-                new LearningGoal.Chosen(1, 21, "Testing"),
-                LearningGoal.State.ACTIVE,
-                Instant.EPOCH);
-        when(goals.findByIdAndAccountId(id, 7)).thenReturn(Optional.of(goal));
-
-        profiles.saveGoal(1L, id, new SaveLearningGoalDTO(1, LearningGoal.State.REACHED, null, null));
-        assertThat(goal.getWords()).isEqualTo("Write smaller tests");
-        assertThat(goal.getCompetencyId()).isEqualTo(21);
-        assertThat(goal.getRevision()).isEqualTo(2);
-
-        profiles.saveGoalFromSession(1, 7, id, "call", "Write small tests", "active");
-        assertThat(goal.getWords()).isEqualTo("Write small tests");
-        assertThat(goal.getWorkspaceId()).isEqualTo(1);
-        assertThat(goal.getCompetencyId()).isEqualTo(21);
-
-        // An empty text is a wish to remove it. One of the two stays.
-        profiles.saveGoal(1L, id, new SaveLearningGoalDTO(3, LearningGoal.State.ACTIVE, "", null));
-        assertThat(goal.getWords()).isNull();
-        assertThatThrownBy(() ->
-                        profiles.saveGoal(1L, id, new SaveLearningGoalDTO(4, LearningGoal.State.ACTIVE, null, "")))
-                .hasMessageContaining("Write a goal, or choose a competency.");
-        assertThat(goal.getCompetencyId()).isEqualTo(21);
-    }
-
-    @Test
-    void shouldGiveASessionNoGoalWithoutWords() {
-        when(goals.findByAccountIdOrderByCreatedAtAscIdAsc(7))
-                .thenReturn(List.of(new LearningGoal(
-                        UUID.randomUUID(),
-                        7,
-                        LearningGoal.StartedBy.PERSON,
-                        null,
-                        new LearningGoal.Chosen(1, 21, "Testing"),
-                        LearningGoal.State.ACTIVE,
-                        Instant.EPOCH)));
-        assertThat(profiles.forSession(1, 7).goals()).isEmpty();
-        assertThat(profiles.read().goals()).hasSize(1);
-    }
-
-    @Test
     void shouldKeepOnePreferenceForOneTarget() {
         var id = UUID.randomUUID();
         when(preferences.findByAccountIdOrderById(7))
@@ -326,7 +153,7 @@ class ProfilesTest {
                 .isInstanceOf(ResponseStatusException.class);
         profiles.savePreference(new SaveFeedbackPreferenceDTO("practice", "3", "With an example"));
         profiles.savePreferenceFromSession(7, "practice", "3", "call", "Long");
-        assertThat(profiles.forSession(1, 7).preferences()).singleElement().satisfies(one -> {
+        assertThat(profiles.forSession(7).preferences()).singleElement().satisfies(one -> {
             assertThat(one.id()).isEqualTo(id);
             assertThat(one.words()).isEqualTo("Long");
         });

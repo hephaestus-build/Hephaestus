@@ -60,7 +60,8 @@ class ConfigAuditElevationTest extends BaseUnitTest {
         TransactionSynchronizationManager.setActualTransactionActive(true);
         recorder.record(
                 workspaceId == null
-                        ? ConfigAuditEntry.instanceCreated(ConfigAuditEntityType.CATALOG_PRACTICE, "review", snapshot)
+                        ? ConfigAuditEntry.instanceCreated(
+                                ConfigAuditEntityType.LEARNING_CATALOG_ENTRY, "review", snapshot)
                         : ConfigAuditEntry.created(
                                 ConfigAuditEntityType.PRACTICE_DEFINITION, 1L, workspaceId, snapshot));
         var change = ArgumentCaptor.forClass(ConfigAuditEvent.class);

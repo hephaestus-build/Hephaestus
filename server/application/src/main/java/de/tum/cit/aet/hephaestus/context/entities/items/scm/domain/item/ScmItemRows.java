@@ -35,8 +35,8 @@ public class ScmItemRows {
             @Nullable StoredSource work) {}
 
     /**
-     * The items whose rows still say the same as the index: the same tool and repository, and for a review the same
-     * change. Any other item is absent. Removed items are in the answer.
+     * The items whose rows still say the same as the index: the same tool and repository.
+     * Any other item is absent. Removed items are in the answer.
      */
     List<Row> find(long workspaceId, List<Long> ids) {
         return ids.isEmpty() ? List.of() : join(items.nodes(workspaceId, ids));
@@ -100,7 +100,7 @@ public class ScmItemRows {
         return join(items.repositories(workspaceId));
     }
 
-    /** The row key is local to the type of work, so an issue and a review can have the same number. */
+    /** The row key is local to the type of work, so an issue and a pull request can have the same number. */
     private record Source(String kind, long id) {}
 
     private List<Row> join(List<Node> nodes) {
@@ -135,10 +135,7 @@ public class ScmItemRows {
     }
 
     private static boolean matches(Node node, StoredSource work) {
-        if (work.repositoryId() != node.getRepositoryId()) return false;
-        return !work.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)
-                || (ScmItemEvents.PULL_REQUEST.value().equals(node.getHolderKind())
-                        && Objects.equals(work.changeId(), node.getHolderRowId()));
+        return work.repositoryId() == node.getRepositoryId();
     }
 
     private static boolean isRepository(Node node) {

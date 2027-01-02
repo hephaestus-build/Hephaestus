@@ -3,11 +3,17 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, type Mock, vi } from "vitest";
 
+import type { PracticeDefinitionOptions } from "@/api/types.gen";
 import { pageBridge } from "@/lib/page-tools/bridge";
 import { deferred } from "@/test/async";
 import { renderWithRouter } from "@/test/router-harness";
 
-import { mockDefinitionOptions, practiceValueOf } from "./fixtures";
+import {
+	mockDefinitionOptions,
+	mockIssueItemType,
+	mockPullRequestItemType,
+	practiceValueOf,
+} from "./fixtures";
 import {
 	PracticeDefinitionForm,
 	type PracticeDefinitionSubmission,
@@ -15,12 +21,15 @@ import {
 
 type Submit = (value: PracticeDefinitionSubmission) => void | Promise<void>;
 
-async function renderCreateForm(onSubmit: Submit) {
+async function renderCreateForm(
+	onSubmit: Submit,
+	definitionOptions: PracticeDefinitionOptions = mockDefinitionOptions,
+) {
 	return renderWithRouter(
 		<PracticeDefinitionForm
 			mode="create"
 			groups={[]}
-			definitionOptions={mockDefinitionOptions}
+			definitionOptions={definitionOptions}
 			pending={false}
 			cancelAction={<Link to="/">Cancel</Link>}
 			onSubmit={onSubmit}
@@ -222,16 +231,15 @@ describe("the kind a practice is created for", () => {
 
 	it("restores each kind's conditions when the item kind changes", async () => {
 		await renderCreateForm(vi.fn());
-		fireEvent.click(screen.getByRole("radio", { name: /^Pull request review/u }));
 		fireEvent.click(screen.getByRole("button", { name: "Add condition" }));
-		const user = userEvent.setup();
-		await user.click(screen.getByRole("combobox", { name: "Source 1" }));
-		await user.click(await screen.findByRole("option", { name: "Review decision bodies" }));
-		fireEvent.click(screen.getByRole("radio", { name: /^Pull request\b(?! review)/u }));
-		expect(screen.queryByRole("combobox", { name: "Source 1" })).toBeNull();
-		fireEvent.click(screen.getByRole("radio", { name: /^Pull request review/u }));
-		expect(screen.getByRole("combobox", { name: "Source 1" }).textContent).toContain(
-			"Review decision bodies",
+		fireEvent.change(await screen.findByRole("textbox", { name: "File paths 1" }), {
+			target: { value: "**/*.swift" },
+		});
+		fireEvent.click(screen.getByRole("radio", { name: /^Issue/u }));
+		expect(screen.queryByRole("textbox", { name: "File paths 1" })).toBeNull();
+		fireEvent.click(screen.getByRole("radio", { name: /^Pull request/u }));
+		expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "File paths 1" }).value).toBe(
+			"**/*.swift",
 		);
 	});
 });
@@ -446,7 +454,8 @@ describe("a change that is undone", () => {
 	});
 
 	it("does not carry whole capture to another kind of work", async () => {
-		await renderCreateForm(vi.fn());
+		const sharing = { ...mockIssueItemType, readSources: mockPullRequestItemType.readSources };
+		await renderCreateForm(vi.fn(), { itemTypes: [mockPullRequestItemType, sharing] });
 		await chooseCore("Required");
 		fireEvent.click(await screen.findByRole("checkbox", { name: "Must be captured whole" }));
 		await waitFor(() =>
@@ -457,7 +466,7 @@ describe("a change that is undone", () => {
 			).toBe("true"),
 		);
 		await chooseCore("Off");
-		fireEvent.click(screen.getByRole("radio", { name: /^Pull request review/u }));
+		fireEvent.click(screen.getByRole("radio", { name: /^Issue/u }));
 		// The sources of the new kind start closed.
 		await waitFor(() =>
 			expect(

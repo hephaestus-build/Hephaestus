@@ -5,7 +5,7 @@ import tools.jackson.databind.JsonNode;
 
 /** The owning module registers all of its stores together. */
 public interface PersonDataCatalog {
-    List<PersonDataContributor> contributors();
+    List<Store> contributors();
 
     /** Connection, inbox and provider adapters register independently. The shared owner names no provider. */
     interface ProviderStores extends PersonDataCatalog {
@@ -21,8 +21,7 @@ public interface PersonDataCatalog {
 
     interface ConversationStores extends PersonDataCatalog {}
 
-    /** A local store projects only the selected keys, using the original scope for redaction.
-     * The removal registry only needs the contributor. */
+    /** A store exports and erases the same frozen selection. */
     interface Store extends PersonDataContributor {
         /**
          * Use the frozen row keys unless the store documents why it includes current rows. Never resolve the

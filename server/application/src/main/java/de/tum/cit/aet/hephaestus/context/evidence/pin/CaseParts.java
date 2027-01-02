@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Matc
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Search;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceDependencies;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkReads;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkReads.Opened;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkReads.Read;
@@ -41,6 +41,8 @@ record CaseParts(WorkReads work, ItemReaders readers, SharedParts receipts) {
             var declaration = read.reader().describe(address).orElseThrow(SecurityException::new);
             var names = new TreeSet<>(declaration.relations().keySet());
             names.remove("links");
+            // The home of the work is opened when a Workflow asks for it, never at each capture.
+            names.remove("contained_in");
             names.add("mentions");
             for (var name : names)
                 for (boolean incoming : List.of(false, true)) {

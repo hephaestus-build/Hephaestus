@@ -133,7 +133,7 @@ public record GitLabMergeRequestEventDTO(
             @NonNull String action,
             @JsonProperty("source_branch") @NonNull String sourceBranch,
             @JsonProperty("target_branch") @NonNull String targetBranch,
-            boolean draft,
+            @Nullable Boolean draft,
             @JsonProperty("author_id") @NonNull Long authorId,
             @JsonProperty("merge_user_id") @Nullable Long mergeUserId,
             @JsonProperty("milestone_id") @Nullable Long milestoneId,

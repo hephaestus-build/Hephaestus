@@ -6,15 +6,13 @@ import { REVIEW_STATUS_DEFS } from "@/domain/reviews/review-status-defs";
 import { shownFigure, type ShownSum, shownSum } from "@/lib/small-counts";
 
 import type { OutcomeMixProps } from "./OutcomeMix";
+import { type OutcomeScope, type OutcomeSlot, scopeSearch } from "./review-list-target";
 import {
 	ENDED_REVIEW_STATUSES,
 	markedIncorrectSlot,
 	OUTCOME_LEGEND_LABELS,
-	type OutcomeScope,
-	type OutcomeSlot,
 	resultSlots,
 	reviewSlots,
-	scopeSearch,
 	slotsTotal,
 } from "./review-outcomes";
 

@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.context.integrations.figma.queries;
 
 import de.tum.cit.aet.hephaestus.accounts.account.principal.CurrentAccount;
 import de.tum.cit.aet.hephaestus.accounts.account.principal.InstalledClientKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.CapturedExtent;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.BoardIndexer;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.context.evidence.CapturedExtent;
 import de.tum.cit.aet.hephaestus.context.evidence.submission.capture.CapturedWorkRepository;
 import de.tum.cit.aet.hephaestus.context.evidence.submission.capture.CapturingMembers;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;

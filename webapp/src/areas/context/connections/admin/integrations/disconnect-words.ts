@@ -19,7 +19,14 @@ type Words<TCategory extends string> = Readonly<
 >;
 
 const ERASED: Words<ErasedCategory> = {
-	WORK: ({ scm }) => `Issues, ${scm?.change.many ?? "code changes"}, comments and commits`,
+	WORK: ({ scm }) =>
+		andList.format([
+			"Issues",
+			scm?.change.many ?? "code changes",
+			...(scm?.otherWork ?? []),
+			"comments",
+			"commits",
+		]),
 	REPOSITORIES: ({ scm }) => `Followed ${scm?.scope.many ?? "resources"} and who can read them`,
 	TEAMS: ({ scm }) => `${scm?.teams ?? "Teams"} and memberships from this connection`,
 	ACTIVITY: () => "Activity from this connection",

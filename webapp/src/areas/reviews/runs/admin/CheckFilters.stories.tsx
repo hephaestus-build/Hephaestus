@@ -8,7 +8,7 @@ import { practiceGroups, workspacePractices } from "@/mocks/fixtures/review-reco
 import { clearedResultFacets, CheckFilters } from "./CheckFilters";
 import { clearedScope } from "./review-scope";
 import type { ChecksSearch } from "./review-search";
-import { STORY_GROUPS, STORY_PRACTICES } from "./story-scope-sources";
+import { STORY_GROUPS, STORY_PRACTICES } from "./story-scope-fixtures";
 
 const UNFILTERED = {
 	outcome: undefined,

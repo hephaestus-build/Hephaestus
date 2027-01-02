@@ -40,22 +40,15 @@ final class WorkspacesDataOwner implements DataOwner {
     }
 
     @Override
-    public Map<String, Policy> stores() {
-        return local.policies();
+    public Map<String, Step> stores() {
+        return local.steps();
     }
 
     @Override
-    public Found find(Search search) {
-        return local.find(search);
-    }
-
-    @Override
-    public Result erase(Removal removal) {
-        if (!(removal instanceof EraseReferences account)) return local.erase(removal);
+    public void eraseReferences(long accountId) {
         // A personal space ends with its owner's account because nobody else can enter it.
-        personalSpace.erasePersonalSpace(account.accountId());
-        onboarding.eraseAccount(account.accountId());
-        return new Done(0);
+        personalSpace.erasePersonalSpace(accountId);
+        onboarding.eraseAccount(accountId);
     }
 
     @Override

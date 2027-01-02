@@ -292,6 +292,10 @@ class GitLabMergeRequestReadinessReaderTest extends BaseUnitTest {
 
         assertThat(decode(failed, List.of(error("approvedBy"))).approvers()).isNull();
         assertThat(decode(longer, List.of()).approvers()).isNull();
+        longer.put("approvedBy", connection(2, false, List.of(user(7, "tutor"))));
+        assertThat(decode(longer, List.of()).approvers()).isNull();
+        longer.put("approvedBy", Map.of("count", 0, "nodes", List.of()));
+        assertThat(decode(longer, List.of()).approvers()).isNull();
         assertThat(decode(empty, List.of()).approvers())
                 .as("GitLab listing nobody is an answer")
                 .isEmpty();

@@ -1,18 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import {
-	checkFigmaSelectionOptions,
-	createConnectionMutation,
-	disconnectConnectionMutation,
-	getIntegrationCatalogOptions,
-	getWorkspaceOptions,
-	listFigmaSelectionsOptions,
-	removeFigmaSelectionMutation,
-	selectFigmaFilesMutation,
-} from "@/api/@tanstack/react-query.gen";
-import type { IntegrationCatalogEntry, SelectFigmaFiles } from "@/api/types.gen";
+import type { IntegrationCatalogEntry } from "@/api/types.gen";
 import { connectionName } from "@/areas/context/connections/admin/integrations/connection-name";
-import type { IncludeFilesDialogProps } from "@/areas/context/connections/admin/integrations/figma/IncludeFilesDialog";
 import {
 	FIGMA_HEADING_ID,
 	type WorkspaceFigmaAccessProps,
@@ -21,15 +9,25 @@ import {
 	FIGMA_INCLUDE_ID,
 	WorkspaceFigmaConnection,
 } from "@/areas/context/connections/admin/integrations/WorkspaceFigmaConnection";
+import { connectionCatalog } from "@/areas/context/connections/hooks/connection-cache";
+import {
+	startConnection,
+	endConnection,
+} from "@/areas/context/connections/hooks/connection-changes-cache";
+import { useFigmaFiles } from "@/areas/context/connections/hooks/use-figma-files";
 import { disconnectTargetOf } from "@/areas/context/connections/lib/disconnect-target";
-import { selectedConnection } from "@/areas/context/connections/lib/live-connection";
+import {
+	selectedConnection,
+	syncStopped as stopsSync,
+} from "@/areas/context/connections/lib/live-connection";
 import { toolSource } from "@/domain/integrations/tools";
 import { problemDetailOf, stepUpChallengeOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 import {
 	credentialConfirmation,
 	useCredentialDraft,
-} from "@/routes/_authenticated/-credential-confirmation";
+} from "@/modules/accounts/signin/credential-confirmation";
+import { workspaceDetailsOptions } from "@/modules/organizations/workspaces/workspace-cache";
 import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
 import {
 	retainedRead,
@@ -38,123 +36,9 @@ import {
 } from "@/runtime/tanstack-query/retained-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 import { MissingConnection } from "./-MissingConnection";
+import { pauseSetup } from "./-PauseSetup";
 import type { ConnectionLevelProps } from "./-RepositoryConnection";
 import { ReviewSetup } from "./-ReviewSetup";
-
-/**
- * The files and folders of one connection, with the step that includes one more. `interrupted` is
- * the choice that a confirmation of the sign-in stopped, and the step starts from it again.
- */
-function useFigmaFiles(
-	workspaceSlug: string,
-	connectionId: number | undefined,
-	interrupted: SelectFigmaFiles | undefined,
-) {
-	const path = { workspaceSlug, connectionId: connectionId ?? 0 };
-	const options = listFigmaSelectionsOptions({ path });
-	const selections = useQuery({ ...options, gcTime: 0, enabled: connectionId !== undefined });
-	useQueryReadRefusal(options.queryKey, selections.isError, selections.error);
-	const { state, data } = retainedRead(selections);
-	const [endingId, setEndingId] = useState<string>();
-	const [initial, setInitial] = useState(interrupted);
-	const [includeOpen, setIncludeOpen] = useState(interrupted !== undefined);
-	const [checkedScope, setCheckedScope] = useState(interrupted?.scope);
-	const check = useQuery({
-		...checkFigmaSelectionOptions({ path, query: { scope: checkedScope ?? "" } }),
-		gcTime: 0,
-		// The admin asked and waits for the answer. Only a new press asks again.
-		retry: false,
-		staleTime: Infinity,
-		enabled: connectionId !== undefined && checkedScope !== undefined,
-	});
-	const include = useMutation({
-		...selectFigmaFilesMutation(),
-		onSuccess: async () => {
-			setIncludeOpen(false);
-			setCheckedScope(undefined);
-			await selections.refetch();
-		},
-		// The confirmation of the sign-in takes the place of the choice, and gives it back.
-		onError: (error, { body }) => {
-			if (stepUpChallengeOf(error)) {
-				setInitial(body);
-				setIncludeOpen(false);
-			}
-		},
-	});
-	const remove = useMutation({
-		...removeFigmaSelectionMutation(),
-		onSuccess: async () => {
-			setEndingId(undefined);
-			await selections.refetch();
-		},
-		onError: (error) =>
-			toast.error("Couldn’t remove the selection", { description: problemDetailOf(error) }),
-	});
-	function checked(): IncludeFilesDialogProps["check"] {
-		if (check.isFetching) {
-			return { status: "checking" };
-		}
-		if (check.isError) {
-			return { status: "error", message: problemDetailOf(check.error) };
-		}
-		if (checkedScope === undefined || !check.data) {
-			return { status: "idle" };
-		}
-		return {
-			status: "checked",
-			scope: checkedScope,
-			...check.data,
-			files: check.data.files ?? 0,
-			saving: include.isPending,
-			error:
-				include.isError && !stepUpChallengeOf(include.error)
-					? problemDetailOf(include.error)
-					: undefined,
-		};
-	}
-	function reset() {
-		setCheckedScope(undefined);
-		include.reset();
-	}
-	return {
-		confirmation: {
-			error: include.error,
-			reset: () => {
-				include.reset();
-				setIncludeOpen(true);
-			},
-			draft: include.variables?.body,
-		},
-		props: {
-			state,
-			selections: data ?? [],
-			removingId: remove.isPending ? remove.variables.path.selection : undefined,
-			endingId,
-			onEndingChange: (selection: { id: string } | undefined) => setEndingId(selection?.id),
-			onEnd: (selection: { id: string }) =>
-				remove.mutate({ path: { ...path, selection: selection.id } }),
-			includeOpen,
-			onIncludeOpenChange: (open: boolean) => {
-				reset();
-				setInitial(undefined);
-				setIncludeOpen(open);
-			},
-			initial,
-			check: checked(),
-			onCheck: (scope: string) => {
-				if (scope === checkedScope) {
-					void check.refetch();
-				} else {
-					setCheckedScope(scope);
-				}
-			},
-			onChange: reset,
-			onInclude: (scope: string, workspaceVisible: boolean) =>
-				include.mutate({ path, body: { scope, workspaceVisible } }),
-		},
-	};
-}
 
 /** A stored selection was readable when the admin included it. Only a failed list cannot say so. */
 function reviewReading(state: RetainedReadState, count: number, syncStopped: boolean) {
@@ -179,7 +63,7 @@ export function FigmaConnection({
 }: ConnectionLevelProps) {
 	const stored = useCredentialDraft(draft);
 	const client = useQueryClient();
-	const options = getIntegrationCatalogOptions({ path: { workspaceSlug } });
+	const options = connectionCatalog(workspaceSlug);
 	const query = useQuery(options);
 	useQueryReadRefusal(options.queryKey, query.isError, query.error);
 	const catalog = retainedRead(query);
@@ -189,19 +73,18 @@ export function FigmaConnection({
 	// The server refuses each action on a connection whose app or integration is turned off.
 	const usable = active && !notEnabled && entry.noActionReason !== "APP_UNAVAILABLE";
 	const connectionId = usable ? entry.connectionId : undefined;
-	// The server stops the sync of a connection with such a problem, and offers no action on it.
-	const syncStopped = entry?.noActionReason === "PROBLEM";
+	const syncStopped = stopsSync(entry);
 	const files = useFigmaFiles(
 		workspaceSlug,
 		connectionId,
 		stored && "scope" in stored ? stored : undefined,
 	);
-	const workspaceOptions = getWorkspaceOptions({ path: { workspaceSlug } });
+	const workspaceOptions = workspaceDetailsOptions(workspaceSlug);
 	const workspace = useQuery({ ...workspaceOptions, enabled: connectionId !== undefined });
 	useQueryReadRefusal(workspaceOptions.queryKey, workspace.isError, workspace.error);
 	const settings = retainedRead(workspace).data;
 	const connect = useMutation({
-		...createConnectionMutation(),
+		...startConnection,
 		onSuccess: (result) => {
 			if (result.nextAction?.type === "REDIRECT") {
 				window.location.assign(result.nextAction.url);
@@ -216,7 +99,7 @@ export function FigmaConnection({
 		},
 	});
 	const disconnect = useMutation({
-		...disconnectConnectionMutation(),
+		...endConnection,
 		onSuccess: async () => {
 			await client.invalidateQueries({ queryKey: options.queryKey });
 			toast.success("Figma disconnected");
@@ -286,6 +169,7 @@ export function FigmaConnection({
 						/>
 					)
 				}
+				pause={pauseSetup(workspaceSlug, entry, toolSource(kind).name)}
 				disconnect={
 					target && {
 						target,

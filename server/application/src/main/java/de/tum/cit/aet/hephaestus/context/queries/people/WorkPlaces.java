@@ -44,7 +44,6 @@ public class WorkPlaces {
     private final List<PlaceReader> readers;
     private final MemberWorkSources sources;
     private final IntegrationManifestRegistry manifests;
-    private final ToolWorkTypes types;
     private final SyncStatusService sync;
 
     /** The places in one read. Both page builders ask for the people of them next, so the readers stay with them. */
@@ -186,7 +185,7 @@ public class WorkPlaces {
                 fresh == null ? null : fresh.importing(),
                 fresh == null ? null : fresh.late(),
                 manifest.placeKinds().stream().map(PlaceKindDTO::from).toList(),
-                types.of(manifest),
+                ToolWorkTypes.of(manifest),
                 manifest.activityWords().stream().map(ActivityWordDTO::from).toList());
     }
 

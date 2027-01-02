@@ -404,8 +404,8 @@ async function other(
 			? { told: [{ item: "77", id: "linked", words: "0" }] }
 			: {}),
 		...(partType === "attachment" ? { partKey: "shot", image: env.IMAGE } : {}),
-		kind: "change",
-		common: "change",
+		kind: "pull_request",
+		common: "pull_request",
 		instructions: "",
 		filterHelp: "",
 		partTypes: {},
@@ -496,8 +496,8 @@ async function open(env: Env, key: string, body: z.infer<typeof call>["body"]) {
 	return ok({
 		...input,
 		state: "opened",
-		kind: "change",
-		common: "change",
+		kind: "pull_request",
+		common: "pull_request",
 		instructions: "",
 		filterHelp: "",
 		partTypes: {},

@@ -34,9 +34,10 @@ class PullRequestBeforeTest extends BaseUnitTest {
 
     @Test
     void shouldFindNothingWhenAReadOnlyFillsWhatACommentDidNotKnow() {
-        // A comment knows neither the head, nor a draft, nor whether the closed work was merged.
+        assertThat(events(pull(GitHubWork.State.OPEN, false, true, "a"), pull(GitHubWork.State.OPEN, false, null, "a")))
+                .isEmpty();
         assertThat(events(
-                        pull(GitHubWork.State.OPEN, false, false, null), pull(GitHubWork.State.OPEN, false, true, "a")))
+                        pull(GitHubWork.State.OPEN, false, null, null), pull(GitHubWork.State.OPEN, false, true, "a")))
                 .isEmpty();
         assertThat(events(
                         pull(GitHubWork.State.CLOSED, false, false, null),
@@ -57,7 +58,8 @@ class PullRequestBeforeTest extends BaseUnitTest {
                 .eventsUntil(now, EventContext.forSync(1L, null, IdentityProviderType.GITHUB, AT));
     }
 
-    private static PullRequest pull(GitHubWork.State state, boolean merged, boolean draft, @Nullable String head) {
+    private static PullRequest pull(
+            GitHubWork.State state, boolean merged, @Nullable Boolean draft, @Nullable String head) {
         var repository = new Repository();
         repository.setId(3L);
         repository.setName("work");

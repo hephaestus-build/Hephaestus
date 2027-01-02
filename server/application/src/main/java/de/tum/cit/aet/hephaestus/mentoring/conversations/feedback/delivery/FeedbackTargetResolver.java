@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery;
 
-import de.tum.cit.aet.hephaestus.context.commands.spi.CommentTarget;
+import de.tum.cit.aet.hephaestus.context.actions.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.Evidence;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.StoredWorkReads;

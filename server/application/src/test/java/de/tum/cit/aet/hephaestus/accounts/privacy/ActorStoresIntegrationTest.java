@@ -355,6 +355,24 @@ class ActorStoresIntegrationTest extends BaseIntegrationTest {
                 new Row(
                         "connection_audit",
                         with(workspace, Map.of("id", id, "connection_id", id, "actor_account_id", actor)));
+            case "connection_pause" ->
+                new Row(
+                        "connection",
+                        with(
+                                with(workspace, Map.of("id", id, "kind", "GITLAB", "state", "ACTIVE")),
+                                Map.of(
+                                        "config",
+                                        "{\"mode\":\"GITLAB\"}",
+                                        "origin",
+                                        "https://gitlab.example.org",
+                                        "server_url",
+                                        "https://gitlab.example.org",
+                                        "gitlab_group_id",
+                                        id,
+                                        "paused_at",
+                                        now,
+                                        "paused_by",
+                                        actor)));
             case "emergency_access" ->
                 new Row(
                         "emergency_access",
@@ -374,7 +392,7 @@ class ActorStoresIntegrationTest extends BaseIntegrationTest {
                                 workspace,
                                 Map.of(
                                         "item_id", id,
-                                        "name", "github.issue.opened",
+                                        "name", "opened",
                                         "found_by", "REQUEST",
                                         "item_version", "v1",
                                         "requested_by_id", actor)));
@@ -384,13 +402,22 @@ class ActorStoresIntegrationTest extends BaseIntegrationTest {
                         with(
                                 workspace,
                                 Map.of(
-                                        "id", id,
-                                        "learning_entry_id", id,
-                                        "number", 1,
-                                        "name", "Small changes",
-                                        "summary", "Why",
-                                        "created_by_id", actor,
-                                        "updated_by_id", actor)));
+                                        "id",
+                                        id,
+                                        "learning_entry_id",
+                                        id,
+                                        "type",
+                                        "COMPETENCY",
+                                        "number",
+                                        1,
+                                        "name",
+                                        "Small changes",
+                                        "summary",
+                                        "Why",
+                                        "created_by_id",
+                                        actor,
+                                        "updated_by_id",
+                                        actor)));
             case "oauth_state_nonce" ->
                 new Row("oauth_state_nonce", with(workspace, Map.of("kind", "GITHUB", "actor_account_id", actor)));
             case "practice_version" ->

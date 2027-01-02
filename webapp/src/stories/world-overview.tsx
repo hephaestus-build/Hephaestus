@@ -535,7 +535,7 @@ const YEAR_TYPES = [
 		noun: MERGE_REQUEST,
 	},
 	{
-		key: "gitlab.issue",
+		key: "gitlab.work_item",
 		provider: "GITLAB",
 		kind: "gitlab.work_item",
 		noun: { one: "issue", many: "issues" },
@@ -555,7 +555,7 @@ const YEAR_TYPES = [
 	{
 		key: "figma.board",
 		provider: "FIGMA",
-		kind: "design.board",
+		kind: "figma.board",
 		noun: { one: "board", many: "boards" },
 	},
 ] as const;

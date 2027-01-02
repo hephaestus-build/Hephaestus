@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { loginProvider } from "@/domain/accounts/login";
 
 import {
 	getSlackUserPreferencesOptions,
@@ -20,10 +19,7 @@ import { panelState, readInFlight } from "@/lib/panel-state";
 import { problemDetailOf, problemIsRetryable, problemStatusOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 import { toast } from "@/lib/toast";
-import { useAuth } from "@/runtime/auth/AuthContext";
 import { retryQuery } from "@/runtime/tanstack-query/query-defaults";
-
-import { useConnectedAccounts } from "@/areas/accounts/account/hooks/use-connected-accounts";
 
 /** Every Slack preference write, whichever workspace it changes. */
 const SLACK_PREFERENCE_WRITE_KEY = ["updateSlackUserPreferences"];
@@ -54,10 +50,16 @@ function slackPreferenceWorkspaceOf(variables: unknown): string | undefined {
 }
 
 /** What Hephaestus may read and when it may send a direct message in each workspace. */
-export function useSlackPreferences(returnTo: string): Omit<SlackPreferencesSectionProps, "title"> {
+export function useSlackPreferences({
+	accountLoading,
+}: {
+	/** It is not known yet whether the person connected Slack. */
+	accountLoading: boolean;
+}): Omit<
+	SlackPreferencesSectionProps,
+	"title" | "isSlackLinked" | "canConnectSlack" | "onConnectSlack"
+> {
 	const queryClient = useQueryClient();
-	const { linkAccount } = useAuth();
-	const { linkedIdentitiesQuery, identityProvidersQuery } = useConnectedAccounts();
 	const slackPreferencesQueryKey = getSlackUserPreferencesQueryKey({});
 	const [changedSlackWorkspaces, setChangedSlackWorkspaces] = useState<ReadonlySet<string>>(
 		new Set(),
@@ -182,13 +184,6 @@ export function useSlackPreferences(returnTo: string): Omit<SlackPreferencesSect
 			predicate: ({ state }) => slackPreferenceWorkspaceOf(state.variables) === workspaceSlug,
 		}) > 0;
 
-	const slackProvider = identityProvidersQuery.data?.find(
-		(provider) =>
-			loginProvider(provider.providerType).slackSettings && hasText(provider.registrationId),
-	);
-	const slackIdentity = linkedIdentitiesQuery.data?.find(
-		(identity) => loginProvider(identity.providerType).slackSettings,
-	);
 	const slackPreferencesQuery = useQuery({
 		...getSlackUserPreferencesOptions({}),
 		retry: (failureCount, error) => failureCount < 1 && retryQuery(failureCount, error),
@@ -200,13 +195,6 @@ export function useSlackPreferences(returnTo: string): Omit<SlackPreferencesSect
 				? []
 				: (slackPreferencesQuery.data?.workspaces ?? []),
 		changedWorkspaceSlugs: changedSlackWorkspaces,
-		isSlackLinked: Boolean(slackIdentity),
-		canConnectSlack: Boolean(slackProvider?.registrationId),
-		onConnectSlack: () => {
-			if (hasText(slackProvider?.registrationId)) {
-				linkAccount(slackProvider.registrationId, returnTo);
-			}
-		},
 		// One write per workspace at a time; another workspace's write never holds this one up.
 		onToggleChannelMessages: (workspaceSlug, channelMessagesAllowed, bindingRevision) => {
 			if (channelMessagesAllowed && !hasText(bindingRevision)) {
@@ -239,15 +227,14 @@ export function useSlackPreferences(returnTo: string): Omit<SlackPreferencesSect
 		},
 		directMessagesPendingSlugs: directPendingSlugs,
 		directMessagesErrors: directErrors,
-		state:
-			linkedIdentitiesQuery.isPending || identityProvidersQuery.isPending
-				? { status: "loading" }
-				: panelState(slackPreferencesQuery, () => ({
-						status: "ready" as const,
-						pending: readInFlight(slackPreferencesQuery),
-						onReload: () => {
-							void slackPreferencesQuery.refetch({ cancelRefetch: false });
-						},
-					})),
+		state: accountLoading
+			? { status: "loading" }
+			: panelState(slackPreferencesQuery, () => ({
+					status: "ready" as const,
+					pending: readInFlight(slackPreferencesQuery),
+					onReload: () => {
+						void slackPreferencesQuery.refetch({ cancelRefetch: false });
+					},
+				})),
 	};
 }

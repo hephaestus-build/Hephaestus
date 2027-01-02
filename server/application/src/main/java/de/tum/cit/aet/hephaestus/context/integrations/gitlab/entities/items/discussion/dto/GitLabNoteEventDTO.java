@@ -42,8 +42,6 @@ public record GitLabNoteEventDTO(
             boolean system,
             boolean internal,
             @Nullable Object position,
-            // GitLab moves position with the diff. This one stays where the note was written.
-            @JsonProperty("original_position") @Nullable Object originalPosition,
             String action,
             String url,
             @JsonProperty("created_at") String createdAt,
@@ -77,7 +75,7 @@ public record GitLabNoteEventDTO(
             String title,
             String description,
             String state,
-            boolean draft,
+            @Nullable Boolean draft,
             @JsonProperty("source_branch") String sourceBranch,
             @JsonProperty("target_branch") String targetBranch,
             String url,

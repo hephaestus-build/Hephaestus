@@ -12,7 +12,7 @@ import type {
 /**
  * Take an entry of the catalog
  *
- * A competency brings its material that the workspace does not have yet.
+ * It brings everything that helps with it and that the workspace does not have yet, step by step.
  */
 export const takeFromLearningCatalog = <ThrowOnError extends boolean = false>(
 	options: Options<TakeFromLearningCatalogData, ThrowOnError>,

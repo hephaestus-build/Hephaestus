@@ -71,13 +71,18 @@ public interface PinnedEvidence {
         }
     }
 
+    /** The item that a search looked at, which can be a linked one, and its version then. */
+    record Searched(long item, String version) {}
+
     /** A place of an item at any version. The member is absent when it is the whole part. */
     record Spot(long item, String part, @Nullable String member) {}
 
     /**
      * @param cited the sources that the result quotes, by their source
      * @param addresses where each source is
+     * @param searched what each receipt looked at, by its id. One that looked for items is absent
      * @param makers the maker of each place that the run opened. A place without a byline is absent
+     * @param people who holds each role of the item, when the run opened the item itself. The tool may not name a role
      * @param listed each place that a complete listing of its part holds, by the part
      * @param read the parts and relations that the run read to their end
      * @param digests the digest of the text of each place that the run read to its end. It changes only with the text
@@ -85,14 +90,18 @@ public interface PinnedEvidence {
     record VerifiedResult(
             Map<String, PinnedSources.Entry> cited,
             Map<String, Address> addresses,
+            Map<String, Searched> searched,
             Map<Place, Maker> makers,
+            Map<String, Set<PersonIdentity>> people,
             Map<String, Set<Place>> listed,
             Set<String> read,
             Map<Spot, String> digests) {
         public VerifiedResult {
             cited = Map.copyOf(cited);
             addresses = Map.copyOf(addresses);
+            searched = Map.copyOf(searched);
             makers = Map.copyOf(makers);
+            people = Map.copyOf(people);
             listed = Map.copyOf(listed);
             read = Set.copyOf(read);
             digests = Map.copyOf(digests);

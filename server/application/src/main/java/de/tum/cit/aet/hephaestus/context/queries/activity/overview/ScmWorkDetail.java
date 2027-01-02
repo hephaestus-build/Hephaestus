@@ -5,11 +5,11 @@ import static de.tum.cit.aet.hephaestus.context.queries.spi.WorkDetailReader.FIR
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference.Visible;
-import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.ReviewedDiff;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemReferences;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemTransactions;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmLinks;
@@ -280,7 +280,7 @@ public class ScmWorkDetail {
                 source,
                 pull ? WorkItemDTO.WorkItemType.PULL_REQUEST : WorkItemDTO.WorkItemType.ISSUE,
                 StoredWork.State.valueOf(row.state()),
-                Boolean.TRUE.equals(row.draft()),
+                pull ? row.draft() : null,
                 row.decision(),
                 // The checks belong to the code.
                 files ? row.currentChecks() : null,

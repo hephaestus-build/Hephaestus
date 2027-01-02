@@ -1,10 +1,14 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMatch } from "@tanstack/react-router";
 
-import { getWorkspaceOptions, listWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
 import { combinePanelStates, failedReadInFlight } from "@/lib/panel-state";
 import { problemIsRetryable } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
+import {
+	ownMembershipOptions,
+	workspaceDetailsOptions,
+	workspaceListOptions,
+} from "@/modules/organizations/workspaces/workspace-cache";
 import {
 	retainedReadFailure,
 	type RetainedReadState,
@@ -12,9 +16,8 @@ import {
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 import { accountName, workspaceIdentity } from "@/domain/people/account-name";
-import { hasMinimumWorkspaceRole } from "@/domain/workspaces/workspace-roles";
+import { hasMinimumWorkspaceRole } from "@/modules/organizations/workspaces/shared/workspace-roles";
 import { useAuth } from "@/runtime/auth/AuthContext";
-import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 
 import { useActiveWorkspaceSlug } from "./use-active-workspace";
 
@@ -39,9 +42,7 @@ export function useWorkspaceAccess() {
 	// The target identity survives a pending or refused read; member chrome cannot take its place.
 	const chromeWorkspaceSlug = administrationTarget === undefined ? memberWorkspaceSlug : undefined;
 	const chromeWorkspace = administrationTarget === undefined ? memberWorkspace : undefined;
-	const administrationOptions = getWorkspaceOptions({
-		path: { workspaceSlug: administrationTarget?.workspaceSlug ?? "" },
-	});
+	const administrationOptions = workspaceDetailsOptions(administrationTarget?.workspaceSlug ?? "");
 	const administrationQuery = useQuery({
 		...administrationOptions,
 		enabled: administrationTarget !== undefined,
@@ -58,7 +59,7 @@ export function useWorkspaceAccess() {
 			: undefined;
 
 	const membershipQuery = useQuery({
-		...workspaceMembershipQueryOptions(chromeWorkspaceSlug ?? ""),
+		...ownMembershipOptions(chromeWorkspaceSlug ?? ""),
 		enabled: Boolean(chromeWorkspaceSlug) && isAuthenticated && !authLoading,
 	});
 
@@ -107,7 +108,7 @@ export function useWorkspaceAccess() {
 				// from the read still running, and re-enable Retry before it settles.
 				if (workspacesError !== null) {
 					void queryClient.refetchQueries(
-						{ queryKey: listWorkspacesQueryKey(), exact: true },
+						{ queryKey: workspaceListOptions().queryKey, exact: true },
 						{ cancelRefetch: false },
 					);
 				}

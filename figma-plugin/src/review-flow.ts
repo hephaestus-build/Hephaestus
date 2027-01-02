@@ -11,7 +11,7 @@ import { isolated } from "./isolated.ts";
 import type { StoredBoard } from "./messages.ts";
 import type { PageExtent } from "./previewer.ts";
 
-const BOARD_KIND = "design.board";
+const BOARD_KIND = "figma.board";
 /** The request for a review takes no more practices (`HostBoardReviewRequestDTO.MAX_PRACTICES`). */
 export const MAX_PRACTICES = 50;
 const FAST_POLL_MS = 5000;

@@ -45,13 +45,6 @@ public final class ScmCaptureFixtures {
     public static Work context(JsonNode fixture, boolean issue, WorkspaceConnectionRef integration) {
         long source = fixture.path(issue ? "issue_id" : "pull_request_id").asLong(1);
         long repository = fixture.path("repository_id").asLong(1);
-        Long review = fixture.path("review_id").isIntegralNumber()
-                ? fixture.path("review_id").asLong()
-                : null;
-        if (!fixture.path("subject_role").asString("AUTHOR").equals("REVIEWER")) review = null;
-        Long reviewer = fixture.path("about_user_id").isIntegralNumber()
-                ? fixture.path("about_user_id").asLong()
-                : null;
         String head = fixture.has("commit_sha") && fixture.path("commit_sha").isNull()
                 ? null
                 : fixture.path("commit_sha").asString("a".repeat(40));
@@ -67,17 +60,12 @@ public final class ScmCaptureFixtures {
                 head,
                 base,
                 fixture.path("source_branch").asString("feature"),
-                fixture.path("target_branch").asString("main"),
-                review,
-                reviewer);
+                fixture.path("target_branch").asString("main"));
         var kind = new ItemKind(
                 IntegrationKind.GITLAB.equals(integration.kind())
                         ? (issue ? ItemKind.GITLAB_WORK_ITEM : ItemKind.GITLAB_MERGE_REQUEST)
-                        : (issue
-                                ? ItemKind.GITHUB_ISSUE
-                                : review == null ? ItemKind.GITHUB_PULL_REQUEST : ItemKind.GITHUB_PULL_REQUEST_REVIEW));
-        var item = new ItemRef(
-                integration.workspaceId(), review == null ? source : source + 1, kind, integration.connectionId());
+                        : (issue ? ItemKind.GITHUB_ISSUE : ItemKind.GITHUB_PULL_REQUEST));
+        var item = new ItemRef(integration.workspaceId(), source, kind, integration.connectionId());
         var version = new ItemVersion(fixture.path("itemVersion").asString("fixture"), null);
         var snapshot = ItemFixtures.snapshot(item, Map.of())
                 .version(version)

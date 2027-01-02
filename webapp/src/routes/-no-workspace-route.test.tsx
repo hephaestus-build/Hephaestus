@@ -2,7 +2,7 @@ import { act, screen } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getInstanceToolsQueryKey } from "@/api/@tanstack/react-query.gen";
+import { instanceToolsOptions } from "@/areas/context/connections/use-create-workspace";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { server } from "@/mocks/server";
 import { ObserverStub } from "@/test/observers";
@@ -51,7 +51,7 @@ describe("No workspace", () => {
 
 		policy.answer = "SELF_SERVICE";
 		await act(async () => {
-			await queryClient.invalidateQueries({ queryKey: getInstanceToolsQueryKey() });
+			await queryClient.invalidateQueries({ queryKey: instanceToolsOptions().queryKey });
 		});
 		await screen.findByRole("link", { name: "Create workspace" });
 	});

@@ -26,7 +26,7 @@ void test("the export has everything", async () => {
 	await reviewedBoard(place, editor, await boardReviews(base), board);
 	const theirs = { goal: marker("goal"), question: marker("question") };
 	await colleague.json("PUT", "/user/ai-choice", { choice: "CLOUD" });
-	await colleague.json("POST", "/user/profile/goals", { words: theirs.goal });
+	await colleague.json("POST", "/user/plans/goals", { words: theirs.goal });
 	await colleague.json("POST", `${place}/conversation/turns`, {
 		requestId: randomUUID(),
 		text: theirs.question,

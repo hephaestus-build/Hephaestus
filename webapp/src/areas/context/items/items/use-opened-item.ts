@@ -1,8 +1,8 @@
 import { queryOptions, skipToken, useQueries, useQuery } from "@tanstack/react-query";
 import { getWorkItemOptions } from "@/api/@tanstack/react-query.gen";
 import type { GetWorkItemResponse } from "@/api/types.gen";
-import type { OwnItem } from "@/domain/integrations/contract/define-integration";
-import { byProvider, typeOfReference, workTypeOfKey } from "@/domain/integrations/registry";
+import type { OwnItem, OwnItemRead } from "@/domain/integrations/contract/define-integration";
+import { typeOfReference, workTypeOfKind } from "@/domain/integrations/registry";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 /** One item as its page reads it: the answer that all tools share, or the tool's own. */
@@ -24,17 +24,25 @@ export interface OpenedItemKey {
 	type?: string;
 }
 
+/** The tools that have a read of their own, by provider. Who joins the tools gives them. */
+export type OwnItemReads = ReadonlyMap<string, OwnItemRead>;
+
 /** The tool that the type of an address names, if that tool has its own read. */
-function toolOfType(type: string | undefined) {
-	const provider = type === undefined ? undefined : workTypeOfKey(type)?.provider;
-	return provider !== undefined && byProvider.get(provider)?.item ? provider : undefined;
+function toolOfType(reads: OwnItemReads, type: string | undefined) {
+	const provider = type === undefined ? undefined : workTypeOfKind(type)?.provider;
+	return provider !== undefined && reads.has(provider) ? provider : undefined;
 }
 
 /** The tool's own read of the item, once the address or the lookup says which tool has it. */
-function ownItemOptions(path: ItemPath, provider: string | undefined, type?: string) {
-	const read = provider === undefined ? undefined : byProvider.get(provider)?.item;
+function ownItemOptions(
+	reads: OwnItemReads,
+	path: ItemPath,
+	provider: string | undefined,
+	type?: string,
+) {
+	const read = provider === undefined ? undefined : reads.get(provider);
 	return queryOptions<OwnItem>({
-		// oxlint-disable-next-line hephaestus/no-manual-query-key -- Each tool has its own operation, and the extension loads the tools without the generated client.
+		// oxlint-disable-next-line hephaestus/no-manual-query-key -- Each tool has its own operation. This key names the tool instead, for the page and the levels over it.
 		queryKey: ["own-item", provider, path, type],
 		queryFn: read ? async ({ signal }) => read(path, signal, type) : skipToken,
 		gcTime: 0,
@@ -47,14 +55,20 @@ function ownItemOptions(path: ItemPath, provider: string | undefined, type?: str
  * a lookup then says which tool has the item, and nothing of the lookup is shown beside the tool's
  * own answer.
  */
-export function useOpenedItem(workspaceSlug: string, itemId: string, type?: string) {
+export function useOpenedItem(
+	reads: OwnItemReads,
+	workspaceSlug: string,
+	itemId: string,
+	type?: string,
+) {
 	const path = { workspaceSlug, itemId };
-	const named = toolOfType(type);
+	const named = toolOfType(reads, type);
 	const options = getWorkItemOptions({ path });
 	// Each visit checks access to the discussion and the reader’s own review again.
 	const lookup = useQuery({ ...options, staleTime: 0, gcTime: 0, enabled: named === undefined });
 	useQueryReadRefusal(options.queryKey, lookup.isError, lookup.error);
 	const ownOptions = ownItemOptions(
+		reads,
 		path,
 		named ?? (lookup.isFetchedAfterMount ? lookup.data?.item.reference.origin.provider : undefined),
 		named === undefined ? lookup.data && typeOfReference(lookup.data.item.reference) : type,
@@ -65,7 +79,11 @@ export function useOpenedItem(workspaceSlug: string, itemId: string, type?: stri
 }
 
 /** The answers that the levels of these items fetched. Reads nothing itself. */
-export function useOpenedItems(workspaceSlug: string, items: readonly OpenedItemKey[]) {
+export function useOpenedItems(
+	reads: OwnItemReads,
+	workspaceSlug: string,
+	items: readonly OpenedItemKey[],
+) {
 	const lookups = useQueries({
 		queries: items.map(({ id }) => ({
 			...getWorkItemOptions({ path: { workspaceSlug, itemId: id } }),
@@ -75,8 +93,9 @@ export function useOpenedItems(workspaceSlug: string, items: readonly OpenedItem
 	});
 	const ownOptions = items.map(({ id, type }, index) => {
 		const lookup = lookups[index]?.data?.item.reference;
-		const named = toolOfType(type);
+		const named = toolOfType(reads, type);
 		return ownItemOptions(
+			reads,
 			{ workspaceSlug, itemId: id },
 			named ?? lookup?.origin.provider,
 			named === undefined ? lookup && typeOfReference(lookup) : type,

@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmReferences;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRegistration;
@@ -176,7 +175,6 @@ class RepositoryMethodsTenancyIntegrationTest extends BaseIntegrationTest {
         if (type == ItemKind.class) return new ItemKind("source.kind");
         // An item reference refuses an id of zero.
         if (type == ItemRef.class) return new ItemRef(1L, 1L, new ItemKind("source.kind"), null);
-        if (type == ItemEventName.class) return new ItemEventName("source.kind.changed");
         // A `TYPE(x) = :type` parameter needs a mapped class, so the placeholder is the declared bound.
         if (type == Class.class)
             return Objects.requireNonNull(declared.getGeneric(0).resolve(), declared::toString);

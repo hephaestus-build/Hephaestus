@@ -17,33 +17,32 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.signin.auth.VerifiedAccountAbsorption;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionAttempt;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionExecutor;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionResult;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionTestSupport;
-import de.tum.cit.aet.hephaestus.context.commands.action.AgentActions;
-import de.tum.cit.aet.hephaestus.context.commands.action.DeliveryKeys;
-import de.tum.cit.aet.hephaestus.context.commands.spi.CommentAnchor;
-import de.tum.cit.aet.hephaestus.context.commands.spi.CommentBatch;
-import de.tum.cit.aet.hephaestus.context.commands.spi.CommentTarget;
-import de.tum.cit.aet.hephaestus.context.commands.spi.CopyDisposition;
-import de.tum.cit.aet.hephaestus.context.commands.spi.CopyForm;
-import de.tum.cit.aet.hephaestus.context.commands.spi.CopyReceipt;
-import de.tum.cit.aet.hephaestus.context.commands.spi.CopyUpdateKind;
-import de.tum.cit.aet.hephaestus.context.commands.spi.CopyUpdateReceipt;
-import de.tum.cit.aet.hephaestus.context.commands.spi.CopyWriteFence;
-import de.tum.cit.aet.hephaestus.context.commands.spi.CopyWriteResult;
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackSendAction;
-import de.tum.cit.aet.hephaestus.context.commands.spi.InlineComment;
-import de.tum.cit.aet.hephaestus.context.commands.spi.InlineCommentWriter;
-import de.tum.cit.aet.hephaestus.context.commands.spi.LiveHead;
-import de.tum.cit.aet.hephaestus.context.commands.spi.SummaryComment;
-import de.tum.cit.aet.hephaestus.context.commands.spi.SummaryCommentWriter;
-import de.tum.cit.aet.hephaestus.context.commands.spi.SummaryReceipt;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionAttempt;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionExecutor;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionResult;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.AgentActions;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.context.actions.spi.CommentAnchor;
+import de.tum.cit.aet.hephaestus.context.actions.spi.CommentBatch;
+import de.tum.cit.aet.hephaestus.context.actions.spi.CommentTarget;
+import de.tum.cit.aet.hephaestus.context.actions.spi.CopyDisposition;
+import de.tum.cit.aet.hephaestus.context.actions.spi.CopyForm;
+import de.tum.cit.aet.hephaestus.context.actions.spi.CopyReceipt;
+import de.tum.cit.aet.hephaestus.context.actions.spi.CopyUpdateKind;
+import de.tum.cit.aet.hephaestus.context.actions.spi.CopyUpdateReceipt;
+import de.tum.cit.aet.hephaestus.context.actions.spi.CopyWriteFence;
+import de.tum.cit.aet.hephaestus.context.actions.spi.CopyWriteResult;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackSendAction;
+import de.tum.cit.aet.hephaestus.context.actions.spi.InlineComment;
+import de.tum.cit.aet.hephaestus.context.actions.spi.InlineCommentWriter;
+import de.tum.cit.aet.hephaestus.context.actions.spi.LiveHead;
+import de.tum.cit.aet.hephaestus.context.actions.spi.SummaryComment;
+import de.tum.cit.aet.hephaestus.context.actions.spi.SummaryCommentWriter;
+import de.tum.cit.aet.hephaestus.context.actions.spi.SummaryReceipt;
 import de.tum.cit.aet.hephaestus.context.connections.TestTool;
-import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.Evidence;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
@@ -115,9 +114,6 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
 
     @Autowired
     protected FeedbackVisibilityService visibility;
-
-    @Autowired
-    private ActiveConnections sourceConnections;
 
     @MockitoBean
     protected FeedbackGate gate;
@@ -263,7 +259,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
 
         FeedbackSendAdapter adapter() {
             return new FeedbackSendAdapter(
-                    service, transactions, feedback, sourceConnections, mock(FeedbackRestoreCheck.class));
+                    service, transactions, feedback, productItems, mock(FeedbackRestoreCheck.class));
         }
     }
 

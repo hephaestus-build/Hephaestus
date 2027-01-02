@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.telemetry.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.job.ReviewMemberAiPolicy;
@@ -351,5 +352,27 @@ class ReviewOperationsTest {
         verify(evidence, times(2)).permits(locked.access(), review.getId(), run.getRunId(), pin);
         verify(outcomes, never()).close(any(), any(), any());
         verify(outcomes).fail(5, run.getRunId(), "WITHHELD");
+    }
+
+    @Test
+    void shouldAcknowledgeAStoredResultAgainWithoutItsEvidenceAndRefuseAnotherOne() {
+        var body = (ObjectNode) JsonMapper.builder().build().readTree("""
+                {"scopes":[{"criterion":"clarity","complete":false,"notChecked":[{"reason":"INCOMPLETE"}]}],
+                 "checks":[],"findings":[],
+                 "coverage":[{"step":"check","receipts":[],"read":[],"presented":[],"omitted":[]}]}
+                """);
+        body.put("review", review.getId().toString()).put("run", run.getRunId().toString());
+        body.set("pin", pin);
+        // Nothing is stored yet, so the evidence has to prove it.
+        assertThatThrownBy(() -> invoke(true, "result", body)).hasMessage("invalid");
+        run.say(RuntimeProtocol.digest(body));
+
+        assertThat(invoke(true, "result", body))
+                .isEqualTo(RuntimeProtocol.object().put("recorded", true));
+        assertThatThrownBy(() -> invoke(false, "result", body)).hasMessage("denied");
+        var other = body.deepCopy();
+        ((ObjectNode) other.at("/scopes/0/notChecked/0")).put("reason", "UNAVAILABLE");
+        assertThatThrownBy(() -> invoke(true, "result", other)).hasMessage("conflict");
+        verify(evidence).verifiedResult(any(), any(), any(), any());
     }
 }

@@ -185,6 +185,22 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(oldestQuestion()).isEmpty();
     }
 
+    @Test
+    void shouldDropAQuestionOnRemovedWorkFromTheOrganizationGauge() {
+        fixtureSql.write(jdbc -> jdbc.update("UPDATE workspace SET practices_enabled = true WHERE id = ?", ws));
+        long connection = WorkFixtures.active(ws, new ItemKind(ItemKind.GITHUB_PULL_REQUEST));
+        var asked = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+        ask("inbox:1", connection, 41, asked);
+        assertThat(deliveries.oldestQuestion()).contains(asked);
+
+        fixtureSql.write(jdbc -> {
+            owners.ofWorkspaceJob(ws);
+            assertThat(jdbc.update("UPDATE item SET removed_at = now() WHERE workspace_id = ? AND id = ?", ws, item))
+                    .isOne();
+        });
+        assertThat(deliveries.oldestQuestion()).isEmpty();
+    }
+
     private void waits(String id, String until) {
         fixtureSql.write(jdbc -> {
             owners.ofWorkspaceJob(ws);
@@ -819,6 +835,24 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(entry(P1, maya, Place.WORK))
                 .extracting(Entry::state, Entry::elsewhere, Entry::reason)
                 .containsExactly(Entry.State.PLANNED, false, null);
+    }
+
+    @Test
+    void shouldNameWhatTheMentorToldBeforeAndMustCorrect() {
+        review("review-1", "A", open(P1, maya), open(P2, maya));
+        String personal = Sessions.personal(ws, maya);
+        EntryKey told = key(P1, maya, Place.PRIVATE);
+        plans.take(ws, item, personal, "turn-1", List.of(told), false);
+        plans.spoken(ws, item, personal, "turn-1", "An answer.", UUID.randomUUID());
+        plans.checkChanged(ws, item, "look-1", P1, Look.WITHDRAWN);
+
+        // The same request again gets the same answer.
+        var both = List.of(told, key(P2, maya, Place.PRIVATE));
+        for (int request = 0; request < 2; request++) {
+            assertThat(plans.take(ws, item, personal, "turn-2", both, false))
+                    .extracting("value")
+                    .isEqualTo(new ItemPlans.Taken(List.of(told)));
+        }
     }
 
     @Test

@@ -233,6 +233,9 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(scope.path("identities")).singleElement().satisfies(identity -> {
             assertThat(identity.path("subject").asString()).isEqualTo(Long.toString(user.getNativeId()));
             assertThat(identity.path("login").asString()).isEqualTo(login);
+            assertThat(identity.has("providerTeamId"))
+                    .as("a GitHub account has no workspace")
+                    .isFalse();
         });
         assertThat(auditDetails("PERSON_DATA_PREVIEWED", request)).containsExactly("{\"request\":\"" + request + "\"}");
 

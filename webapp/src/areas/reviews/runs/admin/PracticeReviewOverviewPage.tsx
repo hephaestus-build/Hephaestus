@@ -12,14 +12,11 @@ import { RangeControls } from "@/components/patterns/results/RangeControls";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 
 import { finishedInRange } from "./overview-counts";
+import type { OverviewSectionFigures, PreviousReviewPeriodState } from "./overview-section";
 import { REVIEW_STAGES } from "./pipeline-stages";
 import { type PracticeCountsFilter, PracticeCountsTable } from "./PracticeCountsTable";
-import type { OutcomeScope } from "./review-outcomes";
-import type {
-	OverviewSectionFigures,
-	PreviousReviewPeriodState,
-	ReviewOverviewState,
-} from "./review-states";
+import type { OutcomeScope } from "./review-list-target";
+import type { ReviewOverviewState } from "./review-states";
 import { ReviewPipeline } from "./ReviewPipeline";
 import { ReviewQueueCard } from "./ReviewQueueCard";
 import type { ReviewQueueState } from "./ReviewQueueNow";

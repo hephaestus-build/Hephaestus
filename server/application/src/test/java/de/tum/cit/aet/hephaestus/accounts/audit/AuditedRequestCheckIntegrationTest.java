@@ -40,7 +40,7 @@ class AuditedRequestCheckIntegrationTest extends BaseIntegrationTest {
 
         assertThatThrownBy(AuditedRequestCheck::assertNoViolations)
                 .hasMessageContaining("AuditedEchoController.silent")
-                .hasMessageContaining("wrote 0 CONFIG_AUDIT rows of type 'CATALOG_GROUP'");
+                .hasMessageContaining("wrote 0 CONFIG_AUDIT rows of type 'LEARNING_CATALOG_ENTRY'");
     }
 
     @Test
@@ -49,7 +49,7 @@ class AuditedRequestCheckIntegrationTest extends BaseIntegrationTest {
 
         assertThatThrownBy(AuditedRequestCheck::assertNoViolations)
                 .hasMessageContaining("AuditedEchoController.otherType")
-                .hasMessageContaining("CATALOG_PRACTICE");
+                .hasMessageContaining("PROVIDER_RESOURCE_RELEASE");
     }
 
     @Test
@@ -59,7 +59,7 @@ class AuditedRequestCheckIntegrationTest extends BaseIntegrationTest {
 
         assertThatCode(AuditedRequestCheck::assertNoViolations).doesNotThrowAnyException();
         assertThat(events.findAll())
-                .anyMatch(row -> row.getEntityType() == ConfigAuditEntityType.CATALOG_GROUP
+                .anyMatch(row -> row.getEntityType() == ConfigAuditEntityType.LEARNING_CATALOG_ENTRY
                         && row.getEntityId().equals(id));
     }
 

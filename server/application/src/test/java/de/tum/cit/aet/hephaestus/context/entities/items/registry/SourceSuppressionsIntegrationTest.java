@@ -40,9 +40,6 @@ class SourceSuppressionsIntegrationTest extends BaseIntegrationTest {
     private final long otherIssue = base + 2;
     private final long erasedPull = base + 3;
     private final long otherPull = base + 4;
-    private final long reviewOfErasedPull = base + 5;
-    private final long erasedReview = base + 6;
-    private final long otherReview = base + 7;
 
     @Autowired
     private SourceSuppressions sources;
@@ -93,9 +90,6 @@ class SourceSuppressionsIntegrationTest extends BaseIntegrationTest {
         work(otherIssue, false, other);
         work(erasedPull, true, erased);
         work(otherPull, true, other);
-        review(reviewOfErasedPull, erasedPull, other);
-        review(erasedReview, otherPull, erased);
-        review(otherReview, otherPull, other);
     }
 
     @Test
@@ -114,12 +108,6 @@ class SourceSuppressionsIntegrationTest extends BaseIntegrationTest {
                     .containsExactly(erasedIssue);
             assertThat(sources.suppressed(workspace, ItemKind.GITHUB_PULL_REQUEST, List.of(erasedPull, otherPull)))
                     .containsExactly(erasedPull);
-            assertThat(sources.suppressed(
-                            workspace,
-                            ItemKind.GITHUB_PULL_REQUEST_REVIEW,
-                            List.of(reviewOfErasedPull, erasedReview, otherReview)))
-                    .as("a review is withheld for its own author and for the author of its pull request")
-                    .containsExactlyInAnyOrder(reviewOfErasedPull, erasedReview);
         });
     }
 
@@ -129,8 +117,6 @@ class SourceSuppressionsIntegrationTest extends BaseIntegrationTest {
             assertThat(sources.suppressed(otherWorkspace, ItemKind.GITHUB_ISSUE, List.of(erasedIssue)))
                     .isEmpty();
             assertThat(sources.suppressed(otherWorkspace, ItemKind.GITHUB_PULL_REQUEST, List.of(erasedPull)))
-                    .isEmpty();
-            assertThat(sources.suppressed(otherWorkspace, ItemKind.GITHUB_PULL_REQUEST_REVIEW, List.of(erasedReview)))
                     .isEmpty();
         });
     }
@@ -231,25 +217,6 @@ class SourceSuppressionsIntegrationTest extends BaseIntegrationTest {
                         "state",
                         "OPEN"));
         selections.put(id, StoredWorkFixtures.selectWork(workspace, root, id));
-    }
-
-    private void review(long id, long pull, long author) {
-        seed.insert(
-                "github.review",
-                Map.of(
-                        "id",
-                        id,
-                        "server_id",
-                        provider,
-                        "native_id",
-                        id,
-                        "pull_request_id",
-                        pull,
-                        "author_id",
-                        author,
-                        "state",
-                        "APPROVED"));
-        selections.put(id, StoredWorkFixtures.selectReview(workspace, item(pull).itemId(), id));
     }
 
     private ItemRef item(long nativeId) {

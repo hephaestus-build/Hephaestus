@@ -3,6 +3,8 @@ import { test } from "node:test";
 import { checkStep } from "#src/platform/runtime/schema.ts";
 import { Checking, type Step, type ToldBy, type Work } from "#src/reviews/runs/checking.ts";
 import { bundles, type Asked, type CheckForm } from "#src/reviews/runs/checks.ts";
+import { selectPages } from "#src/reviews/runs/investigate.ts";
+import { checksOf } from "#src/reviews/workflows/author-checks.ts";
 import type { Assigned } from "#src/reviews/workflows/contract/checks.ts";
 import type { PinnedRead, Query } from "#src/reviews/workflows/contract/review.ts";
 
@@ -64,10 +66,17 @@ const work: Work = {
 	revision: pin.revision,
 	reads: [{ partType: "comment", required: true }],
 	criteria: [clarity, open],
-	names: { comment: "comment" },
 	earlier: [],
 };
-function reply(q: Query, complete: boolean): PinnedRead {
+const described = {
+	kind: "pull",
+	common: "pull_request",
+	instructions: "",
+	filterHelp: "",
+	partTypes: { text: "The text" },
+	relations: {},
+};
+function reply(q: Query, complete: boolean, refused?: "withheld" | "unavailable"): PinnedRead {
 	const id = JSON.stringify(q);
 	const members = Object.keys(bodies);
 	const scope = ("partType" in q ? q.partType : undefined) ?? "items";
@@ -80,6 +89,18 @@ function reply(q: Query, complete: boolean): PinnedRead {
 				status: "partial" as const,
 				omitted: [{ reason: "INCOMPLETE" as const }] as const,
 			};
+	if (refused) {
+		return {
+			receipt: {
+				...base,
+				total: null,
+				status: refused,
+				omitted: [{ reason: refused === "withheld" ? "WITHHELD" : "UNAVAILABLE" }],
+			},
+			pages: [],
+			result: { state: "gap", reason: refused === "withheld" ? "refused" : "unavailable" },
+		};
+	}
 	const address = {
 		item: pin.work,
 		kind: "pull",
@@ -124,6 +145,7 @@ function world(
 	said: (form: CheckForm, where: string[]) => unknown,
 	complete = true,
 	more: Partial<Work> = {},
+	refused?: "withheld" | "unavailable",
 ) {
 	const receipts: PinnedRead["receipt"][] = [];
 	const asked: { where: string[]; form: CheckForm }[] = [];
@@ -132,7 +154,7 @@ function world(
 		{ ...work, ...more },
 		{
 			read: async (q) => {
-				const read = reply(q, complete);
+				const read = reply(q, complete, refused);
 				receipts.push(read.receipt);
 				return read;
 			},
@@ -328,6 +350,25 @@ void test("an answer is refused when it is forgotten, given twice, undeclared or
 	);
 });
 
+void test("a source that we may not read and one that failed each keep their reason", async () => {
+	for (const [status, reason] of [
+		["withheld", "WITHHELD"],
+		["unavailable", "UNAVAILABLE"],
+	] as const) {
+		const { checking, check, asked } = world(() => ({ answers: [] }), false, {}, status);
+		await check(step(["comment-clarity", "open-threads"], judge));
+		assert.equal(asked.length, 0);
+		// No comment is known, and the whole item needs the comments too.
+		assert.deepEqual(
+			checking.result(undefined).scopes.map(({ complete, notChecked }) => [complete, notChecked]),
+			[
+				[false, [{ reason }]],
+				[true, [{ subject: { id: "item", version: "revision" }, reason }]],
+			],
+		);
+	}
+});
+
 void test("a question that a person answered is asked again, with that answer and the places it rests on", async () => {
 	const all = ["review:1", "review:2"].map((member) => ({
 		id: `of-${member}`,
@@ -423,7 +464,6 @@ void test("a path that is too long or cannot be read closes no other file", asyn
 	const checking = new Checking(
 		{
 			...work,
-			names: { changed_file: "changed_file" },
 			reads: [{ partType: "changed_file", required: true }],
 			criteria: [{ ...clarity, subject: "changed_file" }],
 		},
@@ -502,7 +542,7 @@ void test("a path that is too long or cannot be read closes no other file", asyn
 	assert.deepEqual(
 		scopes[0].notChecked.map(({ subject, reason }) => [subject?.partKey, reason]),
 		[
-			["secret.bin", "INCOMPLETE"],
+			["secret.bin", "UNAVAILABLE"],
 			[undefined, "RESOURCE_LIMIT"],
 		],
 	);
@@ -558,6 +598,17 @@ void test("a rule measures without a model, and cannot answer outside the criter
 		searched: [],
 	};
 	await assert.rejects(other.check(step(["comment-clarity"], rule(comment))), /UNPROVEN_ABSENCE/u);
+	// A search that found the words proves nothing about what is missing.
+	const hit = {
+		op: "search",
+		item: pin.work,
+		part: "discussion",
+		text: "why",
+		version: "v",
+	} as const;
+	await other.checking.io.read(hit, []);
+	const missing = { ...told, value: 0, searched: [JSON.stringify(hit)] };
+	await assert.rejects(other.check(step(["open-threads"], rule(missing))), /UNPROVEN_ABSENCE/u);
 	await assert.rejects(other.check(step(["tone"], judge)), /WORKFLOW_FAILED/u);
 });
 
@@ -605,7 +656,7 @@ function large(): PinnedRead {
 			plain: "",
 		};
 	});
-	return { ...read, pages };
+	return { receipt: { ...read.receipt, matches: 2 }, pages, result: read.result };
 }
 const safe = (option: string, quote: string) => ({
 	subject: 1,
@@ -670,6 +721,76 @@ const about = (page: number, quote: string, option: string) => ({
 	applies: true,
 	option,
 	quotes: [{ page, quote }],
+});
+
+async function alone(one: Assigned, more: Partial<Step>, said: Parameters<typeof world>[0]) {
+	const own = world(said, true, { criteria: [one], reads: [] });
+	await own.check({ ...step([one.key], judge), ...more });
+	return own;
+}
+
+void test("a model names a source as read only when this request or its pieces showed all of it", async () => {
+	const absent = { ...safe("raw", ""), quotes: [], searched: [1] };
+	// Each comment is judged in one call, so the change beside it stays away, with a line that answers the question.
+	const comments = { ...decision, subject: "comment" } as const;
+	const beside = await alone(comments, { evidence: [large()] }, () => ({
+		answers: [1, 2, 3].map((subject) => ({ ...safe("raw", bodies["review:1"] ?? ""), subject })),
+	}));
+	const [only] = beside.asked;
+	assert.ok(only);
+	assert.doesNotMatch(only.form.content, /\[source 1\]|end of b\.ts/u);
+	assert.equal(only.form.parse({ answers: [absent] }).faults[0]?.field, "answers.0.quotes");
+	// A selected line is not the source.
+	const [whole] = large().pages;
+	assert.ok(whole);
+	const line = { ...whole, to: 1, text: "start of a.ts" };
+	for (const evidence of [
+		{ ...large(), pages: [whole] },
+		{ ...large(), pages: [line, line], cut: true },
+	]) {
+		const { asked } = await alone(decision, { evidence: [evidence] }, () => ({
+			answers: [safe("raw", "start of a.ts")],
+		}));
+		assert.doesNotMatch(asked[0]?.form.content ?? "", /\[source/u);
+	}
+	// Each page was in one of the pieces, and the last step knows what each of them said.
+	const pieces = await alone(decision, { evidence: [large()] }, (_, where) => ({
+		answers: [look(where) === "last" ? absent : none],
+	}));
+	assert.deepEqual(
+		pieces.checking.result(undefined).checks.map(({ searched }) => searched.length),
+		[1],
+	);
+});
+
+function searchOf(items: number, cursor?: string, next?: string): PinnedRead {
+	const query = { op: "search", item: pin.work, part: "discussion", text: "why", cursor } as const;
+	const read = reply({ ...query, text: "", version: "v" }, next === undefined);
+	assert.ok(read.result.state === "candidates");
+	const said = { query, matches: items };
+	return {
+		pages: [],
+		result: { ...read.result, items: read.result.items.slice(0, items) },
+		receipt:
+			read.receipt.status === "complete"
+				? { ...read.receipt, ...said }
+				: { ...read.receipt, ...said, ...(next === undefined ? {} : { cursor: next }) },
+	};
+}
+
+void test("a search proves an absence only when it found nothing, and what it found can be opened", async () => {
+	const { asked, check } = world(() => ({ answers: [none] }), true, {
+		criteria: [decision],
+		reads: [],
+	});
+	await check(step([decision.key], judge));
+	const form = asked[0]?.form;
+	assert.ok(form);
+	assert.match(form.show(searchOf(1)), /^### items, not all[\s\S]*"partKey":"review:1"/u);
+	// The end of a list proves something only after its start.
+	assert.doesNotMatch(form.show(searchOf(0, "2")), /\[source/u);
+	assert.doesNotMatch(form.show(searchOf(0, undefined, "2")), /\[source/u);
+	assert.match(form.show(searchOf(0, "2")), /^### \[source 1\] items, read to its end/u);
 });
 
 void test("a question about requirements is answered once for each one that the work states", async () => {
@@ -768,5 +889,92 @@ void test("a method concludes without a question, and a withdrawn Finding is sho
 	assert.deepEqual(
 		[finding?.subject.partKey, finding?.state, finding?.basis],
 		["review:2", "ACTIVE", ["useful"]],
+	);
+});
+
+const textOf = (q: Query) => [
+	{
+		id: `${JSON.stringify(q)}.0`,
+		receipt: JSON.stringify(q),
+		path: "text",
+		partType: "text",
+		partKey: "text",
+		version: "v7",
+		source: "part:text",
+		revision: "v7",
+		from: 1,
+		to: 1,
+		text: "Every retry is counted.",
+		plain: "Every retry is counted.",
+	},
+];
+
+void test("the model sees the facts of the item and the text of a linked one", async () => {
+	const title = "Count the retries";
+	const answer = (q: Query): PinnedRead => {
+		const receipt = { ...reply(q, true).receipt, matches: 0 };
+		const whole = {
+			...described,
+			state: "opened" as const,
+			item: "item" in q ? q.item : "",
+			version: "v",
+			evidence: "",
+			content: [],
+		};
+		if (q.op === "follow") {
+			const items = [{ ...described, item: "item:7:d" }];
+			const one = { ...receipt, scanned: 1, matches: 1, total: 1 };
+			return { receipt: one, pages: [], result: { state: "candidates", items, completeAt: "v" } };
+		}
+		if (q.op === "open" && q.partType === "text") {
+			return {
+				receipt: { ...receipt, matches: 1 },
+				pages: textOf(q),
+				result: { ...whole, partType: "text" },
+			};
+		}
+		const facts =
+			"item" in q && q.item === pin.work
+				? { title: "Retry", fields: { state: "merged" } }
+				: { title };
+		const people = [{ role: "author", serverId: "1", subject: "56", name: "Mara" }];
+		return { receipt, pages: [], result: { ...whole, ...facts, people } };
+	};
+	const reads: PinnedRead[] = [];
+	const kit = checksOf({
+		criteria: [],
+		reads: [{ relation: "closes", required: false }],
+		earlier: [],
+		item: pin.work,
+		named: async (_, run) => run(),
+		call: async (_, { query }: { query?: Query }) => {
+			assert.ok(query);
+			const read = answer(query);
+			reads.push(read);
+			return read;
+		},
+	});
+	const found = await kit.sources();
+	const evidence = found.map((read) =>
+		selectPages(reads, {
+			receipt: read.receipt.id,
+			pages: read.pages.map(({ id, from, to }) => ({ id, from, to })),
+		}),
+	);
+	const { checking, check, asked } = world(() => ({
+		answers: [{ ...clear, quotes: [], searched: [1] }, thanks],
+	}));
+	await check({ ...step(["comment-clarity"], judge), evidence });
+	const shown = asked[0]?.form.content ?? "";
+	assert.match(shown, /the item itself[^\n]*\n\nFacts: [^\n]*"title":"Retry","state":"merged"/u);
+	assert.match(shown, /"people":\[\{"role":"author","name":"Mara"\}\]/u);
+	assert.match(shown, /a linked item[^\n]*\n\nFacts: [^\n]*"title":"Count the retries"/u);
+	assert.match(shown, /Every retry is counted\./u);
+	assert.doesNotMatch(shown, /serverId|"56"/u);
+	// An answer can rest on a fact, which no line holds.
+	const [answered] = checking.result(undefined).checks;
+	assert.deepEqual(
+		answered?.searched.map(({ query }) => query),
+		[{ op: "open", item: pin.work }],
 	);
 });

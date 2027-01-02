@@ -19,7 +19,7 @@ import org.springframework.web.reactive.function.client.ExchangeFunction;
 import reactor.core.publisher.Mono;
 
 /** Replay the final HTTP replies, after transport retries. Keep the application's documents and response codecs. */
-final class GraphQlReplay implements GraphQlClientInterceptor {
+public final class GraphQlReplay implements GraphQlClientInterceptor {
 
     private final AdapterReplay recording;
     private final Vendor vendor;
@@ -29,14 +29,14 @@ final class GraphQlReplay implements GraphQlClientInterceptor {
     private List<String> pages = List.of();
     private int requests;
 
-    GraphQlReplay(AdapterReplay recording, Vendor vendor, String operation, String root) {
+    public GraphQlReplay(AdapterReplay recording, Vendor vendor, String operation, String root) {
         this.recording = recording;
         this.vendor = vendor;
         this.operation = operation;
         this.root = root;
     }
 
-    HttpGraphQlClient client(HttpGraphQlClient applicationClient) {
+    public HttpGraphQlClient client(HttpGraphQlClient applicationClient) {
         return applicationClient
                 .mutate()
                 .url("https://adapter.example.test/graphql")
@@ -47,15 +47,15 @@ final class GraphQlReplay implements GraphQlClientInterceptor {
     }
 
     /** For a client that repeats a reply itself, so {@link #serve} names each reply that it gets. */
-    ExchangeFunction replies() {
+    public ExchangeFunction replies() {
         return request -> Mono.fromSupplier(this::reply);
     }
 
-    HttpGraphQlClient recorded(HttpGraphQlClient client) {
+    public HttpGraphQlClient recorded(HttpGraphQlClient client) {
         return client.mutate().interceptor(this).build();
     }
 
-    void serve(String... names) {
+    public void serve(String... names) {
         pages = List.of(names);
         requests = 0;
         cursors.clear();
@@ -79,7 +79,7 @@ final class GraphQlReplay implements GraphQlClientInterceptor {
                         vendor, operation, root, response.field(root).getValue()));
     }
 
-    void verifyRequests(String... expectedCursors) {
+    public void verifyRequests(String... expectedCursors) {
         assertThat(requests).as("HTTP requests for %s", pages).isEqualTo(pages.size());
         assertThat(cursors).containsExactly(expectedCursors);
     }

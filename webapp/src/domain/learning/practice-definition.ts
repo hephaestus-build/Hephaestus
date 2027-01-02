@@ -1,4 +1,4 @@
-import type { PracticeDefinition, PracticeReleaseField, PracticeVersion } from "@/api/types.gen";
+import type { PracticeDefinition, PracticeDefinitionField, PracticeVersion } from "@/api/types.gen";
 
 /** A current version must contain its definition; absence is a server contract error. */
 export function currentDefinition(practice: {
@@ -11,9 +11,6 @@ export function currentDefinition(practice: {
 	}
 	return definition;
 }
-
-/** A part of a practice's definition that can change on its own. */
-export type PracticeDefinitionField = PracticeReleaseField["field"];
 
 export const PRACTICE_DEFINITION_FIELDS = {
 	NAME: { label: "Name", key: "name" },

@@ -7,7 +7,7 @@ import java.util.Optional;
 
 /** The rows behind many items of one source-control tool at once, under the rules of {@link ToolStoredWork}. */
 public interface ToolStoredSources {
-    /** The issues, changes and submitted reviews with these ids. */
+    /** The issues and changes with these ids. */
     List<StoredSource> sources(Collection<Long> ids);
 
     /** The issue or the change with this number, if the tool did not delete it. */

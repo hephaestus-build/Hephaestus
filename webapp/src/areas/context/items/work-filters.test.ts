@@ -2,8 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { workFilterChoices } from "./work-filters";
 
-const type = (key: string, kind: string, many: string, codes: string[] = []) => ({
-	key,
+const type = (kind: string, many: string, codes: string[] = []) => ({
 	kind,
 	name: { one: many.slice(0, -1), many },
 	statuses: codes.map((code) => ({ code, label: `${many}: ${code}`, open: true })),
@@ -12,20 +11,20 @@ const github = {
 	key: "GITHUB",
 	name: "GitHub",
 	types: [
-		type("github.pull_request", "github.pull_request", "pull requests", ["draft", "merged"]),
-		type("github.issue", "github.issue", "issues", ["open", "closed"]),
-		type("github.repository", "github.repository", "repositories"),
+		type("github.pull_request", "pull requests", ["draft", "merged"]),
+		type("github.issue", "issues", ["open", "closed"]),
+		type("github.repository", "repositories"),
 	],
 };
 const gitlab = {
 	key: "GITLAB",
 	name: "GitLab",
-	types: [type("gitlab.issue", "github.issue", "issues", ["open", "closed"])],
+	types: [type("gitlab.work_item", "issues", ["open", "closed"])],
 };
 const slack = {
 	key: "SLACK",
 	name: "Slack",
-	types: [type("slack.thread", "slack.thread", "threads")],
+	types: [type("slack.thread", "threads")],
 };
 const tools = [github, gitlab, slack];
 
@@ -48,7 +47,7 @@ describe("workFilterChoices", () => {
 	it("offers the statuses of one type, in the words of its tool", () => {
 		expect(workFilterChoices(tools, {}).statuses).toStrictEqual([]);
 		expect(
-			workFilterChoices(tools, { type: ["github.issue", "gitlab.issue"] }).statuses,
+			workFilterChoices(tools, { type: ["github.issue", "gitlab.work_item"] }).statuses,
 		).toStrictEqual([]);
 		expect(workFilterChoices(tools, { type: ["github.pull_request"] }).statuses).toStrictEqual([
 			{ value: "draft", label: "pull requests: draft" },
@@ -60,7 +59,7 @@ describe("workFilterChoices", () => {
 		const outline = {
 			key: "OUTLINE",
 			name: "Outline",
-			types: [type("outline.document", "outline.document", "documents", ["unresolved"])],
+			types: [type("outline.document", "documents", ["unresolved"])],
 		};
 		const { statuses, roles } = workFilterChoices([outline], { tool: ["outline"] });
 		expect([statuses, roles]).toStrictEqual([[], []]);

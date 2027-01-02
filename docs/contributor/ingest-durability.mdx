@@ -111,9 +111,10 @@ Within that order, `ProviderEventRepository.claim` leases the oldest due QUEUED 
 
 - The workspace is ACTIVE, or it is SUSPENDED and the event only removes data.
 - This server enables the handler key, or an older row has no key.
+- The [connection of the event is not paused](./lifecycles.mdx#a-paused-connection), or the event only removes data.
 - The row does not [wait for a credential](#an-event-that-waits-for-a-credential).
 - Its scope has no LEASED row.
-- Its scope has no older QUEUED row, except one that waits for a credential.
+- Its scope has no older QUEUED row, except one that waits for a credential or for the resume of its connection.
 
 The claim reads the state of the workspace from `workspace_standing`, a view that Workspaces owns.
 It takes no lock on the workspace, so it can lease an event of a workspace that is suspended at the same time.
@@ -192,7 +193,7 @@ If the ACTIVE connection of the event has the problem `CREDENTIAL_REFUSED` or `P
 - The row does not hold the later events of its scope. An event that needs no credential is handled at once, and another one waits after its own first attempt. The stored work only moves forward, so a late event does not undo a newer one.
 - An event that only removes never waits. A payload that does not parse, or a delivery without a proof of its registration, becomes DEAD as usual.
 - The row does not count in `integration.inbox.oldest.due.seconds`. The connection shows the problem, and its alert covers it.
-- The hourly retention pass deletes a row that still waits after `failed-event-retention`, counted from its arrival or its last replay. It deletes an event that waits for the resume of its workspace after the same time.
+- The hourly retention pass deletes a row that still waits after `failed-event-retention`, counted from its arrival or its last replay. It deletes an event that waits for the resume of its workspace or connection after the same time.
 
 ### A late event starts nothing
 

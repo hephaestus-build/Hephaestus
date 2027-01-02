@@ -45,13 +45,6 @@ function assignment(
 	return { effective, override: override ?? null, source, workCopyEnabled, workCopyInEffect };
 }
 
-const CATALOG_ORIGIN = {
-	catalogSlug: null,
-	localEdits: [],
-	offeredDigest: null,
-	state: "YOURS",
-} satisfies Practice["catalogOrigin"];
-
 function reviewedByOf(
 	by: PracticeDefinition["reviewedBy"]["by"],
 ): PracticeDefinition["reviewedBy"] {
@@ -88,11 +81,10 @@ function practiceOf(spec: PracticeSpec, slug: string, groupSlug: string | null, 
 		id: String(position + 1),
 		etag: `"${slug}"`,
 		slug,
-		kind: spec.kind ?? "change",
+		kind: spec.kind ?? "pull_request",
 		state: "ACTIVE" as const,
 		groupSlug,
 		position,
-		catalogOrigin: CATALOG_ORIGIN,
 		createdAt: new Date("2026-01-01T00:00:00Z"),
 		updatedAt: new Date("2026-01-02T00:00:00Z"),
 		currentVersion: {
@@ -145,7 +137,6 @@ export function buildFeedbackModeFixture({
 				color: null,
 				position: practiceGroups.length,
 				shownToPeople: true,
-				catalogOrigin: CATALOG_ORIGIN,
 				feedbackMode: assignment(
 					group.override,
 					groupEffective,

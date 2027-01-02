@@ -279,11 +279,15 @@ class CascadeTableTest extends BaseUnitTest {
      */
     static final Map<String, Set<CascadeDependent>> OUTSIDE_ROWS = Map.ofEntries(
             Map.entry("PostgreSQL Profile", EnumSet.noneOf(CascadeDependent.class)),
+            Map.entry("PostgreSQL Goals", EnumSet.noneOf(CascadeDependent.class)),
+            Map.entry("PostgreSQL own changes to a Program", EnumSet.noneOf(CascadeDependent.class)),
             // One column of the workspace row, which the inventory already decides for: no copy lives elsewhere.
             Map.entry("PostgreSQL workspace support resources", EnumSet.noneOf(CascadeDependent.class)),
             // A restore check records a provider target and times. It carries no words or account.
             Map.entry("PostgreSQL restore checks", EnumSet.noneOf(CascadeDependent.class)),
             Map.entry("PostgreSQL erasure reply deletes", EnumSet.noneOf(CascadeDependent.class)),
+            // A request passes the address on once, to the outbox row of its email, which has a row of its own here.
+            Map.entry("PostgreSQL erasure requests", EnumSet.noneOf(CascadeDependent.class)),
             // A removal names the mentor's post by workspace, effect id and Slack locator: no words and no account.
             // A board's ordering lock: workspace and board IDs only.
             Map.entry("PostgreSQL retained occasion evidence", EnumSet.noneOf(CascadeDependent.class)),
@@ -314,9 +318,8 @@ class CascadeTableTest extends BaseUnitTest {
     static final Set<String> STORE_ROWS = Set.of(
             "Workflow conversations",
             "PostgreSQL MCP client grants",
-            "PostgreSQL Mentoring Plans",
-            "PostgreSQL texts of competencies and practices",
-            "PostgreSQL own changes to a Mentoring Plan",
+            "PostgreSQL Programs",
+            "PostgreSQL texts of outcomes, activities and resources",
             "PostgreSQL connected Figma files",
             "PostgreSQL Outline mirror",
             "PostgreSQL commits",
@@ -334,7 +337,9 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL account passkeys",
             "PostgreSQL account, identity and authentication rows",
             "PostgreSQL boards sent for a review",
-            "PostgreSQL commit link corrections",
+            "PostgreSQL commit links",
+            "PostgreSQL emergency access",
+            "PostgreSQL first administrators",
             "PostgreSQL contributor profiles",
             "PostgreSQL durable work",
             "PostgreSQL feedback plan of an item",
@@ -354,7 +359,6 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL review runs",
             "PostgreSQL and object storage for evidence",
             "PostgreSQL sign-in rate limits",
-            "PostgreSQL the restore hold",
             "PostgreSQL publications of practice versions",
             "PostgreSQL saved cases",
             "PostgreSQL work-copy generations",
@@ -395,6 +399,7 @@ class CascadeTableTest extends BaseUnitTest {
             "workflow_conversation",
             "connection_audit",
             "connection_member",
+            "connection_pause",
             "consent_decision",
             "event_publication",
             "feedback_basis",
@@ -404,6 +409,8 @@ class CascadeTableTest extends BaseUnitTest {
             "feedback_decision_actor",
             "feedback_response",
             "git.commit",
+            "first_admin",
+            "emergency_access",
             "git.actor",
             "git.actor_account",
             "git.repository_history",
@@ -459,8 +466,7 @@ class CascadeTableTest extends BaseUnitTest {
             "llm_usage_event",
             "mcp_client_grant",
             "membership",
-            "mentoring_plan_person",
-            "mentoring_plan_person_milestone",
+            "plan_program_person",
             "feedback_plan",
             "send_intent",
             "agreed_moment",

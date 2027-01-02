@@ -82,11 +82,14 @@ it("lists the removals at a provider of the disconnected connection that the cat
 		),
 	);
 	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-	const { result, unmount } = renderHook(() => useOutlineIntegration("acme"), {
-		wrapper: ({ children }: { children: ReactNode }) => (
-			<QueryClientProvider client={client}>{children}</QueryClientProvider>
-		),
-	});
+	const { result, unmount } = renderHook(
+		() => useOutlineIntegration("acme", { onSyncEnded: async () => undefined }),
+		{
+			wrapper: ({ children }: { children: ReactNode }) => (
+				<QueryClientProvider client={client}>{children}</QueryClientProvider>
+			),
+		},
+	);
 	try {
 		await waitFor(() => expect(result.current.isLoading).toBe(false));
 		expect(result.current.hasConnection).toBe(false);
@@ -116,11 +119,14 @@ it("disconnects only the state of the connection that the page shows", async () 
 		}),
 	);
 	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-	const { result, unmount } = renderHook(() => useOutlineIntegration("acme"), {
-		wrapper: ({ children }: { children: ReactNode }) => (
-			<QueryClientProvider client={client}>{children}</QueryClientProvider>
-		),
-	});
+	const { result, unmount } = renderHook(
+		() => useOutlineIntegration("acme", { onSyncEnded: async () => undefined }),
+		{
+			wrapper: ({ children }: { children: ReactNode }) => (
+				<QueryClientProvider client={client}>{children}</QueryClientProvider>
+			),
+		},
+	);
 	try {
 		await waitFor(() => expect(result.current.isConnectionActive).toBe(true));
 		const { disconnectProps } = result.current;
@@ -166,11 +172,14 @@ async function refuseOnce(readAfter: () => Response) {
 		}),
 	);
 	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-	const { result, unmount } = renderHook(() => useOutlineIntegration("acme"), {
-		wrapper: ({ children }: { children: ReactNode }) => (
-			<QueryClientProvider client={client}>{children}</QueryClientProvider>
-		),
-	});
+	const { result, unmount } = renderHook(
+		() => useOutlineIntegration("acme", { onSyncEnded: async () => undefined }),
+		{
+			wrapper: ({ children }: { children: ReactNode }) => (
+				<QueryClientProvider client={client}>{children}</QueryClientProvider>
+			),
+		},
+	);
 	onTestFinished(() => {
 		unmount();
 		client.clear();

@@ -62,7 +62,7 @@ Use a review as one example of mentoring.
 3. **Learn from examples.** A practice is a way of working your team agrees on, such as explaining why you made a decision. A review can show you what went well and suggest what to change.
 4. **Look back.** You can question the feedback, try a suggestion, and compare what later reviews found about the same practice.
 
-A workspace admin can test and revise practices and publish a mentoring plan. Each person can adapt their own milestones.
+A workspace admin can test and revise practices and publish a program. Each person can adapt its steps for themself.
 
 **Guarantees**
 
@@ -109,12 +109,12 @@ Public copy follows these rules:
 The [Foundations](/user/foundations) describe the purpose of Hephaestus.
 Use these examples to explain what personal mentoring means in the product.
 
-- People can [set learning goals](/user/our-work#your-goal), which go with them to each workspace. A goal with a competency counts only in the workspace of that competency, also after the competency is deleted.
+- People can [set goals](/user/our-work#your-goal). A goal counts in the workspace where it was written, or in every workspace if the person says so.
   Reviews and Slack answers do not use these goals.
 - In the app, people can [practice a conversation or consider a decision](/user/ask-hephaestus#try-something-out).
   They can return to the conversation in that workspace and say how it went.
-- A workspace admin can publish a [Mentoring Plan](/user/your-mentoring-plans).
-  Each person can adjust their own milestones.
+- A workspace admin can publish a [program](/user/your-programs).
+  Each person can adjust its steps for themself.
 - A review can check a practice, show the evidence and suggest a next step.
   A person can ask why or disagree, then request another review.
   [Feng et al. (2022)](https://doi.org/10.1145/3540250.3549167) call this kind of coaching in code review implicit mentoring.
@@ -229,16 +229,23 @@ This table records only their retired names.
 
 | Term | Meaning | Avoid for this concept |
 | --- | --- | --- |
-| **Learning entry** | A competency or a piece of learning material. | rule |
-| **Competency** | A skill that a person can develop, such as testing. Each competency has a name, a summary and links to learning material. | practice group |
-| **Learning material** | A resource that helps a person develop a skill. One resource can belong to several competencies. | criterion |
-| **Practice** | Learning material that explains a way of working. A workflow can use a practice as the basis for a criterion. | detector, workflow |
-| **Picture** | An optional image beside the text of a practice, with a description. | practice visual, figure |
+| **Learning entry** | An outcome, an activity or a resource. An entry never becomes another type. | rule |
+| **Outcome** | What someone can do: a competency or a learning outcome. | score |
+| **Competency** | A broad skill that a person can develop, such as testing. | practice group |
+| **Learning outcome** | One exact thing that someone can do and that others can see, such as writing a test that fails without the change. It can belong to several competencies. | level |
+| **Activity** | Something that a person does to reach an outcome. It says how the person notices that it worked. | task, exercise |
+| **Resource** | Something that explains or shows an outcome or an activity: a practice, a guide, an example or a case. Its words are a page here, a web address, or a place in the work of the team. | learning material, criterion |
+| **Practice** | A resource that says how this team works. Its page is always written here. A workflow can use a practice as the basis for a criterion. | detector, workflow |
+| **Guide** | A resource that explains how to do something. | practice |
+| **Example** | A resource that shows a good piece of work and what to notice in it. | sample |
+| **Case** | A resource that tells what happened once and what to learn from it. | test case |
+| **Helps with** | The one link between entries. A learning outcome helps with a competency, an activity with both, and a resource with all of them. A guide, an example and a case can also help with a practice. | explains, covers |
+| **Picture** | An optional image beside the text of an entry, with a description. | practice visual, figure |
 | **Draft** | The editable version of a learning entry. An entry can have one draft at a time. | inactive practice |
 | **Published version** | A fixed version of a learning entry. An admin can select a published version for the workspace. | draft |
-| **Archive** | Take an entry out of active use and keep its links. An admin can activate it again. | delete |
-| **Catalog** | The competencies and learning material that the instance offers to workspaces. | workspace catalog |
-| **Adopt** | Add an entry from the catalog to the workspace. A competency brings its learning material with it. | install |
+| **Archive** | Take a published entry out of active use and keep its links. An admin can activate it again. A published entry is never deleted. | delete |
+| **Catalog** | The outcomes, activities and resources that the instance offers to workspaces. | workspace catalog |
+| **Adopt** | Add an entry from the catalog to the workspace. It brings everything that helps with it. | install |
 | **Customize** | Change the workspace copy of a catalog entry. | override |
 | **Reset** | Replace local changes with the catalog definition. |  |
 | **Include / exclude** | Make a catalog entry available or unavailable for adoption by workspaces. | offer, retire |
@@ -324,7 +331,7 @@ A private conversation with Hephaestus stays private.
 
 | Term | Meaning | Avoid for this concept |
 | --- | --- | --- |
-| **Feedback** | Guidance that Hephaestus writes from Checks for a developer. | message, feedbacks |
+| **Feedback** | A claim about a person's work that rests on a Check or a Finding, for the version that it read. All else that Hephaestus says in a conversation is an answer. | message, feedbacks, answer (for a claim that rests on a Check) |
 | **Practice feedback** | The full name for feedback when the surrounding text does not establish its context. | message, AI feedback, feedback item, ledger unit, AI mentoring, AI code review |
 | **Destination** | Where feedback is intended to appear: on the work, on the profile, or in conversation. | channel, location, surface |
 | **Delivery** | What reached the person and where. A receipt identifies the answer or the comment. |  |
@@ -378,25 +385,25 @@ Removing a usefulness answer does not remove the developer's disagreement.
 | **Connector end** | Where a connector of a board ends. It is at an element of the board, **free** (attached to nothing), or **outside**. Outside is at something that the sent board does not hold. An end that the sent board does not name as free is outside. | dangling end, loose end |
 | **Unplaced note** | A note that lies over a table of a board but in no one cell. No one knows its row and column, so no cell of that table counts as empty while the table has one. | loose note |
 | **Workspace** | One team's tenant, with its connected repositories, members, practices and feedback. |  |
-| **Closed workspace** | A workspace that lost its last active code source when someone uninstalled the GitHub App. It keeps its data. Installing the App again does not reopen it. Only its deletion, or its erasure at the date that an owner sets, removes all the data. A removal of the Slack app also has its Slack data erased, 7 days later. | deleted workspace, archived workspace |
+| **Closed workspace** | A workspace that lost its last active code source when someone uninstalled the GitHub App. It keeps its data, except the copies of GitHub Discussions and Projects. Installing the App again does not reopen it. Only its deletion, or its erasure at the date that an owner sets, removes all the data. A removal of the Slack app also has its Slack data erased, 7 days later. | deleted workspace, archived workspace |
 | **Instance** | One running deployment that hosts workspaces. |  |
 | **Integration** | The support of Hephaestus for one provider: GitHub, GitLab, Slack, Outline or Figma. |  |
 | **Connection notice** | An entry in Workspace settings that tells workspace admins and owners about one problem with a connection and when it ended. | |
 | **Connection** | One workspace connected to one account at a provider. It stays when the workspace disconnects, and connecting the same account again uses it again. | integration (for one workspace), binding, installation (except for a GitHub App on an account) |
 | **Connection problem** | Something that is wrong with an active connection and that an admin can fix, such as a refused token. It names what to do. A connection can have several, and each page shows the one to fix first. It is not a **Problem** that a practice describes. | attention problem |
-| **Mentoring** | The sidebar entry where a person and Hephaestus work together. Its tabs are **Conversation**, **Feedback**, **Goals** and **Plans**. The address of a workspace opens it. | Home, Ask Hephaestus (as the menu item), Goal and plans |
+| **Mentoring** | The sidebar entry where a person and Hephaestus work together. Its tabs are **Conversation**, **Feedback**, **Goals** and **Programs**. The address of a workspace opens it. | Home, Ask Hephaestus (as the menu item), Goal and plans |
 | **Ask Hephaestus** | The action that starts a question to Hephaestus, and the panel that opens for it on another page. The conversation itself is the **Conversation** tab of **Mentoring**. | Mentor, Conversations (as the area), chat, AI assistant, Ask Hephaestus page |
 | **Mentor** | A person who guides a less experienced person, such as a reviewer or an experienced colleague. Use it only for people. “Mentor” alone never names Hephaestus. |  |
 | **Hephaestus** | The name of the AI mentor in each workspace. | agent, mentor, the mentor, your mentor, assistant |
 | **AI mentor** | The product category of Hephaestus, always written with "AI". Use Hephaestus as the name in product text. [What the category claims](#what-the-category-claims) limits its use. | mentor (alone, for the product), your mentor, coach, companion |
 | **Example of feedback** | A made-up pull request with its feedback card, its review and the revised work. It has a page of its own that says it is an example. A person opens it from the public start page without signing in. | demo, sample feedback, guided tour, product tour, walkthrough |
 | **Profile** | A private page with feedback, development areas, goals, reflections and preferences. | practice dashboard, scorecard |
-| **Development area** | A competency that a person chose to work on. | goal |
-| **Goal** | What a person wants to achieve, in their own words. A goal can refer to a competency. | target score |
+| **Development area** | An outcome that a person chose to work on. | goal |
+| **Goal** | What a person wants to reach, in their own words or as an outcome of Learning. It counts in the workspace where the person wrote it, until they say that it counts in all workspaces. | learning goal, objective, target, target score |
 | **Criterion** | A question that a workflow asks about work, with the possible answers and their meaning. | practice |
 | **Criterion status** | A summary of the answers to one criterion across up to eight recent items of work. | standing, grade |
 | **From Hephaestus** | The section of the profile with open and resolved feedback cards. | inbox |
-| **In focus** | The section with the competencies that the person chose and their goals, including goals without a competency. | priority list |
+| **In focus** | The section with the outcomes that the person chose and their goals, including goals without an outcome. | priority list |
 | **Development areas** | The section with all competencies. The ring counts questions by status. | leaderboard |
 | **Your activity** | The developer's page of work that needs them and work they did. | profile, stats |
 | **Workspace activity** | Counts and lists of work for workspace developers or one team. | leaderboard, ranking, standings |
@@ -419,7 +426,7 @@ Removing a usefulness answer does not remove the developer's disagreement.
 | **Instance operator** | The person or team that runs the deployment. |  |
 | **Workspace creation policy** | Who creates workspaces: only the admins of the organization (`ADMIN_ONLY`, the default), or every signed-in user (`SELF_SERVICE`). | creation mode |
 
-A criterion can refer to a competency or learning material as its basis.
+A criterion can refer to a practice as its basis, and to any learning entry that it is about.
 A Finding can also link to a learning entry.
 Each entry collects the related evidence.
 It has no status of its own.
@@ -480,9 +487,10 @@ The [review glossary](./practice-review-glossary.mdx#mentoring-terms-planned) ow
 | **Mark card done** | The person's action that closes an item card. Its reverse opens it again. A review of a newer version that finds a new or changed problem also opens it. A repeated save has no effect. | Done (alone), dismiss | ADR 0150 |
 | **Mute card notifications** | The person's action that stops messages and notifications about one item card | Mute (alone) | ADR 0150 |
 | **Task status card** | The state of one task, with its estimate and **Cancel** | progress line, job line | ADR 0120, superseded by ADR 0158 |
-| **Mentoring Plan** | What people of a workspace work toward, with milestones and moments. An admin publishes it, or a person makes one for themself. UI: **Plan** on a page about plans. | course plan, curriculum, program, workflow | ADR 0196 |
-| **Milestone** (plan) | Something to reach in a Mentoring Plan, on a date or some days after a person joined. A person can mark it as done, leave it out or move it later for themself. | checkpoint, deadline, task | ADR 0196 |
-| **Moment** (plan) | A good time to help, around a milestone or each week. At a moment, Hephaestus writes first only after the person's yes. | trigger, automation, reminder (as a noun for the feature) | ADR 0196 |
+| **Program** | What people of a workspace work toward, with steps and moments. An admin writes and publishes it. | mentoring plan, plan (for one program), course plan, curriculum, workflow | ADR 0196 |
+| **Step** (program) | Something to reach in a program. A person can mark it as done, leave it out or move it later for themself. | milestone, checkpoint, task | ADR 0196 |
+| **Due date** | The day on which a step is due. It is a date, or some days after the start of the program. For a person who joins or is added later, the days count from then. | deadline, target date | ADR 0196 |
+| **Moment** (program) | A good time to help, around a step or each week. At a moment, Hephaestus writes first only after the person's yes. | trigger, automation, reminder (as a noun for the feature) | ADR 0196 |
 | **Message from Hephaestus** | A message that Hephaestus writes without a person's question: a requested Check, a check-in or an unprompted update. It is written complete and never streamed. | proactive message | ADR 0131 |
 | **Private check** | A task that checks the person's own draft against its practices and returns a private check outcome, which only that person reads. It writes no Check and no copy on the work. | rehearsal, pre-review | ADR 0120, superseded by ADR 0158 |
 | **Private check outcome** | Defined in the [review glossary](./practice-review-glossary.mdx#assessment-records). | private Check, rehearsal Check | ADR 0124 |
@@ -492,7 +500,6 @@ The [review glossary](./practice-review-glossary.mdx#mentoring-terms-planned) ow
 | **Check-in** | An agreed contact with a scope: what it is about, where it appears, when it fires and how it stops | reminder | ADR 0133 |
 | **Pause until …** | The person's dated pause of the contact that Hephaestus starts. **Resume** ends it. [Mentoring behaviour](./mentoring-behaviour.mdx#controls-the-person-has) owns its effect on each kind of contact. | snooze, do not disturb | ADR 0139 |
 | **Weekly reflection** | A check-in that names one change in the week's work and asks one question. The weekly digest ended before it ships, so it replaces nothing. | recap, weekly summary | ADR 0133 |
-| **Goal** | A personal record of what the person wants to get better at, in their own words | objective, target | ADR 0132 |
 | **Goal follow-up** | A check-in that brings one useful next step about a named goal, at most once a day | goal reminder | ADR 0133 |
 | **Personal record** | A goal, lesson, preference or context of the account owner | memory (for the record), note | ADR 0132 |
 | **Noted record** | A personal record that Hephaestus wrote from the person's own messages. It stays in its workspace and is never evidence. | inferred memory, profile fact | ADR 0132 |
@@ -504,6 +511,8 @@ The [review glossary](./practice-review-glossary.mdx#mentoring-terms-planned) ow
 | **Help style** | **Give me a hint first** or **Just tell me** |  | ADR 0132 |
 | **Help mode** | The person's choice for help on one practice: the default, where Hephaestus picks the form of support in each turn, or stepped back. Only the person's act sets it. The UI shows it in words. | level, tier, ladder | ADR 0130, ADR 0173 |
 | **History** | The section of the person's Activity page that lists, by day, what Hephaestus said, suggested, placed or notified, each with its reason and **Why**. Only the person reads it. | log, audit log, activity feed | — |
+| **Change log** | The admin page that lists, for a workspace or the instance, who signed in and who changed access or settings. Its address and the code keep the word audit. | audit log (in UI) | — |
+| **Linked account** | The account of a person in a tool or sign-in service that they linked to their Hephaestus account | connected account, identity (in UI) | — |
 | **This server** | The Settings section that names the instance operator and links its statement | data controller (in UI) | — |
 | **Slack detail level** | **Full** or **Notice** for what Slack shows. Neither level is built. [Where a person meets Hephaestus](./mentoring-framework.mdx#where-a-person-meets-hephaestus) states what **Full** also lets a Slack answer read. | Slack privacy mode | ADR 0123 |
 | **Delivery experiment** | A comparison of a delivery rule by random assignment, for each enrolled person and each unprompted decision | A/B test, study, trial (for the experiment), micro-randomized trial (in product text) | ADR 0149 |

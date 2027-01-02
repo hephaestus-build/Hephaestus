@@ -2,10 +2,11 @@ import { expect, fn, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
-import { useExampleCards } from "@/domain/feedback/feedback-card-examples";
+import { exampleCards } from "@/domain/feedback/feedback-card-examples";
 import { competencies, storyReader, withoutQuestions } from "@/domain/learning/competency-examples";
 import { storyLink } from "@/domain/learning/learning-examples";
 import { withStandardPage } from "@/stories/decorators";
+import { useFeedbackRatings } from "@/stories/feedback-ratings";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 import { precedes } from "@/test/dom";
@@ -51,7 +52,12 @@ function WithTabs(props: ProfilePageProps) {
 
 /** The page with today's cards. */
 function WithCards(props: ProfilePageProps) {
-	return <WithTabs {...props} feedback={{ ...props.feedback, cards: useExampleCards() }} />;
+	return (
+		<WithTabs
+			{...props}
+			feedback={{ ...props.feedback, cards: exampleCards(useFeedbackRatings()) }}
+		/>
+	);
 }
 
 const meta = preview.meta({

@@ -39,13 +39,6 @@ public interface ToolWorkPeople {
     /** The {@code tool} and the {@code serverUrl} are those of the provider. */
     record Place(long repositoryId, long serverId, long nativeId, String tool, String serverUrl) {}
 
-    /** A submitted review. An erased author is the author of the review or of its change. */
-    record StoredReview(
-            long id,
-            long changeId,
-            boolean authorErased,
-            @Nullable PersonIdentity author) {}
-
     /** Each person once for each item. */
     List<Role> roles(Collection<Long> itemIds, Set<Part> parts);
 
@@ -53,10 +46,6 @@ public interface ToolWorkPeople {
     List<Long> itemsNaming(Collection<Long> userIds);
 
     List<StoredWork> stored(Collection<Long> itemIds);
-
-    List<StoredReview> reviews(Collection<Long> reviewIds);
-
-    List<Long> reviewsOf(Collection<Long> changeIds);
 
     /** The changes with a commit that a user wrote or co-wrote. */
     List<Long> changesWrittenBy(Collection<Long> userIds);

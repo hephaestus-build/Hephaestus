@@ -6,7 +6,6 @@ import { useCallback, useState } from "react";
 import { conversationSearchSchema } from "@/areas/mentoring/conversations/conversation-search";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 
-import { getMemberOnboardingOptions } from "@/api/@tanstack/react-query.gen";
 import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
 import { ConversationMenu } from "@/areas/mentoring/conversations/ConversationMenu";
 import { ConversationTopLine } from "@/areas/mentoring/conversations/ConversationTopLine";
@@ -14,9 +13,10 @@ import { useAskedSubject } from "@/areas/mentoring/conversations/question-subjec
 import { pixelsPerRem, ThreadPanel } from "@/areas/mentoring/conversations/ThreadPanel";
 import { useDeleteConversation } from "@/areas/mentoring/conversations/use-conversation";
 import { useConversationLive } from "@/areas/mentoring/conversations/use-conversation-live";
-import { WorkspaceConversationNotice } from "@/areas/organizations/membership/onboarding/WorkspaceConversationNotice";
+import { WorkspaceConversationNotice } from "@/areas/mentoring/conversations/WorkspaceConversationNotice";
 import { conversationNotice } from "@/lib/conversation-availability";
 import { useSearchState } from "@/lib/search-params";
+import { memberSetupOptions } from "@/modules/organizations/membership/member-setup-cache";
 import { pageHead } from "@/modules/platform/navigation/shared/page-title";
 
 import { MainConversationContainer } from "@/areas/mentoring/conversations/MainConversationContainer";
@@ -39,7 +39,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/conversat
 	// fetch failed, a cold-load outage reaches the router error surface rather than a skeleton.
 	loader: async ({ context, params }) =>
 		context.queryClient.query({
-			...getMemberOnboardingOptions({ path: params }),
+			...memberSetupOptions(params.workspaceSlug),
 			staleTime: "static",
 			retry: false,
 		}),
@@ -51,7 +51,7 @@ function ConversationPage() {
 	const { workspaceSlug } = Route.useParams();
 	const { isAdmin, chromeWorkspace, workspaces } = useWorkspaceAccess();
 	const workspace = workspaces.find((candidate) => candidate.workspaceSlug === workspaceSlug);
-	const preference = useSuspenseQuery(getMemberOnboardingOptions({ path: { workspaceSlug } }));
+	const preference = useSuspenseQuery(memberSetupOptions(workspaceSlug));
 	const notice = conversationNotice(preference.data);
 	const { thread, entry, conversation } = Route.useSearch();
 	const room = conversation === "main" ? undefined : conversation;

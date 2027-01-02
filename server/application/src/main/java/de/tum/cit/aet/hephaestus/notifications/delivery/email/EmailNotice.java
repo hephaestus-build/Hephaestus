@@ -25,13 +25,14 @@ public interface EmailNotice<E> {
 
     /**
      * @param key the natural key of this notification to this recipient; the same key enqueues nothing new
-     * @param recipientAccountId the account the email addresses; its erasure deletes the email
+     * @param recipientAccountId the account the email addresses; its erasure deletes the email. {@code null} for the
+     *     email that follows the erasure
      * @param workspaceId the workspace the email is about, or {@code null} for an account or instance notice
      * @param expiresAt when the email expires, or null for a security change that still matters after recovery
      */
     record Address(
             String key,
-            long recipientAccountId,
+            @Nullable Long recipientAccountId,
             @Nullable Long workspaceId,
             @Nullable Instant expiresAt) {}
 

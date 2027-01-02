@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.reviews.evidence.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
@@ -114,7 +113,6 @@ class ReviewStartServiceTest extends BaseUnitTest {
                 reviews,
                 engines,
                 items,
-                mock(ItemDescriptorRegistry.class),
                 mock(ReviewOccasions.class),
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 mock(ReviewFreshness.class),

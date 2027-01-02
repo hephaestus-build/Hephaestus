@@ -7,7 +7,7 @@ public final class DefinitionSlugs {
     public static final int MAX_LENGTH = 64;
     private static final String FORMAT = "[a-z0-9]+(?:-[a-z0-9]+)*";
     private static final String RESERVED_PRACTICE_NAMES =
-            "checks|definition-options|feedback|feedback-modes|items|practice-script-needs|releases|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|standings|tiles|workspace-overview";
+            "checks|definition-options|feedback|feedback-modes|items|practice-script-needs|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|standings|tiles|workspace-overview";
     // Unlike $, this end guard rejects a final newline in both Java and ECMAScript.
     private static final String END = "(?![\\s\\S])";
     public static final String DEFINITION_PATTERN = "^" + FORMAT + END;

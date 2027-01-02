@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.checks.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.evidence.EvidenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.evidence.model.Evidence;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -116,8 +117,8 @@ class QuotesInTextTest extends BaseUnitTest {
         }
 
         @Override
-        public @Nullable String link(@Nullable Long itemId) {
-            return null;
+        public Map<Long, String> links(Collection<Long> items) {
+            return Map.of();
         }
     }
 }

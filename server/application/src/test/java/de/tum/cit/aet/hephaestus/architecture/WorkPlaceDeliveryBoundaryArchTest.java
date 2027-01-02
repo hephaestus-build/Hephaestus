@@ -11,24 +11,24 @@ import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaCodeUnit;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionKind;
-import de.tum.cit.aet.hephaestus.context.commands.action.SlackMessageAdapter;
-import de.tum.cit.aet.hephaestus.context.commands.spi.CommentBatch;
-import de.tum.cit.aet.hephaestus.context.commands.spi.CommentTarget;
-import de.tum.cit.aet.hephaestus.context.commands.spi.CopyUpdateReceipt;
-import de.tum.cit.aet.hephaestus.context.commands.spi.CopyWriteFence;
-import de.tum.cit.aet.hephaestus.context.commands.spi.CopyWriteResult;
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackSendAction;
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackSendState;
-import de.tum.cit.aet.hephaestus.context.commands.spi.InlineCommentWriter;
-import de.tum.cit.aet.hephaestus.context.commands.spi.IntegrationActions;
-import de.tum.cit.aet.hephaestus.context.commands.spi.SummaryComment;
-import de.tum.cit.aet.hephaestus.context.commands.spi.SummaryCommentWriter;
-import de.tum.cit.aet.hephaestus.context.commands.spi.SummaryReceipt;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionKind;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.SlackMessageAdapter;
+import de.tum.cit.aet.hephaestus.context.actions.spi.CommentBatch;
+import de.tum.cit.aet.hephaestus.context.actions.spi.CommentTarget;
+import de.tum.cit.aet.hephaestus.context.actions.spi.CopyUpdateReceipt;
+import de.tum.cit.aet.hephaestus.context.actions.spi.CopyWriteFence;
+import de.tum.cit.aet.hephaestus.context.actions.spi.CopyWriteResult;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackSendAction;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackSendState;
+import de.tum.cit.aet.hephaestus.context.actions.spi.InlineCommentWriter;
+import de.tum.cit.aet.hephaestus.context.actions.spi.IntegrationActions;
+import de.tum.cit.aet.hephaestus.context.actions.spi.SummaryComment;
+import de.tum.cit.aet.hephaestus.context.actions.spi.SummaryCommentWriter;
+import de.tum.cit.aet.hephaestus.context.actions.spi.SummaryReceipt;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabMergeRequestDescriptor;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.commands.conversation.SlackNotice;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.commands.conversation.SlackNoticeActions;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.actions.conversation.SlackNotice;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.actions.conversation.SlackNoticeActions;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.board.BoardFeedbackStore;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.BoardFeedbackDoor;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.Feedback;
@@ -66,7 +66,7 @@ import org.junit.jupiter.api.Test;
 class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
     private static final String MENTOR = BASE_PACKAGE + ".mentoring.";
 
-    private static final String CORE_ACTION = BASE_PACKAGE + ".context.commands.action.";
+    private static final String CORE_ACTION = BASE_PACKAGE + ".context.actions.outbox.";
     private static final String DELIVERY = BASE_PACKAGE + ".mentoring.conversations.feedback.";
 
     private static final String SLACK = BASE_PACKAGE + ".context.integrations.slack.";
@@ -96,9 +96,9 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
                     IntegrationActions.class.getName(),
                     Set.of("enqueue", "startMessage"),
                     Set.of(DELIVERY + "SessionComments")),
-            new Door(SLACK + "commands.conversation.SlackNoticeActions", Set.of("reply"), Set.of()),
+            new Door(SLACK + "actions.conversation.SlackNoticeActions", Set.of("reply"), Set.of()),
             new Door(
-                    SLACK + "commands.messaging.SlackInteractiveReplyAdapter",
+                    SLACK + "actions.messaging.SlackInteractiveReplyAdapter",
                     Set.of("sendEphemeralForWorkspace", "sendEphemeralForTeam"),
                     Set.of()));
 
@@ -119,16 +119,16 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
             "SLACK_NOTICE",
             Set.of(
                     CORE_ACTION + "SlackMessageAdapter",
-                    SLACK + "commands.conversation.SlackNoticeActions",
-                    SLACK + "commands.conversation.SlackMessageContent",
-                    SLACK + "commands.conversation.SlackMessageConfiguration",
-                    SLACK + "privacy.retention.SlackDataEraser"),
+                    SLACK + "actions.conversation.SlackNoticeActions",
+                    SLACK + "actions.conversation.SlackMessageContent",
+                    SLACK + "actions.conversation.SlackMessageConfiguration",
+                    SLACK + "access.channel.SlackDataEraser"),
             "SLACK_REMOVE",
             Set.of(
                     CORE_ACTION + "SlackMessageAdapter",
-                    SLACK + "commands.conversation.SlackMessageContent",
-                    SLACK + "commands.conversation.SlackMessageConfiguration",
-                    SLACK + "commands.conversation.SlackReplyRemovals"));
+                    SLACK + "actions.conversation.SlackMessageContent",
+                    SLACK + "actions.conversation.SlackMessageConfiguration",
+                    SLACK + "actions.conversation.SlackReplyRemovals"));
 
     /** A legacy path that may call a door until its checkpoint removes it. Nested classes of the caller count too. */
     record Exemption(String caller, String path, String checkpoint) {}
@@ -146,26 +146,24 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
 
     static final List<StatusText> STATUS_TEXT = List.of(
             new StatusText(
-                    SLACK + "commands.conversation.SlackConversationService",
+                    SLACK + "actions.conversation.SlackConversationService",
                     Set.of("SlackInteractiveReplyAdapter.sendEphemeralForWorkspace", "SlackNoticeActions.reply"),
                     "the input guard's refusals and replies in a Slack direct message, the account-link notice and the"
                             + " membership notices"),
             new StatusText(
-                    SLACK + "commands.events.SlackChannelJoinNoticeHandler",
+                    SLACK + "actions.events.SlackChannelJoinNoticeHandler",
                     Set.of("SlackInteractiveReplyAdapter.sendEphemeralForWorkspace"),
                     "the consent notice to a person who joins a read channel"),
             new StatusText(
-                    SLACK + "commands.interactivity.SlackInteractivityHandler",
+                    SLACK + "actions.interactivity.SlackInteractivityHandler",
                     Set.of(
                             "SlackInteractiveReplyAdapter.sendEphemeralForTeam",
                             "SlackInteractiveReplyAdapter.sendEphemeralForWorkspace"),
                     "the confirmation of a Slack opt-out and the answer that the weekly digest ended"));
 
     /** The item kinds that can receive feedback on the work. */
-    private static final Set<String> ON_WORK_SURFACES = Set.of(
-            GitLabMergeRequestDescriptor.class.getName(),
-            WORK_ITEMS + "PullRequestItemDescriptor",
-            WORK_ITEMS + "PullRequestReviewItemDescriptor");
+    private static final Set<String> ON_WORK_SURFACES =
+            Set.of(GitLabMergeRequestDescriptor.class.getName(), WORK_ITEMS + "PullRequestItemDescriptor");
 
     private static final Set<String> ON_WORK_COPIES =
             Set.of(CopyCapability.SUMMARY.name(), CopyCapability.LINE_NOTE.name());

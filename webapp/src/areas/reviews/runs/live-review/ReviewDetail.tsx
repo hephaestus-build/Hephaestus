@@ -20,8 +20,7 @@ import {
 	type Span,
 	type WorkflowRun,
 } from "./live-review";
-import { costText, STEP_KIND_DEFS, StateIcon, STEP_STATE_DEFS } from "./live-review-defs";
-import { checkDef } from "./ReviewChecks";
+import { checkDef, costText, StateIcon, STEP_KIND_DEFS, STEP_STATE_DEFS } from "./live-review-defs";
 
 function Timing({ span, now }: { span: Span; now: number }) {
 	const total = spanSeconds(span, now);

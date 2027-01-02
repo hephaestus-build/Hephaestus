@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messaging;
 
-import de.tum.cit.aet.hephaestus.context.commands.egress.EgressGuards;
-import de.tum.cit.aet.hephaestus.context.commands.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.context.actions.egress.EgressGuards;
+import de.tum.cit.aet.hephaestus.context.actions.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageRequests;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackCalls;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.client.LocalSlack;

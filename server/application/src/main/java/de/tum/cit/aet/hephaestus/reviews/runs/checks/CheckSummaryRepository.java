@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.runs.checks;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.checks.AnswerPeople;
+import de.tum.cit.aet.hephaestus.reviews.checks.BoardAudience;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckSummaries.Scope;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CriterionAnswers.Question;
 import java.sql.Timestamp;
@@ -16,8 +18,8 @@ import org.springframework.stereotype.Repository;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class CheckSummaryRepository {
-    private static final String IN_PARENT = """
-         AND %s.item_id IN (SELECT l.item_id FROM public.item_connection l
+    static final String IN_PARENT = """
+         AND %s.item_id IN (SELECT l.item_id FROM public.item_connection_view l
            WHERE l.workspace_id=:workspace AND l.parent_item_id=:parent)
         """;
     /** The words and the links of the question, as the newest of the rows asks it. */
@@ -32,13 +34,15 @@ class CheckSummaryRepository {
                 avg(CASE o.interpretation WHEN 'MET' THEN 1 WHEN 'PARTLY_MET' THEN 0.5 WHEN 'NOT_MET' THEN 0 END) AS score
             FROM %s reviews.review_check c %s
             JOIN public.review v ON v.id=c.review_id AND v.workspace_id=c.workspace_id AND v.origin<>'TRIAL'
+              AND\s""" + BoardAudience.REVIEW_V + """
+
             JOIN reviews.criterion_version a ON a.id=c.criterion_version_id AND a.workspace_id=c.workspace_id
               AND a.expectation IS NOT NULL
             LEFT JOIN reviews.answer_option o ON o.criterion_version_id=c.criterion_version_id AND o.key=c.option_key
               AND o.workspace_id=c.workspace_id
             WHERE c.workspace_id=:workspace AND c.ended_at IS NULL AND c.occurred_at>=CAST(:since AS timestamptz) %s
               AND NOT EXISTS (
-        """ + ReviewAnswersRepository.CHECK_LEAVES + """
+        """ + AnswerPeople.CHECK_LEAVES + """
             ) GROUP BY c.item_id,c.criterion_id) one
         """ + ASKED
             + " ORDER BY one.occurred_at DESC,one.item_id DESC";
@@ -46,6 +50,8 @@ class CheckSummaryRepository {
         SELECT one.*,q.question,links.*
         FROM (SELECT n.item_id,n.criterion_id,max(g.criterion_version_id) AS version FROM reviews.review_not_checked n
             JOIN public.review v ON v.id=n.review_id AND v.workspace_id=n.workspace_id AND v.origin<>'TRIAL'
+              AND\s""" + BoardAudience.REVIEW_V + """
+
             JOIN reviews.review_coverage g ON g.review_id=n.review_id AND g.criterion_id=n.criterion_id
               AND g.item_id=n.item_id AND g.workspace_id=n.workspace_id
             JOIN reviews.criterion_version a ON a.id=g.criterion_version_id AND a.workspace_id=g.workspace_id

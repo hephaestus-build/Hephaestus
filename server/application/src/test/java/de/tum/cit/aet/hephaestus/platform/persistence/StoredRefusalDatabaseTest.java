@@ -74,10 +74,10 @@ class StoredRefusalDatabaseTest {
             SELECT server_id,id,7,'OPEN',now(),0 FROM github.repository WHERE id=978170;
             """;
 
-    private static final String MENTORING_PLAN_VERSION = """
-            INSERT INTO mentoring_plan(id,workspace_id,draft,revision,audience,created_at,updated_at)
+    private static final String PROGRAM_VERSION = """
+            INSERT INTO plan_program(id,workspace_id,draft,revision,audience,created_at,updated_at)
             VALUES('00000000-0000-0000-0000-000000978190',978001,'{}',1,'WORKSPACE',now(),now());
-            INSERT INTO mentoring_plan_version(plan_id,number,workspace_id,document,published_at)
+            INSERT INTO plan_program_version(program_id,number,workspace_id,document,published_at)
             VALUES('00000000-0000-0000-0000-000000978190',1,978001,'{}',now());
             """;
 
@@ -217,21 +217,23 @@ class StoredRefusalDatabaseTest {
                     INSERT INTO github.pull_request(server_id,repository_id,number,state,created_at)
                     SELECT server_id,id,7,'OPEN',now() FROM github.repository WHERE id=978170""", "already has this number"),
             new Refusal(
-                    "a changed version of a Mentoring Plan",
-                    MENTORING_PLAN_VERSION,
-                    "UPDATE mentoring_plan_version SET document='{\"name\":\"Other\"}' WHERE workspace_id=978001",
-                    "a published plan version never changes"),
+                    "a changed version of a program",
+                    PROGRAM_VERSION,
+                    "UPDATE plan_program_version SET document='{\"name\":\"Other\"}' WHERE workspace_id=978001",
+                    "a published program version never changes"),
             new Refusal(
-                    "a second contact of a Mentoring Plan",
-                    MENTORING_PLAN_VERSION + """
+                    "another step beside erased words in a version of a program",
+                    PROGRAM_VERSION,
+                    "UPDATE plan_program_version SET document='{\"name\":\"[erased]\",\"steps\":[{\"key\":\"new\"}]}'"
+                            + " WHERE workspace_id=978001",
+                    "a published program version never changes"),
+            new Refusal("a second contact of a program", PROGRAM_VERSION + """
                     INSERT INTO account(id,display_name,status) VALUES(978192,'Ada','ACTIVE'),(978193,'Bo','ACTIVE');
-                    INSERT INTO mentoring_plan_person(plan_id,role,account_id,workspace_id,created_at)
+                    INSERT INTO plan_program_person(program_id,role,account_id,workspace_id,created_at)
                     VALUES('00000000-0000-0000-0000-000000978190','CONTACT',978192,978001,now());
-                    """,
-                    """
-                    INSERT INTO mentoring_plan_person(plan_id,role,account_id,workspace_id,created_at)
-                    VALUES('00000000-0000-0000-0000-000000978190','CONTACT',978193,978001,now())""",
-                    "uk_mentoring_plan_person_one"));
+                    """, """
+                    INSERT INTO plan_program_person(program_id,role,account_id,workspace_id,created_at)
+                    VALUES('00000000-0000-0000-0000-000000978190','CONTACT',978193,978001,now())""", "uk_plan_program_person_one"));
 
     @Test
     void shouldRefuseEveryRegisteredWrite() {

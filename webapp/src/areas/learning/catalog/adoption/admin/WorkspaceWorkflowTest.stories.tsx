@@ -7,7 +7,7 @@ import { WorkspaceWorkflowTest } from "./WorkspaceWorkflowTest";
 const meta = preview.meta({
 	component: WorkspaceWorkflowTest,
 	tags: ["autodocs"],
-	args: { itemKind: "change", onStart: fn(), pending: false },
+	args: { itemKind: "pull_request", onStart: fn(), pending: false },
 });
 const trial = { status: "COMPLETE", practiceVersionNumber: 4, outcomeRemoved: false };
 export const Empty = meta.story({

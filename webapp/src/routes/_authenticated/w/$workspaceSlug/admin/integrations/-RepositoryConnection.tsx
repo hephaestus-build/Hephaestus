@@ -1,6 +1,8 @@
 import { useState } from "react";
+import { syncStopped as stopsSync } from "@/areas/context/connections/lib/live-connection";
 import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
 import { retainedReadFailure } from "@/runtime/tanstack-query/retained-read";
+import { pauseSetup } from "./-PauseSetup";
 import { ReviewSetup } from "./-ReviewSetup";
 
 import type { ConnectionSyncStatus, SyncJob } from "@/api/types.gen";
@@ -17,11 +19,12 @@ import { useRepositoryConnection } from "@/areas/context/connections/hooks/use-r
 import type { LevelHeaderProps } from "@/components/patterns/details/drawer/LevelHeader";
 import { toolSource } from "@/domain/integrations/tools";
 import { problemIsRetryable } from "@/lib/problem-detail";
+import { useWorkspaceDetails } from "@/modules/organizations/workspaces/use-workspace-details";
 
 import {
 	credentialConfirmation,
 	type useCredentialDraft,
-} from "@/routes/_authenticated/-credential-confirmation";
+} from "@/modules/accounts/signin/credential-confirmation";
 
 import type { IntegrationsSearch } from "./-integrations-search";
 import { MissingConnection } from "./-MissingConnection";
@@ -95,6 +98,7 @@ export function RepositoryConnection({
 }: ConnectionLevelProps) {
 	const [receipt, setReceipt] = useState<{ connectionId?: number; job?: SyncJob }>({});
 	const scm = useRepositoryConnection(slug, {
+		workspace: useWorkspaceDetails(slug),
 		connectionId: selectedId,
 		onJobReceived: (job, path) => {
 			setReceipt((current) =>
@@ -134,7 +138,7 @@ export function RepositoryConnection({
 	// The form stands first when the admin must act on the token. Only a problem that stops the
 	// sync says that the tool does not read: a shared or expiring token still works.
 	const tokenRequired = scm.reconnectsWithToken || scm.problem?.action === "REPLACE_TOKEN";
-	const syncStopped = scm.entry?.noActionReason === "PROBLEM";
+	const syncStopped = stopsSync(scm.entry);
 	// An installation of the GitHub App has no token here. The level draws a place for each part
 	// that it gets, so a part that would render nothing is not passed.
 	const hasToken =
@@ -185,6 +189,7 @@ export function RepositoryConnection({
 					followedJobId: followedJob?.id,
 				}
 			: undefined,
+		pause: pauseSetup(slug, scm.entry, name),
 		disconnect: scm.disconnectProps,
 		cleanup: typeof cleanupId === "number" && (
 			<WorkspaceProviderResourceCleanups

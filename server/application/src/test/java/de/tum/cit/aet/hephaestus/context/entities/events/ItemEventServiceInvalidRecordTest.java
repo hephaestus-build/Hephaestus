@@ -9,11 +9,11 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemEventService;
 import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRepository;
-import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
-import de.tum.cit.aet.hephaestus.context.queries.ItemEventService;
 import de.tum.cit.aet.hephaestus.context.sync.MutableClock;
 import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -34,7 +34,7 @@ class ItemEventServiceInvalidRecordTest extends BaseUnitTest {
     private final ItemEventService events = new ItemEventService(
             repository,
             mock(ItemEventChangeRepository.class),
-            new ItemDescriptorRegistry(List.of()),
+            new IntegrationManifestRegistry(List.of()),
             mock(ItemRepository.class),
             mock(ApplicationEventPublisher.class),
             MutableClock.atFixedInstant(),
@@ -47,7 +47,7 @@ class ItemEventServiceInvalidRecordTest extends BaseUnitTest {
         var id = UUID.randomUUID();
         var row = mock(ItemEventRepository.EvidenceRow.class);
         when(repository.findEvidence(1, 2, id)).thenReturn(Optional.of(row));
-        when(row.getName()).thenReturn("github.issue.opened");
+        when(row.getName()).thenReturn("opened");
         when(row.getItemVersion()).thenReturn("version");
         when(row.getRetained()).thenReturn(true);
         when(row.getEvidence()).thenReturn("{}");

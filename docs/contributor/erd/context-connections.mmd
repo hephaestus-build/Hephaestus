@@ -58,6 +58,8 @@ erDiagram
         VARCHAR(10) root_type
         TEXT root_path
         TEXT root_management_url
+        TIMESTAMPTZ paused_at
+        BIGINT paused_by FK
     }
 
     ConnectionAudit {
@@ -176,6 +178,7 @@ erDiagram
     %% One-to-Many relationships
     IntegrationApp ||--o{ Connection : has
     IntegrationServer ||--o{ Connection : has
+    Account ||--o{ Connection : references
     Workspace ||--o{ Connection : has
     Account ||--o{ ConnectionAudit : has
     Connection ||--o{ ConnectionAudit : has

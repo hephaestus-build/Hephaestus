@@ -13,7 +13,7 @@ public final class ScmDomainEvent {
                     PullRequestEvent,
                     PullRequestDeleted,
                     CommentEvent,
-                    ReviewEvent,
+                    ReviewSubmitted,
                     ReviewCommentCreated,
                     ReviewCommentDeleted,
                     ReviewThreadEvent,
@@ -172,17 +172,8 @@ public final class ScmDomainEvent {
             @Nullable String providerCommentId,
             EventContext context) implements CommentEvent {}
 
-    public sealed interface ReviewEvent extends Event, ContextualEvent
-            permits ReviewSubmitted, ReviewEdited, ReviewDismissed {
-        ScmEventPayload.ReviewData review();
-    }
-
-    public record ReviewSubmitted(ScmEventPayload.ReviewData review, EventContext context) implements ReviewEvent {}
-
-    public record ReviewEdited(ScmEventPayload.ReviewData review, Set<String> changedFields, EventContext context)
-            implements ReviewEvent {}
-
-    public record ReviewDismissed(ScmEventPayload.ReviewData review, EventContext context) implements ReviewEvent {}
+    public record ReviewSubmitted(ScmEventPayload.ReviewData review, EventContext context)
+            implements Event, ContextualEvent {}
 
     public record ReviewCommentCreated(
             ScmEventPayload.ReviewCommentData comment, Long pullRequestId, EventContext context)

@@ -2,9 +2,9 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type PathParams } from "msw";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { workspaceConnections } from "@/areas/context/connections/hooks/connection-cache";
 import { exampleWireReference } from "@/stories/integrations/test-data";
 
-import { listConnectionsOptions } from "@/api/@tanstack/react-query.gen";
 import type {
 	ConnectionConversations,
 	ConnectionSyncStatus,
@@ -330,7 +330,7 @@ describe("integration connection outcome", () => {
 	it("announces the connection when the menu has read the connections before the page opens", async () => {
 		mockIntegrationPage(CONNECTED_SLACK);
 		const queryClient = testQueryClient({ staleTime: 60_000 });
-		await queryClient.query(listConnectionsOptions({ path: { workspaceSlug: "intro-course" } }));
+		await queryClient.query(workspaceConnections("intro-course"));
 
 		const { router } = renderRouteAtWithRouter(
 			"/integrations?status=success&kind=SLACK&workspaceSlug=intro-course&connectionId=7",

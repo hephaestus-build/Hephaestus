@@ -93,9 +93,8 @@ public class OutlineConnectionResolver implements OutlineKeys {
     }
 
     @Override
-    public void requireCurrent(Access grant) {
-        credentials.requireCurrent(
-                grant.workspaceId(), ConnectionFencingToken.from(grant.grant()), ConnectionPurpose.WORK);
+    public void requireCurrent(Access grant, ConnectionPurpose purpose) {
+        credentials.requireCurrent(grant.workspaceId(), ConnectionFencingToken.from(grant.grant()), purpose);
     }
 
     @Override

@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pull
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.Set;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -167,10 +166,7 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
                             && (review.getUpdatedAt() == null || dismissedAt.isAfter(review.getUpdatedAt()))) {
                         review.setUpdatedAt(dismissedAt);
                     }
-                    review = reviewRepository.save(review);
-                    GitHubPayloads.reviewData(review)
-                            .ifPresent(reviewData -> eventPublisher.publishEvent(
-                                    new ScmDomainEvent.ReviewDismissed(reviewData, context.event())));
+                    reviewRepository.save(review);
                     log.debug("Dismissed review: nativeId={}", reviewNativeId);
                 });
     }
@@ -230,16 +226,13 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
             review.setUpdatedAt(dto.updatedAt());
         }
         PullRequestReview saved = reviewRepository.save(review);
-        GitHubPayloads.reviewData(saved).ifPresent(reviewData -> {
-            if ((!wasSubmitted || (context.isSync() && !saved.isDismissed()))
-                    && saved.getSubmittedAt() != null
-                    && saved.getState() != PullRequestReview.State.PENDING) {
-                eventPublisher.publishEvent(new ScmDomainEvent.ReviewSubmitted(reviewData, context.event()));
-            } else {
-                eventPublisher.publishEvent(
-                        new ScmDomainEvent.ReviewEdited(reviewData, Set.of("body", "state"), context.event()));
-            }
-        });
+        if ((!wasSubmitted || (context.isSync() && !saved.isDismissed()))
+                && saved.getSubmittedAt() != null
+                && saved.getState() != PullRequestReview.State.PENDING) {
+            GitHubPayloads.reviewData(saved)
+                    .ifPresent(reviewData -> eventPublisher.publishEvent(
+                            new ScmDomainEvent.ReviewSubmitted(reviewData, context.event())));
+        }
         log.debug("Updated review: reviewId={}", dto.id());
         return saved;
     }

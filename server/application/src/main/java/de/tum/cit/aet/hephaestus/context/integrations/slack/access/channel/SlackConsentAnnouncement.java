@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.slack.access.channel;
 
-import de.tum.cit.aet.hephaestus.context.commands.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messaging.SlackTs;
 import java.time.Duration;
 import java.time.Instant;

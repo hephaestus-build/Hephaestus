@@ -19,8 +19,9 @@ public class GitHubSubjects {
     static final String SUBJECTS = """
             SELECT i.id,w.node_id,r.name_with_owner,w.number,i.kind,i.workspace_id,
                    w.id AS row_id, r.id AS repository_id, i.server_id, w.head_sha, w.updated_at, w.title, w.body,
-                   w.state, w.created_at, w.closed_at, w.merged_at, w.merged_by_author,w.base_sha,
-                   a.native_number AS author, c.connection_id, actor.connection_id=c.connection_id AS acting
+                   w.state, w.created_at, w.closed_at, w.merged_at,w.draft,w.base_sha,
+                   a.native_number AS author, a.type AS author_type, a.provider_user_key AS author_key,
+                   c.connection_id, actor.connection_id=c.connection_id AS acting
             FROM item i JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
             JOIN active_connection active ON active.workspace_id=c.workspace_id
                 AND active.connection_id=c.connection_id AND active.server_id=i.server_id AND active.kind='GITHUB'
@@ -34,7 +35,7 @@ public class GitHubSubjects {
             JOIN (
                 SELECT 'github.pull_request' AS kind,repository_id,native_id,
                        node_id,number,id,head_sha,updated_at,title,body,author_id,server_id,
-                       state,created_at,closed_at,merged_at,author_id=merged_by_id AS merged_by_author,base_sha,
+                       state,created_at,closed_at,merged_at,draft,base_sha,
                        deleted_at IS NOT NULL OR authored_text_erased AS hidden
                 FROM github.pull_request
                 UNION ALL

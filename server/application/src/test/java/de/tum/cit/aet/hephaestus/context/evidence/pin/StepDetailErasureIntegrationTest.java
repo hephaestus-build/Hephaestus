@@ -7,17 +7,16 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceDependencies;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.context.evidence.EvidenceWriters;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.context.evidence.Retention;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceDependencies;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.context.evidence.StepDetails;
 import de.tum.cit.aet.hephaestus.context.evidence.pin.adapter.ArtifactErasure;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.CleanupRuns;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
@@ -186,7 +185,7 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRemoveAnUnpublishedDetailAtOnceWhenThePersonIsErased() {
-        var store = (PersonDataCatalog.Store) erasure.contributors().getFirst();
+        var store = erasure.contributors().getFirst();
         var scope = new PersonScope(person, List.of(), List.of());
         transactions.executeWithoutResult(_ -> {
             owners.ofJob(person);
@@ -286,7 +285,7 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
                         run,
                         pin,
                         new StepDetails.DetailPart(step, step, 1, 1, "text"));
-        var store = (PersonDataCatalog.Store) erasure.contributors().getFirst();
+        var store = erasure.contributors().getFirst();
         if (linkedLater) jdbc.update("INSERT INTO account(id,display_name) VALUES (?,'Writer')", writerAccount);
         Long account = linkedLater ? writerAccount : null;
         var scope = new PersonScope(account, List.of(writer), List.of());
@@ -343,7 +342,7 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
         String next = "c".repeat(64);
         details.keepDetail(told.access(), told.review(), told.run(), told.pin(), part(next));
         var later = kept(evidence, details, step, List.of(new StepDetails.KeptDetail(told.run(), next)));
-        var store = (PersonDataCatalog.Store) erasure.contributors().getFirst();
+        var store = erasure.contributors().getFirst();
         var byIdentity = new PersonScope(null, List.of(writer), List.of());
         var byAccount = new PersonScope(account, List.of(), List.of());
 
@@ -419,7 +418,7 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
 
         switch (end) {
             case PERSON -> {
-                var store = (PersonDataCatalog.Store) erasure.contributors().getFirst();
+                var store = erasure.contributors().getFirst();
                 var scope = new PersonScope(person, List.of(), List.of());
                 transactions.executeWithoutResult(_ -> {
                     owners.ofJob(person);

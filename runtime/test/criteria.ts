@@ -84,8 +84,8 @@ function read(op: string, input: Record<string, unknown>) {
 	};
 	const item = {
 		item: "work",
-		kind: "change",
-		common: "change",
+		kind: "pull_request",
+		common: "pull_request",
 		instructions: "",
 		filterHelp: "",
 		partTypes: {},
@@ -304,7 +304,6 @@ async function begin(run: string) {
 					cause: { source: "event", id: "e1", at: pin.asOf },
 					questions: {
 						reads: data.reads,
-						names: { comment: "comment" },
 						earlier: [],
 						criteria: data.criteria.map((one) => ({
 							...one,

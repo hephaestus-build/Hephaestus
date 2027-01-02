@@ -2,12 +2,14 @@ package de.tum.cit.aet.hephaestus.context.entities.items.integrations.quillroom;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Declared;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Help;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Kind;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Words;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ActivityWord;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.IntegrationManifest;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Map;
@@ -32,23 +34,29 @@ public class QuillroomWork {
             @Override
             public List<ActivityWord> activityWords() {
                 return List.of(new ActivityWord(
-                        "INKED",
-                        QuillroomWork.DOCUMENT,
-                        "inked",
-                        new ItemDescriptor.Words("inked page", "inked pages")));
+                        "INKED", QuillroomWork.DOCUMENT, "inked", new Words("inked page", "inked pages")));
             }
 
             @Override
-            public List<WorkType> workTypes() {
-                return List.of(new WorkType("document", QuillroomWork.DOCUMENT));
+            public Map<String, Kind> kinds() {
+                return Map.of(
+                        DOCUMENT.value(),
+                        new Kind(
+                                "document",
+                                new Words("document", "documents"),
+                                new Help("Read the text.", "Find by title."),
+                                Map.of(PartType.TEXT, Declared.text("The text.")),
+                                Map.of()));
+            }
+
+            @Override
+            public List<ItemKind> listed() {
+                return List.of(DOCUMENT);
             }
 
             @Override
             public ReviewContribution reviewContribution() {
-                return new ReviewContribution(
-                        Set.of(QuillroomWork.DOCUMENT),
-                        Set.of(new ItemEventName("quillroom.document.updated")),
-                        Map.of());
+                return new ReviewContribution(Set.of(QuillroomWork.DOCUMENT), Map.of());
             }
         };
     }

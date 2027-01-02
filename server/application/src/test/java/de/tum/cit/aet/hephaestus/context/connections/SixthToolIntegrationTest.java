@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBund
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DisconnectEffects.ProviderStep;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Kind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResource;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.TokenCheck;
@@ -249,6 +250,11 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 @Override
                 public ReviewContribution reviewContribution() {
                     return ReviewContribution.none();
+                }
+
+                @Override
+                public Map<String, Kind> kinds() {
+                    return Map.of();
                 }
             };
         }

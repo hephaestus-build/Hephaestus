@@ -1,12 +1,10 @@
 import { Link } from "@tanstack/react-router";
-import { expect, fn } from "storybook/test";
+import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { FeedbackResponseForm } from "@/domain/feedback/FeedbackResponseForm";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { CheckRecord } from "./CheckRecord";
-import { DisputeRecord } from "./DisputeRecord";
 import {
 	answered,
 	CATEGORY,
@@ -56,8 +54,6 @@ export const DecisionNotMetWithAProblem = meta.story({
 		expectation: "The description names the issue that the change closes.",
 		explanation: "The description gives the reason for the change and names no issue.",
 		findings: problem,
-		headingId: "check-question",
-		action: <DisputeRecord describedBy="check-question" onDispute={fn()} />,
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Not met")).toBeVisible();
@@ -65,10 +61,6 @@ export const DecisionNotMetWithAProblem = meta.story({
 			canvas.getByText("Expected: The description names the issue that the change closes."),
 		).toBeVisible();
 		await expect(canvas.getByText("Finding: The description names no issue.")).toBeVisible();
-		// The question tells this "Dispute" from the next one on the page.
-		await expect(
-			canvas.getByRole("button", { name: "Dispute", description: DECISION.question }),
-		).toBeVisible();
 	},
 });
 
@@ -89,72 +81,12 @@ export const WithALinkToTheOpenedCheck = meta.story({
 		result: answered("rubric", RUBRIC.options[2]),
 		explanation: "The comment names neither the part that is wrong nor another way.",
 		detailLink: <Link to="/" />,
-		action: <DisputeRecord onDispute={fn()} />,
 	},
 	play: async ({ canvas }) => {
 		// In a list each link names its own question.
-		const link = canvas.getByRole("link", { name: `Open check: ${RUBRIC.question}` });
-		const button = canvas.getByRole("button", { name: "Dispute" });
-		// The action stands beside the answer, and the link closes the Check.
-		await expect(button.getBoundingClientRect().top).toBeLessThan(
-			canvas
-				.getByText("The comment names neither the part that is wrong nor another way.")
-				.getBoundingClientRect().top,
-		);
-		await expect(link.getBoundingClientRect().top).toBeGreaterThanOrEqual(
-			button.getBoundingClientRect().bottom,
-		);
-	},
-});
-
-/** An open dispute takes the whole line, and the link stands under it. */
-export const WithAnOpenDisputeAndTheLink = meta.story({
-	args: {
-		detailLink: <Link to="/" />,
-		dispute: (
-			<DisputeRecord state="OPEN" note="The description does link the issue, in the last line." />
-		),
-	},
-	play: async ({ canvas }) => {
-		const card = canvas.getByText("Dispute").closest("div")?.parentElement;
-		const link = canvas.getByRole("link", { name: /^Open check/u });
-		const record = canvas.getByRole("article");
-		await expect(card?.getBoundingClientRect().width).toBeGreaterThan(
-			record.getBoundingClientRect().width * 0.9,
-		);
-		await expect(link.getBoundingClientRect().top).toBeGreaterThanOrEqual(
-			card?.getBoundingClientRect().bottom ?? Infinity,
-		);
-	},
-});
-
-/** The form takes the whole line too. */
-export const WithTheDisputeFormAndTheLink = meta.story({
-	args: {
-		detailLink: <Link to="/" />,
-		dispute: (
-			<DisputeRecord>
-				<FeedbackResponseForm
-					name="Dispute this Check"
-					label="What is not right?"
-					placeholder="Say what the Check missed or got wrong"
-					submitLabel="Send"
-					adminsCanRead={false}
-					onSave={fn()}
-					onCancel={fn()}
-				/>
-			</DisputeRecord>
-		),
-	},
-	play: async ({ canvas }) => {
-		const form = canvas.getByRole("form", { name: "Dispute this Check" });
-		const record = canvas.getByRole("article");
-		await expect(form.getBoundingClientRect().width).toBeGreaterThan(
-			record.getBoundingClientRect().width * 0.9,
-		);
 		await expect(
-			canvas.getByRole("link", { name: /^Open check/u }).getBoundingClientRect().top,
-		).toBeGreaterThanOrEqual(form.getBoundingClientRect().bottom);
+			canvas.getByRole("link", { name: `Open check: ${RUBRIC.question}` }),
+		).toBeVisible();
 	},
 });
 
@@ -253,21 +185,6 @@ export const CouldNotDetermine = meta.story({
 	},
 });
 
-export const CorrectedAfterADispute = meta.story({
-	args: {
-		dispute: (
-			<DisputeRecord
-				state="CORRECTED"
-				note="The description does link the issue, in the last line."
-				decision="The link was in the last line. The answer is now Met."
-			/>
-		),
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Corrected")).toBeVisible();
-	},
-});
-
 export const LongTextOnPhone = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	args: {
@@ -277,7 +194,6 @@ export const LongTextOnPhone = meta.story({
 		explanation:
 			"Three of the comments say only “please fix”. The author cannot tell which line is meant, or what a fix would be.",
 		findings: problem,
-		action: <DisputeRecord onDispute={fn()} />,
 	},
 	play: async () => {
 		await expectNoPageOverflow();

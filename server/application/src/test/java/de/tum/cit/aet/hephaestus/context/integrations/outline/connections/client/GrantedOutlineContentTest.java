@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.Outline.Access;
@@ -72,7 +73,9 @@ class GrantedOutlineContentTest extends BaseUnitTest {
 
     @Test
     void shouldSendNothingForAGrantThatIsNoLongerCurrent() {
-        doThrow(new ConnectionEndedException(GRANT.workspaceId())).when(keys).requireCurrent(GRANT);
+        doThrow(new ConnectionEndedException(GRANT.workspaceId()))
+                .when(keys)
+                .requireCurrent(GRANT, ConnectionPurpose.WORK);
 
         assertThatThrownBy(() -> content.text(GRANT, Part.MARKDOWN, "doc-1", Mode.DELIVERY))
                 .isInstanceOf(ConnectionEndedException.class);

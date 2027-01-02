@@ -1,13 +1,14 @@
 import { getRouteApi, lazyRouteComponent, Navigate } from "@tanstack/react-router";
 import { useEffect } from "react";
+import { useOwnCheck } from "@/areas/reviews/runs/use-own-check";
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { OwnCheckAnswer, OwnCheckDetail, checkLinkSearch } from "./-OwnCheckDetail";
 
-import { getOwnCheckOptions } from "@/api/@tanstack/react-query.gen";
 import type { GroupRef, CheckDetail } from "@/api/types.gen";
 import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
 import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
 import { useWorkspaceFeatures } from "@/app/access/use-workspace-features";
+import { usePracticeGuidance } from "@/areas/learning/catalog/use-practice-guidance";
 import { offersGuide, PracticeGuidance } from "@/areas/learning/material/guidance/PracticeGuidance";
 import { PracticeGuidanceOnly } from "@/areas/learning/material/guidance/PracticeGuidanceOnly";
 import {
@@ -77,12 +78,12 @@ import {
 import { usePracticeStandings } from "@/areas/reviews/hooks/use-practice-standings";
 import { ReviewRequestedNotice } from "@/areas/reviews/runs/ReviewRequestedNotice";
 import { sortPracticeGroups } from "@/areas/reviews/vocabulary/practice-group-list-order";
-import { ROW_LINK_CLASS, RowLinkArrow } from "@/areas/reviews/vocabulary/PracticeTable";
 import { countPracticeStandings } from "@/areas/reviews/vocabulary/standing-counts";
 import { parseDetailStack } from "@/components/patterns/details/drawer/detail-stack";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { ROW_LINK_CLASS, RowLinkArrow } from "@/components/patterns/results/RecordRow";
 import { InlineLink } from "@/components/ui/inline-link";
 import type { WorkCheck } from "@/domain/feedback/PracticeFeedbackCard";
 import {
@@ -94,7 +95,6 @@ import {
 import { useNow } from "@/lib/hooks/use-now";
 import { combinePanelStates, type PanelState, queryLoadState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
-import { useEvidenceRead } from "@/runtime/tanstack-query/use-evidence-read";
 
 import { firstReviewLinks } from "@/domain/items/first-review-links";
 
@@ -187,27 +187,25 @@ export function OwnPracticeRecord({
 		workId: search.checkWork,
 		checkId: openPracticeSlug === undefined ? undefined : search.check,
 	};
-	const askedCheck = useEvidenceRead({
-		...getOwnCheckOptions({ path: { workspaceSlug, checkId: checkFilter.checkId ?? "" } }),
-		enabled: checkFilter.checkId !== undefined,
-	});
+	const askedCheck = useOwnCheck(workspaceSlug, checkFilter.checkId);
+	const now = useNow();
 	const reviews = usePracticeProfileReviews({
 		workspaceSlug,
 		listOpen: openLevelId(detailStack, "reviews") !== undefined || openReviewId !== undefined,
 		reviewId: openReviewId,
 		itemKind: search.reviewKind,
-		since: search.reviewSince,
+		since: search.reviewSince === undefined ? undefined : reviewRangeStart(now, search.reviewSince),
 		status: search.reviewStatus,
 		itemId: search.reviewItem,
 		order: search.reviewOrder,
 	});
-	const now = useNow();
 	const detail = usePracticeGroupDetail({
-		workspaceSlug,
 		groupSlug: openLevelId(detailStack, "practice-group"),
 		practiceSlug: openPracticeSlug,
 		practiceStandings,
 		reviewedPractices,
+		// Its own request, so the words the standing carries show while the picture is on its way.
+		guidance: usePracticeGuidance(workspaceSlug, openPracticeSlug),
 	});
 	const reviewHistory = usePracticeReviewHistory({
 		workspaceSlug,

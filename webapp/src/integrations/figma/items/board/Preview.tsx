@@ -97,7 +97,7 @@ export function BoardEntry({
 	}
 	return (
 		<div className={cn(s.root, s.inline, n.excerpt)} data-register={register} data-kind={icon}>
-			{kind !== "design.board" && (
+			{kind !== "figma.board" && (
 				<SymbolIcon
 					name={icon ?? "unknown"}
 					size={icon === "connector" && register === "native" ? 24 : 16}

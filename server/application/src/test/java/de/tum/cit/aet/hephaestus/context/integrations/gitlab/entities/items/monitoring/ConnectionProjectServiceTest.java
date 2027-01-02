@@ -269,6 +269,7 @@ class ConnectionProjectServiceTest extends BaseUnitTest {
                         "ase",
                         null,
                         Set.of(),
+                        false,
                         null,
                         7L,
                         false)));

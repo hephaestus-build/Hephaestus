@@ -5,15 +5,16 @@ import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.auth.AccountReferenceService;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemEventService;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.ReviewedMonitors;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
+import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkReads;
-import de.tum.cit.aet.hephaestus.context.queries.ItemEventService;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionRepository;
@@ -102,6 +103,7 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             WorkspaceMemberships.class,
             RegisteredItemLabels.class,
             ItemDescriptorRegistry.class,
+            IntegrationManifestRegistry.class,
             AccountReferenceService.class,
             CheckCommunicationRepository.class,
             OwnerScope.class,

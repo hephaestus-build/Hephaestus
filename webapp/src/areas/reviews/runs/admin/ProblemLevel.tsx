@@ -26,8 +26,8 @@ import { LevelBodySkeleton } from "@/components/patterns/details/drawer/LevelBod
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { ItemReference } from "@/domain/items/ItemReference";
 import { levelFoldKey } from "./level-folds";
+import { checkLevel } from "./record-levels";
 import { SheetSection } from "./RecordSheet";
-import { checkLevel } from "./review-levels";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
 
 export interface ProblemLevelProps {

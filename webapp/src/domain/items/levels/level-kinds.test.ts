@@ -46,7 +46,7 @@ describe("itemLevel", () => {
 
 	it("reads back every type that a tool names", () => {
 		const types = adapters.flatMap(({ activityMeasures = [] }) =>
-			activityMeasures.map(({ key }) => key),
+			activityMeasures.map(({ kind }) => kind),
 		);
 		expect(types.map((type) => itemOfLevel(itemLevel("482", type).id))).toStrictEqual(
 			types.map((type) => ({ id: "482", type })),

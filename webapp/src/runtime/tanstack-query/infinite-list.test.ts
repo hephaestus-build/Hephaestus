@@ -3,7 +3,6 @@ import { renderHook, waitFor } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-import { listReviewsInfiniteOptions } from "@/api/@tanstack/react-query.gen";
 import { deferred } from "@/test/async";
 
 import { type InfiniteQueryLike, pagedListState, useEarlierRows } from "./infinite-list";
@@ -152,7 +151,8 @@ describe("pagedListState", () => {
 });
 
 function list(workspaceSlug: string, filters: { status?: string[]; sort?: "NEWEST" | "OLDEST" }) {
-	return listReviewsInfiniteOptions({ path: { workspaceSlug }, query: filters });
+	const queryKey = [{ _id: "listRows", path: { workspaceSlug }, query: filters }];
+	return { queryKey };
 }
 
 function provider(client: QueryClient) {

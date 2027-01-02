@@ -43,6 +43,8 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     private static final String CALLS = "list_review_calls";
     private static final String LIST = "list_reviews";
     private static final String CHECK = "get_review_check";
+    private static final String ANSWERS = "get_review_answers";
+    private static final String COMPARISON = "get_review_comparison";
     private static final String FEEDBACK = "get_review_feedback";
     private static final String CALL = "get_review_call";
 
@@ -283,6 +285,10 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         assertRefused(FEEDBACK, "{\"feedbackId\":\"%s\"}".formatted(hidden));
         String step = "{\"reviewId\":\"%s\",\"callId\":\"%s\"}".formatted(finding.getReviewId(), call);
         assertThat(check(CALL, step).path("id").asString()).isEqualTo(call.toString());
+        String review = "{\"reviewId\":\"%s\"}".formatted(finding.getReviewId());
+        // The workflow of this review asks no questions.
+        assertThat(check(ANSWERS, review).path("findings").isArray()).isTrue();
+        assertThat(check(COMPARISON, review).path("workflows").isArray()).isTrue();
 
         jdbc.sql(
                         "UPDATE github.connected_repository SET repository_visibility_confirmed_at=NULL,public_observation_at=NULL WHERE workspace_id=:ws")
@@ -290,6 +296,8 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
                 .update();
         assertRefused(FEEDBACK, piece);
         assertRefused(CHECK, details);
+        assertRefused(ANSWERS, review);
+        assertRefused(COMPARISON, review);
         assertRefused(CALL, step);
         assertThat(check(LIST, "{\"reviewId\":\"%s\"}".formatted(finding.getReviewId()))
                         .path("reviews")
@@ -578,9 +586,10 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         membership.setRole(Membership.WorkspaceRole.MEMBER);
         memberships.save(membership);
 
-        for (String tool : List.of(QUEUE, TIMING, HEALTH, CHECK, FEEDBACK, LIST)) {
+        for (String tool : List.of(QUEUE, TIMING, HEALTH, CHECK, ANSWERS, FEEDBACK, LIST)) {
             String args = switch (tool) {
                 case CHECK -> "{\"checkId\":\"%s\"}".formatted(UUID.randomUUID());
+                case ANSWERS -> "{\"reviewId\":\"%s\"}".formatted(UUID.randomUUID());
                 case FEEDBACK -> "{\"feedbackId\":\"%s\"}".formatted(UUID.randomUUID());
                 case LIST -> "{\"signal\":\"DISAGREE\"}";
                 default -> "{}";

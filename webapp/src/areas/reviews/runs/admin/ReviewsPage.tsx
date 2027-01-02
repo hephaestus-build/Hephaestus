@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
+import { ListRefresh, ListRows } from "@/components/patterns/results/ListRefresh";
 import { ItemScope } from "@/domain/items/ItemReference";
 import { describeText, referenceScope } from "@/domain/items/ladder";
 import { isAvailableReference } from "@/domain/navigation/reference-visibility";
-import { ReviewListRefresh, ReviewListRows } from "./ReviewListRefresh";
 
 import type { ItemRef, ReviewSummary } from "@/api/types.gen";
 import type { FacetSource } from "@/areas/reviews/runs/admin/facet-source";
@@ -15,7 +15,7 @@ import { ITEM_KIND } from "@/domain/items/item-kinds";
 import type { PagedListState } from "@/runtime/tanstack-query/infinite-list";
 
 import { LoadMore, LOADING_MORE_ROWS } from "@/components/patterns/results/LoadMore";
-import type { PracticeFacetOption } from "./CheckFilters";
+import type { PracticeFacetOption } from "./practice-facet";
 import { REQUEST_BLOCKED, type RowReviewRequest } from "./RequestReviewAction";
 import { clearedScope } from "./review-scope";
 import { REVIEW_PAGE_SIZE, type ReviewsSearch } from "./review-search";
@@ -130,8 +130,8 @@ export function ReviewsPage({
 	} else {
 		checks = (
 			<>
-				<ReviewListRefresh failure={reviews.refreshFailure} noun="reviews" />
-				<ReviewListRows stale={reviews.isStale}>
+				<ListRefresh failure={reviews.refreshFailure} noun="reviews" />
+				<ListRows stale={reviews.isStale}>
 					<ItemScope items={references}>
 						<ReviewDayTable
 							aria-label={label}
@@ -176,7 +176,7 @@ export function ReviewsPage({
 							}
 						/>
 					</ItemScope>
-				</ReviewListRows>
+				</ListRows>
 				{rows.length > 0 && <LoadMore {...reviews} items="more reviews" />}
 			</>
 		);

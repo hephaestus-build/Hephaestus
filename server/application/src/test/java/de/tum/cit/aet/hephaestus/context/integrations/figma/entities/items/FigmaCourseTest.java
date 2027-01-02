@@ -9,6 +9,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionDispatcher;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionHandler;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionInput;
@@ -90,7 +91,7 @@ class FigmaCourseTest implements ListingContract {
     private static final ItemParts.Address COMMENTS = FILE.parts(PartType.COMMENT);
     private static final ItemParts.Address QUESTION_PART = FILE.part(PartType.COMMENT, "101");
     private static final ItemParts.Kind KIND = Objects.requireNonNull(
-            new FigmaRead(mock(), mock(), mock(), mock(), mock()).kinds().get(FILE.kind()));
+            new FigmaRead(mock(), mock(), mock(), mock()).kinds().get(FILE.kind()));
     private final List<ClientRequest> calls = new ArrayList<>();
     private final ArrayDeque<ClientResponse> replies = new ArrayDeque<>();
     private final JsonMapper json = JsonMapper.builder().build();
@@ -120,7 +121,8 @@ class FigmaCourseTest implements ListingContract {
                 FigmaApi.ORIGIN,
                 "writer",
                 new ConnectionVersion(1, 1),
-                Optional.of(new OAuthToken(UUID.randomUUID(), "test", "renew", expires)));
+                Optional.of(new OAuthToken(UUID.randomUUID(), "test", "renew", expires)),
+                ConnectionPurpose.WORK);
         return new ConnectionClient(receiver, transport, FigmaApi.READS);
     }
 

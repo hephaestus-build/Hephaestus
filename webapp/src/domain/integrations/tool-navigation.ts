@@ -16,7 +16,7 @@ export const connectionKeywords = tools.flatMap(({ name, connectionKeywords: ali
 	...aliases,
 ]);
 export const reviewKeywords = tools.flatMap(({ nouns, evidenceKinds }) => {
-	const request = evidenceKinds && nouns?.get(evidenceKinds.change);
+	const request = evidenceKinds && nouns?.get(evidenceKinds.pull_request);
 	return request ? [request.one, request.many] : [];
 });
 

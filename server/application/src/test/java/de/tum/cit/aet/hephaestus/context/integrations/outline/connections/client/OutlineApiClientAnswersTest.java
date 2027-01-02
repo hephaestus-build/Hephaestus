@@ -8,8 +8,8 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencin
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.client.OutlineApiClient.OutlineIdentity;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineApiException;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineContent.Deletion;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineWebhookClient.Subscription;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineWebhookEvents;
-import de.tum.cit.aet.hephaestus.context.integrations.outline.sync.webhooks.ingress.OutlineWebhookClient.Subscription;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import java.util.UUID;

@@ -3,12 +3,11 @@ package de.tum.cit.aet.hephaestus.architecture;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.IntegrationTables;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -24,7 +23,6 @@ import org.springframework.util.ClassUtils;
 @Tag("architecture")
 class PersonalDataInventoryArchTest {
     static final Path REPOSITORY_ROOT = Path.of("../..");
-    private static final Path PRODUCTION_SOURCES = Path.of("src/main/java/de/tum/cit/aet/hephaestus");
     static final Path MAP = REPOSITORY_ROOT.resolve("docs/admin/dsms/personal-data-map.mdx");
 
     private static final Pattern CODE_SPAN = Pattern.compile("`([^`]+)`");
@@ -78,11 +76,11 @@ class PersonalDataInventoryArchTest {
                         .isTrue();
                 String citation = declarations.owners().get(store);
                 assertThat(citation)
-                        .as("Declare the owner of %s with IntegrationTables or @PersonDataStores. %s", store, GUIDE)
+                        .as("Register %s with one person data catalog. %s", store, GUIDE)
                         .isNotNull();
                 assertThat(cells[2])
                         .as("Cite the export owner of %s. %s", store, GUIDE)
-                        .contains(citation);
+                        .startsWith(" " + citation);
                 assertThat(cells[3])
                         .as("Cite the erasure owner of %s. %s", store, GUIDE)
                         .contains(citation);
@@ -101,45 +99,44 @@ class PersonalDataInventoryArchTest {
 
     record Inventory(Map<String, String> owners, Map<String, String> dependents) {}
 
-    static Inventory inventory(List<PersonDataCatalog> catalogs) throws IOException {
+    /** Build the inventory from the same registrations that supply export and erasure. */
+    static Inventory inventory(List<PersonDataCatalog> catalogs) {
         Map<String, String> dependents = new TreeMap<>();
         Map<String, String> owners = new TreeMap<>();
-        for (Path source : productionSources()) {
-            if (!Files.readString(source).contains("@PersonDataStores")) continue;
-            Class<?> owner = sourceClass(source);
-            PersonDataStores declaration = owner.getDeclaredAnnotation(PersonDataStores.class);
-            assertThat(declaration)
-                    .as("Declare the stores on %s. %s", source, GUIDE)
-                    .isNotNull();
-            assertThat(PersonDataCatalog.class.isAssignableFrom(owner))
-                    .as("Implement PersonDataCatalog in %s. %s", source, GUIDE)
-                    .isTrue();
-            String citation = "`server/application/" + source.toString().replace('\\', '/') + "`";
-            for (String store : declaration.value()) {
-                assertThat(owners.putIfAbsent(store, citation))
-                        .as("Keep one contributor owner for %s. %s", store, GUIDE)
-                        .isNull();
-            }
-            for (var dependent : declaration.dependents()) {
-                assertThat(declaration.value()).contains(dependent.store());
-                assertThat(dependents.putIfAbsent(dependent.table(), dependent.store()))
-                        .as("Keep one erasure owner for %s. %s", dependent.table(), GUIDE)
-                        .isNull();
-            }
-        }
         for (var catalog : catalogs) {
-            if (!(catalog instanceof IntegrationTables tool)) continue;
             var type = ClassUtils.getUserClass(catalog);
             String citation =
                     "`server/application/src/main/java/" + type.getName().replace('.', '/') + ".java`";
-            for (var store : tool.contributors()) {
+            var stores = catalog.contributors();
+            assertThat(stores).as("Register stores for %s", citation).isNotEmpty();
+            for (var store : stores) {
                 assertThat(owners.putIfAbsent(store.store(), citation))
                         .as("Keep one contributor owner for %s. %s", store.store(), GUIDE)
                         .isNull();
+                for (String table : store.dependentTables())
+                    assertThat(dependents.putIfAbsent(table, store.store()))
+                            .as("Keep one erasure owner for %s. %s", table, GUIDE)
+                            .isNull();
             }
         }
         assertThat(dependents.keySet()).doesNotContainAnyElementsOf(owners.keySet());
         return new Inventory(owners, dependents);
+    }
+
+    /** The offline SQL checks use the same first citation that verifyCitations checks against the live registration. */
+    static Map<String, List<String>> storesByCatalog() throws IOException {
+        var stores = new TreeMap<String, List<String>>();
+        for (String row : implementationRows(Files.readString(MAP))) {
+            var owner = CODE_SPAN.matcher(row.split("\\|", -1)[2]);
+            assertThat(owner.find()).as("Missing catalog in %s", row).isTrue();
+            String file = owner.group(1);
+            String root = "server/application/src/main/java/";
+            assertThat(file).startsWith(root).endsWith(".java");
+            var type = file.substring(root.length(), file.length() - ".java".length())
+                    .replace('/', '.');
+            stores.computeIfAbsent(type, ignored -> new ArrayList<>()).addAll(inventoryStores(row));
+        }
+        return stores;
     }
 
     @Test
@@ -172,21 +169,6 @@ class PersonalDataInventoryArchTest {
         return spans.results().map(match -> match.group(1)).toList();
     }
 
-    private static Class<?> sourceClass(Path source) {
-        String className = "de.tum.cit.aet.hephaestus."
-                + PRODUCTION_SOURCES
-                        .relativize(source)
-                        .toString()
-                        .replace('/', '.')
-                        .replace('\\', '.')
-                        .replace(".java", "");
-        try {
-            return Class.forName(className, false, PersonalDataInventoryArchTest.class.getClassLoader());
-        } catch (ClassNotFoundException exception) {
-            throw new IllegalStateException("Cannot inspect a production class", exception);
-        }
-    }
-
     static Set<String> codeSpans() throws IOException {
         Set<String> spans = new TreeSet<>();
         Matcher matcher = CODE_SPAN.matcher(Files.readString(MAP));
@@ -194,12 +176,5 @@ class PersonalDataInventoryArchTest {
             spans.add(matcher.group(1));
         }
         return spans;
-    }
-
-    private static List<Path> productionSources() throws IOException {
-        try (var paths = Files.walk(PRODUCTION_SOURCES)) {
-            return paths.filter(candidate -> candidate.toString().endsWith(".java"))
-                    .toList();
-        }
     }
 }

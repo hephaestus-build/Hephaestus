@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Recei
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecentRepositoryReads;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncTargetTestBuilder;
-import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabInitializationService;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.jobs.GitLabInitializationService;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.jobs.GitLabScopeSync;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.jobs.backfill.GitLabHistoricalBackfillService;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJobHandle;

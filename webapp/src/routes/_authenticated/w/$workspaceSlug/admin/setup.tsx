@@ -3,15 +3,15 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useId } from "react";
 import { z } from "zod";
 
-import { getWorkspaceOptions } from "@/api/@tanstack/react-query.gen";
-import { WorkspaceInvitation } from "@/areas/organizations/membership/admin/members/WorkspaceInvitation";
-import { useWorkspaceInvitation } from "@/areas/organizations/membership/hooks/use-workspace-invitation";
-import { CREATION_STEPS } from "@/areas/organizations/workspaces/create-workspace/CreateWorkspacePage";
 import { StepIndicator } from "@/components/patterns/forms/StepIndicator";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Button } from "@/components/ui/button";
 import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
+import { CREATION_STEPS } from "@/modules/organizations/workspaces/create/CreateWorkspacePage";
+import { useWorkspaceInvitation } from "@/modules/organizations/workspaces/join/use-workspace-invitation";
+import { WorkspaceInvitation } from "@/modules/organizations/workspaces/join/WorkspaceInvitation";
+import { workspaceDetailsOptions } from "@/modules/organizations/workspaces/workspace-cache";
 import { OPENS_WORKSPACE } from "@/modules/platform/navigation/shared/open-confirmation";
 import { workspaceAdminHead } from "@/modules/platform/navigation/shared/page-title";
 
@@ -26,7 +26,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/set
 	}),
 	// A route's loader is in the entry, so the code that reads the draft loads with the form.
 	loader: async (options) => {
-		const { credentialLoader } = await import("@/routes/_authenticated/-credential-loader");
+		const { credentialLoader } = await import("@/modules/accounts/signin/credential-loader");
 		return credentialLoader(options);
 	},
 	// A level consumes the draft. A cached answer would bring it back on a later visit.
@@ -42,7 +42,7 @@ function WorkspaceSetupPage() {
 	const draft = Route.useLoaderData();
 	const headingId = useId();
 	const people = search.step === "people";
-	const workspace = useQuery(getWorkspaceOptions({ path: { workspaceSlug } }));
+	const workspace = useQuery(workspaceDetailsOptions(workspaceSlug));
 	const invitation = useWorkspaceInvitation(workspaceSlug, people);
 
 	// A step replaces the control that opened it, so the heading takes the focus.

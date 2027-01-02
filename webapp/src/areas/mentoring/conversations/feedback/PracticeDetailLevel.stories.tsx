@@ -3,6 +3,13 @@ import preview, { isolatedDocs } from "#.storybook/preview";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import type { CheckList } from "@/api/types.gen";
 
+import {
+	checkDetail,
+	type PracticeLevelPartsInput,
+	practiceLevelParts,
+	practiceCheckParts,
+	type PracticeChecksInput,
+} from "@/app/practice-level-example";
 import { ARRIVAL_STILL_MS } from "@/components/patterns/details/ArrivalHighlight";
 import type { DetailStackEntry } from "@/components/patterns/details/drawer/detail-stack";
 import { DetailDrawerHeader } from "@/components/patterns/details/drawer/DetailDrawerHeader";
@@ -26,13 +33,6 @@ import {
 } from "@/stories/practice-detail-story-mock-data";
 import { ALL_FEEDBACK_CARDS } from "@/stories/practice-feedback-cards-story-mock-data";
 import { bundledGuidance, bundledPractice } from "@/stories/practice-guidance-story-mock-data";
-import {
-	checkDetail,
-	type PracticeLevelPartsInput,
-	practiceLevelParts,
-	practiceCheckParts,
-	type PracticeChecksInput,
-} from "@/stories/practice-level-parts";
 import { packagingGroup } from "@/stories/practice-profile-story-mock-data";
 import { expectNoPanelOverflow } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";

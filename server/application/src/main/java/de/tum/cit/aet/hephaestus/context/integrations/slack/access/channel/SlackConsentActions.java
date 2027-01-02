@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.context.integrations.slack.access.channel;
 
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionRequest;
-import de.tum.cit.aet.hephaestus.context.commands.action.AgentActions;
-import de.tum.cit.aet.hephaestus.context.commands.action.RestoreScope;
-import de.tum.cit.aet.hephaestus.context.commands.action.SlackMessageAdapter;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionRequest;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.AgentActions;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.RestoreScope;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.consent.SlackChannelConsentEvent;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.consent.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackMonitoredChannel;

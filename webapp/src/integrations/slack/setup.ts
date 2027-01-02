@@ -5,6 +5,19 @@ import { tool } from "./tool";
 
 export const setup = {
 	source: tool,
+	sharedConversation:
+		"Hephaestus answers in the channels of this connection. Everybody in the channel can read that.",
+	connectionFailures: [
+		[
+			"app_refused",
+			"Slack refused the connection. Start it again. If Slack refuses it again, ask your instance operator to check the Slack app settings.",
+		],
+		[
+			"token_rotation_on",
+			"The Slack app uses token rotation, which Hephaestus does not support. Ask your instance operator to turn it off in the Slack app settings.",
+		],
+	],
+
 	scope: { one: "channel", many: "channels" },
 	add: { label: "Connect", rest: tool.name },
 	offers:
@@ -19,6 +32,10 @@ export const setup = {
 			repair:
 				"If someone removed the app in Slack, disconnect Slack. If not, allow the IP address of the Hephaestus server in the settings of the Slack app, or reconnect Slack.",
 		},
+	},
+	deletion: {
+		keeps: "the Slack app installation",
+		revokes: "Hephaestus revokes the Slack bot token only when no other workspace uses it.",
 	},
 	disconnect: () => ({
 		name: tool.name,

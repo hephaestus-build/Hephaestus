@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.evaluation.traces.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.context.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.CitationSide;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.Nullable;
 

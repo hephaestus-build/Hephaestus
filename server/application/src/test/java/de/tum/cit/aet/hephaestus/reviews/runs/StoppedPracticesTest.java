@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewHealthDTO.StoppedPractic
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.ToolManifests;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import java.util.Collections;
 import java.util.List;
@@ -57,11 +58,17 @@ class StoppedPracticesTest extends BaseUnitTest {
     private final WorkspaceRepository workspaces = mock(WorkspaceRepository.class);
     private final ReviewModelBindings models = mock(ReviewModelBindings.class);
     private final ItemDescriptorRegistry items = new ItemDescriptorRegistry(
-            List.of(new PullRequestItemDescriptor(), new CapturedBoardDescriptor(), new FigmaFileDescriptor()));
+            List.of(new PullRequestItemDescriptor(), new CapturedBoardDescriptor(), new FigmaFileDescriptor()),
+            ToolManifests.all());
     private final PracticeWorkflows workflows = mock(PracticeWorkflows.class);
     private final StoppedPractices stopped = new StoppedPractices(
             WorkspacePortFixtures.queries(workspaces),
-            new ReviewGate(mock(ReviewPracticeQueries.class), items, new JsonMapper(), ReviewSwitchFixtures.on()),
+            new ReviewGate(
+                    mock(ReviewPracticeQueries.class),
+                    items,
+                    ToolManifests.all(),
+                    new JsonMapper(),
+                    ReviewSwitchFixtures.on()),
             items,
             models,
             workflows);

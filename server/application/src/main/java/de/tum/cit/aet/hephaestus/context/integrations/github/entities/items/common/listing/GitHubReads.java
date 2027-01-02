@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedE
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.context.connections.contract.Connection.Grant;
 import de.tum.cit.aet.hephaestus.context.connections.contract.RepositorySources;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ListRead;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ListRead.Incomplete;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ListRead.Stop;
@@ -33,6 +32,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.grap
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.context.sync.WorkReadTarget;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWrites.SourceGrant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -198,10 +198,11 @@ public class GitHubReads {
 
     /**
      * @param grant the grant that read this page and fences its write
+     * @param total the size of the list reported on this page, or -1 without a count
      * @param hidden whether GitHub kept an entry, or a part of one, from us
      * @param answer the whole answer, for what it says beside the list
      */
-    public record ListPage<T>(Grant grant, List<T> items, boolean hidden, JsonNode answer) {}
+    public record ListPage<T>(Grant grant, List<T> items, int total, boolean hidden, JsonNode answer) {}
 
     /** Takes one page outside a transaction. A stop ends the read, null goes on. */
     @FunctionalInterface
@@ -355,7 +356,7 @@ public class GitHubReads {
             var read = (Answered<T>) page;
             hidden |= read.hidden();
             received += read.size();
-            var stop = reader.read(new ListPage<>(grant, read.items(), read.hidden(), read.answer()));
+            var stop = reader.read(new ListPage<>(grant, read.items(), read.total(), read.hidden(), read.answer()));
             if (stop != null) return stop;
             if (read.next() == null) {
                 GraphQlConnectionOverflowDetector.checkPaginated(

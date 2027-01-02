@@ -3,11 +3,13 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.adapter;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.context.commands.action.CommentPlacements;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.CommentPlacements;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.PlannedWords;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyUnresolved;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckErasureCause;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
@@ -54,6 +56,9 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private FeedbackErasure erasure;
+
+    @Autowired
+    private FeedbackText text;
 
     @Autowired
     private CommentPlacements.Writes writes;
@@ -133,6 +138,40 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
                 .isOne();
         assertThat(count("SELECT count(*) FROM review_check WHERE id=?", erased))
                 .as("Reviews delete their own checks")
+                .isOne();
+    }
+
+    /** The check holds no quote, so only the words of the feedback name it. */
+    @Test
+    void shouldDeleteTheFeedbackThatQuotesAnErasedPersonOnlyInTheSearchedWorkspace() {
+        String quote = "The first retry hides the real failure.";
+        UUID quoting = feedback(scenario, check(scenario));
+        UUID quotingInACopy = feedback(scenario, check(data.onOtherWork(scenario)));
+        UUID remaining = feedback(scenario, check(data.onOtherWork(scenario)));
+        UUID foreign = feedback(other, check(other));
+        fixtureRows.update("UPDATE feedback SET body=? WHERE id IN (?,?)", "You wrote: " + quote, quoting, foreign);
+        fixtureRows.update(
+                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,path,body) VALUES(?,?,?,'FILE_NOTE',0,'Retry.java',?)",
+                UUID.randomUUID(),
+                scenario.workspace().getId(),
+                quotingInACopy,
+                quote);
+        var request = new TextErasure.Request(
+                UUID.randomUUID(),
+                scenario.workspace().getId(),
+                new PersonScope(scenario.account().getId(), List.of(), List.of()));
+
+        assertThat(text.replace(request, words -> words.replace(quote, "[erased]")))
+                .isEqualTo(2);
+        assertThat(text.replace(request, words -> words.replace(quote, "[erased]")))
+                .as("a pass after an interruption")
+                .isZero();
+
+        assertThat(count("SELECT count(*) FROM feedback WHERE id IN (?,?)", quoting, quotingInACopy))
+                .isZero();
+        assertThat(count("SELECT count(*) FROM feedback WHERE id=?", remaining)).isOne();
+        assertThat(count("SELECT count(*) FROM feedback WHERE id=?", foreign))
+                .as("the person wrote these words in the other workspace only if that workspace has them")
                 .isOne();
     }
 

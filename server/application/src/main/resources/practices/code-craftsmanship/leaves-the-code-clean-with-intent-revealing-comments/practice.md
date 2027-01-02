@@ -1,7 +1,7 @@
 ---
 format: hephaestus.practice/1
 name: Leave the code clean and comment the why
-kind: change
+kind: pull_request
 group: code-craftsmanship
 reviewOn:
   events:

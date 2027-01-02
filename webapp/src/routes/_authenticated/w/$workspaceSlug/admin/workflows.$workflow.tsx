@@ -2,18 +2,14 @@ import { useMutation } from "@tanstack/react-query";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
-import {
-	calibrationAdopt,
-	calibrationSetting,
-	calibrationEdit,
-	calibrationWorkflow,
-	calibrationOpen,
-	calibrationResume,
-	calibrationStop,
-	workflowConversation,
-	calibrationSteer,
-} from "@/api/sdk.gen";
 import type { WorkflowView } from "@/api/types.gen";
+import {
+	readWorkflow,
+	turnOffAutomaticAdoption,
+	saveWorkflowDraft,
+	adoptWorkflow,
+	workflowGuidance,
+} from "@/areas/evaluation/runs/calibration/workflow-requests-cache";
 import { TEST_LEVEL_KIND } from "@/areas/evaluation/runs/calibration/workflow-tests";
 import { workflowGraph } from "@/areas/reviews/workflows/admin/workflow-graph";
 import { WorkflowPage } from "@/areas/reviews/workflows/admin/WorkflowPage";
@@ -44,20 +40,8 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/wor
 		})
 		.extend(detailStackSchema(LEVEL_KINDS).shape),
 	loaderDeps: ({ search }) => ({ version: search.version }),
-	loader: async ({ params: { workspaceSlug, workflow }, deps: { version }, abortController }) => {
-		const options = {
-			path: { workspaceSlug },
-			signal: abortController.signal,
-			throwOnError: true,
-		} as const;
-		const { data: view } = await calibrationWorkflow({ ...options, body: { workflow, version } });
-		const { active } = view;
-		if (active === undefined || active === view.version) {
-			return { view, original: undefined };
-		}
-		const { data } = await calibrationWorkflow({ ...options, body: { workflow, version: active } });
-		return { view, original: data.files["workflow.ts"] };
-	},
+	loader: async ({ params: { workspaceSlug, workflow }, deps: { version }, abortController }) =>
+		readWorkflow(workspaceSlug, workflow, version, abortController.signal),
 	gcTime: 0,
 	head: workspaceAdminHead("Workflow"),
 	component: WorkflowRoute,
@@ -84,7 +68,6 @@ function WorkspaceWorkflow({
 	view: WorkflowView;
 	original?: string;
 }) {
-	const path = { workspaceSlug };
 	const { line, guidance, detail } = Route.useSearch();
 	const stack = parseDetailStack(detail, LEVEL_KINDS);
 	const { workflow } = view;
@@ -98,20 +81,7 @@ function WorkspaceWorkflow({
 	const turnOff = useMutation({
 		gcTime: 0,
 		mutationFn: async () => {
-			const { data } = await calibrationSetting({
-				path,
-				body: {
-					workflow,
-					revision: view.setting.revision,
-					mode: "manual",
-					cases: [],
-					requireRepair: false,
-				},
-				throwOnError: true,
-			});
-			if (data.state !== "saved") {
-				throw new Error("Conflict");
-			}
+			await turnOffAutomaticAdoption(workspaceSlug, view);
 			await router.invalidate();
 		},
 	});
@@ -131,44 +101,15 @@ function WorkspaceWorkflow({
 	const save = useMutation({
 		gcTime: 0,
 		mutationFn: async (source: string) => {
-			const { data } = await calibrationEdit({
-				path,
-				body: {
-					workflow,
-					op: "write",
-					draftRevision: view.draftRevision,
-					expectedVersion: view.draft ?? undefined,
-					files: { ...view.files, "workflow.ts": source },
-					practices: view.practices,
-				},
-				throwOnError: true,
-			});
-			if (data.state !== "saved") {
-				throw new Error("Conflict");
-			}
-			await navigate({ resetScroll: false, search: { version: data.draft ?? undefined } });
+			const draft = await saveWorkflowDraft(workspaceSlug, view, source);
+			await navigate({ resetScroll: false, search: { version: draft } });
 			await router.invalidate();
 		},
 	});
 	const useVersion = useMutation({
 		gcTime: 0,
 		mutationFn: async (version: string) => {
-			const { data } = await calibrationAdopt({
-				path,
-				body: {
-					workflow,
-					version,
-					expectedActive: view.active ?? undefined,
-					expectedSetting: view.setting.revision,
-					practices: view.practices,
-					// The request takes at most 64 runs.
-					runs: version === tested ? tests.runs.slice(0, 64) : [],
-				},
-				throwOnError: true,
-			});
-			if (data.state !== "adopted") {
-				throw new Error("Conflict");
-			}
+			await adoptWorkflow(workspaceSlug, view, version, version === tested ? tests.runs : []);
 			await router.invalidate();
 		},
 	});
@@ -265,35 +206,8 @@ function Guidance({ workspaceSlug, workflow }: { workspaceSlug: string; workflow
 	const [id, setId] = useState<string>();
 	const action = useMutation({
 		gcTime: 0,
-		mutationFn: async (kind: "open" | "stop" | "resume" | "say" | "refresh") => {
-			const path = { workspaceSlug };
-			if (id === undefined) {
-				const response = await calibrationOpen({
-					path,
-					body: { workflow, requestKey: crypto.randomUUID() },
-					throwOnError: true,
-				});
-				return response.data;
-			}
-			const options = { path, body: { conversationId: id }, throwOnError: true } as const;
-			if (kind === "stop") {
-				const response = await calibrationStop(options);
-				return response.data;
-			}
-			if (kind === "resume") {
-				const response = await calibrationResume(options);
-				return response.data;
-			}
-			if (kind === "say") {
-				const response = await calibrationSteer({
-					...options,
-					body: { conversationId: id, text, requestKey: crypto.randomUUID() },
-				});
-				return response.data;
-			}
-			const response = await workflowConversation(options);
-			return response.data;
-		},
+		mutationFn: async (kind: "open" | "stop" | "resume" | "say" | "refresh") =>
+			workflowGuidance(workspaceSlug, workflow, id, kind, text),
 		onSuccess: (data, kind) => {
 			setId(data.conversationId);
 			if (kind === "say") {

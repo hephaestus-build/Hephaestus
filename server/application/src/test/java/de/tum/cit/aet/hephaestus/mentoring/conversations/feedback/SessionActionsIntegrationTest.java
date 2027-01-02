@@ -7,9 +7,10 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionResult;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionTestSupport;
-import de.tum.cit.aet.hephaestus.context.commands.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.context.actions.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionResult;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.context.actions.spi.IntegrationActions.TakeBack;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.queries.ObservedItems;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.PointsOnWork.Points;
@@ -29,6 +30,7 @@ import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.RestoreRows;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -145,20 +147,20 @@ class SessionActionsIntegrationTest extends AbstractToolCommentIntegrationTest {
     }
 
     @Test
-    void shouldRemoveTheCommentOnlyAfterTheEmergencyStopEnds() {
+    void shouldRemoveTheCommentOnlyAfterTheHoldOnSendsEnds() {
         var removals = new AuthorRemovals(plans, sends, comments, outbox.actions(), egress, Clock.systemUTC());
         say();
         run();
-        stopSends(true);
+        transactions.executeWithoutResult(_ -> removals.ask(ws, item, "w1"));
+        RestoreRows.turnOn(fixtureSql);
         try {
-            transactions.executeWithoutResult(_ -> removals.ask(ws, item, "w1"));
             assertThat(removals.shown(ws, item))
                     .hasEntrySatisfying(
                             entry, shown -> assertThat(shown.state()).isEqualTo(Removal.HELD));
             assertThat(run()).containsInstanceOf(ActionResult.Defer.class);
             assertThat(tool.comments()).isEqualTo(1);
         } finally {
-            stopSends(false);
+            RestoreRows.turnOff(fixtureSql);
         }
 
         assertThat(run()).containsInstanceOf(ActionResult.Done.class);
@@ -166,6 +168,23 @@ class SessionActionsIntegrationTest extends AbstractToolCommentIntegrationTest {
         assertThat(tool.comments()).isZero();
         assertThat(removals.shown(ws, item))
                 .hasEntrySatisfying(entry, shown -> assertThat(shown.state()).isEqualTo(Removal.REMOVED));
+    }
+
+    @Test
+    void shouldStillRemoveAnOldCommentAndKnowThatItIsGone() {
+        var removals = new AuthorRemovals(plans, sends, comments, outbox.actions(), egress, Clock.systemUTC());
+        say();
+        run();
+        ActionTestSupport.pruneEnded(context, Duration.ZERO);
+
+        transactions.executeWithoutResult(_ -> removals.ask(ws, item, "w1"));
+        assertThat(run()).containsInstanceOf(ActionResult.Done.class);
+        ActionTestSupport.pruneEnded(context, Duration.ZERO);
+
+        assertThat(tool.comments()).isZero();
+        assertThat(transactions.<TakeBack>execute(
+                        _ -> outbox.actions().takeBack(ws, Long.toString(item), "comment-1", "again", Instant.now())))
+                .isEqualTo(TakeBack.GONE);
     }
 
     @Test
@@ -257,13 +276,6 @@ class SessionActionsIntegrationTest extends AbstractToolCommentIntegrationTest {
 
     private Object purge() {
         return WorkspacePurgeFixture.purgeIdle(lifecycle, SLUG);
-    }
-
-    private void stopSends(boolean on) {
-        jdbc.update("""
-                INSERT INTO emergency_stop (id, engaged, stopped_at) VALUES (1, ?, CASE WHEN ? THEN now() END)
-                ON CONFLICT (id) DO UPDATE SET engaged = EXCLUDED.engaged, stopped_at = EXCLUDED.stopped_at
-                """, on, on);
     }
 
     private void assertNothingIsLeftToSend() {

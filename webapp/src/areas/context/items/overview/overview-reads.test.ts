@@ -6,16 +6,10 @@ import { gapsOf, measuresOf, overviewFromReads } from "./overview-reads";
 
 const day = (date: string) => new Date(`${date}T00:00:00Z`);
 
-const type = (key: string, kind: string, one: string) => ({
-	key,
+const type = (kind: string, one: string) => ({
 	kind,
 	name: { one, many: `${one}s` },
-	part: { one: "file", many: "files" },
-	group: "code",
 	events: [],
-	onWork: [],
-	peopleRoles: [],
-	roles: [],
 	statuses: [],
 });
 const word = (measure: string, itemKinds: string[], one: string, many: string, code = measure) => ({
@@ -31,10 +25,7 @@ const GITLAB = {
 	key: "GITLAB",
 	name: "GitLab",
 	placeKinds: [],
-	types: [
-		type("gitlab.merge_request", REQUEST, "merge request"),
-		type("gitlab.issue", ISSUE, "issue"),
-	],
+	types: [type(REQUEST, "merge request"), type(ISSUE, "issue")],
 	activities: [
 		word("PULL_REQUEST_MERGED", [REQUEST], "merged merge request", "merged merge requests"),
 		word(
@@ -137,7 +128,7 @@ describe("measuresOf", () => {
 		const measures = measuresOf(
 			ofGitLab(
 				counted("gitlab.merge_request", "COMMENTED", 5),
-				counted("gitlab.issue", "COMMENTED", 2),
+				counted("gitlab.work_item", "COMMENTED", 2),
 				counted("gitlab.merge_request", "REVIEWED", 3),
 			),
 			GITLAB,
@@ -153,7 +144,7 @@ describe("measuresOf", () => {
 		const counts = ofGitLab(
 			counted("gitlab.merge_request", "RENAMED", 5),
 			counted("gitlab.epic", "COMMENTED", 5),
-			missing("gitlab.issue", "COMMENTED", "NO_ACCESS"),
+			missing("gitlab.work_item", "COMMENTED", "NO_ACCESS"),
 		);
 		expect(measuresOf(counts, GITLAB)).toStrictEqual([]);
 		expect(measuresOf(counts, undefined)).toStrictEqual([]);
@@ -165,7 +156,7 @@ describe("gapsOf", () => {
 		const counts = ofGitLab(
 			missing("gitlab.merge_request", "PULL_REQUEST_MERGED", "NO_ACCESS"),
 			missing("gitlab.merge_request", "REVIEWED", "NO_ACCESS"),
-			missing("gitlab.issue", "COMMENTED", "INCOMPLETE"),
+			missing("gitlab.work_item", "COMMENTED", "INCOMPLETE"),
 			counted("gitlab.merge_request", "COMMENTED", 0),
 		);
 		expect(gapsOf(counts, GITLAB)).toStrictEqual([

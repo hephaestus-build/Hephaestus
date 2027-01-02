@@ -9,7 +9,7 @@ import { type StatusDef, statusValues } from "@/components/patterns/status/statu
 import { DELIVERY_STATE_DEFS } from "@/domain/feedback/delivery-state-defs";
 import { FEEDBACK_LOCATION_DEFS } from "@/domain/feedback/feedback-location-defs";
 
-import { type OutcomeScope, type ReviewListTarget, scopeSearch } from "./review-outcomes";
+import { type OutcomeScope, type ReviewListTarget, scopeSearch } from "./review-list-target";
 
 /**
  * The delivery states the Feedback tile counts as delivered. Feedback of which only some copies

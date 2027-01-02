@@ -227,7 +227,7 @@ A repeated request is never refused for that reason, because the job goes on.
 
 `Workspace.create` is the one way to build a workspace.
 `WorkspaceCreationArchTest` refuses a call of the constructor outside `Workspace`.
-The creation publishes `WorkspaceCreatedEvent`. Before the commit, `PracticeCatalogInstallationManager` gives the workspace its row in `practice_settings` and its copy of the catalog. The switches of Mentoring have no row until an admin changes one.
+The creation publishes `WorkspaceCreatedEvent`. Before the commit, `PracticeCatalogInstallationManager` gives the workspace its row in `practice_settings` and its copy of the shipped practices. The switches of Mentoring have no row until an admin changes one.
 `NewWorkspaceReviewSettings` adds its row in `review_settings` in the same transaction.
 
 The database trigger `guard_workspace` also refuses a change of a purged workspace's status.
@@ -328,7 +328,23 @@ A new connection needs no check at the provider, but only in the transaction tha
 The completion refuses a first connection if a connection of that kind changed its state after the person started.
 There is one exception: the person authorized the instance that is active now, and the completion refreshes it.
 
-A connection has no pause. A pause belongs to the workspace ([Workspace status](#workspace-status)).
 Earlier releases could suspend a connection and stored a connection before the provider confirmed it.
 Thus `connection_audit` can hold the states `SUSPENDED` and `PENDING`.
 The checks on `connection_audit` accept these values. No code maps these rows to `ConnectionState`.
+
+### A paused connection
+
+An admin can pause an `ACTIVE` connection. The pause is the time `connection.paused_at` and not a state. The pause of a whole workspace is separate ([Workspace status](#workspace-status)).
+A second pause keeps the first time. A resume of a connection that is not paused changes nothing. The end of the connection clears the pause.
+
+| Part | While the connection is paused |
+|---|---|
+| Reads of Reviews and Mentoring | `ItemReaders` does not name the connection as active |
+| Sync | The connection is not eligible |
+| Events | They wait in the inbox. An event that only removes is handled |
+| Writes | They wait in the outbox. A removal by `IntegrationOutbox` or of a Slack reply goes out, because an erasure waits for it |
+| Erasure, retention and the renewal of a GitLab token | They go on |
+
+These rules are the same for GitHub, GitLab, Slack, Outline and Figma.
+A paused connection still acts for the repositories that it shares with another connection (`root_actor`). Thus, the other connection does not review what the admin paused.
+The resume publishes `ConnectionAccessRestoredEvent`, and `ConnectionSync` starts one sync that reads what the pause missed.

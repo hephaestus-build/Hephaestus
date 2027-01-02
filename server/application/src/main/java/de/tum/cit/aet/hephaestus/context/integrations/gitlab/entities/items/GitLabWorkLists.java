@@ -69,7 +69,7 @@ class GitLabWorkLists {
                                     row.work(),
                                     Long.toString(own.repositoryId()),
                                     change.getIid(),
-                                    Boolean.TRUE.equals(own.draft()),
+                                    own.draft(),
                                     GitLabWorkLabelDTO.of(labels.getOrDefault(row.sourceId(), List.of())),
                                     own.milestone(),
                                     row.files() ? own.head() : null,

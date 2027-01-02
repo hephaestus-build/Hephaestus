@@ -61,9 +61,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
                 HEAD,
                 null,
                 "feature/7-fix",
-                "main",
-                null,
-                null);
+                "main");
         return new LinkedWorkItemContentSource(mock()).mentions(work, null);
     }
 

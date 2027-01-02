@@ -2,13 +2,13 @@ package de.tum.cit.aet.hephaestus.mentoring.sessions;
 
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.QuestionMeters;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.telemetry.MentoringLog;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.telemetry.MentoringLogEvent;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.telemetry.MentoringLogField;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.telemetry.MentoringLogKey;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.SessionDeliveries;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.SessionWoken;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Sessions;
-import de.tum.cit.aet.hephaestus.mentoring.sessions.relationship.MentoringLog;
-import de.tum.cit.aet.hephaestus.mentoring.sessions.relationship.MentoringLogEvent;
-import de.tum.cit.aet.hephaestus.mentoring.sessions.relationship.MentoringLogField;
-import de.tum.cit.aet.hephaestus.mentoring.sessions.relationship.MentoringLogKey;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;

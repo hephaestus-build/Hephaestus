@@ -2,9 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -20,27 +18,6 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@PersonDataStores({
-    "auth_rate_limit_bucket",
-    "passkey_credential",
-    "passkey_challenge",
-    "passkey_recovery_code",
-    "account_feature",
-    "account_public_activity_hidden_by_default",
-    CorePrivacyPersonDataCatalog.REQUEST,
-    "person_data_request_administration",
-    "person_data_store_administration",
-    "identity_restriction",
-    "identity",
-    "issued_jwt",
-    "client_session",
-    "client_sign_in_handoff",
-    "mcp_client_grant",
-    "account_export",
-    "consent_decision",
-    "first_admin",
-    CorePrivacyPersonDataCatalog.PRIVACY_JOURNAL
-})
 public class CorePrivacyPersonDataCatalog implements PersonDataCatalog.AccountStores {
     /** Holds the requests about a person, the one that selects it included. */
     static final String REQUEST = "person_data_request";
@@ -63,7 +40,7 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog.AccountSt
     }
 
     @Override
-    public List<PersonDataContributor> contributors() {
+    public List<PersonDataCatalog.Store> contributors() {
         return List.of(
                 // The row stays: an instance admin can then name another first administrator.
                 new JdbcPersonDataStore(

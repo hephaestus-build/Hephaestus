@@ -1,4 +1,10 @@
-import { CircleAlertIcon, KeyRoundIcon, PlugZapIcon, WebhookOffIcon } from "lucide-react";
+import {
+	CircleAlertIcon,
+	CirclePauseIcon,
+	KeyRoundIcon,
+	PlugZapIcon,
+	WebhookOffIcon,
+} from "lucide-react";
 import type * as React from "react";
 
 import type { ConnectionProblem, IntegrationCatalogEntry } from "@/api/types.gen";
@@ -38,6 +44,8 @@ export interface WorkspaceConnectionStateNoticeProps {
  * renders it, so the same problem reads the same for each. A problem stops or limits sync, or will
  * stop it, so it warns.
  *
+ * A paused connection says so here too, in a neutral tone, because an admin chose it.
+ *
  * The region waits for a connection that needs attention. It takes no space while the connection
  * is healthy.
  */
@@ -58,6 +66,16 @@ export function WorkspaceConnectionStateNotice({
 					<AlertDescription>
 						This connection has stopped. Ask an admin to enable the app and allow the same app for
 						this organization. The connection resumes if its access is still valid.
+					</AlertDescription>
+				</Alert>
+			)}
+			{entry?.noActionReason === "PAUSED" && (
+				<Alert>
+					<CirclePauseIcon />
+					<AlertTitle>{entry.displayName} is paused</AlertTitle>
+					<AlertDescription>
+						Hephaestus reads nothing and posts nothing new through this connection. It can still
+						take back its own comments and reactions. An admin can resume the connection below.
 					</AlertDescription>
 				</Alert>
 			)}

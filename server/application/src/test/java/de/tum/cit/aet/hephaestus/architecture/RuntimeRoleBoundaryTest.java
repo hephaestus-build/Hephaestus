@@ -50,7 +50,7 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     "de.tum.cit.aet.hephaestus.context.integrations.slack.sync.webhook.SlackMessageAdmission",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.context.integrations.slack.commands.interactivity.SlackInteractivityHandler",
+                    "de.tum.cit.aet.hephaestus.context.integrations.slack.actions.interactivity.SlackInteractivityHandler",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.platform.runtime.ServerSchedulingConfig", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
@@ -79,7 +79,7 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     "de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailAdapter", RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.notifications.delivery.email.Emails", RuntimeRole.SERVER_PROPERTY),
             // The outbox executor runs on every server replica and nowhere else.
-            Map.entry("de.tum.cit.aet.hephaestus.context.commands.action.ActionExecutor", RuntimeRole.SERVER_PROPERTY),
+            Map.entry("de.tum.cit.aet.hephaestus.context.actions.outbox.ActionExecutor", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailAdminController",
                     RuntimeRole.SERVER_PROPERTY),
@@ -129,13 +129,13 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     "de.tum.cit.aet.hephaestus.context.integrations.github.connections.installation.GitHubInstallationRecheck",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.context.integrations.slack.privacy.retention.SlackDataEraser",
+                    "de.tum.cit.aet.hephaestus.context.integrations.slack.access.channel.SlackDataEraser",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.context.integrations.slack.privacy.retention.SlackRetentionPurger",
+                    "de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackRetentionPurger",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.context.integrations.slack.privacy.retention.SlackPurgeContributor",
+                    "de.tum.cit.aet.hephaestus.context.integrations.slack.access.channel.SlackPurgeContributor",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.installation.GitHubInstallationTargetEventHandler",
@@ -203,7 +203,7 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     "de.tum.cit.aet.hephaestus.context.integrations.slack.access.channel.ConnectionChannelController",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.context.integrations.slack.commands.channel.ConnectionReadersNoticeController",
+                    "de.tum.cit.aet.hephaestus.context.integrations.slack.actions.channel.ConnectionReadersNoticeController",
                     RuntimeRole.SERVER_PROPERTY),
             // Outline admin/connect surface — server-only, mirroring the Slack entries above.
             Map.entry(

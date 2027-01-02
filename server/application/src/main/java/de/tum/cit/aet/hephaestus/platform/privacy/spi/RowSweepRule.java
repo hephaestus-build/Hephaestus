@@ -8,8 +8,8 @@ package de.tum.cit.aet.hephaestus.platform.privacy.spi;
 public enum RowSweepRule {
     /**
      * KR-08: deletes a purged workspace's captured work, the kept places of its deleted feedback copies
-     * (#5584) and its Mentoring Plans (#5602). Changes {@code captured_version}, {@code captured_work}, {@code feedback_copy_location},
-     * {@code mentoring_plan}, whose versions, people and people's own changes go with it.
+     * (#5584) and its programs (#5602). Changes {@code captured_version}, {@code captured_work}, {@code feedback_copy_location},
+     * {@code plan_program}, whose versions, people and people's own changes go with it.
      */
     WORKSPACE_PURGE(true),
 
@@ -27,11 +27,11 @@ public enum RowSweepRule {
 
     /**
      * KR-08: moves an unclaimed account's kept places of its deleted feedback copies (#5584), its
-     * records of what Hephaestus said after a review and its names in Mentoring Plans (#5602), to the account that
+     * records of what Hephaestus said after a review and its names in programs (#5602), to the account that
      * claimed it. Reads {@code account}; changes {@code artifact_dependency},
-     * {@code learning_goal}, {@code feedback_preference}, {@code own_note}, {@code feedback_copy_location}, {@code review_feedback},
-     * {@code mentoring_plan_person}. It moves no {@code mentoring_plan_person_milestone}: only a person who signed in
-     * changes a milestone, so an unclaimed account has none.
+     * {@code plan_goal}, {@code feedback_preference}, {@code own_note}, {@code feedback_copy_location}, {@code review_feedback},
+     * {@code plan_program_person}. It moves no {@code plan_step}: only a person who signed in
+     * changes a step, so an unclaimed account has none.
      */
     ACCOUNT_ABSORB(true),
 

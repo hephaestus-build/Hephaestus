@@ -171,7 +171,7 @@ public class AuthAuditController {
                             str(e.getEmergencyAccessId())));
         }
         return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"audit-log.csv\"")
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"change-log.csv\"")
                 .header(EXPORT_LEFT_OUT_HEADER, Long.toString(leftOut))
                 .contentType(MediaType.parseMediaType("text/csv"))
                 .body(csv.toString());

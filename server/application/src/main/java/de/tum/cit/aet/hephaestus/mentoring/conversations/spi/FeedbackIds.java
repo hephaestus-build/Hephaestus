@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.spi;
 
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;

@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess;
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemReferenceSource;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Feature;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -67,7 +67,11 @@ public class ScmItemReferences implements ItemReferenceSource.Local {
      * The preview of each item, as a connection reads it that gives the account the kind of the item. The grant of one
      * connection never shows what another connection knows.
      */
-    Map<Long, Preview> readIds(long workspaceId, long accountId, List<Long> ids, boolean currentOnly) {
+    public Map<Long, Preview> currentPreviews(long workspaceId, long accountId, List<Long> ids) {
+        return readIds(workspaceId, accountId, ids, true);
+    }
+
+    private Map<Long, Preview> readIds(long workspaceId, long accountId, List<Long> ids, boolean currentOnly) {
         if (ids.isEmpty()) return Map.of();
         var rows = items.find(workspaceId, ids).stream()
                 .filter(ScmItemReferences::isShown)
@@ -144,13 +148,11 @@ public class ScmItemReferences implements ItemReferenceSource.Local {
         var work = row.work();
         if (item.getRootRemoved()) return false;
         if (work == null) return !item.getRemoved();
-        if (work.hidden() || (item.getRemoved() && !work.deleted())) return false;
-        return !work.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW) || (!item.getHolderRemoved() && !work.deleted());
+        return !work.hidden() && (!item.getRemoved() || work.deleted());
     }
 
     private static String activity(@Nullable StoredSource work) {
         if (work == null) return "UPDATED";
-        if (work.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)) return "SUBMITTED";
         return work.updatedAt() == null ? "CREATED" : "UPDATED";
     }
 }

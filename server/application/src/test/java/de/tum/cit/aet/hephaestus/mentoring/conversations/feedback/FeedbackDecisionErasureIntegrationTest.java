@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackState;

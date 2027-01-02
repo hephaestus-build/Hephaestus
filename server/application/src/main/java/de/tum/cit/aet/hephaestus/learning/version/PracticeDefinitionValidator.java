@@ -1,13 +1,15 @@
 package de.tum.cit.aet.hephaestus.learning.version;
 
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
+import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkDeclarations;
+import de.tum.cit.aet.hephaestus.learning.PracticeGuidanceRules;
 import de.tum.cit.aet.hephaestus.learning.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.learning.contract.ReviewedByKind;
-import de.tum.cit.aet.hephaestus.learning.material.PracticeGuidanceRules;
 import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
@@ -30,15 +32,17 @@ public class PracticeDefinitionValidator {
 
     private final WorkDeclarations work;
     private final ItemDescriptorRegistry items;
+    private final IntegrationManifestRegistry manifests;
 
     public void validate(PracticeKind kind, PracticeDefinition definition) {
         if (definition.script() != null) throw new InvalidInputException(SCRIPT_REFUSED);
-        var descriptors = kind.descriptors(items.all());
+        var descriptors = items.reviewable(kind.value());
         if (descriptors.isEmpty()) throw new InvalidInputException("Choose a kind of work that Hephaestus can review.");
         if (validateSubmission(descriptors, definition)) return;
         var live = descriptors.stream().filter(d -> !d.kind().isCapturedWork()).toList();
         if (live.isEmpty())
             throw new InvalidInputException("Choose parts and events available for the submitted work.");
+        validateEvents(live, definition);
         for (var descriptor : live) validate(descriptor, definition);
     }
 
@@ -58,15 +62,16 @@ public class PracticeDefinitionValidator {
     /** A workspace can ask only for parts and destinations offered by its connected readers. */
     public void validate(long workspaceId, PracticeKind kind, PracticeDefinition definition) {
         if (definition.script() != null) throw new InvalidInputException(SCRIPT_REFUSED);
-        var descriptors = kind.descriptors(items.all());
+        var descriptors = items.reviewable(kind.value());
         if (validateSubmission(descriptors, definition)) return;
         var connected = work.connected(workspaceId).stream()
-                .filter(d -> kind.matches(d.kind()))
+                .filter(d -> items.common(d.kind()).equals(kind.value()))
                 .toList();
         if (connected.isEmpty()) throw new InvalidInputException("Choose a kind of work from a connected integration.");
         var requested = definition.reads().sources().stream()
                 .map(PracticeReadSource::source)
                 .collect(Collectors.toSet());
+        validateEvents(connected.stream().map(d -> items.require(d.kind())).toList(), definition);
         for (var declaration : connected) {
             if (!declaration.sources().containsAll(requested))
                 throw new InvalidInputException("Choose parts that the connected integrations can read.");
@@ -84,23 +89,26 @@ public class PracticeDefinitionValidator {
                     "Choose a kind of work that can receive feedback on the work or on the private practice page.");
     }
 
+    /** One tool that sends an event is enough. In another tool of the same kind the event starts nothing. */
+    private void validateEvents(List<ItemDescriptor> descriptors, PracticeDefinition definition) {
+        var events = definition.reviewOn().events();
+        if (events.size() > 100) throw new InvalidInputException("Choose at most 100 review events.");
+        var offered = descriptors.stream()
+                .flatMap(descriptor -> manifests.kind(descriptor.kind()).stream())
+                .flatMap(item -> item.events().keySet().stream())
+                .filter(ReviewOn::offers)
+                .map(EventType::wire)
+                .collect(Collectors.toSet());
+        if (!offered.containsAll(events))
+            throw new InvalidInputException("Choose review events offered for this item kind.");
+    }
+
     private void validate(ItemDescriptor descriptor, PracticeDefinition definition) {
         var capabilities = descriptor.reviewCapabilities();
         text(definition.name(), 3, 128, "practice name");
         text(definition.criteria(), 1, 50_000, "criteria");
-        if (definition.reviewOn().events().size() > 100) {
-            throw new InvalidInputException("Choose at most 100 review events.");
-        }
-        var unoffered = UnofferedItemCapabilities.of(descriptor, definition);
-        if ((unoffered != null && !unoffered.events().isEmpty())
-                || descriptor.events().stream()
-                        .anyMatch(option -> !option.bindableForAuthoring()
-                                && definition
-                                        .reviewOn()
-                                        .events()
-                                        .contains(option.name().common()))) {
-            throw new InvalidInputException("Choose review events offered for this item kind.");
-        }
+        var unoffered =
+                UnofferedItemCapabilities.of(manifests.kind(descriptor.kind()).orElseThrow(), definition);
         if (unoffered != null && unoffered.about() != null) {
             throw new InvalidInputException("Choose an About role offered for this item kind.");
         }
@@ -142,11 +150,13 @@ public class PracticeDefinitionValidator {
         guidance(guidance.whatGoodLooksLike());
         guidance(guidance.goingWell());
         if (guidance.visual() != null) {
-            PracticeGuidanceRules.validate(guidance.visual());
+            PracticeGuidanceRules.validateVisual(
+                    guidance.visual().svg(), guidance.visual().alt());
             guidance(guidance.visual().alt());
         }
         if (guidance.guide() != null) {
-            PracticeGuidanceRules.validate(guidance.guide());
+            PracticeGuidanceRules.validateGuide(
+                    guidance.guide().markdown(), guidance.guide().figures());
             guidance(guidance.guide().markdown());
         }
     }

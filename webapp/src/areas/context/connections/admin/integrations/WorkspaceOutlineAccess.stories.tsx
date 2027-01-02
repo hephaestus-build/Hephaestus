@@ -1,6 +1,9 @@
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import { CredentialChallenge, expectCredentialChallenge } from "@/stories/credential-confirmation";
+import {
+	CredentialChallenge,
+	expectCredentialChallenge,
+} from "@/app/credential-confirmation-example";
 import { exampleReference } from "@/stories/integrations/test-data";
 
 import { daysAfter, daysBefore } from "@/stories/story-clock";

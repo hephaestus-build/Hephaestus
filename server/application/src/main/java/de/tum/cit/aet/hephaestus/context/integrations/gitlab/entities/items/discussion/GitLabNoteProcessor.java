@@ -274,7 +274,7 @@ public class GitLabNoteProcessor extends BaseGitLabProcessor {
     }
 
     /** The thread that a reply names: the id of the discussion without its global prefix, or null without one. */
-    static @Nullable String thread(@Nullable String discussionId) {
+    public static @Nullable String thread(@Nullable String discussionId) {
         if (discussionId == null) return null;
         var discussion = DISCUSSION.matcher(discussionId);
         return discussion.matches() ? discussion.group(1) : null;

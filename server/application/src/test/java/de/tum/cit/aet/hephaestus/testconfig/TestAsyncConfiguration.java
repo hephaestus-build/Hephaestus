@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionExecutor;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionExecutor;
 import de.tum.cit.aet.hephaestus.context.connections.connection.CredentialReadabilityConfiguration;
 import java.util.Objects;
 import java.util.concurrent.Callable;

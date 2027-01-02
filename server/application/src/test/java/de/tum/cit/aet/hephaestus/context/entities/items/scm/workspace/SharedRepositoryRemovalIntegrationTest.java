@@ -26,7 +26,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issu
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
@@ -237,7 +237,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         return Objects.requireNonNull(
                 PostgreSQLTestContainer.ownerJdbc().queryForObject("""
                 INSERT INTO item_event(id,workspace_id,item_id,name,occurred_at,found_by,item_version,evidence)
-                VALUES (gen_random_uuid(),?,?,'github.issue.updated',now(),'SYNC','v1','{"copy":true}')
+                VALUES (gen_random_uuid(),?,?,'new_version',now(),'SYNC','v1','{"copy":true}')
                 RETURNING item_id
                 """, Long.class, workspaceId, selected.itemId()));
     }

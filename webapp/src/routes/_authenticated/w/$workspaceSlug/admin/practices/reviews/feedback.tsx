@@ -1,17 +1,17 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 
-import { listReviewFeedbackInfiniteOptions } from "@/api/@tanstack/react-query.gen";
-import { useReviewScopeSources } from "@/areas/reviews/hooks/use-review-scope-sources";
-import { useScopeRecordFilter } from "@/areas/reviews/hooks/use-scope-record-filter";
-import { FeedbackListPage } from "@/areas/reviews/runs/admin/FeedbackListPage";
-import { practiceReviewsHead } from "@/areas/reviews/runs/admin/review-levels";
 import {
 	type FeedbackSearch,
 	feedbackQuery,
 	feedbackSearchSchema,
-	REVIEW_PAGE_SIZE,
-} from "@/areas/reviews/runs/admin/review-search";
+} from "@/app/reviews/feedback-search";
+import { FeedbackListPage } from "@/app/reviews/FeedbackListPage";
+import { usePracticeChoices } from "@/areas/learning/catalog/use-practice-choices";
+import { reviewFeedbackPages } from "@/areas/mentoring/conversations/feedback/review-feedback-cache";
+import { FEEDBACK_PAGE_SIZE } from "@/areas/reviews/runs/admin/feedback-filter";
+import { scopeFacets } from "@/areas/reviews/runs/admin/practice-facet";
+import { practiceReviewsHead } from "@/areas/reviews/runs/admin/review-levels";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { useSearchState } from "@/lib/search-params";
 import {
@@ -21,6 +21,8 @@ import {
 } from "@/runtime/tanstack-query/infinite-list";
 import { offsetPageParams } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+
+import { useScopeRecordFilter } from "./-use-selected-record";
 
 export const Route = createFileRoute(
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/feedback",
@@ -38,10 +40,7 @@ function FeedbackListRoute() {
 		void setSearch((previous) => ({ ...previous, ...patch }), { replace: true });
 	};
 
-	const listOptions = listReviewFeedbackInfiniteOptions({
-		path: { workspaceSlug },
-		query: feedbackQuery(search, REVIEW_PAGE_SIZE),
-	});
+	const listOptions = reviewFeedbackPages(workspaceSlug, feedbackQuery(search, FEEDBACK_PAGE_SIZE));
 	const earlierRows = useEarlierRows(listOptions.queryKey);
 	const feedbackQueryResult = useInfiniteQuery({
 		...listOptions,
@@ -50,7 +49,7 @@ function FeedbackListRoute() {
 	});
 	const pausedNextPage = usePausedNextPage(listOptions.queryKey, feedbackQueryResult.fetchStatus);
 	useQueryReadRefusal(listOptions.queryKey, feedbackQueryResult.isError, feedbackQueryResult.error);
-	const { groups, practices } = useReviewScopeSources(workspaceSlug);
+	const { groups, practices } = scopeFacets(usePracticeChoices(workspaceSlug));
 
 	const record = useScopeRecordFilter(workspaceSlug, search);
 

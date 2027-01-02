@@ -11,16 +11,18 @@ import {
 	deleteTestCase,
 	planPracticeComparison,
 	startPracticeComparison,
-	cancelReview,
 } from "@/api/sdk.gen";
 import type { ComparisonPlan, ComparisonStarted, ComparisonTest } from "@/api/types.gen";
-import { CalibrationCallsContainer } from "@/areas/evaluation/traces/CalibrationCallsContainer";
+import { CalibrationCalls } from "@/areas/evaluation/traces/CalibrationCalls";
+import { useCalibrationCalls } from "@/areas/evaluation/traces/use-review-calls";
 import type { VersionTest } from "@/areas/learning/catalog/adoption/admin/calibration";
 import {
 	WorkspaceCalibrationLevel,
 	type WorkspaceCalibrationLevelProps,
 } from "@/areas/learning/catalog/adoption/admin/WorkspaceCalibrationLevel";
 import type { WorkspaceSavedCasesProps } from "@/areas/learning/catalog/adoption/admin/WorkspaceSavedCases";
+import { useCancelReview } from "@/areas/reviews/runs/use-cancel-review";
+import { useStaffRunStep } from "@/areas/reviews/runs/use-run-step";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { reviewStopReasonSentence } from "@/domain/reviews/review-status-defs";
 import { queryLoadState } from "@/lib/panel-state";
@@ -28,6 +30,16 @@ import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { loadedPages, nextCursorOf, pageContents } from "@/runtime/tanstack-query/list-pages";
 import { useEvidenceRead } from "@/runtime/tanstack-query/use-evidence-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+
+function CalibrationCallsContainer({
+	path,
+}: {
+	path: { workspaceSlug: string; reviewId: string };
+}) {
+	const { detail, ...calls } = useCalibrationCalls(path);
+	const step = useStaffRunStep(path.workspaceSlug, detail.link, 15_000);
+	return <CalibrationCalls {...calls} detail={detail.withStep(step)} />;
+}
 
 type State = WorkspaceCalibrationLevelProps["state"];
 interface Chosen {
@@ -136,6 +148,7 @@ function useCalibration(
 	});
 	useQueryReadRefusal(options.queryKey, list.isError, list.error);
 	const client = useQueryClient();
+	const { mutateAsync: cancelReview } = useCancelReview(workspaceSlug);
 	const reportPath = { workspaceSlug, comparisonId: comparisonId ?? "" };
 	const report = useEvidenceRead({
 		...getPracticeComparisonOptions({ path: reportPath }),
@@ -198,7 +211,7 @@ function useCalibration(
 			change.mutate({
 				pending: { cancel: reviewId },
 				send: async () => {
-					await cancelReview({ path: { workspaceSlug, reviewId }, throwOnError: true });
+					await cancelReview(reviewId);
 					await client.invalidateQueries({
 						queryKey: getPracticeComparisonQueryKey({ path: reportPath }),
 					});

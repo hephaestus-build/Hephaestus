@@ -30,15 +30,15 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.context.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ErasedScmPeople;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecentRepositoryReads;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecentSyncResult;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecentWindow;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReaders.ReaderListing;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncType;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActors;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubTokenAccounts;
@@ -89,8 +89,8 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repo
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.subissue.GitHubSubIssueSyncService;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.team.GitHubTeamSyncService;
 import de.tum.cit.aet.hephaestus.context.integrations.github.sync.jobs.backfill.GitHubHistoricalBackfillService;
+import de.tum.cit.aet.hephaestus.context.integrations.github.sync.jobs.planning.GitHubPlanningSync;
 import de.tum.cit.aet.hephaestus.context.integrations.github.sync.jobs.status.GitHubIntegrationSyncRunner;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.context.sync.StoredSyncJob;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJobRepository;
@@ -105,6 +105,9 @@ import de.tum.cit.aet.hephaestus.context.sync.SyncRunRepository;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRuns;
 import de.tum.cit.aet.hephaestus.context.sync.SyncTestSchedules;
 import de.tum.cit.aet.hephaestus.context.sync.api.SyncStatusService;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWrites;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWrites.SourceGrant;
+import de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
@@ -308,8 +311,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 .updateRecentWindow(
                         targetId,
                         SyncCursorKind.ISSUE,
-                        new SyncTargetProvider.RecentWindow(
-                                "next-page", Instant.now().minusSeconds(10)));
+                        new RecentWindow("next-page", Instant.now().minusSeconds(10)));
         var response = new GitHubContent.Data("""
                 {"repository":{"issues":{"totalCount":1,
                   "nodes":[{"id":"I_sync","fullDatabaseId":"391001","number":1,"title":"Continued",
@@ -471,8 +473,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         doAnswer(invocation -> {
                     loseJob(run);
                     old.stop();
-                    syncTargets.updateSyncTimestamp(
-                            monitor(first).getId(), SyncTargetProvider.SyncType.LABELS, Instant.now());
+                    syncTargets.updateSyncTimestamp(monitor(first).getId(), SyncType.LABELS, Instant.now());
                     return null;
                 })
                 .doNothing()
@@ -530,8 +531,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                     }
                     loseJob(run);
                     old.stop();
-                    syncTargets.updateSyncTimestamp(
-                            monitor(first).getId(), SyncTargetProvider.SyncType.LABELS, Instant.now());
+                    syncTargets.updateSyncTimestamp(monitor(first).getId(), SyncType.LABELS, Instant.now());
                     throw new AssertionError("A lost job stored progress");
                 })
                 .when(metadata)
@@ -574,8 +574,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                         Repository repository = invocation.getArgument(1);
                         loseJob(run);
                         old.stop();
-                        syncTargets.updateSyncTimestamp(
-                                monitor(repository).getId(), SyncTargetProvider.SyncType.LABELS, Instant.now());
+                        syncTargets.updateSyncTimestamp(monitor(repository).getId(), SyncType.LABELS, Instant.now());
                     }
                     return null;
                 })
@@ -1124,7 +1123,13 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 mock(GitHubHeadCheckRunsReread.class),
                 sourceWrites);
         var runner = new GitHubIntegrationSyncRunner(
-                service, scope, syncTargets, recentReads, mock(GitHubHistoricalBackfillService.class), properties);
+                service,
+                scope,
+                syncTargets,
+                recentReads,
+                mock(GitHubHistoricalBackfillService.class),
+                properties,
+                mock(GitHubPlanningSync.class));
         return new Run(fixtureSql.first(), connection, server(serverJobs, runner), runner, previousSuccessfulAt);
     }
 

@@ -1,9 +1,8 @@
-import { hashKey } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { use } from "react";
+import { useFollowUpCheck, useOwnCheck } from "@/areas/reviews/runs/use-own-check";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 
-import { getOwnCheckOptions } from "@/api/@tanstack/react-query.gen";
 import type { CheckDetail, CheckList } from "@/api/types.gen";
 import { useConversationAnswers } from "@/app/shell/use-conversation-in-navigation";
 import { prefillConversationDraft } from "@/areas/mentoring/conversations/composer-drafts";
@@ -21,15 +20,14 @@ import {
 import { checkLinkFilter } from "@/areas/reviews/checks/summary/check-filter";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { InlineLink } from "@/components/ui/inline-link";
+import { EvidenceReaderContext } from "@/domain/evidence/readers";
 import type { Visible } from "@/domain/items/item-reference";
 import { refText } from "@/domain/items/ladder";
 import { PracticeLead } from "@/domain/learning/PracticeLead";
 import { practiceLevel } from "@/domain/navigation/practice-profile-address";
 import { isAvailableReference } from "@/domain/navigation/reference-visibility";
-import { EvidenceReaderContext } from "@/lib/hooks/use-evidence";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
-import { useEvidenceRead } from "@/runtime/tanstack-query/use-evidence-read";
 
 /** A check link opens the check and filters the practice level to its work. */
 export function checkLinkSearch(check: Pick<CheckList, "id" | "item">) {
@@ -54,7 +52,7 @@ interface OwnCheckProps {
 
 export function OwnCheckDetail(props: OwnCheckProps) {
 	const { workspaceSlug, checkId } = props;
-	const read = useEvidenceRead(getOwnCheckOptions({ path: { workspaceSlug, checkId } }));
+	const read = useOwnCheck(workspaceSlug, checkId);
 	return <OwnCheckAnswer {...props} read={read} />;
 }
 
@@ -195,11 +193,7 @@ function OwnFollowUp({
 	reader: string;
 	fromReview: boolean;
 }) {
-	// A cached check from another row cannot answer whether this reader can still open the link.
-	const read = useEvidenceRead({
-		...getOwnCheckOptions({ path: { workspaceSlug, checkId: props.link.checkId } }),
-		queryKeyHashFn: (key) => hashKey([key, reader, "follow-up"]),
-	});
+	const read = useFollowUpCheck(workspaceSlug, props.link.checkId, reader);
 	if (read.status !== "ready") {
 		return null;
 	}

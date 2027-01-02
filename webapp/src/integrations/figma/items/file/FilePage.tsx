@@ -1,55 +1,49 @@
-import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { getFigmaFileOptions } from "@/api/@tanstack/react-query.gen";
-import type { FigmaFilePage } from "@/api/types.gen";
+import type { ComponentProps } from "react";
+import type { FigmaPart } from "@/api/types.gen";
 import { Toggle } from "@/components/ui/toggle";
 import type { ItemParts } from "@/domain/integrations/contract/define-integration";
-import { panelState } from "@/lib/panel-state";
-import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 import { FileContent } from "./FileContent";
 import { nodeTitle } from "./node-title";
 
-interface Props extends ItemParts {
-	path: { workspaceSlug: string; itemId: string };
-	file: FigmaFilePage;
+const TABS = ["design", "comments", "versions"] as const;
+export type FileTab = (typeof TABS)[number];
+
+export interface FilePageProps extends Pick<
+	ItemParts,
+	"partLink" | "reference" | "open" | "review" | "links" | "level"
+> {
+	/** The open frame. Without it, the page shows the whole file. */
 	node?: string;
 	version?: string;
+	/** The nodes of the shown version, which name the open frame. */
+	nodes?: readonly FigmaPart[];
+	tab: FileTab;
+	onTabChange: (tab: FileTab) => void;
+	/** What the chosen tab shows. */
+	state: ComponentProps<typeof FileContent>["state"];
 }
 
 export function FilePage({
-	file,
-	path,
 	node,
 	version,
+	nodes,
+	tab,
+	onTabChange,
+	state,
 	partLink,
 	reference,
 	open,
 	review,
 	links,
 	level,
-}: Props) {
-	const [tab, setTab] = useState<"design" | "comments" | "versions">("design");
+}: FilePageProps) {
 	const labels = {
 		design: node === undefined ? "Pages" : "Frame",
 		comments: "File comments",
 		versions: "Versions",
 	};
-	// The page already holds the nodes of the current version.
-	const initial = tab === "design" && node === undefined;
-	const options = getFigmaFileOptions({
-		path,
-		query: {
-			design: { partType: "node", partKey: node, version: version ?? file.work.revision },
-			comments: { partType: "comment" },
-			versions: { versions: true },
-		}[tab],
-	});
-	const query = useQuery({ ...options, enabled: !initial, gcTime: 0, staleTime: 0 });
-	useQueryReadRefusal(options.queryKey, query.isError, query.error);
 	const Heading = level === 2 ? "h1" : "h2";
-	const parts =
-		version !== undefined && version !== file.work.revision ? query.data?.parts : file.parts;
-	const label = node === undefined ? reference.title : nodeTitle(parts, node);
+	const label = node === undefined ? reference.title : nodeTitle(nodes, node);
 	const suffix = version === undefined ? "" : `@${version}`;
 	return (
 		<article className="grid min-w-0 gap-5">
@@ -58,12 +52,12 @@ export function FilePage({
 				{open}
 			</header>
 			<div className="flex flex-wrap gap-1" role="group" aria-label="File details">
-				{(["design", "comments", "versions"] as const).map((value) => (
+				{TABS.map((value) => (
 					<Toggle
 						size="sm"
 						key={value}
 						pressed={tab === value}
-						onPressedChange={() => setTab(value)}
+						onPressedChange={() => onTabChange(value)}
 					>
 						{labels[value]}
 					</Toggle>
@@ -71,17 +65,7 @@ export function FilePage({
 			</div>
 			<FileContent
 				partLink={partLink && ((key) => partLink(`frame:${key}${suffix}`))}
-				state={
-					initial
-						? { status: "ready", parts: file.parts, gap: file.gap }
-						: panelState(query, (page) => ({
-								status: "ready" as const,
-								parts: page.parts,
-								versions: page.versions,
-								image: page.image,
-								gap: page.gap,
-							}))
-				}
+				state={state}
 			/>
 			{review}
 			{links}

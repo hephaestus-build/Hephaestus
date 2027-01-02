@@ -1,9 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { PersonalAiSettingsCard } from "@/areas/ai/models/admin/instance-llm/PersonalAiSettingsCard";
-import { usePersonalAiSettings } from "@/areas/ai/models/hooks/use-personal-ai-settings";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { PersonalAiSettingsCard } from "@/modules/ai/models/PersonalAiSettingsCard";
+import { usePersonalAiSettings } from "@/modules/ai/models/use-personal-ai-settings";
 import { organizationAdminHead } from "@/modules/platform/navigation/shared/page-title";
 
 export const Route = createFileRoute("/_authenticated/admin/personal-ai")({

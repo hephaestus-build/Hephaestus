@@ -23,6 +23,11 @@ public record PartType(@JsonValue String wire) {
         TEXT,
         /** A comment, a note or a message. */
         COMMENT,
+        /**
+         * A thread of comments where the tool keeps it, with its state and the place that it is about. Where a tool has
+         * only a first comment and its replies, there is no such part, and the thread has the key of that comment.
+         */
+        THREAD,
         /** A submitted review. */
         REVIEW,
         COMMIT,
@@ -45,6 +50,7 @@ public record PartType(@JsonValue String wire) {
 
     public static final PartType TEXT = Common.TEXT.type;
     public static final PartType COMMENT = Common.COMMENT.type;
+    public static final PartType THREAD = Common.THREAD.type;
     public static final PartType REVIEW = Common.REVIEW.type;
     public static final PartType COMMIT = Common.COMMIT.type;
     public static final PartType CHANGED_FILE = Common.CHANGED_FILE.type;

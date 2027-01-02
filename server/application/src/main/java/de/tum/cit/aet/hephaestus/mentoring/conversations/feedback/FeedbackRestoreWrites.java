@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionCheck;
-import de.tum.cit.aet.hephaestus.context.commands.action.RestoreCheckStore;
-import de.tum.cit.aet.hephaestus.context.commands.spi.WorkCopyGenerations;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionCheck;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.RestoreCheckStore;
+import de.tum.cit.aet.hephaestus.context.actions.spi.WorkCopyGenerations;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;

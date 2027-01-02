@@ -21,7 +21,7 @@ export interface BoardNumbersProps {
 
 /** The reader's own FigJam boards in numbers: how many, how often submitted, and how many notes. */
 export function BoardNumbers({ state, span }: BoardNumbersProps) {
-	const BoardGlyph = useWorkGlyph("design.board", "FIGMA");
+	const BoardGlyph = useWorkGlyph("figma.board", "FIGMA");
 	const VersionGlyph = useWorkGlyph("design.version", "FIGMA");
 	const StickyGlyph = useWorkGlyph("design.sticky", "FIGMA");
 	if (state.status === "error") {

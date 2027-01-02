@@ -1,15 +1,14 @@
 package de.tum.cit.aet.hephaestus.reviews.checks;
 
-import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.Spot;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.reviews.checks.Admission.Admitted;
 import de.tum.cit.aet.hephaestus.reviews.checks.Admission.Decision;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Answer;
-import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Claim;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Place;
-import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Proof;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Standing;
+import de.tum.cit.aet.hephaestus.reviews.evidence.ReviewEvidence;
+import de.tum.cit.aet.hephaestus.reviews.evidence.ReviewEvidence.Evidence;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewCoverage;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -17,11 +16,8 @@ import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -34,11 +30,10 @@ import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The Checks that answer criteria, with what each Review looked at and the Findings that explain the answers. The
+ * The Checks that answer criteria and the subjects that a Review could not check. The
  * caller has bound the workspace and holds the lock of the item, from before its first write.
  *
  * <p>A method names each exception with which it refuses, or Spring turns that exception of a repository into another.
@@ -52,12 +47,15 @@ public class CriterionChecks {
     private final JdbcClient jdbc;
     private final OwnerScope owners;
     private final JsonMapper json;
+    private final ReviewCoverage coverage;
+    private final ReviewEvidence sources;
+    private final ResultStatements statements;
 
     /**
      * The run that says it.
      *
      * @param orderedAt places its Review among the Reviews of the item
-     * @param startedAt when the run got the corrections in force
+     * @param told the corrections that the run got
      */
     public record By(
             long workspace,
@@ -68,61 +66,76 @@ public class CriterionChecks {
             long item,
             String version,
             Instant orderedAt,
-            Instant startedAt) {}
+            Set<UUID> told) {}
 
-    /**
-     * Stores what a run answered, and ends the Checks that it replaces.
-     *
-     * @return whether the run missed a correction although the work changed too, so that the item needs another Review
-     */
-    public boolean admit(By by, RunAnswers answers, Instant at) throws IllegalArgumentException {
+    public record Recorded(List<Answer> active, List<Evidence> evidence, boolean askAgain) {
+        public Recorded {
+            active = List.copyOf(active);
+            evidence = List.copyOf(evidence);
+        }
+    }
+
+    /** The historical answers keep their evidence but cannot change a later Finding. */
+    public Recorded record(By by, RunAnswers answers, Instant at) throws IllegalArgumentException {
         var decision = decide(by, answers);
-        bind(by, """
-                INSERT INTO reviews.review_coverage(workspace_id,review_id,criterion_id,item_id,criterion_version_id,
-                    workflow_version_id,item_version,complete,not_selected)
-                SELECT :workspace,:review,"criterionId",:item,"criterionVersionId",:workflowVersion,:itemVersion,complete,
-                    coalesce(cast(cast(:notSelected AS jsonb)->>cast("criterionId" AS text) AS int),0)
-                FROM jsonb_to_recordset(cast(:rows AS jsonb)) AS r("criterionId" bigint,"criterionVersionId" bigint,
-                    complete boolean)
-                """, answers.coverage())
-                .param("notSelected", json.writeValueAsString(decision.notSelected()))
-                .update();
+        coverage.record(
+                by.workspace(),
+                by.review(),
+                by.item(),
+                by.workflowVersion(),
+                by.version(),
+                answers.coverage().stream()
+                        .map(one -> new ReviewCoverage.Question(
+                                one.criterionId(),
+                                one.criterionVersionId(),
+                                one.complete(),
+                                decision.notSelected().getOrDefault(one.criterionId(), 0)))
+                        .toList());
         end(by.workspace(), decision.ended(), at);
         for (var move : decision.moved()) {
             copy(by.workspace(), move.from(), move.to(), move.place(), null, at);
             copyOutputs(by.workspace(), move.from(), move.to());
             copyPeople(by.workspace(), move.from(), move.to());
             copyClaims(by.workspace(), move.from(), move.to());
-            copyEvidence(by.workspace(), move.from(), move.to(), null);
+            sources.copyCheck(by.workspace(), move.from(), move.to(), null);
         }
         checks(by, answers, decision, at);
-        evidence(by.workspace(), claims(by, answers, decision, at));
-        write(by, """
-                INSERT INTO reviews.review_not_checked(workspace_id,review_id,criterion_id,item_id,part_type,part_key,
-                    requirement_item_id,requirement_key,reason,corrected_check_id)
-                SELECT :workspace,:review,"criterionId",:item,place->>'partType',place->>'partKey',
-                    cast(requirement->>'item' AS bigint),requirement->>'key',reason,"correctedCheckId"
-                FROM jsonb_to_recordset(cast(:rows AS jsonb)) AS r("criterionId" bigint,place jsonb,requirement jsonb,
-                    reason text,"correctedCheckId" uuid)
-                """, decision.unchecked());
-        return decision.askAgain();
-    }
-
-    private void write(By by, String insert, List<?> rows) {
-        if (!rows.isEmpty()) bind(by, insert, rows).update();
-    }
-
-    private JdbcClient.StatementSpec bind(By by, String sql, List<?> rows) {
-        // A statement ignores a parameter that it does not name.
-        return jdbc.sql(sql)
-                .param("workspace", by.workspace())
-                .param("review", by.review())
-                .param("run", by.run())
-                .param("item", by.item())
-                .param("itemVersion", by.version())
-                .param("workflow", by.workflow())
-                .param("workflowVersion", by.workflowVersion())
-                .param("rows", json.writeValueAsString(rows));
+        coverage.unchecked(
+                by.workspace(),
+                by.review(),
+                by.item(),
+                decision.unchecked().stream()
+                        .map(one -> {
+                            var requirement = one.requirement();
+                            return new ReviewCoverage.Unchecked(
+                                    one.criterionId(),
+                                    one.place().partType(),
+                                    one.place().partKey(),
+                                    requirement == null ? null : requirement.item(),
+                                    requirement == null ? null : requirement.key(),
+                                    one.reason(),
+                                    one.correctedCheckId());
+                        })
+                        .toList());
+        var evidence = new ArrayList<Evidence>();
+        for (var one : decision.admitted()) {
+            var answer = one.answer();
+            ReviewEvidence.add(evidence, answer.id(), null, answer.evidence());
+            if (answer.requirement() != null)
+                evidence.add(new Evidence(
+                        answer.id(),
+                        null,
+                        null,
+                        answer.evidence().size(),
+                        true,
+                        UUID.randomUUID(),
+                        answer.requirement().said()));
+        }
+        var active = decision.admitted().stream()
+                .filter(one -> !one.history())
+                .map(Admitted::answer)
+                .toList();
+        return new Recorded(active, evidence, decision.askAgain());
     }
 
     // What the run finds on the item.
@@ -148,21 +161,22 @@ public class CriterionChecks {
                         answers,
                         by.item(),
                         by.orderedAt(),
-                        by.startedAt(),
+                        by.told(),
                         standing,
                         (criterion, place) -> later.contains(At.of(criterion, place)))
                 .decide();
     }
 
     private List<Standing> standing(By by) {
-        return bind(by, """
+        return statements
+                .bind(by, """
                 SELECT c.id,c.criterion_id,c.part_type,c.part_key,c.requirement_item_id,c.requirement_key,c.subject_digest,
-                    c.status,c.option_key,c.value,c.total,c.recorded_at,r.ordered_at,
+                    c.status,c.option_key,c.value,c.total,r.ordered_at,
                     EXISTS (SELECT FROM reviews.evaluator_output o WHERE o.workspace_id=c.workspace_id
                       AND o.check_id=c.id AND o.evaluator='PERSON') AS corrected,
                     coalesce((SELECT jsonb_agg(jsonb_build_object('item',e.item_id,'partType',e.part_type,
                         'partKey',e.part_key,'digest',e.source_digest)) FROM reviews.evidence e
-                      WHERE e.workspace_id=c.workspace_id AND e.kind='LOCATION' AND e.check_id=c.id
+                      WHERE e.workspace_id=c.workspace_id AND e.kind='LOCATION' AND e.check_id=c.id AND NOT e.is_requirement
                         AND num_nulls(e.item_id,e.part_type)=0),'[]') AS evidence
                 FROM reviews.review_check c
                 JOIN reviews.criterion k ON k.id=c.criterion_id AND k.workspace_id=c.workspace_id
@@ -182,28 +196,12 @@ public class CriterionChecks {
                             row.getString("option_key"),
                             row.getBigDecimal("value"),
                             row.getBigDecimal("total"),
-                            row.getTimestamp("recorded_at").toInstant(),
                             row.getTimestamp("ordered_at").toInstant(),
                             row.getBoolean("corrected"),
-                            evidence.valueStream().map(CriterionChecks::spot).collect(Collectors.toSet()),
-                            digests(evidence));
+                            evidence.valueStream().map(ReviewEvidence::spot).collect(Collectors.toSet()),
+                            ReviewEvidence.digests(evidence));
                 })
                 .list();
-    }
-
-    private static Map<Spot, String> digests(JsonNode evidence) {
-        var digests = new HashMap<Spot, String>();
-        for (var one : evidence)
-            if (one.hasNonNull("digest"))
-                digests.put(spot(one), one.required("digest").asString());
-        return digests;
-    }
-
-    private static Spot spot(JsonNode place) {
-        return new Spot(
-                place.required("item").asLong(),
-                place.required("partType").asString(),
-                place.path("partKey").asString(null));
     }
 
     private static Place place(ResultSet row) throws SQLException {
@@ -212,7 +210,8 @@ public class CriterionChecks {
 
     /** The places about which a Review that was ordered later already decided: it answered, or it saw them gone. */
     private Set<At> later(By by, List<At> places) {
-        return new HashSet<>(bind(by, """
+        return new HashSet<>(statements
+                .bind(by, """
                 SELECT DISTINCT p."criterionId",p."partType",p."partKey"
                 FROM jsonb_to_recordset(cast(:rows AS jsonb)) AS p("criterionId" bigint,"partType" text,"partKey" text)
                 JOIN reviews.review_coverage s ON s.criterion_id=p."criterionId" AND s.item_id=:item
@@ -273,20 +272,20 @@ public class CriterionChecks {
                 })
                 .toList();
         if (rows.isEmpty()) return;
-        bind(by, """
+        statements.bind(by, """
                 INSERT INTO reviews.review_check(id,workspace_id,review_id,criterion_id,criterion_version_id,item_id,
                     item_version,answer_form,part_type,part_key,subject_digest,requirement_item_id,requirement_item_version,
-                    requirement_key,requirement_quote,status,inconclusive_reason,option_key,value,total,explanation,
-                    occurred_at,recorded_at,ended_at,end_reason,replaces_id)
+                    requirement_key,status,inconclusive_reason,option_key,value,total,explanation,occurred_at,
+                    recorded_at,ended_at,end_reason,replaces_id)
                 SELECT a.id,:workspace,:review,a."criterionId",a."criterionVersionId",:item,:itemVersion,a."answerForm",
-                    a.place->>'partType',a.place->>'partKey',r.digest,cast(a.requirement->>'item' AS bigint),
-                    a.requirement->>'version',a.requirement->>'key',a.requirement->>'quote',a.status,
-                    a."inconclusiveReason",a."optionKey",a.value,a.total,a.explanation,a."occurredAt",
+                    a.place->>'partType',a.place->>'partKey',r.digest,
+                    cast(a.requirement->'said'->>'itemId' AS bigint),a.requirement->'said'->>'version',
+                    a.requirement->>'key',a.status,a."inconclusiveReason",a."optionKey",a.value,a.total,a.explanation,a."occurredAt",
                     cast(:at AS timestamptz),CASE WHEN r.history THEN cast(:at AS timestamptz) END,
                     CASE WHEN r.history THEN 'REPLACED' END,r.replaces
                 """ + ANSWERS, rows).param("at", Timestamp.from(at)).update();
         // A person whom a correction took away stays away from every later answer that follows it.
-        write(by, """
+        statements.write(by, """
                 WITH RECURSIVE given AS (SELECT DISTINCT a.id,person
                 """ + ANSWERS + """
                     CROSS JOIN LATERAL unnest(a.people) AS person),
@@ -306,7 +305,7 @@ public class CriterionChecks {
                     AND NOT EXISTS (SELECT FROM reviews.check_person kept WHERE kept.check_id=chain.id
                       AND kept.workspace_id=:workspace AND kept.provider_user_id=given.person))
                 """, rows);
-        write(by, """
+        statements.write(by, """
                 INSERT INTO reviews.evaluator_output(workspace_id,check_id,criterion_version_id,position,run_id,evaluator,
                     evaluator_name,evaluator_version,model_call_id,status,option_key,value,total,applies_probability,
                     confidence,probabilities)
@@ -318,343 +317,9 @@ public class CriterionChecks {
                 CROSS JOIN LATERAL jsonb_to_record(o.output) AS e(evaluator text,name text,version text,call text,
                     status text,"optionKey" text,value numeric,total numeric,"appliesProbability" real,confidence real,
                     probabilities real[])
-                LEFT JOIN LATERAL (SELECT u.id,u.model FROM public.llm_usage_event u WHERE u.workspace_id=:workspace
+                LEFT JOIN LATERAL (SELECT u.id,u.model FROM public.run_usage u WHERE u.workspace_id=:workspace
                     AND u.source_id=:run AND u.runtime_call=e.call ORDER BY u.source_attempt DESC LIMIT 1) call ON true
                 """, rows);
-    }
-
-    // The Findings.
-
-    /**
-     * What the item has from earlier runs.
-     *
-     * @param about the place of its last active version, or null when that is the whole item
-     * @param later whether a Review that was ordered after this one wrote it last
-     */
-    private record Known(
-            UUID id, String kind, String state, @Nullable About about, boolean later, Map<Spot, String> digests) {
-        Known {
-            digests = Map.copyOf(digests);
-        }
-
-        /** A Finding that a person withdrew comes back only with other words of its evidence, or with a new place. */
-        boolean returns(Claim claim, RunAnswers run) {
-            return !state.equals("WITHDRAWN")
-                    || changed(run)
-                    || claim.evidence().stream()
-                            .map(Proof::cited)
-                            .anyMatch(one -> one != null && !digests.containsKey(one));
-        }
-
-        private boolean changed(RunAnswers run) {
-            return digests.entrySet().stream()
-                    .anyMatch(one ->
-                            Standing.differs(one.getValue(), run.digests().get(one.getKey())));
-        }
-
-        /** Whether the run says again what a person withdrew, without naming it. */
-        boolean repeats(Claim claim, RunAnswers run) {
-            return state.equals("WITHDRAWN")
-                    && kind.equals(claim.kind())
-                    && Objects.equals(about, About.of(claim.about()))
-                    && !changed(run);
-        }
-    }
-
-    private record About(
-            @Nullable String partType,
-            @Nullable String partKey,
-            @Nullable String quote) {
-        static @Nullable About of(@Nullable Proof place) {
-            return place == null ? null : new About(place.partType(), place.partKey(), place.quote());
-        }
-    }
-
-    private record Version(UUID id, UUID findingId, Claim claim) {}
-
-    private record Link(UUID checkId, UUID findingVersionId) {}
-
-    private record Evidence(
-            @Nullable UUID checkId,
-            @Nullable UUID findingVersionId,
-            @Nullable UUID disputeId,
-            int ordinal,
-            UUID id,
-            Proof proof) {}
-
-    private List<Evidence> claims(By by, RunAnswers answers, Decision decision, Instant at) {
-        var evidence = new ArrayList<Evidence>();
-        var known = known(by);
-        var practices = practices(by.workspace(), answers.claims());
-        boolean late = overtaken(by);
-        var versions = new ArrayList<Version>();
-        var links = new ArrayList<Link>();
-        var used = new HashSet<UUID>();
-        for (var claim : answers.claims())
-            if (claim.known() != null && !used.add(claim.known())) throw new IllegalArgumentException("invalid");
-        for (var claim : answers.claims()) {
-            var explains = explained(claim, decision.admitted());
-            boolean alone =
-                    answers.answers().stream().noneMatch(one -> one.claims().contains(claim.number()));
-            // An answer that did not come into force takes its explanation along. A later Review judged the item again.
-            if (explains.isEmpty() && (!alone || late)) continue;
-            if (claim.state().equals("ACTIVE")
-                    && claim.explanation() == null
-                    && claim.basis().stream().noneMatch(practices::contains)) continue;
-            var before = named(claim, known);
-            if (before == null
-                    ? claim.state().equals("RESOLVED")
-                            || (claim.known() != null && alone)
-                            || known.stream().anyMatch(one -> one.repeats(claim, answers))
-                    : !before.returns(claim, answers)) continue;
-            var version = new Version(UUID.randomUUID(), before == null ? UUID.randomUUID() : before.id(), claim);
-            versions.add(version);
-            for (var answer : explains) links.add(new Link(answer.id(), version.id()));
-            add(evidence, null, version.id(), claim.evidence());
-        }
-        for (var one : decision.admitted())
-            add(evidence, one.answer().id(), null, one.answer().evidence());
-        write(by, """
-                INSERT INTO reviews.finding(id,workspace_id,item_id,kind)
-                SELECT "findingId",:workspace,:item,claim->>'kind'
-                FROM jsonb_to_recordset(cast(:rows AS jsonb)) AS r("findingId" uuid,claim jsonb)
-                ON CONFLICT (id) DO NOTHING
-                """, versions);
-        if (!versions.isEmpty())
-            bind(by, """
-                INSERT INTO reviews.finding_version(id,workspace_id,finding_id,kind,number,review_id,run_id,item_version,
-                    state,statement,severity,explanation,recorded_at)
-                SELECT r.id,:workspace,r."findingId",c.kind,1+coalesce((SELECT max(v.number) FROM reviews.finding_version v
-                        WHERE v.workspace_id=:workspace AND v.finding_id=r."findingId"),0),:review,:run,:itemVersion,
-                    c.state,c.statement,c.severity,c.explanation,cast(:at AS timestamptz)
-                FROM jsonb_to_recordset(cast(:rows AS jsonb)) AS r(id uuid,"findingId" uuid,claim jsonb)
-                CROSS JOIN LATERAL jsonb_to_record(r.claim) AS c(kind text,state text,statement text,
-                    severity text,explanation text)
-                """, versions).param("at", Timestamp.from(at)).update();
-        write(by, """
-                INSERT INTO reviews.finding_basis(workspace_id,finding_version_id,ordinal,learning_entry_version_id)
-                SELECT :workspace,r.id,b.ordinal-1,p.current_version_id
-                FROM jsonb_to_recordset(cast(:rows AS jsonb)) AS r(id uuid,claim jsonb)
-                CROSS JOIN LATERAL jsonb_array_elements_text(r.claim->'basis') WITH ORDINALITY AS b(slug,ordinal)
-                JOIN practice p ON p.workspace_id=:workspace AND p.slug=b.slug AND p.state <> 'DRAFT'
-                """, versions);
-        write(by, """
-                INSERT INTO reviews.finding_learning(workspace_id,finding_version_id,learning_entry_id)
-                SELECT DISTINCT :workspace,r.id,p.id FROM jsonb_to_recordset(cast(:rows AS jsonb)) AS r(id uuid,claim jsonb)
-                CROSS JOIN LATERAL jsonb_array_elements_text(r.claim->'learning') AS named(slug)
-                JOIN practice p ON p.workspace_id=:workspace AND p.slug=named.slug AND p.state <> 'DRAFT'
-                """, versions);
-        write(by, """
-                INSERT INTO reviews.check_finding(workspace_id,check_id,finding_version_id)
-                SELECT :workspace,"checkId","findingVersionId"
-                FROM jsonb_to_recordset(cast(:rows AS jsonb)) AS r("checkId" uuid,"findingVersionId" uuid)
-                """, links);
-        return evidence;
-    }
-
-    private static List<Answer> explained(Claim claim, List<Admitted> admitted) {
-        return admitted.stream()
-                .filter(one -> !one.history())
-                .map(Admitted::answer)
-                .filter(one -> one.claims().contains(claim.number()))
-                .toList();
-    }
-
-    /** The Finding that the run names, or null when a later Review already wrote about it. */
-    private static @Nullable Known named(Claim claim, List<Known> known) {
-        if (claim.known() == null) return null;
-        var named = known.stream()
-                .filter(one -> one.id().equals(claim.known()) && one.kind().equals(claim.kind()))
-                .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("invalid"));
-        return named.later() ? null : named;
-    }
-
-    /** Those of the named practices that the workspace has in use or stopped. Nobody but an admin knows a draft. */
-    private Set<String> practices(long workspace, List<Claim> claims) {
-        var slugs = claims.stream().flatMap(one -> one.basis().stream()).collect(Collectors.toSet());
-        if (slugs.isEmpty()) return slugs;
-        return Set.copyOf(jdbc.sql("""
-                        SELECT slug FROM practice WHERE workspace_id=:workspace AND slug IN (:slugs)
-                          AND state <> 'DRAFT'
-                        """)
-                .param("workspace", workspace)
-                .param("slugs", slugs)
-                .query((row, _) -> row.getString("slug"))
-                .list());
-    }
-
-    /** Whether a later Review of the same Workflow already judged the item. */
-    private boolean overtaken(By by) {
-        return bind(by, """
-                SELECT EXISTS (SELECT FROM reviews.review_coverage s
-                  JOIN reviews.criterion k ON k.id=s.criterion_id AND k.workspace_id=s.workspace_id
-                    AND k.workflow_key=:workflow
-                  JOIN public.review r ON r.id=s.review_id AND r.workspace_id=s.workspace_id
-                    AND r.ordered_at>cast(:orderedAt AS timestamptz)
-                  WHERE s.workspace_id=:workspace AND s.item_id=:item)
-                """, List.of())
-                .param("orderedAt", Timestamp.from(by.orderedAt()))
-                .query(Boolean.class)
-                .single();
-    }
-
-    private static void add(List<Evidence> all, @Nullable UUID check, @Nullable UUID finding, List<Proof> proofs) {
-        int ordinal = 0;
-        for (var proof : proofs) all.add(new Evidence(check, finding, null, ordinal++, UUID.randomUUID(), proof));
-    }
-
-    private void evidence(long workspace, List<Evidence> evidence) {
-        if (evidence.isEmpty()) return;
-        var rows = json.writeValueAsString(evidence);
-        jdbc.sql("""
-                INSERT INTO reviews.evidence(id,workspace_id,check_id,finding_version_id,dispute_id,ordinal,kind,is_subject,
-                    item_id,version,connection_id,part_type,part_key,side,start_line,end_line,quote,quote_before,quote_after,
-                    source_digest,search_text,search_relation,searched_count)
-                SELECT r.id,:workspace,r."checkId",r."findingVersionId",r."disputeId",r.ordinal,p.kind,p.subject,
-                    p."itemId",p.version,public.acting_connection(:workspace, p."itemId"),p."partType",p."partKey",p.side,p."startLine",p."endLine",
-                    p.quote,p."quoteBefore",p."quoteAfter",p."sourceDigest",p."searchText",p."searchRelation",
-                    p."searchedCount"
-                FROM jsonb_to_recordset(cast(:rows AS jsonb)) AS r(id uuid,"checkId" uuid,"findingVersionId" uuid,
-                    "disputeId" uuid,ordinal int,proof jsonb)
-                CROSS JOIN LATERAL jsonb_to_record(r.proof) AS p(kind text,subject boolean,"itemId" bigint,version text,
-                    "partType" text,"partKey" text,side text,"startLine" int,"endLine" int,quote text,"quoteBefore" text,
-                    "quoteAfter" text,"sourceDigest" text,"searchText" text,"searchRelation" text,"searchedCount" int)
-                """).param("workspace", workspace).param("rows", rows).update();
-        jdbc.sql("""
-                INSERT INTO reviews.evidence_person(workspace_id,evidence_id,provider_user_id)
-                SELECT DISTINCT :workspace,r.id,cast(writer AS bigint)
-                FROM jsonb_to_recordset(cast(:rows AS jsonb)) AS r(id uuid,proof jsonb)
-                CROSS JOIN LATERAL jsonb_array_elements_text(r.proof->'people') AS writer
-                """).param("workspace", workspace).param("rows", rows).update();
-    }
-
-    private static final String NEWEST = """
-        JOIN LATERAL (SELECT * FROM reviews.finding_version n
-            WHERE n.workspace_id=f.workspace_id AND n.finding_id=f.id ORDER BY n.number DESC LIMIT 1) v ON true
-        """;
-    /** The evidence of the last active version of {@code f}. A version that a person withdrew has none. */
-    private static final String LAST_SAID = """
-        LEFT JOIN LATERAL (SELECT (array_agg(e.finding_version_id))[1] AS version,
-              jsonb_agg(jsonb_build_object('partType',e.part_type,'partKey',e.part_key,'quote',e.quote))
-                FILTER (WHERE e.is_subject)->0 AS about,
-              jsonb_agg(jsonb_build_object('item',e.item_id,'partType',e.part_type,'partKey',e.part_key,
-                'digest',e.source_digest)) FILTER (WHERE num_nulls(e.item_id,e.part_type,e.source_digest)=0) AS evidence
-            FROM reviews.evidence e WHERE e.workspace_id=f.workspace_id AND e.finding_version_id=(
-              SELECT a.id FROM reviews.finding_version a WHERE a.workspace_id=f.workspace_id AND a.finding_id=f.id
-                AND a.state='ACTIVE' ORDER BY a.number DESC LIMIT 1)) said ON true
-        """;
-    /** The questions of this Workflow that the Finding {@code f} explained, by their key at that time. */
-    private static final String EXPLAINED = """
-        LEFT JOIN LATERAL (SELECT array_agg(DISTINCT w.key) AS keys FROM reviews.finding_version a
-            JOIN reviews.check_finding l ON l.finding_version_id=a.id AND l.workspace_id=a.workspace_id
-            JOIN reviews.review_check c ON c.id=l.check_id AND c.workspace_id=l.workspace_id
-            JOIN reviews.review_coverage s ON s.review_id=c.review_id AND s.criterion_id=c.criterion_id
-              AND s.item_id=c.item_id AND s.workspace_id=c.workspace_id
-            JOIN reviews.workflow_version_criterion w ON w.workflow_version_id=s.workflow_version_id
-              AND w.criterion_id=c.criterion_id AND w.workspace_id=c.workspace_id AND w.workflow_key=:workflow
-            WHERE a.workspace_id=f.workspace_id AND a.finding_id=f.id) asked ON true
-        """;
-    /** Only the run can tell the Workflow of a Finding that explains no answer. */
-    private static final String OF_WORKFLOW = """
-        WHERE f.workspace_id=:workspace AND f.item_id=:item AND (asked.keys IS NOT NULL
-          OR EXISTS (SELECT FROM reviews.finding_version a JOIN public.review_assignment run ON run.run_id=a.run_id
-              AND run.workspace_id=a.workspace_id
-            WHERE a.workspace_id=f.workspace_id AND a.finding_id=f.id AND run.workflow_version->>'workflow'=:workflow))
-        """;
-
-    private List<Known> known(By by) {
-        return bind(by, """
-                SELECT f.id,f.kind,v.state,said.about,coalesce(said.evidence,'[]') AS evidence,
-                    EXISTS (SELECT FROM public.review r WHERE r.id=v.review_id AND r.workspace_id=f.workspace_id
-                      AND r.ordered_at>cast(:orderedAt AS timestamptz)) AS later
-                FROM reviews.finding f
-                """ + NEWEST + LAST_SAID + EXPLAINED + OF_WORKFLOW + " ORDER BY f.id", List.of())
-                .param("orderedAt", Timestamp.from(by.orderedAt()))
-                .query((row, _) -> {
-                    var about = row.getString("about");
-                    return new Known(
-                            row.getObject("id", UUID.class),
-                            row.getString("kind"),
-                            row.getString("state"),
-                            about == null ? null : json.readValue(about, About.class),
-                            row.getBoolean("later"),
-                            digests(json.readTree(row.getString("evidence"))));
-                })
-                .list();
-    }
-
-    /**
-     * Shows a Finding as the same one as another of the item. Reads follow it only while the other is active, so a
-     * withdrawn Finding hides nothing. A chain is refused.
-     */
-    public void duplicate(long workspace, UUID finding, UUID of) throws IllegalArgumentException {
-        int marked = jdbc.sql("""
-                UPDATE reviews.finding f SET duplicate_of_id=:of
-                WHERE f.workspace_id=:workspace AND f.id=:finding AND f.id<>:of
-                  AND NOT EXISTS (SELECT FROM reviews.finding other WHERE other.workspace_id=:workspace
-                    AND (other.duplicate_of_id=:finding OR (other.id=:of AND other.duplicate_of_id IS NOT NULL)))
-                """)
-                .param("workspace", workspace)
-                .param("finding", finding)
-                .param("of", of)
-                .update();
-        if (marked == 0) throw new IllegalArgumentException("invalid");
-    }
-
-    // What a person says against it.
-
-    /** @param evidence what the person points at. It goes over to the answer that follows a correction. */
-    public record Dispute(
-            UUID id,
-            @Nullable UUID check,
-            @Nullable UUID findingVersion,
-            String about,
-            String reason,
-            long account,
-            List<Proof> evidence) {
-        public Dispute {
-            evidence = List.copyOf(evidence);
-        }
-    }
-
-    public void dispute(long workspace, Dispute dispute, Instant at) {
-        jdbc.sql("""
-                INSERT INTO reviews.dispute(id,workspace_id,check_id,finding_version_id,about,reason,created_by_id,created_at)
-                VALUES (:id,:workspace,cast(:check AS uuid),cast(:finding AS uuid),:about,:reason,:account,
-                    cast(:at AS timestamptz))
-                """)
-                .param("id", dispute.id())
-                .param("workspace", workspace)
-                .param("check", dispute.check(), Types.OTHER)
-                .param("finding", dispute.findingVersion(), Types.OTHER)
-                .param("about", dispute.about())
-                .param("reason", dispute.reason())
-                .param("account", dispute.account())
-                .param("at", Timestamp.from(at))
-                .update();
-        var evidence = new ArrayList<Evidence>();
-        int ordinal = 0;
-        for (var proof : dispute.evidence())
-            evidence.add(new Evidence(null, null, dispute.id(), ordinal++, UUID.randomUUID(), proof));
-        if (!evidence.isEmpty()) evidence(workspace, evidence);
-    }
-
-    /**
-     * @param correction what is right instead, exactly for a CORRECTED decision
-     * @param withdrawn the version of each Finding that explained the corrected answer and that goes with it. The others
-     *     stay: a Finding is a conclusion of its own
-     */
-    public record Ruling(
-            UUID dispute,
-            String decision,
-            String reason,
-            long account,
-            @Nullable Correction correction,
-            List<UUID> withdrawn) {
-        public Ruling {
-            withdrawn = List.copyOf(withdrawn);
-        }
     }
 
     /** What a decision puts in the place of what was disputed. */
@@ -678,112 +343,8 @@ public class CriterionChecks {
         record Stated(String statement) implements Correction {}
     }
 
-    private record Disputed(@Nullable UUID check, @Nullable UUID findingVersion) {}
-
-    /** Whether there was an open dispute of this person to take back. A decision at the same time wins or finds none. */
-    public boolean withdraw(long workspace, UUID dispute, long account) {
-        return jdbc.sql("""
-                        DELETE FROM reviews.dispute
-                        WHERE workspace_id=:workspace AND id=:id AND created_by_id=:account AND decision IS NULL
-                        """)
-                        .param("workspace", workspace)
-                        .param("id", dispute)
-                        .param("account", account)
-                        .update()
-                == 1;
-    }
-
-    /** Records the decision once, and carries it out. An answer that changed since the dispute is not corrected. */
-    public void decide(long workspace, Ruling ruling, Instant at)
-            throws IllegalArgumentException, IllegalStateException {
-        boolean corrected = ruling.decision().equals("CORRECTED");
-        if (corrected != (ruling.correction() != null)) throw new IllegalArgumentException("invalid");
-        var disputed = jdbc.sql("""
-                UPDATE reviews.dispute SET decision=:decision,decision_reason=:reason,decided_by_id=:account,
-                    decided_at=cast(:at AS timestamptz)
-                WHERE workspace_id=:workspace AND id=:id AND decision IS NULL RETURNING check_id,finding_version_id
-                """)
-                .param("workspace", workspace)
-                .param("id", ruling.dispute())
-                .param("decision", ruling.decision())
-                .param("reason", ruling.reason())
-                .param("account", ruling.account())
-                .param("at", Timestamp.from(at))
-                .query((row, _) -> new Disputed(row.getObject(1, UUID.class), row.getObject(2, UUID.class)))
-                .optional()
-                .orElseThrow(() -> new IllegalStateException("This dispute is already decided or was taken back."));
-        if (disputed.findingVersion() != null) {
-            if (!ruling.withdrawn().isEmpty()) throw new IllegalArgumentException("invalid");
-            if (ruling.decision().equals("WITHDRAWN"))
-                restate(workspace, disputed.findingVersion(), "WITHDRAWN", null, at);
-            else if (ruling.correction() instanceof Correction.Stated(var statement))
-                restate(workspace, disputed.findingVersion(), "ACTIVE", statement, at);
-            else if (corrected) throw new IllegalArgumentException("invalid");
-            return;
-        }
-        if (ruling.correction() == null) {
-            if (!ruling.withdrawn().isEmpty()) throw new IllegalArgumentException("invalid");
-            return;
-        }
-        var from = inForce(workspace, Objects.requireNonNull(disputed.check()))
-                .orElseThrow(
-                        () -> new IllegalStateException("This answer has changed since. Look at the new one first."));
-        for (var version : ruling.withdrawn()) {
-            if (!explains(workspace, version, from)) throw new IllegalArgumentException("invalid");
-            restate(workspace, version, "WITHDRAWN", null, at);
-        }
-        var to = UUID.randomUUID();
-        end(workspace, List.of(new Admission.End(from, "CORRECTED")), at);
-        switch (ruling.correction()) {
-            case Correction.Answered answer -> {
-                copy(workspace, from, to, null, answer, at);
-                jdbc.sql("""
-                        INSERT INTO reviews.evaluator_output(workspace_id,check_id,criterion_version_id,position,evaluator,
-                            account_id,status,option_key,value,total)
-                        SELECT workspace_id,id,criterion_version_id,0,'PERSON',:account,status,option_key,value,total
-                        FROM reviews.review_check WHERE workspace_id=:workspace AND id=:to
-                        """)
-                        .param("workspace", workspace)
-                        .param("to", to)
-                        .param("account", ruling.account())
-                        .update();
-                copyPeople(workspace, from, to);
-                copyEvidence(workspace, from, to, ruling.dispute());
-            }
-            case Correction.About about -> {
-                copy(workspace, from, to, null, null, at);
-                copyOutputs(workspace, from, to);
-                int kept = jdbc.sql("""
-                        INSERT INTO reviews.check_person(workspace_id,check_id,provider_user_id)
-                        SELECT workspace_id,:to,provider_user_id FROM reviews.check_person
-                        WHERE workspace_id=:workspace AND check_id=:from AND provider_user_id=ANY(:people)
-                        """)
-                        .param("workspace", workspace)
-                        .param("from", from)
-                        .param("to", to)
-                        .param("people", about.people().toArray(Long[]::new))
-                        .update();
-                // A correction takes people away. It cannot make somebody else responsible.
-                if (kept != about.people().size()) throw new IllegalArgumentException("invalid");
-                copyClaims(workspace, from, to);
-                copyEvidence(workspace, from, to, ruling.dispute());
-            }
-            case Correction.Stated _ -> throw new IllegalArgumentException("invalid");
-        }
-    }
-
-    private boolean explains(long workspace, UUID version, UUID check) {
-        return jdbc.sql("""
-                SELECT EXISTS (SELECT FROM reviews.check_finding
-                  WHERE workspace_id=? AND finding_version_id=? AND check_id=?)
-                """)
-                .params(workspace, version, check)
-                .query(Boolean.class)
-                .single();
-    }
-
     /** The Check in force that gives the same answer as this one, which it continues. */
-    private Optional<UUID> inForce(long workspace, UUID check) {
+    public Optional<UUID> inForce(long workspace, UUID check) {
         return jdbc.sql("""
                 WITH RECURSIVE later AS (
                   SELECT id,ended_at,status,option_key,value,total FROM reviews.review_check
@@ -802,46 +363,46 @@ public class CriterionChecks {
                 .optional();
     }
 
-    /** Writes what a person decided as the newest version of the Finding, with its evidence and its answers. */
-    private void restate(long workspace, UUID version, String state, @Nullable String statement, Instant at) {
-        var id = UUID.randomUUID();
-        var from = jdbc.sql("""
-                INSERT INTO reviews.finding_version(id,workspace_id,finding_id,kind,number,item_version,state,statement,severity,
-                    explanation,recorded_at)
-                SELECT :id,v.workspace_id,v.finding_id,v.kind,v.number+1,v.item_version,:state,
-                    coalesce(:statement,v.statement),v.severity,v.explanation,cast(:at AS timestamptz)
-                FROM reviews.finding_version said JOIN reviews.finding f ON f.id=said.finding_id
-                  AND f.workspace_id=said.workspace_id
-                """ + NEWEST + """
-                WHERE said.workspace_id=:workspace AND said.id=:version AND v.state='ACTIVE'
-                RETURNING (SELECT p.id FROM reviews.finding_version p WHERE p.workspace_id=:workspace
-                  AND p.finding_id=finding_version.finding_id AND p.number=finding_version.number-1)
-                """)
-                .param("workspace", workspace)
-                .param("id", id)
-                .param("version", version)
-                .param("state", state)
-                .param("statement", statement, Types.VARCHAR)
-                .param("at", Timestamp.from(at))
-                .query(UUID.class)
-                .optional()
-                .orElseThrow(() -> new IllegalStateException("This Finding has changed since. Look at it first."));
-        if (!state.equals("ACTIVE")) return;
-        for (var columns : List.of(
-                "check_finding(finding_version_id,workspace_id,check_id)",
-                "finding_learning(finding_version_id,workspace_id,learning_entry_id)",
-                "finding_basis(finding_version_id,workspace_id,ordinal,learning_entry_version_id,item_id,version,"
-                        + "connection_id,part_type,part_key,start_line,end_line,node_key,quote,quote_before,quote_after,"
-                        + "source_digest)"))
-            copy(
-                    workspace,
-                    from,
-                    id,
-                    "INSERT INTO reviews." + columns + " SELECT :to"
-                            + columns.substring(columns.indexOf(','), columns.length() - 1)
-                            + " FROM reviews." + columns.substring(0, columns.indexOf('('))
-                            + " WHERE workspace_id=:workspace AND finding_version_id=:from");
-        copyEvidence(workspace, "finding_version_id", id, "e.finding_version_id=:from", from, null);
+    public void correct(long workspace, UUID from, UUID dispute, long account, Correction correction, Instant at)
+            throws IllegalArgumentException {
+        var to = UUID.randomUUID();
+        end(workspace, List.of(new Admission.End(from, "CORRECTED")), at);
+        switch (correction) {
+            case Correction.Answered answer -> {
+                copy(workspace, from, to, null, answer, at);
+                jdbc.sql("""
+                        INSERT INTO reviews.evaluator_output(workspace_id,check_id,criterion_version_id,position,evaluator,
+                            account_id,status,option_key,value,total)
+                        SELECT workspace_id,id,criterion_version_id,0,'PERSON',:account,status,option_key,value,total
+                        FROM reviews.review_check WHERE workspace_id=:workspace AND id=:to
+                        """)
+                        .param("workspace", workspace)
+                        .param("to", to)
+                        .param("account", account)
+                        .update();
+                copyPeople(workspace, from, to);
+                sources.copyCheck(workspace, from, to, dispute);
+            }
+            case Correction.About about -> {
+                copy(workspace, from, to, null, null, at);
+                copyOutputs(workspace, from, to);
+                int kept = jdbc.sql("""
+                        INSERT INTO reviews.check_person(workspace_id,check_id,provider_user_id)
+                        SELECT workspace_id,:to,provider_user_id FROM reviews.check_person
+                        WHERE workspace_id=:workspace AND check_id=:from AND provider_user_id=ANY(:people)
+                        """)
+                        .param("workspace", workspace)
+                        .param("from", from)
+                        .param("to", to)
+                        .param("people", about.people().toArray(Long[]::new))
+                        .update();
+                // A correction takes people away. It cannot make somebody else responsible.
+                if (kept != about.people().size()) throw new IllegalArgumentException("invalid");
+                copyClaims(workspace, from, to);
+                sources.copyCheck(workspace, from, to, dispute);
+            }
+            case Correction.Stated _ -> throw new IllegalArgumentException("invalid");
+        }
     }
 
     // A Check that goes on as another row.
@@ -856,12 +417,12 @@ public class CriterionChecks {
         jdbc.sql("""
                 INSERT INTO reviews.review_check(id,workspace_id,review_id,criterion_id,criterion_version_id,item_id,
                     item_version,answer_form,part_type,part_key,subject_digest,requirement_item_id,requirement_item_version,
-                    requirement_key,requirement_quote,status,inconclusive_reason,option_key,value,total,explanation,
-                    occurred_at,recorded_at,replaces_id)
+                    requirement_key,status,inconclusive_reason,option_key,value,total,explanation,occurred_at,
+                    recorded_at,replaces_id)
                 SELECT :to,c.workspace_id,c.review_id,c.criterion_id,c.criterion_version_id,c.item_id,c.item_version,
                     c.answer_form,CASE WHEN m.place IS NULL THEN c.part_type ELSE m.place->>'partType' END,
                     CASE WHEN m.place IS NULL THEN c.part_key ELSE m.place->>'partKey' END,c.subject_digest,
-                    c.requirement_item_id,c.requirement_item_version,c.requirement_key,c.requirement_quote,
+                    c.requirement_item_id,c.requirement_item_version,c.requirement_key,
                     a.status,a.inconclusive_reason,a.option_key,a.value,a.total,a.explanation,c.occurred_at,
                     cast(:at AS timestamptz),c.id
                 FROM reviews.review_check c
@@ -918,35 +479,6 @@ public class CriterionChecks {
                 .update();
     }
 
-    private void copyEvidence(long workspace, UUID from, UUID to, @Nullable UUID dispute) {
-        copyEvidence(
-                workspace, "check_id", to, "(e.check_id=:from OR e.dispute_id=cast(:dispute AS uuid))", from, dispute);
-    }
-
-    private void copyEvidence(long workspace, String owner, UUID to, String which, UUID from, @Nullable UUID dispute) {
-        jdbc.sql("""
-                WITH source AS MATERIALIZED (
-                  SELECT gen_random_uuid() AS copy,
-                    row_number() OVER (ORDER BY e.check_id,e.finding_version_id,e.dispute_id,e.ordinal)-1 AS place,e.*
-                  FROM reviews.evidence e WHERE e.workspace_id=:workspace AND %s),
-                copied AS (
-                  INSERT INTO reviews.evidence(id,workspace_id,%s,ordinal,kind,is_subject,note,item_id,version,
-                      connection_id,part_type,part_key,side,start_line,end_line,node_key,quote,quote_before,quote_after,
-                      source_digest,search_text,search_relation,searched_count)
-                  SELECT copy,workspace_id,:to,place,kind,is_subject,note,item_id,version,connection_id,part_type,
-                      part_key,side,start_line,end_line,node_key,quote,quote_before,quote_after,source_digest,search_text,
-                      search_relation,searched_count FROM source)
-                INSERT INTO reviews.evidence_person(workspace_id,evidence_id,provider_user_id,account_id)
-                SELECT p.workspace_id,source.copy,p.provider_user_id,p.account_id FROM source
-                JOIN reviews.evidence_person p ON p.evidence_id=source.id AND p.workspace_id=source.workspace_id
-                """.formatted(which, owner))
-                .param("workspace", workspace)
-                .param("to", to)
-                .param("from", from)
-                .param("dispute", dispute, Types.OTHER)
-                .update();
-    }
-
     // What later runs and pages need.
 
     public boolean any(long workspace, UUID review) {
@@ -954,106 +486,6 @@ public class CriterionChecks {
                 .params(workspace, review)
                 .query(Boolean.class)
                 .single();
-    }
-
-    /**
-     * What an earlier Review left, in the words of the runtime contract.
-     *
-     * @param people everyone whose words it can hold, for the erasure of what the run gets
-     * @param account the person who decided it, or null
-     */
-    public record Earlier(
-            JsonNode told,
-            List<PersonIdentity> people,
-            @Nullable Long account) {
-        public Earlier {
-            people = List.copyOf(people);
-        }
-    }
-
-    private static final String WRITERS = """
-        (SELECT jsonb_agg(DISTINCT jsonb_build_array(u.server_id,u.provider_user_key,u.provider_team_id))
-          FROM reviews.evidence e JOIN reviews.evidence_person p ON p.evidence_id=e.id AND p.workspace_id=e.workspace_id
-          JOIN public.provider_user u ON u.id=p.provider_user_id WHERE e.workspace_id=%s) AS writers
-        """;
-
-    /** The Findings of the item that this Workflow left active, and those that a person withdrew. */
-    public List<Earlier> findings(long workspace, long item, String workflow) {
-        return earlier(
-                workspace,
-                item,
-                workflow,
-                """
-                SELECT jsonb_strip_nulls(jsonb_build_object('id',f.id,'kind',f.kind,'statement',v.statement,
-                    'withdrawn',CASE v.state WHEN 'WITHDRAWN' THEN true END,'partType',said.about->'partType',
-                    'partKey',said.about->'partKey','criteria',coalesce(to_jsonb(asked.keys),'[]'))) AS told,NULL::bigint AS account,
-                """ + WRITERS.formatted("f.workspace_id AND e.finding_version_id=said.version") + """
-                FROM reviews.finding f
-                """ + NEWEST
-                        + LAST_SAID + EXPLAINED
-                        + OF_WORKFLOW + """
-                  AND v.state<>'RESOLVED' AND NOT EXISTS (SELECT FROM reviews.finding kept
-                    JOIN LATERAL (SELECT state FROM reviews.finding_version n WHERE n.workspace_id=kept.workspace_id
-                      AND n.finding_id=kept.id ORDER BY n.number DESC LIMIT 1) now ON now.state='ACTIVE'
-                    WHERE kept.workspace_id=f.workspace_id AND kept.id=f.duplicate_of_id)
-                ORDER BY f.id
-                """);
-    }
-
-    /** The answers of people that are in force about the item, with the reason of the last decision. */
-    public List<Earlier> corrections(long workspace, long item, String workflow) {
-        return earlier(workspace, item, workflow, """
-                SELECT jsonb_strip_nulls(jsonb_build_object('id',c.id,'criterion',w.key,'partType',c.part_type,
-                    'partKey',c.part_key,'requirement',c.requirement_quote,
-                    'answer',CASE c.status WHEN 'NOT_APPLICABLE' THEN 'Does not apply'
-                      WHEN 'INCONCLUSIVE' THEN 'Could not determine' ELSE coalesce(t.label,trim_scale(c.value)::text
-                        ||coalesce(' of '||trim_scale(c.total)::text,'')) END,
-                    'reason',ruled.decision_reason,'evidence',coalesce((SELECT jsonb_agg(DISTINCT jsonb_strip_nulls(
-                        jsonb_build_object('item',e.item_id::text,'partType',e.part_type,'partKey',e.part_key)))
-                      FROM reviews.evidence e WHERE e.workspace_id=c.workspace_id AND e.check_id=c.id
-                        AND num_nulls(e.item_id,e.part_type)=0),'[]'))) AS told,ruled.decided_by_id AS account,
-                """ + WRITERS.formatted("c.workspace_id AND e.check_id=c.id") + """
-                FROM reviews.review_check c
-                JOIN reviews.review_coverage s ON s.review_id=c.review_id AND s.criterion_id=c.criterion_id
-                  AND s.item_id=c.item_id AND s.workspace_id=c.workspace_id
-                JOIN reviews.workflow_version_criterion w ON w.workflow_version_id=s.workflow_version_id
-                  AND w.criterion_id=c.criterion_id AND w.workspace_id=c.workspace_id AND w.workflow_key=:workflow
-                LEFT JOIN reviews.answer_option t ON t.criterion_version_id=c.criterion_version_id
-                  AND t.key=c.option_key AND t.workspace_id=c.workspace_id
-                JOIN LATERAL (WITH RECURSIVE before AS (SELECT c.id,c.replaces_id UNION ALL
-                      SELECT b.id,b.replaces_id FROM before JOIN reviews.review_check b ON b.id=before.replaces_id
-                        AND b.workspace_id=c.workspace_id)
-                    SELECT d.decision_reason,d.decided_by_id FROM before JOIN reviews.dispute d ON d.check_id=before.id
-                      AND d.workspace_id=c.workspace_id AND d.decision='CORRECTED'
-                    ORDER BY d.decided_at DESC LIMIT 1) ruled ON true
-                WHERE c.workspace_id=:workspace AND c.item_id=:item AND c.ended_at IS NULL
-                  AND EXISTS (SELECT FROM reviews.evaluator_output o WHERE o.workspace_id=c.workspace_id
-                    AND o.check_id=c.id AND o.evaluator='PERSON')
-                ORDER BY c.recorded_at,c.id
-                """);
-    }
-
-    private List<Earlier> earlier(long workspace, long item, String workflow, String sql) {
-        return jdbc.sql(sql)
-                .param("workspace", workspace)
-                .param("item", item)
-                .param("workflow", workflow)
-                .query((row, _) -> {
-                    var writers = row.getString("writers");
-                    return new Earlier(
-                            json.readTree(row.getString("told")),
-                            writers == null
-                                    ? List.of()
-                                    : json.readTree(writers)
-                                            .valueStream()
-                                            .map(one -> PersonIdentity.of(
-                                                    one.required(0).asLong(),
-                                                    one.required(1).asString(),
-                                                    one.required(2).asString()))
-                                            .toList(),
-                            row.getObject("account", Long.class));
-                })
-                .list();
     }
 
     /**
@@ -1084,6 +516,76 @@ public class CriterionChecks {
                     .param("items", items)
                     .update();
         return erased;
+    }
+
+    /** What somebody or a Review said about the item of {@code r} after {@code :cutoff}. */
+    public static final String SAID_LATER = """
+        EXISTS (SELECT FROM reviews.review_check z WHERE z.workspace_id=:workspaceId AND z.item_id=r.item_id
+          AND (z.recorded_at>:cutoff OR EXISTS (SELECT FROM reviews.dispute y WHERE y.workspace_id=z.workspace_id
+            AND y.check_id=z.id AND greatest(y.created_at,y.decided_at)>:cutoff)))
+        OR EXISTS (SELECT FROM reviews.finding x JOIN reviews.finding_version z ON z.finding_id=x.id
+            AND z.workspace_id=x.workspace_id WHERE x.workspace_id=:workspaceId AND x.item_id=r.item_id
+          AND (z.recorded_at>:cutoff OR EXISTS (SELECT FROM reviews.dispute y WHERE y.workspace_id=z.workspace_id
+            AND y.finding_version_id=z.id AND greatest(y.created_at,y.decided_at)>:cutoff)))
+        """;
+    /**
+     * The items {@code r} whose history ended. An item stays as a whole, so one with a check of the earlier model stays
+     * too: that check goes before it.
+     */
+    private static final String EXPIRED = """
+        SELECT r.item_id FROM (
+          SELECT item_id FROM reviews.review_coverage WHERE workspace_id=:workspaceId
+          UNION SELECT item_id FROM reviews.finding WHERE workspace_id=:workspaceId) r
+        WHERE NOT EXISTS (SELECT FROM public.item_event e WHERE e.workspace_id=:workspaceId AND e.item_id=r.item_id
+            AND e.recorded_at>:cutoff)
+          AND NOT EXISTS (SELECT FROM public.review q WHERE q.workspace_id=:workspaceId AND q.item_id=r.item_id
+            AND (q.completed_at IS NULL OR q.completed_at>:cutoff))
+          AND NOT EXISTS (SELECT FROM public.feedback_plan p WHERE p.workspace_id=:workspaceId AND p.item_id=r.item_id
+            AND (p.delivered_at>:cutoff OR p.state='SAYING'))
+          AND NOT EXISTS (SELECT FROM public.review_check o WHERE o.workspace_id=:workspaceId AND o.item_id=r.item_id)
+          AND NOT (
+        """ + SAID_LATER + ")";
+
+    /** The next items whose Checks and Findings retention deletes. Repeat it under the locks. */
+    public List<Long> expired(long workspace, Instant cutoff, int limit) {
+        return expired(workspace, cutoff, " ORDER BY r.item_id LIMIT " + limit, List.of());
+    }
+
+    public List<Long> stillExpired(long workspace, Instant cutoff, List<Long> items) {
+        return expired(workspace, cutoff, " AND r.item_id IN (:items)", items);
+    }
+
+    private List<Long> expired(long workspace, Instant cutoff, String which, List<Long> items) {
+        return jdbc.sql(EXPIRED + which)
+                .param("workspaceId", workspace)
+                .param("cutoff", Timestamp.from(cutoff))
+                .param("items", items)
+                .query((row, _) -> row.getLong(1))
+                .list();
+    }
+
+    /** The Reviews that wrote about these items, in the order in which a writer locks them. */
+    public List<UUID> reviewsOf(long workspace, List<Long> items) {
+        return jdbc.sql("""
+                SELECT id FROM (
+                  SELECT review_id AS id FROM reviews.review_coverage WHERE workspace_id=:workspace AND item_id IN (:items)
+                  UNION SELECT v.review_id FROM reviews.finding f JOIN reviews.finding_version v ON v.finding_id=f.id
+                    AND v.workspace_id=f.workspace_id WHERE f.workspace_id=:workspace AND f.item_id IN (:items)) wrote
+                WHERE id IS NOT NULL ORDER BY id
+                """)
+                .param("workspace", workspace)
+                .param("items", items)
+                .query((row, _) -> row.getObject("id", UUID.class))
+                .list();
+    }
+
+    /** Deletes the history of these items. What other work quotes of them belongs to the history of that work. */
+    public void deleteHistory(long workspace, List<Long> items) {
+        for (var table : List.of("finding", "review_coverage"))
+            jdbc.sql("DELETE FROM reviews." + table + " WHERE workspace_id=:workspace AND item_id IN (:items)")
+                    .param("workspace", workspace)
+                    .param("items", items)
+                    .update();
     }
 
     /** Before the Reviews of the workspace, which take their Checks with them. A Finding belongs to its item alone. */

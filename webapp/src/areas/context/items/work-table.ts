@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 
 import type { IncompleteTool, WorkCounts } from "@/api/types.gen";
-import { byProvider, workTypeOfKey } from "@/domain/integrations/registry";
+import { byProvider, workTypeOfKind } from "@/domain/integrations/registry";
 import { formatCalendarDate } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
 import { andList, hasText } from "@/lib/text";
@@ -81,7 +81,7 @@ export function groupsOfCounts(
 			return [];
 		}
 		const typeKey = by === "type" ? key : (filtersOf(group.query).type?.[0] ?? "");
-		const type = workTypeOfKey(typeKey);
+		const type = workTypeOfKind(typeKey);
 		const names = {
 			type: type?.label ?? group.latest[0]?.reference.noun.many ?? key,
 			status: statusName?.(typeKey, key) ?? "Unknown status",

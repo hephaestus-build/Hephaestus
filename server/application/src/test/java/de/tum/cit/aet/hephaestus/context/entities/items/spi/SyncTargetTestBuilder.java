@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.spi;
 
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncTarget;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 
@@ -24,8 +22,8 @@ public final class SyncTargetTestBuilder {
     private @Nullable Instant backfillLastRunAt;
     private @Nullable String issueSyncCursor;
     private @Nullable String pullRequestSyncCursor;
-    private SyncTargetProvider.@Nullable RecentWindow issueRecentWindow;
-    private SyncTargetProvider.@Nullable RecentWindow pullRequestRecentWindow;
+    private @Nullable RecentWindow issueRecentWindow;
+    private @Nullable RecentWindow pullRequestRecentWindow;
     private Long nativeId = 1L;
 
     private SyncTargetTestBuilder() {}
@@ -119,12 +117,12 @@ public final class SyncTargetTestBuilder {
         return this;
     }
 
-    public SyncTargetTestBuilder issueRecentWindow(SyncTargetProvider.@Nullable RecentWindow value) {
+    public SyncTargetTestBuilder issueRecentWindow(@Nullable RecentWindow value) {
         this.issueRecentWindow = value;
         return this;
     }
 
-    public SyncTargetTestBuilder pullRequestRecentWindow(SyncTargetProvider.@Nullable RecentWindow value) {
+    public SyncTargetTestBuilder pullRequestRecentWindow(@Nullable RecentWindow value) {
         this.pullRequestRecentWindow = value;
         return this;
     }

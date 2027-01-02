@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
-import de.tum.cit.aet.hephaestus.context.commands.spi.CommentAnchor;
-import de.tum.cit.aet.hephaestus.context.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.context.actions.spi.CommentAnchor;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.CitationSide;
 import org.jspecify.annotations.Nullable;
 
 public final class CommentSides {

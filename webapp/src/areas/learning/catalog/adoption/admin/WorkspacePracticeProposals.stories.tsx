@@ -12,7 +12,7 @@ import { WorkspacePracticeProposals } from "./WorkspacePracticeProposals";
 const proposal: PracticeProposal = {
 	etag: '"first"',
 	slug: "explain-the-change",
-	kind: "change",
+	kind: "pull_request",
 	state: "ACTIVE",
 	definition: definitionOf({ criteria: "Explain the risk." }),
 	versionId: "505",

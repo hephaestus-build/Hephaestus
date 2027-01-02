@@ -8,10 +8,9 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.Connection.Grant;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncPhase;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncProgress;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.metrics.ScmMetrics;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ListRead.Stop;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncTarget;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.contract.GitHubContent.Arguments;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.contract.GitHubContent.Page;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubRepositoryNameParser;
@@ -26,7 +25,9 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issu
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWrites;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWrites.SourceGrant;
+import de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
@@ -234,10 +235,8 @@ public class GitHubDeletionSweepService {
      */
     public SweepOutcome sweepScope(Long scopeId, @Nullable SyncExecutionHandle handle) {
         // The operator's lists can keep a monitored repository out of the sync, and then the sweep leaves it alone too.
-        List<SyncTargetProvider.SyncTarget> targets =
-                syncTargetProvider.getSyncTargetsForScope(scopeId, IntegrationKind.GITHUB);
-        Set<Long> synced =
-                targets.stream().map(SyncTargetProvider.SyncTarget::nativeId).collect(Collectors.toSet());
+        List<SyncTarget> targets = syncTargetProvider.getSyncTargetsForScope(scopeId, IntegrationKind.GITHUB);
+        Set<Long> synced = targets.stream().map(SyncTarget::nativeId).collect(Collectors.toSet());
         var connection = sourceWrites.begin(scopeId, IntegrationKind.GITHUB).connection();
         List<Repository> repositories =
                 repositoryRepository.findMonitoredOnConnection(scopeId, connection.connectionId()).stream()
@@ -257,7 +256,7 @@ public class GitHubDeletionSweepService {
         // GitHub no longer answers for these, so their stored names prove nothing until a sync finds them again.
         Set<Long> unavailable = targets.stream()
                 .filter(target -> syncTargetProvider.isRepositoryUnavailable(scopeId, target.id()))
-                .map(SyncTargetProvider.SyncTarget::nativeId)
+                .map(SyncTarget::nativeId)
                 .collect(Collectors.toSet());
         for (Repository repository : repositories) {
             if (stops(handle)) {

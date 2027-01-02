@@ -235,7 +235,6 @@ const REVIEW_WITHHELD_REASON_SENTENCES: Readonly<Record<string, string>> = {
 	EXECUTION_FAILED: "The review gave no usable answer for this practice.",
 	BUDGET: "A budget limit stopped the review of this practice.",
 	BOT_AUTHOR: BOT_REVIEW_REFUSAL_SENTENCE,
-	BOT_REVIEWER: BOT_REVIEW_REFUSAL_SENTENCE,
 	EARLIER_RESULT: "An earlier review of this work has the check.",
 	ROLE_UNAVAILABLE:
 		"Not reviewed: nobody whom Hephaestus may review here holds the role that this practice is about.",

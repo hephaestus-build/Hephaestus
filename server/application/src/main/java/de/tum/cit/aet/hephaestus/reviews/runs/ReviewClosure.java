@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkReads;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
@@ -120,10 +120,10 @@ public class ReviewClosure {
      * @return the review's stop reason: {@code REPLACED}, or {@code SOURCES_MOVED} when every practice waits for a
      *     milestone
      */
-    ReviewStopReason replace(Review review, ItemKind kind, Collection<ItemEventName> newer, Instant at) {
+    ReviewStopReason replace(Review review, ItemKind kind, Collection<EventType> newer, Instant at) {
         long workspace = review.getWorkspaceId();
         var stop = ReviewStopReason.REPLACED;
-        if (offMilestones.continuing(kind, newer)) {
+        if (offMilestones.continuing(newer)) {
             var listed =
                     memberships
                             .findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspace, review.getId())

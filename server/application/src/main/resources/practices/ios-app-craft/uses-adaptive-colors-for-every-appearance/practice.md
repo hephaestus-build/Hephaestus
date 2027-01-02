@@ -1,7 +1,7 @@
 ---
 format: hephaestus.practice/1
 name: Use adaptive colors so every appearance works
-kind: change
+kind: pull_request
 group: ios-app-craft
 reviewOn:
   events:

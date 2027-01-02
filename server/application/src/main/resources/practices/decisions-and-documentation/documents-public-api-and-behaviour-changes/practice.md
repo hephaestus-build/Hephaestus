@@ -1,7 +1,7 @@
 ---
 format: hephaestus.practice/1
 name: Document public API and behaviour changes
-kind: change
+kind: pull_request
 group: decisions-and-documentation
 reviewOn:
   events:

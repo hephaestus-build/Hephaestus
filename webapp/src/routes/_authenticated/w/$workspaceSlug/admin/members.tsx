@@ -8,14 +8,15 @@ import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { queryLoadState } from "@/lib/panel-state";
 import { MEMBER_VISIBILITY_READS } from "@/runtime/tanstack-query/member-visibility-reads";
 
-import { getWorkspaceOptions, listGitHubTeamsOptions } from "@/api/@tanstack/react-query.gen";
+import { listGitHubTeamsOptions } from "@/api/@tanstack/react-query.gen";
 import { useWorkspaceAccess, workspaceAdminState } from "@/app/access/use-workspace-access";
-import { workspaceMemberRows } from "@/areas/organizations/membership/admin/members/workspace-members";
-import { WorkspaceMembersPage } from "@/areas/organizations/membership/admin/members/WorkspaceMembersPage";
-import type { WorkspaceMembersTableView } from "@/areas/organizations/membership/admin/members/WorkspaceMembersTable";
-import { useWorkspaceInvitation } from "@/areas/organizations/membership/hooks/use-workspace-invitation";
 import { pageParam, useSearchState } from "@/lib/search-params";
 import { hasText } from "@/lib/text";
+import { workspaceMemberRows } from "@/modules/organizations/membership/workspace-members";
+import { WorkspaceMembersPage } from "@/modules/organizations/membership/WorkspaceMembersPage";
+import type { WorkspaceMembersTableView } from "@/modules/organizations/membership/WorkspaceMembersTable";
+import { useWorkspaceInvitation } from "@/modules/organizations/workspaces/join/use-workspace-invitation";
+import { workspaceDetailsOptions } from "@/modules/organizations/workspaces/workspace-cache";
 import { workspaceAdminHead } from "@/modules/platform/navigation/shared/page-title";
 import { NoWorkspaceContainer } from "@/routes/-NoWorkspaceContainer";
 import { keepSameSubject } from "@/runtime/tanstack-query/keep-same-subject";
@@ -97,7 +98,7 @@ function AdminMembersContainer() {
 	const access = useWorkspaceAccess();
 	const { adminWorkspaceSlug: workspaceSlug, role: readerRole } = access;
 	const workspace = useQuery({
-		...getWorkspaceOptions({ path: params }),
+		...workspaceDetailsOptions(params.workspaceSlug),
 		enabled: hasText(workspaceSlug),
 	});
 	const hasRoster = workspace.isSuccess ? workspace.data.hasRoster : undefined;

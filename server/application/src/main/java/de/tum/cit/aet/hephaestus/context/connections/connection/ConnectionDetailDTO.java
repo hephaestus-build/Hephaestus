@@ -63,6 +63,13 @@ public record ConnectionDetailDTO(
         String etag,
 
         @Nullable
+        @Schema(
+                description =
+                        "Since when an admin holds the connection. Hephaestus then reads and reviews nothing and posts nothing new "
+                                + "through it, but can take back its own comments and reactions; absent while it is not paused")
+        ConnectionPauseDTO pause,
+
+        @Nullable
         @Schema(description = "How far Hephaestus has read this connection; absent unless the connection is active")
         ConnectionProgressDTO progress,
 
@@ -81,6 +88,7 @@ public record ConnectionDetailDTO(
             @Nullable ConnectionProblemDTO problem,
             @Nullable DisconnectEffectsDTO disconnectEffects,
             String etag,
+            @Nullable ConnectionPauseDTO pause,
             @Nullable ConnectionProgressDTO progress,
             @Nullable Boolean membersJoin) {
         var token = row.config().tokenMetadata();
@@ -102,6 +110,7 @@ public record ConnectionDetailDTO(
                 disconnectEffects,
                 row.eraseAfter(),
                 etag,
+                pause,
                 progress,
                 membersJoin,
                 ConnectionSummaryDTO.reference(row.id(), row.config(), row.displayName(), row.state()));

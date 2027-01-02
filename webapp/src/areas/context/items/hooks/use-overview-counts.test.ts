@@ -4,18 +4,12 @@ import type { Tool, WorkType } from "@/api/types.gen";
 
 import { countedTypes, requestTypesOf } from "./use-overview-counts";
 
-const type = (key: string, kind: string, many: string, statuses: WorkType["statuses"] = []) =>
+const type = (kind: string, many: string, statuses: WorkType["statuses"] = []) =>
 	({
-		key,
 		kind,
 		name: { one: many.slice(0, -1), many },
 		statuses,
 		events: [],
-		group: "",
-		onWork: [],
-		part: { one: "part", many: "parts" },
-		peopleRoles: [],
-		roles: [],
 	}) satisfies WorkType;
 const tool = (key: Tool["key"], name: string, types: WorkType[]) =>
 	({ key, name, types, activities: [], placeKinds: [] }) satisfies Tool;
@@ -23,13 +17,11 @@ const tool = (key: Tool["key"], name: string, types: WorkType[]) =>
 const REVIEW = { code: "review", label: "Review requested", open: true };
 const TOOLS = [
 	tool("GITHUB", "GitHub", [
-		type("github.pull_request", "github.pull_request", "pull requests", [REVIEW]),
-		type("github.issue", "github.issue", "issues"),
+		type("github.pull_request", "pull requests", [REVIEW]),
+		type("github.issue", "issues"),
 	]),
-	tool("GITLAB", "GitLab", [
-		type("gitlab.merge_request", "gitlab.merge_request", "merge requests"),
-	]),
-	tool("SLACK", "Slack", [type("slack.thread", "slack.thread", "threads")]),
+	tool("GITLAB", "GitLab", [type("gitlab.merge_request", "merge requests")]),
+	tool("SLACK", "Slack", [type("slack.thread", "threads")]),
 ];
 
 const keysOf = (tools?: readonly string[]) => countedTypes(TOOLS, tools).map(({ key }) => key);

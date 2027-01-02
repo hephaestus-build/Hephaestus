@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.checks.spi;
 
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CriterionAnswers.Question;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -51,6 +52,7 @@ public interface CheckSummaries {
             @Nullable Status status,
             @Nullable Change change) {}
 
+    @Schema(name = "QuestionStatus")
     enum Status {
         NOT_ENOUGH_YET,
         GOING_WELL,
@@ -58,6 +60,7 @@ public interface CheckSummaries {
         NEEDS_ATTENTION
     }
 
+    @Schema(name = "QuestionChange")
     enum Change {
         IMPROVING,
         DECLINING

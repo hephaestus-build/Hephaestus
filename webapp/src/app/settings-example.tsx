@@ -4,24 +4,8 @@ import { fn } from "storybook/test";
 import { linkedAccountLabels } from "@/domain/items/identity-labels";
 
 import { searchableSettings } from "@/app/settings/searchable-settings";
-import { AccountProfile } from "@/areas/accounts/account/settings/AccountProfile";
-import { AiChoiceSection } from "@/areas/accounts/account/settings/AiChoiceSection";
-import { DeleteAccountSetting } from "@/areas/accounts/account/settings/DeleteAccountSetting";
-import { ExportDataSetting } from "@/areas/accounts/account/settings/ExportDataSetting";
-import { LeaveWorkspaceSection } from "@/areas/accounts/account/settings/LeaveWorkspaceSection";
-import { LinkedAccountsSection } from "@/areas/accounts/account/settings/LinkedAccountsSection";
-import { OperatorStatementSection } from "@/areas/accounts/account/settings/OperatorStatementSection";
-import { PasskeySection } from "@/areas/accounts/account/settings/PasskeySection";
-import { PracticeFeedbackSetting } from "@/areas/accounts/account/settings/PracticeFeedbackSetting";
-import { ResearchSetting } from "@/areas/accounts/account/settings/ResearchSetting";
-import {
-	SettingsDialog,
-	type SettingsDialogProps,
-} from "@/areas/accounts/account/settings/SettingsDialog";
+import { SettingsDialog, type SettingsDialogProps } from "@/app/settings/SettingsDialog";
 import { SlackPreferencesSection } from "@/areas/accounts/account/settings/SlackPreferencesSection";
-import { ThemeSetting } from "@/areas/accounts/account/settings/ThemeSetting";
-import { TimeZoneSetting } from "@/areas/accounts/account/settings/TimeZoneSetting";
-import { SessionsSection } from "@/areas/accounts/sessions/SessionsSection";
 import type { MemberAiChoice } from "@/domain/accounts/member-ai-choice";
 import {
 	FIRST_SETTINGS_SECTION,
@@ -31,15 +15,28 @@ import {
 	settingsViewOf,
 } from "@/domain/navigation/settings-pages";
 import { TIME_ZONES } from "@/lib/dates";
+import { AccountProfile } from "@/modules/accounts/account/AccountProfile";
+import { OperatorStatementSection } from "@/modules/accounts/account/OperatorStatementSection";
+import { PracticeFeedbackSetting } from "@/modules/accounts/account/PracticeFeedbackSetting";
+import { ThemeSetting } from "@/modules/accounts/account/ThemeSetting";
+import { TimeZoneSetting } from "@/modules/accounts/account/TimeZoneSetting";
+import { DeleteAccountSetting } from "@/modules/accounts/privacy/DeleteAccountSetting";
+import { ExportDataSetting } from "@/modules/accounts/privacy/ExportDataSetting";
+import { LinkedAccountsSection } from "@/modules/accounts/privacy/LinkedAccountsSection";
+import { ResearchSetting } from "@/modules/accounts/privacy/ResearchSetting";
+import { PasskeySection } from "@/modules/accounts/signin/PasskeySection";
+import { SessionsSection } from "@/modules/accounts/signin/SessionsSection";
 import { EmailPreferencesSection } from "@/modules/notifications/subscriptions/EmailPreferencesSection";
+import { AiChoiceSection } from "@/modules/organizations/membership/AiChoiceSection";
+import { LeaveWorkspaceSection } from "@/modules/organizations/workspaces/LeaveWorkspaceSection";
 import {
 	SettingsGroup,
 	SettingsRows,
 	SettingsTargetContext,
 } from "@/modules/platform/navigation/shared/SettingsGroup";
 
+import { storySessions } from "@/modules/accounts/signin/sessions-examples";
 import { ada } from "@/stories/activity-story-data";
-import { storySessions } from "@/stories/sessions-story-mock-data";
 import { Stateful } from "@/stories/stateful";
 
 /** Each section as it is once everything has loaded. */

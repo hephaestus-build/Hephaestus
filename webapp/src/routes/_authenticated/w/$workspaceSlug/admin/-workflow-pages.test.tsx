@@ -42,7 +42,7 @@ beforeAll(async () => {
 	await loadRouteCode(root, route, memberRun);
 	// The live page loads these two outside the route chunks: the record when a reader opens a check
 	// or step, and the form when the reader reaches for its button.
-	await import("@/areas/reviews/runs/live-review/LiveReviewRecordContainer");
+	await import("@/app/reviews/LiveReviewRecordContainer");
 	await import("@/areas/reviews/runs/live-review/RepeatQuestionDialog");
 }, ROUTE_RENDER_WAIT.timeout);
 it("omits private turns even if the response contains them", async () => {

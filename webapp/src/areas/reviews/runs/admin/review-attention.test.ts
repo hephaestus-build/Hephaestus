@@ -1,12 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import {
-	needsALookFirst,
-	percentText,
-	PRACTICE_MARKER_DEFS,
-	practiceMarker,
-	shareOf,
-} from "./review-attention";
+import { percentText, shareOf } from "@/lib/numbers";
+import { needsALookFirst, PRACTICE_MARKER_DEFS, practiceMarker } from "./review-attention";
 
 describe("shareOf and percentText", () => {
 	it("says nothing of nothing is nothing", () => {

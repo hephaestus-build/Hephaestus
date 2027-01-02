@@ -8,7 +8,7 @@
 
 **Amends:** [ADR 0116](0116-a-push-is-one-web-push-message-from-the-instance.md) rule 6 (what the client shows) and rule 7 (the kinds and quiet hours)
 
-**Amended by:** [ADR 0196](0196-a-mentoring-plan-is-shared-and-hephaestus-writes-first-only-after-the-persons-yes.md) (for a plan: decisions 3, 4, 9 and 16)
+**Amended by:** [ADR 0196](0196-a-program-is-shared-and-hephaestus-writes-first-only-after-the-persons-yes.md) (for a program: decisions 3, 4, 9 and 16)
 
 **Relates to:**
 

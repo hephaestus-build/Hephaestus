@@ -30,6 +30,7 @@ import { workspaceOnboarding } from "./fixtures/onboarding";
 
 import {
 	adminUsers,
+	acceptedDeletion,
 	currentUser,
 	exportPending,
 	exportReady,
@@ -159,9 +160,8 @@ export const handlers = [
 		HttpResponse.json({ readiness: "CHOOSE_AI" } satisfies PersonalAiReadiness),
 	),
 	http.get("*/user/settings", () => HttpResponse.json({ practiceFeedbackDeliveryEnabled: true })),
-	http.get("*/user/profile", () =>
-		HttpResponse.json({ goals: [], preferences: [] } satisfies Profile),
-	),
+	http.get("*/user/profile", () => HttpResponse.json({ preferences: [] } satisfies Profile)),
+	http.get("*/user/plans/goals", () => HttpResponse.json([])),
 	// Never restored: every signed-in page reads the notice, and no banner shows.
 	http.get("*/user/restore-notice", () => new HttpResponse(null, { status: 204 })),
 	http.put<PathParams, AccountAiChoiceRequest>("*/user/ai-choice", async ({ request }) => {
@@ -188,7 +188,7 @@ export const handlers = [
 	// is exactly the regression a unconditional-204 mock would hide.
 	http.delete("*/user", ({ request }) =>
 		request.headers.get("X-Confirm-Delete") === String(currentUser.id)
-			? new HttpResponse(null, { status: 204 })
+			? HttpResponse.json(acceptedDeletion)
 			: new HttpResponse(null, { status: 400 }),
 	),
 

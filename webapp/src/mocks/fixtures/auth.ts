@@ -6,6 +6,7 @@ import { exampleWireReference } from "@/stories/integrations/test-data";
 // carries: ISO strings, never revived `Date` objects.
 
 import type {
+	AccountDeletion,
 	AdminAccountView,
 	CurrentUserView,
 	ExportStatus,
@@ -13,8 +14,13 @@ import type {
 	IdentityView,
 	SessionView,
 } from "@/api/types.gen";
-import { WORDING_VERSION } from "@/areas/accounts/signin/consent-wording-version";
 import type { Wire } from "@/lib/dates";
+
+/** The answer to the deletion of the signed-in account. */
+export const acceptedDeletion: AccountDeletion = {
+	reference: "3b0c0a52-6a5d-4c56-9d0e-0a6f4f6f2f0e",
+	emailFollows: true,
+};
 
 export const currentUser: CurrentUserView = {
 	id: 42,
@@ -33,7 +39,7 @@ export const currentUser: CurrentUserView = {
 		{ serverId: 11, type: "GITHUB", serverUrl: "https://github.com" },
 		{ serverId: 12, type: "GITLAB", serverUrl: "https://gitlab.lrz.de" },
 	],
-	consent: { completed: true, noticeVersion: WORDING_VERSION, participateInResearch: false },
+	consent: { completed: true, noticeVersion: "2027-01-01", participateInResearch: false },
 };
 
 export const identityProviders: IdentityProviderView[] = [

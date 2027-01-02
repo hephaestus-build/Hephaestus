@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredChange;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredReview;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWork;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
@@ -17,9 +16,7 @@ public record ScmCapturedWork(
         @Nullable String head,
         @Nullable String base,
         @Nullable String sourceBranch,
-        @Nullable String targetBranch,
-        @Nullable Long reviewSourceId,
-        @Nullable Long reviewerUserId) {
+        @Nullable String targetBranch) {
     /** The limitation of a discussion without a recorded whole provider read. */
     public static final String DISCUSSION_NOT_READ_WHOLE = "DISCUSSION_NOT_READ_WHOLE";
 
@@ -43,13 +40,11 @@ public record ScmCapturedWork(
                 head,
                 base,
                 sourceBranch,
-                targetBranch,
-                reviewSourceId,
-                reviewerUserId);
+                targetBranch);
     }
 
-    /** The work as stored now, with the submitted review when the item is one. */
-    public static ScmCapturedWork of(StoredWork work, @Nullable StoredChange change, @Nullable StoredReview review) {
+    /** The work as stored now. */
+    public static ScmCapturedWork of(StoredWork work, @Nullable StoredChange change) {
         return new ScmCapturedWork(
                 work.id(),
                 work.repository().id(),
@@ -61,10 +56,6 @@ public record ScmCapturedWork(
                 change == null ? null : change.head(),
                 change == null ? null : change.base(),
                 change == null ? null : change.sourceBranch(),
-                change == null ? null : change.targetBranch(),
-                review == null ? null : review.id(),
-                review == null || review.author() == null
-                        ? null
-                        : review.author().getId());
+                change == null ? null : change.targetBranch());
     }
 }

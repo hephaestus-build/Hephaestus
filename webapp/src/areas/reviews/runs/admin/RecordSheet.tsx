@@ -1,14 +1,9 @@
 import { Fragment, type ReactNode } from "react";
 
-import type { AccountRef } from "@/api/types.gen";
 import { Section } from "@/components/patterns/page/Section";
 import { useSectionOpen } from "@/components/patterns/page/section-folds";
 import { CopyButton } from "@/components/ui/copy-button";
 import { DotSeparator } from "@/components/ui/separator";
-import { RefGroup } from "@/domain/items/RefGroup";
-import { isVisibleReference } from "@/domain/navigation/reference-visibility";
-import { accountName } from "@/domain/people/account-name";
-import { hasText } from "@/lib/text";
 
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { ReviewDayTime } from "@/domain/reviews/ReviewDayTime";
@@ -19,7 +14,7 @@ import { ReviewDayTime } from "@/domain/reviews/ReviewDayTime";
  * under its own key (`levelFoldKey`).
  */
 
-export interface SheetStatusLineProps {
+interface SheetStatusLineProps {
 	/** The record's main status, from its vocabulary registry. */
 	status: ReactNode;
 	/** One more thing that changes how the record reads: "Marked incorrect", "Withdrawn". */
@@ -62,25 +57,7 @@ export function SheetStatusLine({ status, flag, figure, at }: SheetStatusLinePro
 	);
 }
 
-export function ReviewActor({ account }: { account: AccountRef | null }) {
-	if (account === null) {
-		return "an account that no longer exists";
-	}
-	const identities = account.identities
-		.map(({ reference }) => reference)
-		.filter(isVisibleReference);
-	if (identities.length === 0) {
-		return accountName(account);
-	}
-	return (
-		<>
-			{hasText(account.displayName) && <>{account.displayName} </>}
-			<RefGroup items={identities} level="short" />
-		</>
-	);
-}
-
-export const SHEET_SECTIONS = {
+const SHEET_SECTIONS = {
 	what: "What it is",
 	state: "State and history",
 	details: "Details",
@@ -129,7 +106,7 @@ export interface SheetEvent {
 	/** What happened, as a short phrase: "Marked incorrect", "Delivered as a summary comment". */
 	title: ReactNode;
 	/** Who did it, where a person did. */
-	by?: AccountRef | null;
+	by?: ReactNode;
 	/** The reason, a quote, a duration or a link out: anything the event needs to be read. */
 	detail?: ReactNode;
 	/** A small mark before the title: the event's tone icon. */
@@ -180,9 +157,7 @@ export function SheetHistory({ events, now }: { events: readonly SheetEvent[]; n
 									/>
 								)}
 								{event.by !== undefined && (
-									<span className="text-muted-foreground">
-										by <ReviewActor account={event.by} />
-									</span>
+									<span className="text-muted-foreground">by {event.by}</span>
 								)}
 							</p>
 							{event.detail !== undefined && event.detail !== null && event.detail !== false && (

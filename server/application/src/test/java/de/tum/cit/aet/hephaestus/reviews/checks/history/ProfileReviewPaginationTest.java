@@ -12,7 +12,6 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
@@ -58,14 +57,7 @@ class ProfileReviewPaginationTest extends BaseUnitTest {
     final ReviewSummaryQueryService reviews = mock(ReviewSummaryQueryService.class);
     final EvidenceAuthorization authorization = mock(EvidenceAuthorization.class);
     final PracticeProfileReviewService service = new PracticeProfileReviewService(
-            developer,
-            checks,
-            views,
-            presentation,
-            reviews,
-            mock(OwnItemReviews.class),
-            authorization,
-            mock(WorkItems.class));
+            developer, checks, views, presentation, reviews, mock(OwnItemReviews.class), authorization);
 
     @Test
     void shouldKeepReviewsWithHiddenTextInsidePageBoundaries() {

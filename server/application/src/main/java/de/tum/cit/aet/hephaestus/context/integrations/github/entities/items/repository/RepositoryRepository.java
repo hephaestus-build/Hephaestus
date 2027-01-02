@@ -221,8 +221,7 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
     @NativeQuery("""
             SELECT w.id FROM item i JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
             JOIN (SELECT id,server_id,native_id,'github.issue' AS kind,deleted_at FROM github.issue
-                  UNION ALL SELECT id,server_id,native_id,'github.pull_request',deleted_at FROM github.pull_request
-                  UNION ALL SELECT id,server_id,native_id,'github.pull_request_review',NULL FROM github.review) w
+                  UNION ALL SELECT id,server_id,native_id,'github.pull_request',deleted_at FROM github.pull_request) w
             ON w.kind=i.kind AND w.server_id=i.server_id AND w.native_id=i.native_number AND w.deleted_at IS NULL
             WHERE i.workspace_id=:workspaceId AND i.id=:itemId AND c.connection_id=:connectionId
               AND i.kind=:kind AND i.removed_at IS NULL

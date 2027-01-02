@@ -37,7 +37,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
-import tools.jackson.databind.json.JsonMapper;
 
 @Service
 @Validated
@@ -50,7 +49,6 @@ public class PracticeService {
     private final PracticeVersionService versions;
     private final WorkspaceReviewDefaultsProvider defaults;
     private final AuditLog audit;
-    private final JsonMapper mapper;
     private final Clock clock;
     private final ObjectProvider<WorkflowVersionService> packages;
 
@@ -88,7 +86,7 @@ public class PracticeService {
                 request.groupSlug(),
                 request.position(),
                 SecurityUtils.getCurrentAccountId().orElseThrow(),
-                null,
+                false,
                 state,
                 null);
     }
@@ -108,7 +106,7 @@ public class PracticeService {
                 document.groupSlug(),
                 null,
                 SecurityUtils.getCurrentAccountId().orElse(null),
-                document,
+                true,
                 PracticeState.ACTIVE,
                 pin);
     }
@@ -121,7 +119,7 @@ public class PracticeService {
             @Nullable String groupSlug,
             @Nullable Integer position,
             @Nullable Long creator,
-            @Nullable CatalogPracticeDocument catalogDocument,
+            boolean shipped,
             PracticeState state,
             @Nullable WorkflowPin workflow) {
         lock(ctx);
@@ -135,26 +133,13 @@ public class PracticeService {
         int order = position == null ? practices.findMaxPosition(ctx.id(), groupId) + 1 : position;
         if (order < 0) throw new InvalidInputException("Use a nonnegative position.");
         Practice practice = versions.create(new PracticeVersionService.NewPractice(
-                ctx.id(),
-                slug,
-                kind,
-                definition,
-                groupId,
-                order,
-                creator,
-                state,
-                catalogDocument == null ? null : slug,
-                workflow));
-        if (catalogDocument != null) {
-            practice.setCatalogSlug(slug);
-            practice.setCatalogBase(catalogDocument);
-        }
+                ctx.id(), slug, kind, definition, groupId, order, creator, state, shipped, workflow));
         practices.save(practice);
         audit.record(ConfigAuditEntry.created(
                 ConfigAuditEntityType.PRACTICE_DEFINITION,
                 practice.getId(),
                 ctx.id(),
-                PracticeDefinitionSnapshot.of(practice, mapper)));
+                PracticeDefinitionSnapshot.of(practice)));
         return practice;
     }
 
@@ -190,7 +175,7 @@ public class PracticeService {
             recordUnchanged(ctx, practice);
             return new ClientEdit(practice, String.valueOf(proposal.getId()));
         }
-        var before = PracticeDefinitionSnapshot.of(practice, mapper);
+        var before = PracticeDefinitionSnapshot.of(practice);
         versions.append(practice, definition, actor);
         if (request.placement() != null) {
             placement.bindWithinCallerTransaction(
@@ -225,7 +210,7 @@ public class PracticeService {
             WorkspaceContext ctx, String slug, @Nullable String groupSlug, @PositiveOrZero int position) {
         lock(ctx);
         Practice practice = getPractice(ctx, slug);
-        var before = PracticeDefinitionSnapshot.of(practice, mapper);
+        var before = PracticeDefinitionSnapshot.of(practice);
         PracticeGroup destination = group(ctx, groupSlug);
         Long oldGroup = practice.getGroup() == null ? null : practice.getGroup().getId();
         practice.setGroup(destination);
@@ -269,7 +254,7 @@ public class PracticeService {
                 document.groupSlug(),
                 null,
                 SecurityUtils.getCurrentAccountId().orElse(null),
-                null,
+                false,
                 PracticeState.DRAFT,
                 workflow);
     }
@@ -279,7 +264,7 @@ public class PracticeService {
     public PracticeVersion updateDraft(
             WorkspaceContext ctx, Practice draft, CatalogPracticeDocument document, @Nullable WorkflowPin workflow) {
         lock(ctx);
-        var before = PracticeDefinitionSnapshot.of(draft, mapper);
+        var before = PracticeDefinitionSnapshot.of(draft);
         var version = versions.appendWithWorkflow(
                 draft,
                 document.definition(),
@@ -331,7 +316,7 @@ public class PracticeService {
     }
 
     private void makeCurrent(WorkspaceContext ctx, Practice practice, PracticeVersion version) {
-        var before = PracticeDefinitionSnapshot.of(practice, mapper);
+        var before = PracticeDefinitionSnapshot.of(practice);
         practice.setCurrentVersion(version);
         if (practice.getState() == PracticeState.DRAFT) {
             practice.activate();
@@ -355,7 +340,7 @@ public class PracticeService {
             throw new InvalidInputException("A practice in use cannot become a draft again.");
         lock(ctx);
         Practice practice = getPractice(ctx, slug);
-        var before = PracticeDefinitionSnapshot.of(practice, mapper);
+        var before = PracticeDefinitionSnapshot.of(practice);
         if (practice.getState() != state) {
             if (state == PracticeState.STOPPED) practice.stop(clock.instant().truncatedTo(ChronoUnit.MICROS));
             else {
@@ -393,7 +378,7 @@ public class PracticeService {
      * one is never current, so the audit recorder writes no row for it.
      */
     public void recordUnchanged(WorkspaceContext ctx, Practice practice) {
-        var snapshot = PracticeDefinitionSnapshot.of(practice, mapper);
+        var snapshot = PracticeDefinitionSnapshot.of(practice);
         audit.record(ConfigAuditEntry.updated(
                 ConfigAuditEntityType.PRACTICE_DEFINITION, practice.getId(), ctx.id(), snapshot, snapshot));
     }
@@ -404,6 +389,6 @@ public class PracticeService {
                 practice.getId(),
                 ctx.id(),
                 before,
-                PracticeDefinitionSnapshot.of(practice, mapper)));
+                PracticeDefinitionSnapshot.of(practice)));
     }
 }

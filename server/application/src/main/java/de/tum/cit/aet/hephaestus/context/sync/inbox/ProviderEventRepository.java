@@ -25,13 +25,24 @@ import org.springframework.transaction.annotation.Transactional;
 interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, OpenProviderEvents {
 
     /**
-     * True for an event {@code e} that only removes, which a paused workspace still handles. It has the scope that
+     * True for an event {@code e} that only removes, which is handled also while its workspace or connection is paused. It has the scope that
      * {@link ProviderEventStore} gives such an event alone.
      */
     String ONLY_REMOVES = "e.scope_key = e.workspace_id || ':' || regexp_replace(e.subject, '[^.]*$', 'removal')";
 
-    /** True for an event {@code e} that waits for the resume of its workspace, row {@code w} of workspace_standing. */
-    String WAITS_FOR_RESUME = "(w.paused AND NOT (" + ONLY_REMOVES + "))";
+    /** True for an event {@code e} whose connection an admin paused. */
+    String CONNECTION_PAUSED =
+            "EXISTS (SELECT 1 FROM connection p WHERE p.id = e.connection_id AND p.paused_at IS NOT NULL)";
+
+    /** {@link #CONNECTION_PAUSED} for an older event {@code o} of the scope. */
+    String OLDER_CONNECTION_PAUSED =
+            "EXISTS (SELECT 1 FROM connection p WHERE p.id = o.connection_id AND p.paused_at IS NOT NULL)";
+
+    /**
+     * True for an event {@code e} that waits for the resume of its workspace, row {@code w} of workspace_standing, or of
+     * its connection.
+     */
+    String WAITS_FOR_RESUME = "((w.paused OR " + CONNECTION_PAUSED + ") AND NOT (" + ONLY_REMOVES + "))";
 
     /**
      * Each active connection whose credential the provider refuses, or whose access it
@@ -154,7 +165,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
 
     /**
      * An event that waits for the resume of its workspace counts as due and never as an event behind a lock. One that
-     * waits for a credential is not due: the connection shows that problem.
+     * waits for a credential or for the resume of its connection is not due: the connection shows why.
      */
     @WorkspaceAgnostic("The inbox backlog of the bound organization or the installation queue")
     @Query(
@@ -163,7 +174,9 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
                    COALESCE(CAST(EXTRACT(EPOCH FROM clock_timestamp() - min(received_at)
                        FILTER (WHERE state = 'QUEUED' AND available_at <= clock_timestamp()
                                   AND NOT\s""" + WAITS_FOR_CREDENTIAL + """
-                                  AND (lock_wait_started_at IS NULL OR\s""" + WAITS_FOR_RESUME + """
+                                  AND NOT (\s""" + CONNECTION_PAUSED + " AND NOT " + ONLY_REMOVES + """
+                                  ) AND (lock_wait_started_at IS NULL OR\s"""
+                    + WAITS_FOR_RESUME + """
                        ))) AS bigint), 0) AS "oldestDueSeconds",
                    COALESCE(CAST(EXTRACT(EPOCH FROM clock_timestamp() - min(lock_wait_started_at)
                        FILTER (WHERE state IN ('QUEUED', 'LEASED') AND\s""" + WAITS_FOR_RESUME + """
@@ -307,18 +320,18 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
                 AND (:#{#search.afterId()} = 0 OR (e.available_at, e.id) > (:#{#search.afterTime()}, :#{#search.afterId()}))
                 AND (e.provider <> :#{#search.fullProvider()} OR NOT EXISTS (
                      SELECT 1 FROM connection c JOIN workspace_standing w ON w.workspace_id = c.workspace_id
-                     WHERE c.state = 'ACTIVE' AND NOT w.paused
+                     WHERE c.state = 'ACTIVE' AND c.paused_at IS NULL AND NOT w.paused
                        AND lower(c.kind) IN (:#{#search.providers()}) AND lower(c.kind) <> :#{#search.fullProvider()}))
                 AND\s""" + MaintenanceBarrier.LIFTED + """
                 AND (e.workspace_id IS NULL OR EXISTS (SELECT 1 FROM workspace_standing w
                                                        WHERE w.workspace_id = e.workspace_id
-                                                         AND (NOT w.paused OR\s""" + ONLY_REMOVES + """
-                )))
+                                                         AND NOT\s""" + WAITS_FOR_RESUME + """
+                ))
                 AND NOT\s""" + WAITS_FOR_CREDENTIAL + """
                 AND NOT EXISTS (SELECT 1 FROM provider_event o
                                 WHERE o.scope_key = e.scope_key AND o.state IN ('QUEUED', 'LEASED')
                                   AND (o.state = 'LEASED' OR (o.id < e.id AND NOT\s"""
-                    + OLDER_WAITS_FOR_CREDENTIAL + """
+                    + OLDER_WAITS_FOR_CREDENTIAL + " AND NOT " + OLDER_CONNECTION_PAUSED + """
                 )))
               ORDER BY e.available_at, e.id
               LIMIT 1 FOR UPDATE OF e SKIP LOCKED)
@@ -503,19 +516,23 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
             WHERE id = :id AND NOT EXISTS (SELECT 1 FROM held)
             """;
 
-    /** The workspace of an event. Neither value changes after the event is stored. */
+    /** The workspace of an event, and whether its connection is paused now. */
     interface OriginRow {
         long getWorkspaceId();
 
         /** {@link #ONLY_REMOVES} */
         boolean getOnlyRemoves();
+
+        /** {@link #CONNECTION_PAUSED} */
+        boolean getConnectionPaused();
     }
 
     /** Empty for an event of the installation and for an erased event. */
     @WorkspaceAgnostic("The event id comes from the trusted claim, never from a request")
     @Query(
             value = "SELECT e.workspace_id AS \"workspaceId\", " + ONLY_REMOVES
-                    + " AS \"onlyRemoves\" FROM provider_event e WHERE e.id = :id AND e.workspace_id IS NOT NULL",
+                    + " AS \"onlyRemoves\", " + CONNECTION_PAUSED
+                    + " AS \"connectionPaused\" FROM provider_event e WHERE e.id = :id AND e.workspace_id IS NOT NULL",
             nativeQuery = true)
     Optional<OriginRow> origin(@Param("id") long id);
 

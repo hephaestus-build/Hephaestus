@@ -5,7 +5,7 @@ export const design: Kit["design"] = (result) => {
 		return;
 	}
 	const { item, kind } = result;
-	if (kind !== "design.board" && kind !== "figma.file") {
+	if (kind !== "figma.board" && kind !== "figma.file") {
 		return;
 	}
 	const content: DesignElement[] = [];

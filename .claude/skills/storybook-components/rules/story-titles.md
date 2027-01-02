@@ -7,11 +7,11 @@ See [Find a story](../../../../webapp/DESIGN.md#find-a-story) for the four secti
 - Put the story beside its component. For a primitive, register the live example in `src/stories/primitive-groups.ts`.
   For a shared pattern, register the file stem under one task in `src/stories/story-groups.ts`.
   Storybook checks the shared names at startup.
-- Product titles follow the path below `src/areas/`.
-  For example, `src/areas/accounts/account/settings/SettingsDialog.stories.tsx` gets `product/accounts/settings/SettingsDialog`.
+- Product titles follow the path below `src/modules/` or `src/areas/`.
+  For example, `src/modules/accounts/signin/LoginPage.stories.tsx` gets `areas/accounts/signin/LoginPage`.
   Tag the main view of a route with `page` and each detail level with `drawer-level`.
 - Check links when a title changes. Storybook uses the title and the named export to make the ID.
-  For example, `SettingsDialog` has the ID `product-accounts-settings-settingsdialog--account` for its Account story.
+  For example, `LoginPage` has the ID `areas-accounts-signin-loginpage--default` for its Default story.
   Check `src/stories/recipes.ts` and the README capture in `webapp/scripts/export-assets.ts`.
 - Put acronym and brand spellings in `webapp/.storybook/component-name.ts`.
 - Keep a test across several primitives beside the primitives. Add its file stem to the checks in

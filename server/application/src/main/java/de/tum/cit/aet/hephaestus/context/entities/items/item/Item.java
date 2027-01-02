@@ -21,9 +21,9 @@ import org.jspecify.annotations.Nullable;
 @Entity
 @Table(
         check = @CheckConstraint(name = "ck_item_identity", constraint = """
-                        (submission_id IS NOT NULL AND submission_id > 0 AND kind='design.board'
+                        (submission_id IS NOT NULL AND submission_id > 0 AND kind='figma.board'
                             AND server_id IS NULL AND source_tool IS NULL AND native_id IS NULL)
-                        OR (submission_id IS NULL AND kind<>'design.board' AND server_id IS NOT NULL
+                        OR (submission_id IS NULL AND kind<>'figma.board' AND server_id IS NOT NULL
                             AND source_tool IS NOT NULL AND native_id IS NOT NULL AND btrim(native_id)<>'')
                         """),
         name = "item",

@@ -44,6 +44,11 @@ public final class ReadingContract {
             assertThat(value.versions())
                     .as("nobody asked for the saved versions")
                     .isEmpty();
+            assertThat(kind.roles())
+                    .as("the kind declares the role of each person")
+                    .containsAll(value.people().stream()
+                            .map(ItemContent.Person::role)
+                            .toList());
             assertThat(kind.parts().keySet())
                     .as("a count names a declared part type")
                     .containsAll(value.counts().keySet());

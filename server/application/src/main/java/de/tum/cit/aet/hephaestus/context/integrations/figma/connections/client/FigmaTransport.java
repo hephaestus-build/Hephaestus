@@ -5,6 +5,7 @@ import static de.tum.cit.aet.hephaestus.context.integrations.figma.connections.F
 import static de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi.Reason.TOO_LARGE;
 import static de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi.Reason.UNAVAILABLE;
 
+import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.context.connections.contract.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle;
@@ -88,7 +89,8 @@ public class FigmaTransport implements ProviderTransport, FigmaLimits {
             URI origin,
             String team,
             ConnectionVersion version,
-            Optional<CredentialBundle> credential) {
+            Optional<CredentialBundle> credential,
+            ConnectionPurpose purpose) {
         if (!FigmaApi.ORIGIN.equals(origin)
                 || team.isBlank()
                 || !(credential.orElseThrow() instanceof CredentialBundle.OAuthToken bearer)

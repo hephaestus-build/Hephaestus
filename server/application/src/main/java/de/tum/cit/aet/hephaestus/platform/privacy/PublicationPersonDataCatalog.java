@@ -3,9 +3,7 @@ package de.tum.cit.aet.hephaestus.platform.privacy;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.CommandPublication;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
@@ -17,7 +15,6 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@PersonDataStores("event_publication")
 public class PublicationPersonDataCatalog implements PersonDataCatalog.AccountStores {
     /** The role-change notices that name the person. One to somebody else stays, without the person's ids. */
     private static final String PUBLICATION_NAMING_PERSON = """
@@ -30,7 +27,7 @@ public class PublicationPersonDataCatalog implements PersonDataCatalog.AccountSt
     private final CommandPublication command;
 
     @Override
-    public List<PersonDataContributor> contributors() {
+    public List<PersonDataCatalog.Store> contributors() {
         /*
          * The stored events that go with the person: addressed to their account, about their exact identity, or a review
          * command that they wrote. The command names its author by provider and native id only, so an identity with a team

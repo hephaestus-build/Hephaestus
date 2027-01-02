@@ -8,11 +8,11 @@ import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentItemDe
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.IssueItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.PullRequestItemDescriptor;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.PullRequestReviewItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkDeclarations;
 import de.tum.cit.aet.hephaestus.learning.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeDefinitionValidator;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.ToolManifests;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -23,14 +23,16 @@ import tools.jackson.databind.json.JsonMapper;
 class BundledPracticeReadRequirementsTest extends BaseUnitTest {
 
     private final JsonMapper objectMapper = JsonMapper.builder().build();
-    private final ItemDescriptorRegistry itemOptions = new ItemDescriptorRegistry(List.of(
-            new PullRequestItemDescriptor(),
-            new PullRequestReviewItemDescriptor(),
-            new IssueItemDescriptor(),
-            new ThreadItemDescriptor(),
-            new DocumentItemDescriptor()));
+    private final ItemDescriptorRegistry itemOptions = new ItemDescriptorRegistry(
+            List.of(
+                    new PullRequestItemDescriptor(),
+                    new IssueItemDescriptor(),
+                    new ThreadItemDescriptor(),
+                    new DocumentItemDescriptor()),
+            ToolManifests.all());
     private final BundledPracticeCatalogLoader loader = new BundledPracticeCatalogLoader(
-            objectMapper, new PracticeDefinitionValidator(Mockito.mock(WorkDeclarations.class), itemOptions));
+            objectMapper,
+            new PracticeDefinitionValidator(Mockito.mock(WorkDeclarations.class), itemOptions, ToolManifests.all()));
 
     @Test
     void shouldProvideApplicableSourcesForEveryAuthorableItemKind() {

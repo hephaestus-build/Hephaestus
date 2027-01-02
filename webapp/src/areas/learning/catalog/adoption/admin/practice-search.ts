@@ -7,11 +7,10 @@ import {
 import { detailStackSchema } from "@/components/patterns/details/drawer/detail-stack";
 import { practiceKindFilter } from "@/domain/items/item-kinds";
 
-export const PRACTICE_SEARCH_PARAMS: ("focus" | "library")[] = ["focus", "library"];
+export const PRACTICE_SEARCH_PARAMS: "focus"[] = ["focus"];
 
 export const practiceSearchSchema = z.object({
 	focus: practiceKindFilter,
-	library: z.boolean().optional().catch(undefined),
 });
 
 /**
@@ -19,8 +18,6 @@ export const practiceSearchSchema = z.object({
  * behind until its record has loaded.
  */
 export const PRACTICE_SETUP_LEVEL_LABELS = {
-	"catalog-group": "Catalog group",
-	"catalog-practice": "Catalog practice",
 	practice: "Practice",
 	"practice-edit": "Edit practice",
 	"practice-new": "Create practice",

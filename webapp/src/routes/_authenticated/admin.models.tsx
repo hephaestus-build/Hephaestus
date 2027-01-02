@@ -1,18 +1,7 @@
+import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { lazy } from "react";
-import { useNewWorkspaceBudget } from "@/areas/ai/budgets/hooks/use-new-workspace-budget";
-import { InstanceNewWorkspaceBudgetCard } from "@/areas/ai/budgets/InstanceNewWorkspaceBudgetCard";
-import { InstanceNewWorkspaceBudgetDialog } from "@/areas/ai/budgets/InstanceNewWorkspaceBudgetDialog";
-import { AdminLlmConnectionFormDialog } from "@/areas/ai/models/admin/instance-llm/AdminLlmConnectionFormDialog";
-import { AdminLlmConnectionsTable } from "@/areas/ai/models/admin/instance-llm/AdminLlmConnectionsTable";
-import { AdminLlmModelAccessDialog } from "@/areas/ai/models/admin/instance-llm/AdminLlmModelAccessDialog";
-import { AdminLlmModelFormDialog } from "@/areas/ai/models/admin/instance-llm/AdminLlmModelFormDialog";
-import { AdminLlmModelsSection } from "@/areas/ai/models/admin/instance-llm/AdminLlmModelsSection";
-import { InstanceLlmSettingsCard } from "@/areas/ai/models/admin/instance-llm/InstanceLlmSettingsCard";
-import { useInstanceModels } from "@/areas/ai/models/hooks/use-instance-models";
-import { useModelWorkspaces } from "@/areas/organizations/workspaces/hooks/use-model-workspaces";
-import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { LoadOnOpen } from "@/components/patterns/content/LoadOnOpen";
 import { DocLink } from "@/components/patterns/details/DocLink";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
@@ -20,11 +9,23 @@ import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { RecentSignInContainer } from "@/modules/accounts/signin/RecentSignInContainer";
+import { InstanceNewWorkspaceBudgetCard } from "@/modules/ai/budgets/InstanceNewWorkspaceBudgetCard";
+import { InstanceNewWorkspaceBudgetDialog } from "@/modules/ai/budgets/InstanceNewWorkspaceBudgetDialog";
+import { useInstanceModels } from "@/modules/ai/budgets/use-instance-models";
+import { useNewWorkspaceBudget } from "@/modules/ai/budgets/use-new-workspace-budget";
+import { AdminLlmModelAccessDialog } from "@/modules/ai/models/AdminLlmModelAccessDialog";
+import { AdminLlmModelFormDialog } from "@/modules/ai/models/AdminLlmModelFormDialog";
+import { AdminLlmModelsSection } from "@/modules/ai/models/AdminLlmModelsSection";
+import { AdminLlmConnectionFormDialog } from "@/modules/ai/providers/AdminLlmConnectionFormDialog";
+import { AdminLlmConnectionsTable } from "@/modules/ai/providers/AdminLlmConnectionsTable";
+import { InstanceLlmSettingsCard } from "@/modules/ai/providers/InstanceLlmSettingsCard";
+import { allWorkspacesOptions } from "@/modules/organizations/workspaces/workspace-cache";
 import { instanceAdminHead } from "@/modules/platform/navigation/shared/page-title";
 
 const AdminLlmModelCacheRatesDialog = lazy(async () => {
 	const { AdminLlmModelCacheRatesDialog: Dialog } =
-		await import("@/areas/ai/models/admin/instance-llm/AdminLlmModelCacheRatesDialog");
+		await import("@/modules/ai/models/AdminLlmModelCacheRatesDialog");
 	return { default: Dialog };
 });
 
@@ -34,7 +35,7 @@ export const Route = createFileRoute("/_authenticated/admin/models")({
 });
 
 function AdminLlmPage() {
-	const workspaces = useModelWorkspaces();
+	const workspaces = useQuery(allWorkspacesOptions());
 	const page = useInstanceModels(workspaces);
 	return (
 		<PageLayout>
@@ -74,7 +75,7 @@ function AdminLlmPage() {
 			<LoadOnOpen open={page.cacheRates.open}>
 				<AdminLlmModelCacheRatesDialog {...page.cacheRates} />
 			</LoadOnOpen>
-			<ConfirmAccessDialog {...page.confirmation} />
+			<RecentSignInContainer {...page.signInRequest} />
 		</PageLayout>
 	);
 }

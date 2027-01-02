@@ -1,22 +1,10 @@
-import { expect, fn, screen } from "storybook/test";
+import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { Profile } from "@/api/types.gen";
 
 import { ProfileSettings, type ProfileState } from "./ProfileSettings";
 
-const goal = {
-	id: "goal",
-	revision: 3,
-	words: "Write review comments that say why a change matters.",
-	startedBy: "PERSON",
-	state: "ACTIVE",
-} as const;
 const profile: Profile = {
-	goals: [
-		goal,
-		{ ...goal, id: "agreed", words: "Keep one topic in each change.", startedBy: "HEPHAESTUS" },
-		{ ...goal, id: "reached", words: "Explain each test I add.", state: "REACHED" },
-	],
 	preferences: [
 		{ id: "always", words: "Ask me a question before you give me the answer." },
 		{ id: "one", onKind: "practice", onId: "tests", words: "Tell me only what is missing." },
@@ -29,31 +17,25 @@ const ready = (part: Partial<Extract<ProfileState, { status: "ready" }>>) =>
 const meta = preview.meta({
 	component: ProfileSettings,
 	parameters: { layout: "padded" },
-	args: { state: ready({}), onWrite: fn(), onRemove: fn(), onGoalState: fn() },
+	args: { state: ready({}), onWrite: fn(), onRemove: fn() },
 });
 
-/** Goals, preferences and a note. A person changes the state of a goal in its row. */
+/** Preferences and a note. */
 export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.queryByRole("button", { name: "Add preference" })).toBeNull();
 		await expect(canvas.queryByRole("button", { name: "Add note" })).toBeNull();
-		await userEvent.click(canvas.getByRole("button", { name: `Edit ${goal.words}` }));
-		await expect(args.onWrite).toHaveBeenCalledWith({ kind: "goal", saved: goal });
 		await userEvent.click(canvas.getByRole("button", { name: "Delete your note" }));
 		await expect(args.onRemove).toHaveBeenCalledWith({ kind: "note", saved: profile.note });
-		await userEvent.click(canvas.getByRole("combobox", { name: `State of ${goal.words}` }));
-		await userEvent.click(await screen.findByRole("option", { name: "Not in use" }));
-		await expect(args.onGoalState).toHaveBeenCalledWith(goal, "ENDED");
 	},
 });
 
 /** The person has written nothing yet. */
 export const Empty = meta.story({
-	args: { state: ready({ profile: { goals: [], preferences: [] } }) },
+	args: { state: ready({ profile: { preferences: [] } }) },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.queryByRole("list")).toBeNull();
 		for (const [name, kind] of [
-			["Add goal", "goal"],
 			["Add preference", "preference"],
 			["Add note", "note"],
 		] as const) {
@@ -73,7 +55,7 @@ export const Failed = meta.story({
 
 /** A change runs. No other change can start. */
 export const Changing = meta.story({
-	args: { state: ready({ pendingId: "goal" }) },
+	args: { state: ready({ pendingId: "note" }) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Edit your note" })).toHaveAttribute(
 			"aria-disabled",
@@ -82,7 +64,7 @@ export const Changing = meta.story({
 	},
 });
 
-/** Hephaestus or another tab changed the goal first. The page shows what is saved. */
+/** Another tab changed the note first. The page shows what is saved. */
 export const ChangedElsewhere = meta.story({
 	args: { state: ready({ failed: { status: 409 } }) },
 	play: async ({ canvas }) => {

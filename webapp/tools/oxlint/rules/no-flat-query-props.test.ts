@@ -10,6 +10,10 @@ ruleTester.run("no-flat-query-props", noFlatQueryProps, {
 			filename: `src/areas/accounts/${file}`,
 			code: "type Query = {isError:boolean}",
 		})),
+		{
+			filename: "src/modules/accounts/account/use-account.ts",
+			code: "type Query = {isError:boolean}",
+		},
 		{ filename: "src/components/ui/toggle.tsx", code: "interface Props {isPending:boolean}" },
 		{
 			filename,
@@ -52,6 +56,11 @@ ruleTester.run("no-flat-query-props", noFlatQueryProps, {
 		})),
 		{
 			filename: "/repo/webapp/src/areas/accounts/account/settings/Panel.tsx",
+			code: "interface Props { isPending: boolean }",
+			errors: [{ messageId: "flat" }],
+		},
+		{
+			filename: "/repo/webapp/src/modules/accounts/account/Panel.tsx",
 			code: "interface Props { isPending: boolean }",
 			errors: [{ messageId: "flat" }],
 		},

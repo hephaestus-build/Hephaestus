@@ -4,10 +4,10 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionClient
 import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Actor;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Address;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Kind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabNotes;
@@ -71,12 +71,12 @@ public class GitLabDeliveries {
                 || note.note() == null
                 || note.authorId() == null
                 || note.noteableId() == null) return;
-        var kind = switch (payload.actionType()) {
-            case CREATE -> Kind.MESSAGE_ADDED;
-            case UPDATE -> Kind.MESSAGE_EDITED;
+        var what = switch (payload.actionType()) {
+            case CREATE -> EventType.COMMENT_ADDED;
+            case UPDATE -> EventType.COMMENT_EDITED;
             default -> null;
         };
-        if (kind == null) return;
+        if (what == null) return;
         var receiver = new Receiver(event.workspaceId(), event.connectionId());
         var type = payload.mergeRequest() != null ? ItemKind.GITLAB_MERGE_REQUEST : ItemKind.GITLAB_WORK_ITEM;
         var work = selection
@@ -110,7 +110,7 @@ public class GitLabDeliveries {
             if (state == null) return;
             var message = new GitLabObservations.Message(
                     Long.parseLong(work.id()),
-                    kind,
+                    what,
                     state.threadState(),
                     state.version(),
                     discussion.id(),

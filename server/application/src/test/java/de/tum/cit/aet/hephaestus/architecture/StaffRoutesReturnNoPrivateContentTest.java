@@ -32,7 +32,7 @@ class StaffRoutesReturnNoPrivateContentTest extends HephaestusArchitectureTest {
 
     /** The routes that only their person reads, as their controllers map them. */
     private static final List<String> PRIVATE_PATHS =
-            List.of("/conversation", "/mentoring-plans", "/user/personal-goal");
+            List.of("/conversation", "/plans/programs", "/user/personal-goal");
 
     @Test
     void shouldReturnNoPrivateContentFromAStaffRoute() {

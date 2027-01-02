@@ -1,7 +1,7 @@
 ---
 format: hephaestus.practice/1
 name: Log through the platform logger, not print
-kind: change
+kind: pull_request
 group: code-craftsmanship
 reviewOn:
   events:

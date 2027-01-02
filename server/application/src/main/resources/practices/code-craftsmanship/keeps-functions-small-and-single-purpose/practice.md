@@ -1,7 +1,7 @@
 ---
 format: hephaestus.practice/1
 name: Keep functions small and single-purpose
-kind: change
+kind: pull_request
 group: code-craftsmanship
 reviewOn:
   events:

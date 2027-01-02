@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreview;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -29,13 +28,6 @@ public interface PullRequestReviewRepository extends JpaRepository<PullRequestRe
     List<PullRequestReview> findAll();
 
     Optional<PullRequestReview> findByNativeIdAndServerId(Long nativeId, Long serverId);
-
-    @Query("""
-        SELECT prr FROM PullRequestReview prr
-        LEFT JOIN FETCH prr.author JOIN FETCH prr.pullRequest p LEFT JOIN FETCH p.author
-        WHERE prr.id IN :ids
-        """)
-    List<PullRequestReview> findAllByIdWithPeople(@Param("ids") Collection<Long> ids);
 
     /** The submitted reviews with their author, newest first. */
     @WorkspaceAgnostic("Reads the stored rows of an indexed item; its repository is authorized before use")

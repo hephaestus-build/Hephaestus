@@ -1,7 +1,7 @@
 ---
 format: hephaestus.practice/1
 name: Respond to each review comment
-kind: change
+kind: pull_request
 group: acting-on-review-feedback
 reviewOn:
   events:

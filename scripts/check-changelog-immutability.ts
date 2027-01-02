@@ -146,6 +146,10 @@ function renamedTables(before: ChangelogSnapshot, after: ChangelogSnapshot): Map
 		renamed.set("workspace_team_settings", "github.workspace_team");
 		renamed.set("result", "review_check");
 		renamed.set("result_mark", "check_mark");
+		renamed.set("agent_action", "outbox_entry");
+		renamed.set("provider_event", "tool_event");
+		renamed.set("provider_credential_pause", "tool_credential_pause");
+		renamed.set("provider_resource_operation_owner", "tool_resource_operation_owner");
 	}
 	for (const file of after.blobs.keys()) {
 		if (!file.startsWith(directory) || before.blobs.has(file)) {

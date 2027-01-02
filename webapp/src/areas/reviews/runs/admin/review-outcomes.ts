@@ -1,5 +1,4 @@
-import type { RegisteredRouter, RouteById } from "@tanstack/react-router";
-
+import type { ReviewStatusSchema } from "@/api/schemas.gen";
 import type { ReviewOverviewCheckCounts, ReviewStatusCounts } from "@/api/types.gen";
 import { CHECK_MARK_DEFS } from "@/areas/reviews/vocabulary/check-mark-defs";
 import { type StatusDef, statusValues } from "@/components/patterns/status/status-def";
@@ -8,44 +7,12 @@ import { REVIEW_STATUS_DEFS, type ReviewStatus } from "@/domain/reviews/review-s
 import { toUtcDayParam } from "@/lib/date-range-search";
 import { shownFigure, type ShownSum, shownSum } from "@/lib/small-counts";
 
-import type { ChecksSearch, ProblemsSearch, ReviewsSearch } from "./review-search";
-
-/** The filters that the address of the feedback list takes. */
-type FeedbackListSearch = RouteById<
-	RegisteredRouter["routeTree"],
-	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/feedback"
->["types"]["searchSchema"];
-
-/** A list tab, filtered: where a count opens. */
-export type ReviewListTarget =
-	| { list: "reviews"; search: Partial<ReviewsSearch> }
-	| { list: "checks"; search: Partial<ChecksSearch> }
-	| { list: "problems"; search: Partial<ProblemsSearch> }
-	| { list: "feedback"; search: Partial<FeedbackListSearch> };
-
-/**
- * One count, in the words, icon and colour of the registry that owns its value, and the list
- * filtered to exactly the rows it counts: the server counts by the same predicate the list filters on.
- */
-export interface OutcomeSlot {
-	key: string;
-	def: StatusDef;
-	label: string;
-	count: number;
-	/** How many figures the server withheld from `count`, which is then a lower bound. */
-	missing?: number;
-	target?: ReviewListTarget;
-}
-
-/**
- * The days a count covers, as the lists' `from`/`to` params, and the practice it is about. A count
- * built without one names no list, and reads as words only.
- */
-export interface OutcomeScope {
-	from?: string;
-	to?: string;
-	practiceSlug?: string;
-}
+import {
+	type OutcomeScope,
+	type OutcomeSlot,
+	type ReviewListTarget,
+	scopeSearch,
+} from "./review-list-target";
 
 /**
  * What a split is called as a legend's accessible name, wherever it is drawn, so a screen reader
@@ -61,14 +28,14 @@ export const OUTCOME_LEGEND_LABELS = {
 
 const lower = (def: StatusDef) => def.label.toLowerCase();
 
-export const REVIEW_COUNT = {
+const REVIEW_COUNT = {
 	QUEUED: "queued",
 	RUNNING: "running",
 	COMPLETE: "complete",
 	PARTIAL: "partial",
 	FAILED: "failed",
 	CANCELLED: "cancelled",
-} satisfies Record<string, keyof ReviewStatusCounts>;
+} satisfies Record<(typeof ReviewStatusSchema.examples)[number], keyof ReviewStatusCounts>;
 
 /** A slot built with a scope, which always names the list it opens. */
 type ScopedOutcomeSlot = OutcomeSlot & { target: ReviewListTarget };
@@ -159,31 +126,4 @@ export function slotsTotal(slots: readonly OutcomeSlot[]): ShownSum {
 /** The UTC days from `from` through the day of `nowMs`, as the lists' day params. */
 export function rangeScope(from: Date, nowMs: number): OutcomeScope {
 	return { from: toUtcDayParam(from), to: toUtcDayParam(new Date(nowMs)) };
-}
-
-export function scopeSearch(
-	scope: OutcomeScope,
-): Pick<ReviewsSearch, "from" | "to" | "practiceSlug"> {
-	return {
-		from: scope.from,
-		to: scope.to,
-		practiceSlug: scope.practiceSlug === undefined ? undefined : [scope.practiceSlug],
-	};
-}
-
-export interface AttentionGroup<TState> {
-	state: TState;
-	/** Every row the group counts. */
-	list: ReviewListTarget;
-	/**
-	 * What the count is out of over the same window: the reviews that finished, or the feedback that
-	 * was sent. Absent while it loads, when the count stands alone.
-	 */
-	of?: number;
-}
-
-/** A range by name, as a sentence leads with it and ends with it: "Last 30 days", "in the last 30 days". */
-export interface AttentionRange {
-	label: string;
-	during: string;
 }

@@ -258,6 +258,57 @@
 				"relation"
 			],
 			"additionalProperties": false
+		},
+		"history": {
+			"type": "object",
+			"properties": {
+				"item": {
+					"type": "string",
+					"description": "Use the item reference that the host or a previous read supplied.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				},
+				"partType": {
+					"type": "string",
+					"description": "List only the events about parts of this type.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				},
+				"partKey": {
+					"type": "string",
+					"description": "List only the events about this part.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				},
+				"after": {
+					"type": "string",
+					"description": "List only what happened after this time, such as 2026-01-31T08:00:00Z.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				},
+				"before": {
+					"type": "string",
+					"description": "List only what happened before this time.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				},
+				"cursor": {
+					"type": "string",
+					"description": "Continue the same query with its returned cursor.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				}
+			},
+			"required": [
+				"item"
+			],
+			"additionalProperties": false
 		}
 	},
 	"page": {
@@ -1080,6 +1131,9 @@
 							"unresolved"
 						]
 					},
+					"missing": {
+						"type": "string"
+					},
 					"told": {
 						"type": "array",
 						"items": {
@@ -1120,6 +1174,287 @@
 					"version",
 					"evidence",
 					"content"
+				],
+				"additionalProperties": false
+			},
+			{
+				"type": "object",
+				"properties": {
+					"state": {
+						"const": "gap"
+					},
+					"reason": {
+						"enum": [
+							"unavailable",
+							"refused",
+							"too_large",
+							"unsupported",
+							"incomplete",
+							"unresolved"
+						]
+					},
+					"away": {
+						"const": true
+					},
+					"notSearched": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"description": "Text the provider could not search.",
+							"minLength": 1,
+							"maxLength": 1024,
+							"pattern": "\\S"
+						},
+						"minItems": 1,
+						"maxItems": 100
+					},
+					"field": {
+						"enum": [
+							"kind",
+							"partType",
+							"relation"
+						]
+					},
+					"valid": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					}
+				},
+				"required": [
+					"state",
+					"reason"
+				],
+				"additionalProperties": false
+			}
+		]
+	},
+	"history": {
+		"anyOf": [
+			{
+				"type": "object",
+				"properties": {
+					"state": {
+						"const": "events"
+					},
+					"item": {
+						"type": "string"
+					},
+					"since": {
+						"type": "string",
+						"pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$"
+					},
+					"events": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"event": {
+									"type": "string"
+								},
+								"label": {
+									"type": "string"
+								},
+								"partType": {
+									"type": "string"
+								},
+								"partKey": {
+									"type": "string"
+								},
+								"version": {
+									"type": "string"
+								},
+								"time": {
+									"type": "string",
+									"pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$"
+								},
+								"recorded": {
+									"type": "string",
+									"pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$"
+								},
+								"by": {
+									"type": "object",
+									"properties": {
+										"serverId": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										},
+										"subject": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										},
+										"teamId": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										},
+										"name": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										},
+										"accountId": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										}
+									},
+									"required": [
+										"serverId",
+										"subject"
+									],
+									"additionalProperties": false
+								},
+								"onBehalfOf": {
+									"type": "object",
+									"properties": {
+										"serverId": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										},
+										"subject": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										},
+										"teamId": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										},
+										"name": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										},
+										"accountId": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										}
+									},
+									"required": [
+										"serverId",
+										"subject"
+									],
+									"additionalProperties": false
+								},
+								"changes": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"field": {
+												"type": "string"
+											},
+											"side": {
+												"enum": [
+													"old",
+													"new"
+												]
+											},
+											"value": {
+												"type": "string"
+											},
+											"person": {
+												"type": "object",
+												"properties": {
+													"serverId": {
+														"type": "string",
+														"minLength": 1,
+														"maxLength": 1024,
+														"pattern": "\\S"
+													},
+													"subject": {
+														"type": "string",
+														"minLength": 1,
+														"maxLength": 1024,
+														"pattern": "\\S"
+													},
+													"teamId": {
+														"type": "string",
+														"minLength": 1,
+														"maxLength": 1024,
+														"pattern": "\\S"
+													},
+													"name": {
+														"type": "string",
+														"minLength": 1,
+														"maxLength": 1024,
+														"pattern": "\\S"
+													},
+													"accountId": {
+														"type": "string",
+														"minLength": 1,
+														"maxLength": 1024,
+														"pattern": "\\S"
+													}
+												},
+												"required": [
+													"serverId",
+													"subject"
+												],
+												"additionalProperties": false
+											},
+											"item": {
+												"type": "string"
+											},
+											"kind": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"field",
+											"side"
+										],
+										"additionalProperties": false
+									}
+								}
+							},
+							"required": [
+								"event",
+								"label",
+								"recorded",
+								"changes"
+							],
+							"additionalProperties": false
+						},
+						"maxItems": 100
+					},
+					"cursor": {
+						"type": "string"
+					},
+					"gap": {
+						"enum": [
+							"unavailable",
+							"refused",
+							"too_large",
+							"unsupported",
+							"incomplete",
+							"unresolved"
+						]
+					}
+				},
+				"required": [
+					"state",
+					"item",
+					"since",
+					"events",
+					"gap"
 				],
 				"additionalProperties": false
 			},

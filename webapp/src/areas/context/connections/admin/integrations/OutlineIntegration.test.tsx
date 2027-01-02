@@ -50,7 +50,10 @@ function OutlineIntegrationTestContainer({
 	onConnected?: (connectionId: number) => void;
 }) {
 	// A page with a connection names it. Without one it adds.
-	const outline = useOutlineIntegration("demo", { onConnected });
+	const outline = useOutlineIntegration("demo", {
+		onConnected,
+		onSyncEnded: async () => undefined,
+	});
 	const { collections } = outline;
 	if (outline.isLoading) {
 		return <Skeleton className="h-48 w-full" />;
@@ -165,15 +168,9 @@ const outlineTools = [
 		placeKinds: [],
 		types: [
 			{
-				key: "outline.document",
 				kind: "outline.document",
 				name: { one: "document", many: "documents" },
-				part: { one: "comment", many: "comments" },
-				group: "Documents",
 				events: [],
-				onWork: [],
-				peopleRoles: [],
-				roles: [],
 				statuses: [],
 			},
 		],

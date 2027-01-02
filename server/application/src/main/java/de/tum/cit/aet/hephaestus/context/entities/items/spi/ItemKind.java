@@ -25,7 +25,6 @@ public record ItemKind(String value) {
     public static final String GITHUB_REPOSITORY = "github.repository";
     public static final String GITHUB_ISSUE = "github.issue";
     public static final String GITHUB_PULL_REQUEST = "github.pull_request";
-    public static final String GITHUB_PULL_REQUEST_REVIEW = "github.pull_request_review";
     public static final String GITHUB_DISCUSSION = "github.discussion";
     public static final String GITHUB_PROJECT = "github.project";
     public static final String GITLAB_PROJECT = "gitlab.project";
@@ -39,25 +38,11 @@ public record ItemKind(String value) {
         };
     }
 
-    /** The selector shared by practices. Evidence always names the native kind. */
-    public String common() {
-        return switch (value) {
-            case GITHUB_PULL_REQUEST, GITLAB_MERGE_REQUEST -> "change";
-            case GITHUB_ISSUE, GITLAB_WORK_ITEM -> "issue";
-            case GITHUB_PULL_REQUEST_REVIEW -> "review";
-            case DOCUMENT -> "document";
-            case "slack.thread" -> "conversation";
-            case CAPTURED_BOARD, "figma.file" -> "design";
-            default -> value;
-        };
-    }
-
     public boolean isRepositoryWork() {
         return switch (value) {
             case GITHUB_REPOSITORY,
                     GITHUB_ISSUE,
                     GITHUB_PULL_REQUEST,
-                    GITHUB_PULL_REQUEST_REVIEW,
                     GITHUB_DISCUSSION,
                     GITLAB_PROJECT,
                     GITLAB_WORK_ITEM,
@@ -85,7 +70,7 @@ public record ItemKind(String value) {
     }
 
     /** A board that a member sent for a review. */
-    public static final String CAPTURED_BOARD = "design.board";
+    public static final String CAPTURED_BOARD = "figma.board";
 
     /**
      * Whether a review reads the kind only as a version that a person sent to Hephaestus and that never changes. No

@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.learning.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.learning.practice.Practice;
-import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeGuidance;
@@ -56,6 +55,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.checks.history.ProfileOverviewRepo
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.PracticeKinds;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
@@ -820,7 +820,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest impleme
         return practiceVersions.create(new PracticeVersionService.NewPractice(
                 scenario.workspace().getId(),
                 slug,
-                PracticeKind.of(scenario.item().getKind()),
+                PracticeKinds.of(scenario.item().getKind()),
                 definition,
                 null,
                 1,

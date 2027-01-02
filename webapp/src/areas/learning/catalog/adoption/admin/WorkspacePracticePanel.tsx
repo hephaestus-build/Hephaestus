@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { CircleStop, ClipboardCheck, Inbox, Pencil, Play, RotateCcw } from "lucide-react";
+import { CircleStop, ClipboardCheck, Pencil, Play } from "lucide-react";
 import { FeedbackModeBadge } from "@/areas/learning/vocabulary/FeedbackModeBadge";
 import { Separator } from "@/components/ui/separator";
 import { FeedbackModeSourceNote } from "@/domain/feedback/FeedbackModeSourceNote";
@@ -12,10 +12,6 @@ import {
 import { cn } from "cn";
 import type { Practice, PracticeDefinitionOptions } from "@/api/types.gen";
 import { PRACTICE_SETUP_LEVEL_LABELS } from "@/areas/learning/catalog/adoption/admin/practice-search";
-import {
-	canResetToCatalog,
-	CatalogOriginNote,
-} from "@/areas/learning/catalog/adoption/admin/WorkspaceCatalogOriginBadge";
 import { WorkspacePracticeDefinitionPreview } from "@/areas/learning/catalog/adoption/admin/WorkspacePracticeDefinitionPreview";
 import { PRACTICE_STATE_DEFS } from "@/areas/learning/vocabulary/practice-state-defs";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
@@ -25,7 +21,7 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
-import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item";
+import { Item, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { WorkTypeLabel } from "@/domain/items/WorkTypeLabel";
 import { GroupPill } from "@/domain/learning/GroupPill";
 import { PracticeDefinitionSkeleton } from "@/domain/learning/PracticeDefinitionSkeleton";
@@ -47,7 +43,6 @@ export interface WorkspacePracticePanelProps {
 	nested?: boolean;
 	/** Where the level sits, from the drawer. */
 	path: LevelPath;
-	onResetToCatalog: () => void;
 	/** Asks before the practice is stopped; see `WorkspaceStopPracticeDialog`. */
 	onStop: (practice: Practice) => void;
 	onResume: (practice: Practice) => void;
@@ -60,7 +55,6 @@ export function WorkspacePracticePanel({
 	state,
 	nested,
 	path,
-	onResetToCatalog,
 	onStop,
 	onResume,
 	statePending,
@@ -93,8 +87,6 @@ export function WorkspacePracticePanel({
 	const { practice, definitionOptions, groupName } = state;
 	const definition = currentDefinition(practice);
 	const stopped = practice.state === "STOPPED";
-	const updateWaiting = practice.catalogOrigin.state === "UPDATE_WAITING";
-	const resettable = canResetToCatalog(practice.catalogOrigin);
 
 	return (
 		<>
@@ -125,53 +117,22 @@ export function WorkspacePracticePanel({
 						</Item>
 					)}
 					{state.workflow && <WorkspacePracticeWorkflow state={state.workflow} />}
-					<ItemGroup className="gap-2">
-						<CatalogOriginNote
-							origin={practice.catalogOrigin}
-							kind="practice"
-							action={
-								(updateWaiting || resettable) && (
-									<div className="mt-2 flex flex-wrap gap-2">
-										{updateWaiting && (
-											<Button
-												size="sm"
-												variant="outline"
-												render={
-													<Link
-														to="/w/$workspaceSlug/admin/practices/releases"
-														params={{ workspaceSlug }}
-													/>
-												}
-											>
-												<Inbox /> Catalog updates
-											</Button>
-										)}
-										{resettable && (
-											<Button size="sm" variant="outline" onClick={onResetToCatalog}>
-												<RotateCcw /> Reset to catalog
-											</Button>
-										)}
-									</div>
-								)
-							}
-						/>
-						<Item variant="muted" size="sm" role="listitem">
-							<ItemContent>
-								<ItemTitle className="flex flex-wrap items-center gap-2">
-									<FeedbackModeBadge feedbackMode={practice.feedbackMode.effective} />
-									<FeedbackModeSourceNote
-										source={feedbackModeSourceOf(
-											practice.feedbackMode,
-											"PRACTICE",
-											groupName ?? null,
-										)}
-										className="text-xs font-normal text-muted-foreground"
-									/>
-								</ItemTitle>
-								<ItemDescription>{feedbackModeDescription(practice.feedbackMode)}</ItemDescription>
-							</ItemContent>
-						</Item>
-					</ItemGroup>
+					<Item variant="muted" size="sm">
+						<ItemContent>
+							<ItemTitle className="flex flex-wrap items-center gap-2">
+								<FeedbackModeBadge feedbackMode={practice.feedbackMode.effective} />
+								<FeedbackModeSourceNote
+									source={feedbackModeSourceOf(
+										practice.feedbackMode,
+										"PRACTICE",
+										groupName ?? null,
+									)}
+									className="text-xs font-normal text-muted-foreground"
+								/>
+							</ItemTitle>
+							<ItemDescription>{feedbackModeDescription(practice.feedbackMode)}</ItemDescription>
+						</ItemContent>
+					</Item>
 					<Separator />
 					<WorkspacePracticeDefinitionPreview
 						slug={practice.slug}

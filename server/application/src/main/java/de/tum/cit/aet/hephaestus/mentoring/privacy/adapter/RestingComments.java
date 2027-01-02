@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentoring.privacy.adapter;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.context.evidence.Looked;
 import de.tum.cit.aet.hephaestus.context.evidence.ShownWork;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.RestingComment;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.SendPlaces;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Intent;

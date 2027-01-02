@@ -11,13 +11,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.learning.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PracticeReviewDigests;
 import java.lang.reflect.RecordComponent;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -26,9 +26,6 @@ import tools.jackson.databind.node.ObjectNode;
  * criteria. This table says for each field which of the two must notice a change, so a new field needs a row.
  */
 class PracticeDefinitionFieldsIntegrationTest extends AbstractWorkspaceIntegrationTest {
-
-    @Autowired
-    private PracticeReviewDigest digest;
 
     /** One change of one field, and which of the two places must notice it. */
     private record Change(
@@ -113,7 +110,7 @@ class PracticeDefinitionFieldsIntegrationTest extends AbstractWorkspaceIntegrati
                         .toList());
         for (var change : changes) {
             assertThat(change.after()).as(change.field()).isNotEqualTo(change.before());
-            assertThat(!digest.of(change.after()).equals(digest.of(change.before())))
+            assertThat(!PracticeReviewDigests.of(change.after()).equals(PracticeReviewDigests.of(change.before())))
                     .as("the review digest notices %s", change.after())
                     .isEqualTo(change.digest());
             assertThat(change.after().changesCriteriaOf(change.before()))

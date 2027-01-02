@@ -81,7 +81,7 @@ class CommentRequests {
                 itemId,
                 WorkDoor.asked(tool, comment),
                 thread(command),
-                text(reason, words.name(tool, kind).one(), command.kind().displayName()));
+                text(reason, words.name(kind).one(), command.kind().displayName()));
     }
 
     /** A tool that named no thread still gives the comment a place in the plan. */

@@ -40,6 +40,20 @@ export function narrowToEnum<T extends string>(
 	return kept.length > 0 ? kept : undefined;
 }
 
+/** A filter that is on, off or absent. */
+export const flag = z.boolean().optional().catch(undefined);
+
+/**
+ * The values of a filter that takes several. Pass the key set of the registry that the dropdown of
+ * the filter offers, so the two cannot come apart.
+ *
+ * A parser must not admit a value the control it feeds has no way to display or clear: a
+ * hand-typed value the toolbar cannot offer would apply an invisible filter that the next tick of the
+ * facet then discards without saying so — a facet emits only the options it was given.
+ */
+export const enumValues = <T extends string>(allowed: readonly T[]) =>
+	multiValue.transform((values): T[] | undefined => narrowToEnum(values, allowed));
+
 /**
  * Writing a search param that is UI state on the page you are already on — a filter, a toggle, an
  * open panel — rather than a navigation to somewhere else.

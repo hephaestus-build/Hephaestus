@@ -120,7 +120,7 @@ class McpPracticeToolsIntegrationTest extends RealAuthIntegrationTest {
         versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "mcp-listed",
-                new PracticeKind("change"),
+                new PracticeKind("pull_request"),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,
@@ -253,14 +253,15 @@ class McpPracticeToolsIntegrationTest extends RealAuthIntegrationTest {
         var named = Arrays.asList(
                 schema.replaceAll("(?s).*one of: ([^}]*)}.*", "$1").split(", "));
         // One name stands for the same work of each tool, such as a pull request and a merge request.
-        assertThat(named).contains("change", "issue").doesNotHaveDuplicates();
+        assertThat(named).contains("pull_request", "issue").doesNotHaveDuplicates();
         for (var item : items.all()) {
-            if (item.reviewable()) assertThat(named).contains(item.kind().common());
+            if (item.reviewable()) assertThat(named).contains(items.common(item.kind()));
         }
         for (String kind : named) {
             assertThat(items.all())
                     .as(kind)
-                    .anyMatch(item -> item.reviewable() && item.kind().common().equals(kind));
+                    .anyMatch(item ->
+                            item.reviewable() && items.common(item.kind()).equals(kind));
         }
     }
 

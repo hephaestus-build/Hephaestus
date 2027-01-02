@@ -1,14 +1,10 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import type { ComponentProps } from "react";
-import {
-	getLastChangeReviewOptions,
-	getWorkspaceSetupQueryKey,
-} from "@/api/@tanstack/react-query.gen";
 import { ConnectionReviews } from "@/areas/context/connections/admin/integrations/ConnectionReviews";
+import { workspaceSetup } from "@/areas/context/connections/hooks/setup-cache";
 import { syncPollInterval } from "@/areas/context/connections/lib/sync-poll";
-import { useUpdateWorkspaceFeatures } from "@/areas/organizations/workspaces/hooks/use-update-workspace-features";
-import { panelState } from "@/lib/panel-state";
-import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+import { useLastChangeReview } from "@/areas/reviews/runs/use-last-change-review";
+import { useUpdateWorkspaceFeatures } from "@/modules/organizations/workspaces/use-update-workspace-features";
 
 import { ConversationSetup } from "./-ConversationSetup";
 
@@ -24,33 +20,7 @@ export function ReviewSetup({
 	reviewsEnabled: boolean;
 }) {
 	const client = useQueryClient();
-	const latestOptions = getLastChangeReviewOptions({ path: { workspaceSlug, connectionId } });
-	const latest = useQuery({
-		...latestOptions,
-		select: ({ change }) => {
-			if (!change) {
-				return change;
-			}
-			return {
-				title: change.title,
-				url: change.url,
-				seenAt: change.seenAt,
-				status: change.status,
-				explanation: change.explanation?.text,
-			};
-		},
-		refetchOnMount: "always",
-		refetchInterval: ({ state }) => {
-			if (state.status === "error") {
-				return false;
-			}
-			const change = state.data?.change;
-			return syncPollInterval(
-				change?.status === "QUEUED" || change?.status === "RUNNING" || change?.reason === "WAITING",
-			);
-		},
-	});
-	useQueryReadRefusal(latestOptions.queryKey, latest.isError, latest.error);
+	const { latest, readAgain } = useLastChangeReview(workspaceSlug, connectionId, syncPollInterval);
 	const features = useUpdateWorkspaceFeatures(workspaceSlug, {
 		success: "Reviews are on in this workspace",
 		error: "We could not turn on Reviews",
@@ -67,19 +37,15 @@ export function ReviewSetup({
 						{ path: { workspaceSlug }, body: { practicesEnabled: true } },
 						{
 							onSettled: () => {
-								void client.invalidateQueries({ queryKey: latestOptions.queryKey });
+								readAgain();
 								void client.invalidateQueries({
-									queryKey: getWorkspaceSetupQueryKey({ path: { workspaceSlug } }),
+									queryKey: workspaceSetup(workspaceSlug).queryKey,
 								});
 							},
 						},
 					)
 				}
-				latest={panelState(latest, (change) =>
-					latest.isFetchedAfterMount
-						? { status: "ready" as const, change }
-						: { status: "loading" as const },
-				)}
+				latest={latest}
 			/>
 			<ConversationSetup
 				workspaceSlug={workspaceSlug}

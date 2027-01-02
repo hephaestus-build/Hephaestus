@@ -5,15 +5,17 @@ import { ItemScope } from "@/domain/items/ItemReference";
 import { describeText, referenceScope, emptyScope, type RefIndex } from "@/domain/items/ladder";
 
 import type { ReviewProblem } from "@/api/types.gen";
+import { RecordTimeCell } from "@/areas/reviews/runs/RecordTimeCell";
+import { ReviewItemCell } from "@/areas/reviews/runs/ReviewItemCell";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { PracticeTableRow } from "@/components/patterns/results/RecordRow";
 import {
 	RecordDayTable,
 	type RecordTableColumn,
-	RecordTimeCell,
 	WORK_COLUMN,
-} from "@/areas/reviews/runs/RecordTable";
-import { ReviewItemCell } from "@/areas/reviews/runs/ReviewDayTable";
-import { PracticeTableRow } from "@/areas/reviews/vocabulary/PracticeTable";
-import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+	ROW_ACTIONS_COLUMN,
+	ROW_OPEN_COLUMN,
+} from "@/components/patterns/results/RecordTable";
 import { TableCell } from "@/components/ui/table";
 import { StatusLabel } from "@/domain/learning/StatusTooltip";
 import { SEVERITY_DEFS } from "@/domain/reviews/severity-defs";
@@ -21,15 +23,20 @@ import { formatDayTime } from "@/lib/dates";
 import { useNow } from "@/lib/hooks/use-now";
 
 import { citationLocation, citationSide } from "@/areas/reviews/vocabulary/citation-place";
+import {
+	RecordListState,
+	type RecordListStatus,
+	type RecordListWords,
+} from "@/components/patterns/results/RecordListState";
 import { ResultExceptions } from "./CheckRows";
-import { RecordChecks, type RecordChecksStatus, type RecordChecksWords } from "./RecordChecks";
-import { RecordRowActions, ROW_ACTIONS_COLUMN, ROW_OPEN_COLUMN } from "./RecordRowActions";
-import { problemLevel } from "./review-levels";
+import { problemLevel } from "./record-levels";
+import { RecordRowActions } from "./RecordRowActions";
+import { REVIEW_PAGE_SIZE } from "./review-search";
 import { ReviewPracticeName } from "./ReviewPracticeLink";
 import { useTracked } from "./use-tracked";
 
 export type ProblemRowsState =
-	| Exclude<RecordChecksStatus, { status: "ready" }>
+	| Exclude<RecordListStatus, { status: "ready" }>
 	| { status: "ready"; problems: ReviewProblem[] };
 
 const LIST_LABEL = "Problems";
@@ -42,7 +49,7 @@ export const PROBLEM_COLUMNS: readonly RecordTableColumn[] = [
 	ROW_OPEN_COLUMN,
 ];
 
-const PROBLEM_WORDS: RecordChecksWords = {
+const PROBLEM_WORDS: RecordListWords = {
 	errorTitle: "We could not load problems",
 	icon: CircleAlertIcon,
 	emptyTitle: "No problems listed",
@@ -66,10 +73,11 @@ export function ProblemRows({ state, loadingMore }: ProblemRowsProps) {
 	const scope = referenceScope(references);
 	return (
 		<ItemScope items={references}>
-			<RecordChecks
+			<RecordListState
 				state={state}
 				aria-label={LIST_LABEL}
 				columns={PROBLEM_COLUMNS}
+				loadingRows={REVIEW_PAGE_SIZE}
 				words={PROBLEM_WORDS}
 			>
 				{(empty) => (
@@ -84,7 +92,7 @@ export function ProblemRows({ state, loadingMore }: ProblemRowsProps) {
 						loadingMore={loadingMore}
 					/>
 				)}
-			</RecordChecks>
+			</RecordListState>
 		</ItemScope>
 	);
 }

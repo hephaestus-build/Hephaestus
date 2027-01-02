@@ -16,7 +16,7 @@ import { hasText } from "@/lib/text";
 
 import { NO_ANSWER_DEFS } from "./check-answer";
 import { Choices } from "./Choices";
-import { REASON_MAX_LENGTH } from "./DisputeForm";
+import { REASON_MAX_LENGTH } from "./dispute-defs";
 
 /** The limit on DisputeDecisionRequest.statement. */
 const STATEMENT_MAX_LENGTH = 255;

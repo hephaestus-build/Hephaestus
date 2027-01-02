@@ -29,6 +29,7 @@ import { shortcutAria, shortcutLabel } from "@/app/shell/keyboard-shortcuts";
 import { pageIcons } from "@/app/shell/page-icons";
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import {
+	LearningIcon,
 	MentoringIcon,
 	PracticeIcon,
 	PrivacyIcon,
@@ -64,12 +65,17 @@ const ICONS: Record<string, LucideIcon | Glyph> = {
 	...pageIcons,
 	"practice-setup": ListChecks,
 	"create-practice": Plus,
+	"learning-outcomes-setup": LearningIcon,
+	"learning-activities-setup": LearningIcon,
+	"learning-resources-setup": LearningIcon,
+	"learning-catalog": LearningIcon,
+	"learning-releases": LearningIcon,
 	members: BookUser,
 	"all-reviews": ReviewIcon,
 	"review-checks": ReviewIcon,
 	"review-problems": ReviewIcon,
 	"review-settings": ScanEye,
-	"mentoring-plans": MentoringIcon,
+	programs: MentoringIcon,
 	"workspace-ai-usage": CircleDollarSign,
 	"member-onboarding": Handshake,
 	"workspace-audit-log": ScrollText,

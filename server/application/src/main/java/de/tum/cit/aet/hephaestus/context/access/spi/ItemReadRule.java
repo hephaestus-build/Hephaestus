@@ -63,7 +63,6 @@ public final class ItemReadRule {
         REPOSITORY,
         ISSUE,
         PULL_REQUEST,
-        REVIEW,
         DOCUMENT,
         THREAD,
         BOARD
@@ -81,7 +80,6 @@ public final class ItemReadRule {
             case Missing _ -> Optional.of(Refusal.UNAVAILABLE);
             case Repository repository -> repositoryRefusal(repository);
             case Work work -> workRefusal(work.row()).or(() -> writerRefusal(work.writers()));
-            case Review review -> reviewRefusal(review.row()).or(() -> writerRefusal(review.reviewers()));
             case Document document -> documentRefusal(document);
             case ProjectedThread thread ->
                 threadRefusal(thread.source()).or(() -> unless(thread.readable(), Refusal.NO_VISIBLE_TURNS));
@@ -125,12 +123,6 @@ public final class ItemReadRule {
 
     public record Work(WorkRow row, Writers writers) implements Facts {}
 
-    /** A review needs the current pull request, but only the reviewer wrote the review. */
-    public record ReviewRow(
-            Indexed source, WorkRow pullRequest, @Nullable Long pullRequestId) {}
-
-    public record Review(ReviewRow row, Writers reviewers) implements Facts {}
-
     public Optional<Refusal> sourceRefusal(Indexed source, Kind kind) {
         if (source.suppressed()) return Optional.of(Refusal.REMOVED);
         return shape(source.item(), kind);
@@ -161,17 +153,6 @@ public final class ItemReadRule {
                         row.repositoryId() != null
                                 && row.repositoryId()
                                         .equals(row.repository().source().item().itemId()),
-                        Refusal.WRONG_PARENT));
-    }
-
-    public Optional<Refusal> reviewRefusal(ReviewRow row) {
-        ItemRef parent = row.pullRequest().source().item();
-        return sourceRefusal(row.source(), Kind.REVIEW)
-                .or(() -> parentRefusal(row.source().item(), parent))
-                .or(() -> shape(parent, Kind.PULL_REQUEST))
-                .or(() -> workRefusal(row.pullRequest()))
-                .or(() -> unless(
-                        row.pullRequestId() != null && row.pullRequestId().equals(parent.itemId()),
                         Refusal.WRONG_PARENT));
     }
 

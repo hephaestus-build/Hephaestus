@@ -49,9 +49,11 @@ describe("account email choices", () => {
 		const response = deferred();
 		let body: unknown;
 		let etag: string | null = null;
+		let writes = 0;
 		server.use(
 			http.get("*/user/notification-preferences", () => HttpResponse.json(preferences)),
 			http.put("*/user/notification-preferences", async ({ request }) => {
+				writes += 1;
 				body = await request.json();
 				etag = request.headers.get("If-Match");
 				await response.promise;
@@ -71,7 +73,10 @@ describe("account email choices", () => {
 			workspaceAlerts: true,
 		});
 		expect(alerts.getAttribute("aria-checked")).toBe("false");
-		expect(alerts.getAttribute("aria-disabled")).toBe("true");
+		// It refuses a second press and stays enabled, so the focus stays on it.
+		expect(alerts.getAttribute("aria-disabled")).not.toBe("true");
+		await user.keyboard(" ");
+		expect(writes).toBe(1);
 
 		expect(screen.queryByText("Saving email choices…")).toBeNull();
 		await act(async () => {

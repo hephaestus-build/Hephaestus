@@ -50,7 +50,7 @@ class PracticeFileControllerIntegrationTest extends AbstractWorkspaceIntegration
         versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "files-definition",
-                new PracticeKind("change"),
+                new PracticeKind("pull_request"),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,
@@ -74,7 +74,7 @@ class PracticeFileControllerIntegrationTest extends AbstractWorkspaceIntegration
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "names-issue",
-                new PracticeKind("change"),
+                new PracticeKind("pull_request"),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,

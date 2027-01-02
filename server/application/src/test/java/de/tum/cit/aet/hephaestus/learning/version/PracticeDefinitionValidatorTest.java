@@ -7,32 +7,55 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationFamily;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventUse;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Help;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Kind;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Words;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.notebook.NotebookProvider;
+import de.tum.cit.aet.hephaestus.context.entities.items.ReviewPart;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
+import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.IssueItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.PullRequestItemDescriptor;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.PullRequestReviewItemDescriptor;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmLabelFixtures;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventDefinition;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkDeclarations;
 import de.tum.cit.aet.hephaestus.context.evidence.submission.adapter.CapturedBoardDescriptor;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items.FigmaFileDescriptor;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabMergeRequestDescriptor;
 import de.tum.cit.aet.hephaestus.learning.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.learning.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.PracticeKinds;
+import de.tum.cit.aet.hephaestus.testconfig.ToolManifests;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 
 class PracticeDefinitionValidatorTest extends BaseUnitTest {
+    private static final ItemKind NOTE = new ItemKind("notebook.note");
+    private static final SourceKind NOTE_TEXT = new SourceKind("notebook.text");
     private PracticeDefinitionValidator validator;
     private WorkDeclarations sources;
     private ItemDescriptorRegistry catalog;
@@ -42,29 +65,37 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
     void setUp() {
         sources = mock(WorkDeclarations.class);
         catalog = mock(ItemDescriptorRegistry.class);
-        var options = catalog;
         descriptor = mock(ItemDescriptor.class);
-        var event = mock(ItemEventDefinition.class);
         lenient()
                 .when(catalog.sourcesFor("github.pull_request"))
                 .thenReturn(Set.of(new SourceKind("scm.pull-request.core")));
-        lenient().when(options.all()).thenReturn(List.of(descriptor));
+        lenient().when(catalog.reviewable("pull_request")).thenReturn(List.of(descriptor));
+        lenient().when(catalog.common(new ItemKind("github.pull_request"))).thenReturn("pull_request");
         lenient().when(descriptor.kind()).thenReturn(new ItemKind("github.pull_request"));
         lenient().when(descriptor.reviewable()).thenReturn(true);
-        lenient().when(descriptor.roles()).thenReturn(Set.of(AboutRole.AUTHOR));
-        lenient().when(descriptor.events()).thenReturn(List.of(event));
-        lenient().when(event.name()).thenReturn(new ItemEventName("github.pull_request.opened"));
-        lenient().when(event.bindableForAuthoring()).thenReturn(true);
+        var manifests = mock(IntegrationManifestRegistry.class);
+        lenient()
+                .when(manifests.kind(new ItemKind("github.pull_request")))
+                .thenReturn(Optional.of(new Kind(
+                        "pull_request",
+                        new Words("pull request", "pull requests"),
+                        new Help("Read the text.", "Find by title."),
+                        Map.of(),
+                        Map.of(),
+                        Map.of(EventType.OPENED, EventUse.once("Opened")),
+                        Set.of(AboutRole.AUTHOR.person()),
+                        List.of())));
         lenient()
                 .when(descriptor.reviewCapabilities())
                 .thenReturn(new ReviewCapabilities(List.of(), List.of(), Set.of(), Set.of()));
-        validator = new PracticeDefinitionValidator(sources, options);
+        validator = new PracticeDefinitionValidator(sources, catalog, manifests);
     }
 
     @Test
     void distinguishesSubmittedBoardsFromConnectedDesignEventsAndReads() {
-        var items = new ItemDescriptorRegistry(List.of(new CapturedBoardDescriptor(), new FigmaFileDescriptor()));
-        var designs = new PracticeDefinitionValidator(sources, items);
+        var items = new ItemDescriptorRegistry(
+                List.of(new CapturedBoardDescriptor(), new FigmaFileDescriptor()), ToolManifests.all());
+        var designs = new PracticeDefinitionValidator(sources, items, ToolManifests.all());
         var kind = new PracticeKind("design");
         var submitted = design("design.work.elements", false);
         var connected = design("design.file.node", true);
@@ -101,7 +132,7 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
     @Test
     void acceptsACommentOrThePrivatePageWhenThePracticePrefersAPlace() {
         var definition = DefinitionTestFixtures.definition();
-        var kind = new PracticeKind("change");
+        var kind = new PracticeKind("pull_request");
         var nativeKind = new ItemKind(ItemKind.GITHUB_PULL_REQUEST);
         var selected = mock(WorkDeclarations.Declaration.class);
         when(sources.connected(10L)).thenReturn(List.of(selected));
@@ -132,7 +163,7 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                 null,
                 true,
                 original.guidance());
-        validator.validate(new PracticeKind("change"), nobody);
+        validator.validate(new PracticeKind("pull_request"), nobody);
         assertThat(nobody.about()).isNull();
     }
 
@@ -150,41 +181,52 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                 null,
                 true,
                 original.guidance());
-        assertThatThrownBy(() -> validator.validate(new PracticeKind("change"), unsupported))
+        assertThatThrownBy(() -> validator.validate(new PracticeKind("pull_request"), unsupported))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     void shouldRefuseEventsAndRolesThatTheExactItemDescriptorDoesNotOffer() {
+        var manifests = ScmLabelFixtures.manifests();
         var registered = new PracticeDefinitionValidator(
                 sources,
                 new ItemDescriptorRegistry(
-                        List.of(new PullRequestItemDescriptor(), new PullRequestReviewItemDescriptor())));
-        lenient()
-                .when(catalog.sourcesFor("github.pull_request_review"))
-                .thenReturn(Set.of(new SourceKind("scm.pull-request.core")));
-        var pullRequest = new PracticeKind("change");
-        var review = new PracticeKind("review");
-        var submitted = new ReviewOn(List.of("submitted"), Map.of());
-        var author = DefinitionTestFixtures.withReviewOn(DefinitionTestFixtures.definition(), submitted);
-
-        // The pull request descriptor does not merge its member kinds' events.
-        assertThatThrownBy(() -> registered.validate(pullRequest, author))
-                .hasMessage("Choose review events offered for this item kind.");
-        // An offered event that authoring cannot bind stays refused for a new definition.
+                        List.of(
+                                new PullRequestItemDescriptor(),
+                                new GitLabMergeRequestDescriptor(),
+                                new IssueItemDescriptor()),
+                        ToolManifests.all()),
+                manifests);
+        var change = new PracticeKind("pull_request");
+        // GitLab sends no such event, and there it starts nothing.
+        var submitted = DefinitionTestFixtures.withReviewOn(
+                DefinitionTestFixtures.definition(), new ReviewOn(List.of("review_submitted"), Map.of()));
+        registered.validate(change, submitted);
+        registered.validate(change, DefinitionTestFixtures.withAbout(submitted, AboutRole.REVIEWER));
+        // No tool sends the first event. Authoring cannot bind the second one.
+        for (String event : List.of("submitted", "hephaestus.carried"))
+            assertThatThrownBy(() -> registered.validate(
+                            change,
+                            DefinitionTestFixtures.withReviewOn(
+                                    DefinitionTestFixtures.definition(), new ReviewOn(List.of(event), Map.of()))))
+                    .hasMessage("Choose review events offered for this item kind.");
+        var issue = new ItemKind(ItemKind.GITHUB_ISSUE);
         assertThatThrownBy(() -> registered.validate(
-                        pullRequest,
-                        DefinitionTestFixtures.withReviewOn(
-                                DefinitionTestFixtures.definition(),
-                                new ReviewOn(List.of("linked_issue_updated"), Map.of()))))
-                .hasMessage("Choose review events offered for this item kind.");
-        assertThatThrownBy(() -> registered.validate(review, author))
+                        PracticeKinds.of(issue),
+                        DefinitionTestFixtures.withAbout(
+                                DefinitionTestFixtures.definition(issue, "Read the issue", "Describe the issue.", null),
+                                AboutRole.REVIEWER)))
                 .hasMessage("Choose an About role offered for this item kind.");
-        registered.validate(review, DefinitionTestFixtures.withAbout(author, AboutRole.REVIEWER));
-        assertThat(UnofferedItemCapabilities.of(new PullRequestItemDescriptor(), author))
-                .isEqualTo(new UnofferedItemCapabilities(List.of("submitted"), null));
         assertThat(UnofferedItemCapabilities.of(
-                        new PullRequestItemDescriptor(),
+                        manifests
+                                .kind(new ItemKind(ItemKind.GITLAB_MERGE_REQUEST))
+                                .orElseThrow(),
+                        submitted))
+                .isEqualTo(new UnofferedItemCapabilities(List.of("review_submitted"), null));
+        assertThat(UnofferedItemCapabilities.of(
+                        manifests
+                                .kind(new ItemKind(ItemKind.GITHUB_PULL_REQUEST))
+                                .orElseThrow(),
                         DefinitionTestFixtures.withAbout(DefinitionTestFixtures.definition(), null)))
                 .isNull();
     }
@@ -192,7 +234,7 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
     @Test
     void shouldRefuseWhitespaceOnlyCriteria() {
         var invalid = DefinitionTestFixtures.definition("Valid name", " \n");
-        assertThatThrownBy(() -> validator.validate(new PracticeKind("change"), invalid))
+        assertThatThrownBy(() -> validator.validate(new PracticeKind("pull_request"), invalid))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -214,7 +256,7 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                 false,
                 original.guidance());
         // Every reviewer keeps the reads, so choosing Hephaestus again restores them.
-        assertThatNoException().isThrownBy(() -> validator.validate(new PracticeKind("change"), people));
+        assertThatNoException().isThrownBy(() -> validator.validate(new PracticeKind("pull_request"), people));
     }
 
     @Test
@@ -230,12 +272,12 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                         new PracticeReadSource(new SourceKind("scm.pull-request.core"), ReadNeed.REQUIRED),
                         new PracticeReadSource(checkout, ReadNeed.OPTIONAL))));
 
-        assertThatNoException().isThrownBy(() -> validator.validate(new PracticeKind("change"), readsCheckout));
+        assertThatNoException().isThrownBy(() -> validator.validate(new PracticeKind("pull_request"), readsCheckout));
     }
 
     @Test
     void shouldRefuseAScriptOnEveryDefinition() {
-        var kind = new PracticeKind("change");
+        var kind = new PracticeKind("pull_request");
         var scripted = DefinitionTestFixtures.withScript(DefinitionTestFixtures.definition(), "export default {};");
         assertThatThrownBy(() -> validator.validate(kind, scripted))
                 .isInstanceOf(InvalidInputException.class)
@@ -255,5 +297,101 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                 original.script(),
                 original.commentAtPlace(),
                 original.guidance());
+    }
+
+    /**
+     * A tool with a kind of item, a common name and a part type that no shared code names. {@code WorkflowVocabularyTest}
+     * gives its names to a Workflow. {@code ItemEvidenceTest} reads the same notes in a session and stores them.
+     */
+    @Test
+    void shouldOfferAndAcceptAPracticeForTheKindOfAConnectedTool() {
+        var manifests = new IntegrationManifestRegistry(List.of(new Notebook()));
+        var items = new ItemDescriptorRegistry(List.of(new Note()), manifests);
+        ObjectProvider<Integration<?, ?, ?, ?>> integrations = mock();
+        when(integrations.stream()).thenAnswer(_ -> Stream.of(new NotebookProvider(Map.of()).integration()));
+        ItemReaders connections = mock();
+        when(connections.active(5)).thenReturn(Map.of(2L, "notebook"));
+        when(connections.active(6)).thenReturn(Map.of());
+        var work = new WorkDeclarations(integrations, manifests, items, connections, mock(WorkItems.class));
+        var kind = new PracticeKind("note");
+        var offered = new PracticeDefinitionOptionsService(items, manifests, work).options(5L);
+        assertThat(offered.itemTypes()).singleElement().satisfies(type -> {
+            assertThat(type.kind()).isEqualTo("note");
+            assertThat(type.events()).extracting(event -> event.name()).containsExactly("opened");
+            assertThat(type.aboutRoles()).containsExactly(AboutRole.AUTHOR);
+            assertThat(type.readSources()).extracting(source -> source.source()).containsExactly("notebook.text");
+        });
+
+        var validator = new PracticeDefinitionValidator(work, items, manifests);
+        validator.validate(5L, kind, practice("opened"));
+        assertThatThrownBy(() -> validator.validate(5L, kind, practice("published")))
+                .isInstanceOf(InvalidInputException.class);
+        assertThatThrownBy(() -> validator.validate(6L, kind, practice("opened")))
+                .isInstanceOf(InvalidInputException.class)
+                .hasMessageContaining("connected");
+    }
+
+    private static PracticeDefinition practice(String event) {
+        var original = DefinitionTestFixtures.definition();
+        return new PracticeDefinition(
+                original.name(),
+                new ReviewOn(List.of(event), Map.of()),
+                null,
+                AboutRole.AUTHOR,
+                new PracticeReads(List.of(new PracticeReadSource(NOTE_TEXT, ReadNeed.REQUIRED))),
+                original.reviewedBy(),
+                original.criteria(),
+                null,
+                false,
+                original.guidance());
+    }
+
+    private static final class Notebook implements IntegrationManifest {
+        @Override
+        public IntegrationKind kind() {
+            return new IntegrationKind("NOTEBOOK", IntegrationFamily.DOCUMENTATION, "Notebook");
+        }
+
+        @Override
+        public Map<String, Kind> kinds() {
+            return new NotebookProvider(Map.of()).kinds();
+        }
+
+        @Override
+        public ReviewContribution reviewContribution() {
+            return new ReviewContribution(Set.of(NOTE), Map.of());
+        }
+    }
+
+    private static final class Note implements ItemDescriptor {
+        @Override
+        public ItemKind kind() {
+            return NOTE;
+        }
+
+        @Override
+        public Set<CopyCapability> copyCapabilities() {
+            return Set.of(CopyCapability.PRACTICE_PAGE);
+        }
+
+        @Override
+        public boolean reviewable() {
+            return true;
+        }
+
+        @Override
+        public ItemEvidence evidence() {
+            return ItemEvidence.record("notebook/note.schema.json", NOTE_TEXT);
+        }
+
+        @Override
+        public ReviewCapabilities reviewCapabilities() {
+            return new ReviewCapabilities(List.of(), List.of(), Set.of(), Set.of());
+        }
+
+        @Override
+        public List<ReviewPart> reviewParts() {
+            return List.of(new ReviewPart(NOTE_TEXT, PartType.TEXT.wire(), "Text", false));
+        }
     }
 }

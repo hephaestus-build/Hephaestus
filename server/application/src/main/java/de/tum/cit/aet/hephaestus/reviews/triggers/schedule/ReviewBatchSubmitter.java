@@ -82,7 +82,6 @@ public class ReviewBatchSubmitter {
     private static ReviewBatchSkipReason ineligibleReason(@Nullable ReviewRequestReason reason) {
         return switch (reason) {
             case BOT_AUTHOR -> ReviewBatchSkipReason.BOT_AUTHOR;
-            case BOT_REVIEWER -> ReviewBatchSkipReason.BOT_REVIEWER;
             case GATE_WITHHELD -> ReviewBatchSkipReason.GATE_WITHHELD;
             case ITEM_NOT_VISIBLE -> ReviewBatchSkipReason.ITEM_NOT_VISIBLE;
             case NO_ACTIVE_PRACTICE, MEMBER_AI_DECLINED -> ReviewBatchSkipReason.NO_ACTIVE_PRACTICE;

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.learning.practice;
 
 import de.tum.cit.aet.hephaestus.accounts.account.access.RecentSignInExempt;
-import de.tum.cit.aet.hephaestus.learning.catalog.PracticeReleaseService;
 import de.tum.cit.aet.hephaestus.learning.practice.dto.CreatePracticeGroupRequestDTO;
 import de.tum.cit.aet.hephaestus.learning.practice.dto.PracticeGroupDTO;
 import de.tum.cit.aet.hephaestus.learning.practice.dto.ReorderRequestDTO;
@@ -43,7 +42,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 @ConditionalOnServerRole
 public class PracticeGroupController {
     private final PracticeGroupService groups;
-    private final PracticeReleaseService releases;
     private final CatalogOriginPresenter presenter;
     private final PublicApiUrls publicApiUrls;
 
@@ -56,10 +54,8 @@ public class PracticeGroupController {
 
     @GetMapping("/{groupSlug}")
     @Operation(operationId = "getPracticeGroup")
-    public ResponseEntity<PracticeGroupDTO> get(WorkspaceContext ctx, @PathVariable String groupSlug) {
-        return ResponseEntity.ok()
-                .eTag(releases.groupResetTag(ctx, groupSlug))
-                .body(presenter.present(ctx.id(), groups.getGroup(ctx, groupSlug)));
+    public PracticeGroupDTO get(WorkspaceContext ctx, @PathVariable String groupSlug) {
+        return presenter.present(ctx.id(), groups.getGroup(ctx, groupSlug));
     }
 
     @PostMapping
@@ -122,19 +118,5 @@ public class PracticeGroupController {
             @RequestHeader(name = "If-Match", required = false) @Nullable String ifMatch) {
         groups.deleteGroup(ctx, groupSlug, ifMatch == null ? null : EntityTagPrecondition.parse(ifMatch));
         return ResponseEntity.noContent().build();
-    }
-
-    @RecentSignInExempt(
-            reason = "returns the group to the catalog version, which a workspace admin can customize again")
-    @DeleteMapping("/{groupSlug}/catalog-customization")
-    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "PRACTICE_GROUP")
-    @Operation(operationId = "resetGroupToCatalog")
-    public PracticeGroupDTO reset(
-            WorkspaceContext ctx,
-            @PathVariable String groupSlug,
-            @RequestHeader(name = "If-Match", required = false) @Nullable String ifMatch) {
-        return presenter.present(
-                ctx.id(),
-                releases.resetGroup(ctx, groupSlug, ifMatch == null ? null : EntityTagPrecondition.parse(ifMatch)));
     }
 }

@@ -13,9 +13,8 @@ export const adapter = {
 		filePartLabel(anchor, gitlab?.work.type === "PULL_REQUEST" ? gitlab.changes : undefined),
 	activityMeasures: [
 		{
-			key: "gitlab.merge_request",
 			kind: "gitlab.merge_request",
-			common: "change",
+			common: "pull_request",
 			states: ["OPEN", "DRAFT", "MERGED", "CLOSED"],
 			label: "Merge requests",
 			columns: [
@@ -27,14 +26,12 @@ export const adapter = {
 			],
 		},
 		{
-			key: "gitlab.approval",
 			kind: "gitlab.approval",
 			common: "review",
 			states: ["APPROVED"],
 			label: "Approvals",
 		},
 		{
-			key: "gitlab.issue",
 			kind: "gitlab.work_item",
 			common: "issue",
 			states: ["OPEN", "CLOSED"],

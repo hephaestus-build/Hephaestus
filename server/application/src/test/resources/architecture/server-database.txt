@@ -1,3 +1,1 @@
 # debt: shrink-only
-membership -> accounts account database-writes | Organizations
-membership -> plans mentoring_plan_person database-writes | Organizations

@@ -16,39 +16,44 @@ export default {
 	criteria: [
 		{
 			key: "comment-clarity",
-			question: "Does the comment say what to change and why?",
+			question: "Can the author act on the comment?",
 			expectation:
-				"The comment says what is wrong or what to change, or asks a question that the author can answer.",
+				"The comment names a problem, a change or an answerable question, and one can see why.",
 			appliesWhen:
 				"A person other than the author of the change wrote the comment, and it wants something: a change, an answer, or a look at a problem. A comment that only names a thing in the code, such as “null check”, also wants something, and the author has to guess what. An automatic message, an approval, thanks, an answer to somebody’s question and a report of what was done want nothing.",
 			instructions:
-				"Judge the comment, never the code and never whether the reviewer is right. The place that the comment points at counts as part of it. A question that the author can answer is as clear as an instruction. A blunt comment can be clear, and a polite one can be unclear.",
+				"Judge the comment, never the code and never whether the reviewer is right. The place that the comment points at counts as part of it. A problem needs no fix beside it, and a question that the author can answer needs no reason. A blunt comment can be clear, and a polite one can be unclear.",
 			subject: "comment",
 			responsible: { scope: "SUBJECT", role: "author" },
 			basis: [{ kind: "PRACTICE", practice: "leaves-useful-specific-review-comments" }],
 			form: "RUBRIC",
 			options: [
 				{
-					key: "unclear",
-					label: "Unclear",
-					description: "Neither is there, so the author has to ask.",
-					example: "Fix this.",
+					key: "only_wrong",
+					label: "Only that something is wrong",
+					description: "The author has to ask what is meant.",
+					example: "This looks off.",
 					interpretation: "NOT_MET",
 				},
 				{
-					key: "partly_clear",
-					label: "One of the two",
-					description:
-						"One of the two is there: what to change without a reason, or a problem without anything to do about it.",
+					key: "change_no_reason",
+					label: "A change, but not why",
+					description: "One knows what to change, but not what it is good for.",
 					example: "Move this to the service.",
+					interpretation: "PARTLY_MET",
+				},
+				{
+					key: "question",
+					label: "A question one can answer",
+					description: "The author knows what the reviewer wants to know.",
+					example: "Can items be empty here?",
 					interpretation: "MET",
 				},
 				{
-					key: "clear",
-					label: "Clear",
-					description:
-						"The author can tell what to change or answer, and the comment says why or names what goes wrong.",
-					example: "Throws on an empty list, return early.",
+					key: "problem",
+					label: "What goes wrong",
+					description: "One can see what goes wrong and when, or why the change is needed.",
+					example: "Throws on an empty list.",
 					interpretation: "MET",
 				},
 			],
@@ -56,11 +61,12 @@ export default {
 		{
 			key: "comment-tone",
 			question: "Does the comment talk about the code and not about the person?",
-			expectation: "The comment is about the code, and it asks, suggests or gives a reason.",
+			expectation:
+				"The comment speaks only about the code, and it gives no order without a reason.",
 			appliesWhen:
-				"A person other than the author of the change wrote the comment, and it asks for a change, names a problem or disagrees.",
+				"A person other than the author of the change wrote the comment, and it asks something, asks for a change, names a problem or disagrees.",
 			instructions:
-				"Judge only how it is said, never whether it is right or clear. Short, direct and strong disagreement about the code is fine. A word such as “just” or “obviously” decides nothing by itself. Do not guess what the person meant to do.",
+				"Judge only how it is said, never whether it is right or clear. Short, direct and strong disagreement about the code is fine. A short order is fine when the code itself makes the reason plain, such as “typo: recieve” or “unused import, remove”. A word such as “just” or “obviously” decides nothing by itself. Do not guess what the person meant to do.",
 			subject: "comment",
 			responsible: { scope: "SUBJECT", role: "author" },
 			basis: [{ kind: "PRACTICE", practice: "reviews-respectfully-asks-rather-than-demands" }],
@@ -84,8 +90,7 @@ export default {
 				{
 					key: "about_the_code",
 					label: "About the code",
-					description:
-						"It speaks about the code, as a question, a suggestion or a statement with a reason.",
+					description: "It asks, suggests, gives a reason or says what it sees in the code.",
 					example: "This throws when items is empty.",
 					interpretation: "MET",
 				},
@@ -93,12 +98,13 @@ export default {
 		},
 		{
 			key: "risk-looked-at",
-			question: "Does the review say what was checked?",
-			expectation: "Where a reason is owed, the review names what was checked.",
+			question: "Does the review say what was checked in the riskiest part?",
+			expectation:
+				"The review says what was checked in the riskiest part, or that someone else should check it.",
 			appliesWhen:
-				"Somebody asked this reviewer to look at something or to explain the decision, or a written review rule asks for a reason. A large or a risky change alone asks for no reason.",
+				"The change could do harm or is hard to undo, such as a permission check, a payment or a change of stored data. It does not apply when an earlier review of the same person already said it.",
 			instructions:
-				"Read the text of the review and the comments of the same reviewer. Judge what they say, never whether the reviewer was right.",
+				"Name the riskiest part of the change first. Then read the text of the review and the comments of the same reviewer. Judge what they say, never whether the reviewer was right. A comment that says only that something is wrong does not say what was checked. Do not conclude that the reviewer did not look.",
 			subject: "review",
 			responsible: { scope: "SUBJECT", role: "author" },
 			basis: [{ kind: "PRACTICE", practice: "reviews-substantively-with-understanding" }],
@@ -106,24 +112,31 @@ export default {
 			options: [
 				{
 					key: "names_it",
-					label: "Names what was checked",
+					label: "Says what was checked",
 					description:
-						"The review names what was checked and what was found, or asks a real question about it.",
+						"The review says what was checked there, or names a problem or asks a question about it.",
 					example: "Checked that only owners can delete.",
 					interpretation: "MET",
 				},
 				{
-					key: "only_claimed",
-					label: "Only says it was checked",
-					description: "The review says that it was checked, and not what.",
-					example: "Looked at it, all good.",
-					interpretation: "NOT_MET",
+					key: "another_reader",
+					label: "Asks for another reader",
+					description: "The review says that someone else should check this part.",
+					example: "I don’t know this payment code well. Can Kim look at it?",
+					interpretation: "MET",
 				},
 				{
 					key: "no_word",
-					label: "No word about it",
-					description: "The review says nothing about what was asked.",
+					label: "Does not say what was checked",
+					description: "The review says nothing about it, or only that something is wrong there.",
 					example: "LGTM",
+					interpretation: "NOT_MET",
+				},
+				{
+					key: "other_parts",
+					label: "Speaks only about other parts",
+					description: "The review has comments, and all of them point at other parts.",
+					example: "Two notes on names, and none on the changed permission check",
 					interpretation: "NOT_MET",
 				},
 			],

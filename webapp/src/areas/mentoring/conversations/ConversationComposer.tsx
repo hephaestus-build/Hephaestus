@@ -10,10 +10,10 @@ import {
 	InputGroupTextarea,
 } from "@/components/ui/input-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useDraft, writeDraft } from "@/lib/drafts";
 import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import { rendersContent } from "@/lib/react-node";
 import { hasText } from "@/lib/text";
-import { useDraft, writeDraft } from "./composer-drafts";
 
 import { ComposerDescription } from "./composer-description";
 import { useMessageSubmitShortcut } from "./message-submit-shortcut";

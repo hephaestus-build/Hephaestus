@@ -8,8 +8,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.context.commands.spi.CommentTarget;
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackNotSentException;
+import de.tum.cit.aet.hephaestus.context.actions.spi.CommentTarget;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackNotSentException;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.Evidence;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;

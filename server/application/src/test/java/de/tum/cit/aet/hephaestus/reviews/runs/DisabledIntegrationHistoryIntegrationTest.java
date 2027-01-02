@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.learning.practice.PracticeRepository;
-import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractSlackAndOutlineOffIntegrationTest;
@@ -20,6 +19,7 @@ import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewTimingFactsQuery;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.PracticeKinds;
 import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import java.time.Instant;
@@ -200,7 +200,7 @@ class DisabledIntegrationHistoryIntegrationTest extends AbstractSlackAndOutlineO
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 scenario.workspace().getId(),
                 "history-" + ref.itemId(),
-                PracticeKind.of(connected),
+                PracticeKinds.of(connected),
                 DefinitionTestFixtures.definition(connected, "Describe the work", "Explain the purpose.", null),
                 null,
                 0,

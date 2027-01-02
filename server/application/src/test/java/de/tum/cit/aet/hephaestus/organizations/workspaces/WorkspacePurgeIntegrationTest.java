@@ -9,8 +9,8 @@ import static org.mockito.Mockito.doAnswer;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.signin.grants.McpClientGrantRepository;
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectAttempt;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
@@ -653,7 +653,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         jdbcTemplate.update("""
                 INSERT INTO item_event(id, workspace_id, item_id, name, item_version, occurred_at, found_by,
                     requested_by_id, evidence)
-                VALUES (?, ?, ?, 'gitlab.merge_request.opened', 'v1', now(), 'REQUEST', ?, '{"text":"test"}')
+                VALUES (?, ?, ?, 'opened', 'v1', now(), 'REQUEST', ?, '{"text":"test"}')
                 """, event, ws, work.item().getId(), accountId);
         OccasionHistory.decide(event, "STARTED", null, null);
         jdbcTemplate.update(

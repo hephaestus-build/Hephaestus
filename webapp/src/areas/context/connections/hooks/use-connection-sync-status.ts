@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import { syncPollInterval } from "@/areas/context/connections/lib/sync-poll";
 
 import {
@@ -7,7 +7,6 @@ import {
 	getConnectionSyncStatusOptions,
 	getIntegrationCatalogQueryKey,
 	checkConnectionQueryKey,
-	getWorkspaceQueryKey,
 	listConnectionSyncJobsQueryKey,
 	listFailedEventsQueryKey,
 	listAvailableConnectionChannelsQueryKey,
@@ -28,7 +27,6 @@ function readsOfSyncResult(workspaceSlug: string): ReadonlySet<string> {
 	return new Set(
 		[
 			getIntegrationCatalogQueryKey({ path }),
-			getWorkspaceQueryKey({ path }),
 			listConnectionsQueryKey({ path }),
 			listFailedEventsQueryKey({ path }),
 			listConnectionCollectionsQueryKey({ path: connectionPath }),
@@ -44,9 +42,14 @@ function readsOfSyncResult(workspaceSlug: string): ReadonlySet<string> {
 
 /**
  * The overview and the detail page share one read, including what happens when access changes and
- * when a sync ends.
+ * when a sync ends. `onSyncEnded` refreshes what other modules read of the workspace.
  */
-export function useConnectionSyncStatus(workspaceSlug: string, connectionId: number | undefined) {
+export function useConnectionSyncStatus(
+	workspaceSlug: string,
+	connectionId: number | undefined,
+	onSyncEnded: (connectionId: number) => Promise<void>,
+) {
+	const reportSyncEnded = useEffectEvent(onSyncEnded);
 	const queryClient = useQueryClient();
 	const options = getConnectionSyncStatusOptions({
 		path: { workspaceSlug, connectionId: connectionId ?? -1 },
@@ -83,6 +86,7 @@ export function useConnectionSyncStatus(workspaceSlug: string, connectionId: num
 					path: { workspaceSlug, connectionId: statusConnectionId },
 				}),
 			});
+			void reportSyncEnded(statusConnectionId);
 		}
 	}, [queryClient, workspaceSlug, statusConnectionId, lastJobId]);
 

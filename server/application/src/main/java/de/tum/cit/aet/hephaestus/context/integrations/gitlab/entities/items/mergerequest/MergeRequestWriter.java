@@ -55,7 +55,7 @@ public class MergeRequestWriter {
             @Nullable Instant closedAt,
             @Nullable ProviderUser author,
             @Nullable GitLabMilestone milestone,
-            boolean draft,
+            @Nullable Boolean draft,
             @Nullable Instant mergedAt,
             @Nullable ProviderUser mergeUser,
             @Nullable String mergeCommitSha,
@@ -106,7 +106,7 @@ public class MergeRequestWriter {
         if (change.author() != null) row.setAuthor(change.author());
         row.setMilestone(change.milestone());
         row.setMergedAt(change.mergedAt());
-        row.setDraft(change.draft());
+        if (change.draft() != null) row.setDraft(change.draft());
         row.setCommits(countsStand ? either(counts.commits(), row.getCommits()) : counts.commits());
         row.setAdditions(countsStand ? either(counts.additions(), row.getAdditions()) : counts.additions());
         row.setDeletions(countsStand ? either(counts.deletions(), row.getDeletions()) : counts.deletions());
@@ -117,6 +117,7 @@ public class MergeRequestWriter {
         if (change.targetBranch() != null) row.setTargetBranch(change.targetBranch());
         if (change.headSha() != null) row.setHeadSha(change.headSha());
         if (otherChanges) {
+            row.setReviewsReadWhole(false);
             row.setBaseSha(null);
             row.setCommitsReadHead(null);
             row.setCommitsUnlistedHead(null);

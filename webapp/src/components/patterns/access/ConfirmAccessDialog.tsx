@@ -72,7 +72,7 @@ export function ConfirmAccessDialog({
 			</>
 		);
 	} else if (state.providers.length === 0) {
-		body = <p>None of your connected accounts can confirm access. Contact your instance admin.</p>;
+		body = <p>None of your linked accounts can confirm access. Contact your instance admin.</p>;
 	} else {
 		body = state.providers.map((provider) => (
 			<SignInProviderButton

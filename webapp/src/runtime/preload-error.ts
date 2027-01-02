@@ -1,7 +1,5 @@
 import type { AnyRouter } from "@tanstack/react-router";
 
-import type { BrowserFaults } from "@/runtime/browser-faults";
-
 // `public/boot-recovery.js` shares this marker and window; its test fails when the two drift apart.
 export const MARKER_KEY = "hephaestus.preload-error-reload-at";
 export const RELOAD_WINDOW_MS = 60_000;
@@ -39,7 +37,9 @@ function claimReload(): boolean {
  */
 export function installPreloadErrorReload(
 	router: AnyRouter,
-	faults: Pick<BrowserFaults, "report">,
+	faults: {
+		report: (kind: "CHUNK_LOAD_FAILED", error: unknown, failure: { errorType: "CHUNK" }) => void;
+	},
 ): () => void {
 	const reloadForNavigation = (event: Event) => {
 		if (!router.state.isLoading) {

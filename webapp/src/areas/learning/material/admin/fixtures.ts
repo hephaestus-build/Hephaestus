@@ -59,17 +59,18 @@ const applicabilitySources = [
 ];
 
 export const mockPullRequestItemType = {
-	kind: "change",
+	kind: "pull_request",
 	label: "Pull request",
 	events: [
 		event("opened", "Opened", true),
 		event("ready_for_review", "Marked ready for review", true),
 		event("new_version", "New commits pushed", false),
 		event("edited", "Description edited", false),
+		event("review_submitted", "Review submitted", false),
 		event("merged", "Merged", false),
 		event("closed", "Closed without merging", false),
 	],
-	aboutRoles: ["AUTHOR", "ASSIGNEE", "MERGER"],
+	aboutRoles: ["AUTHOR", "ASSIGNEE", "MERGER", "REVIEWER"],
 	readSources: pullRequestSources,
 	reviewOnStateDimensions: [
 		{
@@ -86,36 +87,16 @@ export const mockPullRequestItemType = {
 	feedbackOnWork: true,
 } satisfies PracticeItemTypeOption;
 
-export const mockPullRequestReviewItemType = {
-	kind: "review",
-	label: "Pull request review",
-	events: [event("submitted", "Pull request review submitted", true)],
-	aboutRoles: ["REVIEWER"],
-	readSources: pullRequestSources,
-	reviewOnStateDimensions: [],
-	applicabilityClauses: ["HAS_ITEMS"],
-	applicabilitySources,
-	feedbackOnWork: false,
-} satisfies PracticeItemTypeOption;
-
 export const mergeRequestOption = {
-	key: "gitlab.merge_request",
 	statuses: [],
 	provider: "GITLAB",
 	kind: "gitlab.merge_request",
 	practiceKind: mockPullRequestItemType.kind,
-	group: "Code",
 	name: { one: "merge request", many: "merge requests" },
-	part: { one: "file", many: "files" },
-	roles: mockPullRequestItemType.aboutRoles,
 	events: mockPullRequestItemType.events.map(({ name, label }) => ({
 		key: name,
-		practiceEvent: name,
 		label,
-		versionScheme: "HEAD_COMMIT" as const,
 	})),
-	peopleRoles: [],
-	onWork: [],
 } satisfies WorkOption;
 
 export const mockIssueItemType = {
@@ -147,7 +128,7 @@ export const mockIssueItemType = {
 } satisfies PracticeItemTypeOption;
 
 export const mockThreadItemType = {
-	kind: "conversation",
+	kind: "thread",
 	label: "Conversation",
 	events: [event("settled", "Discussion settled", true, ["SLACK"])],
 	aboutRoles: ["AUTHOR"],
@@ -175,13 +156,7 @@ export const mockDocumentItemType = {
 } satisfies PracticeItemTypeOption;
 
 export const mockDefinitionOptions = {
-	itemTypes: [
-		mockPullRequestItemType,
-		mockPullRequestReviewItemType,
-		mockIssueItemType,
-		mockThreadItemType,
-		mockDocumentItemType,
-	],
+	itemTypes: [mockPullRequestItemType, mockIssueItemType, mockThreadItemType, mockDocumentItemType],
 } satisfies PracticeDefinitionOptions;
 
 export function practiceValueOf(
@@ -189,7 +164,7 @@ export function practiceValueOf(
 ): PracticeDefinitionValue {
 	return {
 		slug: "keep-the-change-reviewable",
-		kind: "change",
+		kind: "pull_request",
 		groupSlug: null,
 		definition: definitionOf(overrides),
 	};

@@ -1,14 +1,11 @@
 import { Link } from "@tanstack/react-router";
-import { Library, ListChecks, MoreHorizontal, Plus } from "lucide-react";
+import { ListChecks, MoreHorizontal, Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useWorkOptions } from "@/domain/items/work-options";
 import { REVIEWED_BY_LABELS } from "@/domain/reviews/reviewed-by-defs";
 
 import { cn } from "cn";
 import type { Practice, PracticeGroup } from "@/api/types.gen";
-import type { AdoptablePractice } from "@/areas/learning/catalog/adoption/admin/catalog-adoption";
-import { PracticeListSkeleton } from "@/areas/learning/catalog/adoption/admin/PracticeSkeletons";
-import { WorkspaceAvailablePracticeList } from "@/areas/learning/catalog/adoption/admin/WorkspaceAvailablePracticeList";
 import {
 	type GroupDetails,
 	WorkspaceGroupDetailsDialog,
@@ -17,22 +14,13 @@ import {
 	type CatalogWorkType,
 	practiceKindFilters,
 } from "@/areas/learning/material/admin/constants";
-import { GroupVisualPicker } from "@/areas/learning/material/admin/GroupVisualPicker";
-import {
-	type CatalogEntryMoveActions,
-	type CatalogMoveActions,
-	SortableCatalogTree,
-	UNASSIGNED_CATALOG_BUCKET,
-} from "@/areas/learning/material/admin/SortableCatalogTree";
 import { FeedbackModeBadge } from "@/areas/learning/vocabulary/FeedbackModeBadge";
 import { PRACTICE_STATE_DEFS } from "@/areas/learning/vocabulary/practice-state-defs";
 import { PROFILE_VISIBILITY_DEFS } from "@/areas/learning/vocabulary/profile-visibility-defs";
 import { MetaRow } from "@/components/patterns/content/MetaRow";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
-import { Section } from "@/components/patterns/page/Section";
 import { FilterToggle } from "@/components/patterns/results/FilterToggle";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
-import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -48,7 +36,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { Switch } from "@/components/ui/switch";
-import { Toggle } from "@/components/ui/toggle";
 import { FeedbackModeSourceNote } from "@/domain/feedback/FeedbackModeSourceNote";
 import { itemKindNoun } from "@/domain/items/item-kinds";
 import { WorkTypeLabel } from "@/domain/items/WorkTypeLabel";
@@ -59,10 +46,14 @@ import {
 } from "@/domain/learning/practice-feedback-mode";
 import { practiceFormLevel } from "@/domain/navigation/practice-setup-address";
 import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
-import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
-
-import { WorkspaceCatalogOriginBadge, canResetToCatalog } from "./WorkspaceCatalogOriginBadge";
+import {
+	type CatalogEntryMoveActions,
+	type CatalogMoveActions,
+	SortableCatalogTree,
+	UNASSIGNED_CATALOG_BUCKET,
+} from "@/modules/learning/entry/SortableCatalogTree";
+import { GroupVisualPicker } from "@/modules/learning/outcomes/GroupVisualPicker";
 
 export type FocusFilter = string;
 
@@ -83,14 +74,6 @@ export interface PracticeCatalogPendingState {
 	creatingGroup: boolean;
 }
 
-export type LibraryState = PanelState<{ practices: AdoptablePractice[] }>;
-
-export interface PracticeLibrary {
-	open: boolean;
-	onOpenChange: (open: boolean) => void;
-	state: LibraryState;
-}
-
 export interface WorkspacePracticeCatalogProps {
 	itemTypes?: readonly CatalogWorkType[];
 	waiting?: ReadonlySet<string>;
@@ -109,19 +92,15 @@ export interface WorkspacePracticeCatalogProps {
 	 * after a confirmation dismissed while the delete ran.
 	 */
 	removedFocusId: string;
-	onResetGroup: (slug: string) => void;
 	onReorderGroups: (orderedSlugs: string[]) => void;
 	onSetGroupVisual: (group: PracticeGroup, patch: { icon?: string; color?: string }) => void;
 	onDeletePractice: (practice: Practice) => void;
 	/** Asks before the practice is stopped; see `WorkspaceStopPracticeDialog`. */
 	onStopPractice: (practice: Practice) => void;
 	onResumePractice: (practice: Practice) => void;
-	/** Asks before the catalog's version replaces the practice; see `WorkspaceResetToCatalogDialog`. */
-	onResetPractice: (practice: Practice) => void;
 	/** Saves the practice as a ZIP archive of its folder of files. */
 	onDownloadPractice: (practice: Practice) => void;
 	onMovePractice: (practiceSlug: string, groupSlug: string | null, position: number) => void;
-	library?: PracticeLibrary;
 }
 
 export function WorkspacePracticeCatalog({
@@ -138,24 +117,16 @@ export function WorkspacePracticeCatalog({
 	onSetGroupShownToDevelopers,
 	onDeleteGroup,
 	removedFocusId,
-	onResetGroup,
 	onReorderGroups,
 	onSetGroupVisual,
 	onDeletePractice,
 	onStopPractice,
 	onResumePractice,
-	onResetPractice,
 	onDownloadPractice,
 	onMovePractice,
-	library,
 }: WorkspacePracticeCatalogProps) {
 	const options = useWorkOptions();
-	const filters = practiceKindFilters(
-		library?.state.status === "ready" ? [...practices, ...library.state.practices] : practices,
-		focusFilter,
-		options,
-		itemTypes,
-	);
+	const filters = practiceKindFilters(practices, focusFilter, options, itemTypes);
 	const [namingGroup, setNamingGroup] = useState<PracticeGroup | null | undefined>(undefined);
 	const rows: PracticeRow[] = practices.map((practice) => ({
 		slug: practice.slug,
@@ -169,12 +140,6 @@ export function WorkspacePracticeCatalog({
 			.filter((practice) => focusFilter === "ALL" || practice.kind === focusFilter)
 			.map((practice) => practice.slug),
 	);
-	const visibleCatalogPractices =
-		library?.state.status === "ready"
-			? library.state.practices.filter(
-					(practice) => focusFilter === "ALL" || practice.kind === focusFilter,
-				)
-			: undefined;
 	const forceOpenGroupSlugs =
 		focusFilter === "ALL"
 			? undefined
@@ -188,27 +153,6 @@ export function WorkspacePracticeCatalog({
 	const inheritedFromFor = (practice: Practice) =>
 		(hasText(practice.groupSlug) ? groupNames.get(practice.groupSlug) : null) ?? null;
 
-	let catalogContent: ReactNode;
-	if (library?.state.status === "error") {
-		catalogContent = (
-			<QueryErrorAlert
-				error={library.state.error}
-				title="We could not load the catalog"
-				pending={library.state.pending}
-				onRetry={library.state.onRetry}
-			/>
-		);
-	} else if (visibleCatalogPractices) {
-		catalogContent = (
-			<WorkspaceAvailablePracticeList
-				practices={visibleCatalogPractices}
-				existingGroupSlugs={new Set(groups.map((group) => group.slug))}
-			/>
-		);
-	} else {
-		catalogContent = <PracticeListSkeleton rows={4} />;
-	}
-
 	return (
 		<div className="space-y-4">
 			<CatalogToolbar
@@ -218,21 +162,7 @@ export function WorkspacePracticeCatalog({
 				onCreateGroup={() => setNamingGroup(null)}
 				creatingGroup={pending.creatingGroup}
 				groupStructurePending={pending.groupStructure}
-				library={library}
 			/>
-			{library?.open === true && (
-				<Section
-					size="sm"
-					title="Instance catalog"
-					description="Add a practice to your workspace to get your own copy. Later catalog updates apply only when you accept them."
-					// Arrives rather than appears: the toggle is above it, so a section that simply exists
-					// on the next frame gives no clue where it came from. Short, and off under
-					// `prefers-reduced-motion`, where the arrival is the information and the travel is not.
-					className="rounded-lg border bg-muted/50 p-4 motion-safe:transition-[opacity,translate] motion-safe:duration-200 motion-safe:ease-enter motion-safe:starting:-translate-y-2 motion-safe:starting:opacity-0"
-				>
-					{catalogContent}
-				</Section>
-			)}
 			{focusFilter !== "ALL" && (
 				<p className="text-sm text-muted-foreground">Clear the filter to reorder practices.</p>
 			)}
@@ -260,12 +190,9 @@ export function WorkspacePracticeCatalog({
 						disabled={pending.groupSlugs.has(group.slug)}
 					/>
 				)}
-				renderGroupMeta={(group) => (
-					<>
-						{!group.shownToPeople && <StatusBadge def={PROFILE_VISIBILITY_DEFS.HIDDEN} />}
-						<WorkspaceCatalogOriginBadge origin={group.catalogOrigin} kind="group" />
-					</>
-				)}
+				renderGroupMeta={(group) =>
+					!group.shownToPeople && <StatusBadge def={PROFILE_VISIBILITY_DEFS.HIDDEN} />
+				}
 				renderGroupActions={(group, move) => (
 					<GroupActions
 						group={group}
@@ -277,7 +204,6 @@ export function WorkspacePracticeCatalog({
 						onSetShownToDevelopers={onSetGroupShownToDevelopers}
 						onDelete={onDeleteGroup}
 						removedFocusId={removedFocusId}
-						onReset={onResetGroup}
 					/>
 				)}
 				renderEntryContent={(row) => (
@@ -307,7 +233,6 @@ export function WorkspacePracticeCatalog({
 						onDelete={onDeletePractice}
 						onStop={onStopPractice}
 						onResume={onResumePractice}
-						onReset={onResetPractice}
 						onDownload={onDownloadPractice}
 					/>
 				)}
@@ -324,12 +249,12 @@ export function WorkspacePracticeCatalog({
 					className="min-h-56"
 					icon={<ListChecks aria-hidden />}
 					title="No practices yet"
-					description="Add one from the instance catalog, or write your own."
+					description="Write down how your team works."
 					action={
-						<Button onClick={() => library?.onOpenChange(true)} disabled={!library}>
-							<Library className="mr-1.5 size-4" aria-hidden />
-							Show catalog
-						</Button>
+						<DetailStackLink entry={practiceFormLevel()} className={buttonVariants()}>
+							<Plus />
+							Create practice
+						</DetailStackLink>
 					}
 				/>
 			) : (
@@ -375,7 +300,6 @@ function CatalogToolbar({
 	onCreateGroup,
 	creatingGroup,
 	groupStructurePending,
-	library,
 }: {
 	filters: ReturnType<typeof practiceKindFilters>;
 	focusFilter: FocusFilter;
@@ -383,7 +307,6 @@ function CatalogToolbar({
 	onCreateGroup: () => void;
 	creatingGroup: boolean;
 	groupStructurePending: boolean;
-	library?: PracticeLibrary;
 }) {
 	return (
 		<div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
@@ -401,14 +324,6 @@ function CatalogToolbar({
 				onChange={(filter) => onFocusFilterChange(filter)}
 			/>
 			<div className="grid gap-2 sm:flex">
-				<Toggle
-					variant="outline"
-					pressed={library?.open ?? false}
-					onPressedChange={(pressed) => library?.onOpenChange(pressed)}
-				>
-					<Library />
-					Show catalog
-				</Toggle>
 				<Button
 					variant="outline"
 					onClick={onCreateGroup}
@@ -439,7 +354,6 @@ function GroupActions({
 	onSetShownToDevelopers,
 	onDelete,
 	removedFocusId,
-	onReset,
 }: {
 	group: PracticeGroup;
 	move: CatalogMoveActions;
@@ -450,7 +364,6 @@ function GroupActions({
 	onSetShownToDevelopers: (group: PracticeGroup, shownToPeople: boolean) => void;
 	onDelete: (group: PracticeGroup) => void;
 	removedFocusId: string;
-	onReset: (slug: string) => void;
 }) {
 	const keepFocusOnPage = useFocusOnLeave(removedFocusId);
 	return (
@@ -494,11 +407,6 @@ function GroupActions({
 					>
 						{group.shownToPeople ? "Hide from Practices pages" : "Show on Practices pages"}
 					</DropdownMenuItem>
-					{canResetToCatalog(group.catalogOrigin) && (
-						<DropdownMenuItem disabled={pending} onSelect={() => onReset(group.slug)}>
-							Reset to catalog
-						</DropdownMenuItem>
-					)}
 					<DropdownMenuSeparator />
 					<DropdownMenuGroup>
 						<DropdownMenuLabel>Order</DropdownMenuLabel>
@@ -533,7 +441,6 @@ function PracticeActions({
 	onDelete,
 	onStop,
 	onResume,
-	onReset,
 	onDownload,
 }: {
 	practice: Practice;
@@ -545,7 +452,6 @@ function PracticeActions({
 	onDelete: (practice: Practice) => void;
 	onStop: (practice: Practice) => void;
 	onResume: (practice: Practice) => void;
-	onReset: (practice: Practice) => void;
 	onDownload: (practice: Practice) => void;
 }) {
 	// The server resumes no practice whose current version still has a script.
@@ -621,11 +527,6 @@ function PracticeActions({
 					</DropdownMenuRadioGroup>
 				</DropdownMenuGroup>
 				<DropdownMenuSeparator />
-				{canResetToCatalog(practice.catalogOrigin) && (
-					<DropdownMenuItem disabled={pending} onSelect={() => onReset(practice)}>
-						Reset to catalog
-					</DropdownMenuItem>
-				)}
 				{practice.state === "STOPPED" ? (
 					<DropdownMenuItem disabled={pending || hasScript} onSelect={() => onResume(practice)}>
 						Resume practice
@@ -692,7 +593,6 @@ function PracticeRowDetails({
 						<>
 							{practice.state === "STOPPED" && <StatusBadge def={PRACTICE_STATE_DEFS.STOPPED} />}
 							<FeedbackModeBadge feedbackMode={practice.feedbackMode.effective} />
-							<WorkspaceCatalogOriginBadge origin={practice.catalogOrigin} kind="practice" />
 						</>
 					}
 				/>

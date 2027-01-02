@@ -17,7 +17,7 @@ import {
 
 /** The only source of the practice. The server has it in its database, so no Git repository has to exist. */
 export const SOURCE = "scm.general-review-comments";
-const KIND = "change";
+const KIND = "pull_request";
 const BOARD_SOURCE = "design.work.elements";
 
 /** What creates a practice of the workspace's own that reads `sources` of a `kind` of work. */
@@ -135,7 +135,7 @@ export async function reviewedWorkspace({ gitlab = STAND_IN } = {}) {
 		feedbackMode: "AUTOMATIC",
 	});
 	await developer.json("PUT", "/user/ai-choice", { choice: "CLOUD" });
-	await developer.json("POST", "/user/profile/goals", { words: secrets.goal });
+	await developer.json("POST", "/user/plans/goals", { words: secrets.goal });
 	const asked = asRecord(
 		await developer.json("POST", `${place}/conversation/turns`, {
 			requestId: randomUUID(),
@@ -222,7 +222,7 @@ export async function reviewedBoard(
 	texts: ReturnType<typeof boardTexts>,
 ) {
 	const draft = {
-		kind: "design.board",
+		kind: "figma.board",
 		normalizer: "figma-selection/1",
 		document: boardWith(texts.board),
 		title: texts.board,

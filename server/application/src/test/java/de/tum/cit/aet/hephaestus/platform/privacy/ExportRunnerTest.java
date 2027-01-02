@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.platform.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
+import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Current;
@@ -73,7 +74,8 @@ class ExportRunnerTest extends BaseUnitTest {
                         "personalMessages",
                         "capturedWork",
                         "boardReviewChecks",
-                        "mentoringPlanMilestones");
+                        "goals",
+                        "planSteps");
     }
 
     @Test
@@ -141,18 +143,8 @@ class ExportRunnerTest extends BaseUnitTest {
         }
 
         @Override
-        public Map<String, Policy> stores() {
-            return Map.of(owner.name(), new Policy(true, false, false, false));
-        }
-
-        @Override
-        public Found find(Search search) {
-            throw new AssertionError("An export selects nothing");
-        }
-
-        @Override
-        public Result erase(Removal removal) {
-            throw new AssertionError("An export erases nothing");
+        public Map<String, Step> stores() {
+            return Map.of(owner.name(), mock(Step.class));
         }
 
         @Override

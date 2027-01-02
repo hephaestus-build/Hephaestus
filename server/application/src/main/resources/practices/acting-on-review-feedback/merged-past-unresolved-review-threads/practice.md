@@ -1,7 +1,7 @@
 ---
 format: hephaestus.practice/1
 name: Resolve open threads before merging
-kind: change
+kind: pull_request
 group: acting-on-review-feedback
 reviewOn:
   events:

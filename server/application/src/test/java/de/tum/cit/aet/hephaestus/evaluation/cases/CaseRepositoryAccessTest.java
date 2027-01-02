@@ -4,9 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess;
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess.Feature;
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess.Source;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.IssueItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.PullRequestItemDescriptor;
@@ -14,8 +11,12 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.Reposito
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Feature;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Source;
 import de.tum.cit.aet.hephaestus.reviews.runs.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.ToolManifests;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -36,7 +37,8 @@ class CaseRepositoryAccessTest extends BaseUnitTest {
         var pull = new ItemRef(WORKSPACE, PULL_REQUEST, new ItemKind("github.pull_request"), 7L);
         var repositories = mock(RepositoryReadAccess.class);
         var descriptors = new ItemDescriptorRegistry(
-                List.of(new PullRequestItemDescriptor(), new IssueItemDescriptor(), new RepositoryItemDescriptor()));
+                List.of(new PullRequestItemDescriptor(), new IssueItemDescriptor(), new RepositoryItemDescriptor()),
+                ToolManifests.all());
         var cases = new CaseRepositoryAccess(repositories, mock(ProductReferenceQuery.class), descriptors);
         for (var missing : Feature.values()) {
             var available = EnumSet.complementOf(EnumSet.of(missing));

@@ -1,5 +1,6 @@
 const work = "Work";
 const practices = "Practices";
+const learning = "Learning";
 const people = "People";
 const reviews = "Reviews";
 const mentoring = "Mentoring";
@@ -9,7 +10,7 @@ const workspaces = "Workspaces";
 const yours = "Yours";
 const workspace = "Workspace";
 const usage = "Usage and budget";
-const audit = "Audit log";
+const audit = "Change log";
 
 /**
  * The one list of page names, for the sidebar, the tabs, Search and the page titles. A page behind a
@@ -19,8 +20,8 @@ export const PAGE_LABELS = {
 	"ask-hephaestus": `${mentoring}: Conversation`,
 	"your-feedback": `${mentoring}: Feedback`,
 	"personal-goal": `${mentoring}: Goals`,
-	"your-mentoring-plans": `${mentoring}: Plans`,
-	"mentoring-plans": `${mentoring}: Plans: Manage`,
+	"your-programs": `${mentoring}: Programs`,
+	programs: `${mentoring}: Programs: Manage`,
 	activity: `${work}: ${yours}`,
 	"workspace-activity": `${work}: ${workspace}`,
 	"my-reviews": `${work}: My reviews`,
@@ -28,6 +29,14 @@ export const PAGE_LABELS = {
 	"practices-across-the-workspace": `${practices}: ${workspace}`,
 	"practice-setup": "Practice setup",
 	"create-practice": "Create practice",
+	"learning-outcomes": `${learning}: Outcomes`,
+	"learning-activities": `${learning}: Activities`,
+	"learning-resources": `${learning}: Resources`,
+	"learning-outcomes-setup": `${learning}: Outcomes: Manage`,
+	"learning-activities-setup": `${learning}: Activities: Manage`,
+	"learning-resources-setup": `${learning}: Resources: Manage`,
+	"learning-catalog": `${learning}: Take from the catalog`,
+	"learning-releases": `${learning}: New texts of the catalog`,
 	teams: people,
 	members: `${people}: Manage`,
 	"practice-reviews": "Overview",
@@ -50,7 +59,7 @@ export const PAGE_LABELS = {
 	"instance-workspaces": workspaces,
 	users: people,
 	"person-data": `${people}: Data requests`,
-	"practice-catalog": "Practice catalog",
+	"instance-learning-catalog": "Learning catalog",
 	"instance-ai-models": models,
 	"instance-ai-usage": `${models}: ${usage}`,
 	"instance-settings": settings,

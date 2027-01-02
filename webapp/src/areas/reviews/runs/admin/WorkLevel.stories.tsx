@@ -4,7 +4,12 @@ import type { ItemEvent, ReviewRef } from "@/api/types.gen";
 
 import { ReviewRequestedNotice } from "@/areas/reviews/runs/ReviewRequestedNotice";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
-import { eventLabel, reviewItem, trackerIssue } from "@/mocks/fixtures/review-items";
+import {
+	eventLabel,
+	reviewItem,
+	slackConversation,
+	trackerIssue,
+} from "@/mocks/fixtures/review-items";
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
@@ -18,14 +23,12 @@ import {
 	itemEventsOf,
 	mergedPullRequestFacts,
 	openIssueFacts,
-	pullRequestReviewItem,
 	checkCounts,
 	reviewDetailCompleted,
 	reviews,
 } from "@/mocks/fixtures/review-records";
+import { forgetFolds } from "@/stories/section-folds";
 import { levelsOpenedBy } from "@/test/detail-stack";
-import { forgetLevelFolds } from "./level-folds";
-import { SHEET_SECTIONS } from "./RecordSheet";
 import { itemLevel, reviewLevel } from "./review-levels";
 
 import { WorkLevel } from "./WorkLevel";
@@ -85,8 +88,8 @@ const meta = preview.meta({
 	),
 	// A fold is kept in this browser, so every story starts with all sections open.
 	beforeEach: () => {
-		forgetLevelFolds("work");
-		return () => forgetLevelFolds("work");
+		forgetFolds("work-level:");
+		return () => forgetFolds("work-level:");
 	},
 });
 
@@ -144,12 +147,7 @@ export const WithEvents = meta.story({
 		const panel = within(panelElement);
 		await expect(
 			panel.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent),
-		).toStrictEqual([
-			SHEET_SECTIONS.what,
-			"Reviews",
-			SHEET_SECTIONS.state,
-			SHEET_SECTIONS.technical,
-		]);
+		).toStrictEqual(["What it is", "Reviews", "State and history", "Technical"]);
 		// One line between each two sections, one section size, and every section folds.
 		await expectSectionLines(panelElement, 3);
 		await expectSectionHeadings(panelElement);
@@ -178,7 +176,7 @@ export const WithEvents = meta.story({
 export const FoldsASection = meta.story({
 	play: async ({ userEvent }) => {
 		const panel = within(await settledDrawerPanel());
-		const button = panel.getByRole("button", { name: SHEET_SECTIONS.what });
+		const button = panel.getByRole("button", { name: "What it is" });
 		const content = document.getElementById(String(button.getAttribute("aria-controls")));
 		await expect(button).toHaveAttribute("aria-expanded", "true");
 		await expect(content).not.toHaveAttribute("hidden");
@@ -196,8 +194,8 @@ export const FoldedFactsFail = meta.story({
 	play: async ({ args, mount, userEvent }) => {
 		await mount();
 		let panel = within(await settledDrawerPanel());
-		await userEvent.click(panel.getByRole("button", { name: SHEET_SECTIONS.what }));
-		await expect(panel.getByRole("button", { name: SHEET_SECTIONS.what })).toHaveAttribute(
+		await userEvent.click(panel.getByRole("button", { name: "What it is" }));
+		await expect(panel.getByRole("button", { name: "What it is" })).toHaveAttribute(
 			"aria-expanded",
 			"false",
 		);
@@ -230,7 +228,7 @@ export const FoldedFactsFail = meta.story({
 			</InLevelStack>,
 		);
 		panel = within(await settledDrawerPanel());
-		const restored = panel.getByRole("button", { name: SHEET_SECTIONS.what });
+		const restored = panel.getByRole("button", { name: "What it is" });
 		await expect(restored).toHaveAttribute("aria-expanded", "false");
 		await userEvent.click(restored);
 		await expect(restored).toHaveAttribute("aria-expanded", "true");
@@ -242,8 +240,8 @@ export const FoldedEventsFail = meta.story({
 	play: async ({ args, mount, userEvent }) => {
 		await mount();
 		let panel = within(await settledDrawerPanel());
-		await userEvent.click(panel.getByRole("button", { name: SHEET_SECTIONS.state }));
-		await expect(panel.getByRole("button", { name: SHEET_SECTIONS.state })).toHaveAttribute(
+		await userEvent.click(panel.getByRole("button", { name: "State and history" }));
+		await expect(panel.getByRole("button", { name: "State and history" })).toHaveAttribute(
 			"aria-expanded",
 			"false",
 		);
@@ -274,7 +272,7 @@ export const FoldedEventsFail = meta.story({
 			</InLevelStack>,
 		);
 		panel = within(await settledDrawerPanel());
-		const restored = panel.getByRole("button", { name: SHEET_SECTIONS.state });
+		const restored = panel.getByRole("button", { name: "State and history" });
 		await expect(restored).toHaveAttribute("aria-expanded", "false");
 		await userEvent.click(restored);
 		await expect(restored).toHaveAttribute("aria-expanded", "true");
@@ -325,9 +323,9 @@ export const IssueFacts = meta.story({
 	},
 });
 
-export const PartOfAPullRequest = meta.story({
+export const PartOfOtherWork = meta.story({
 	args: {
-		item: { status: "ready", item: pullRequestReviewItem },
+		item: { status: "ready", item: { ...slackConversation, parentId: reviewItem.id } },
 		events: { status: "ready", events: [] },
 		reviewList: noReviews,
 		facts: { status: "ready", facts: [] },
@@ -358,7 +356,7 @@ export const OnlyReviews = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByRole("list", { name: "Reviews of this work" })).toBeVisible();
-		await expect(panel.queryByRole("heading", { name: SHEET_SECTIONS.state })).toBeNull();
+		await expect(panel.queryByRole("heading", { name: "State and history" })).toBeNull();
 		await expect(panel.queryByText("No event was recorded on this work.")).toBeNull();
 	},
 });
@@ -383,7 +381,7 @@ export const Loading = meta.story({
 	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.queryByRole("heading", { name: SHEET_SECTIONS.what })).toBeNull();
+		await expect(panel.queryByRole("heading", { name: "What it is" })).toBeNull();
 		await expect(panel.queryByRole("link", { name: "Open review" })).toBeNull();
 	},
 });

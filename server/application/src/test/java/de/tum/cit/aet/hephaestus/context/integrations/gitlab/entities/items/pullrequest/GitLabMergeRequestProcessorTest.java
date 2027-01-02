@@ -14,7 +14,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmEventIdentity;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.actors.GitLabUserService;
@@ -40,6 +39,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mile
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.GitLabDeletedItems;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.Project;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.pullrequest.dto.GitLabMergeRequestEventDTO;
+import de.tum.cit.aet.hephaestus.context.sync.scm.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -342,6 +342,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
             Approval standing = approval(stored, NATIVE_APPROVER_ID, approvedAt);
             Approval withdrawn = approval(stored, NATIVE_USER_ID, null);
             withdrawn.setWithdrawnAt(approvedAt);
+            stored.setReviewersObservedAt(approvedAt);
+            stored.setReviewsReadWhole(true);
             var hook = new Hook(approved ? "approved" : "unapproved", "opened")
                     .at(LATER)
                     .head(HEAD)
@@ -354,13 +356,12 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
             assertThat(result).isSameAs(stored);
             assertThat(stored.getApproved()).isNull();
             assertThat(stored.getDetailedMergeStatus()).isNull();
+            assertThat(stored.isReviewsReadWhole()).isFalse();
             assertThat(standing.getApprovedAt()).isEqualTo(approvedAt);
             assertThat(standing.getWithdrawnAt()).isNull();
             assertThat(withdrawn.getWithdrawnAt()).isEqualTo(approvedAt);
             verify(approvals, never()).save(any());
-            assertThat(published())
-                    .noneMatch(event -> event instanceof ScmDomainEvent.ReviewSubmitted
-                            || event instanceof ScmDomainEvent.ReviewDismissed);
+            assertThat(published()).noneMatch(ScmDomainEvent.ReviewSubmitted.class::isInstance);
         }
 
         @Test
@@ -497,7 +498,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
             MergeRequest result = read(read);
 
             assertThat(result.getState()).isEqualTo(MergeRequest.State.OPENED);
-            assertThat(result.isDraft()).isEqualTo(draft);
+            assertThat(result.getDraft()).isEqualTo(draft);
             assertThat(published()).singleElement().isInstanceOf(ScmDomainEvent.PullRequestCreated.class);
         }
 
@@ -628,16 +629,19 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                     .thenReturn(user(300L, NATIVE_APPROVER_ID));
             var read = page();
             read.approvers = List.of(lookup(NATIVE_APPROVER_ID));
+            read.reviewers = List.of();
 
             read(read);
 
+            assertThat(row.isReviewsReadWhole()).isTrue();
+            assertThat(row.getReviewersObservedAt()).isNotNull();
             assertThat(gone.getWithdrawnAt()).isNotNull();
             assertThat(approvalRows)
                     .filteredOn(approval -> approval.getWithdrawnAt() == null)
                     .singleElement()
                     .satisfies(approval ->
                             assertThat(approval.getUser().getNativeId()).isEqualTo(NATIVE_APPROVER_ID));
-            assertThat(published()).noneMatch(ScmDomainEvent.ReviewEvent.class::isInstance);
+            assertThat(published()).noneMatch(ScmDomainEvent.ReviewSubmitted.class::isInstance);
         }
 
         /** The list of an open merge request gives no date. */
@@ -658,6 +662,33 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
 
             assertThat(approval.getWithdrawnAt()).isNull();
             assertThat(approval.getApprovedAt()).isNull();
+        }
+
+        @Test
+        void shouldRequireBothListsAtTheStoredTimeAndEveryReviewerState() {
+            MergeRequest row = stored();
+            Instant at = Instant.now().plusSeconds(60);
+            var read = page();
+            read.approvers = List.of();
+            read.reviewers = List.of();
+            read(read, at);
+            assertThat(row.isReviewsReadWhole()).isTrue();
+
+            read.reviewers = null;
+            read(read, at.minusSeconds(1));
+            assertThat(row.isReviewsReadWhole()).isTrue();
+            read(read, at.plusSeconds(1));
+            assertThat(row.isReviewsReadWhole()).isFalse();
+
+            read.reviewers =
+                    List.of(new GitLabMergeRequestProcessor.SyncReviewerData(lookup(NATIVE_APPROVER_ID), null));
+            when(users.findOrCreateUser(any(GitLabUserLookup.class), eq(PROVIDER_ID)))
+                    .thenAnswer(call -> lookup(NATIVE_APPROVER_ID).equals(call.getArgument(0))
+                            ? user(300L, NATIVE_APPROVER_ID)
+                            : user(200L, NATIVE_USER_ID));
+            read(read, at.plusSeconds(2));
+            verify(users).findOrCreateUser(lookup(NATIVE_APPROVER_ID), PROVIDER_ID);
+            assertThat(row.isReviewsReadWhole()).isFalse();
         }
 
         @Test
@@ -836,6 +867,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
         void shouldWithdrawAnApprovalThatGitLabNoLongerListsAndRenewItLater() {
             read(readAt, false, "not_approved", GitLabHeadPipeline.NOT_CAPTURED, List.of());
 
+            assertThat(stored.isReviewsReadWhole()).isTrue();
             assertThat(approval.getWithdrawnAt()).isEqualTo(readAt);
             assertThat(published()).isEmpty();
 
@@ -862,6 +894,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
         @ValueSource(strings = {"checking", "approvals_syncing"})
         void shouldConfirmNothingWhileGitLabStillSettlesTheMergeRequest(String status) {
             read(readAt, true, status, GitLabHeadPipeline.NOT_CAPTURED, List.of());
+            assertThat(stored.isReviewsReadWhole()).isFalse();
 
             assertThat(approval.getWithdrawnAt()).isNull();
             assertThat(stored.getApproved()).isNull();

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.context.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.WorkspaceApps;
+import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle;
@@ -66,12 +67,12 @@ class BoundClients implements ConnectionClients {
         return id == null || apps.getObject().available(receiver.workspaceId(), id);
     }
 
-    private Grant snapshot(Receiver receiver) {
+    private Grant snapshot(Receiver receiver, Use use) {
         return Objects.requireNonNull(transactions.execute(status -> {
             if (!workspaces.holdActive(receiver.workspaceId())) throw new SecurityException("Inactive workspace");
             var connection = connections
                     .findByIdAndWorkspaceId(receiver.connectionId(), receiver.workspaceId())
-                    .filter(row -> row.getState() == ConnectionState.ACTIVE)
+                    .filter(row -> row.getState() == ConnectionState.ACTIVE && (use == Use.REMOVE || !row.isPaused()))
                     .orElseThrow(() -> new SecurityException("Inactive connection"));
             if (!appAvailable(receiver, connection.getConfig())) throw new SecurityException("The app is unavailable");
             var kind = connection.getKind();
@@ -106,7 +107,8 @@ class BoundClients implements ConnectionClients {
     private enum Use {
         READ,
         SYNC,
-        WRITE
+        WRITE,
+        REMOVE
     }
 
     private boolean holds(Grant grant, Use use) {
@@ -125,7 +127,8 @@ class BoundClients implements ConnectionClients {
         // only if the grant is intact and the token metadata actually changed.
         return connections
                 .findByIdAndWorkspaceId(receiver.connectionId(), receiver.workspaceId())
-                .filter(row -> Objects.equals(row.getServerId(), grant.server())
+                .filter(row -> !row.isPaused()
+                        && Objects.equals(row.getServerId(), grant.server())
                         && sameSettings(grant.config(), row.getConfig())
                         && grant.team().equals(Objects.requireNonNullElse(row.getProviderAccountId(), ""))
                         && grant.origin().toString().equals(row.getOrigin())
@@ -150,7 +153,7 @@ class BoundClients implements ConnectionClients {
 
     private Bound bind(Receiver receiver, Use use) {
         outside();
-        var grant = snapshot(receiver);
+        var grant = snapshot(receiver, use);
         if (grant.credential().orElse(null) instanceof CredentialBundle.OAuthToken token
                 && grant.config().renewsToken()
                 && upkeep.getObject()
@@ -162,7 +165,7 @@ class BoundClients implements ConnectionClients {
                                         grant.version().lifecycle(),
                                         grant.version().credential()),
                                 token.expiresAt())) {
-            var stored = snapshot(receiver);
+            var stored = snapshot(receiver, use);
             if (stored.version().equals(grant.version())) throw new ExpiredCredentialException();
             var next = replacement(grant, stored);
             var renewed = prepare(next, use);
@@ -173,7 +176,7 @@ class BoundClients implements ConnectionClients {
         if (Boolean.TRUE.equals(transactions.execute(status -> holds(grant, use)))) return bound;
 
         // A token can rotate during the provider identity check. The caller has not used the client yet.
-        var next = replacement(grant, snapshot(receiver));
+        var next = replacement(grant, snapshot(receiver, use));
         var renewed = prepare(next, use);
         if (!bound.client().principal().equals(renewed.client().principal()))
             throw new SecurityException("The connection principal changed");
@@ -202,7 +205,13 @@ class BoundClients implements ConnectionClients {
                 .filter(t -> grant.provider().equals(t.provider()))
                 .toList());
         var transport = endpoint.bind(
-                receiver, grant.server(), grant.origin(), grant.team(), grant.version(), grant.credential());
+                receiver,
+                grant.server(),
+                grant.origin(),
+                grant.team(),
+                grant.version(),
+                grant.credential(),
+                use == Use.REMOVE ? ConnectionPurpose.PERSON_ERASURE : ConnectionPurpose.WORK);
         var identity = transport.principal();
         if (identity.server() != grant.server()
                 || !identity.integration().equals(grant.provider())
@@ -245,6 +254,11 @@ class BoundClients implements ConnectionClients {
     @Override
     public ConnectionClient open(Receiver receiver) {
         return bind(receiver, Use.READ).client();
+    }
+
+    @Override
+    public ConnectionClient openForRemoval(Receiver receiver) {
+        return bind(receiver, Use.REMOVE).client();
     }
 
     @Override

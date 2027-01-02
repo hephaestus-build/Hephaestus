@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Tool } from "@/api/types.gen";
 import { activityWordOf, workTypeOf } from "./workspace-tools";
 
-function tool(key: Tool["key"], typeKey: string, code: string): Tool {
+function tool(key: Tool["key"], kind: string, code: string): Tool {
 	return {
 		key,
 		name: key,
@@ -18,15 +18,9 @@ function tool(key: Tool["key"], typeKey: string, code: string): Tool {
 		],
 		types: [
 			{
-				key: typeKey,
-				kind: "code.request",
-				group: "Requests",
+				kind,
 				name: { one: "request", many: "requests" },
-				part: { one: "commit", many: "commits" },
 				events: [],
-				roles: [],
-				peopleRoles: [],
-				onWork: [],
 				statuses: [],
 			},
 		],
@@ -40,7 +34,7 @@ describe("the tools of a workspace", () => {
 	it("finds a type with the tool that has it, and no type of a tool the reader cannot see", () => {
 		expect(workTypeOf(tools, "gitlab.merge_request")).toMatchObject({
 			tool: { key: "GITLAB" },
-			type: { key: "gitlab.merge_request" },
+			type: { kind: "gitlab.merge_request" },
 		});
 		expect(workTypeOf(tools, "outline.document")).toBeUndefined();
 	});

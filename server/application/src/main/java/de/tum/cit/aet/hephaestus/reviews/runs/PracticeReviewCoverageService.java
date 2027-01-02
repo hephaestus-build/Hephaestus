@@ -201,7 +201,7 @@ public class PracticeReviewCoverageService {
         if (repository == null || scope.admitsRepository(repository, null, true)) return true;
         if (!scope.admitsRepository(repository, null, false)) return false;
         var work = productItems.find(workspaceId, itemId).orElse(null);
-        if (work == null || !ReviewPlanner.hasBaseBranch(work.kind())) return true;
+        if (work == null || !work.kind().isChange()) return true;
         try {
             String branch = productItems.pin(work, null).state().get("baseBranch");
             return branch == null || scope.admitsRepository(repository, branch, true);

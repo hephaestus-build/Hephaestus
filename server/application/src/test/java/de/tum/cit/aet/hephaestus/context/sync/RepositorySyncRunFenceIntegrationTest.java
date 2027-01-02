@@ -13,21 +13,22 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtur
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.contract.RepositorySelection;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecentRepositoryReads;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecentWindow;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReaders.ReaderListing;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReaders.ReadersRead;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncCursorKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncPass;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncTarget;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncType;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.ConnectedProjectRepository;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.RecentWindow;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncPass;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncType;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWrites;
+import de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleService;
@@ -219,9 +220,7 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
             assertThat(targets.beginListing(id, IntegrationKind.GITLAB)).isEqualTo(first.source());
             var session = targets.getSyncSession(id, IntegrationKind.GITLAB).orElseThrow();
             assertThat(session.connectionId()).isEqualTo(left.getId());
-            assertThat(session.syncTargets())
-                    .extracting(SyncTargetProvider.SyncTarget::id)
-                    .containsExactly(firstMonitor);
+            assertThat(session.syncTargets()).extracting(SyncTarget::id).containsExactly(firstMonitor);
             targets.updateScopeSyncTimestamp(id, first.source(), WorkspaceSyncStates.Part.TEAMS, at);
             targets.updateBackfillState(firstMonitor, SyncCursorKind.ISSUE, 45, 28, at);
             ended(() -> targets.updateBackfillState(secondMonitor, SyncCursorKind.ISSUE, 100, 40, at));
@@ -230,7 +229,7 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
         });
         second.run(() -> {
             assertThat(targets.getSyncTargetsForScope(id, IntegrationKind.GITLAB))
-                    .extracting(SyncTargetProvider.SyncTarget::id)
+                    .extracting(SyncTarget::id)
                     .containsExactly(secondMonitor);
             targets.updateScopeSyncTimestamp(id, second.source(), WorkspaceSyncStates.Part.ISSUE_TYPES, at);
         });

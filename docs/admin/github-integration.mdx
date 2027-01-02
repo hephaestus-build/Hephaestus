@@ -194,7 +194,9 @@ Hephaestus ends each connection separately.
 It closes a workspace if the installation was its last active GitHub or GitLab connection.
 If the event does not arrive, the daily check at 03:45 server time asks GitHub about missing installations before it ends connections.
 
-A closed workspace is suspended and keeps all its data.
+When such a connection ends, Hephaestus deletes its copies of GitHub Discussions and Projects at once.
+It keeps the other data of the connection, also if the workspace stays open.
+A closed workspace is suspended and keeps this data.
 
 If the instance [sends email](./set-up-email), every owner with a verified address gets an email, usually within one hour.
 The email comes again every 30 days while the workspace is closed and has no erasure date.

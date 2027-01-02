@@ -5,7 +5,7 @@ import {
 	countReviewFeedbackByReasonOptions,
 } from "@/api/@tanstack/react-query.gen";
 import type { ReasonCount } from "@/api/types.gen";
-import { reviewsActive } from "@/areas/reviews/hooks/use-practice-review-overview";
+
 import { utcDayWindow } from "@/lib/date-range-search";
 import { combinePanelStates, panelState, queryLoadState } from "@/lib/panel-state";
 import { keepSameSubject } from "@/runtime/tanstack-query/keep-same-subject";
@@ -13,8 +13,19 @@ import { ACTIVE_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 
 import { DELIVERED_STATES } from "./delivery-breakdown";
 import type { DeliveredByLocationState, WithheldByReasonState } from "./DeliveryBreakdownCard";
-import type { OutcomeScope } from "./review-outcomes";
-import type { ReviewOverviewState } from "./review-states";
+import type { OutcomeScope } from "./review-list-target";
+import { type ReviewOverviewState, reviewsActive } from "./review-states";
+
+/** Why feedback was not sent, counted over the days of the overview. */
+export function withheldByReasonOptions(
+	workspaceSlug: string,
+	days: ReturnType<typeof utcDayWindow>,
+) {
+	return countReviewFeedbackByReasonOptions({
+		path: { workspaceSlug },
+		query: { ...days, state: ["WITHHELD"] },
+	});
+}
 
 export interface DeliveryBreakdownReads {
 	delivered: DeliveredByLocationState;
@@ -49,10 +60,7 @@ export function useDeliveryBreakdown(
 		...live,
 	});
 	const withheldQuery = useQuery({
-		...countReviewFeedbackByReasonOptions({
-			path,
-			query: { ...days, state: ["WITHHELD"] },
-		}),
+		...withheldByReasonOptions(workspaceSlug, days),
 		...live,
 	});
 	return {

@@ -8,7 +8,6 @@ import static org.mockito.Mockito.doReturn;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.learning.practice.dto.PracticeDraftDTO;
-import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.learning.version.FolderWorkflow;
@@ -23,6 +22,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PracticeKinds;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -551,7 +551,7 @@ class PracticeWorkflowRoutesIntegrationTest extends BaseIntegrationTest {
     private Map<String, String> folder(String prompt) {
         return files.write(
                 new CatalogPracticeDocument(
-                        PracticeKind.of(KIND),
+                        PracticeKinds.of(KIND),
                         null,
                         versions.definitionOf(current(slug).getCurrentVersion())),
                 new FolderWorkflow(slug, slug, DefinitionTestFixtures.workflowFiles(prompt)));
@@ -579,7 +579,7 @@ class PracticeWorkflowRoutesIntegrationTest extends BaseIntegrationTest {
     private void share(String practice, String key, String packageKey) {
         long workspace = scenario.workspace().getId();
         var created = versions.create(new PracticeVersionService.NewPractice(
-                workspace, practice, PracticeKind.of(KIND), DEFINITION, null, 1, null));
+                workspace, practice, PracticeKinds.of(KIND), DEFINITION, null, 1, null));
         long workflow = packages.save(workspace, packageKey, DefinitionTestFixtures.workflowFiles("Read once."), null);
         versions.appendWithWorkflow(created, DEFINITION, new WorkflowPin(workflow, key), null);
     }

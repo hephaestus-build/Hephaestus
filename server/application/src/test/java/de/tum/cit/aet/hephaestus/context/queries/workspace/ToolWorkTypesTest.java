@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.queries.workspace;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -11,30 +12,12 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup.
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess;
-import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadItemDescriptor;
-import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentEvents;
-import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentItemDescriptor;
-import de.tum.cit.aet.hephaestus.context.entities.items.integrations.quillroom.QuillroomWork;
-import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.IssueItemDescriptor;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.PullRequestItemDescriptor;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.PullRequestReviewItemDescriptor;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.RepositoryItemDescriptor;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.BoardReviewChoices;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.IntegrationManifest;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkType;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabManifest;
-import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabMergeRequestDescriptor;
-import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabProjectDescriptor;
-import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabWorkItemDescriptor;
-import de.tum.cit.aet.hephaestus.context.integrations.outline.declaration.OutlineManifest;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.declaration.SlackManifest;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.WorkTypeDTO.WorkEventDTO;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import java.util.Map;
@@ -42,9 +25,6 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class ToolWorkTypesTest extends BaseUnitTest {
-    // Borrow a registration distinct from Outline. The test needs no new persisted provider value.
-    private static final IntegrationKind QUILLROOM = QuillroomWork.KIND;
-
     @Test
     void figmaConnectionAndPrivateSubmissionsAreIndependentSources() {
         var connections = mock(WorkspaceSources.class);
@@ -123,7 +103,6 @@ class ToolWorkTypesTest extends BaseUnitTest {
                 mock(RepositoryReadAccess.class),
                 identities,
                 providers);
-        var types = new ToolWorkTypes(new ItemDescriptorRegistry(List.of(new DocumentItemDescriptor())));
         var chat = "https://slack.com";
         var docs = "https://docs.example.test";
         when(identities.activeLinksForAccount(7L))
@@ -145,96 +124,23 @@ class ToolWorkTypesTest extends BaseUnitTest {
 
         assertThat(sources.visible(31L, 7L).keySet()).containsExactly(IntegrationKind.SLACK);
         assertThat(sources.visible(32L, 7L).keySet()).containsExactly(IntegrationKind.OUTLINE);
-        var document = types.of(new OutlineManifest()).getFirst();
-        assertThat(document.peopleRoles()).containsExactly("AUTHOR", "EDITOR");
-        assertThat(document.roles()).containsExactly(AboutRole.AUTHOR);
     }
 
     @Test
-    void shouldKeepScheduledEventsAndOnlyTheCopiesAndEventsOfThisProvider() {
-        var types = new ToolWorkTypes(new ItemDescriptorRegistry(List.of(
-                new ThreadItemDescriptor(),
-                new PullRequestItemDescriptor(),
-                new PullRequestReviewItemDescriptor(),
-                new GitLabProjectDescriptor(),
-                new GitLabMergeRequestDescriptor(),
-                new GitLabWorkItemDescriptor(),
-                new RepositoryItemDescriptor(),
-                new IssueItemDescriptor())));
-        var rows = types.of(new GitLabManifest());
-        var merge = rows.stream()
-                .filter(row -> row.kind().equals("gitlab.merge_request"))
-                .findFirst()
-                .orElseThrow();
-        assertThat(rows.stream()
-                        .filter(row -> row.kind().equals("gitlab.project"))
-                        .findFirst()
-                        .orElseThrow()
-                        .name()
-                        .one())
-                .isEqualTo("project");
-        assertThat(new PullRequestItemDescriptor().words().name().many()).isEqualTo("work");
-        assertThat(new PullRequestReviewItemDescriptor().words().name().one()).isEqualTo("review");
-        assertThat(merge.group()).isEqualTo("Code changes");
-        assertThat(merge.name().many()).isEqualTo("merge requests");
-        assertThat(merge.onWork()).containsExactly(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE);
-        assertThat(merge.events())
+    void shouldNameEachKindInTheWordsOfItsToolWithTheEventsThatTheToolSends() {
+        var rows = ToolWorkTypes.of(new GitLabManifest());
+        assertThat(rows)
+                .extracting(WorkTypeDTO::kind, row -> row.name().many())
+                .containsExactly(
+                        tuple("gitlab.merge_request", "merge requests"),
+                        tuple("gitlab.work_item", "issues"),
+                        tuple("gitlab.project", "projects"));
+        assertThat(rows.getFirst().events())
                 .extracting(WorkEventDTO::key)
-                .contains(ScmItemEvents.MERGE_REQUEST_OPENED.value())
-                .doesNotContain(ScmItemEvents.PULL_REQUEST_CHECKS_COMPLETED.value());
-        var thread = types.of(new SlackManifest(mock())).getFirst();
-        assertThat(thread.peopleRoles()).containsExactly("AUTHOR", "PARTICIPANT");
-        assertThat(thread.roles()).containsExactly(AboutRole.AUTHOR);
-        assertThat(thread.part().many()).isEqualTo("messages");
-        assertThat(thread.events()).extracting(WorkEventDTO::key).containsExactly("slack.thread.settled");
-        assertThat(thread.onWork()).isEmpty();
-    }
-
-    @Test
-    void shouldUseTheSameDocumentDescriptorForToolsWithDifferentEvents() {
-        var editor = new Quillroom();
-        var outline = new OutlineManifest();
-        var descriptors = new ItemDescriptorRegistry(List.of(new DocumentItemDescriptor()));
-
-        var types = new ToolWorkTypes(descriptors);
-        var chapter = types.of(editor).getFirst();
-        assertThat(chapter.kind()).isEqualTo(DocumentEvents.DOCUMENT.value());
-        assertThat(chapter.key()).isEqualTo("quillroom.chapter");
-        assertThat(chapter.name().one()).isEqualTo("chapter");
-        assertThat(chapter.part().one()).isEqualTo("section");
-        assertThat(chapter.events())
+                .contains(EventType.OPENED.wire())
+                .doesNotContain(EventType.CI_COMPLETED.wire());
+        assertThat(ToolWorkTypes.of(new SlackManifest(mock())).getFirst().events())
                 .extracting(WorkEventDTO::key)
-                .containsExactly(DocumentEvents.PUBLISHED.value(), DocumentEvents.UPDATED.value());
-        assertThat(chapter.onWork()).isEmpty();
-
-        var document = types.of(outline).getFirst();
-        assertThat(document.key()).isEqualTo("outline.document");
-        assertThat(document.name().one()).isEqualTo("document");
-        assertThat(document.events()).extracting(WorkEventDTO::key).contains(DocumentEvents.ARCHIVED.value());
-    }
-
-    private static final class Quillroom implements IntegrationManifest {
-        @Override
-        public IntegrationKind kind() {
-            return QUILLROOM;
-        }
-
-        @Override
-        public List<WorkType> workTypes() {
-            return List.of(new WorkType("chapter", DocumentEvents.DOCUMENT));
-        }
-
-        @Override
-        public ItemDescriptor.Words nameFor(ItemDescriptor descriptor) {
-            return new ItemDescriptor.Words("chapter", "chapters");
-        }
-
-        @Override
-        public ReviewContribution reviewContribution() {
-            return new ReviewContribution(
-                    Set.of(DocumentEvents.DOCUMENT),
-                    Set.of(DocumentEvents.PUBLISHED, DocumentEvents.UPDATED),
-                    Map.of());
-        }
+                .containsExactly("settled");
     }
 }

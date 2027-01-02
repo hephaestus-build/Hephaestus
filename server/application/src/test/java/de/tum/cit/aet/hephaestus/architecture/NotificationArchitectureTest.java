@@ -7,7 +7,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaEnumConstant;
 import de.tum.cit.aet.hephaestus.architecture.ServerParts.Use;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionRequest;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionRequest;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.Emails;
 import de.tum.cit.aet.hephaestus.notifications.subscriptions.EmailUnsubscribeLinks;
 import de.tum.cit.aet.hephaestus.notifications.subscriptions.NotificationSubscriptionService;

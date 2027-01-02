@@ -356,7 +356,7 @@ export function Icons() {
 const kinds = [
 	"github.issue",
 	"github.pull_request",
-	"github.pull_request_review",
+	"github.review",
 	"scm.comment",
 	"scm.branch",
 	"scm.file",

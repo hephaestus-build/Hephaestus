@@ -1,9 +1,8 @@
-import { expect, fn } from "storybook/test";
+import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { expectNoPageOverflow } from "@/stories/reflow";
 
-import { DisputeRecord } from "./DisputeRecord";
 import { FindingRecord } from "./FindingRecord";
 import { commentEvidence, DECISION, descriptionEvidence, Person, RUBRIC } from "./fixtures";
 
@@ -63,22 +62,6 @@ export const WithTheResponsiblePerson = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Author:")).toBeVisible();
 		await expect(canvas.getByText("Kim Lee")).toBeVisible();
-	},
-});
-
-/** One quiet action. The claim tells it from the "Dispute" of the next Finding. */
-export const WithTheAction = meta.story({
-	args: {
-		headingId: "finding-claim",
-		action: <DisputeRecord describedBy="finding-claim" onDispute={fn()} />,
-	},
-	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByRole("button", {
-				name: "Dispute",
-				description: "Your comment on the cache names the change and the reason for it.",
-			}),
-		).toBeVisible();
 	},
 });
 
@@ -151,25 +134,6 @@ export const ExplainsSeveralChecks = meta.story({
 	},
 });
 
-export const WithADispute = meta.story({
-	args: {
-		kind: "NEGATIVE",
-		severity: "MINOR",
-		claim: "The description names no issue.",
-		basis: "the practice Linked work",
-		evidence: descriptionEvidence,
-		dispute: (
-			<DisputeRecord
-				state="OPEN"
-				note="The issue is linked in the side panel of the pull request."
-			/>
-		),
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Open")).toBeVisible();
-	},
-});
-
 export const LongClaimOnPhone = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	args: {
@@ -181,7 +145,6 @@ export const LongClaimOnPhone = meta.story({
 			"a requirement of the work itself: docs/contributor/workspace-context.mdx says that access is checked on every request",
 		answers: [],
 		evidence: commentEvidence,
-		action: <DisputeRecord onDispute={fn()} />,
 	},
 	play: async () => {
 		await expectNoPageOverflow();

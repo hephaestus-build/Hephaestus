@@ -70,7 +70,7 @@ void test("the tool exposes its fields and repairs a malformed read without disp
 			assert.ok(schema.properties.kind !== undefined);
 			assert.deepEqual(
 				tool?.tools.map((t) => t.function.name),
-				["respond", "find", "open", "search", "follow"],
+				["respond", "find", "open", "search", "follow", "history"],
 			);
 			assert.equal(tool.tool_choice, "required");
 			if (index === 0) {

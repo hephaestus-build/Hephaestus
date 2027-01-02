@@ -9,7 +9,7 @@ import type {
 	Source,
 	Subject,
 } from "#src/reviews/workflows/contract/checks.ts";
-import type { PartType, SubjectType } from "#src/reviews/workflows/contract/items.ts";
+import type { SubjectType } from "#src/reviews/workflows/contract/items.ts";
 import type { PinnedRead, Read, ReadName, Some } from "#src/reviews/workflows/contract/kit.ts";
 
 /** What a model request shows, by address. The host holds the pages themselves. */
@@ -21,7 +21,6 @@ export const refs = (reads: readonly Read[] = []) =>
 interface Bridge {
 	criteria: readonly Criterion[];
 	reads: readonly Source[];
-	names: Partial<Record<PartType, string>>;
 	earlier: readonly EarlierFinding[];
 	item: string;
 	call: (op: string, fields: object) => Promise<unknown>;
@@ -36,7 +35,7 @@ interface Options {
 }
 
 /** The part of the kit that answers criteria. Publishing adds the name of the step as the last argument. */
-export function checksOf({ criteria, reads, names, earlier, item, call, named }: Bridge) {
+export function checksOf({ criteria, reads, earlier, item, call, named }: Bridge) {
 	const lists = new Map<SubjectType | undefined, Promise<Subject[]>>();
 	async function subjectsOf(type?: SubjectType) {
 		let pending = lists.get(type);
@@ -74,17 +73,33 @@ export function checksOf({ criteria, reads, names, earlier, item, call, named }:
 		}
 		return found;
 	}
-	async function sources(site = "sources") {
+	/** The open of an item answers its facts only, so its text is a read of its own. */
+	async function texts(site: string, items: readonly PinnedRead[]) {
 		const found: PinnedRead[] = [];
+		for (const { result } of items) {
+			if (
+				result.state === "opened" &&
+				result.partType === undefined &&
+				"text" in result.partTypes
+			) {
+				found.push(...(await all(site, "open", { item: result.item, partType: "text" })));
+			}
+		}
+		return found;
+	}
+	async function sources(site = "sources") {
+		// The item itself holds its title, its state and its people. No part repeats them.
+		const found: PinnedRead[] = await all(site, "open", { item });
 		for (const source of reads) {
 			if ("relation" in source) {
 				const { relation } = source;
-				const linked = await all(site, "follow", { item, partType: names.text, relation });
-				found.push(...linked, ...(await members(site, linked)));
+				const linked = await all(site, "follow", { item, relation });
+				const items = await members(site, linked);
+				found.push(...linked, ...items, ...(await texts(site, items)));
 				continue;
 			}
-			const partType = names[source.partType];
-			if (source.partType === "changed_file") {
+			const { partType } = source;
+			if (partType === "changed_file") {
 				// A diff is read file by file, because the whole of it can be too large for one answer.
 				const listed = await all(site, "search", { item, partType, text: "" });
 				found.push(...listed, ...(await members(site, listed)));

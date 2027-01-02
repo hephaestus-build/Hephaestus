@@ -40,7 +40,7 @@ public @interface ValidPracticeKind {
             } catch (IllegalArgumentException malformed) {
                 return false;
             }
-            return !kind.descriptors(items.all()).isEmpty();
+            return !items.reviewable(kind.value()).isEmpty();
         }
     }
 }

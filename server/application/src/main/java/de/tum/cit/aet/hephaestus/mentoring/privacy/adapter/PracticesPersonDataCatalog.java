@@ -14,9 +14,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.LiveJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackDeliveries;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackReplyDeletion;
@@ -64,35 +62,6 @@ import tools.jackson.databind.node.ObjectNode;
     "work_copy_generation.account_id",
     "review_feedback.account_id"
 })
-@PersonDataStores(
-        value = {
-            "feedback_response",
-            "feedback_copy",
-            "work_copy_generation",
-            "review_feedback",
-            "feedback_copy_location",
-            "slack_reply_deletion",
-            "feedback_basis",
-            "feedback_decision",
-            "feedback",
-            "check_mark",
-            "review_item_copied_identity",
-            "review_item",
-            "review_check",
-            "problem",
-            "check_mark_created_actor",
-            "check_mark_removed_actor",
-            "feedback_decision_actor",
-            "trial",
-            "review",
-            "review_batch",
-            "review_schedule"
-        },
-        dependents = {
-            @PersonDataStores.Dependent(table = "finding", store = "review_check"),
-            @PersonDataStores.Dependent(table = "problem_absence", store = "review_check"),
-            @PersonDataStores.Dependent(table = "evidence", store = "review_check")
-        })
 public class PracticesPersonDataCatalog implements PersonDataCatalog.ConversationStores, ConversationAccountErasure {
     /** Whether a finding {@code s} of the check {@code check} meets the condition, seen or not. */
     private static String aFindingOf(String check, String condition) {
@@ -248,7 +217,7 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog.Conversatio
     }
 
     @Override
-    public List<PersonDataContributor> contributors() {
+    public List<PersonDataCatalog.Store> contributors() {
         var places = new FeedbackCopyLocationPersonDataStore(jdbc, mapper, bindings);
         var copies = new ExternalFeedbackPersonDataStore(
                 custody,
@@ -263,7 +232,7 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog.Conversatio
                 "t.feedback_id",
                 FEEDBACK_IDS,
                 "id,workspace_id,feedback_id,kind,position,body,path,start_line,end_line,side,removal_asked_at,created_at");
-        return List.<PersonDataContributor>of(
+        return List.<PersonDataCatalog.Store>of(
                         new LiveJdbcPersonDataStore(
                                 jdbc,
                                 mapper,
@@ -410,6 +379,11 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog.Conversatio
                                 "id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,revision,about_account_id,about_role,outcome,summary,explanation,warrants,example_note,facts,recorded_at,replaced_at",
                                 "id,workspace_id",
                                 "") {
+                            @Override
+                            public List<String> dependentTables() {
+                                return List.of("finding", "problem_absence", "evidence");
+                            }
+
                             // Each row also names the account that the check is about. The admission of an erasure
                             // expires the ready exports of these accounts: account_export_erasure_admitted() reads
                             // them from the frozen selection.

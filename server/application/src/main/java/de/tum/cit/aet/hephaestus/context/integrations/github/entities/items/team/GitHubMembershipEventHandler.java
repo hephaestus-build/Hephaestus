@@ -9,8 +9,6 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubAccessReader;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubEventAction;
@@ -19,6 +17,8 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.team
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.team.membership.TeamMembership;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.team.membership.TeamMembershipRepository;
 import de.tum.cit.aet.hephaestus.context.sync.events.WorkEventHandling;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWrites;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWrites.SourceGrant;
 import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;

@@ -7,7 +7,7 @@ import { createLearningEntry } from "../../sdk/createLearningEntry.gen";
 import type { CreateLearningEntryData, CreateLearningEntryError } from "../../types.gen";
 
 /**
- * Start a competency or a material as a draft
+ * Start an entry as a draft
  */
 export const createLearningEntryMutation = (
 	options?: Partial<Options<CreateLearningEntryData>>,

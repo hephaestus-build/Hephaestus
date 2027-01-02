@@ -125,7 +125,7 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
         order.verify(unusedRepositories).lockForRemoval(List.of(101L));
         order.verify(context).exclude(List.of(WORKSPACE_ID));
         order.verify(repositories).clear(WORKSPACE_ID, null);
-        order.verify(eventPublisher).publishEvent(new ScmMirrorErasedEvent(WORKSPACE_ID, null, List.of(101L)));
+        order.verify(eventPublisher).publishEvent(new ScmMirrorErasedEvent(WORKSPACE_ID, null));
         order.verify(unusedRepositories).deleteIfUnused(101L);
     }
 
@@ -137,7 +137,7 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
         eraser.eraseWorkspaceScmMirror(WORKSPACE_ID);
 
         InOrder order = inOrder(eventPublisher, unusedRepositories);
-        order.verify(eventPublisher).publishEvent(new ScmMirrorErasedEvent(WORKSPACE_ID, null, List.of(101L, 300L)));
+        order.verify(eventPublisher).publishEvent(new ScmMirrorErasedEvent(WORKSPACE_ID, null));
         order.verify(unusedRepositories).deleteIfUnused(101L);
         order.verify(unusedRepositories).deleteIfUnused(300L);
     }
@@ -167,7 +167,7 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
 
         verify(links).release(WORKSPACE_ID, 7L);
         verify(settings).erase(WORKSPACE_ID, 7L);
-        verify(eventPublisher).publishEvent(new ScmMirrorErasedEvent(WORKSPACE_ID, 7L, List.of(101L)));
+        verify(eventPublisher).publishEvent(new ScmMirrorErasedEvent(WORKSPACE_ID, 7L));
         verify(repositories).clear(WORKSPACE_ID, 7L);
         verify(unusedRepositories).deleteIfUnused(101L);
     }

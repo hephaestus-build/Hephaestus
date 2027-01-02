@@ -1,13 +1,9 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { lazy, useState } from "react";
+import { filePages, boardPages, boardInsights } from "@/areas/context/items/figma/figma-work-cache";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-import {
-	getFigJamInsightsOptions,
-	listFigmaFilesInfiniteOptions,
-	listFigJamBoardsInfiniteOptions,
-} from "@/api/@tanstack/react-query.gen";
 import { periodFromSearch, periodUtcDays } from "@/areas/context/items/activity/activity-period";
 import type { WorkSearch } from "@/areas/context/items/activity/activity-search";
 import { BoardNumbers } from "@/areas/context/items/figma/BoardNumbers";
@@ -24,8 +20,12 @@ import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/i
 import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
-import { byProvider } from "@/domain/integrations/registry";
 import { useWorkConnections } from "./-use-work-connections";
+
+const FigmaAccess = lazy(async () => {
+	const access = await import("@/app/work/FigmaAccessContainer");
+	return { default: access.FigmaAccessContainer };
+});
 
 const SIZE = 20;
 
@@ -49,7 +49,6 @@ export default function BoardsWork({ tool, workspaceSlug, search, frame }: ToolW
 	const enabled = search.view === "yours" || search.person === undefined;
 
 	const provider = tool.toUpperCase();
-	const Access = byProvider.get(provider)?.memberAccess?.Panel;
 	const connections = useWorkConnections(workspaceSlug)?.filter(
 		(origin) => origin.provider === provider && /^[1-9]\d*$/u.test(origin.sourceKey),
 	);
@@ -63,7 +62,7 @@ export default function BoardsWork({ tool, workspaceSlug, search, frame }: ToolW
 		(!includeFiles || !filter.name) &&
 		(!search.type || search.type.length === 0 || search.type.includes("figma.board"));
 	const options = {
-		...listFigmaFilesInfiniteOptions({ path, query: filter }),
+		...filePages(workspaceSlug, filter),
 		initialPageParam: { path, query: { cursor: undefined } },
 		getNextPageParam: nextCursorOf,
 	};
@@ -71,7 +70,7 @@ export default function BoardsWork({ tool, workspaceSlug, search, frame }: ToolW
 	useQueryReadRefusal(options.queryKey, files.isError, files.error);
 	const filesPaused = usePausedNextPage(options.queryKey, files.fetchStatus);
 	const boardsOptions = {
-		...listFigJamBoardsInfiniteOptions({ path, query: { ...days, size: SIZE } }),
+		...boardPages(workspaceSlug, { ...days, size: SIZE }),
 		initialPageParam: { path, query: { cursor: undefined } },
 		getNextPageParam: nextCursorOf,
 	};
@@ -79,7 +78,7 @@ export default function BoardsWork({ tool, workspaceSlug, search, frame }: ToolW
 	useQueryReadRefusal(boardsOptions.queryKey, boards.isError, boards.error);
 	const paused = usePausedNextPage(boardsOptions.queryKey, boards.fetchStatus);
 	const insights = useQuery({
-		...getFigJamInsightsOptions({ path, query: days }),
+		...boardInsights(workspaceSlug, days),
 		enabled: includeBoards,
 	});
 
@@ -162,9 +161,8 @@ export default function BoardsWork({ tool, workspaceSlug, search, frame }: ToolW
 		list: (
 			<div className="space-y-4">
 				{includeFiles &&
-					Access &&
 					connections?.map((origin) => (
-						<Access
+						<FigmaAccess
 							key={origin.sourceKey}
 							workspaceSlug={workspaceSlug}
 							connectionId={Number(origin.sourceKey)}

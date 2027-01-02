@@ -25,9 +25,12 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.context.connections.connection.LockedConnection;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.context.connections.inbox.StoredEvents;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncProgress;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemImports;
 import de.tum.cit.aet.hephaestus.context.entities.items.conformance.ListingContract;
 import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.FoundBy;
@@ -59,11 +62,9 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.dom
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineMembershipRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.identity.OutlineAuthors;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.sync.jobs.OutlineMirrorRetentionService.Cleanup;
-import de.tum.cit.aet.hephaestus.context.queries.ItemImports;
 import de.tum.cit.aet.hephaestus.context.sync.MutableClock;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRunFence;
-import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
@@ -1522,7 +1523,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         verify(events)
                 .publishEvent(new ProviderOccasion(
                         new ItemRef(WORKSPACE, 71L, DocumentEvents.DOCUMENT, CONNECTION),
-                        DocumentEvents.ARCHIVED,
+                        EventType.ARCHIVED,
                         null,
                         T2,
                         FoundBy.SYNC,

@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.runs.checks.history;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
@@ -32,7 +30,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -56,7 +53,6 @@ public class PracticeProfileReviewService {
     private final ReviewSummaryQueryService reviews;
     private final OwnItemReviews traces;
     private final EvidenceAuthorization authorization;
-    private final WorkItems items;
 
     private static final Comparator<List<CheckView>> OLDEST_FIRST = Comparator.comparing(
                     (List<CheckView> v) -> v.getFirst().review().getCreatedAt())
@@ -80,21 +76,13 @@ public class PracticeProfileReviewService {
         if (account.isEmpty()) return Page.empty(page);
         var rows = checks.forDevelopersSince(
                 ws.id(), List.of(account.get()), since == null ? Instant.EPOCH : since, false);
-        boolean includeReviewChildren = itemId != null
-                && items.kinds(ws.id(), Set.of(itemId)).values().stream()
-                        .map(ItemKind::new)
-                        .anyMatch(ItemKind::isChange);
         var byReview = new LinkedHashMap<UUID, List<CheckView>>();
         // Narrowing and paging read no source freshness, so only the page's views read it, below.
         views.viewsOnDemand(ws.id(), rows).stream()
                 .filter(v -> itemKinds == null
                         || itemKinds.isEmpty()
                         || itemKinds.contains(v.item().kind()))
-                .filter(v -> itemId == null
-                        || v.check().itemId() == itemId
-                        || (includeReviewChildren
-                                && new ItemKind(v.item().kind()).common().equals("review")
-                                && Long.toString(itemId).equals(v.item().parentId())))
+                .filter(v -> itemId == null || v.check().itemId() == itemId)
                 .filter(v -> groupSlug == null
                         || (v.practice().group() != null
                                 && v.practice().group().slug().equals(groupSlug)))

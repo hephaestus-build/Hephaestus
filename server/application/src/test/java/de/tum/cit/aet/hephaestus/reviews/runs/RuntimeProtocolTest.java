@@ -129,7 +129,7 @@ class RuntimeProtocolTest {
                 .put("at", "2027-01-01T00:00:00Z")
                 .put("state", "running");
         step.putArray("path").add("n");
-        for (String op : new String[] {"find", "open", "search", "follow"}) {
+        for (String op : new String[] {"find", "open", "search", "follow", "history"}) {
             step.put("operation", op);
             RuntimeProtocol.event(event);
         }

@@ -8,11 +8,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionState;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionStopReason;
-import de.tum.cit.aet.hephaestus.context.commands.action.AgentActions;
-import de.tum.cit.aet.hephaestus.context.commands.action.LaneAction;
-import de.tum.cit.aet.hephaestus.context.commands.action.Wanted;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionState;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionStopReason;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.AgentActions;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.LaneAction;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.Wanted;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;

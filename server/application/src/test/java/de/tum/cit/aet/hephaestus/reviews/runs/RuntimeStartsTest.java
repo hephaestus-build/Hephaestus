@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.telemetry.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.requests.spi.ReviewStart;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import java.time.Clock;
@@ -330,6 +331,18 @@ class RuntimeStartsTest {
         }
 
         verify(outcomes).fail(7, run, "WITHHELD");
+    }
+
+    @Test
+    void theRunKnowsTheCorrectionsOfItsStartBody() {
+        var run = new ReviewRun(
+                7, UUID.randomUUID(), RuntimeProtocol.object(), RuntimeProtocol.object(), null, Instant.EPOCH);
+        assertThat(run.toldCorrections()).isEmpty();
+        var told = UUID.randomUUID();
+        var body = RuntimeProtocol.object();
+        body.putObject("questions").putArray("corrections").addObject().put("id", told.toString());
+        run.prepare(body);
+        assertThat(run.toldCorrections()).containsExactly(told);
     }
 
     @Test

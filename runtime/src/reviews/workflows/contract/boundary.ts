@@ -3,7 +3,6 @@ import type { Readers } from "#src/mentoring/sessions/together/forms.ts";
 import type { Edit, Finding, Saved, Steering, Trial } from "./calibration.ts";
 import type { Assigned, Correction, EarlierFinding, RunResult, Source } from "./checks.ts";
 import type { RunEvent } from "./graph.ts";
-import type { PartType } from "./items.ts";
 import type { QuestionEnd } from "./question.ts";
 import type {
 	Assignment,
@@ -54,8 +53,6 @@ type ReviewStart = Assignment & {
 export interface Questions {
 	reads: readonly Source[];
 	criteria: Some<Assigned>;
-	/** The names under which the tools read each type of part. */
-	names: Partial<Record<PartType, string>>;
 	earlier: readonly (EarlierFinding & { criteria: readonly string[] })[];
 	/** The answers of people that are in force about this item. */
 	corrections?: readonly Correction[];

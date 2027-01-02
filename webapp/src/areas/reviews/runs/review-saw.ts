@@ -17,7 +17,7 @@ export const OUTCOME_COUNT_KEYS = {
 } as const satisfies Record<Outcome, keyof ReviewCheckCounts>;
 
 /** How many practices the review recorded something about for the reader. */
-export function practicesReviewed(saw: ReviewSaw): number {
+function practicesReviewed(saw: ReviewSaw): number {
 	const { met, notMet, doesNotApply, couldNotDetermine } = saw.checks;
 	return met + notMet + doesNotApply + couldNotDetermine;
 }

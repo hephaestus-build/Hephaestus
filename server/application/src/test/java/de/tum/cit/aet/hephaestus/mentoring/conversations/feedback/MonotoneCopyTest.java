@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.context.commands.action.DeliveryKeys;
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackSendState;
-import de.tum.cit.aet.hephaestus.context.commands.spi.WorkCopyGenerations;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackSendState;
+import de.tum.cit.aet.hephaestus.context.actions.spi.WorkCopyGenerations;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackState;
 import java.util.Objects;

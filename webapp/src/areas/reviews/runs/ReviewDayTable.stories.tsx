@@ -2,6 +2,7 @@ import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { ItemRef } from "@/api/types.gen";
 
+import { RecordTimeCell } from "@/areas/reviews/runs/RecordTimeCell";
 import { TableRow } from "@/components/ui/table";
 import { formatWeekdayDay } from "@/lib/dates";
 import {
@@ -12,9 +13,9 @@ import {
 } from "@/mocks/fixtures/review-items";
 import { expectNoPageOverflow, expectWithinViewport } from "@/stories/reflow";
 import { earlierToday, minutesBefore } from "@/stories/story-clock";
-import { RecordTimeCell } from "./RecordTable";
 
-import { ReviewDayTable, ReviewItemCell } from "./ReviewDayTable";
+import { ReviewDayTable } from "./ReviewDayTable";
+import { ReviewItemCell } from "./ReviewItemCell";
 
 const sampleReview: { item: ItemRef; at: Date } = { item: reviewItem, at: earlierToday(30) };
 

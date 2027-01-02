@@ -1,21 +1,27 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Fragment, useState, type ReactElement, type ReactNode } from "react";
-import {
-	cancelReviewMutation,
-	getMyEvaluationTraceQueryKey,
-	getReviewQueryKey,
-} from "@/api/@tanstack/react-query.gen";
 import { repeatMyCheck, stopMyReview } from "@/api/sdk.gen";
+import type { RunSummary } from "@/api/types.gen";
 import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
-import type { Check, LiveReviewData, Selection } from "./live-review";
-import { liveReview, selectionAddress, selectionAt, type ReviewRuns } from "./live-review-data";
+import type {
+	Check,
+	LiveReviewAddress,
+	LiveReviewData,
+	ReviewRuns,
+	Selection,
+} from "./live-review";
+import {
+	type LiveReviewInput,
+	liveReview,
+	selectionAddress,
+	selectionAt,
+} from "./live-review-data";
 import { LiveReview, type LiveReviewState } from "./LiveReview";
 import type { ReviewPlace } from "./review-place";
-import type { LiveReviewAddress, LiveReviewRead } from "./use-live-review";
 
 /** The open run, check or step, for the section that shows it. */
 interface OpenSelection {
@@ -24,6 +30,22 @@ interface OpenSelection {
 	onSelect: (selection?: Selection) => void;
 	/** Actions on the open check, such as Run again. */
 	checkActions?: (check: Check) => ReactNode;
+}
+
+/** The review that the page shows, read by the parts that answer for it. */
+export interface LiveReviewRead extends Pick<LiveReviewInput, "checks"> {
+	review: LiveReviewInput["review"] | undefined;
+	/** The workflow runs that the reader may see. */
+	runs: readonly RunSummary[];
+	failure?: Pick<Extract<LiveReviewState, { status: "error" }>, "error" | "pending" | "onRetry">;
+	/**
+	 * The review has no workflow run that the reader may see: an earlier review, or one that is not
+	 * operational. The host then shows the review without its runs.
+	 */
+	absent: boolean;
+	readAgain: () => Promise<void>;
+	/** Cancels a review of the workspace. A reader stops a review of their own work through its run. */
+	cancellation: { pending: boolean; failed: boolean; run: () => void };
 }
 
 export interface LiveReviewContainerProps extends LiveReviewAddress {
@@ -45,19 +67,12 @@ export interface LiveReviewContainerProps extends LiveReviewAddress {
 }
 
 function liveState(
-	{ query, review, runs, checks }: LiveReviewRead,
+	{ failure, review, runs, checks }: LiveReviewRead,
 	traces: ReviewRuns,
 	feedback: readonly string[],
 ): LiveReviewState {
-	if (query.isError) {
-		return {
-			status: "error",
-			error: query.error,
-			pending: query.isFetching,
-			onRetry: () => {
-				void query.refetch();
-			},
-		};
+	if (failure !== undefined) {
+		return { status: "error", ...failure };
 	}
 	if (review === undefined || runs.length === 0) {
 		return { status: "loading" };
@@ -89,20 +104,13 @@ export function LiveReviewContainer({
 	own,
 }: LiveReviewContainerProps) {
 	const navigate = useNavigate();
-	const client = useQueryClient();
 	const [kept, keep] = useState<ReviewPlace>({});
-	const path = { workspaceSlug, reviewId };
-	const refresh = async () =>
-		client.invalidateQueries({
-			queryKey: own ? getMyEvaluationTraceQueryKey({ path }) : getReviewQueryKey({ path }),
-		});
 	const stop = useMutation({
 		mutationFn: async (run: string) =>
 			stopMyReview({ path: { workspaceSlug, review: reviewId, run }, throwOnError: true }),
 		retry: false,
-		onSuccess: refresh,
+		onSuccess: live.readAgain,
 	});
-	const cancel = useMutation({ ...cancelReviewMutation(), onSuccess: refresh });
 	const request = useRequestPracticeReview(workspaceSlug);
 	const itemId = live.review?.item.id;
 	const state = liveState(live, traces, feedback);
@@ -140,9 +148,8 @@ export function LiveReviewContainer({
 		};
 	} else if (!own) {
 		cancelAction = {
-			pending: cancel.isPending,
-			failed: cancel.isError ? "Couldn’t cancel the review." : undefined,
-			run: () => cancel.mutate({ path }),
+			...live.cancellation,
+			failed: live.cancellation.failed ? "Couldn’t cancel the review." : undefined,
 		};
 	}
 

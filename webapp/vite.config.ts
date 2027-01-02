@@ -63,7 +63,7 @@ const viteConfig = defineConfig(({ command, mode }) => ({
 			autoCodeSplitting: true,
 			routesDirectory: "./src",
 			virtualRouteConfig: routes,
-			routeFileIgnorePattern: String.raw`^__root\.tsx$`,
+			routeFileIgnorePattern: String.raw`^(?:__root|_authenticated|admin|route)\.tsx$`,
 		}),
 		...appSourcePlugins(),
 		checkoutMeta(),

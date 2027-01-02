@@ -12,13 +12,7 @@ import { Stateful } from "@/stories/stateful";
 import { minutesBefore } from "@/stories/story-clock";
 import { precedes } from "@/test/dom";
 
-import {
-	busyReviewQueue,
-	feedbackCounts,
-	idleReviewQueue,
-	workspacePractices,
-} from "@/mocks/fixtures/review-records";
-import { DeliveryOverview, type DeliveryOverviewProps } from "./DeliveryOverview";
+import { DeliveryOverview, type DeliveryOverviewProps } from "@/app/reviews/DeliveryOverview";
 import {
 	practiceReviewTiming,
 	deliveredCounts,
@@ -27,7 +21,13 @@ import {
 	readyReviewOverview,
 	reviewOverviewScope,
 	withheldByReasonCounts,
-} from "./overview-fixtures";
+} from "@/mocks/fixtures/review-overview";
+import {
+	busyReviewQueue,
+	feedbackCounts,
+	idleReviewQueue,
+	workspacePractices,
+} from "@/mocks/fixtures/review-records";
 import {
 	PracticeReviewOverviewPage,
 	type PracticeReviewOverviewPageProps,

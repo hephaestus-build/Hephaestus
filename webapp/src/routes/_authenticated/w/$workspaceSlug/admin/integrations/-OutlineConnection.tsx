@@ -1,15 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { getWorkspaceOptions } from "@/api/@tanstack/react-query.gen";
+import { syncStopped as stopsSync } from "@/areas/context/connections/lib/live-connection";
 import { reviewReading } from "@/areas/context/connections/lib/review-reading";
 import {
 	credentialConfirmation,
 	useCredentialDraft,
-} from "@/routes/_authenticated/-credential-confirmation";
+} from "@/modules/accounts/signin/credential-confirmation";
+import { workspaceDetailsOptions } from "@/modules/organizations/workspaces/workspace-cache";
 import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
 import { retainedRead, type RetainedReadState } from "@/runtime/tanstack-query/retained-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 import { MissingConnection } from "./-MissingConnection";
+import { pauseSetup } from "./-PauseSetup";
 import type { ConnectionLevelProps } from "./-RepositoryConnection";
 import { ReviewSetup } from "./-ReviewSetup";
 
@@ -18,6 +20,7 @@ import { OUTLINE_HEADING_ID } from "@/areas/context/connections/admin/integratio
 import { WorkspaceOutlineConnection } from "@/areas/context/connections/admin/integrations/WorkspaceOutlineConnection";
 import { useOutlineIntegration } from "@/areas/context/connections/hooks/use-outline-integration";
 import { toolSource } from "@/domain/integrations/tools";
+import { useRefreshWorkspace } from "@/modules/organizations/workspaces/use-workspace-details";
 
 export function OutlineConnection({
 	workspaceSlug: slug,
@@ -27,7 +30,12 @@ export function OutlineConnection({
 	draft: stored,
 	onConnected,
 }: ConnectionLevelProps) {
-	const outline = useOutlineIntegration(slug, { connectionId: selectedId, onConnected });
+	const refreshWorkspace = useRefreshWorkspace(slug);
+	const outline = useOutlineIntegration(slug, {
+		connectionId: selectedId,
+		onConnected,
+		onSyncEnded: refreshWorkspace,
+	});
 	const draft = useCredentialDraft(stored);
 	const [address, setAddress] = useState(draft && "address" in draft ? draft.address : undefined);
 	const { error, reset, serverUrl } = outline.credentialWrite;
@@ -44,13 +52,12 @@ export function OutlineConnection({
 	);
 	const cleanupId = outline.cleanupConnectionId ?? selectedId;
 	const { connectionId, hasConnection, collections, entry } = outline;
-	const workspaceOptions = getWorkspaceOptions({ path: { workspaceSlug: slug } });
+	const workspaceOptions = workspaceDetailsOptions(slug);
 	const workspace = useQuery({ ...workspaceOptions, enabled: collections !== undefined });
 	useQueryReadRefusal(workspaceOptions.queryKey, workspace.isError, workspace.error);
 	const settings = retainedRead(workspace).data;
 	const notEnabled = outline.accessProps.noActionReason === "NOT_ENABLED";
-	// The server stops the sync of a connection with such a problem, and offers no action on it.
-	const syncStopped = entry?.noActionReason === "PROBLEM";
+	const syncStopped = stopsSync(entry);
 
 	let state: RetainedReadState = { status: "ready" };
 	if (outline.isLoading) {
@@ -111,6 +118,7 @@ export function OutlineConnection({
 				)
 			}
 			history={hasConnection ? outline.jobHistoryProps : undefined}
+			pause={ready && pauseSetup(slug, entry, toolSource(kind).name)}
 			disconnect={ready ? outline.disconnectProps : undefined}
 			cleanup={
 				typeof cleanupId === "number" && (

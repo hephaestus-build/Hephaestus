@@ -15,8 +15,8 @@ import static org.mockito.Mockito.when;
 import com.slack.api.SlackConfig;
 import com.slack.api.model.ResponseMetadata;
 import com.slack.api.model.view.View;
-import de.tum.cit.aet.hephaestus.context.commands.action.DeliveryMarkers.SlackConversation;
-import de.tum.cit.aet.hephaestus.context.commands.egress.EgressGuards;
+import de.tum.cit.aet.hephaestus.context.actions.egress.EgressGuards;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.DeliveryMarkers.SlackConversation;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageGrant;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
@@ -595,6 +595,24 @@ class SlackMessageServiceTest extends BaseUnitTest {
             } finally {
                 local.close();
             }
+        }
+    }
+
+    /** An admin who sees half of the channels cannot know that the others exist. */
+    @Test
+    void shouldFailInsteadOfListingOnlyTheChannelsOfTheFirstPage() throws Exception {
+        try (MockWebServer slackApi = new MockWebServer()) {
+            slackApi.start();
+            slackApi.enqueue(json("{\"ok\":true,\"channels\":[{\"id\":\"C1\",\"name\":\"one\"}],"
+                    + "\"response_metadata\":{\"next_cursor\":\"c2\"}}"));
+            slackApi.enqueue(new MockResponse.Builder().code(503).build());
+            try (LocalSlackMessages local = localService(slackApi)) {
+                assertThatThrownBy(() -> local.listConversations(42L))
+                        .isInstanceOfSatisfying(
+                                SlackSendException.class,
+                                failed -> assertThat(failed.slackError()).isEqualTo("transport_failure"));
+            }
+            assertThat(slackApi.getRequestCount()).isEqualTo(2);
         }
     }
 

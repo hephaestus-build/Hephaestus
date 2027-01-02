@@ -438,7 +438,7 @@ public final class WorkspaceTestFixtures {
 
     /** Retained monitors in a fixture that exercises no live connection still need an owner. */
     public static long retainedSource(long workspaceId) {
-        return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc().queryForObject("""
+        return Objects.requireNonNull(monitorJdbc().queryForObject("""
                 INSERT INTO connection(workspace_id,kind,credentials_associated_data,state,config,server_url,origin)
                 VALUES (?,'GITHUB',gen_random_uuid()::text,'DISCONNECTED','{"mode":"GITHUB_PAT"}',
                         'https://github.com','https://github.com') RETURNING id

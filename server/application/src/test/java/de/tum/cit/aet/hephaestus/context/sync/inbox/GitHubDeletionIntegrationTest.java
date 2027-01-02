@@ -351,7 +351,7 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.update("""
                 INSERT INTO item_event (id, workspace_id, item_id, name, item_version, occurred_at, found_by,
                     evidence)
-                SELECT gen_random_uuid(), workspace_id, id, 'github.issue.updated', 'v1', now(), 'WEBHOOK',
+                SELECT gen_random_uuid(), workspace_id, id, 'new_version', 'v1', now(), 'WEBHOOK',
                     jsonb_build_object('body', CAST(? AS text))
                 FROM item WHERE workspace_id = ? AND kind = 'github.issue'
                 """, WORDS, workspaceId)).isOne();

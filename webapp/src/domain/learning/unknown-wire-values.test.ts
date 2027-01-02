@@ -42,16 +42,10 @@ describe("the words for a kind of work", () => {
 	it("uses the document tool on the row even when two tools share a filter", () => {
 		const document = {
 			kind: "outline.document",
-			key: "outline.document",
 			statuses: [],
 			provider: "OUTLINE",
-			group: "Documents",
 			name: { one: "document", many: "documents" },
-			part: { one: "section", many: "sections" },
 			events: [],
-			roles: ["AUTHOR"],
-			peopleRoles: [],
-			onWork: [],
 		} satisfies WorkOption;
 		const chapter = {
 			...document,
@@ -73,16 +67,10 @@ describe("the words for a kind of work", () => {
 	it("names the collective across tools and the native kind for one tool", () => {
 		const change = {
 			kind: "github.pull_request",
-			group: "Code changes",
-			key: "gitlab.merge_request",
 			statuses: [],
 			provider: "GITLAB",
 			events: [],
-			roles: [],
-			peopleRoles: [],
-			onWork: [],
 			name: { one: "merge request", many: "merge requests" },
-			part: { one: "line", many: "lines" },
 		} satisfies WorkOption;
 		const options = [
 			change,

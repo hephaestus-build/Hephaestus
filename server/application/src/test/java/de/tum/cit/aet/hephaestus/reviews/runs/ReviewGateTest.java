@@ -6,14 +6,15 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ScmCaptureFixtures;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.IssueItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.PullRequestItemDescriptor;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.PullRequestReviewItemDescriptor;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmLabelFixtures;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
@@ -34,6 +35,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTestData;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.ToolManifests;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import java.util.List;
 import java.util.Map;
@@ -54,13 +56,14 @@ class ReviewGateTest {
     private final ReviewPracticeQueries practices = mock(ReviewPracticeQueries.class);
     // The registered descriptors: selection reads the same offered events and roles as authoring and capture.
     private final ItemDescriptorRegistry items = new ItemDescriptorRegistry(
-            List.of(new PullRequestItemDescriptor(), new PullRequestReviewItemDescriptor(), new IssueItemDescriptor()));
-    private final ReviewGate gate = new ReviewGate(practices, items, new JsonMapper(), ReviewSwitchFixtures.on());
+            List.of(new PullRequestItemDescriptor(), new IssueItemDescriptor()), ToolManifests.all());
+    private final IntegrationManifestRegistry manifests = ScmLabelFixtures.manifests();
+    private final ReviewGate gate =
+            new ReviewGate(practices, items, manifests, new JsonMapper(), ReviewSwitchFixtures.on());
     private final Workspace workspace = workspace();
 
-    @ParameterizedTest
-    @ValueSource(strings = {"github.pull_request", "gitlab.merge_request"})
-    void selectsTheSamePracticeWhenAChangeBecomesReadyAndAgainOnAPush(String kind) {
+    @Test
+    void selectsTheSamePracticeWhenAChangeBecomesReadyAndAgainOnAPush() {
         var definition = DefinitionTestFixtures.withReviewOn(
                 DefinitionTestFixtures.definition(),
                 new ReviewOn(List.of("opened", "ready_for_review", "new_version"), Map.of()));
@@ -70,30 +73,22 @@ class ReviewGateTest {
                         ws,
                         Map.of("draftStatus", "DRAFT"),
                         ReviewOrigin.EVENT,
-                        Set.of(new ItemEventName(kind + ".opened")),
+                        Set.of(EventType.OPENED),
                         Set.of(),
                         List.of(candidate)))
                 .isInstanceOf(GateDecision.Skip.class);
-        for (String event : List.of("ready", "synchronized")) {
+        for (EventType event : List.of(EventType.READY_FOR_REVIEW, EventType.NEW_VERSION)) {
             assertThat(ReviewGate.select(
                             ws,
                             Map.of("draftStatus", "NOT_DRAFT"),
                             ReviewOrigin.EVENT,
-                            Set.of(new ItemEventName(kind + "." + event)),
+                            Set.of(event),
                             Set.of(),
                             List.of(candidate)))
                     .isInstanceOfSatisfying(
                             GateDecision.Run.class,
                             run -> assertThat(run.matchedPractices()).containsExactly(candidate.practice()));
         }
-        assertThat(ReviewGate.select(
-                        ws,
-                        Map.of(),
-                        ReviewOrigin.EVENT,
-                        Set.of(new ItemEventName("github.issue.opened")),
-                        Set.of(),
-                        List.of(candidate)))
-                .isInstanceOf(GateDecision.Skip.class);
     }
 
     @ParameterizedTest
@@ -103,7 +98,7 @@ class ReviewGateTest {
                 .thenReturn(List.of(practice(1, DefinitionTestFixtures.definition())));
         workspace.getFeatures().setPracticeReviewEventEnabled(origin != ReviewOrigin.EVENT);
         workspace.getFeatures().setPracticeReviewRequestEnabled(origin == ReviewOrigin.EVENT);
-        var event = new ItemEventName("github.pull_request.opened");
+        var event = EventType.OPENED;
         assertThat(gate.evaluate(
                         WorkspacePortFixtures.reviewWorkspace(workspace),
                         snapshot(Map.of()),
@@ -150,7 +145,7 @@ class ReviewGateTest {
                         WorkspacePortFixtures.reviewWorkspace(workspace),
                         snapshot(Map.of()),
                         ReviewOrigin.EVENT,
-                        Set.of(new ItemEventName("github.pull_request.opened")),
+                        Set.of(EventType.OPENED),
                         Set.of(),
                         List.of()))
                 .isInstanceOfSatisfying(
@@ -179,7 +174,7 @@ class ReviewGateTest {
                         WorkspacePortFixtures.reviewWorkspace(workspace),
                         snapshot(Map.of()),
                         ReviewOrigin.EVENT,
-                        Set.of(new ItemEventName("github.pull_request.synchronized")),
+                        Set.of(EventType.NEW_VERSION),
                         Set.of(),
                         List.of()))
                 .isInstanceOfSatisfying(
@@ -189,9 +184,7 @@ class ReviewGateTest {
                         WorkspacePortFixtures.reviewWorkspace(workspace),
                         snapshot(Map.of()),
                         ReviewOrigin.EVENT,
-                        Set.of(
-                                new ItemEventName("github.pull_request.opened"),
-                                new ItemEventName("github.pull_request.synchronized")),
+                        Set.of(EventType.OPENED, EventType.NEW_VERSION),
                         Set.of(),
                         List.of()))
                 .isInstanceOfSatisfying(
@@ -207,7 +200,7 @@ class ReviewGateTest {
                         WorkspacePortFixtures.reviewWorkspace(workspace),
                         snapshot(Map.of()),
                         ReviewOrigin.EVENT,
-                        Set.of(new ItemEventName("github.pull_request.opened")),
+                        Set.of(EventType.OPENED),
                         Set.of(),
                         List.of()))
                 .isInstanceOf(GateDecision.Run.class);
@@ -239,7 +232,7 @@ class ReviewGateTest {
                             WorkspacePortFixtures.reviewWorkspace(workspace),
                             snapshot(Map.of()),
                             ReviewOrigin.EVENT,
-                            Set.of(new ItemEventName("github.pull_request.opened")),
+                            Set.of(EventType.OPENED),
                             Set.of(),
                             List.of()))
                     .isInstanceOf(GateDecision.Skip.class);
@@ -264,15 +257,14 @@ class ReviewGateTest {
             var definition = entry.getValue().definition();
             assertThat(definition.reviewedBy().humanReason()).as(entry.getKey()).isNotNull();
             assertThat(definition.script()).as(entry.getKey()).isNull();
-            var descriptor = entry.getValue().kind().descriptors(items.all()).getFirst();
+            var descriptor = items.reviewable(entry.getValue().kind().value()).getFirst();
             var kind = descriptor.kind();
             var practice = ReviewTestData.practice(1, ++id, entry.getKey(), definition, kind);
             when(practices.inUseForKind(1L, kind)).thenReturn(List.of(practice));
             // The practice's own event and an unfiltered state: only who reviews it keeps it from running.
             assertThat(definition.reviewOn().state()).as(entry.getKey()).isEmpty();
-            var event = descriptor.events().stream()
-                    .map(option -> option.name())
-                    .filter(name -> definition.reviewOn().events().contains(name.common()))
+            var event = manifests.kind(kind).orElseThrow().events().keySet().stream()
+                    .filter(name -> definition.reviewOn().events().contains(name.wire()))
                     .findFirst()
                     .orElseThrow();
             assertThat(gate.evaluate(
@@ -308,7 +300,7 @@ class ReviewGateTest {
                         WorkspacePortFixtures.reviewWorkspace(workspace),
                         snapshot(Map.of("state", "closed")),
                         ReviewOrigin.EVENT,
-                        Set.of(new ItemEventName("github.pull_request.opened")),
+                        Set.of(EventType.OPENED),
                         Set.of(),
                         List.of()))
                 .isInstanceOf(GateDecision.Skip.class);
@@ -389,7 +381,7 @@ class ReviewGateTest {
     @ParameterizedTest
     @EnumSource(ReviewOrigin.class)
     void shouldNotSelectAPracticeWhoseEventsTheItemKindDoesNotOffer(ReviewOrigin origin) {
-        // A migrated pull request practice bound only to an event of a submitted review: no review could run it.
+        // A migrated pull request practice bound only to an event that no tool sends: no review could run it.
         var unrunnable = practice(
                 1,
                 DefinitionTestFixtures.withReviewOn(
@@ -401,7 +393,7 @@ class ReviewGateTest {
                         WorkspacePortFixtures.reviewWorkspace(workspace),
                         snapshot(Map.of()),
                         origin,
-                        Set.of(new ItemEventName("github.pull_request.opened")),
+                        Set.of(EventType.OPENED),
                         Set.of(),
                         List.of()))
                 .isInstanceOfSatisfying(
@@ -464,7 +456,7 @@ class ReviewGateTest {
                 .build();
     }
 
-    private static Set<ItemEventName> occasions(@Nullable ItemEventName event) {
+    private static Set<EventType> occasions(@Nullable EventType event) {
         return event == null ? Set.of() : Set.of(event);
     }
 }

@@ -1,7 +1,6 @@
 import { useId, useState } from "react";
 
 import type { PracticeGroup } from "@/api/types.gen";
-import { CatalogOriginNote } from "@/areas/learning/catalog/adoption/admin/WorkspaceCatalogOriginBadge";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -15,9 +14,8 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { ItemGroup } from "@/components/ui/item";
 
-import { GroupVisualPicker } from "@/areas/learning/material/admin/GroupVisualPicker";
+import { GroupVisualPicker } from "@/modules/learning/outcomes/GroupVisualPicker";
 
 export interface GroupDetails {
 	name: string;
@@ -96,13 +94,6 @@ function GroupDetailsForm({
 				<DialogTitle>{editing ? "Edit group" : "Create group"}</DialogTitle>
 			</DialogHeader>
 			<DialogBody className="space-y-4 py-1">
-				{group?.catalogOrigin != null && (
-					// The group row carries only the badge's label; what it means is written here, where
-					// the group is edited.
-					<ItemGroup>
-						<CatalogOriginNote origin={group.catalogOrigin} kind="group" />
-					</ItemGroup>
-				)}
 				<FieldGroup>
 					<Field>
 						<FieldLabel>Name</FieldLabel>

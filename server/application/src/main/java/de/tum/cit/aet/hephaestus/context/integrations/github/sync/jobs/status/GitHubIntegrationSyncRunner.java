@@ -11,14 +11,16 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncRun;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.sync.status.BackfillTally;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecentRepositoryReads;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncTarget;
 import de.tum.cit.aet.hephaestus.context.integrations.github.sync.jobs.GitHubDataSyncService;
 import de.tum.cit.aet.hephaestus.context.integrations.github.sync.jobs.GitHubScopeSync;
 import de.tum.cit.aet.hephaestus.context.integrations.github.sync.jobs.backfill.GitHubHistoricalBackfillService;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncTarget;
+import de.tum.cit.aet.hephaestus.context.integrations.github.sync.jobs.planning.GitHubPlanningSync;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRunFence;
+import de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.resource.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -27,6 +29,7 @@ import org.springframework.stereotype.Component;
 
 /** Reads a GitHub connection or just the repositories added since its last read. */
 @Component
+@ConditionalOnServerRole
 public class GitHubIntegrationSyncRunner implements IntegrationSync<Void, Void> {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubIntegrationSyncRunner.class);
@@ -37,6 +40,7 @@ public class GitHubIntegrationSyncRunner implements IntegrationSync<Void, Void> 
     private final RecentRepositoryReads recentReads;
     private final GitHubHistoricalBackfillService backfillService;
     private final SyncSchedulerProperties syncSchedulerProperties;
+    private final GitHubPlanningSync planning;
 
     public GitHubIntegrationSyncRunner(
             GitHubDataSyncService dataSync,
@@ -44,13 +48,15 @@ public class GitHubIntegrationSyncRunner implements IntegrationSync<Void, Void> 
             SyncTargetProvider syncTargetProvider,
             RecentRepositoryReads recentReads,
             GitHubHistoricalBackfillService backfillService,
-            SyncSchedulerProperties syncSchedulerProperties) {
+            SyncSchedulerProperties syncSchedulerProperties,
+            GitHubPlanningSync planning) {
         this.dataSync = dataSync;
         this.scopeSync = scopeSync;
         this.syncTargetProvider = syncTargetProvider;
         this.recentReads = recentReads;
         this.backfillService = backfillService;
         this.syncSchedulerProperties = syncSchedulerProperties;
+        this.planning = planning;
     }
 
     @Override
@@ -66,6 +72,8 @@ public class GitHubIntegrationSyncRunner implements IntegrationSync<Void, Void> 
             case WAITING -> readWaiting(source, run.handle());
             case BACKFILL -> backfill(source, run.handle());
         }
+        if (run.pass() != SyncRun.Pass.BACKFILL)
+            planning.sync(source.workspaceId(), source.connectionId(), run.handle());
     }
 
     @Override

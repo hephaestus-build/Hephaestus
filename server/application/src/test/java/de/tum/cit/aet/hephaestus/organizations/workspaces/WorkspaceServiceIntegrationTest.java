@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceConte
 import de.tum.cit.aet.hephaestus.organizations.workspaces.exception.InvalidWorkspaceSlugException;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.exception.WorkspaceLifecycleViolationException;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
-import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.util.List;
@@ -244,7 +243,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 () -> workspaceService.createWorkspace(login, login, login, AccountType.ORG, owner.getId());
 
         databaseTestUtils.withFailingCatalogCopy(
-                () -> assertThatThrownBy(create::get).isInstanceOf(InvalidInputException.class));
+                () -> assertThatThrownBy(create::get).isInstanceOf(DataIntegrityViolationException.class));
         assertThat(workspaceRepository.findAllByAccountLoginIgnoreCase(login))
                 .as("nothing is left of the first try")
                 .isEmpty();

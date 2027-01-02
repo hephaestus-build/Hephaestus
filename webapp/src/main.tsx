@@ -1,8 +1,10 @@
 import { createRouter, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import ReactDOM from "react-dom/client";
+import { installBrowserHandlers } from "@/app/browser-handlers";
 
 import { client } from "@/api/client.gen";
+import { installSession } from "@/app/access/install-session";
 import { installEarlyRouteCode } from "@/app/route-code";
 import { PageSkeleton } from "@/components/patterns/page/PageSkeleton";
 import { RouteError } from "@/components/patterns/status/RouteError";
@@ -12,8 +14,6 @@ import environment from "@/environment";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { usePublicExamplePath } from "@/lib/use-public-example-path";
 import { installPageIdle } from "@/runtime/page-idle";
-import { installPreloadErrorReload } from "@/runtime/preload-error";
-import { nameResponseStatus } from "@/runtime/response-status";
 import { useUpdateNotice } from "@/runtime/use-update-notice";
 
 import "./styles.css";
@@ -23,18 +23,11 @@ import "@/components/ui/table";
 import { applyStateChangingHeaders } from "@/runtime/auth/auth-client";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { registerTabUnmount } from "@/runtime/auth/guard";
-import { installPasskeyChallenge } from "@/runtime/auth/passkey-challenge";
 import { RouteAuthProvider } from "@/runtime/auth/RouteAuthProvider";
 import { handlePossibleSessionExpiry } from "@/runtime/auth/session-expiry";
 import { SessionKeepAlive } from "@/runtime/auth/use-session-keep-alive";
-import {
-	installBrowserFaults,
-	reportFailedRequests,
-	rootErrorHandlers,
-} from "@/runtime/browser-faults";
 import { TanstackDevtools } from "@/runtime/devtools/TanstackDevtools";
 import { ThemeProvider } from "@/runtime/theme/ThemeContext";
-import { reportVisitVitals } from "@/runtime/web-vitals";
 
 import { routeTree } from "./routeTree.gen";
 import * as TanstackQuery from "./runtime/tanstack-query/root-provider";
@@ -49,6 +42,7 @@ client.setConfig({
 client.interceptors.request.use(applyStateChangingHeaders);
 
 installLoginProviders(loginDeclarations);
+installSession();
 
 const router = createRouter({
 	...ROUTER_SEARCH,
@@ -72,12 +66,7 @@ const router = createRouter({
 	defaultPendingComponent: PageSkeleton,
 });
 
-const faults = installBrowserFaults(router);
-reportFailedRequests(client, faults);
-nameResponseStatus(client);
-installPasskeyChallenge(router);
-reportVisitVitals(router);
-installPreloadErrorReload(router, faults);
+const errorHandlers = installBrowserHandlers(router, client);
 installEarlyRouteCode(router);
 installPageIdle(router, TanstackQuery.getContext().queryClient);
 
@@ -115,7 +104,7 @@ function Root() {
 
 const rootElement = document.querySelector("#app");
 if (rootElement && !rootElement.innerHTML) {
-	const root = ReactDOM.createRoot(rootElement, rootErrorHandlers(faults));
+	const root = ReactDOM.createRoot(rootElement, errorHandlers);
 	registerTabUnmount(TanstackQuery.getContext().queryClient, () => root.unmount());
 	root.render(
 		<StrictMode>

@@ -121,7 +121,7 @@ class ReviewCommandListenerTest extends BaseUnitTest {
                         new ReviewRequestRejected(
                                 ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
                                 ReviewRefusal.BOT_WORK,
-                                ReviewRequestReason.BOT_REVIEWER),
+                                ReviewRequestReason.BOT_AUTHOR),
                         NotStarted.BOT_WORK),
                 Arguments.of(
                         new ReviewRequestRejected(

@@ -4,48 +4,15 @@ import { codeCitationLocator } from "@/domain/evidence/evidence-source-defs";
 import { REVIEW_ORIGIN_DEFS } from "@/domain/reviews/review-origin-defs";
 import { reviewStopReasonSentence } from "@/domain/reviews/review-status-defs";
 import {
-	isOpen,
-	reviewCost,
 	type Check,
 	type LiveReviewData,
 	type Problem,
-	type ReviewState,
+	type RecordedRun,
 	type Selection,
 	type WorkflowRun,
+	isOpen,
 } from "./live-review";
-
-/** One workflow run of the review, as its trace supplies it. */
-export interface RecordedRun {
-	run: WorkflowRun;
-	/** Where each check stands, by the target that it has in the run. */
-	checks: ReadonlyMap<string, Pick<Check, "state" | "outcome" | "reason"> & { name: string }>;
-	/**
-	 * The history of the run was not read. Without it, a practice without a recorded outcome would
-	 * read as waiting or skipped.
-	 */
-	unread?: boolean;
-}
-
-/** A read of the runs failed. */
-export interface RunsFailure {
-	/** Every run was read before, so the page shows the last state of each one. */
-	read: boolean;
-	error: unknown;
-	pending: boolean;
-	onRetry: () => void;
-}
-
-/** The workflow runs of a review, as their traces supply them. */
-export interface ReviewRuns {
-	runs: readonly RecordedRun[];
-	failure?: RunsFailure;
-	/** How many runs have a history that the reader cannot open: it expired, was deleted, or is refused. */
-	unavailable: number;
-	/** The live connection dropped. The runs show their last state. */
-	reconnecting: boolean;
-	/** The run through which the reader may stop the review. */
-	stoppable?: string;
-}
+import type { ReviewState } from "./review-tally";
 
 export interface RecordedResult {
 	summary: string | null;
@@ -198,4 +165,18 @@ export function selectionAt(
 		}
 	}
 	return undefined;
+}
+
+/** The cost of a review from its workflow runs. A run without a price is counted, never read as zero. */
+export function reviewCost(
+	runs: readonly Pick<WorkflowRun, "cost">[],
+): Pick<LiveReviewData, "cost" | "unpriced"> {
+	const known = runs.flatMap((run) => (typeof run.cost === "number" ? [run.cost] : []));
+	const unpriced = runs.filter((run) => run.cost === null).length;
+	const sum = known.reduce((total, price) => total + price, 0);
+	// With a price missing, a sum of zero is not "Free": nothing is known to have cost anything.
+	if (unpriced > 0 && sum === 0) {
+		return { cost: null, unpriced };
+	}
+	return known.length > 0 ? { cost: sum, unpriced } : {};
 }

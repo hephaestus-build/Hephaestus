@@ -5,12 +5,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.CitationRequirement;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.context.evidence.CitationRequirement;
 import de.tum.cit.aet.hephaestus.context.evidence.ReviewDescriptors;
+import de.tum.cit.aet.hephaestus.testconfig.ToolManifests;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -36,8 +37,11 @@ class ReviewPartTest {
         assertThat(descriptors.openedSources("github.pull_request", "comment"))
                 .containsExactly(
                         new SourceKind("scm.general-review-comments"), new SourceKind("scm.pull-request.comments"));
-        assertThat(descriptors.openedSources("github.pull_request_review", "review"))
-                .as("the decision of a review that is read as an item")
+        assertThat(descriptors.openedSources("github.pull_request", "thread"))
+                .as("a thread is opened under the policy of its comments")
+                .isEqualTo(descriptors.openedSources("github.pull_request", "comment"));
+        assertThat(descriptors.openedSources("github.pull_request", "review"))
+                .as("a submitted review is a part of its pull request")
                 .containsExactly(new SourceKind("scm.review-threads"));
         assertThat(descriptors.openedSources("outline.document", "text"))
                 .containsExactly(new SourceKind("docs.document.core"));
@@ -59,7 +63,8 @@ class ReviewPartTest {
         var conflict = mock(ItemDescriptor.class);
         when(conflict.kind()).thenReturn(new ItemKind("test.change"));
         when(conflict.reviewParts()).thenReturn(List.of(new ReviewPart(diff, "changed_file", "Code changes", false)));
-        assertThatThrownBy(() -> new ItemDescriptorRegistry(List.of(new PullRequestItemDescriptor(), conflict)))
+        assertThatThrownBy(() -> new ItemDescriptorRegistry(
+                        List.of(new PullRequestItemDescriptor(), conflict), ToolManifests.all()))
                 .isInstanceOf(IllegalStateException.class);
     }
 

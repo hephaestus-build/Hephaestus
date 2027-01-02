@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.PeopleRegistry;
-import de.tum.cit.aet.hephaestus.context.commands.scm.feedback.ScmReviewFixtures;
+import de.tum.cit.aet.hephaestus.context.actions.scm.feedback.ScmReviewFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;

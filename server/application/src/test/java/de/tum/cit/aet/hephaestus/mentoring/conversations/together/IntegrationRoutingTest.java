@@ -11,10 +11,12 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
-import de.tum.cit.aet.hephaestus.context.commands.spi.IntegrationActions;
+import de.tum.cit.aet.hephaestus.context.actions.spi.IntegrationActions;
+import de.tum.cit.aet.hephaestus.context.connections.contract.Unanswered;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionInput;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DeliveryId;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation;
@@ -23,11 +25,15 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Princ
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.queries.ObservedItems;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.settings.Conversations;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.settings.MentoringPermission;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.settings.MentoringSwitchFixtures;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.settings.SwitchLevel;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalMessageIntake;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceMemberships;
+import de.tum.cit.aet.hephaestus.platform.runtime.RestoreHold;
+import de.tum.cit.aet.hephaestus.reviews.triggers.ReviewTriggers;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -61,7 +67,7 @@ class IntegrationRoutingTest {
                 Optional.of(intake));
         var principal = new Principal(1, 2, 3, "chat", "team", "bot");
         var fact = new Observation(
-                Observation.Kind.MESSAGE_ADDED,
+                EventType.COMMENT_ADDED,
                 null,
                 "open",
                 Optional.empty(),
@@ -95,7 +101,7 @@ class IntegrationRoutingTest {
                 items, mock(), mock(), actions, mock(), mock(), plans, mock(), mock(), permission, Optional.empty());
         var principal = new Principal(1, 2, 3, "notes", "team", "bot");
         var fact = new Observation(
-                Observation.Kind.MESSAGE_ADDED,
+                EventType.COMMENT_ADDED,
                 "4",
                 "open",
                 Optional.of(new ProviderVersion("head")),
@@ -132,6 +138,80 @@ class IntegrationRoutingTest {
         assertThat(authority.hold(source.getValue())).isFalse();
         when(deliveries.answering(1, 4, 2, wake.id(), cause.id())).thenReturn(true);
         assertThat(authority.hold(source.getValue())).isTrue();
+    }
+
+    @Test
+    void answersNoQuestionOnWorkWhileARestoreHoldsWritesOrTheWorkspaceIsOff() {
+        var items = mock(ObservedItems.class);
+        var plans = mock(PlanLock.class);
+        var restore = mock(RestoreHold.class);
+        var routing = new IntegrationRouting(
+                items, mock(), mock(), mock(), mock(), mock(), plans, mock(), restore, permission, Optional.empty());
+        var principal = new Principal(1, 2, 3, "notes", "team", "bot");
+        var fact = new Observation(
+                EventType.COMMENT_ADDED,
+                "4",
+                "open",
+                Optional.of(new ProviderVersion("head")),
+                Optional.of("thread"),
+                Optional.of(new MessageId("msg")),
+                Optional.empty(),
+                Observation.Actor.PERSON,
+                Optional.of("writer"),
+                Optional.empty(),
+                Observation.Address.MENTION);
+        var cause = new Observation.Cause(new Receiver(1, 2), Optional.empty(), "inbox:1", Instant.EPOCH);
+        var question = new Observation.Observed(cause, Optional.of(new DeliveryId("1")), fact);
+        var current = Optional.of(new Integration.State(new ProviderVersion("head"), "readers", "msg", "open"));
+        when(items.hold(principal, 4)).thenReturn(Optional.of(mock(ItemKind.class)));
+        assertThat(EventRouter.decide(question, routing.facts(question, principal, current)))
+                .extracting(EventRouter.Route::effect)
+                .contains(EventRouter.Effect.TURN);
+
+        when(restore.isUp()).thenReturn(true);
+        var held = routing.facts(question, principal, current);
+        assertThat(EventRouter.decide(question, held))
+                .extracting(EventRouter.Route::effect)
+                .containsOnly(EventRouter.Effect.NOTE);
+        assertThat(EventRouter.unanswered(question, held, false)).contains(Unanswered.RESTORE_HOLD);
+
+        when(restore.isUp()).thenReturn(false);
+        when(permission.off(1, 2L, Conversations.SHARED)).thenReturn(Optional.of(SwitchLevel.WORKSPACE));
+        var off = routing.facts(question, principal, current);
+        assertThat(EventRouter.decide(question, off))
+                .extracting(EventRouter.Route::effect)
+                .containsOnly(EventRouter.Effect.NOTE);
+        assertThat(EventRouter.unanswered(question, off, false)).contains(Unanswered.OFF_FOR_WORKSPACE);
+    }
+
+    @Test
+    void recordsANewVersionOnlyOfAnItemThatTheConnectionSupplies() {
+        var items = mock(ObservedItems.class);
+        var reviews = mock(ReviewTriggers.class);
+        var routing = new IntegrationRouting(
+                items, mock(), mock(), mock(), reviews, mock(), mock(), mock(), mock(), permission, Optional.empty());
+        var principal = new Principal(1, 2, 3, "notes", "team", "bot");
+        var fact = new Observation(
+                EventType.NEW_VERSION,
+                "4",
+                "open",
+                Optional.of(new ProviderVersion("head")),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Observation.Actor.BOT,
+                Optional.of("writer"),
+                Optional.empty(),
+                Observation.Address.SHARED);
+        var cause = new Observation.Cause(new Receiver(1, 2), Optional.empty(), "inbox:1", Instant.EPOCH);
+        var observed = new Observation.Observed(cause, Optional.of(new DeliveryId("1")), fact);
+        when(items.hold(principal, 4)).thenReturn(Optional.empty());
+        routing.record(observed, principal);
+        verifyNoInteractions(reviews);
+        var kind = new ItemKind("outline.document");
+        when(items.hold(principal, 4)).thenReturn(Optional.of(kind));
+        routing.record(observed, principal);
+        verify(reviews).record(observed, 4, kind);
     }
 
     /** The plan keeps who wrote to Hephaestus, so the session can write to them as they want. */
@@ -172,7 +252,7 @@ class IntegrationRoutingTest {
             Observation.Address address) {
         clearInvocations(step);
         var fact = new Observation(
-                Observation.Kind.MESSAGE_ADDED,
+                EventType.COMMENT_ADDED,
                 "4",
                 "open",
                 Optional.of(new ProviderVersion("head")),

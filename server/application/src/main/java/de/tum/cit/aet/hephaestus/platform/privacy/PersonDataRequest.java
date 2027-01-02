@@ -83,6 +83,17 @@ public class PersonDataRequest extends OrganizationOwned implements PersonReques
     @Column(name = "listed_copies_json", columnDefinition = "text")
     private @Nullable String listedCopiesJson;
 
+    /**
+     * Where the person hears that the erasure ended. The confirmation stores it, because a step erases it from the
+     * account. {@link #complete} clears it, and the table accepts it only in an open erasure.
+     */
+    @Column(name = "notice_address", columnDefinition = "text")
+    private @Nullable String noticeAddress;
+
+    /** Whether an administrator went on without the confirmation that every listed copy is gone. */
+    @Column(name = "copies_unconfirmed", nullable = false)
+    private boolean copiesUnconfirmed;
+
     /** What an erasing request waits for; empty when it does not wait. */
     @Enumerated(EnumType.STRING)
     @Column(name = "waiting_for", length = 32)
@@ -126,6 +137,11 @@ public class PersonDataRequest extends OrganizationOwned implements PersonReques
         if (deliveredAt != null) return false;
         deliveredAt = now;
         return true;
+    }
+
+    @Override
+    public boolean isNoticeFollowing() {
+        return noticeAddress != null;
     }
 
     /** Admits the erasure of a preview, or resumes a failed one. */
@@ -179,6 +195,7 @@ public class PersonDataRequest extends OrganizationOwned implements PersonReques
         this.scopeJson = null;
         this.selectionsJson = null;
         this.listedCopiesJson = null;
+        this.noticeAddress = null;
         this.failureCode = null;
         stopWaiting();
     }

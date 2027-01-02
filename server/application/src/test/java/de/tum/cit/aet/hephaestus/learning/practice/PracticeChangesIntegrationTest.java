@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.learning.practice.PracticeChanges.Target;
 import de.tum.cit.aet.hephaestus.learning.practice.dto.PracticeConflictDTO;
 import de.tum.cit.aet.hephaestus.learning.practice.dto.SavePracticeDraftRequestDTO;
 import de.tum.cit.aet.hephaestus.learning.practice.dto.UpdatePracticeRequestDTO;
-import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.learning.version.FolderWorkflow;
@@ -52,6 +51,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.PracticeKinds;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -273,7 +273,7 @@ class PracticeChangesIntegrationTest extends BaseIntegrationTest {
         var packaged = save(new Draft(
                         slug,
                         first,
-                        new CatalogPracticeDocument(PracticeKind.of(KIND), null, DEFINITION),
+                        new CatalogPracticeDocument(PracticeKinds.of(KIND), null, DEFINITION),
                         folder("names-issue", "Read once.")))
                 .getFirst();
         long second = id(packaged.version());
@@ -410,13 +410,13 @@ class PracticeChangesIntegrationTest extends BaseIntegrationTest {
         var draft = versions.create(new PracticeVersionService.NewPractice(
                 workspace,
                 "stopped-draft",
-                PracticeKind.of(KIND),
+                PracticeKinds.of(KIND),
                 DEFINITION,
                 null,
                 0,
                 null,
                 PracticeState.DRAFT,
-                null));
+                false));
         long stopped = scriptedAfter(id(draft.getCurrentVersion()));
         jdbc.update(
                 "UPDATE practice SET current_version_id = ? WHERE workspace_id = ? AND slug = ?",
@@ -809,7 +809,7 @@ class PracticeChangesIntegrationTest extends BaseIntegrationTest {
 
     private long saved(long expected, PracticeDefinition definition) {
         return id(save(new Draft(
-                        slug, expected, new CatalogPracticeDocument(PracticeKind.of(KIND), null, definition), null))
+                        slug, expected, new CatalogPracticeDocument(PracticeKinds.of(KIND), null, definition), null))
                 .getFirst()
                 .version());
     }
@@ -832,7 +832,7 @@ class PracticeChangesIntegrationTest extends BaseIntegrationTest {
         return new Draft(
                 practice,
                 expected,
-                new CatalogPracticeDocument(PracticeKind.of(KIND), null, withCriteria(DEFINITION, criteria)),
+                new CatalogPracticeDocument(PracticeKinds.of(KIND), null, withCriteria(DEFINITION, criteria)),
                 check);
     }
 
@@ -868,7 +868,7 @@ class PracticeChangesIntegrationTest extends BaseIntegrationTest {
 
     private Practice created(String practice) {
         return versions.create(new PracticeVersionService.NewPractice(
-                workspace, practice, PracticeKind.of(KIND), DEFINITION, null, 1, null));
+                workspace, practice, PracticeKinds.of(KIND), DEFINITION, null, 1, null));
     }
 
     private Practice practice(String practice) {

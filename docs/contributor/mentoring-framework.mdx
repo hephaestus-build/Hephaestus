@@ -84,7 +84,7 @@ This figure answers which parts of the mentoring design a person can use now. Lo
 | One private conversation in each workspace, in the web app and in a Slack direct message, with threads | Exists ([Ask Hephaestus](/user/ask-hephaestus)) |
 | Feedback on a board review (ADR 0160) | Hephaestus writes feedback for everyone on the board. |
 | Lasting advice on the Practice profile (ADR 0160) | Not built. |
-| Learning goals, feedback preferences and one own note (ADR 0157) | Exists. A person writes them on [Goals and preferences](/user/our-work). Hephaestus reads them in each workspace, except a goal with a competency, which only the workspace of that competency reads. It can write a goal or a preference after the person agrees. The session of a work item reads only the feedback preferences of the people to whom it writes. No review or digest reads them. |
+| Goals, feedback preferences and one own note (ADR 0157) | Exists. A person writes them on [Goals and preferences](/user/our-work). Hephaestus reads the preferences and the note in each workspace. It reads a goal in the workspace where the goal was written, or in each workspace if the person lets it count everywhere. It can write a goal or a preference after the person agrees. The session of a work item reads only the feedback preferences of the people to whom it writes. No review or digest reads them. |
 | Check-ins, the weekly reflection and the choice of a rhythm | Planned |
 | The **Full** Slack detail level (ADR 0123) | Not built. Proposed ADR 0161 would replace it. |
 | Board reviews | Each current member who opens the plugin on a board can read the results of its reviews. |
@@ -155,12 +155,12 @@ Each concept links to the one entry that defines it.
 | [Conversation](./practice-feedback-language.mdx#conversation) | Exists. The design adds to it. |
 | [Item card](./practice-feedback-language.mdx#mentoring-planned) | Planned |
 | [Private check](./practice-feedback-language.mdx#mentoring-planned) | Planned |
-| [Personal record](./practice-feedback-language.mdx#mentoring-planned) | Planned. Learning goals, preferences and one note exist on **Goals and preferences**. |
+| [Personal record](./practice-feedback-language.mdx#mentoring-planned) | Planned. Goals, preferences and one note exist on **Goals and preferences**. |
 | [Check-in](./practice-feedback-language.mdx#mentoring-planned) | Planned |
 | [Contact policy](./practice-review-glossary.mdx#mentoring-terms-planned) | Planned |
 | [Conversation runtime](./unified-pi-runtime.mdx) | Personal and shared sessions |
 | [Feedback workflow](./practice-review-pipeline.mdx#compose-feedback) | Each session decides what it can say to its readers. |
-| [Mentoring Plan](#mentoring-plans) | Workspace admins prepare and publish plans on a page. The people of a plan see it on **Mentoring plans**, and change its milestones for themselves. No message uses a plan yet. |
+| [Program](#programs) | Workspace admins prepare and publish programs on a page. The people of a program see it on **Programs**, and change its steps for themselves. No message uses a program yet. |
 
 ### The trust commitments
 
@@ -224,7 +224,7 @@ The story column groups them: **A** who speaks and when, **B** who owns and read
 | 0172 | An admin's MCP client reads how Hephaestus performs in aggregate, and explains one review only with consent. | B | Proposed |
 | 0173 | Hephaestus claims that a practice was applied only on later work it can see. Otherwise it asks, waits or stays silent. | A | Accepted |
 | 0175 | An editor host pairs in one click, and its session is a client session that covers the member's team workspaces. It supersedes ADR 0166. | B | Accepted |
-| 0196 | A Mentoring Plan is shared, and Hephaestus writes first only after the person's yes. | B | Accepted |
+| 0196 | A program is shared, and Hephaestus writes first only after the person's yes. | B | Accepted |
 | 0202 | Admins see what Hephaestus does, and only a conversation with the Mentor is private. | B | Accepted |
 
 ADRs 0136, 0143, 0144, 0148 and 0152 are proposed for after 1.0.
@@ -276,7 +276,7 @@ These principles come from the research above. The design keeps each one with a 
 | The relationship is the intervention. | No engagement target. Only outcome measures, at instance level. |
 | Goals belong to the person. | Only the person's act writes a goal or lets a record travel. |
 | Evidence before opinion. | Checks, private check outcomes and self-reports are separate records. Admission checks every candidate Check. |
-| Reach out when it helps, and never nag. | Results show at once. An agreed notification has no daily limit. Messages about a Mentoring Plan come at most once a day (ADR 0196). |
+| Reach out when it helps, and never nag. | Results show at once. An agreed notification has no daily limit. Messages about a program come at most once a day (ADR 0196). |
 | Scaffold, then fade. | Each turn picks the form of help. After later work with no recorded help from Hephaestus, Hephaestus offers to step back, and only the person's act does it (ADR 0173). |
 | What Hephaestus cannot see is not a failure. | Missing later work is never read as a practice not applied. Hephaestus asks, waits or stays silent (ADR 0173). |
 | Grow the person's own judgment. | "Give me a hint first" is one choice away. |
@@ -404,9 +404,11 @@ The [practice pages](/user/practice-profile) exist. The design adds the item car
 
 ### Check-ins, goals and help settings
 
-Check-ins and help settings are planned. Learning goals exist: a person writes them on **Goals and preferences** (ADR 0157). The private answers in the app use them in each workspace. No review, digest or Slack answer reads them.
+Check-ins and help settings are planned. Goals exist: a person writes them on **Goals and preferences** (ADR 0157). The private answers in the app use a goal in the workspace where it was written. If the person lets it count everywhere, each workspace uses it. No review, digest or Slack answer reads them.
 
-The [product vocabulary](./practice-feedback-language.mdx#mentoring-planned) defines the **check-in**, the **goal** and the **help settings**.
+The [product vocabulary](./practice-feedback-language.mdx#mentoring-planned) defines the **check-in** and the **help settings**.
+It defines the [**goal**](./practice-feedback-language.mdx#people-and-product-surfaces) with the other words of the product.
+
 Only the person creates a check-in: in the rhythm choice at first sign-in, in the app, or by accepting an offer.
 Hephaestus saves a goal at once with **Undo**, and follows up only when the person asks.
 Help settings carry no employer content, so they apply in every workspace. Hephaestus sets them from the person's own words, with no card.
@@ -539,46 +541,48 @@ A member sends a FigJam board for a review, and Hephaestus writes one feedback f
 Each member can also ask about it in their own conversation.
 A review of the next version is a same-work repair. A later, separate item is later work.
 
-## Mentoring Plans
+## Programs
 
-A Mentoring Plan says what people work toward, and when Hephaestus may help.
-[ADR 0196](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0196-a-mentoring-plan-is-shared-and-hephaestus-writes-first-only-after-the-persons-yes.md) decides it.
-Today workspace admins prepare, preview, publish and withdraw plans on the page **Manage mentoring plans**. The people of a plan see it on the page **Mentoring plans**. No message uses a plan yet.
+A program says what people work toward, and when Hephaestus may help.
+[ADR 0196](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0196-a-program-is-shared-and-hephaestus-writes-first-only-after-the-persons-yes.md) decides it.
+Today workspace admins prepare, preview, publish and withdraw programs on **Manage**, in the tab **Programs** of **Mentoring**. The people of a program see it on the same tab. No message uses a program yet.
 
-- A plan has a start, an end, milestones and moments. It is optional.
-- A milestone has a date, or a number of days after a person joined. A person who leaves the workspace and comes back keeps their first joining date.
-- A moment is a time around a milestone, or a weekly time.
-- An admin publishes a plan in the app, for the whole workspace or for named people. That contacts nobody.
-- People see the published version. It never changes. An admin changes the draft, and publishes it as the next version.
-- The audience and the contact of a plan are not part of its draft. A change of them counts at once.
-- In the app and the API, only admins see who a plan is for. The export of a person's data also lists the plans that name this person, drafts included.
-- While a plan is published, its contact sees it. They can take their own name off.
-- A person can mark a milestone as done, leave it out, or move it some days later. This changes only the help of Hephaestus for this person.
-- A person can take back each change while they see the milestone in a published plan. Only this person sees their changes, and no page for admins counts them.
-- A change belongs to the key of a milestone. While the published version does not have the milestone, the change has no effect. It counts again when the milestone is back.
-- When a person leaves the workspace, their changes stay stored. After the person comes back, they count again for each plan that the person sees. A plan for named people needs an admin who names the person again.
-- Hephaestus writes first only to a person who said yes to that plan.
+- A program has a start, an end, steps and moments. It is optional.
+- A step has a date, or a number of days. The days count from the start of the program. If the person joined the workspace or was added to the program later, they count from that day. A person who leaves the workspace and comes back keeps their first joining date.
+- A moment is a time around a step, or a weekly time.
+- An admin publishes a program in the app, for the whole workspace or for named people. That contacts nobody.
+- People see the published version. An admin changes the draft, and publishes it as the next version. A published version does not change. There is one exception. The erasure of a person takes the words that name this person out of it.
+- Each version says which admin wrote it, until this admin is erased.
+- A published step keeps its name under its key. To ask for something else, an admin adds a new step.
+- The audience and the contact of a program are not part of its draft. A change of them counts at once.
+- In the app and the API, only admins see who a program is for. The export of a person's data also lists the programs that name this person, drafts included.
+- While a program is published, its contact sees it. They can take their own name off.
+- A person can mark a step as done, leave it out, or move it some days later. This changes only the help of Hephaestus for this person.
+- A person can take back each change while they see the step in a published program. A step that they bring back keeps what they did before. Only this person sees their changes, and no page for admins counts them.
+- A change belongs to the key of a step. While the published version does not have the step, the change has no effect. It counts again when the step is back.
+- When a person leaves the workspace, their changes stay stored. After the person comes back, they count again for each program that the person sees. A program for named people needs an admin who names the person again.
+- Hephaestus writes first only to a person who said yes to that program.
 
 | Case | Expected result |
 | --- | --- |
-| A milestone moves | It moves for everybody at once. A person's later days move along. |
-| The person is already done | Hephaestus stays silent about that milestone. |
-| The person wants no message | Hephaestus still knows the plan when the person asks. |
+| The due date of a step moves | It moves for everybody at once. A person's later days move along. |
+| The person is already done | Hephaestus stays silent about that step. |
+| The person wants no message | Hephaestus still knows the program when the person asks. |
 | The moment is in quiet hours | It waits until they end, and then the rules are asked again. |
 | The moment is more than 12 hours late | It is missed. It is never sent later. |
-| A message about a plan is unread | No second message comes. |
+| A message about a program is unread | No second message comes. |
 
-One plain function gives this answer, before any model runs. The preview of a plan asks the same function for four invented people.
-A plan starts no review, and it never changes who reads one.
-No staff page shows what a person decided about a plan, also not as a count.
+One plain function gives this answer, before any model runs. The preview of a program asks the same function for four invented people.
+A program starts no review, and it never changes who reads one.
+No staff page shows what a person decided about a program, also not as a count.
 
 ### Who owns which facts
 
 | Fact | Owner |
 | --- | --- |
 | Work, with the dates and approvals of its provider | The provider |
-| The dates and texts of a plan | The admin who publishes it, or the person who made it for themself |
-| A person's own changes to a plan | That person |
+| The due dates and texts of a program | The workspace. Each version names the admin who wrote it |
+| A person's own changes to a program | That person |
 | A review and its coaching | Hephaestus |
 
 ## Person, team and project
@@ -601,19 +605,19 @@ This table answers who owns each kind of intent. Look at the Home column: no two
 
 | Intent | What it is | Owner | Home | Decided in | Status |
 | --- | --- | --- | --- | --- | --- |
-| Learning goal | What the person wants to get better at, in their own words, as a competency of a workspace, or both. It can name a capability that they want to build. | The person | The account. It travels with the person. A goal with a competency shows in the workspace of that competency. | ADR 0157 | Exists as a learning goal on **Goals and preferences**. The private answers in the app use it. No review, digest or Slack answer reads it. |
+| Goal | What the person wants to reach, in their own words, as an outcome of a workspace, or both. It can name a capability that they want to build. | The person | The account. It counts in the workspace where it was written, or everywhere if the person says so. A goal with an outcome counts only in the workspace of that outcome. | ADR 0157 | Exists on **Goals and preferences**. The private answers in the app use it. No review, digest or Slack answer reads it. |
 | Team goal | A shared commitment of a team | A member, by an explicit act | The team | None | Not built |
-| Course or project intent | What people do, and when | The author | A brief, or a Mentoring Plan | ADR 0196 | Admins can publish a plan on the page **Manage mentoring plans**, and its people see it on **Mentoring plans**. No message uses it yet |
+| Course or project intent | What people do, and when | The author | A brief, or a program | ADR 0196 | Admins can publish a program, and its people see it on **Programs**. No message uses it yet |
 | Practice | A recurring way of working, with versioned criteria | Workspace admins | The workspace | ADR 0130 | Exists |
 | Check | What a review found in one version of the work | Practice Review | The review | ADR 0085 | Exists |
 
 - Nothing merges these kinds into one goal object. Each read names the owner of what it reads.
-- A milestone is the author's intent, never the person's commitment.
-- A course or a project keeps its shared outcomes in its brief or its plan. A separate object needs a need that real use has shown first.
-- A milestone needs no new practice. Reaching it does not show good practice.
-- A plan is optional. Without one, the brief, the evidence and the practices are enough.
-- An MCP client can draft a plan. Only the app publishes it (ADR 0196).
-- A learning goal meets each workspace through the practices of that workspace. Hephaestus matches them on request and stores no match (ADR 0173 decision 4).
+- A step is the author's intent, never the person's commitment.
+- A course or a project keeps its shared outcomes in its brief or its program. A separate object needs a need that real use has shown first.
+- A step needs no new practice. Reaching it does not show good practice.
+- A program is optional. Without one, the brief, the evidence and the practices are enough.
+- An MCP client can draft a program. Only the app publishes it (ADR 0196).
+- A goal meets each workspace where it counts through the practices of that workspace. Hephaestus matches them on request and stores no match (ADR 0173 decision 4).
 
 ### From a Check to support
 
@@ -697,9 +701,9 @@ This table answers what continues, and for whom. Look at the last column: each c
 
 | Context | What continues | Where | Who reads it |
 | --- | --- | --- | --- |
-| A person | The learning goals, the help settings, and the records that the person saved or confirmed | The account, and the personal space for records that the person took along (ADR 0126, ADR 0129) | Only the person |
+| A person | The goals, the help settings, and the records that the person saved or confirmed | The account, and the personal space for records that the person took along (ADR 0126, ADR 0129) | Only the person |
 | A board | The review history | The board (ADR 0165) | Current members who open the plugin on it (ADR 0165) |
-| A project | The brief, or a Mentoring Plan with its milestones | The workspace (ADR 0196) | The people that the plan is for, and admins. A person's own changes: only that person |
+| A project | The brief, or a program with its steps | The workspace (ADR 0196) | The people that the program is for, and admins. A person's own changes: only that person |
 
 The three rows keep self-regulation, co-regulation and shared regulation apart ([Järvelä and Hadwin 2013](https://doi.org/10.1080/00461520.2012.748006)).
 
@@ -749,13 +753,13 @@ The research on Hephaestus stays in software engineering. It measures later work
 
 | Part | Status | Evidence |
 | --- | --- | --- |
-| Learning goal | Exists | `ProfileController` at `/user/profile`, `WorkspaceGoalController` at `/workspaces/{workspaceSlug}/profile/goals` and the route `our-work.tsx` |
+| Goal | Exists | `GoalController` at `/user/plans/goals`, `WorkspaceGoalController` at `/workspaces/{workspaceSlug}/plans/goals` and the route `our-work.tsx` |
 | Check outcomes and **Not reviewed** | Exists | `CheckOutcome`, `ReviewItemState` |
 | Board reviews | Each member on the board reads its feedback. | ADR 0165 |
 | Help before review, later work, Could not check, out of view and the goal match | Not built | ADR 0173 |
 | Help mode as the person's choice | Not built. No code holds a help mode. | ADR 0173 decision 3 |
 | Goal revisits | Not built | [#5255](https://github.com/hephaestus-build/Hephaestus/issues/5255) |
-| Mentoring Plans | Built in part: the pages and the routes for admins and for the people of a plan. No message uses a plan yet | ADR 0196, `MentoringPlanPage`, `OwnMentoringPlansPage`, `MentoringPlanController`, `OwnMentoringPlanController` |
+| Programs | Built in part: the pages and the routes for admins and for the people of a program. No message uses a program yet | ADR 0196, `ProgramPage`, `OwnProgramsPage`, `ProgramController`, `OwnProgramController` |
 
 ## Research use
 

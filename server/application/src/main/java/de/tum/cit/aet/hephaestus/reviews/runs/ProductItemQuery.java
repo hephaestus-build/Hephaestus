@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
-import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.StoredWorkReads;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
@@ -54,7 +53,6 @@ public class ProductItemQuery {
     private final WorkItems rows;
     private final StoredWorkReads stored;
     private final ItemReaders readers;
-    private final ItemDescriptorRegistry descriptors;
     private final ReviewWriters writers;
     private final SuppressedPeople suppressed;
 
@@ -159,9 +157,9 @@ public class ProductItemQuery {
         return stored.pins(item).filter(read -> read.refusedForNow(item)).isPresent();
     }
 
-    /** {@link WorkRead#paused}, for the tool of the item. */
+    /** {@link StoredWorkReads#paused}. */
     public boolean toolPaused(ItemRef item) {
-        return stored.reader(item).filter(read -> read.paused(item)).isPresent();
+        return stored.paused(item);
     }
 
     WorkPins source(ItemRef item) {
@@ -300,10 +298,7 @@ public class ProductItemQuery {
                 return reader.pin(item, pinned).version().equals(pinned) ? Currentness.CURRENT : Currentness.STALE;
             var now = reader.currentVersion(item);
             if (now.isEmpty()) return Currentness.UNVERIFIABLE;
-            var descriptor = descriptors.require(item.kind());
-            return descriptor.providerVersion(now.orElseThrow()).equals(descriptor.providerVersion(pinned))
-                    ? Currentness.CURRENT
-                    : Currentness.STALE;
+            return now.orElseThrow().provider().equals(pinned.provider()) ? Currentness.CURRENT : Currentness.STALE;
         } catch (ItemCaptureException failure) {
             return failure.code() == ItemCaptureCode.ITEM_REMOVED ? Currentness.STALE : Currentness.UNVERIFIABLE;
         } catch (InvalidInputException | SecurityException unavailable) {

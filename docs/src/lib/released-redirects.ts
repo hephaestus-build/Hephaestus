@@ -22,6 +22,8 @@ export const RELEASED_REDIRECTS = {
 	"/admin/practice-scans": "/user/practice-reviews",
 	"/user/scans": "/user/practice-reviews",
 	"/admin/writing-practices": "/user/practices",
+	// A workspace starts with the shipped practices and owns them. The instance has no catalog of practices to edit.
+	"/admin/practice-catalog": "/user/practices",
 	// Redirect pages that rc.8 published; released files still link to them.
 	"/admin/install": "/admin/kubernetes",
 	"/user/ai-mentor": "/user/ask-hephaestus",

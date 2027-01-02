@@ -6,28 +6,30 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess;
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ReadingContract;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.UserInfoDTO;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemText;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemReferences;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadPipelineDetails;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReaders.ReaderListing;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceOccurrenceDTO;
 import de.tum.cit.aet.hephaestus.context.entities.relations.ItemRelations;
+import de.tum.cit.aet.hephaestus.context.evidence.WorkReads;
 import de.tum.cit.aet.hephaestus.context.evidence.capture.CapturedReferences;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.group.MemberOrigin;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mergerequest.MergeRequestRepository;
-import de.tum.cit.aet.hephaestus.context.queries.ItemText;
 import de.tum.cit.aet.hephaestus.context.queries.activity.overview.ScmWorkDetail;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
@@ -39,6 +41,7 @@ import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace.SelectedByTest;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
+import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -49,7 +52,9 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -83,6 +88,9 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     @Autowired
     private ItemRelations relations;
+
+    @Autowired
+    private WorkReads evidence;
 
     @Autowired
     private SyncTargetProvider syncTargets;
@@ -185,12 +193,109 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
             assertThat(review.content()).doesNotContain(account);
             assertThat(review.by()).isNotNull();
         });
+        // GitLab gives no earlier decisions. Before one whole read, the current ones can be missing too.
+        var unread = (ItemParts.Content) view.open(reviews);
+        assertThat(unread.gap()).contains(ItemParts.Gap.INCOMPLETE);
+        assertThat(unread.missing().orElseThrow()).startsWith("current decisions, and decisions from before");
+        fixtureRows.update("UPDATE gitlab.merge_request SET reviews_read_whole=true WHERE id=?", pull.id());
+        var read = (ItemParts.Content) view.open(reviews);
+        assertThat(read.gap()).contains(ItemParts.Gap.INCOMPLETE);
+        assertThat(read.missing().orElseThrow()).startsWith("decisions from before the current ones");
         var parentPage = ItemParts.Address.item(member.kind(), member.item());
         var pageLink = view.link(parentPage).orElseThrow();
         assertThat(view.resolve(pageLink).orElseThrow().item()).isEqualTo(member.item());
         assertThat(pageLink.getPath()).endsWith("/-/merge_requests/42");
         listed(workspace, project);
         assertThat(view.open(member)).isEqualTo(ItemParts.Gap.REFUSED);
+    }
+
+    @Test
+    void repositoryFactsNeedRecentVisibleWorkAndDistinctLinkedPeople(
+            @Autowired IdentityRepository identities, @Autowired SqlStatementCounter statements) {
+        var project = readable();
+        var pull = merged(project, user("merger"));
+        long space = Objects.requireNonNull(workspace.getId());
+        long source = WorkspaceTestFixtures.sourceId(space);
+        var root = StoredWorkFixtures.selectPlace(space, source, Objects.requireNonNull(project.getId()));
+        var now = Instant.now().minus(Duration.ofHours(1));
+        StoredWorkFixtures.change(fixtureRows, pull, Map.of("created_at", Timestamp.from(now)));
+        var second = user("second");
+        var other = StoredWorkFixtures.work(fixtureRows, pull.place(), true, 43, "Second", null, id(second), now);
+        var issue = StoredWorkFixtures.work(fixtureRows, pull.place(), false, 17, "Issue", null, null, now);
+        for (var work : List.of(pull, other, issue)) work.select(space, source);
+        StoredWorkFixtures.change(fixtureRows, issue, Map.of("confidential", true));
+        var view = readers.bind(space, source, accountId(reader), ItemReaders.Purpose.VIEW);
+        var place = ItemParts.Address.item(root.kind().value(), Long.toString(root.itemId()));
+        assertThat(((ItemParts.Content) view.open(place)).value().fields()).doesNotContainKey("recentIssue");
+        StoredWorkFixtures.change(fixtureRows, issue, Map.of("confidential", false));
+        assertThat(((ItemParts.Content) view.open(place)).value().fields())
+                .doesNotContainKeys("recentIssue", "severalChangeAuthors", "recentMerges", "recentSquashMerges");
+        TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identities, second);
+        var withFiles = statements.measure(() -> view.open(place));
+        assertThat(((ItemParts.Content) withFiles.value()).value().fields())
+                .containsEntry("severalChangeAuthors", "true");
+        assertThat(withFiles.sql()).anyMatch(sql -> sql.contains("merge_commit_sha"));
+
+        fixtureRows.update("UPDATE gitlab.project SET repository_access=? WHERE id=?", "DISABLED", project.getId());
+        var withoutFiles = statements.measure(() -> view.open(place));
+        assertThat(((ItemParts.Content) withoutFiles.value()).value().fields())
+                .containsEntry("severalChangeAuthors", "true");
+        assertThat(withoutFiles.sql()).noneMatch(sql -> sql.contains("merge_commit_sha"));
+
+        for (var work : List.of(other, issue))
+            StoredWorkFixtures.change(
+                    fixtureRows, work, Map.of("created_at", Timestamp.from(now.minus(Duration.ofDays(91)))));
+        assertThat(((ItemParts.Content) view.open(place)).value().fields())
+                .doesNotContainKeys("severalChangeAuthors", "recentIssue");
+        listed(workspace, project);
+        assertThat(view.open(place)).isEqualTo(ItemParts.Gap.REFUSED);
+    }
+
+    /** The facts count only what each reader of the reviewed change can open. */
+    @Test
+    void aReviewReadsTheFactsOfTheProjectOfItsChangeAndOfNoOther(@Autowired IdentityRepository identities) {
+        var project = readable();
+        var pull = merged(project, user("merger"));
+        long space = Objects.requireNonNull(workspace.getId());
+        long source = WorkspaceTestFixtures.sourceId(space);
+        var root = StoredWorkFixtures.selectPlace(space, source, Objects.requireNonNull(project.getId()));
+        var now = Instant.now().minus(Duration.ofHours(1));
+        StoredWorkFixtures.change(fixtureRows, pull, Map.of("created_at", Timestamp.from(now)));
+        var second = user("second");
+        TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identities, second);
+        var other = StoredWorkFixtures.work(fixtureRows, pull.place(), true, 43, "Second", null, id(second), now);
+        var issue = StoredWorkFixtures.work(fixtureRows, pull.place(), false, 17, "Issue", null, null, now);
+        other.select(space, source);
+        issue.select(space, source);
+        var change = StoredWorkFixtures.selectWork(space, root.itemId(), pull.id());
+        fixtureRows.update("UPDATE workspace SET practices_enabled=true WHERE id=?", space);
+        var review = readers.review(space, source, change.kind().value(), Long.toString(change.itemId()), HEAD)
+                .reader();
+        var home = new ItemParts.Follow(
+                ItemParts.Address.item(change.kind().value(), Long.toString(change.itemId())),
+                "contained_in",
+                false,
+                new ItemParts.Page(0, 10));
+        var place = ItemParts.Address.item(root.kind().value(), Long.toString(root.itemId()));
+        assertThat(relations.follow(review, home).items())
+                .extracting(item -> item.address())
+                .containsExactly(place);
+        assertThat(((ItemParts.Content) review.open(place)).value().fields())
+                .containsEntry("severalChangeAuthors", "true")
+                .doesNotContainKey("recentIssue");
+
+        // A project that shows its merge requests to members only says nothing about them to each reader.
+        for (var setting : List.of("merge_requests_access", "repository_access")) {
+            fixtureRows.update("UPDATE gitlab.project SET " + setting + "='PRIVATE' WHERE id=?", project.getId());
+            assertThat(((ItemParts.Content) review.open(place)).value().fields())
+                    .containsOnlyKeys("name");
+            fixtureRows.update("UPDATE gitlab.project SET " + setting + "='ENABLED' WHERE id=?", project.getId());
+        }
+
+        var elsewhere = readable();
+        var otherRoot = StoredWorkFixtures.selectPlace(space, source, Objects.requireNonNull(elsewhere.getId()));
+        assertThat(review.open(ItemParts.Address.item(otherRoot.kind().value(), Long.toString(otherRoot.itemId()))))
+                .isEqualTo(ItemParts.Gap.REFUSED);
     }
 
     @Test
@@ -211,6 +316,12 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         var places = Map.of("text", "Restore the route\n\nRead the route from the URL.");
         transactions.executeWithoutResult(
                 status -> text.stored(change, PartType.TEXT, MERGED.toString(), List.of(), places));
+        fixtureRows.update("UPDATE gitlab.merge_request SET draft=NULL WHERE id=?", pull.id());
+        var missingDraft = view.find(find).items().getFirst();
+        assertThat(((ItemParts.Content) view.open(missingDraft)).value().fields())
+                .doesNotContainKey("draft");
+        fixtureRows.update("UPDATE gitlab.merge_request SET draft=false WHERE id=?", pull.id());
+        assertThat(view.open(missingDraft)).isEqualTo(ItemParts.Gap.UNAVAILABLE);
         var candidates = view.find(find);
         assertThat(candidates.items()).hasSize(1);
         var description = candidates.items().getFirst();
@@ -223,6 +334,10 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(view.find(body).items()).containsExactly(description);
         assertThat(description.item()).isEqualTo(Long.toString(change.itemId()));
         assertThat(view.open(description)).isInstanceOf(ItemParts.Content.class);
+        assertThat(((ItemParts.Content) view.open(description)).value().fields())
+                .containsEntry("draft", "false");
+        // Each part type of the change answers as the one reading contract says.
+        ReadingContract.item(view, description);
         var search = new ItemParts.Search(description.parts(PartType.TEXT), "URL", page);
         assertThat(view.search(search).items()).singleElement().satisfies(hit -> {
             assertThat(hit.item()).isEqualTo(description.item());
@@ -286,6 +401,72 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
                         source,
                         change.itemId()))
                 .isTrue();
+    }
+
+    /** A change closes an issue, and the issue blocks another one. Each step asks for its own start again. */
+    @Test
+    void aReaderFollowsNoRelationOutOfAnItemThatTheyCannotOpen() {
+        var project = readable();
+        var pull = merged(project, user("merger"));
+        long space = Objects.requireNonNull(workspace.getId());
+        long source = WorkspaceTestFixtures.sourceId(space);
+        var root = StoredWorkFixtures.selectPlace(space, source, Objects.requireNonNull(project.getId()));
+        var change = StoredWorkFixtures.selectWork(space, root.itemId(), pull.id());
+        var middle = StoredWorkFixtures.work(fixtureRows, pull.place(), false, 17, "Middle", "Words");
+        var last = StoredWorkFixtures.work(fixtureRows, pull.place(), false, 18, "Last", "Words");
+        var view = readers.bind(space, source, accountId(reader), ItemReaders.Purpose.VIEW);
+        var start = ItemParts.Address.item(change.kind().value(), Long.toString(change.itemId()));
+        var between = address(StoredWorkFixtures.selectWork(space, root.itemId(), middle.id()));
+        var end = address(StoredWorkFixtures.selectWork(space, root.itemId(), last.id()));
+        relations.replace(space, source, start.at(HEAD), "closes", List.of(new ItemRelations.Target(between, "body")));
+        relations.replace(space, source, between.at("1"), "blocks", List.of(new ItemRelations.Target(end, "blocks")));
+        var page = new ItemParts.Page(0, 10);
+        var first = new ItemParts.Follow(start, "closes", false, page);
+        var second = new ItemParts.Follow(between, "blocks", false, page);
+        assertThat(relations.follow(view, first).items())
+                .extracting(item -> item.address())
+                .containsExactly(between);
+        assertThat(relations.follow(view, second).items())
+                .extracting(item -> item.address())
+                .containsExactly(end);
+
+        linked(space, start, between, "names-the-issue");
+        linked(space, start, null, "names-nothing");
+        var read = new WorkReads.Read(view, UUID.randomUUID(), WorkReads.Owner.TRACE);
+        var happened = new WorkReads.History(start, Optional.empty(), Optional.empty(), page);
+        assertThat(versions(evidence.history(read, happened)))
+                .containsExactlyInAnyOrder("names-the-issue", "names-nothing");
+
+        StoredWorkFixtures.change(fixtureRows, middle, Map.of("confidential", true));
+        assertThat(versions(evidence.history(read, happened))).containsExactly("names-nothing");
+        assertThat(relations.follow(view, first).items()).isEmpty();
+        assertThat(relations.follow(view, second)).isEqualTo(ItemParts.Matches.gap(ItemParts.Gap.REFUSED));
+        assertThat(relations
+                        .follow(view, new ItemParts.Follow(end, "blocks", true, page))
+                        .items())
+                .isEmpty();
+        assertThat(view.open(end)).isInstanceOf(ItemParts.Content.class);
+    }
+
+    private void linked(long space, ItemParts.Address item, ItemParts.@Nullable Address named, String version) {
+        var id = UUID.randomUUID();
+        fixtureRows.update("""
+                INSERT INTO item_event(id, workspace_id, item_id, name, item_version, occurred_at, found_by)
+                VALUES (?, ?, ?, 'edited', ?, now(), 'WEBHOOK')
+                """, id, space, Long.parseLong(item.item()), version);
+        if (named != null) fixtureRows.update("""
+                    INSERT INTO item_event_change(workspace_id, event_id, n, field, side, item_id)
+                    VALUES (?, ?, 1, 'closes', 'NEW', ?)
+                    """, space, id, Long.parseLong(named.item()));
+    }
+
+    private static List<String> versions(WorkReads.Past past) {
+        return ((WorkReads.Events) past)
+                .events().stream().map(event -> event.version().orElse("")).toList();
+    }
+
+    private static ItemParts.Address address(ItemRef item) {
+        return ItemParts.Address.item(item.kind().value(), Long.toString(item.itemId()));
     }
 
     /** GitLab names a member of an invited group too, whom no stored member row names. */

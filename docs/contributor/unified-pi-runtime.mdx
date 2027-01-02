@@ -44,14 +44,16 @@ The table `session` in PostgreSQL has one row for each store: its address, its w
 The server writes the row before it first writes to the store.
 Thus a purge, an erasure and an export find each store.
 
-The profile of a person is rows in PostgreSQL: `learning_goal`, `feedback_preference` and `own_note`.
-They belong to the account, so each personal session of the person reads the same profile.
+The profile and the goals of a person are rows in PostgreSQL: `feedback_preference`, `own_note` and `plan_goal`.
+They belong to the account. Each personal session of the person reads the same profile.
+It reads only the goals that count in its workspace: those written there, and those that the person lets count everywhere.
 A personal session changes a goal or a preference when the person asks for it or agrees. Only the person writes their own note.
 
-A goal can name a competency of a workspace.
-A session gets the words of such a goal and not the competency.
-The goal stays in that workspace when the competency is deleted, so no session of another workspace gets it.
-It does not get a goal without words.
+A goal can name an outcome of a workspace.
+A session gets the words of such a goal and not the outcome.
+A session does not get a goal without words.
+Without its outcome, the goal still counts only in that workspace.
+No session of another workspace gets the goal, until the person lets it count everywhere.
 
 ### Owner and tenancy
 

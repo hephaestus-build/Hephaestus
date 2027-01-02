@@ -1,10 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
+import { workspaceRepositories } from "@/areas/context/items/github/github-people-cache";
+import { workspaceProjects } from "@/areas/context/items/gitlab/gitlab-people-cache";
+import { workspaceToolsOptions } from "@/areas/context/items/work-cache";
 
-import {
-	listGitHubRepositoriesOptions,
-	listToolsOptions,
-	listWorkspaceGitLabProjectsOptions,
-} from "@/api/@tanstack/react-query.gen";
 import { toolKey } from "@/areas/context/items/work-address";
 import { byProvider } from "@/domain/integrations/registry";
 
@@ -21,9 +19,8 @@ export interface Place {
 
 /** The repositories and projects that the reader can see, of the tools that the workspace shows them. */
 export function usePlaces(workspaceSlug: string, { enabled }: { enabled: boolean }) {
-	const path = { path: { workspaceSlug } };
 	// A caller can stand outside the workspace layout, so this reads the tools that the reader can see itself.
-	const tools = useQuery({ ...listToolsOptions(path), enabled, gcTime: 0 });
+	const tools = useQuery({ ...workspaceToolsOptions(workspaceSlug), enabled, gcTime: 0 });
 	// The key of the tool that offers each filter of Work, for the tools in this list only.
 	const filterTools = new Map(
 		(tools.data ?? []).flatMap(({ key }) =>
@@ -31,11 +28,11 @@ export function usePlaces(workspaceSlug: string, { enabled }: { enabled: boolean
 		),
 	);
 	const repositories = useQuery({
-		...listGitHubRepositoriesOptions(path),
+		...workspaceRepositories(workspaceSlug),
 		enabled: enabled && filterTools.has("repository"),
 	});
 	const projects = useQuery({
-		...listWorkspaceGitLabProjectsOptions(path),
+		...workspaceProjects(workspaceSlug),
 		enabled: enabled && filterTools.has("project"),
 	});
 	const places: Place[] = [];

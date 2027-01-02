@@ -125,14 +125,14 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     + " ends. This erasure ends only item reviews of threads, and ProductItemQuery"
                                     + " reads no source for the version of a thread, but the walk cannot tell")),
             Map.entry(
-                    "context.integrations.slack.commands.interactivity.SlackInteractivityHandler.onOptOutConfirmation(context.integrations.slack.commands.interactivity.SlackInteractivityHandler$OptOutConfirmation)",
+                    "context.integrations.slack.actions.interactivity.SlackInteractivityHandler.onOptOutConfirmation(context.integrations.slack.actions.interactivity.SlackInteractivityHandler$OptOutConfirmation)",
                     new Escape(
                             Set.of(
                                     "mentoring.conversations.turn.exception.ConversationRefusedException",
                                     "platform.web.errors.EntityNotFoundException",
                                     "platform.web.errors.JournalPendingException",
-                                    "context.commands.egress.OutboundEgressSuppressedException",
-                                    "context.commands.spi.FeedbackDeliveryException"),
+                                    "context.actions.egress.OutboundEgressSuppressedException",
+                                    "context.actions.spi.FeedbackDeliveryException"),
                             "#5196: kept on purpose. JournalPendingException says that the copy of the"
                                     + " withdrawal is not stored yet, and the person gets the confirmation only after"
                                     + " it is. The walk sees only catches in this class: ConversationAdmission.refusal"

@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
@@ -12,6 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.history.dto.ReviewTabCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.PracticeKinds;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import java.time.Instant;
 import java.util.List;
@@ -79,7 +79,9 @@ class ReviewTabCountsIntegrationTest extends BaseIntegrationTest {
             assertThat(list.path("totalElements").asLong()).isEqualTo(totals.get(index));
             assertThat(list.path("content").path(0).path("id").asString()).isEqualTo(ids.get(index));
         }
-        assertThat(counts.sql().stream().filter(sql -> sql.contains("SELECT count(*)")))
+        assertThat(counts.sql().stream()
+                        .filter(sql ->
+                                sql.contains("SELECT count(*)") || sql.contains("count(*) AS count FROM filtered")))
                 .hasSize(4);
         assertThat(counts.sql())
                 .noneMatch(sql -> sql.contains("SELECT q.* FROM review")
@@ -101,7 +103,7 @@ class ReviewTabCountsIntegrationTest extends BaseIntegrationTest {
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 scenario.workspace().getId(),
                 "another-practice",
-                PracticeKind.of(scenario.item().getKind()),
+                PracticeKinds.of(scenario.item().getKind()),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,

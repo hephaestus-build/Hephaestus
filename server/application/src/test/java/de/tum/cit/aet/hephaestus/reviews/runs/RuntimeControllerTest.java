@@ -14,8 +14,10 @@ import de.tum.cit.aet.hephaestus.ai.budgets.runtime.RuntimePayments;
 import de.tum.cit.aet.hephaestus.ai.models.runtime.SessionCallbacks;
 import de.tum.cit.aet.hephaestus.ai.models.runtime.SessionCallbacks.Binding;
 import de.tum.cit.aet.hephaestus.ai.providers.runtime.SessionWaits;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.RuntimeDirectory;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -45,7 +47,7 @@ class RuntimeControllerTest {
 
     @BeforeEach
     void directory() {
-        when(directory.workspace(7L)).thenReturn(Optional.of(12L));
+        when(directory.organizationOf(7L)).thenReturn(Optional.of(12L));
         when(jobs.active(12L)).thenReturn(Optional.of(customer));
     }
 

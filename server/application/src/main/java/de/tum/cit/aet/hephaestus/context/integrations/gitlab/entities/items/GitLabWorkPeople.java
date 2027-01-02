@@ -128,16 +128,6 @@ class GitLabWorkPeople implements ToolWorkPeople {
     }
 
     @Override
-    public List<StoredReview> reviews(Collection<Long> reviewIds) {
-        return List.of();
-    }
-
-    @Override
-    public List<Long> reviewsOf(Collection<Long> changeIds) {
-        return List.of();
-    }
-
-    @Override
     public List<Long> changesWrittenBy(Collection<Long> userIds) {
         return ids("""
                 SELECT DISTINCT link.merge_request_id FROM provider_user u

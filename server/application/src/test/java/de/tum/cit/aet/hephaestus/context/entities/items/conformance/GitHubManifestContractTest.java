@@ -5,13 +5,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.context.commands.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.context.commands.scm.feedback.ScmCommentTargetResolver;
-import de.tum.cit.aet.hephaestus.context.commands.spi.SummaryReceipt;
+import de.tum.cit.aet.hephaestus.context.actions.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.context.actions.scm.feedback.ScmCommentTargetResolver;
+import de.tum.cit.aet.hephaestus.context.actions.spi.SummaryReceipt;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmManifest;
-import de.tum.cit.aet.hephaestus.context.integrations.github.commands.feedback.GitHubCorrectionTestFixture;
+import de.tum.cit.aet.hephaestus.context.integrations.github.actions.feedback.GitHubCorrectionTestFixture;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubCalls;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.GitHubManifest;
@@ -39,8 +38,7 @@ class GitHubManifestContractTest extends ScmManifestContractTest {
 
     @Override
     public Webhook webhook() {
-        return new Webhook(
-                new GitHubSubjectParser(), "github.owner.repo.issues", "repository.issues", ScmItemEvents.ISSUE_OPENED);
+        return new Webhook(new GitHubSubjectParser(), "github.owner.repo.issues", "repository.issues");
     }
 
     @Override

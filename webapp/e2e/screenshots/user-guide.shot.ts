@@ -31,7 +31,6 @@ interface Shot {
 	name: string;
 	route: string;
 	role: WorkspaceMembership["role"];
-	instanceAdmin?: boolean;
 	viewport?: typeof VIEWPORT;
 	prepare?: (page: Page) => Promise<void>;
 	ready: (page: Page) => Locator;
@@ -92,23 +91,6 @@ const shots: Shot[] = [
 		ready: (page) => page.getByRole("button", { name: "Review version 1" }),
 	},
 	{
-		page: "practices",
-		name: "updates",
-		// The comparison table needs room for all three versions and the choice.
-		viewport: { width: 1440, height: 900 },
-		route: `/w/${WORKSPACE}/admin/practices/releases`,
-		role: "ADMIN",
-		ready: (page) => page.getByRole("heading", { level: 2, name: "Describe what changed and why" }),
-	},
-	{
-		page: "practice-catalog",
-		name: "overview",
-		route: "/admin/catalog",
-		role: "ADMIN",
-		instanceAdmin: true,
-		ready: (page) => page.getByText("Packaging work for review", { exact: true }).first(),
-	},
-	{
 		page: "practice-profile",
 		name: "overview",
 		route: `/w/${WORKSPACE}/practices`,
@@ -124,6 +106,24 @@ const shots: Shot[] = [
 		route: `/w/${WORKSPACE}/conversation`,
 		role: "MEMBER",
 		ready: (page) => page.getByText("Why did I get feedback about how to verify #223?"),
+	},
+	{
+		page: "learning",
+		name: "outcome",
+		route: `/w/${WORKSPACE}/learning/outcomes/choose-the-cases-that-would-find-a-mistake`,
+		role: "MEMBER",
+		ready: (page) =>
+			page.getByRole("heading", {
+				level: 1,
+				name: "Choose the few cases that would find a mistake",
+			}),
+	},
+	{
+		page: "manage-learning",
+		name: "overview",
+		route: `/w/${WORKSPACE}/admin/learning/outcomes`,
+		role: "ADMIN",
+		ready: (page) => page.getByText("Testing your changes", { exact: true }).first(),
 	},
 	{
 		page: "practice-feedback-example",
@@ -186,7 +186,7 @@ async function open(
 	await context.route(`${API}/**`, async (route) => {
 		const request = route.request();
 		const response = await getResponse(
-			handlers(shot.role, shot.instanceAdmin),
+			handlers(shot.role),
 			// A screen only reads, so a request carries no body.
 			new Request(request.url(), { method: request.method(), headers: request.headers() }),
 		);

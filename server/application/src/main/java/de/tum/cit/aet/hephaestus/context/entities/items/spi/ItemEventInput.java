@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.spi;
 
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
@@ -27,7 +28,7 @@ import org.jspecify.annotations.Nullable;
 public record ItemEventInput(
         long workspaceId,
         long itemId,
-        ItemEventName name,
+        EventType name,
         @Nullable String itemVersion,
         @Nullable String pendingFence,
         @Nullable Instant occurredAt,
@@ -73,7 +74,7 @@ public record ItemEventInput(
     public ItemEventInput(
             long workspaceId,
             long itemId,
-            ItemEventName name,
+            EventType name,
             @Nullable String itemVersion,
             @Nullable String pendingFence,
             @Nullable Instant occurredAt,
@@ -104,7 +105,7 @@ public record ItemEventInput(
     public ItemEventInput(
             long workspaceId,
             long itemId,
-            ItemEventName name,
+            EventType name,
             @Nullable String itemVersion,
             @Nullable String pendingFence,
             @Nullable Instant occurredAt,
@@ -129,7 +130,7 @@ public record ItemEventInput(
     public ItemEventInput(
             long workspaceId,
             long itemId,
-            ItemEventName name,
+            EventType name,
             @Nullable String itemVersion,
             @Nullable String pendingFence,
             @Nullable Instant occurredAt,
@@ -155,7 +156,7 @@ public record ItemEventInput(
     public ItemEventInput(
             long workspaceId,
             long itemId,
-            ItemEventName name,
+            EventType name,
             String itemVersion,
             @Nullable Instant occurredAt,
             FoundBy foundBy,
@@ -181,7 +182,7 @@ public record ItemEventInput(
         // A provider's occasion is found by its webhook or a sync; Hephaestus schedules only the follow-up of carried
         // practices, which no provider latency measure counts.
         if ((foundBy == FoundBy.SCHEDULE
-                        ? !name.value().endsWith(".carried")
+                        ? !name.equals(EventType.CARRIED)
                         : foundBy != FoundBy.WEBHOOK && foundBy != FoundBy.SYNC)
                 || workspaceId <= 0
                 || itemId <= 0
@@ -197,8 +198,8 @@ public record ItemEventInput(
             throw new IllegalArgumentException("Invalid item event");
     }
 
-    /** The same occasion, about one part of the item. */
-    public ItemEventInput about(Part about) {
+    /** The same occasion, about one part of the item, or about the whole item. */
+    public ItemEventInput about(@Nullable Part about) {
         return new ItemEventInput(
                 workspaceId,
                 itemId,

@@ -23,7 +23,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 @ConditionalOnServerRole
 @OwnerScope.StoredOwnerOperation
 public class PracticeCatalogInstallationManager {
-    private final CatalogService catalog;
+    private final BundledPracticeCatalog catalog;
     private final CatalogLock lock;
     private final WorkspaceQueries workspaces;
     private final OwnerScope owners;
@@ -35,7 +35,7 @@ public class PracticeCatalogInstallationManager {
     private final WorkflowVersionService workflows;
 
     public PracticeCatalogInstallationManager(
-            CatalogService catalog,
+            BundledPracticeCatalogLoader loader,
             CatalogLock lock,
             WorkspaceQueries workspaces,
             OwnerScope owners,
@@ -45,7 +45,7 @@ public class PracticeCatalogInstallationManager {
             PracticeService practices,
             PracticeRepository practiceRepository,
             WorkflowVersionService workflows) {
-        this.catalog = catalog;
+        this.catalog = loader.catalog();
         this.lock = lock;
         this.workspaces = workspaces;
         this.owners = owners;
@@ -85,14 +85,13 @@ public class PracticeCatalogInstallationManager {
                                 : new PracticeSettings(workspaceId)));
         if (stored.getCatalogInstalledAt() != null) return;
         workflows.installShipped(workspaceId);
-        var offered = catalog.effectiveCatalog();
-        for (var group : offered.installableGroups()) {
+        for (var group : catalog.groups()) {
             if (!groupRepository.existsByWorkspaceIdAndSlug(workspaceId, group.slug()))
-                groups.createGroupFromCatalog(context, group.slug(), group.effective(), group.position());
+                groups.createGroupFromCatalog(context, group.slug(), group.definition(), group.position());
         }
-        for (var practice : offered.installablePractices()) {
+        for (var practice : catalog.practices()) {
             if (!practiceRepository.existsByWorkspaceIdAndSlug(workspaceId, practice.slug()))
-                practices.createPracticeFromCatalog(context, practice.slug(), practice.effective());
+                practices.createPracticeFromCatalog(context, practice.slug(), practice.definition());
         }
         stored.catalogInstalled(Instant.now());
     }

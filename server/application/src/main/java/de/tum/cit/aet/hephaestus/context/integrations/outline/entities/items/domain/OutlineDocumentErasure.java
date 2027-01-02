@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.do
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemImports;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemErasure.Reason;
-import de.tum.cit.aet.hephaestus.context.queries.ItemImports;
 import java.util.List;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;

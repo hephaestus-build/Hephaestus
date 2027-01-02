@@ -84,15 +84,16 @@ export function workspaceAdminEntries({
 					: []),
 				{
 					id: "workspace-audit-log",
-					tab: "Audit log",
+					tab: "Change log",
 					link: linkOptions({ to: "/w/$workspaceSlug/admin/audit", params, search: {} }),
+					keywords: ["audit log"],
 				},
 			],
 		},
 	];
 }
 
-/** Who reads the administration pages. The audit log is the one page that both roles open. */
+/** Who reads the administration pages. The change log is the one page that both roles open. */
 export interface AdministrationReader {
 	isOrganizationAdmin: boolean;
 }
@@ -100,8 +101,9 @@ export interface AdministrationReader {
 function auditLogPage(chromeWorkspace?: string) {
 	return {
 		id: "instance-audit-log",
-		tab: "Audit log",
+		tab: "Change log",
 		link: linkOptions({ to: "/admin/audit", search: { chromeWorkspace, tab: "signins" } }),
+		keywords: ["audit log"],
 	} as const;
 }
 
@@ -115,7 +117,7 @@ export function instanceEntries(
 ): NavigationEntry[] {
 	const search = { chromeWorkspace };
 	const overview = linkOptions({ to: "/admin", search });
-	const catalog = linkOptions({ to: "/admin/catalog", search });
+	const learningCatalog = linkOptions({ to: "/admin/learning-catalog", search });
 	const models = linkOptions({ to: "/admin/models", search });
 	const settings = linkOptions({ to: "/admin/settings", search });
 	return [
@@ -125,9 +127,15 @@ export function instanceEntries(
 			pages: [{ id: "instance-administration", link: overview, keywords: ["overview", "server"] }],
 		},
 		{
-			id: "practice-catalog",
-			link: catalog,
-			pages: [{ id: "practice-catalog", link: catalog }],
+			id: "instance-learning-catalog",
+			link: learningCatalog,
+			pages: [
+				{
+					id: "instance-learning-catalog",
+					link: learningCatalog,
+					keywords: ["competencies", "outcomes", "activities", "resources"],
+				},
+			],
 		},
 		{
 			id: "instance-ai-models",

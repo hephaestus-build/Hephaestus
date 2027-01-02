@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.entities.events;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.FoundBy;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.testmode.EvaluationWork;
 import java.time.Instant;
@@ -134,15 +135,17 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
             Instant recordedAt,
             FoundBy foundBy,
             @Nullable Long actorUserId,
+            ItemEventInput.@Nullable Part part,
             boolean oncePerVersion) {}
 
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
-        INSERT INTO item_event(id, workspace_id, item_id, name, source_key, occurred_at, recorded_at, found_by, actor_user_id, stop_reason, once_per_version)
+        INSERT INTO item_event(id, workspace_id, item_id, name, source_key, occurred_at, recorded_at, found_by, actor_user_id, stop_reason, part_type, part_key, once_per_version)
         VALUES (:#{#row.id()}, :#{#row.workspaceId()}, :#{#row.itemId()}, :#{#row.name()},
                 CAST(:#{#row.sourceKey()} AS text), CAST(:#{#row.occurredAt()} AS timestamptz), :#{#row.recordedAt()}, :#{#row.foundBy().name()},
-                CAST(:#{#row.actorUserId()} AS bigint), 'NO_RECORD', :#{#row.oncePerVersion()})
+                CAST(:#{#row.actorUserId()} AS bigint), 'NO_RECORD',
+                CAST(:#{#row.part()?.type()} AS varchar), CAST(:#{#row.part()?.key()} AS text), :#{#row.oncePerVersion()})
         ON CONFLICT DO NOTHING
         """, nativeQuery = true)
     int insertSettledIfAbsent(@Param("row") SettledOccasion row);

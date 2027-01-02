@@ -22,27 +22,25 @@ if (byProvider.size !== adapters.length) {
 const workTypes = adapters.flatMap(({ provider, name, activityMeasures = [] }) =>
 	activityMeasures.map((type) => ({ ...type, provider, tool: name })),
 );
-const byTypeKey = new Map(workTypes.map((type) => [type.key, type]));
-if (byTypeKey.size !== workTypes.length) {
-	throw new Error("Duplicate work type key");
+const byKind = new Map(workTypes.map((type) => [type.kind, type]));
+if (byKind.size !== workTypes.length) {
+	throw new Error("Duplicate work type");
 }
 
-export function workTypeOfKey(key: string) {
-	return byTypeKey.get(key);
+export function workTypeOfKind(kind: string) {
+	return byKind.get(kind);
 }
 
 export function workType(provider: string, kind: string) {
-	return byProvider
-		.get(provider)
-		?.activityMeasures?.find((type) => type.kind === kind || type.key === kind);
+	return byProvider.get(provider)?.activityMeasures?.find((type) => type.kind === kind);
 }
 
 /**
- * The type of the work that a reference names, by its key: `github.pull_request`. A kind that no
- * type of its tool names has none.
+ * The type of the work that a reference names, such as `github.pull_request`. A kind that its tool
+ * does not list has none.
  */
 export function typeOfReference({ origin, kind }: Pick<VisibleReference, "origin" | "kind">) {
-	return workType(origin.provider, kind)?.key;
+	return workType(origin.provider, kind)?.kind;
 }
 
 export function useScopeGlyph(provider: string | undefined) {

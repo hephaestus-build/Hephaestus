@@ -12,8 +12,7 @@ public interface IntegrationTables extends PersonDataCatalog.WorkStores, PersonD
     }
 
     @Override
-    default List<PersonDataContributor> contributors() {
-        return List.copyOf(
-                tables().stream().flatMap(table -> table.stores().stream()).toList());
+    default List<PersonDataCatalog.Store> contributors() {
+        return tables().stream().flatMap(table -> table.stores().stream()).toList();
     }
 }

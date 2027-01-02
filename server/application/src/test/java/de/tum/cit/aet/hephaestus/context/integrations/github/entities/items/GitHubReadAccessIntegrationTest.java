@@ -2,39 +2,43 @@ package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.AccessRule;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ReadingContract;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.UserInfoDTO;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemText;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemReferences;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.EventContext;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReaders.ReaderListing;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceOccurrenceDTO;
 import de.tum.cit.aet.hephaestus.context.entities.relations.ItemRelations;
 import de.tum.cit.aet.hephaestus.context.evidence.capture.CapturedReferences;
-import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.events.GitHubPayloads;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.graphql.model.GHRepositoryPermission;
-import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.ConnectedRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.collaborator.GitHubReaderRemovals;
-import de.tum.cit.aet.hephaestus.context.queries.ItemText;
 import de.tum.cit.aet.hephaestus.context.queries.activity.overview.ScmWorkDetail;
 import de.tum.cit.aet.hephaestus.context.queries.activity.overview.dto.TeamRefDTO;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
@@ -46,6 +50,7 @@ import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace.SelectedByTest;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
+import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.ToolRows;
@@ -57,6 +62,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
@@ -65,7 +71,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -94,12 +99,6 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
 
     @Autowired
     private ItemRelations relations;
-
-    @Autowired
-    private PullRequestReviewRepository reviews;
-
-    @Autowired
-    private ApplicationEventPublisher publisher;
 
     @Autowired
     private SyncTargetProvider syncTargets;
@@ -134,6 +133,118 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
 
     private enum UnrecognizedRole {
         UNKNOWN
+    }
+
+    @Test
+    void repositoryFactsNeedRecentVisibleWorkAndDistinctLinkedPeople(
+            @Autowired IdentityRepository identities,
+            @Autowired SqlStatementCounter statements,
+            @Autowired GitHubSelection selection) {
+        var repository = repository(Repository.Visibility.PRIVATE);
+        monitor(workspace, repository);
+        listed(workspace, repository, reader);
+        var pull = merged(repository, user("merger"));
+        long space = id(workspace);
+        long source = WorkspaceTestFixtures.sourceId(space);
+        var root = StoredWorkFixtures.selectPlace(space, source, id(repository));
+        var now = Instant.now().minus(Duration.ofHours(1));
+        StoredWorkFixtures.change(fixtureRows, pull, Map.of("created_at", Timestamp.from(now)));
+        var second = user("second");
+        var other = StoredWorkFixtures.work(fixtureRows, pull.place(), true, 43, "Second", null, id(second), now);
+        var issue = StoredWorkFixtures.work(fixtureRows, pull.place(), false, 17, "Issue", null, null, now);
+        for (var work : List.of(pull, other, issue)) {
+            StoredWorkFixtures.change(fixtureRows, work, Map.of("node_id", "node-" + work.id()));
+            work.select(space, source);
+        }
+        var view = readers.bind(space, source, accountId(reader), ItemReaders.Purpose.VIEW);
+        var place = ItemParts.Address.item(root.kind().value(), Long.toString(root.itemId()));
+        assertThat(((ItemParts.Content) view.open(place)).value().fields())
+                .containsEntry("recentIssue", "true")
+                .doesNotContainKeys("severalChangeAuthors", "recentMerges", "recentSquashMerges");
+        TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identities, second);
+        var withFiles = statements.measure(() -> view.open(place));
+        assertThat(((ItemParts.Content) withFiles.value()).value().fields())
+                .containsEntry("severalChangeAuthors", "true");
+        assertThat(withFiles.sql()).anyMatch(sql -> sql.contains("merge_commit_sha"));
+
+        assertThat(systemFacts(selection, root, Set.of(Feature.ISSUES)))
+                .containsExactlyInAnyOrderEntriesOf(Map.of("recentIssue", "true"));
+        var withoutFiles = statements.measure(() -> systemFacts(selection, root, Set.of(Feature.CHANGES)));
+        assertThat(withoutFiles.value()).containsExactlyInAnyOrderEntriesOf(Map.of("severalChangeAuthors", "true"));
+        assertThat(withoutFiles.sql()).noneMatch(sql -> sql.contains("merge_commit_sha"));
+        assertThat(systemFacts(selection, root, Set.of(Feature.FILES))).isEmpty();
+        assertThat(systemFacts(selection, root, Set.of())).isEmpty();
+
+        for (var work : List.of(other, issue))
+            StoredWorkFixtures.change(
+                    fixtureRows, work, Map.of("created_at", Timestamp.from(now.minus(Duration.ofDays(91)))));
+        assertThat(((ItemParts.Content) view.open(place)).value().fields())
+                .doesNotContainKeys("severalChangeAuthors", "recentIssue");
+        listed(workspace, repository);
+        assertThat(view.open(place)).isEqualTo(ItemParts.Gap.REFUSED);
+    }
+
+    private static Map<String, String> systemFacts(GitHubSelection selection, ItemRef root, Set<Feature> allowed) {
+        var request = new AccessRule.Request("REVIEW", Set.of());
+        ItemReads.Grants grants = mock();
+        when(grants.check(request))
+                .thenReturn(new AccessRule.Reader(
+                        root.workspaceId(),
+                        Objects.requireNonNull(root.connectionId()),
+                        0,
+                        "https://work.example",
+                        new ConnectionVersion(1, 1),
+                        Set.of()));
+        ItemReads.Source<Map<String, String>, Void, GitHubScope> facts = mock();
+        String id = Long.toString(root.itemId());
+        when(facts.get(any(), eq(id)))
+                .thenAnswer(
+                        call -> Optional.of(selection.repositoryFacts(call.getArgument(0), root.itemId(), allowed)));
+        return new ItemReads<>(grants, selection, facts).get(request, id).orElseThrow();
+    }
+
+    /** The facts count only what each reader of the reviewed change can open. */
+    @Test
+    void aReviewReadsTheFactsOfTheRepositoryOfItsChangeAndOfNoOther(@Autowired IdentityRepository identities) {
+        var repository = repository(Repository.Visibility.PRIVATE);
+        monitor(workspace, repository);
+        listed(workspace, repository, reader);
+        var pull = merged(repository, user("merger"));
+        long space = id(workspace);
+        long source = WorkspaceTestFixtures.sourceId(space);
+        var root = StoredWorkFixtures.selectPlace(space, source, id(repository));
+        var now = Instant.now().minus(Duration.ofHours(1));
+        StoredWorkFixtures.change(fixtureRows, pull, Map.of("created_at", Timestamp.from(now)));
+        var second = user("second");
+        TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identities, second);
+        var other = StoredWorkFixtures.work(fixtureRows, pull.place(), true, 43, "Second", null, id(second), now);
+        var issue = StoredWorkFixtures.work(fixtureRows, pull.place(), false, 17, "Issue", null, null, now);
+        for (var work : List.of(pull, other, issue))
+            StoredWorkFixtures.change(fixtureRows, work, Map.of("node_id", "node-" + work.id()));
+        other.select(space, source);
+        issue.select(space, source);
+        var change = StoredWorkFixtures.selectWork(space, root.itemId(), pull.id());
+        fixtureRows.update("UPDATE workspace SET practices_enabled=true WHERE id=?", space);
+        var review = readers.review(space, source, change.kind().value(), Long.toString(change.itemId()), HEAD)
+                .reader();
+        var home = new ItemParts.Follow(
+                ItemParts.Address.item(change.kind().value(), Long.toString(change.itemId())),
+                "contained_in",
+                false,
+                new ItemParts.Page(0, 10));
+        var place = ItemParts.Address.item(root.kind().value(), Long.toString(root.itemId()));
+        assertThat(relations.follow(review, home).items())
+                .extracting(item -> item.address())
+                .containsExactly(place);
+        assertThat(((ItemParts.Content) review.open(place)).value().fields())
+                .containsEntry("severalChangeAuthors", "true")
+                .containsEntry("recentIssue", "true");
+
+        var elsewhere = repository(Repository.Visibility.PRIVATE);
+        monitor(workspace, elsewhere);
+        var otherRoot = StoredWorkFixtures.selectPlace(space, source, id(elsewhere));
+        assertThat(review.open(ItemParts.Address.item(otherRoot.kind().value(), Long.toString(otherRoot.itemId()))))
+                .isEqualTo(ItemParts.Gap.REFUSED);
     }
 
     @Test
@@ -178,6 +289,21 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
                     .doesNotContainValue(account);
             assertThat(decided.by()).isNotNull();
         });
+        // The list is complete only after all reviews were read once, and while it shows each of them.
+        var before = (ItemParts.Content) view.open(decisions);
+        assertThat(before.gap()).contains(ItemParts.Gap.INCOMPLETE);
+        assertThat(before.missing()).contains("reviews from before Hephaestus read this pull request whole");
+        fixtureRows.update(
+                "UPDATE github.pull_request SET reviews_read_whole_at=? WHERE id=?", Timestamp.from(MERGED), pull.id());
+        var whole = (ItemParts.Content) view.open(decisions);
+        assertThat(whole.gap()).isEmpty();
+        assertThat(whole.value().parts()).hasSize(1);
+        assertThat(view.search(inPull).gap()).isEmpty();
+        fixtureRows.update("UPDATE github.review SET author_id=NULL WHERE id=?", decision);
+        var hidden = (ItemParts.Content) view.open(decisions);
+        assertThat(hidden.value().parts()).isEmpty();
+        assertThat(hidden.missing()).contains("reviews whose writer is erased or not known");
+        fixtureRows.update("UPDATE github.review SET author_id=? WHERE id=?", id(reader), decision);
         var parentPage = ItemParts.Address.item(member.kind(), member.item());
         var pageLink = view.link(parentPage).orElseThrow();
         assertThat(view.resolve(pageLink).orElseThrow().item()).isEqualTo(member.item());
@@ -188,6 +314,12 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
         var places = Map.of("text", "Restore the route\n\nRead the route from the URL.");
         transactions.executeWithoutResult(
                 status -> text.stored(change, PartType.TEXT, MERGED.toString(), List.of(), places));
+        fixtureRows.update("UPDATE github.pull_request SET draft=NULL WHERE id=?", pull.id());
+        var missingDraft = view.find(find).items().getFirst();
+        assertThat(((ItemParts.Content) view.open(missingDraft)).value().fields())
+                .doesNotContainKey("draft");
+        fixtureRows.update("UPDATE github.pull_request SET draft=false WHERE id=?", pull.id());
+        assertThat(view.open(missingDraft)).isEqualTo(ItemParts.Gap.UNAVAILABLE);
         var candidates = view.find(find);
         assertThat(candidates.items()).hasSize(1);
         var description = candidates.items().getFirst();
@@ -214,6 +346,10 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
         assertThat(failure.items()).isEmpty();
         assertThat(failure.gap()).contains(ItemParts.Gap.INCOMPLETE);
         assertThat(view.open(description)).isInstanceOf(ItemParts.Content.class);
+        assertThat(((ItemParts.Content) view.open(description)).value().fields())
+                .containsEntry("draft", "false");
+        // Each part type of the change answers as the one reading contract says.
+        ReadingContract.item(view, description);
         var search = new ItemParts.Search(description.parts(PartType.TEXT), "URL", page);
         assertThat(view.search(search).items()).singleElement().satisfies(hit -> {
             assertThat(hit.item()).isEqualTo(description.item());
@@ -270,7 +406,7 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
     }
 
     @Test
-    void aReviewBelongsToTheSelectedPullAndOnlyItsSubmittedWordsAreReadable() {
+    void aReviewIsAPartOfItsPullRequestAndOnlyItsSubmittedWordsAreReadable() {
         var repository = repository(Repository.Visibility.PRIVATE);
         monitor(workspace, repository);
         var pull = merged(repository, user("merger"));
@@ -280,21 +416,16 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
         var root = StoredWorkFixtures.selectPlace(space, source, id(repository));
         var change = StoredWorkFixtures.selectWork(space, root.itemId(), pull.id());
         long decision = review(pull, "PENDING");
-        var review = StoredWorkFixtures.selectReview(space, change.itemId(), decision);
         fixtureRows.update("UPDATE github.review SET body=?,commit_id=? WHERE id=?", "Add coverage", HEAD, decision);
         listed(workspace, repository, reader);
         var view = readers.bind(space, source, accountId(reader), ItemReaders.Purpose.VIEW);
         var page = new ItemParts.Page(0, 10);
-        var find = new ItemParts.Find(review.kind().value(), "coverage", page);
-        assertThat(view.find(find).items()).isEmpty();
         var decisions = ItemParts.Address.item(change.kind().value(), Long.toString(change.itemId()))
                 .parts(PartType.REVIEW);
         var inPull = new ItemParts.Search(decisions, "coverage", page);
         fixtureRows.update("UPDATE github.review SET state=? WHERE id=?", "CHANGES_REQUESTED", decision);
         assertThat(view.search(inPull).items()).isEmpty();
-        assertThat(view.find(find).items()).isEmpty();
         fixtureRows.update("UPDATE github.review SET submitted_at=? WHERE id=?", Timestamp.from(MERGED), decision);
-        publishReview(space, decision);
         var members = view.search(inPull).items();
         assertThat(members).hasSize(1);
         var member = members.getFirst().whole();
@@ -320,82 +451,33 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
         var pageLink = view.link(parentPage).orElseThrow();
         assertThat(view.resolve(pageLink).orElseThrow().item()).isEqualTo(member.item());
         assertThat(pageLink.getPath()).contains("/pull/");
-        var matches = view.find(find).items();
-        assertThat(matches).hasSize(1);
-        var address = matches.getFirst();
-        assertThat(address.item()).isEqualTo(Long.toString(review.itemId()));
-        var pullAddress = ItemParts.Address.item(change.kind().value(), Long.toString(change.itemId()));
-        var submissions = new ItemParts.Follow(pullAddress, "reviewOf", true, page);
-        var parent = new ItemParts.Follow(address, "reviewOf", false, page);
-        assertThat(relations.follow(view, submissions).items())
-                .extracting(item -> item.address())
-                .containsExactly(address);
-        assertThat(relations.follow(view, parent).items())
-                .extracting(item -> item.address())
-                .containsExactly(pullAddress);
-        var reviewedHead = new ItemParts.Follow(pullAddress.at(HEAD), "reviewOf", true, page);
-        assertThat(relations.follow(view, reviewedHead).items())
-                .as("a pull request is also read at its head commit")
-                .extracting(item -> item.address())
-                .containsExactly(address);
-        var otherHead = new ItemParts.Follow(pullAddress.at("c".repeat(40)), "reviewOf", true, page);
-        assertThat(relations.follow(view, otherHead)).isEqualTo(ItemParts.Matches.gap(ItemParts.Gap.UNAVAILABLE));
-        var link = view.link(address).orElseThrow();
-        assertThat(link.getFragment()).startsWith("pullrequestreview-");
-        assertThat(view.match(link)).contains(address);
-        var opened = (ItemParts.Content) view.open(address);
-        assertThat(opened.value().fields())
-                .containsEntry("state", "CHANGES_REQUESTED")
-                .containsEntry("commit", HEAD)
-                .containsEntry("submittedAt", MERGED.toString())
-                .containsEntry("byAuthor", "true");
-        var words = address.part(PartType.TEXT, "text");
-        assertThat(((ItemParts.Content) view.open(words)).value().parts())
-                .extracting(part -> part.content())
-                .containsExactly("Add coverage");
-        // The files of a review are those of the reviewed commit. They end when the head is another commit.
-        var diff = address.now().parts(PartType.CHANGED_FILE);
-        fixtureRows.update("UPDATE github.review SET commit_id=? WHERE id=?", "c".repeat(40), decision);
-        assertThat(view.open(diff)).isEqualTo(ItemParts.Gap.REFUSED);
-        fixtureRows.update("UPDATE github.review SET commit_id=? WHERE id=?", HEAD, decision);
-        var search = new ItemParts.Search(address.parts(PartType.TEXT), "coverage", page);
-        assertThat(view.search(search).items()).singleElement().satisfies(hit -> {
-            assertThat(hit.whole()).isEqualTo(words);
-            assertThat(hit.location()).isPresent();
+        var link = view.link(member).orElseThrow();
+        assertThat(link.getFragment())
+                .isEqualTo("pullrequestreview-" + member.partKey().orElseThrow());
+        assertThat(view.match(link)).hasValueSatisfying(part -> {
+            assertThat(part.item()).isEqualTo(Long.toString(change.itemId()));
+            assertThat(part.partType()).contains(PartType.REVIEW);
+            assertThat(part.partKey()).isEqualTo(member.partKey());
+        });
+        assertThat(cited.value().parts()).singleElement().satisfies(decided -> {
+            assertThat(decided.content()).isEqualTo("Add coverage");
+            assertThat(decided.fields()).containsEntry("commit", HEAD).containsEntry("byAuthor", "true");
         });
         fixtureRows.update("UPDATE github.review SET is_dismissed=? WHERE id=?", true, decision);
-        publishReview(space, decision);
-        assertThat(view.open(address)).isEqualTo(ItemParts.Gap.UNAVAILABLE);
-        assertThat(relations.follow(view, parent)).isEqualTo(ItemParts.Matches.gap(ItemParts.Gap.UNAVAILABLE));
-        var dismissed = view.find(find).items().getFirst();
-        assertThat(view.open(dismissed)).isInstanceOf(ItemParts.Content.class);
-        assertThat(relations.follow(view, submissions).items())
-                .extracting(item -> item.address())
-                .containsExactly(dismissed);
+        assertThat(view.open(member))
+                .as("the decision changed since it was read")
+                .isEqualTo(ItemParts.Gap.UNAVAILABLE);
+        var dismissed = view.open(member.now());
+        assertThat(((ItemParts.Content) dismissed).value().parts())
+                .singleElement()
+                .satisfies(part -> assertThat(part.fields()).containsEntry("dismissed", "true"));
         listed(workspace, repository);
-        assertThat(relations.follow(view, submissions).items()).isEmpty();
-        assertThat(view.open(dismissed)).isEqualTo(ItemParts.Gap.REFUSED);
+        assertThat(view.open(member)).isEqualTo(ItemParts.Gap.REFUSED);
         assertThat(view.match(link)).isEmpty();
-        assertThat(view.find(find).items()).isEmpty();
         listed(workspace, repository, reader);
         fixtureRows.update("UPDATE github.review SET authored_text_erased=?,body=? WHERE id=?", true, null, decision);
-        assertThat(view.open(dismissed)).isEqualTo(ItemParts.Gap.REFUSED);
-        assertThat(view.match(link)).isEmpty();
-        assertThat(view.find(find).items()).isEmpty();
+        assertThat(view.open(member)).isEqualTo(ItemParts.Gap.UNAVAILABLE);
         assertThat(view.search(inPull).items()).isEmpty();
-        assertThat(relations.follow(view, submissions).items()).isEmpty();
-    }
-
-    private void publishReview(long space, long decision) {
-        transactions.executeWithoutResult(status -> {
-            var review = GitHubPayloads.reviewData(reviews.findById(decision).orElseThrow())
-                    .orElseThrow();
-            var event = EventContext.forSync(space, null, IdentityProviderType.GITHUB, MERGED);
-            publisher.publishEvent(
-                    review.isDismissed()
-                            ? new ScmDomainEvent.ReviewDismissed(review, event)
-                            : new ScmDomainEvent.ReviewSubmitted(review, event));
-        });
     }
 
     @Test

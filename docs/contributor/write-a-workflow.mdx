@@ -53,11 +53,11 @@ A missing record cannot prove that the author left something out.
 
 | `work.as(…)` | What it reads |
 | --- | --- |
-| `scm.pull_request`, `scm.pull_request_review` | `record`, `change`, `file`, `grep`, `commits`, `linkedIssues`, `reviews`, `comments`, `checks` |
+| `scm.pull_request` | `record`, `change`, `file`, `grep`, `commits`, `linkedIssues`, `reviews`, `comments`, `checks` |
 | `scm.issue` | `record` |
 | `document` | `record`, `body` |
 | `conversation` | `record` with its messages |
-| `design.board` | `record`, `elements`, `tree`, `tables`, `connections`, `limitations`, `linkedTo`, `sameSection` |
+| `figma.board` | `record`, `elements`, `tree`, `tables`, `connections`, `limitations`, `linkedTo`, `sameSection` |
 
 **Change.** Find an added declaration in a changed file.
 For a large diff, use `work.parts({ sources: ["scm.pull-request.diff"], files })` with a path filter.
@@ -92,7 +92,7 @@ const decision = choice?.text === "Use PostgreSQL." ? choice.evidence : null;
 A free end or an end outside the board has no element to cite.
 
 ```ts
-const links = await work.as("design.board").connections();
+const links = await work.as("figma.board").connections();
 const pairs = links?.flatMap(({ from, to }) =>
   from.end === "element" && to.end === "element"
     ? [[from.element.evidence, to.element.evidence]]

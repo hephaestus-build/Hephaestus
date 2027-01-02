@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery;
 
-import de.tum.cit.aet.hephaestus.context.commands.action.AgentActions;
-import de.tum.cit.aet.hephaestus.context.commands.action.DeliveryKeys;
-import de.tum.cit.aet.hephaestus.context.commands.action.UncertaintyResolution;
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.AgentActions;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.UncertaintyResolution;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCopyReadback;
 import java.util.List;

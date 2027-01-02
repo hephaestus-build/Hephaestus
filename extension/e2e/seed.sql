@@ -183,7 +183,7 @@ ON CONFLICT DO NOTHING;
 
 -- Synthetic practices. They name no event, so no provider event starts a review of them.
 INSERT INTO practice (id, workspace_id, slug, kind, current_version_id, feedback_mode, created_at)
-SELECT d.id, 20, d.slug, 'change', d.id, 'OFF', timestamptz '2026-09-27 08:00:00+00'
+SELECT d.id, 20, d.slug, 'pull_request', d.id, 'OFF', timestamptz '2026-09-27 08:00:00+00'
 FROM (VALUES (923101, 'e2e-explain-validation'), (923102, 'e2e-keep-changes-focused'),
   (923103, 'e2e-unposted-proposal')) AS d(id, slug)
 ON CONFLICT (id) DO NOTHING;
@@ -205,9 +205,9 @@ ON CONFLICT (id) DO NOTHING;
 -- !4's history: an event withheld for want of a model, and two reviews that never run.
 INSERT INTO item_event (id, workspace_id, item_id, name, item_version, recorded_at, found_by)
 VALUES
-  ('6f1c2a90-2b7e-4c1d-9a8f-0e1d2c3b4a59', 20, 920110, 'gitlab.merge_request.opened',
+  ('6f1c2a90-2b7e-4c1d-9a8f-0e1d2c3b4a59', 20, 920110, 'opened',
    pg_temp.pull_request_version(4, 'Add the login screen'), now() - interval '30 minutes', 'WEBHOOK'),
-  ('6f1c2a90-2b7e-4c1d-9a8f-0e1d2c3b4a61', 20, 920110, 'gitlab.merge_request.ready',
+  ('6f1c2a90-2b7e-4c1d-9a8f-0e1d2c3b4a61', 20, 920110, 'ready_for_review',
    pg_temp.pull_request_version(4, 'Add the login screen'), now() - interval '2 hours', 'WEBHOOK')
 ON CONFLICT (id) DO NOTHING;
 -- Without its decision the server would treat each event as missed and review it again.

@@ -46,7 +46,12 @@ public interface GitLabCalls extends RepositoryLimits {
     Access ofWorkspace(long workspaceId, long connectionId, ConnectionPurpose purpose);
 
     /** Only this connection and credential may serve the request, including retries. */
-    Access ofWorkspace(long workspaceId, ConnectionFencingToken connection);
+    default Access ofWorkspace(long workspaceId, ConnectionFencingToken connection) {
+        return ofWorkspace(workspaceId, connection, ConnectionPurpose.WORK);
+    }
+
+    /** As {@link #ofWorkspace(long, ConnectionFencingToken)}, retaining this purpose on each attempt. */
+    Access ofWorkspace(long workspaceId, ConnectionFencingToken connection, ConnectionPurpose purpose);
 
     /** As {@link #ofWorkspace(long)}, for a purpose that a workspace which is not active can also have. */
     Access ofWorkspace(long workspaceId, ConnectionPurpose purpose);

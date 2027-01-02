@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.dom
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentSnapshot;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineMembershipRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.item.OutlineDocumentOpened;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
@@ -81,7 +82,7 @@ class OutlineDocumentAccessSync {
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public boolean opened(OutlineOpenedDocuments.Opened document) {
+    public boolean opened(OutlineDocumentOpened document) {
         return activity.opened(document.workspaceId(), document.connectionId(), document.id());
     }
 

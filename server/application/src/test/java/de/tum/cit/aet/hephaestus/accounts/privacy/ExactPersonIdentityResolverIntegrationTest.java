@@ -228,7 +228,6 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                 .containsExactlyInAnyOrder(
                         ItemKind.GITHUB_ISSUE,
                         ItemKind.GITHUB_PULL_REQUEST,
-                        ItemKind.GITHUB_PULL_REQUEST_REVIEW,
                         ItemKind.GITHUB_REPOSITORY,
                         ItemKind.GITLAB_PROJECT,
                         ItemKind.GITLAB_WORK_ITEM,
@@ -236,7 +235,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                         "slack.thread",
                         "outline.document",
                         "figma.file",
-                        "design.board");
+                        "figma.board");
     }
 
     @Test

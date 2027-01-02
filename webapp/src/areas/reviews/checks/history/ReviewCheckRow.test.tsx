@@ -2,8 +2,8 @@ import { render, screen, within } from "@testing-library/react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { EvidenceCitation, CheckDetail } from "@/api/types.gen";
+import { checkFeedbackRows } from "@/app/own-feedback-example";
 import { loadMarkdownRenderer } from "@/components/patterns/content/UntrustedMarkdown";
-import { checkFeedbackRows } from "@/stories/feedback-rows";
 import { detailCheck, listedResult } from "@/stories/practice-detail-story-mock-data";
 
 import { ReviewCheckRow, type ReviewCheckRowProps } from "./ReviewCheckRow";

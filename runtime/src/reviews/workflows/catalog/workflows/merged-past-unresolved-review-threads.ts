@@ -12,11 +12,11 @@ import type {
 
 export const meta = {
 	name: "Resolve review threads before merging",
-	inputs: ["text", "review", "comment", "targets"],
+	inputs: ["text", "review", "comment", "thread", "targets"],
 	roles: { judge: { kind: "decision", required: true } },
 } satisfies Meta;
 export default (async (kit) => {
-	const scopes = ["text", "review", "comment"] as const;
+	const scopes = ["text", "review", "comment", "thread"] as const;
 	const evidence: Read[] = [];
 	const missing: Read["receipt"]["omitted"][number][] = [];
 	for (const scope of scopes) {
@@ -91,6 +91,9 @@ export default (async (kit) => {
 			evidence.filter((r) => r.receipt.scope === "comment").flatMap((r) => r.pages),
 			people,
 		);
+		const states = statesOf(
+			evidence.filter((r) => r.receipt.scope === "thread").flatMap((r) => r.pages),
+		);
 		const threads = [
 			...Map.groupBy(
 				comments.filter((c) => c.thread !== undefined),
@@ -99,8 +102,7 @@ export default (async (kit) => {
 		].map(([thread, notes]) => ({
 			thread,
 			comments: notes,
-			resolution: notes.find((c) => c.resolution !== undefined)?.resolution,
-			resolvedAt: notes.find((c) => c.resolvedAt !== undefined)?.resolvedAt,
+			...states.get(thread),
 		}));
 		const { gates, decisions, notes } = atReview(merge, threads, rows, comments);
 		const results = await kit.parallel(
@@ -138,6 +140,22 @@ function cite({ source, revision, from, to, text }: Page): Quote {
 }
 function object(value: unknown): value is Record<string, unknown> {
 	return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+/** The state of each thread by its key, which its comments name. */
+function statesOf(pages: Page[]) {
+	const states = new Map<unknown, { resolution?: string; resolvedAt?: string }>();
+	for (const { path, text } of pages) {
+		const at = path.lastIndexOf(":");
+		const state = states.get(path.slice(0, at)) ?? {};
+		const field = path.slice(at + 1);
+		if (field === "resolved") {
+			state.resolution = text === "true" ? "RESOLVED" : "UNRESOLVED";
+		} else if (field === "resolvedAt") {
+			state.resolvedAt = text;
+		}
+		states.set(path.slice(0, at), state);
+	}
+	return states;
 }
 function members(pages: Page[], people: Map<string, string>) {
 	const groups = Map.groupBy(pages, (p) => p.path.slice(0, p.path.lastIndexOf(":")));

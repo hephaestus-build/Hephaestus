@@ -39,9 +39,6 @@ const activities = new Map<string, NativeActivity>([
 
 const kinds = new Map<string, Glyph>([
 	["outline.document", Document],
-	["outline.document.published", Publish],
-	["outline.document.updated", Edit],
-	["outline.document.archived", Archive],
 	["collection", Collection],
 	["comment", Comment],
 	["person", User],

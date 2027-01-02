@@ -1,7 +1,7 @@
 ---
 format: hephaestus.practice/1
 name: Avoid crashing on recoverable problems
-kind: change
+kind: pull_request
 group: robust-error-handling
 reviewOn:
   events:

@@ -39,24 +39,17 @@ final class AccountsDataOwner implements DataOwner {
     }
 
     @Override
-    public Map<String, Policy> stores() {
-        return local.policies();
+    public Map<String, Step> stores() {
+        return local.steps();
     }
 
     @Override
-    public Found find(Search search) {
-        return local.find(search);
-    }
-
-    @Override
-    public Result erase(Removal removal) {
-        if (!(removal instanceof EraseReferences account)) return local.erase(removal);
-        passkeys.eraseAccount(account.accountId());
-        var actor = new PersonScope(account.accountId(), List.of(), List.of());
+    public void eraseReferences(long accountId) {
+        passkeys.eraseAccount(accountId);
+        var actor = new PersonScope(accountId, List.of(), List.of());
         var steps = Objects.requireNonNull(local.stores().get(PersonDataStoreAdministrationContributor.STORE));
         steps.erase(steps.select(actor), actor);
-        PersonDataStoreAdministrationContributor.unlink(jdbc, account.accountId());
-        return new Done(0);
+        PersonDataStoreAdministrationContributor.unlink(jdbc, accountId);
     }
 
     @Override

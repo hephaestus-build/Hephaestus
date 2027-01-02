@@ -4,7 +4,7 @@ import { currentDefinition } from "@/domain/learning/practice-definition";
 
 import { mockPractices, practiceScript } from "@/areas/learning/catalog/adoption/admin/fixtures";
 import { mockDefinitionOptions } from "@/areas/learning/material/admin/fixtures";
-import { catalogOrigin, inheritedFeedbackMode } from "@/mocks/fixtures/practice";
+import { inheritedFeedbackMode } from "@/mocks/fixtures/practice";
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
 import { expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
@@ -50,7 +50,6 @@ const meta = preview.meta({
 		workspaceSlug: "demo",
 		state: ready(),
 		path: { behind: [{ label: "Practice setup", depth: 0 }], onClose: fn() },
-		onResetToCatalog: fn(),
 		onStop: fn(),
 		onResume: fn(),
 		statePending: false,
@@ -81,54 +80,6 @@ export const Default = meta.story({
 		await expect(path).toHaveTextContent(/Practice setup.*Practice/u);
 		await userEvent.click(within(path).getByRole("button", { name: "Practice setup" }));
 		await expect(args.path.onClose).toHaveBeenCalledWith(0);
-	},
-});
-
-export const FromTheCatalog = meta.story({
-	args: {
-		state: ready({ practice: { ...practice, catalogOrigin: catalogOrigin(practice.slug) } }),
-	},
-	play: async () => {
-		// What the badge in the catalog list can only label is spelled out here, in the page it opens.
-		await expectSettledVisible(await screen.findByText(/does not edit your copy/u));
-		await expect(
-			screen.queryByRole("button", { name: "Reset to catalog" }),
-		).not.toBeInTheDocument();
-	},
-});
-
-export const EditedHere = meta.story({
-	args: {
-		state: ready({
-			practice: {
-				...practice,
-				catalogOrigin: catalogOrigin(practice.slug, "EDITED_HERE", ["CRITERIA"]),
-			},
-		}),
-	},
-	play: async ({ args }) => {
-		const reset = await screen.findByRole("button", { name: "Reset to catalog" });
-		await expectSettledVisible(reset);
-		await userEvent.click(reset);
-		await expect(args.onResetToCatalog).toHaveBeenCalledOnce();
-	},
-});
-
-export const UpdateWaiting = meta.story({
-	args: {
-		state: ready({
-			practice: { ...practice, catalogOrigin: catalogOrigin(practice.slug, "UPDATE_WAITING") },
-		}),
-	},
-	play: async () => {
-		// The note says where the update is decided, and the link there carries that page's title.
-		const updates = await screen.findByRole("link", { name: "Catalog updates" });
-		await expectSettledVisible(updates);
-		await expect(updates).toHaveAttribute(
-			"href",
-			expect.stringMatching(/\/admin\/practices\/releases$/u),
-		);
-		await expect(screen.getByRole("button", { name: "Reset to catalog" })).toBeVisible();
 	},
 });
 

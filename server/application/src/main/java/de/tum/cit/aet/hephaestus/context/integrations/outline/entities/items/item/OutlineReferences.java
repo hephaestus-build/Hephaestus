@@ -84,7 +84,7 @@ public class OutlineReferences implements ItemReferenceSource.Local {
             if (reader.isEmpty()) continue;
             var origin = ProviderReference.Origin.connection(
                     source.connectionId(), IntegrationKind.OUTLINE, source.serverUrl());
-            var name = words.name(IntegrationKind.OUTLINE.name(), DocumentEvents.DOCUMENT.value());
+            var name = words.name(DocumentEvents.DOCUMENT.value());
             var rows = documents.references(workspaceId, source, reader.get(), ids.keySet());
             var permitted = viewers.permitted(
                     source,

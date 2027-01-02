@@ -66,7 +66,7 @@ class FeedbackModeReviewIntegrationTest extends AbstractWorkspaceIntegrationTest
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "off-review",
-                new PracticeKind("change"),
+                new PracticeKind("pull_request"),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,
@@ -86,7 +86,7 @@ class FeedbackModeReviewIntegrationTest extends AbstractWorkspaceIntegrationTest
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "stopped-review",
-                new PracticeKind("change"),
+                new PracticeKind("pull_request"),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,
@@ -115,7 +115,7 @@ class FeedbackModeReviewIntegrationTest extends AbstractWorkspaceIntegrationTest
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "inherited-review",
-                new PracticeKind("change"),
+                new PracticeKind("pull_request"),
                 DefinitionTestFixtures.definition(),
                 group.getId(),
                 0,
@@ -153,7 +153,7 @@ class FeedbackModeReviewIntegrationTest extends AbstractWorkspaceIntegrationTest
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "asked-review",
-                new PracticeKind("change"),
+                new PracticeKind("pull_request"),
                 DefinitionTestFixtures.definition(),
                 group.getId(),
                 0,

@@ -5,7 +5,7 @@ import { byProvider } from "@/domain/integrations/registry";
 import { activityKind } from "./activity-kind-defs";
 
 it.each([
-	["GITHUB", "github.pull_request", "github.issue", "github.pull_request_review"],
+	["GITHUB", "github.pull_request", "github.issue", "github.review"],
 	["GITLAB", "gitlab.merge_request", "gitlab.work_item", "gitlab.approval"],
 ])("draws activity from %s", async (provider, change, issue, review) => {
 	const adapter = byProvider.get(provider);

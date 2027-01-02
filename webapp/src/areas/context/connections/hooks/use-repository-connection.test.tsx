@@ -2,17 +2,16 @@ import { QueryClient, QueryClientProvider, type QueryKey } from "@tanstack/react
 import { act, renderHook, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import type { ReactNode } from "react";
-import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
+import { assert, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { installSession } from "@/app/access/install-session";
 import { retainedReadFailure } from "@/runtime/tanstack-query/retained-read";
 import { exampleReference } from "@/stories/integrations/test-data";
 
 import {
 	getConnectionSyncStatusQueryKey,
 	getIntegrationCatalogQueryKey,
-	getWorkspaceQueryKey,
 	getWorkspaceSetupQueryKey,
 	listConnectionProjectsQueryKey,
-	listWorkspacesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type {
 	ConnectionProject,
@@ -27,7 +26,11 @@ import { AuthProvider } from "@/runtime/auth/AuthContext";
 import { createReadQueryCache } from "@/runtime/tanstack-query/read-failure";
 import { deferred } from "@/test/async";
 
+import { PAGE_WORKSPACE_KEY, usePageWorkspace } from "@/test/page-workspace";
+
 import { useRepositoryConnection } from "./use-repository-connection";
+
+installSession();
 
 const PROJECT: ConnectionProject = {
 	nativeId: "31",
@@ -107,6 +110,9 @@ function serveGitLab() {
 	return { entry, workspace };
 }
 
+const refreshWorkspace = vi.fn(async () => undefined);
+beforeEach(() => refreshWorkspace.mockClear());
+
 function mountScm(connectionId?: number) {
 	const queryClient = new QueryClient({
 		queryCache: createReadQueryCache(),
@@ -123,7 +129,11 @@ function mountScm(connectionId?: number) {
 	return {
 		queryClient,
 		...renderHook(
-			(id: number | undefined) => useRepositoryConnection("acme", { connectionId: id }),
+			(id: number | undefined) =>
+				useRepositoryConnection("acme", {
+					connectionId: id,
+					workspace: { query: usePageWorkspace("acme"), refresh: refreshWorkspace },
+				}),
 			{
 				initialProps: connectionId,
 				wrapper: Providers,
@@ -251,9 +261,9 @@ describe("disconnect", () => {
 		});
 
 		await screen.findByText("GitLab disconnected");
-		// The setup summary names the missing part from the workspace list, so both reads start again.
+		// The setup summary names the missing part from the workspace, so both reads start again.
 		expect(invalidate).toHaveBeenCalledWith({ queryKey: getWorkspaceSetupQueryKey(acme) });
-		expect(invalidate).toHaveBeenCalledWith({ queryKey: listWorkspacesQueryKey() });
+		expect(refreshWorkspace).toHaveBeenCalledOnce();
 	});
 
 	it("adds no second error when the read after a refusal fails too, and is gone once the connection has ended", async () => {
@@ -449,7 +459,7 @@ it.each([403, 503])(
 );
 
 it.each<{ read: string; path: string; queryKey: QueryKey; shown: Shown }>([
-	{ read: "workspace", path: "", queryKey: getWorkspaceQueryKey(acme), shown: connectionShown },
+	{ read: "workspace", path: "", queryKey: PAGE_WORKSPACE_KEY, shown: connectionShown },
 	{
 		read: "connection",
 		path: "/connections/catalog",

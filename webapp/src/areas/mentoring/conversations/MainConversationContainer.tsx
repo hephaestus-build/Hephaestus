@@ -2,13 +2,15 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { RemovableToken } from "@/components/patterns/results/RemovableToken";
+import { useHasDraft, writeDraft } from "@/lib/drafts";
 
-import { mainConversationDraftKey, useHasDraft, writeDraft } from "./composer-drafts";
+import { mainConversationDraftKey } from "./composer-drafts";
 import { ConversationComposer } from "./ConversationComposer";
-import { ConversationTimeline, type ThreadActions } from "./ConversationTimeline";
+import { ConversationTimeline } from "./ConversationTimeline";
 import { Greeting } from "./Greeting";
 import { type AskedSubject, chooseSubject } from "./question-subject";
 import { liveTurnOf } from "./timeline-rows";
+import type { ThreadActions } from "./timeline-state";
 import {
 	useConversationActions,
 	useConversationTimeline,

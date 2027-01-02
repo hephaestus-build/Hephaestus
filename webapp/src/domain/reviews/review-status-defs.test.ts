@@ -45,7 +45,6 @@ describe("reasons for withholding a review", () => {
 		],
 		["EARLIER_RESULT", "An earlier review of this work has the check."],
 		["BOT_AUTHOR", "Hephaestus does not review work by bots."],
-		["BOT_REVIEWER", "Hephaestus does not review work by bots."],
 		[
 			"ROLE_UNAVAILABLE",
 			"Not reviewed: nobody whom Hephaestus may review here holds the role that this practice is about.",

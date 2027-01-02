@@ -10,8 +10,8 @@ import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 import { useSpinDelay } from "@/lib/use-spin-delay";
 
+import { PRACTICE_VISUAL_WIDTH } from "@/domain/learning/PracticeVisual";
 import { PracticeFigure } from "./PracticeFigure";
-import { PRACTICE_VISUAL_WIDTH } from "./PracticeVisual";
 
 export type PracticeGuidanceState = PanelState<PracticeGuidanceDto>;
 

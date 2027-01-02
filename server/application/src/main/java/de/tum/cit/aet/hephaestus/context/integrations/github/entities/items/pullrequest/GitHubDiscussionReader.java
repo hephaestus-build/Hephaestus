@@ -4,8 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.ScmGraphQlRead;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ScmDiscussionRead;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.CommentRead;
@@ -32,7 +30,10 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pull
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreview.dto.GitHubPullRequestReviewEventDTO.GitHubReviewDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService;
 import de.tum.cit.aet.hephaestus.context.sync.WorkReadTarget;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWrites;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -125,6 +126,7 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
             Requests ask, SourceGrant grant, long connectionId, Target target, RepositoryOwnerAndName repository) {
         long workspaceId = ask.workspaceId;
         var seen = pulls.discussionVersion(target.id());
+        Instant started = Instant.now();
         String path = target.repositoryPath();
         String root = "repository.pullRequest";
         var messages = new Pages<GitHubCommentDTO>("comments");
@@ -151,7 +153,7 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
                 var stopped = submitted.add(
                         page.getValue(),
                         () -> EmbeddedReviewsDTO.fromConnection(
-                                        page.toEntity(GHPullRequestReviewConnection.class), path)
+                                        page.toEntity(GHPullRequestReviewConnection.class), true)
                                 .reviews());
                 if (stopped != null) return stopped;
             }
@@ -182,9 +184,10 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
             if (current == null || !target.equals(target(current))) return Outcome.NOT_ADMITTED;
             var outcome = storeDiscussion(
                     workspaceId, connectionId, current, messages.items, submitted.items, inline.items, head);
-            return pulls.recordCapturedDiscussionRead(workspaceId, target.id(), outcome == Outcome.WHOLE) == 1
-                    ? outcome
-                    : Outcome.NOT_ADMITTED;
+            if (pulls.recordCapturedDiscussionRead(workspaceId, target.id(), outcome == Outcome.WHOLE) != 1)
+                return Outcome.NOT_ADMITTED;
+            if (outcome == Outcome.WHOLE) pulls.recordReviewsRead(target.id(), started);
+            return outcome;
         });
     }
 

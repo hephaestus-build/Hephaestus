@@ -25,6 +25,17 @@ Synchronization and feedback delivery need these permissions.
 | Issue types (`issue_types`) | Organization | Read | Issue-type sync, and the issue-type change that starts a practice review |
 | Checks (`checks`) | Repository | Read | Check state and check runs of the head of a pull request |
 | Commit statuses (`statuses`) | Repository | Read | The same state and runs from commit statuses, also from CI outside GitHub Actions |
+| Discussions (`discussions`) | Repository | Read | Discussion topics, comments, replies and answers. |
+| Projects (`organization_projects`) | Organization | Read | Organization Projects, their fields and the work in them. |
+
+For an existing App, add read access to Discussions and organization Projects and subscribe to the events below.
+Each installation owner must approve the additional access on GitHub.
+Until then, the other syncs continue.
+
+Hephaestus skips private Projects because the installation cannot prove which people can read them.
+The sync reports how many private Projects it skipped.
+A Project linked to a repository still belongs to its owner.
+The permission for repository project cards does not grant access to organization Projects.
 
 ## Held permissions
 
@@ -50,6 +61,8 @@ They are the required permissions without Checks, which GitHub does not offer to
 
 | Permission (manifest key) | Scope | Level | Without it |
 | --- | --- | --- | --- |
+| Discussions (`discussions`) | Repository | Read | Discussions and their answers stay unavailable. |
+| Projects (`organization_projects`) | Organization | Read | Project plans stay unavailable. |
 | Contents (`contents`) | Repository | Read | Commit sync stays empty. Practice reviews cannot check out the repository. |
 | Pull requests (`pull_requests`) | Repository | Read & write | Pull request and review sync stays empty. Feedback delivery on pull requests fails. |
 | Issues (`issues`) | Repository | Read & write | Issue sync stays empty. Feedback delivery as pull request comments fails. |
@@ -73,6 +86,11 @@ GitHub's [event reference](https://docs.github.com/en/webhooks/webhook-events-an
 
 | Event | What Hephaestus does with it |
 | --- | --- |
+| `discussion` | Reads the topic, category and chosen answer again. |
+| `discussion_comment` | Refreshes the comments and replies. |
+| `projects_v2` | Refreshes organization Projects. |
+| `projects_v2_item` | Refreshes Project membership and field values. |
+| `projects_v2_status_update` | Refreshes Project status updates. |
 | `push` | Refreshes commits and repository activity. |
 | `pull_request` | Syncs the lifecycle and changes of pull requests. |
 | `pull_request_review` | Syncs submitted and changed reviews. |
@@ -114,7 +132,7 @@ The manifest's `description` is the consent text that an installer reads.
 {
   "name": "your-hephaestus",
   "url": "https://<host>",
-  "description": "Reads repository and organization data, including the results of checks. Can write pull-request reviews and issue/PR comments for practice feedback. Never modifies your code.",
+  "description": "Reads repository and organization data, including Discussions, Projects and check results. Can write pull-request reviews and issue/PR comments for practice feedback. Never modifies your code.",
   "public": true,
   "hook_attributes": {
     "url": "https://<host>/webhooks/github",
@@ -123,6 +141,8 @@ The manifest's `description` is the consent text that an installer reads.
   "callback_urls": ["https://<host>/api/oauth/callback/github"],
   "request_oauth_on_install": true,
   "default_permissions": {
+    "discussions": "read",
+    "organization_projects": "read",
     "metadata": "read",
     "contents": "read",
     "pull_requests": "write",
@@ -133,6 +153,11 @@ The manifest's `description` is the consent text that an installer reads.
     "statuses": "read"
   },
   "default_events": [
+    "discussion",
+    "discussion_comment",
+    "projects_v2",
+    "projects_v2_item",
+    "projects_v2_status_update",
     "push",
     "pull_request",
     "pull_request_review",

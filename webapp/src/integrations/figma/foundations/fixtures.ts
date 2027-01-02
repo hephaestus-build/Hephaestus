@@ -229,7 +229,7 @@ export const selection = [
 ] satisfies HostCaptureElement[];
 const source = { provider: "FIGMA", sourceKey: "workshop" };
 export const snapshot = {
-	to: exampleReference({ ...source, id: "maps", kind: "design.board", title: jamFile.name }),
+	to: exampleReference({ ...source, id: "maps", kind: "figma.board", title: jamFile.name }),
 	facts: { evidence: { kind: "board", location: "Before leaving home", text: notes[2].text } },
 } satisfies NativeProps;
 

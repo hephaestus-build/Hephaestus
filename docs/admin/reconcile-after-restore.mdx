@@ -14,7 +14,7 @@ Use this procedure after each restore of a live instance.
 - You did steps 1 to 10 of [Recover the live installation](./backup-restore#recover-the-live-installation).
   Provider egress is open and you signed in as an instance admin.
   Keep access to the instance restricted to the recovery team.
-- On **Instance settings**, **Public address of this server** shows **Changes are on**.
+- On **Instance administration → Settings**, **Public address of this server** shows **Changes are on**.
   Otherwise Hephaestus does not ask GitHub to send missed events again.
 - You know the recovery point and the time of the restore.
 
@@ -25,7 +25,7 @@ Hephaestus can read provider state while the hold blocks delivery.
 Only an instance admin who signed in recently can release the hold.
 A later send can still need a check, for example a reply to a Slack question from before the restore.
 
-1. As an instance admin, open **Instance settings**.
+1. As an instance admin, open **Instance administration → Settings**.
 2. On **Sends held after a restore**, select **Refresh**.
    After the hold ends, the counts show the results at the end of the hold.
    Read the **Check** column under **Held sends** for the latest result of each send.

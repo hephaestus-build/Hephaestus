@@ -30,7 +30,6 @@ public record PracticeGroupDTO(
         int position,
         boolean shownToPeople,
         FeedbackModeAssignmentDTO feedbackMode,
-        CatalogOriginDTO catalogOrigin,
         Instant createdAt,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) @Nullable

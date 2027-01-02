@@ -2,9 +2,9 @@ import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
+import { ORBIT, ShellExample } from "@/app/shell-example";
 import { expectSettledVisible } from "@/stories/overlay";
 import { expectNoPageOverflow, expectWithinViewport } from "@/stories/reflow";
-import { ORBIT, ShellExample } from "@/stories/shell-pages";
 import { hoursBefore } from "@/stories/story-clock";
 import { precedes } from "@/test/dom";
 
@@ -106,6 +106,7 @@ export const Member = meta.story({
 			"Mentoring",
 			"Work",
 			"Practices",
+			"Learning",
 			"People",
 		]);
 		await expect(precedes(workspace, navigation.getByRole("link", { name: "Mentoring" }))).toBe(
@@ -426,7 +427,7 @@ export const OrganizationAdministration = meta.story({
 		).not.toBeInTheDocument();
 	},
 });
-/** Without the organization role, the audit log is a page of the instance: its entry stays current there. */
+/** Without the organization role, the change log is a page of the instance: its entry stays current there. */
 export const InstanceAuditLog = meta.story({
 	args: { reader: "admin", isAppAdmin: true },
 	parameters: { router: { initialUrl: "/admin/audit" } },

@@ -73,7 +73,8 @@ interface GitLabChangeEvidenceRepository extends Repository<MergeRequest, Long> 
 
         String getTitle();
 
-        boolean getDraft();
+        @Nullable
+        Boolean getDraft();
 
         @Nullable
         String getTargetBranch();

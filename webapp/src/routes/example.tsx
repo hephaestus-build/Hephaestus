@@ -1,9 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 
-import { feedbackExample } from "@/areas/organizations/membership/onboarding/feedback-example";
-import { FeedbackExamplePage } from "@/areas/organizations/membership/onboarding/FeedbackExamplePage";
 import { ReviewCheckRow } from "@/areas/reviews/checks/history/ReviewCheckRow";
+import { feedbackExample } from "@/modules/organizations/membership/onboarding/feedback-example";
+import { FeedbackExamplePage } from "@/modules/organizations/membership/onboarding/FeedbackExamplePage";
 import { pageHead } from "@/modules/platform/navigation/shared/page-title";
 
 export const Route = createFileRoute("/example")({

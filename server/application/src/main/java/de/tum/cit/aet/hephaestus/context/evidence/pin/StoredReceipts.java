@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.evidence.pin;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.context.evidence.ReadVersions.Check;
 import de.tum.cit.aet.hephaestus.context.evidence.ReadVersions.State;
@@ -10,7 +11,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -76,6 +80,14 @@ record StoredReceipts(
             // Preserve field order for the receipt digest when replacing these fields.
             shape.putNull("content");
             if (shape.has("image")) shape.putNull("image");
+        }
+        // This receipt names people itself, and no stored part records them for an erasure.
+        if ("events".equals(result.path("state").asString(""))) {
+            var keys = new TreeSet<String>();
+            answer.writers().forEach(person -> keys.add(SourceDependencies.writer(person)));
+            dependencies = Stream.concat(dependencies.stream(), keys.stream())
+                    .distinct()
+                    .toList();
         }
         // Only the authenticated root binding can prove that a page is fixed by the reviewed revision.
         var fixedAt = answer.fixedVersion()
@@ -157,6 +169,7 @@ record StoredReceipts(
                 body.content(),
                 body.image(),
                 body.gap(),
+                body.missing(),
                 Integer.parseInt(query.path("cursor").asString("0")),
                 _ -> Optional.of(accounts.next()).filter(value -> !value.isEmpty()));
         return new WorkTools.Answer(
@@ -171,7 +184,26 @@ record StoredReceipts(
         return EvidenceService.JSON.createObjectNode().put("state", state).put("version", version);
     }
 
+    /**
+     * What happened does not change, and a new event changes nothing that the reader saw. So each recorded event must
+     * still be open to the reader. It is not after one of its people chose No AI, and after its item was closed to them.
+     */
+    private static State events(JsonNode then, JsonNode now) {
+        if (!"events".equals(now.path("state").asString(""))) return State.UNAVAILABLE;
+        var open = now.path("events").valueStream().map(StoredReceipts::event).collect(Collectors.toSet());
+        return then.path("events").valueStream().map(StoredReceipts::event).allMatch(open::contains)
+                ? State.SAME
+                : State.UNAVAILABLE;
+    }
+
+    private static List<JsonNode> event(JsonNode event) {
+        return Stream.of("event", "partType", "partKey", "version", "recorded")
+                .map(event::path)
+                .toList();
+    }
+
     static State compare(JsonNode recorded, JsonNode current) {
+        if ("events".equals(recorded.path("state").asString(""))) return events(recorded, current);
         if (!(current instanceof ObjectNode now)
                 || !(recorded instanceof ObjectNode then)
                 || (now.hasNonNull("gap") && !now.hasNonNull("cursor"))
@@ -230,10 +262,12 @@ record StoredReceipts(
                     && (!op.equals("open") || proof.sources().stream().noneMatch(requested::contains))) continue;
             State result;
             if (purpose == Purpose.DISPLAY) {
-                result =
-                        proof.fixedAt().filter(check.revision().value()::equals).isPresent()
-                                ? State.SAME
-                                : State.UNAVAILABLE;
+                result = op.equals("history")
+                                || proof.fixedAt()
+                                        .filter(check.revision().value()::equals)
+                                        .isPresent()
+                        ? State.SAME
+                        : State.UNAVAILABLE;
             } else {
                 var args = (ObjectNode) proof.query().deepCopy();
                 args.remove("op");

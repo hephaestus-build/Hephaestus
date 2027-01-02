@@ -15,6 +15,7 @@
             "context::contract",
             "context::evidence",
             "context::evidence-capture",
+            "context::integrations",
             "context::items",
             "context::registry",
             "context::spi",

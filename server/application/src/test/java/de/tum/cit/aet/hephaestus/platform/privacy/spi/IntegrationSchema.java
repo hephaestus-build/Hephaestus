@@ -103,7 +103,8 @@ public record IntegrationSchema(JdbcTemplate jdbc) {
                 SELECT EXISTS (SELECT FROM pg_constraint k JOIN pg_class p ON p.oid=k.confrelid
                     JOIN pg_class c ON c.oid=k.conrelid WHERE k.conrelid=to_regclass(?) AND k.contype='f'
                       AND k.confdeltype='c'
-                      AND (p.relnamespace=c.relnamespace OR
+                      -- The row of an item in a connection goes with the connection.
+                      AND (p.relnamespace=c.relnamespace OR p.oid='public.item_connection'::regclass OR
                         (? AND p.oid='public.connection'::regclass AND cardinality(k.conkey)=2 AND NOT EXISTS (
                           SELECT FROM pg_constraint n JOIN pg_class native ON native.oid=n.confrelid
                           WHERE n.conrelid=c.oid AND n.contype='f' AND native.relnamespace=c.relnamespace)))
@@ -172,19 +173,20 @@ public record IntegrationSchema(JdbcTemplate jdbc) {
         for (var part : table.parts()) {
             if (!(part instanceof IntegrationRows.Role role)) continue;
             String column = role.columns().getFirst();
-            String source = " FROM tool_person_subjects('" + tool
-                    + "'::text) s(workspace_id, connection_id, subject, identity_id, server_id, team_id)";
+            boolean link = column.equals("identity_id");
+            String name = table.table().substring(table.table().indexOf('.') + 1);
+            String source = " FROM tool_person_subjects('" + tool + "'::text"
+                    + (link ? ", " + name + ".identity_id" : "")
+                    + ") s(workspace_id, connection_id, subject, identity_id, server_id, team_id)";
             String value = Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT atttypid='varchar'::regtype FROM pg_attribute WHERE attrelid=to_regclass(?) AND attname=?
                 """, Boolean.class, table.table(), column))
                     ? "(" + column + ")::text"
                     : column;
-            boolean link = column.equals("identity_id");
             String match =
                     "((workspace_id, connection_id, " + value + ") IN ( SELECT s.workspace_id, s.connection_id, s."
                             + (link ? "identity_id" : "subject") + source + "))";
             if (link) {
-                String name = table.table().substring(table.table().indexOf('.') + 1);
                 match = "(" + match
                         + " OR ((identity_id = (NULLIF(current_setting('hephaestus.unlink_identity'::text, true),"
                         + " ''::text))::bigint) AND (current_owner_workspace() IS NULL) AND (EXISTS ( SELECT FROM"
@@ -196,7 +198,7 @@ public record IntegrationSchema(JdbcTemplate jdbc) {
                 expected.add(new Policy("d", match, null));
             } else {
                 String keys =
-                        "((workspace_id, connection_id, id) IN ( SELECT s.workspace_id, s.connection_id, s.id FROM"
+                        "((workspace_id, connection_id, (id)::text) IN ( SELECT s.workspace_id, s.connection_id, s.id FROM"
                                 + " tool_person_rows('"
                                 + table.table() + "'::regclass, '" + column + "'::name, '" + tool
                                 + "'::text) s(workspace_id, connection_id, id)))";

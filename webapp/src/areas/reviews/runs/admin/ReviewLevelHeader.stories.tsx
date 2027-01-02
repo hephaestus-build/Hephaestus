@@ -5,7 +5,7 @@ import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
 
-import { checkLevel } from "./review-levels";
+import { checkLevel } from "./record-levels";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
 
 /**

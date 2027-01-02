@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.queries;
 
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Principal;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import java.util.Optional;
 
@@ -27,7 +26,8 @@ public interface ObservedItems {
 
     boolean holdForAction(Principal owner, long itemId);
 
-    Optional<ItemDescriptor> actionTarget(Principal owner, long itemId);
+    /** As {@link #holdForAction}, for an action that starts now: the owner must still be the acting connection. */
+    boolean holdToAct(Principal owner, long itemId);
 
     Optional<ItemKind> hold(Principal owner, long itemId);
 }

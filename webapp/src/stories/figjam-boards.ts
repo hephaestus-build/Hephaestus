@@ -15,7 +15,7 @@ function board(
 		reference: exampleReference({
 			provider: "FIGMA",
 			sourceKey: "FIGMA/cloud",
-			kind: "design.board",
+			kind: "figma.board",
 			id,
 			itemId: id,
 			title,

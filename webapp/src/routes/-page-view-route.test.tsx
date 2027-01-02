@@ -27,8 +27,8 @@ beforeAll(
 			PEOPLE,
 			"/w/acme/my-reviews",
 			"/w/acme/admin/members",
-			"/w/acme/admin/mentoring-plans",
-			"/w/acme/mentoring-plans",
+			"/w/acme/admin/plans/programs",
+			"/w/acme/plans/programs",
 			"/w/acme/admin/models",
 			"/w/acme/admin/usage",
 		),
@@ -198,41 +198,41 @@ describe("switching views", () => {
 		expect(screen.queryByRole("link", { name: /Goals/u })).toBeNull();
 	});
 
-	it("show the goals and the plans as tabs of Mentoring", async () => {
-		const { router } = openAs("MEMBER", "/w/acme/mentoring-plans");
+	it("show the goals and the programs as tabs of Mentoring", async () => {
+		const { router } = openAs("MEMBER", "/w/acme/plans/programs");
 		const links = await tabsOf("Mentoring");
-		expect(textOf(links)).toStrictEqual(["Conversation", "Feedback", "Goals", "Plans"]);
+		expect(textOf(links)).toStrictEqual(["Conversation", "Feedback", "Goals", "Programs"]);
 		fireEvent.click(screen.getByRole("link", { name: "Goals" }));
 		await waitFor(() => expect(router.state.location.pathname).toBe("/our-work"));
 		expect(textOf(await tabsOf("Mentoring"))).toStrictEqual([
 			"Conversation",
 			"Feedback",
 			"Goals",
-			"Plans",
+			"Programs",
 		]);
 		expect(screen.queryByRole("navigation", { name: "View or manage" })).toBeNull();
 	});
 
-	it("give an admin the switch beside their own plans, and on no other tab of Mentoring", async () => {
-		const { router } = openAs("ADMIN", "/w/acme/mentoring-plans");
+	it("give an admin the switch beside their own programs, and on no other tab of Mentoring", async () => {
+		const { router } = openAs("ADMIN", "/w/acme/plans/programs");
 		const [view, manage] = await switchLinks();
 		expect(view?.getAttribute("aria-current")).toBe("page");
-		expect(manage?.getAttribute("href")).toBe("/w/acme/admin/mentoring-plans");
+		expect(manage?.getAttribute("href")).toBe("/w/acme/admin/plans/programs");
 		fireEvent.click(screen.getByRole("link", { name: "Goals" }));
 		await waitFor(() => expect(router.state.location.pathname).toBe("/our-work"));
 		await tabsOf("Mentoring");
 		expect(screen.queryByRole("navigation", { name: "View or manage" })).toBeNull();
 	});
 
-	it("keep the tabs of Mentoring on Manage, with Plans marked, and lead back to the plans", async () => {
-		openAs("ADMIN", "/w/acme/admin/mentoring-plans");
+	it("keep the tabs of Mentoring on Manage, with Programs marked, and lead back to the programs", async () => {
+		openAs("ADMIN", "/w/acme/admin/plans/programs");
 		const [view, manage] = await switchLinks();
 		screen.getByRole("heading", { level: 1, name: "Mentoring" });
 		expect(manage?.getAttribute("aria-current")).toBe("page");
-		expect(view?.getAttribute("href")).toBe("/w/acme/mentoring-plans");
+		expect(view?.getAttribute("href")).toBe("/w/acme/plans/programs");
 		const tabs = await tabsOf("Mentoring");
 		const marked = tabs.filter((tab) => tab.getAttribute("aria-current") === "page");
-		expect(textOf(marked)).toStrictEqual(["Plans"]);
+		expect(textOf(marked)).toStrictEqual(["Programs"]);
 	});
 
 	it("shows a member People without tabs, without a switch and without Invite", async () => {

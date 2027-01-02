@@ -134,7 +134,7 @@ To keep a provider off, disable it.
 ## Organizations
 
 Each organization has its own address, accounts and workspaces.
-An instance admin manages them in **Instance settings → Organizations**, at the address of the first organization.
+An instance admin manages them in **Instance administration → Settings → Organizations**, at the address of the first organization.
 
 ### Change the address of an organization
 
@@ -202,7 +202,7 @@ A notice above the table counts the workspaces for which you can appoint an owne
 3. Select the member, then select **Make *name* the owner**.
 4. If Hephaestus asks you to confirm access, sign in again and repeat the step.
 
-The member gets the owner role. The workspace's audit log records the change with your account, marked as instance-admin access.
+The member gets the owner role. The workspace's change log records the change with your account, marked as instance-admin access.
 The appointment is refused when the workspace already has an owner whose account is active. Its owners then decide who else becomes an owner.
 If you unblock the account of an earlier owner later, that person is an owner again, next to the one that you appointed.
 
@@ -336,7 +336,7 @@ A server at another address creates, replaces and removes none of them until an 
 It still gets short-lived GitHub tokens for its reads.
 Reads and feedback continue.
 
-**Instance settings** shows both addresses on **Public address of this server**.
+**Instance administration → Settings** shows both addresses on **Public address of this server**.
 [Move to a new public address](./new-public-address) gives the procedure, and tells you how to hold changes.
 
 ## Who runs this server
@@ -344,7 +344,7 @@ Reads and feedback continue.
 Every signed-in person reads who runs the server in their own settings, under **Privacy → This server**.
 They can read it before they join a workspace.
 
-1. Open **Instance administration → Instance settings**.
+1. Open **Instance administration → Settings**.
 2. Under **Who runs this server**, fill in the fields:
    - **Name**: the organization or person who runs the server.
    - **Statement address**: an `http` or `https` page that explains how you run it.
@@ -390,7 +390,7 @@ While [changes at the providers are stopped](#public-address), no removal is sen
 4. Select **I confirmed that the old resource is gone and its removal is complete.**
 5. Select **Release block**.
 
-If the block belongs to a connection, the audit log of each workspace that used the resource records the release.
+If the block belongs to a connection, the change log of each workspace that used the resource records the release.
 Releasing does not restore erased work. Start the connection again afterwards.
 For Slack, release a waiting token removal before the block of its bot user.
 A block stays under **Instance administration → Provider resource cleanup** after its connection or workspace is deleted.
@@ -459,7 +459,7 @@ If GitHub or GitLab states no date that Hephaestus can read, the result depends 
 - A person who signed in before can sign in, and can connect their own disconnected identity again.
   The server log has the warning `auth.claim: not compared`.
 
-After a refusal, the stored account and its data stay unchanged, and the person gets no session, role or connected account.
+After a refusal, the stored account and its data stay unchanged, and the person gets no session, role or linked account.
 In a browser, the person sees **We could not confirm that this account is yours**, with a link to your privacy notice.
 The browser extension shows a message that names the privacy notice, without a link.
 
@@ -473,7 +473,7 @@ Hephaestus makes no such check for the other providers:
 
 To answer a person whom Hephaestus refused:
 
-1. In the audit log of the instance, find the **Failed sign-in** with the reason `identity_uncertain`.
+1. In the change log of the instance, find the **Failed sign-in** with the reason `identity_uncertain`.
    For a signed-in person, find the failed **Sign-in account connected** with the same reason.
 2. In the server log, find `auth.claim: refused` at the same time.
    It gives the `identityId`, which is the `id` in the table `identity`.

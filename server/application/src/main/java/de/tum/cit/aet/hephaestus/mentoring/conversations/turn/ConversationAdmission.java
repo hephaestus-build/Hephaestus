@@ -12,8 +12,8 @@ import de.tum.cit.aet.hephaestus.ai.models.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelStarts;
 import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelUse;
-import de.tum.cit.aet.hephaestus.ai.usage.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationLlmConfig;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationMeters;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.settings.Conversations;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.settings.MentoringPermission;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.exception.ConversationRefusedException;
@@ -26,7 +26,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.modulith.NamedInterface;
@@ -37,7 +36,6 @@ import org.springframework.stereotype.Service;
  * choice, a model within it, and the budget that model is paid from.
  */
 @Service
-@RequiredArgsConstructor
 @NamedInterface(name = "conversation-turn")
 public class ConversationAdmission {
 
@@ -47,9 +45,30 @@ public class ConversationAdmission {
     private final Removals removals;
     private final RunModelStarts models;
     private final RunModelBudgets budgets;
-    private final MeterRegistry meters;
+    private final ConversationMeters meters;
     private final MentoringPermission permission;
     private final RestoreHold restore;
+
+    public ConversationAdmission(
+            ObjectProvider<RuntimeClient> runtime,
+            RunModelRoutes routes,
+            MemberAiPreferences memberAiPreferences,
+            Removals removals,
+            RunModelStarts models,
+            RunModelBudgets budgets,
+            MeterRegistry registry,
+            MentoringPermission permission,
+            RestoreHold restore) {
+        this.runtime = runtime;
+        this.routes = routes;
+        this.memberAiPreferences = memberAiPreferences;
+        this.removals = removals;
+        this.models = models;
+        this.budgets = budgets;
+        this.meters = new ConversationMeters(registry);
+        this.permission = permission;
+        this.restore = restore;
+    }
 
     /** Why Hephaestus declines the account, for a caller that must answer before it stores anything. */
     public Optional<ConversationRefusal> refusal(long workspaceId, long accountId) {
@@ -85,27 +104,15 @@ public class ConversationAdmission {
         UsageFundingSource funding =
                 Objects.requireNonNull(config.connectionScope(), "Conversation model must have a funding source");
         LlmBudgetBlockReason blocked = budgets.verdict(workspaceId, route.admittedAs(admitted));
-        if (blocked == LlmBudgetBlockReason.ORGANIZATION_LIMIT) {
-            meters.counter(AgentMetrics.LLM_BUDGET_BLOCKED, "surface", "conversation")
-                    .increment();
-            throw LlmBudgetExhaustedException.ofOrganization();
-        }
-        if (blocked == LlmBudgetBlockReason.EXHAUSTED) {
-            meters.counter(AgentMetrics.LLM_BUDGET_BLOCKED, "surface", "conversation")
-                    .increment();
-            throw new LlmBudgetExhaustedException(funding);
-        }
-        if (blocked == LlmBudgetBlockReason.UNPRICED_USAGE_BLOCKED) {
-            meters.counter(AgentMetrics.LLM_BUDGET_BLOCKED, "surface", "conversation")
-                    .increment();
-            throw new LlmUnpricedUsageBlockedException(funding);
-        }
-        if (blocked == LlmBudgetBlockReason.NOT_CHOSEN) {
-            meters.counter(AgentMetrics.LLM_BUDGET_BLOCKED, "surface", "conversation")
-                    .increment();
-            throw new LlmBudgetNotChosenException(funding);
-        }
-        return config;
+        if (blocked == LlmBudgetBlockReason.NONE) return config;
+        meters.budgetBlocked();
+        throw switch (blocked) {
+            case ORGANIZATION_LIMIT -> LlmBudgetExhaustedException.ofOrganization();
+            case EXHAUSTED -> new LlmBudgetExhaustedException(funding);
+            case UNPRICED_USAGE_BLOCKED -> new LlmUnpricedUsageBlockedException(funding);
+            case NOT_CHOSEN -> new LlmBudgetNotChosenException(funding);
+            case NONE -> new IllegalStateException("The budget allows this call");
+        };
     }
 
     private ModelRoute route(long workspaceId, long accountId) {

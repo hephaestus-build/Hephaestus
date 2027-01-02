@@ -3,18 +3,20 @@ package de.tum.cit.aet.hephaestus.mentoring.sessions.adapter;
 import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.ConversationReadinessQuery;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.telemetry.MentoringLog;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.telemetry.MentoringLogEvent;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.telemetry.MentoringLogField;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.telemetry.MentoringLogKey;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalSessionRuntime;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
 import java.util.function.BooleanSupplier;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 @Component
 class DefaultConversationReadinessQuery implements ConversationReadinessQuery {
 
-    private static final Logger log = LoggerFactory.getLogger(DefaultConversationReadinessQuery.class);
+    private static final MentoringLog LOG = MentoringLog.of(DefaultConversationReadinessQuery.class);
 
     private final PersonalSessionRuntime runtime;
     private final RunModelRoutes routes;
@@ -49,10 +51,10 @@ class DefaultConversationReadinessQuery implements ConversationReadinessQuery {
                     .isPresent();
             return active && served.getAsBoolean();
         } catch (RuntimeException exception) {
-            log.debug(
-                    "Could not resolve conversation readiness: workspaceId={}, error={}",
-                    workspaceId,
-                    exception.toString());
+            LOG.debug(
+                    MentoringLogEvent.READINESS_UNKNOWN,
+                    exception,
+                    MentoringLogField.of(MentoringLogKey.WORKSPACE_ID, workspaceId));
             return false;
         }
     }

@@ -13,7 +13,6 @@ import {
 	mergeRequestOption,
 	mockIssueItemType,
 	mockPullRequestItemType,
-	mockPullRequestReviewItemType,
 	mockThreadItemType,
 } from "./fixtures";
 
@@ -68,21 +67,6 @@ export const PullRequest = meta.story({
 		await expect(canvas.getByText("Along the way")).toBeVisible();
 		await expect(canvas.getByText("Ends")).toBeVisible();
 		await expect(canvas.getByRole("group", { name: "When" })).toBeVisible();
-	},
-});
-
-export const PullRequestReview = meta.story({
-	args: {
-		itemType: mockPullRequestReviewItemType,
-		reviewOn: { events: ["submitted"], state: {} },
-	},
-	play: async ({ canvas }) => {
-		const strip = within(canvas.getByRole("group", { name: "Review on" }));
-		await expect(
-			strip.getByRole("checkbox", { name: "Pull request review submitted" }),
-		).toBeChecked();
-		await expect(strip.getAllByRole("checkbox")).toHaveLength(1);
-		await expect(canvas.queryByRole("group", { name: "When" })).toBeNull();
 	},
 });
 

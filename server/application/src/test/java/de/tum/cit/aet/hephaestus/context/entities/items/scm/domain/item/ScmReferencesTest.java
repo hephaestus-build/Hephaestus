@@ -9,8 +9,6 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference.Visible;
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess;
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.context.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.WorkReferences;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredRepository;
@@ -19,6 +17,8 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.MonitoredRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.MonitoredRepository.FeatureLevels;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitors;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import java.util.Map;
@@ -41,7 +41,7 @@ class ScmReferencesTest extends BaseUnitTest {
             repositories,
             ScmLabelFixtures.manifests(),
             providers,
-            new WorkReferences(ScmLabelFixtures.manifests(), ScmLabelFixtures.descriptors()));
+            new WorkReferences(ScmLabelFixtures.manifests()));
 
     private void connect(IntegrationKind kind) {
         when(connections.serverIds(4L)).thenReturn(Map.of(8L, 7L));
@@ -107,34 +107,29 @@ class ScmReferencesTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldKeepReviewLinksOnlyOnTheParentRequest() {
+    void shouldLinkARequestOnlyToItsOwnPage() {
         connect(IntegrationKind.GITHUB);
         var path = "atlas/web";
         var route = "/pull/7";
         var issue = "/issues/7";
         var anchor = "#pullrequestreview-123";
-        var otherAnchor = "#discussion";
         var page = references.page(4L);
         var repository = page.repository(7L, 9L, path);
-        var review = ScmItemEvents.PULL_REQUEST_REVIEW;
+        var change = ScmItemEvents.PULL_REQUEST;
         var root = SERVER + "/" + path;
         var parent = root + route;
-        for (String url : List.of(parent, parent + anchor)) {
-            var item = (Visible) page.work(7L, 11L, review, 7, null, url, false, repository);
-            assertThat(item.kind()).isEqualTo(review.value());
-            assertThat(item.url()).isEqualTo(url);
-        }
+        var item = (Visible) page.work(7L, 11L, change, 7, null, parent, false, repository);
+        assertThat(item.kind()).isEqualTo(change.value());
+        assertThat(item.url()).isEqualTo(parent);
         for (String bad : List.of(
-                "https://wrong.example/" + path + route + anchor,
-                root + "other" + route + anchor,
-                root + issue + anchor,
-                parent + "0" + anchor,
-                parent + "?query" + anchor,
-                parent + otherAnchor,
-                parent + anchor + "extra",
-                parent + "#pullrequestreview-0",
+                "https://wrong.example/" + path + route,
+                root + "other" + route,
+                root + issue,
+                parent + "0",
+                parent + "?query",
+                parent + anchor,
                 parent + "#")) {
-            assertThat(((Visible) page.work(7L, 11L, review, 7, null, bad, false, repository)).url())
+            assertThat(((Visible) page.work(7L, 11L, change, 7, null, bad, false, repository)).url())
                     .isNull();
         }
     }
@@ -194,7 +189,6 @@ class ScmReferencesTest extends BaseUnitTest {
                         61L,
                         change,
                         51L,
-                        null,
                         3,
                         "Change",
                         null,

@@ -62,6 +62,8 @@ class McpServerConfiguration {
             - Use get_review_queue to see what runs or waits now. Use get_review_timing to see how long each stage took.
             - Use list_reviews to find reviews by item, status, queue state or time. Open a review with get_review \
             to see its results and reason codes. Use list_review_calls and get_review_call to inspect individual calls.
+            - To see what a review answered about the work, pass its reviewId to get_review_answers.
+            - To compare it with the previous review of the same work, pass its reviewId to get_review_comparison.
             - To inspect a check, pass its checkId to get_review_check. To find checks that someone marked incorrect, \
             use list_reviews with signal INCORRECT. To find disagreements, use signal DISAGREE and pass the \
             feedbackId to get_review_feedback.

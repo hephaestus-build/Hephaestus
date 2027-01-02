@@ -1,7 +1,7 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
-import { getMemberOnboardingOptions } from "@/api/@tanstack/react-query.gen";
 import { isConversationOutOfReach } from "@/lib/conversation-availability";
+import { memberSetupOptions } from "@/modules/organizations/membership/member-setup-cache";
 
 /**
  * The address of a workspace opens Mentoring: the conversation with Hephaestus, or the person's
@@ -19,7 +19,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/")({
 			workspace &&
 			(await queryClient
 				.query({
-					...getMemberOnboardingOptions({ path: params }),
+					...memberSetupOptions(params.workspaceSlug),
 					staleTime: "static",
 					retry: false,
 				})

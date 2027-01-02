@@ -5,12 +5,10 @@ import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventDefinition;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewLimitation;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -34,21 +32,6 @@ public class CapturedBoardDescriptor implements ItemDescriptor {
     @Override
     public ItemKind kind() {
         return BOARD;
-    }
-
-    @Override
-    public WorkWords words() {
-        return new WorkWords("Board", new Words("board", "boards"), new Words("section", "sections"));
-    }
-
-    @Override
-    public List<ItemEventDefinition> events() {
-        return List.of();
-    }
-
-    @Override
-    public Set<AboutRole> roles() {
-        return Set.of();
     }
 
     @Override

@@ -111,14 +111,13 @@ public class PullRequest extends GitHubWork {
     @Override
     public Map<String, String> reviewState() {
         var facts = new HashMap<>(super.reviewState());
-        facts.put("draftStatus", isDraft() ? "DRAFT" : "NOT_DRAFT");
+        if (draft != null) facts.put("draftStatus", draft ? "DRAFT" : "NOT_DRAFT");
         return Map.copyOf(facts);
     }
 
     private @Nullable Instant mergedAt;
 
-    @Column(name = "draft")
-    private boolean isDraft;
+    private @Nullable Boolean draft;
 
     @Column(name = "merged")
     private boolean isMerged;
@@ -141,6 +140,11 @@ public class PullRequest extends GitHubWork {
      */
     @Column(name = "read_whole_at")
     private @Nullable Instant readWholeAt;
+
+    /** The start of the latest complete read of review decisions, independent of comments and requested reviewers. */
+    @Setter(AccessLevel.NONE)
+    @Column(name = "reviews_read_whole_at", insertable = false, updatable = false)
+    private @Nullable Instant reviewsReadWholeAt;
 
     /**
      * The head whose whole commit list was read from GitHub, stored and linked. All commits of the pull request are

@@ -1,33 +1,23 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { readRetry } from "@/lib/panel-state";
 
-import {
-	dismissMemberOnboardingMutation,
-	getAccountAiChoiceQueryKey,
-	getMemberOnboardingOptions,
-	getMemberOnboardingQueryKey,
-	updateAiChoiceMutation,
-} from "@/api/@tanstack/react-query.gen";
 import type { WorkspaceOnboarding } from "@/api/types.gen";
+import { memberOnboardingGateOptions } from "@/app/access/workspace-gate";
 import { practiceProfileOverviewQueryScope } from "@/areas/mentoring/conversations/feedback/practice-profile-overview-cache";
-import {
-	type OnboardingAction,
-	type OnboardingSubmission,
-	type WorkspaceOnboardingPageProps,
-	WorkspaceOnboardingPage,
-} from "@/areas/organizations/membership/onboarding/WorkspaceOnboardingPage";
-import { memberOnboardingQueryScope } from "@/areas/organizations/workspaces/hooks/use-member-onboarding";
-import { workspaceReturnTo } from "@/areas/organizations/workspaces/lib/workspace-return-to";
-import { AI_CHOICE_WORDING_VERSION, type MemberAiChoice } from "@/domain/accounts/member-ai-choice";
+import type { MemberAiChoice } from "@/domain/accounts/member-ai-choice";
 import { WorkspaceModelList } from "@/domain/ai/WorkspaceModelList";
 import { setupLinks } from "@/domain/items/setup-links";
 import { openRequiredLinks } from "@/domain/workspaces/setup-link";
-import { isProblemType, problemDetailOf } from "@/lib/problem-detail";
+import { useMemberSetup } from "@/modules/organizations/membership/onboarding/use-member-setup";
+import { workspaceReturnTo } from "@/modules/organizations/membership/onboarding/workspace-return-to";
+import {
+	type WorkspaceOnboardingPageProps,
+	WorkspaceOnboardingPage,
+} from "@/modules/organizations/membership/onboarding/WorkspaceOnboardingPage";
 import { pageHead } from "@/modules/platform/navigation/shared/page-title";
 import { useAuth } from "@/runtime/auth/AuthContext";
-import { memberOnboardingGateOptions } from "@/runtime/auth/guard";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/onboarding")({
 	head: pageHead(PAGE_LABELS["ai-choice"]),
@@ -47,33 +37,6 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/onboardin
 	component: OnboardingRoute,
 });
 
-interface Tracked {
-	action: OnboardingAction;
-	mutation: { isPending: boolean; isError: boolean; error: unknown; submittedAt: number };
-}
-
-/** The page shows one submission at a time: whichever mutation was fired last. */
-function submissionOf(tracked: readonly [Tracked, ...Tracked[]]): OnboardingSubmission {
-	let latest = tracked[0];
-	for (const candidate of tracked) {
-		if (candidate.mutation.submittedAt >= latest.mutation.submittedAt) {
-			latest = candidate;
-		}
-	}
-	if (latest.mutation.isPending) {
-		return { status: "saving", action: latest.action };
-	}
-	// The answer is saved and only its recovery record waits, so the page shows it as saved.
-	if (latest.mutation.isError && !isProblemType(latest.mutation.error, "journal-pending")) {
-		return {
-			status: "error",
-			action: latest.action,
-			message: problemDetailOf(latest.mutation.error),
-		};
-	}
-	return { status: "idle" };
-}
-
 function OnboardingRoute() {
 	const { workspaceSlug } = Route.useParams();
 	const navigate = Route.useNavigate();
@@ -81,49 +44,18 @@ function OnboardingRoute() {
 	const destination = workspaceReturnTo(returnTo, workspaceSlug);
 	const queryClient = useQueryClient();
 	const { linkAccount } = useAuth();
-	const path = { workspaceSlug };
-	const query = useQuery(getMemberOnboardingOptions({ path }));
-	const updateCache = (data: WorkspaceOnboarding, variables: { path: { workspaceSlug: string } }) =>
-		queryClient.setQueryData(getMemberOnboardingQueryKey({ path: variables.path }), data);
+	const { query, submission, choose, dismiss } = useMemberSetup(workspaceSlug, {
+		// Each workspace's overview says whether a review waits for the choice.
+		onChoiceChanged: () => {
+			void queryClient.invalidateQueries({ queryKey: practiceProfileOverviewQueryScope() });
+		},
+	});
 	const leave = () => {
 		void navigate({ href: destination, replace: true });
 	};
 	const retry = readRetry(query);
-	const choice = useMutation({
-		...updateAiChoiceMutation(),
-		onSuccess: (data, variables) => {
-			updateCache(data, variables);
-			// The answer is the account's: the settings and every other workspace's setup page read it.
-			void queryClient.invalidateQueries({ queryKey: getAccountAiChoiceQueryKey({}) });
-			// This workspace's entry was just set from the response; the others refetch when next shown.
-			void queryClient.invalidateQueries({
-				queryKey: memberOnboardingQueryScope(),
-				refetchType: "none",
-			});
-			// Each workspace's overview says whether a review waits for the choice.
-			void queryClient.invalidateQueries({ queryKey: practiceProfileOverviewQueryScope() });
-		},
-		onError: (error) => {
-			// The response has no saved answer in this case, so every page reads it again.
-			if (isProblemType(error, "journal-pending")) {
-				void queryClient.invalidateQueries({ queryKey: getAccountAiChoiceQueryKey({}) });
-				void queryClient.invalidateQueries({ queryKey: memberOnboardingQueryScope() });
-				void queryClient.invalidateQueries({ queryKey: practiceProfileOverviewQueryScope() });
-			}
-		},
-	});
-	const dismissal = useMutation({ ...dismissMemberOnboardingMutation(), onSuccess: updateCache });
-	const submission = submissionOf([
-		{ action: "save", mutation: choice },
-		{ action: "continue", mutation: dismissal },
-	]);
 	const { data } = query;
 
-	// Every step after a write is a `mutate` callback rather than an awaited promise: those callbacks
-	// are dropped once this route unmounts, so a save that finishes after the reader has moved to
-	// another workspace cannot navigate them or redirect them from there. A failure stays in the
-	// mutation's own state, which is what the page reads.
-	//
 	// Setup is done when nothing is owed, which the server reports as `needsSetup: false` right after
 	// the answer is saved; there is no completion to record, so Continue simply leaves.
 	const finish = (current: WorkspaceOnboarding) => {
@@ -136,10 +68,7 @@ function OnboardingRoute() {
 		if (value === current.aiChoice) {
 			finish(current);
 		} else {
-			choice.mutate(
-				{ path, body: { choice: value, wordingVersion: AI_CHOICE_WORDING_VERSION } },
-				{ onSuccess: finish },
-			);
+			choose(value, finish);
 		}
 	};
 	const link = (
@@ -153,10 +82,7 @@ function OnboardingRoute() {
 				`/w/${encodeURIComponent(workspaceSlug)}/onboarding?${new URLSearchParams({ returnTo: destination, step: "accounts" })}`,
 			);
 		if (draft && draft !== current.aiChoice) {
-			choice.mutate(
-				{ path, body: { choice: draft, wordingVersion: AI_CHOICE_WORDING_VERSION } },
-				{ onSuccess: redirect },
-			);
+			choose(draft, redirect);
 		} else {
 			redirect();
 		}
@@ -173,7 +99,7 @@ function OnboardingRoute() {
 			refresh: query.isError ? { status: "error", error: query.error, ...retry } : undefined,
 			onSubmit: (value) => submit(data, value),
 			onLink: (registrationId, draft) => link(data, registrationId, draft),
-			onLeave: () => (data.needsSetup ? dismissal.mutate({ path }, { onSuccess: leave }) : leave()),
+			onLeave: () => (data.needsSetup ? dismiss(leave) : leave()),
 		};
 	} else if (query.isError) {
 		state = { status: "error", error: query.error, ...retry, onLeave: leave };

@@ -16,8 +16,8 @@ import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.ItemOrigins;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.access.item.ChannelReaders;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messaging.SlackMessageDetails;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackDependencies;
@@ -100,7 +100,7 @@ class SlackDiscussionTest extends BaseUnitTest {
                 messages,
                 TransactionOperations.withoutTransaction(),
                 Clock.fixed(Instant.ofEpochSecond(1790000010), ZoneOffset.UTC));
-        when(words.name("SLACK", ThreadEvents.THREAD.value())).thenReturn(new ItemOrigins.Name("thread", "threads"));
+        when(words.name(ThreadEvents.THREAD.value())).thenReturn(new ItemOrigins.Name("thread", "threads"));
         when(teams.findUse(7, 21)).thenReturn(messageUse(connection));
         when(threads.references(7, 21, 55, "T1", Set.of(19L))).thenReturn(List.of(19L));
         when(threads.whole(7, 21, "T1", Set.of(19L))).thenReturn(List.of(19L));
@@ -354,6 +354,12 @@ class SlackDiscussionTest extends BaseUnitTest {
             assertThat(entry.writers()).containsExactly(new PersonIdentity(3, "U1", "T1"));
             assertThat(entry.path()).isEqualTo("item/messages/" + REPLY + ".txt");
         });
+        // Evidence is the whole thread or nothing, so a thread that is too long gives none.
+        when(messages.fitsEvidenceWindow(7, "T1", "C1", ROOT)).thenReturn(false);
+        assertThat(discussion.open(access, pinned)).isEmpty();
+        assertThat(discussion.read(access, pinned)).isEmpty();
+        when(messages.fitsEvidenceWindow(7, "T1", "C1", ROOT)).thenReturn(true);
+        assertThat(discussion.open(access, pinned)).isPresent();
         reply.put("text", "changed");
         assertThat(discussion.read(access, pinned)).isEmpty();
     }

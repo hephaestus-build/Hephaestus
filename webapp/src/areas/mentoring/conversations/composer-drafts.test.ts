@@ -1,11 +1,8 @@
 import { expect, it } from "vitest";
 
-import {
-	mainConversationDraftKey,
-	prefillConversationDraft,
-	readDraft,
-	writeDraft,
-} from "./composer-drafts";
+import { readDraft, writeDraft } from "@/lib/drafts";
+
+import { mainConversationDraftKey, prefillConversationDraft } from "./composer-drafts";
 
 it("puts a question in an empty draft", () => {
 	prefillConversationDraft("acme", "How do I split a pull request?");

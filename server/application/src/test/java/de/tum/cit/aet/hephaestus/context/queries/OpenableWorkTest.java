@@ -55,7 +55,7 @@ class OpenableWorkTest extends BaseUnitTest {
     void aMemberOfAConnectedTool() {
         when(manifest.kind()).thenReturn(TOOL);
         when(manifest.reviewContribution())
-                .thenReturn(new IntegrationManifest.ReviewContribution(Set.of(KIND), Set.of(), Map.of()));
+                .thenReturn(new IntegrationManifest.ReviewContribution(Set.of(KIND), Map.of()));
         when(members.isMember(WORKSPACE, READER)).thenReturn(true);
         when(rows.current(anyLong(), anyLong(), anyList()))
                 .thenAnswer(call -> call.<List<Long>>getArgument(2).stream()
@@ -118,14 +118,14 @@ class OpenableWorkTest extends BaseUnitTest {
     @Test
     void shouldOpenSubmittedWorkForItsSenderAndAskNoTool() {
         var tool = mock(ItemReferenceSource.Local.class);
-        when(words.submission("design.board"))
+        when(words.submission("figma.board"))
                 .thenReturn(Optional.of(new ItemOrigins.Submission(
                         "submission:DRAW", "DRAW", "Draw", new ItemOrigins.Name("board", "boards"))));
         when(rows.current(WORKSPACE, READER, List.of(8L)))
                 .thenReturn(List.of(new Candidate(
                         WORKSPACE,
                         8,
-                        "design.board",
+                        "figma.board",
                         null,
                         new Long[0],
                         new Long[0],

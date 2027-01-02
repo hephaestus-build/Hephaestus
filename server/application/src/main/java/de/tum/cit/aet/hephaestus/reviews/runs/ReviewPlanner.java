@@ -1,10 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import de.tum.cit.aet.hephaestus.ai.models.run.model.PracticeModelPurpose;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemChecks;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
@@ -133,7 +132,7 @@ class ReviewPlanner {
                     .orElse(true))
                 throw new ReviewRequestRejected(
                         ReviewRequestRejected.Reason.REQUEST_CONFLICT, "The occasion was already decided.");
-            occasions.add(new ItemEventName(fact.name()));
+            occasions.add(EventType.of(fact.name()));
             if (!this.occasions.undated(request.workspaceId(), request.eventId())) eventRecordedAt = fact.recordedAt();
         }
         List<PracticeFacts> selected;
@@ -372,10 +371,6 @@ class ReviewPlanner {
         return new SelectedPractice(practice, version, needsModel, holders.accounts(), reason);
     }
 
-    static boolean hasBaseBranch(ItemKind kind) {
-        return kind.isChange() || ReviewWriters.isReview(kind);
-    }
-
     /**
      * Refuses a member's request that {@link #plan} would refuse for the review scope, for work by a bot, for the
      * member's own AI choice, or for the budget. It plans nothing and does not read the checks. It never depends on the
@@ -418,8 +413,7 @@ class ReviewPlanner {
     private static void refuseWorkThatNoPracticeReviews(Set<@Nullable String> reasons) {
         if (reasons.contains(null) || reasons.stream().anyMatch(ReviewWithholdings.CARRIED::contains)) return;
         ReviewRequestReason refusal;
-        if (reasons.contains(ReviewWithholdings.BOT_REVIEWER)) refusal = ReviewRequestReason.BOT_REVIEWER;
-        else if (reasons.contains(ReviewWithholdings.BOT_AUTHOR)) refusal = ReviewRequestReason.BOT_AUTHOR;
+        if (reasons.contains(ReviewWithholdings.BOT_AUTHOR)) refusal = ReviewRequestReason.BOT_AUTHOR;
         else if (reasons.contains(ReviewWithholdings.OUTSIDE_REVIEW_SCOPE))
             refusal = ReviewRequestReason.OUT_OF_REVIEW_SCOPE;
         else return;

@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
+import { ConversationEntryKindSchema } from "@/api/schemas.gen";
 
 import type { ConversationEntry, ConversationTurn } from "@/api/types.gen";
 
-import { dayLabel, linkedMessageSearch, timelineRows } from "./timeline-rows";
+import { AUTHORS, dayLabel, linkedMessageSearch, timelineRows } from "./timeline-rows";
 
 const DAY = "2026-10-08";
 
@@ -325,4 +326,10 @@ describe("dayLabel", () => {
 	])("names %s as %s", (date, label) => {
 		expect(dayLabel(new Date(date), now)).toBe(label);
 	});
+});
+
+it("the conversation author words name every value that the API lists", () => {
+	expect(Object.keys(AUTHORS).sort()).toStrictEqual(
+		[...ConversationEntryKindSchema.examples].sort(),
+	);
 });

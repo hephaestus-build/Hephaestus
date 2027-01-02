@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
-import de.tum.cit.aet.hephaestus.context.commands.action.AgentActions;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.AgentActions;
 import de.tum.cit.aet.hephaestus.platform.telemetry.logging.StructuredLogKeys;
 import java.util.Collection;
 import java.util.UUID;

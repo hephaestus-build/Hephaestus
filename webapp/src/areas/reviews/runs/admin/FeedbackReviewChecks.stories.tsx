@@ -1,5 +1,8 @@
-import { expect, fn, screen, within } from "storybook/test";
+import { EllipsisIcon } from "lucide-react";
+import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
+
+import { Button } from "@/components/ui/button";
 
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { daysBefore, hoursBefore } from "@/stories/story-clock";
@@ -43,7 +46,14 @@ const meta = preview.meta({
 		layout: "padded",
 		chromatic: { viewports: [320, 768, 1440] },
 	},
-	args: { state: { status: "ready", feedback: reviewFeedback } },
+	args: {
+		state: { status: "ready", feedback: reviewFeedback },
+		rowActions: (_feedback, name) => (
+			<Button variant="quiet" size="icon-sm" aria-label={`Actions for ${name}`}>
+				<EllipsisIcon />
+			</Button>
+		),
+	},
 });
 
 export const Default = meta.story({
@@ -366,23 +376,13 @@ export const Dark = meta.story({
 	},
 });
 
-/** Tracking one piece of feedback: its row is tinted and its menu offers to stop, read from the address. */
+/** The lists are narrowed to one piece of feedback, and its row is tinted. */
 export const Tracked = meta.story({
-	parameters: {
-		router: {
-			initialUrl: `/?feedbackId=${firstFeedback.id}&reviewId=${firstFeedback.reviewId}&selected=true`,
-		},
-	},
-	play: async ({ canvas, userEvent }) => {
+	args: { trackedId: firstFeedback.id },
+	play: async ({ canvas }) => {
 		const tracked = canvas
 			.getAllByRole("row")
 			.filter((row) => row.dataset.variant === "highlighted");
 		await expect(tracked).toHaveLength(1);
-		for (const row of tracked) {
-			await userEvent.click(within(row).getByRole("button", { name: /^Actions for feedback /u }));
-		}
-		await expect(
-			within(await screen.findByRole("menu")).getByRole("menuitem", { name: /^Stop tracking/u }),
-		).toBeVisible();
 	},
 });

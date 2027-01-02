@@ -5,7 +5,6 @@ import static de.tum.cit.aet.hephaestus.platform.telemetry.logging.LoggingUtils.
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.connections.contract.Connection.Grant;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ListRead.Stop;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResult;
@@ -23,6 +22,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issu
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWrites;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;

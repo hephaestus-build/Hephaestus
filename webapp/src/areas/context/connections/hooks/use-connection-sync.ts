@@ -41,6 +41,8 @@ export interface ConnectionSyncOptions {
 	cancelsAfter?: string;
 	/** A detail route can follow the returned run in place of success toasts. */
 	onJobReceived?: (job: SyncJob, path: TriggerSyncJobData["path"]) => void;
+	/** Refreshes what the rest of the app reads of the workspace. */
+	onSyncEnded: (connectionId: number) => Promise<void>;
 	/** Provider-owned queries a sync run also changes; invalidated together with status and jobs. */
 	invalidateAlso?: () => void;
 }
@@ -60,6 +62,7 @@ export function useConnectionSync({
 	entry,
 	cancelsAfter: cancelUnit,
 	onJobReceived,
+	onSyncEnded,
 	invalidateAlso,
 }: ConnectionSyncOptions) {
 	const cancelsAfter = cancelUnit ?? connectionScope(entry).one;
@@ -72,7 +75,11 @@ export function useConnectionSync({
 	const hasConnection = connectionId != null;
 	const path = { workspaceSlug, connectionId: connectionId ?? -1 };
 
-	const { statusQuery, status: reading } = useConnectionSyncStatus(workspaceSlug, connectionId);
+	const { statusQuery, status: reading } = useConnectionSyncStatus(
+		workspaceSlug,
+		connectionId,
+		onSyncEnded,
+	);
 	const status = syncStatusOf(entry, reading);
 	const hasActiveJob = status?.activeJob != null;
 

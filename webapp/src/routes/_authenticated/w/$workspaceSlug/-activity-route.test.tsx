@@ -7,7 +7,6 @@ import { detailSearch } from "@/components/patterns/details/drawer/detail-stack"
 import { listLevel } from "@/domain/items/levels/level-kinds";
 import { exampleReference, exampleWireReference } from "@/stories/integrations/test-data";
 
-import { listWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
 import type {
 	Visibility,
 	Tool,
@@ -20,6 +19,7 @@ import type { Wire } from "@/lib/dates";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { workspaceListOptions } from "@/modules/organizations/workspaces/workspace-cache";
 import { BACKGROUND_POLL_MS, QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
 import { apiPathOf } from "@/test/api-path";
 import { deferred } from "@/test/async";
@@ -299,7 +299,7 @@ describe("Your activity", () => {
 		expect(readsOf("/work/overview").map(({ search }) => search)).toStrictEqual([
 			"?tool=slack&person=me&from=2026-09-01&to=2026-10-01&size=1",
 		]);
-		expect(screen.queryByText("No connected account")).toBeNull();
+		expect(screen.queryByText("No linked account")).toBeNull();
 	});
 
 	it("draws the last year of your own work", async () => {
@@ -338,7 +338,7 @@ describe("Your activity", () => {
 			serveOverview([stays.count]),
 		);
 		await act(async () => {
-			await queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() });
+			await queryClient.invalidateQueries({ queryKey: workspaceListOptions().queryKey });
 		});
 		await waitFor(() => expect(activityTable().queryByText("417")).toBeNull());
 		expect(activityTable().queryAllByText(left.name)).toHaveLength(0);
@@ -365,7 +365,7 @@ describe("Your activity", () => {
 			serveAttention({ reviews: waiting.slice(1) }),
 		);
 		await act(async () => {
-			await queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() });
+			await queryClient.invalidateQueries({ queryKey: workspaceListOptions().queryKey });
 		});
 		await waitFor(() => expect(screen.queryByText("Pull request 70")).toBeNull());
 		await screen.findByText("Pull request 71");
@@ -535,7 +535,7 @@ describe("Your activity", () => {
 		});
 	});
 
-	it("tells a member with no connected account in the workspace how to connect one", async () => {
+	it("tells a member with no linked account in the workspace how to connect one", async () => {
 		server.use(
 			http.get("*/workspaces", () =>
 				HttpResponse.json([
@@ -556,7 +556,7 @@ describe("Your activity", () => {
 		);
 		renderRouteAtWithRouter("/w/acme/work?view=yours");
 
-		await screen.findByRole("heading", { name: "No connected account" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("heading", { name: "No linked account" }, ROUTE_RENDER_WAIT);
 		expect(screen.getByRole("link", { name: "Connect an account" }).getAttribute("href")).toBe(
 			"/settings/account#connected-accounts",
 		);
@@ -585,12 +585,12 @@ describe("Your activity", () => {
 		serveOwnAccount();
 		const user = userEvent.setup();
 		const { router } = renderRouteAtWithRouter(`/w/acme/work?view=yours&tool=${gitLab}`);
-		await screen.findByRole("heading", { name: "No connected account" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("heading", { name: "No linked account" }, ROUTE_RENDER_WAIT);
 
 		await user.click(screen.getByRole("combobox", { name: "Tool" }));
 		await user.click(await screen.findByRole("option", { name: "GitHub" }));
 		await waitFor(() =>
-			expect(screen.queryByRole("heading", { name: "No connected account" })).toBeNull(),
+			expect(screen.queryByRole("heading", { name: "No linked account" })).toBeNull(),
 		);
 		expect(router.state.location.search.tool).toBe(gitHub);
 	});
@@ -645,7 +645,7 @@ describe("Your activity", () => {
 		serveGitHubRequests();
 		serveOwnAccount();
 		const [requests] = GITHUB_TOOL.types;
-		const issues = { ...requests, key: "github.issue", name: { one: "issue", many: "issues" } };
+		const issues = { ...requests, kind: "github.issue", name: { one: "issue", many: "issues" } };
 		server.use(
 			http.get("*/workspaces/acme/tools", () =>
 				HttpResponse.json([{ ...GITHUB_TOOL, types: [requests, issues] }]),
@@ -982,21 +982,15 @@ const NO_COUNT = {
 
 /** A type that GitHub names and that is no work of its own: a count refuses it. */
 const REPOSITORY_TYPE = {
-	key: "github.repository",
 	kind: "github.repository",
 	name: { one: "repository", many: "repositories" },
-	part: { one: "file", many: "files" },
-	group: "code",
 	events: [],
-	onWork: [],
-	peopleRoles: [],
-	roles: [],
 	statuses: [],
 } satisfies Wire<Tool>["types"][number];
 
 /** The counts as the server answers them: one refused type refuses the whole count. */
 const answerCounts = (request: Request, answer: Wire<WorkCounts>) =>
-	new URL(request.url).searchParams.getAll("type").includes(REPOSITORY_TYPE.key)
+	new URL(request.url).searchParams.getAll("type").includes(REPOSITORY_TYPE.kind)
 		? HttpResponse.json(
 				{ status: 400, detail: "No tool has this type of work. Check the address." },
 				{ status: 400 },
@@ -1071,15 +1065,9 @@ const GITHUB_TOOL = {
 	placeKinds: [],
 	types: [
 		{
-			key: "github.pull_request",
 			kind: "github.pull_request",
 			name: { one: "pull request", many: "pull requests" },
-			part: { one: "file", many: "files" },
-			group: "code",
 			events: [],
-			onWork: [],
-			peopleRoles: [],
-			roles: [],
 			statuses: [
 				{ code: "review", label: "Review requested", open: true, waitsFor: "REVIEWER" },
 				{ code: "open", label: "No review requested", open: true },
@@ -1153,7 +1141,6 @@ const SLACK_TOOL = {
 	],
 	types: GITHUB_TOOL.types.slice(0, 1).map((type) => ({
 		...type,
-		key: "slack.thread",
 		kind: "slack.thread",
 		name: { one: "thread", many: "threads" },
 		statuses: [],
@@ -1168,7 +1155,6 @@ const OUTLINE_TOOL = {
 	activities: [word("REVISED", "outline.document", "revised document")],
 	types: SLACK_TOOL.types.map((type) => ({
 		...type,
-		key: "outline.document",
 		kind: "outline.document",
 		name: { one: "document", many: "documents" },
 	})),
@@ -1182,7 +1168,6 @@ const GITLAB_TOOL = {
 	activities: [word("PULL_REQUEST_OPENED", "gitlab.merge_request", "opened merge request")],
 	types: GITHUB_TOOL.types.slice(0, 1).map((type) => ({
 		...type,
-		key: "gitlab.merge_request",
 		kind: "gitlab.merge_request",
 		name: { one: "merge request", many: "merge requests" },
 	})),
@@ -2052,7 +2037,7 @@ describe("Workspace activity", () => {
 			serveOverview([stays.count]),
 		);
 		await act(async () => {
-			await queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() });
+			await queryClient.invalidateQueries({ queryKey: workspaceListOptions().queryKey });
 		});
 		await waitFor(() => expect(activityTable().queryByText("417")).toBeNull());
 		expect(activityTable().queryAllByText(left.name)).toHaveLength(0);
@@ -2097,7 +2082,7 @@ describe("Workspace activity", () => {
 			}),
 		);
 		await act(async () => {
-			await queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() });
+			await queryClient.invalidateQueries({ queryKey: workspaceListOptions().queryKey });
 		});
 		// The kept answer is gone before the new one arrives.
 		await waitFor(() => expect(list.queryByText("Pull request 70")).toBeNull());

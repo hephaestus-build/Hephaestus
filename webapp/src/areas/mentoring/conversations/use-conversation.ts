@@ -31,7 +31,7 @@ import type {
 	ConversationThreadState,
 	ConversationTimelineState,
 	TimelineActions,
-} from "@/areas/mentoring/conversations/ConversationTimeline";
+} from "@/areas/mentoring/conversations/timeline-state";
 import { usePageVisible } from "@/lib/hooks/use-page-visible";
 import {
 	roomQuery,

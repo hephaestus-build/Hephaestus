@@ -33,26 +33,38 @@ import org.springframework.modulith.NamedInterface;
  * @param fields what the provider says about all parts of the type together, such as the state of all jobs. Only
  *     the answer for the type has them
  * @param gap why the list is not complete
+ * @param missing what the list can lack, in words for its reader. Only a list with a gap has it
  */
 @NamedInterface(name = "integrations", propagate = false)
 public record PartList(
-        List<Part> parts, Map<String, Set<PersonIdentity>> writers, Map<String, String> fields, Optional<Gap> gap) {
+        List<Part> parts,
+        Map<String, Set<PersonIdentity>> writers,
+        Map<String, String> fields,
+        Optional<Gap> gap,
+        Optional<String> missing) {
     public PartList(List<Part> parts, Optional<Gap> gap) {
-        this(parts, Map.of(), Map.of(), gap);
+        this(parts, Map.of(), Map.of(), gap, Optional.empty());
     }
 
     public PartList(List<Part> parts, Map<String, Set<PersonIdentity>> writers, Optional<Gap> gap) {
-        this(parts, writers, Map.of(), gap);
+        this(parts, writers, Map.of(), gap, Optional.empty());
     }
 
     public PartList {
         parts = List.copyOf(parts);
         writers = Map.copyOf(writers);
         fields = Map.copyOf(fields);
+        if (missing.isPresent() && (gap.isEmpty() || missing.get().isBlank()))
+            throw new IllegalArgumentException("Only a list with a gap says what it can lack");
     }
 
     public PartList with(Map<String, String> together) {
-        return new PartList(parts, writers, together, gap);
+        return new PartList(parts, writers, together, gap, missing);
+    }
+
+    /** A list that is not complete, with what it can lack. */
+    public static PartList lacking(List<Part> parts, String missing) {
+        return new PartList(parts, Map.of(), Map.of(), Optional.of(Gap.INCOMPLETE), Optional.of(missing));
     }
 
     /**
@@ -61,7 +73,7 @@ public record PartList(
      */
     public PartList digested(Address item) {
         return new PartList(
-                parts.stream().map(part -> part.at(digest(item, part))).toList(), writers, fields, gap);
+                parts.stream().map(part -> part.at(digest(item, part))).toList(), writers, fields, gap, missing);
     }
 
     private static String digest(Address item, Part part) {
@@ -162,7 +174,8 @@ public record PartList(
                         Optional.empty(),
                         selected),
                 others,
-                whole ? gap : Optional.empty());
+                whole ? gap : Optional.empty(),
+                whole ? missing : Optional.empty());
     }
 
     public Candidates search(Search search) {
@@ -200,13 +213,13 @@ public record PartList(
         var next = items.size() <= page.limit()
                 ? Optional.<Page>empty()
                 : Optional.of(new Page(page.offset() + page.limit(), page.limit()));
-        var missing =
+        var open =
                 next.isPresent() || (page.offset() > 0 && root.version().isEmpty()) ? Optional.of(Gap.INCOMPLETE) : gap;
         return new Candidates(
                         items.stream().limit(page.limit()).toList(),
-                        missing,
+                        open,
                         next,
-                        missing.isEmpty() ? Optional.of(version) : Optional.empty())
+                        open.isEmpty() ? Optional.of(version) : Optional.empty())
                 .matching(passages);
     }
 
@@ -216,7 +229,7 @@ public record PartList(
         return false;
     }
 
-    /** The field of a comment that names its thread. */
+    /** The field of a comment that names its thread. Where a thread is a part, this is the key of that part. */
     public static final String THREAD = "thread";
 
     /**

@@ -2,7 +2,7 @@
 
 [(${summary})]
 
-Hephaestus stopped its work there and keeps the workspace’s data until an owner decides.
+Hephaestus stopped its work there. It deleted its copies of GitHub Discussions and Projects, and keeps the workspace’s other data until an owner decides.
 
 Installing the app again does not reopen this workspace.
 

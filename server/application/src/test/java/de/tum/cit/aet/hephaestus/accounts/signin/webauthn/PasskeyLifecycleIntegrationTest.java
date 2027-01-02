@@ -465,7 +465,7 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
                 .doesNotExist(cookie)
                 .expectBody()
                 .jsonPath("$.detail")
-                .isEqualTo("Couldn’t sign in with a passkey. Try again or use a connected account.");
+                .isEqualTo("Couldn’t sign in with a passkey. Try again or use a linked account.");
     }
 
     @Test

@@ -42,7 +42,7 @@ const version: HostCapturedVersion = {
 const boardReference = {
 	availability: "AVAILABLE",
 	origin: { sourceKey: "submission:FIGMA", provider: "FIGMA", name: "Figma" },
-	kind: "design.board",
+	kind: "figma.board",
 	id: "17",
 	noun: { one: "board", many: "boards" },
 } satisfies HostBoardReviewSummary["reference"];
@@ -348,7 +348,7 @@ await test("the submission is exactly the previewed document with the board's ke
 	assert.ok(body);
 	assert.deepEqual(body, {
 		requestKey: "key-1",
-		kind: "design.board",
+		kind: "figma.board",
 		normalizer: "figma-selection/1",
 		document: Buffer.from(JSON.stringify(document)).toString("base64"),
 		sourceKey: BOARD,

@@ -3,12 +3,14 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeAll, expect, it, onTestFinished } from "vitest";
 
-import { listWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { mentoringSettings, ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import {
+	ownMembershipOptions,
+	workspaceListOptions,
+} from "@/modules/organizations/workspaces/workspace-cache";
 import { membersRead, viewOf } from "@/routes/_authenticated/w/$workspaceSlug/admin/-members-read";
-import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 import { deferred } from "@/test/async";
 import {
 	loadRouteCode,
@@ -105,7 +107,7 @@ const primary = {
 	settings: {
 		heading: "Capabilities",
 		read: "membership",
-		key: workspaceMembershipQueryOptions("acme").queryKey,
+		key: ownMembershipOptions("acme").queryKey,
 	},
 	members: { heading: "People", read: "members", key: membersRead("acme", viewOf({})).queryKey },
 } as const;
@@ -131,14 +133,14 @@ it.each(pages.flatMap((page) => answers.map((answer) => ({ page, ...answer }))))
 		const main = await screen.findByRole("main", {}, ROUTE_RENDER_WAIT);
 		await within(main).findByRole("heading", { name: heading }, ROUTE_RENDER_WAIT);
 		await waitFor(() =>
-			expect(client.getQueryState(listWorkspacesQueryKey())?.status).toBe("success"),
+			expect(client.getQueryState(workspaceListOptions().queryKey)?.status).toBe("success"),
 		);
 		await waitFor(() => expect(client.getQueryState(key)?.status).toBe("success"));
 		reads.workspaces.fail(unavailable);
 		slow.fail("The other read was unavailable.");
 		await act(async () => {
 			await Promise.all([
-				client.refetchQueries({ queryKey: listWorkspacesQueryKey(), exact: true }),
+				client.refetchQueries({ queryKey: workspaceListOptions().queryKey, exact: true }),
 				client.refetchQueries({ queryKey: key, exact: true }),
 			]);
 		});
@@ -151,7 +153,7 @@ it.each(pages.flatMap((page) => answers.map((answer) => ({ page, ...answer }))))
 			await userEvent.keyboard("{Enter}");
 			await waitFor(() => expect(slow.count()).toBe(expectedReads));
 			await waitFor(() =>
-				expect(client.getQueryState(listWorkspacesQueryKey())?.fetchStatus).toBe("idle"),
+				expect(client.getQueryState(workspaceListOptions().queryKey)?.fetchStatus).toBe("idle"),
 			);
 			await within(main).findByText(new RegExp(detail, "u"));
 			expect(client.getQueryState(key)?.fetchStatus).toBe("fetching");

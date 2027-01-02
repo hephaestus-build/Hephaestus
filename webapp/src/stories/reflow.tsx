@@ -120,7 +120,7 @@ export async function expectNoOverflowingElement(root: HTMLElement = document.bo
 		.filter(({ rect }) => rect.width > 0 && (rect.right > limit || rect.left < -LAYOUT_SLACK_PX))
 		.map(
 			({ element, rect }) =>
-				`${element.tagName.toLowerCase()}.${element.className.split(" ").slice(0, 3).join(".")} [${Math.round(rect.left)}…${Math.round(rect.right)}]`,
+				`${element.tagName.toLowerCase()}.${(element.getAttribute("class") ?? "").split(" ").slice(0, 3).join(".")} [${Math.round(rect.left)}…${Math.round(rect.right)}]`,
 		);
 	await expect(offenders, `Reaches past the ${window.innerWidth}px viewport`).toEqual([]);
 }

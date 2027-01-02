@@ -20,7 +20,7 @@ import { panelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 import { loadedPages, nextCursorOf, pageContents } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
-import { isOwnItem, type OpenedItem, useOpenedItem } from "./use-opened-item";
+import { isOwnItem, type OpenedItem, type OwnItemReads, useOpenedItem } from "./use-opened-item";
 import { WorkItemDetails, type WorkItemState } from "./WorkItemDetails";
 
 const relationLabels = new Map([
@@ -90,6 +90,7 @@ export interface OpenWork {
 }
 
 export interface WorkItemContainerProps {
+	reads: OwnItemReads;
 	workspaceSlug: string;
 	itemId: string;
 	/** The type of the item as the tools name it, where the address has it. It names the tool that reads the item. */
@@ -106,6 +107,7 @@ export interface WorkItemContainerProps {
 
 /** Reads one item, its history and the work that it links to. */
 export function WorkItemContainer({
+	reads,
 	workspaceSlug,
 	itemId,
 	type,
@@ -121,7 +123,7 @@ export function WorkItemContainer({
 	});
 	const target = workTarget(hash);
 	const selected = part ?? target.part;
-	const query = useOpenedItem(workspaceSlug, itemId, type);
+	const query = useOpenedItem(reads, workspaceSlug, itemId, type);
 	const previous = useEarlierHistory(workspaceSlug, itemId, query.data?.history.length ?? 0);
 	const artwork = useArtwork(query.data?.item.reference.origin.provider);
 	const open = openWorkIn(

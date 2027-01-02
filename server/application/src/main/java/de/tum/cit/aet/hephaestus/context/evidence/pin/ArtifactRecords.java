@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.context.evidence.pin;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolChangeEvidence;
 import de.tum.cit.aet.hephaestus.context.evidence.ArtifactsRetiring;
 import de.tum.cit.aet.hephaestus.context.evidence.ArtifactsRetiring.Reason;
 import de.tum.cit.aet.hephaestus.context.evidence.CaseEvidence;
 import de.tum.cit.aet.hephaestus.context.evidence.CopiedItems;
 import de.tum.cit.aet.hephaestus.context.evidence.EvidenceWriters;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.context.evidence.pin.ArtifactRepository.AddedRow;
 import de.tum.cit.aet.hephaestus.context.evidence.pin.ArtifactRepository.CandidateRow;
 import de.tum.cit.aet.hephaestus.context.evidence.pin.ArtifactRepository.Reservation;

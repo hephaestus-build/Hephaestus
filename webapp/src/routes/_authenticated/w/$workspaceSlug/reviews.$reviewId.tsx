@@ -3,13 +3,13 @@ import { z } from "zod";
 
 import type { ReviewPlace } from "@/areas/reviews/runs/live-review/review-place";
 
+import { resolveWorkspaceMembership } from "@/app/access/workspace-gate";
 import { PageBack } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { hasMinimumWorkspaceRole } from "@/domain/workspaces/workspace-roles";
 import { useSearchPatch } from "@/lib/search-params";
+import { hasMinimumWorkspaceRole } from "@/modules/organizations/workspaces/shared/workspace-roles";
 import { pageHead } from "@/modules/platform/navigation/shared/page-title";
-import { resolveWorkspaceMembership } from "@/runtime/auth/guard";
 import { ReviewDetailContent } from "./-review-detail";
 import { reviewPageSearch } from "./-review-search";
 

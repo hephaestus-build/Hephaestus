@@ -1,36 +1,24 @@
-import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
 
 import {
 	createPracticeGroupMutation,
 	deletePracticeGroupMutation,
 	deletePracticeMutation,
-	getPracticeGroupQueryKey,
 	getPracticeGuidanceQueryKey,
 	getPracticeQueryKey,
-	getPracticeReleaseQueryKey,
-	getPracticeWorkflowQueryKey,
-	listPracticeProposalsQueryKey,
-	listAdoptablePracticesQueryKey,
 	listPracticeGroupsQueryKey,
-	listPracticeReleasesQueryKey,
 	listPracticesOptions,
 	listPracticesQueryKey,
-	listPracticeVersionsQueryKey,
 	movePracticeMutation,
-	previewGroupAdoptionQueryKey,
 	reorderPracticeGroupsMutation,
-	resetGroupToCatalogMutation,
-	resetPracticeToCatalogMutation,
 	setPracticeStateMutation,
 	updatePracticeGroupMutation,
 } from "@/api/@tanstack/react-query.gen";
-import { getPracticeGroup } from "@/api/sdk.gen";
 import type { Practice, PracticeGroup } from "@/api/types.gen";
 import {
 	applyPositions,
 	applyPracticePositions,
-	byPosition,
 	movePractice,
 	practiceCatalogStructureScope,
 	practicePositionSnapshot,
@@ -39,8 +27,8 @@ import {
 	upsertGroup,
 	upsertPractice,
 } from "@/areas/learning/hooks/practice-catalog-cache";
-import { refreshPracticeGuidance } from "@/areas/learning/hooks/practice-guidance-cache";
 import { refreshPracticeCatalog } from "@/areas/learning/hooks/refresh-practice-catalog";
+import { byPosition } from "@/domain/learning/catalog-order";
 import {
 	filedUnder,
 	pathString,
@@ -51,29 +39,10 @@ import { hasText } from "@/lib/text";
 
 const UNASSIGNED = "__unassigned__";
 
-export function practiceGroupResponseOptions(path: { workspaceSlug: string; groupSlug: string }) {
-	return queryOptions({
-		queryKey: getPracticeGroupQueryKey({ path }),
-		queryFn: async ({ signal }) => {
-			const { data: group, response } = await getPracticeGroup({
-				path,
-				signal,
-				throwOnError: true,
-			});
-			const etag = response.headers.get("ETag");
-			if (etag === null) {
-				throw new Error("The group did not include its current version.");
-			}
-			return { group, etag };
-		},
-	});
-}
-
 export function usePracticeCatalogMutations(workspaceSlug: string) {
 	const queryClient = useQueryClient();
 	const groupsQueryKey = listPracticeGroupsQueryKey({ path: { workspaceSlug } });
 	const practicesQueryKey = listPracticesQueryKey({ path: { workspaceSlug } });
-	const adoptionCatalogQueryKey = listAdoptablePracticesQueryKey({ path: { workspaceSlug } });
 	const catalogKey = ["practice-catalog", workspaceSlug] as const;
 	const groupMutationKey = [...catalogKey, "groups"] as const;
 	const practiceMutationKey = [...catalogKey, "practices"] as const;
@@ -173,9 +142,6 @@ export function usePracticeCatalogMutations(workspaceSlug: string) {
 					await queryClient.invalidateQueries(filters);
 				}),
 			);
-			void queryClient.invalidateQueries({
-				queryKey: previewGroupAdoptionQueryKey({ path: { workspaceSlug, slug } }),
-			});
 			toast.success("Group deleted");
 		},
 		onError: (error) => {
@@ -213,49 +179,6 @@ export function usePracticeCatalogMutations(workspaceSlug: string) {
 			queryClient.setQueryData<PracticeGroup[]>(groupsQueryKey, (groups = []) =>
 				applyPositions(groups, order),
 			);
-		},
-		onSettled: refreshAfterLastWrite,
-	});
-
-	/** Reset requires the group read's ETag and the exact catalog version the reader compared. */
-	const resetGroup = useMutation({
-		...filedUnder(groupMutationKey, resetGroupToCatalogMutation()),
-		scope: structuralScope,
-		onSuccess: (reset) => {
-			queryClient.setQueryData<PracticeGroup[]>(groupsQueryKey, (groups = []) =>
-				upsertGroup(groups, reset),
-			);
-			void queryClient.invalidateQueries({
-				queryKey: getPracticeGroupQueryKey({ path: { workspaceSlug, groupSlug: reset.slug } }),
-			});
-			toast.success("Group reset to the catalog");
-		},
-		onSettled: refreshAfterLastWrite,
-	});
-
-	const resetPractice = useMutation({
-		...filedUnder(practiceMutationKey, resetPracticeToCatalogMutation()),
-		scope: structuralScope,
-		onSuccess: async (reset) => {
-			storePractice(reset);
-			const path = { workspaceSlug, practiceSlug: reset.slug };
-			await Promise.all([
-				queryClient.invalidateQueries({ queryKey: listPracticeVersionsQueryKey({ path }) }),
-				queryClient.invalidateQueries({ queryKey: getPracticeWorkflowQueryKey({ path }) }),
-				queryClient.invalidateQueries({
-					queryKey: listPracticeProposalsQueryKey({ path: { workspaceSlug } }),
-				}),
-				queryClient.invalidateQueries({
-					queryKey: getPracticeReleaseQueryKey({ path: { workspaceSlug, slug: reset.slug } }),
-				}),
-				queryClient.invalidateQueries({
-					queryKey: listPracticeReleasesQueryKey({ path: { workspaceSlug } }),
-				}),
-				refreshPracticeGuidance(queryClient, workspaceSlug, reset.slug),
-			]);
-			toast.success("Practice reset to the catalog", {
-				description: `Saved as version ${reset.currentVersion.number}.`,
-			});
 		},
 		onSettled: refreshAfterLastWrite,
 	});
@@ -324,7 +247,6 @@ export function usePracticeCatalogMutations(workspaceSlug: string) {
 				practices.filter((practice) => practice.slug !== practiceSlug),
 			);
 			queryClient.removeQueries({ queryKey: practiceQueryKey(practiceSlug), exact: true });
-			void queryClient.invalidateQueries({ queryKey: adoptionCatalogQueryKey });
 			toast.success("Practice deleted");
 		},
 		onError: (error) => {
@@ -416,8 +338,6 @@ export function usePracticeCatalogMutations(workspaceSlug: string) {
 		blockedMoveDestinationSlugs,
 		blockedPracticeOrderBuckets,
 		reorderGroups,
-		resetGroup,
-		resetPractice,
 		setPracticeState,
 		updateGroup,
 	};

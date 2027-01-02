@@ -42,7 +42,6 @@ const activities = new Map<string, NativeActivity>([
 
 const kinds = new Map<string, Glyph>([
 	["slack.thread", Thread],
-	["slack.thread.settled", Thread],
 	["message", Message],
 	["team", Group],
 	["person", Direct],

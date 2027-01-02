@@ -28,8 +28,8 @@ export function countedTypes(tools: readonly Tool[], chosen?: readonly string[])
 	return tools
 		.filter(({ key }) => chosen === undefined || chosen.includes(toolKey(key)))
 		.flatMap((tool) =>
-			tool.types.map(({ key, name, kind, statuses }) => ({
-				key,
+			tool.types.map(({ name, kind, statuses }) => ({
+				key: kind,
 				label: capitalise(name.many),
 				noun: name,
 				provider: tool.key,

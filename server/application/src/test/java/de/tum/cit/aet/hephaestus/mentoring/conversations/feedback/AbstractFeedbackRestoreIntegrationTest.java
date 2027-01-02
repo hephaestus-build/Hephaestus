@@ -2,16 +2,15 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionCheck;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionRequest;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionTestSupport;
-import de.tum.cit.aet.hephaestus.context.commands.action.DeliveryKeys;
-import de.tum.cit.aet.hephaestus.context.commands.action.DeliveryMarkers;
-import de.tum.cit.aet.hephaestus.context.commands.action.RestoreScope;
-import de.tum.cit.aet.hephaestus.context.commands.action.Wanted;
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackSendAction;
-import de.tum.cit.aet.hephaestus.context.commands.spi.WorkCopyGenerations;
-import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionCheck;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionRequest;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.DeliveryMarkers;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.RestoreScope;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.Wanted;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackSendAction;
+import de.tum.cit.aet.hephaestus.context.actions.spi.WorkCopyGenerations;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery.FeedbackSendAdapter;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery.FeedbackSendService;
 import java.sql.Timestamp;
@@ -30,9 +29,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
 
 abstract class AbstractFeedbackRestoreIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
-    @Autowired
-    private ActiveConnections sourceConnections;
-
     @Autowired
     private FeedbackRestoreLookup lookup;
 
@@ -191,7 +187,7 @@ abstract class AbstractFeedbackRestoreIntegrationTest extends AbstractFeedbackDe
                 Objects.requireNonNull(held),
                 false);
         var restore = new FeedbackRestoreCheck(lookup, List.of(reader), Optional.of(generations), writes);
-        var adapter = new FeedbackSendAdapter(sendService, transactions, feedback, sourceConnections, restore);
+        var adapter = new FeedbackSendAdapter(sendService, transactions, feedback, productItems, restore);
         return ActionTestSupport.restoreCheck(context, adapter, action, token, beforeFollowUp);
     }
 

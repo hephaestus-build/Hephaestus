@@ -3,9 +3,14 @@ import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { definitionFor, type StatusDef } from "@/components/patterns/status/status-def";
 import { refText } from "@/domain/items/ladder";
 
-import { type RecordTableColumn, RecordTimeCell } from "@/areas/reviews/runs/RecordTable";
-import { ReviewItemCell } from "@/areas/reviews/runs/ReviewDayTable";
-import { PracticeTableRow } from "@/areas/reviews/vocabulary/PracticeTable";
+import { RecordTimeCell } from "@/areas/reviews/runs/RecordTimeCell";
+import { ReviewItemCell } from "@/areas/reviews/runs/ReviewItemCell";
+import { PracticeTableRow } from "@/components/patterns/results/RecordRow";
+import {
+	type RecordTableColumn,
+	ROW_ACTIONS_COLUMN,
+	ROW_OPEN_COLUMN,
+} from "@/components/patterns/results/RecordTable";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { TableCell } from "@/components/ui/table";
 import {
@@ -25,7 +30,7 @@ import { ReviewStatusBadge } from "@/domain/reviews/ReviewStatusBadge";
 import { formatCalendarDate, formatDayTime } from "@/lib/dates";
 import { useNow } from "@/lib/hooks/use-now";
 
-import { RecordRowActions, ROW_ACTIONS_COLUMN, ROW_OPEN_COLUMN } from "./RecordRowActions";
+import { RecordRowActions } from "./RecordRowActions";
 import type { RowReviewRequest } from "./RequestReviewAction";
 import { useTracked } from "./use-tracked";
 

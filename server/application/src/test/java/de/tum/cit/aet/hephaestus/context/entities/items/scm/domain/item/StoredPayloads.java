@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredReview;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWork;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.RepositoryRef;
@@ -9,8 +10,8 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 /** What an event says of stored work, for a test that must hold for both tools. */
-record StoredPayloads(StoredWorkReader stored) {
-    ScmEventPayload.IssueData issue(long id) {
+public record StoredPayloads(StoredWorkReader stored) {
+    public ScmEventPayload.IssueData issue(long id) {
         var issue = stored.issue(id).orElseThrow();
         var work = issue.work();
         return new ScmEventPayload.IssueData(
@@ -32,7 +33,7 @@ record StoredPayloads(StoredWorkReader stored) {
                 work.closedAt());
     }
 
-    ScmEventPayload.PullRequestData change(long id) {
+    public ScmEventPayload.PullRequestData change(long id) {
         var change = stored.change(id).orElseThrow();
         var work = change.work();
         return new ScmEventPayload.PullRequestData(
@@ -57,10 +58,10 @@ record StoredPayloads(StoredWorkReader stored) {
                 change.head());
     }
 
-    ScmEventPayload.ReviewData review(long id) {
-        var review = stored.review(id).orElseThrow();
+    public ScmEventPayload.ReviewData review(StoredReview review) {
         return new ScmEventPayload.ReviewData(
-                id,
+                Objects.requireNonNull(review.id()),
+                review.nativeId(),
                 review.body(),
                 review.state(),
                 review.dismissed(),

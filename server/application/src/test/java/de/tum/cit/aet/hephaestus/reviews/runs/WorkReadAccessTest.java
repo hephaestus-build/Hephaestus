@@ -8,9 +8,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess;
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess.Feature;
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess.Source;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.IssueItemDescriptor;
@@ -19,6 +16,9 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.Reposito
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.MonitoredRepositoryQuery;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Feature;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Source;
 import de.tum.cit.aet.hephaestus.context.evidence.CopiedItems;
 import de.tum.cit.aet.hephaestus.learning.contract.Practices;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.WorkReadAccess.Reviewed;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.ToolManifests;
 import java.time.Instant;
 import java.util.EnumSet;
 import java.util.List;
@@ -55,8 +56,8 @@ class WorkReadAccessTest extends BaseUnitTest {
     private final WorkItems rows = mock(WorkItems.class);
     private final CopiedItems copied = mock(CopiedItems.class);
     private final PullRequestItemDescriptor change = new PullRequestItemDescriptor();
-    private final ItemDescriptorRegistry descriptors =
-            new ItemDescriptorRegistry(List.of(change, new IssueItemDescriptor(), new RepositoryItemDescriptor()));
+    private final ItemDescriptorRegistry descriptors = new ItemDescriptorRegistry(
+            List.of(change, new IssueItemDescriptor(), new RepositoryItemDescriptor()), ToolManifests.all());
     private final MonitoredRepositoryQuery monitored = mock();
     private final WorkReadAccess access =
             new WorkReadAccess(items, repositories, descriptors, reviews, rows, copied, monitored);
@@ -249,7 +250,7 @@ class WorkReadAccessTest extends BaseUnitTest {
 
     @Test
     void shouldReturnTheSamePageWhenOnlyAnUnreadableReviewMatches() {
-        var reviews = mock(ReviewRepository.class);
+        var reviews = mock(ReviewQueries.class);
         var signals = new ReviewSignals(
                 reviews,
                 mock(WorkReadAccess.class),

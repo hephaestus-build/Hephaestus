@@ -7,7 +7,7 @@ import type {
 	AdmittedWorkDetail,
 	ConsentStatus,
 	IdentityView,
-	MentoringPlan,
+	Program,
 	Profile,
 	HostPairingRequest,
 	NotificationPreferences,
@@ -35,17 +35,6 @@ import type {
 	WorkCounts,
 	WorkItemRow,
 } from "@/api/types.gen";
-import { mockAvailableModels, servedAlone } from "@/areas/ai/models/admin/workspace-llm/fixtures";
-import {
-	adminUsageReport,
-	organizationUsageReport,
-	usageReport,
-} from "@/areas/ai/usage/admin/fixtures";
-import {
-	catalogGroup,
-	catalogPractice,
-	catalogPracticeDefinition,
-} from "@/areas/learning/catalog/admin/fixtures";
 import {
 	practiceSettings,
 	reviewBatch,
@@ -53,36 +42,16 @@ import {
 	reviewSettings,
 } from "@/areas/learning/catalog/adoption/admin/review/fixtures";
 import { mockDefinitionOptions } from "@/areas/learning/material/admin/fixtures";
-import {
-	catalogItems,
-	entryByKey,
-	entryVersions,
-	entryVersionTexts,
-	managedEntries,
-	offeredPractice,
-	practiceText,
-	releases,
-} from "@/areas/learning/material/manage/learning-fixtures";
-import {
-	DRAFT_PLAN,
-	PLAN_SUMMARIES,
-	TIMELINES,
-	VERSIONS,
-} from "@/areas/mentoring/plans/admin/fixtures";
-import { OWN_PLAN } from "@/areas/mentoring/plans/fixtures";
-import {
-	mockMemberships,
-	mockTeams,
-} from "@/areas/organizations/membership/admin/members/fixtures";
+import workflow from "@/areas/reviews/workflows/admin/closed-issue.fixture.json";
+import type { Wire } from "@/lib/dates";
+import { currentUser, linkedIdentities } from "@/mocks/fixtures/auth";
+import { mockMemberships, mockTeams } from "@/mocks/fixtures/members";
 import {
 	practiceReviewTiming,
 	deliveredByLocationCounts,
 	practiceReviewOverview,
 	withheldByReasonCounts,
-} from "@/areas/reviews/runs/admin/overview-fixtures";
-import workflow from "@/areas/reviews/workflows/admin/closed-issue.fixture.json";
-import type { Wire } from "@/lib/dates";
-import { currentUser, linkedIdentities } from "@/mocks/fixtures/auth";
+} from "@/mocks/fixtures/review-overview";
 import {
 	feedbackDetail,
 	idleReviewQueue,
@@ -97,6 +66,20 @@ import {
 	workspacePractices,
 } from "@/mocks/fixtures/review-records";
 import { mentoringSettings, ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
+import { mockAvailableModels, servedAlone } from "@/modules/ai/models/assignments/fixtures";
+import {
+	adminUsageReport,
+	organizationUsageReport,
+	usageReport,
+} from "@/modules/ai/usage/fixtures";
+import { GOAL } from "@/modules/plans/goals/goal-examples";
+import {
+	DRAFT_PROGRAM,
+	PROGRAM_SUMMARIES,
+	TIMELINES,
+	VERSIONS,
+} from "@/modules/plans/programs/program-examples";
+import { OWN_PROGRAM } from "@/modules/plans/steps/own-program-examples";
 import { ada, bob } from "@/stories/activity-story-data";
 import { issue, pull } from "@/stories/integrations/examples";
 import {
@@ -138,15 +121,14 @@ export const WORK_ITEM_DETAIL = {
 	relations: [{ kind: "CLOSES", item: { id: "902", kind: issue.kind, reference: issue } }],
 } satisfies AdmittedWorkDetail;
 
-export const MENTORING_PLAN_ID = DRAFT_PLAN.id;
-export const LEARNING_ENTRY_KEY = "keep-each-commit-to-one-logical-change";
+export const PROGRAM_ID = DRAFT_PROGRAM.id;
 /** One row of each kind: more of them would only repeat the same controls. */
-const SWEPT_PLAN: MentoringPlan = {
-	...DRAFT_PLAN,
+const SWEPT_PROGRAM: Program = {
+	...DRAFT_PROGRAM,
 	draft: {
-		...DRAFT_PLAN.draft,
-		milestones: DRAFT_PLAN.draft.milestones?.slice(0, 2),
-		moments: DRAFT_PLAN.draft.moments?.filter(({ key }) => key !== "before-the-talk"),
+		...DRAFT_PROGRAM.draft,
+		steps: DRAFT_PROGRAM.draft.steps?.slice(0, 2),
+		moments: DRAFT_PROGRAM.draft.moments?.filter(({ key }) => key !== "before-the-talk"),
 	},
 };
 
@@ -232,34 +214,6 @@ export const instanceHandlers = [
 	http.get("*/admin/audit", () => HttpResponse.json({ content: [] })),
 	http.get("*/admin/config-audit/count", () => HttpResponse.json({ total: 0 })),
 	http.get("*/admin/config-audit", () => HttpResponse.json({ content: [] })),
-	http.get("*/admin/practice-catalog/definition-options", () =>
-		HttpResponse.json(mockDefinitionOptions),
-	),
-	http.get("*/admin/practice-catalog", () =>
-		HttpResponse.json({
-			groups: [
-				catalogGroup(),
-				catalogGroup({
-					slug: "retired",
-					name: "Retired work",
-					position: 1,
-					offered: false,
-					excluded: true,
-				}),
-			],
-			practices: [
-				catalogPractice({ groupSlug: "review-ready-work" }),
-				catalogPractice({
-					slug: "keep-changes-small",
-					groupSlug: "review-ready-work",
-					position: 1,
-					definition: catalogPracticeDefinition({ name: "Keep changes small" }),
-					offered: false,
-					excluded: true,
-				}),
-			],
-		}),
-	),
 	http.get("*/admin/email/status", () =>
 		HttpResponse.json({ configured: true, waitingForRetry: 0 }),
 	),
@@ -1007,18 +961,6 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/check", () =>
 			HttpResponse.json({ accepted: true, last4: "abcd", name: "Hephaestus" }),
 		),
-		http.get("*/workspaces/:workspaceSlug/practice-catalog/adoption", () =>
-			HttpResponse.json([
-				{
-					slug: "keep-changes-small",
-					name: "Keep changes small",
-					kind: "change",
-					groupSlug: "review-ready-work",
-					groupName: "Packaging work for review",
-					availability: "AVAILABLE",
-				},
-			]),
-		),
 		http.get("*/workspaces/:workspaceSlug/members/join-link", () =>
 			HttpResponse.json({ available: false }),
 		),
@@ -1064,7 +1006,6 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practice-groups", () =>
 			HttpResponse.json(practiceGroups),
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/releases", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/practices/definition-options", () =>
 			HttpResponse.json(mockDefinitionOptions),
 		),
@@ -1140,36 +1081,19 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/reviews", () =>
 			HttpResponse.json(page(profileReviews)),
 		),
-		http.get(`*/workspaces/${WORKSPACE}/mentoring-plans`, () =>
-			HttpResponse.json([{ ...OWN_PLAN, contactName: "Ada Lovelace", youAreContact: true }]),
+		http.get(`*/workspaces/${WORKSPACE}/plans/programs`, () =>
+			HttpResponse.json([{ ...OWN_PROGRAM, contactName: "Ada Lovelace", youAreContact: true }]),
 		),
-		http.get(`*/workspaces/${WORKSPACE}/learning/entries`, () => HttpResponse.json(managedEntries)),
-		http.get(`*/workspaces/${WORKSPACE}/learning/entries/${LEARNING_ENTRY_KEY}/draft`, () =>
-			HttpResponse.json({ ...practiceText, ...entryByKey(LEARNING_ENTRY_KEY).draft }),
+		http.get(`*/workspaces/${WORKSPACE}/admin/plans/programs`, () =>
+			HttpResponse.json(PROGRAM_SUMMARIES),
 		),
-		http.get(`*/workspaces/${WORKSPACE}/learning/entries/${LEARNING_ENTRY_KEY}/versions`, () =>
-			HttpResponse.json(entryVersions),
+		http.get(`*/workspaces/${WORKSPACE}/admin/plans/programs/${PROGRAM_ID}`, () =>
+			HttpResponse.json(SWEPT_PROGRAM),
 		),
-		http.get<{ number: string }>(
-			`*/workspaces/${WORKSPACE}/learning/entries/${LEARNING_ENTRY_KEY}/versions/:number`,
-			({ params: { number } }) =>
-				HttpResponse.json(entryVersionTexts.find((version) => version.number === Number(number))),
+		http.get(`*/workspaces/${WORKSPACE}/admin/plans/programs/${PROGRAM_ID}/preview`, () =>
+			HttpResponse.json({ revision: DRAFT_PROGRAM.revision, problems: [], timelines: TIMELINES }),
 		),
-		http.get(`*/workspaces/${WORKSPACE}/learning/catalog`, () => HttpResponse.json(catalogItems)),
-		http.get(`*/workspaces/${WORKSPACE}/learning/catalog/:key`, () =>
-			HttpResponse.json(offeredPractice),
-		),
-		http.get(`*/workspaces/${WORKSPACE}/learning/releases`, () => HttpResponse.json(releases)),
-		http.get(`*/workspaces/${WORKSPACE}/admin/mentoring-plans`, () =>
-			HttpResponse.json(PLAN_SUMMARIES),
-		),
-		http.get(`*/workspaces/${WORKSPACE}/admin/mentoring-plans/${MENTORING_PLAN_ID}`, () =>
-			HttpResponse.json(SWEPT_PLAN),
-		),
-		http.get(`*/workspaces/${WORKSPACE}/admin/mentoring-plans/${MENTORING_PLAN_ID}/preview`, () =>
-			HttpResponse.json({ revision: DRAFT_PLAN.revision, problems: [], timelines: TIMELINES }),
-		),
-		http.get(`*/workspaces/${WORKSPACE}/admin/mentoring-plans/${MENTORING_PLAN_ID}/versions`, () =>
+		http.get(`*/workspaces/${WORKSPACE}/admin/plans/programs/${PROGRAM_ID}/versions`, () =>
 			HttpResponse.json(VERSIONS),
 		),
 		http.get("*/workspaces/:workspaceSlug/work/overview", () =>
@@ -1227,17 +1151,9 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practices/tiles", () =>
 			HttpResponse.json(ACROSS_WORKSPACE_TILES),
 		),
+		http.get("*/user/plans/goals", () => HttpResponse.json([GOAL])),
 		http.get("*/user/profile", () =>
 			HttpResponse.json({
-				goals: [
-					{
-						id: "goal",
-						revision: 1,
-						words: "Keep my pull requests small",
-						startedBy: "PERSON",
-						state: "ACTIVE",
-					},
-				],
 				preferences: [{ id: "preference", words: "Ask me a question first" }],
 				note: { id: "note", revision: 1, text: "I am new to this language" },
 			} satisfies Profile),

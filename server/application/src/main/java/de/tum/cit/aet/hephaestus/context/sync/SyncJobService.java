@@ -170,13 +170,13 @@ public class SyncJobService implements SmartLifecycle {
     }
 
     /**
-     * Whether a stop of the server or a pause of the workspace ended the body early. A stop interrupts the thread, so
-     * the body can throw. A paused workspace refuses each page, so the runner ends with a warning or an error that is
+     * Whether a stop of the server or a pause of the workspace or the connection ended the body early. A stop interrupts the thread, so
+     * the body can throw. A pause refuses each page, so the runner ends with a warning or an error that is
      * none. A real error comes back on the next run.
      */
     private boolean canContinue(SyncJobStatus outcome, SyncJob job) {
         if (!running.get() && !SyncJobStatus.SUCCESSFUL.contains(outcome)) return true;
-        return outcome != SyncJobStatus.SUCCEEDED && !requests.isWorkspaceActive(job.getWorkspaceId());
+        return outcome != SyncJobStatus.SUCCEEDED && !requests.canStart(job.getWorkspaceId(), job.getConnectionId());
     }
 
     /**

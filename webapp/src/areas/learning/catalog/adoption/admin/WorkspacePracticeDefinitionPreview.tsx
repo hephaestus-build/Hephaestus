@@ -1,9 +1,5 @@
 import { cn } from "cn";
-import type {
-	PracticeDefinition,
-	PracticeDefinitionOptions,
-	WorkflowPackage,
-} from "@/api/types.gen";
+import type { PracticeDefinition, PracticeDefinitionOptions } from "@/api/types.gen";
 import {
 	appliesWhenLines,
 	fileExtensionsLine,
@@ -16,7 +12,6 @@ import { readSourceContent } from "@/areas/learning/material/admin/read-source-c
 import { PracticeGuideMarkdown } from "@/areas/learning/material/guidance/PracticeGuideMarkdown";
 import { PracticeIntro } from "@/areas/learning/material/guidance/PracticeIntro";
 import { aboutLabel } from "@/areas/learning/vocabulary/about-role-labels";
-import { describeCatalogWorkflow } from "@/areas/learning/vocabulary/catalog-workflow";
 import {
 	UNTRUSTED_MARKDOWN_PROSE,
 	UntrustedMarkdown,
@@ -43,7 +38,6 @@ export interface WorkspacePracticeDefinitionPreviewProps {
 	options: PracticeDefinitionOptions;
 	version?: number;
 	/** A catalog preview sends null for Standard. Other callers can omit the workflow. */
-	workflowPackage?: WorkflowPackage | null;
 	/**
 	 * `4` where the definition sits under a record sheet's `h3` section: its labels and folds take
 	 * `h4`, and the headings of the guide and of the criteria `h5`. Left out, it keeps the levels of
@@ -70,7 +64,6 @@ export function WorkspacePracticeDefinitionPreview({
 	definition,
 	options,
 	version,
-	workflowPackage,
 	headingLevel,
 }: WorkspacePracticeDefinitionPreviewProps) {
 	const itemType = options.itemTypes.find((candidate) => candidate.kind === kind);
@@ -87,7 +80,6 @@ export function WorkspacePracticeDefinitionPreview({
 		options.itemTypes.flatMap((type) => type.events).find((event) => event.name === name)?.label ??
 		name;
 	const { guidance, script } = definition;
-	const hasScript = script !== null && !workflowPackage;
 
 	return (
 		<div className="space-y-6">
@@ -156,11 +148,8 @@ export function WorkspacePracticeDefinitionPreview({
 							</ul>
 						</DescriptionListRow>
 					)}
-					{hasScript && <DescriptionListRow label="Script">Practice script</DescriptionListRow>}
-					{!hasScript && workflowPackage !== undefined && (
-						<DescriptionListRow label="Workflow">
-							{describeCatalogWorkflow(workflowPackage, definition.reviewedBy.by)}
-						</DescriptionListRow>
+					{script !== null && (
+						<DescriptionListRow label="Script">Practice script</DescriptionListRow>
 					)}
 					{version !== undefined && (
 						<DescriptionListRow label="Version">Version {version}</DescriptionListRow>

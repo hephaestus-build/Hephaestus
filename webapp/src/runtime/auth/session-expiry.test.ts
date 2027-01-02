@@ -2,6 +2,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { HttpResponse, http } from "msw";
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { installSession } from "@/app/access/install-session";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { server } from "@/mocks/server";
 import { registerTabUnmount } from "./guard";
@@ -10,6 +11,8 @@ import { __resetSessionRecoveryForTests, handlePossibleSessionExpiry } from "./s
 import { SESSION_COOLDOWN_MS, refreshAccessToken } from "./session-refresh";
 
 import { hasText } from "@/lib/text";
+
+installSession();
 
 vi.mock(import("@/environment"), async (importOriginal) => {
 	const actual = await importOriginal();

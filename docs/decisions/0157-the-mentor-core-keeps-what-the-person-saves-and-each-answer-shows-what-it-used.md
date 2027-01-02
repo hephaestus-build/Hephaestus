@@ -12,6 +12,8 @@
 
 **Amended by:** the [update of 2026-12-31](#update--2026-12-31-the-profile-replaces-the-one-goal-and-a-question-names-its-work) (the profile replaces the one goal of decision 6, and a question names its work for decision 8).
 
+**Amended by:** the [update of 2027-01-02](#update--2027-01-02-a-goal-counts-where-it-was-written-until-the-person-says-everywhere) (where a goal counts).
+
 **Supersedes:** the held proposal ADR 0156 in [#5222](https://github.com/hephaestus-build/Hephaestus/pull/5222). It never reached main.
 
 **Amends:**
@@ -386,3 +388,12 @@ A person says in private how they want feedback. A comment on their work follows
 - **Who.** The shared session of an item gets the preferences of the author, of each person whom its feedback plan names, and of each person who wrote to Hephaestus there. The person must be a current member with a linked account of the tool. The AI choice of the person must allow the model of the session. `feedback_preferences_on_item` and `SessionProfile.java` check this.
 - **What.** It gets the words of the preference, and the practice that they are about. It gets no goal, no note and nothing of a private conversation. The preference changes how Hephaestus says something, never whether.
 - **No copy.** Java gives the words for each request to the model. The session does not write them to its transcript, so a change or a deletion counts from the next request. The instructions of the session forbid it to mention a preference. `runtime/test/session-preferences.ts` covers this.
+
+## Update — 2027-01-02: A goal counts where it was written until the person says everywhere
+
+- **The workspace of a goal.** A goal keeps the workspace where it was written. Only the Mentor of that workspace reads it. This ends the rule of the update of 2026-12-31 that the Mentor of each workspace reads every goal. A goal is the person's words, and each workspace has its own model and its own provider.
+- **Everywhere is the person's act.** The person can let a goal count in every workspace, and can take that back. The Mentor cannot do this. A goal from the page of the account has no workspace, so it counts nowhere until the person says everywhere.
+- **A goal with an outcome stays in its workspace**, because the outcome belongs to it.
+- **The preferences and the note do not change.** The Mentor of each workspace reads them.
+
+The goals are in the module `plans`. `GoalsIntegrationTest` covers these rules.

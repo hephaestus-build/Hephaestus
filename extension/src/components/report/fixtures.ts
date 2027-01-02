@@ -35,7 +35,7 @@ export const OWN_TRACE: OwnItemReview = {
 	},
 	events: [
 		{
-			name: "gitlab.merge_request.ready",
+			name: "ready_for_review",
 			displayName: "Marked ready for review",
 			occurredAt: minutesBefore(50),
 		},
@@ -85,7 +85,7 @@ const GITHUB_ITEM = {
 
 export const GITHUB_TRACE: OwnItemReview = {
 	...OWN_TRACE,
-	events: OWN_TRACE.events.map((event) => ({ ...event, name: "github.pull_request.ready" })),
+	events: OWN_TRACE.events.map((event) => ({ ...event, name: "ready_for_review" })),
 	item: GITHUB_ITEM,
 	review: { ...OWN_TRACE.review, item: GITHUB_ITEM },
 };

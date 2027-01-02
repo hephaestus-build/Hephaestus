@@ -54,6 +54,7 @@ class CheckRetentionLockOrderTest extends BaseUnitTest {
                 reviews,
                 checks,
                 problems,
+                mock(CriterionChecks.class),
                 items,
                 erasure,
                 mock(OwnerScope.class),

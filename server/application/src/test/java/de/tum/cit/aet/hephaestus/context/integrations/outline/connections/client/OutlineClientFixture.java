@@ -85,6 +85,7 @@ public final class OutlineClientFixture {
                 new OutlineConfig(grant.serverUrl(), grant.teamId()),
                 true,
                 null,
+                false,
                 grant.serverId());
     }
 

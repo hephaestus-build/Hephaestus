@@ -1,13 +1,13 @@
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-
+import { workspaceConnections } from "@/areas/context/connections/hooks/connection-cache";
+import { syncStatusRead } from "@/areas/context/connections/hooks/sync-cache";
 import {
-	getConnectionSyncStatusOptions,
-	listConnectionsOptions,
-	getOutlineInsightsOptions,
-	listOutlineDocumentsInfiniteOptions,
-	listOutlineReadableCollectionsOptions,
-} from "@/api/@tanstack/react-query.gen";
+	documentPages,
+	documentInsights,
+	readableCollections,
+} from "@/areas/context/items/outline/outline-document-cache";
+
 import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
 import { syncPollInterval } from "@/areas/context/connections/lib/sync-poll";
 import { periodFromSearch, periodUtcDays } from "@/areas/context/items/activity/activity-period";
@@ -62,7 +62,7 @@ function useFirstImport(workspaceSlug: string, selected: string, empty: boolean)
 	const { tools } = useWorkspaceTools();
 	const admin = empty && isAdmin && adminWorkspaceSlug === workspaceSlug;
 	const connections = useQuery({
-		...listConnectionsOptions({ path: { workspaceSlug } }),
+		...workspaceConnections(workspaceSlug),
 		enabled: admin,
 		refetchInterval: admin ? syncPollInterval(false) : false,
 	});
@@ -79,7 +79,7 @@ function useFirstImport(workspaceSlug: string, selected: string, empty: boolean)
 			: [];
 	const jobs = useQueries({
 		queries: pending.map(({ id }) => ({
-			...getConnectionSyncStatusOptions({ path: { workspaceSlug, connectionId: id } }),
+			...syncStatusRead({ workspaceSlug, connectionId: id }),
 			refetchInterval: syncPollInterval(false),
 		})),
 	});
@@ -133,7 +133,7 @@ export default function DocumentsWork({ workspaceSlug, tool, search, frame }: To
 	const listed = { ...scope, ...(current ? facts : days) };
 
 	const documentsOptions = {
-		...listOutlineDocumentsInfiniteOptions({ path, query: { ...listed, size: SIZE } }),
+		...documentPages(workspaceSlug, { ...listed, size: SIZE }),
 		initialPageParam: { path, query: { cursor: undefined } },
 		getNextPageParam: nextCursorOf,
 	};
@@ -149,15 +149,15 @@ export default function DocumentsWork({ workspaceSlug, tool, search, frame }: To
 	useQueryReadRefusal(documentsOptions.queryKey, documents.isError, documents.error);
 	const paused = usePausedNextPage(documentsOptions.queryKey, documents.fetchStatus);
 
-	const total = useQuery({ ...getOutlineInsightsOptions({ path, query: listed }), queryKeyHashFn });
+	const total = useQuery({ ...documentInsights(workspaceSlug, listed), queryKeyHashFn });
 	const inPeriod = useQuery({
-		...getOutlineInsightsOptions({ path, query: { ...scope, ...days } }),
+		...documentInsights(workspaceSlug, { ...scope, ...days }),
 		queryKeyHashFn,
 	});
 	// What waits and what went quiet are facts of today, so no period narrows them.
-	const now = useQuery({ ...getOutlineInsightsOptions({ path, query: scope }), queryKeyHashFn });
+	const now = useQuery({ ...documentInsights(workspaceSlug, scope), queryKeyHashFn });
 	const collections = useQuery({
-		...listOutlineReadableCollectionsOptions({ path }),
+		...readableCollections(workspaceSlug),
 		queryKeyHashFn,
 	});
 

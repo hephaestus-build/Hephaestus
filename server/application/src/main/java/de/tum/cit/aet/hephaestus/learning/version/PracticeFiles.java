@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.learning.version;
 
-import de.tum.cit.aet.hephaestus.learning.material.PracticeGuidanceRules;
+import de.tum.cit.aet.hephaestus.learning.PictureRules;
+import de.tum.cit.aet.hephaestus.learning.PracticeGuidanceRules;
 import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.version.dto.DefinitionSlugs;
 import de.tum.cit.aet.hephaestus.learning.version.dto.PracticeFileProblemDTO;
@@ -474,14 +475,16 @@ public class PracticeFiles {
     /** A visual or a guide that the validator would refuse, placed on its own file. */
     private static @Nullable PracticeFileProblemDTO guidanceProblem(PracticeGuidance guidance) {
         try {
-            if (guidance.visual() != null) PracticeGuidanceRules.validate(guidance.visual());
+            if (guidance.visual() != null)
+                PracticeGuidanceRules.validateVisual(
+                        guidance.visual().svg(), guidance.visual().alt());
         } catch (IllegalArgumentException invalid) {
             return problem(VISUAL, PracticeFileProblemDTO.FILE_INVALID, Objects.toString(invalid.getMessage(), ""));
         }
         if (guidance.guide() != null)
             for (var figure : guidance.guide().figures().entrySet()) {
                 try {
-                    PracticeGuidanceRules.validateSvg("The figure “" + figure.getKey() + "”", figure.getValue());
+                    PictureRules.validateSvg("The figure “" + figure.getKey() + "”", figure.getValue());
                 } catch (IllegalArgumentException invalid) {
                     return problem(
                             FIGURES + figure.getKey() + ".svg",
@@ -490,7 +493,9 @@ public class PracticeFiles {
                 }
             }
         try {
-            if (guidance.guide() != null) PracticeGuidanceRules.validate(guidance.guide());
+            if (guidance.guide() != null)
+                PracticeGuidanceRules.validateGuide(
+                        guidance.guide().markdown(), guidance.guide().figures());
         } catch (IllegalArgumentException invalid) {
             return problem(GUIDE, PracticeFileProblemDTO.FILE_INVALID, Objects.toString(invalid.getMessage(), ""));
         }

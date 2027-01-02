@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
+import { connectionCatalog } from "@/areas/context/connections/hooks/connection-cache";
 
-import { getIntegrationCatalogOptions } from "@/api/@tanstack/react-query.gen";
 import { scmSettings } from "@/areas/context/connections/lib/settings";
 
 /**
@@ -27,7 +27,7 @@ export async function onlyConnectionOf(
 	}
 	const catalog = await queryClient
 		.query({
-			...getIntegrationCatalogOptions({ path: { workspaceSlug } }),
+			...connectionCatalog(workspaceSlug),
 			staleTime: "static",
 			retry: false,
 		})

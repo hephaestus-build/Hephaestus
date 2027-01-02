@@ -1,20 +1,21 @@
-import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
 import {
-	claimGitHubInstallationMutation,
-	listWorkspacesOptions,
-} from "@/api/@tanstack/react-query.gen";
-import {
 	GitHubInstallationSetupPage,
 	type GitHubInstallationSetupState,
-} from "@/areas/organizations/workspaces/create-workspace/GitHubInstallationSetupPage";
-import { hasMinimumWorkspaceRole } from "@/domain/workspaces/workspace-roles";
+} from "@/areas/context/connections/github-setup/GitHubInstallationSetupPage";
+import { useClaimInstallation } from "@/areas/context/connections/hooks/use-claim-installation";
 import { readRetry } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
+import { hasMinimumWorkspaceRole } from "@/modules/organizations/workspaces/shared/workspace-roles";
+import {
+	ownMembershipOptions,
+	workspaceListOptions,
+} from "@/modules/organizations/workspaces/workspace-cache";
 import { pageTitle } from "@/modules/platform/navigation/shared/page-title";
 import { useAuth } from "@/runtime/auth/AuthContext";
-import { serverUnreachable, workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
+import { serverUnreachable } from "@/runtime/auth/guard";
 
 export const Route = createFileRoute("/github/installations/$installationId/setup")({
 	staticData: { surface: "auth" },
@@ -38,28 +39,25 @@ function GitHubInstallationSetupRoute() {
 	const complete = Number.isSafeInteger(id) && id > 0 && code !== undefined;
 
 	const workspaces = useQuery({
-		...listWorkspacesOptions(),
+		...workspaceListOptions(),
 		enabled: complete && isAuthenticated && !isLoading,
 	});
 	// The server connects GitHub only to an active workspace.
 	const active = (workspaces.data ?? []).filter(({ status }) => status === "ACTIVE");
 	// The list does not say the person's role, so each workspace answers for itself.
 	const memberships = useQueries({
-		queries: active.map(({ workspaceSlug }) => workspaceMembershipQueryOptions(workspaceSlug)),
+		queries: active.map(({ workspaceSlug }) => ownMembershipOptions(workspaceSlug)),
 	});
 	// A refusal is no membership. A server that cannot answer is no verdict on the person.
 	const unread = memberships.find((read) => read.isError && serverUnreachable(read.error));
 
 	const navigate = useNavigate();
-	const claim = useMutation({
-		...claimGitHubInstallationMutation(),
-		onSuccess: ({ workspaceSlug }) => {
-			void navigate({
-				to: "/w/$workspaceSlug/admin/integrations",
-				params: { workspaceSlug },
-				replace: true,
-			});
-		},
+	const claim = useClaimInstallation((workspaceSlug) => {
+		void navigate({
+			to: "/w/$workspaceSlug/admin/integrations",
+			params: { workspaceSlug },
+			replace: true,
+		});
 	});
 
 	let state: GitHubInstallationSetupState;

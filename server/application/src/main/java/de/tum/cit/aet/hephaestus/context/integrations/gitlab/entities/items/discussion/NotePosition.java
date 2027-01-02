@@ -18,7 +18,7 @@ public record NotePosition(
         @Nullable Integer startNewLine) {
 
     /** The {@code position} of a note webhook, or null for a note on the whole merge request. */
-    static @Nullable NotePosition delivered(@Nullable Object position) {
+    public static @Nullable NotePosition delivered(@Nullable Object position) {
         if (!(position instanceof Map<?, ?> given)) return null;
         var start = given.get("line_range") instanceof Map<?, ?> range && range.get("start") instanceof Map<?, ?> line
                 ? line

@@ -3,14 +3,12 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it } from "vitest";
-import {
-	workspaceGetLlmSettingsQueryKey,
-	workspaceListAvailableLlmModelsQueryKey,
-	listModelAssignmentsQueryKey,
-	workspaceListLlmConnectionsQueryKey,
-	workspaceListLlmModelsQueryKey,
-} from "@/api/@tanstack/react-query.gen";
 import { toast } from "@/lib/toast";
+import { providerKeys } from "@/modules/ai/budgets/provider-cache";
+import {
+	modelBindings,
+	workspaceModelSettings,
+} from "@/modules/ai/models/assignments/use-model-bindings";
 import { deferred } from "@/test/async";
 import { dismissConfirmAccess } from "@/test/confirm-access";
 
@@ -21,12 +19,12 @@ import type {
 	WorkspaceLlmModel,
 	WorkspaceOnboarding,
 } from "@/api/types.gen";
-import { servedAlone } from "@/areas/ai/models/admin/workspace-llm/fixtures";
 import type { Wire } from "@/lib/dates";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { servedAlone } from "@/modules/ai/models/assignments/fixtures";
 import { ConversationFake } from "@/test/conversation-server";
 import { expectPendingRetry, holdReadRetry } from "@/test/read-retry";
 import {
@@ -92,7 +90,7 @@ const WORKSPACE_LIST_ITEM = {
 	activitySources: [],
 };
 const ACME = { path: { workspaceSlug: "acme" } };
-const MODEL_ASSIGNMENTS_QUERY_KEY = listModelAssignmentsQueryKey(ACME);
+const MODEL_ASSIGNMENTS_QUERY_KEY = modelBindings(ACME.path.workspaceSlug).queryKey;
 
 /** The undeclared row takes any model, so most cases bind there and read the row by its title. */
 function binding(
@@ -376,7 +374,7 @@ describe("the assignments of the workspace", () => {
 		await user.click(pickerOf(row("Practice reviews")));
 		await user.click(await screen.findByRole("option", { name: /GPT Other/u }));
 		setTimeoutTo(row("Practice reviews"), "900");
-		await readAgain(workspaceListAvailableLlmModelsQueryKey(ACME));
+		await readAgain(providerKeys(ACME.path).available);
 		await screen.findByText("We could not refresh AI models");
 		expect(timeoutInput(row("Practice reviews")).value).toBe("900");
 		expect(pickerOf(row("Practice reviews")).textContent).toContain("GPT Other");
@@ -418,7 +416,10 @@ describe("the assignments of the workspace", () => {
 
 		// One read is refused while another only fails: the refusal decides.
 		assignments.answer = failed(503);
-		await readAgain(MODEL_ASSIGNMENTS_QUERY_KEY, workspaceGetLlmSettingsQueryKey(ACME));
+		await readAgain(
+			MODEL_ASSIGNMENTS_QUERY_KEY,
+			workspaceModelSettings(ACME.path.workspaceSlug).queryKey,
+		);
 		expect(settings.requests).toHaveLength(1);
 		await screen.findByText(refusal);
 		expect(screen.queryByRole("button", { name: /Practice reviews/u })).toBeNull();
@@ -449,7 +450,10 @@ describe("the assignments of the workspace", () => {
 		await act(async () => {
 			await Promise.all([
 				client.refetchQueries({ queryKey: MODEL_ASSIGNMENTS_QUERY_KEY, exact: true }),
-				client.refetchQueries({ queryKey: workspaceGetLlmSettingsQueryKey(ACME), exact: true }),
+				client.refetchQueries({
+					queryKey: workspaceModelSettings(ACME.path.workspaceSlug).queryKey,
+					exact: true,
+				}),
 			]);
 		});
 		const retry = await screen.findByRole("button", { name: "Retry" });
@@ -640,9 +644,7 @@ it("resets model drafts on workspace navigation while a previous workspace save 
 		expect(queryClient.getQueryState(MODEL_ASSIGNMENTS_QUERY_KEY)?.isInvalidated).toBe(true),
 	);
 	expect(
-		queryClient.getQueryData<ModelAssignment[]>(
-			listModelAssignmentsQueryKey({ path: { workspaceSlug: "other" } }),
-		)?.[0],
+		queryClient.getQueryData<ModelAssignment[]>(modelBindings("other").queryKey)?.[0],
 	).toMatchObject({ instanceModelId: 21, timeoutSeconds: 1200 });
 	expect(timeoutInput(row("Practice reviews")).value).toBe("1,200");
 });
@@ -821,11 +823,11 @@ describe("the workspace's own providers", () => {
 		const heldModels = holdReadRetry(OWN_MODELS, () =>
 			HttpResponse.json({ status: 503 }, { status: 503 }),
 		);
-		const key = workspaceListLlmConnectionsQueryKey(ACME);
+		const key = providerKeys(ACME.path).connections;
 		await act(async () => {
 			await Promise.all([
 				client.refetchQueries({ queryKey: key, exact: true }),
-				client.refetchQueries({ queryKey: workspaceListLlmModelsQueryKey(ACME), exact: true }),
+				client.refetchQueries({ queryKey: providerKeys(ACME.path).models, exact: true }),
 			]);
 		});
 		const retry = await within(dialog).findByRole("button", { name: "Retry" });

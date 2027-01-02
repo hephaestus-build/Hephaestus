@@ -10,10 +10,10 @@ import {
 	wholeReview,
 } from "@/areas/evaluation/traces/lineage-fixtures";
 import { forgetTraceDisplay } from "@/areas/evaluation/traces/trace-display";
-import { practiceCounts } from "@/areas/reviews/runs/admin/overview-fixtures";
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { reviewItem } from "@/mocks/fixtures/review-items";
+import { practiceCounts } from "@/mocks/fixtures/review-overview";
 import {
 	feedbackDetail,
 	itemTraceOf,

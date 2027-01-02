@@ -74,10 +74,8 @@ export interface WorkColumn {
 }
 
 export interface ActivityMeasure {
-	common?: "change" | "review" | "issue";
-	/** Native type key, for example gitlab.merge_request. */
-	key: string;
-	/** Kind on the API reference, for example github.pull_request. */
+	common?: "pull_request" | "review" | "issue";
+	/** For example gitlab.merge_request. */
 	kind: string;
 	label: string;
 	/** Codes understood by this tool’s artwork. An empty list means no native lifecycle. */
@@ -93,7 +91,7 @@ export interface Tool {
 	order?: number;
 	/** This site is implicit when the tool is named. Keep the host for every other installation. */
 	publicHost?: string;
-	evidenceKinds?: { change: string; issue: string };
+	evidenceKinds?: { pull_request: string; issue: string };
 	/** A page can name these without workspace options. The labels confer no capabilities. */
 	nouns?: ReadonlyMap<string, WorkNoun>;
 	/** Other names that open the tool in Integrations. */
@@ -124,10 +122,7 @@ export interface OwnItem extends WorkItemPage {
 	partLabel?: (anchor: string) => string | null;
 }
 
-/**
- * A tool's own read of an item, at the tool's address. The answer holds everything the page shows. The extension loads
- * this module without the web client, so a tool imports its read only when the page asks.
- */
+/** A tool's own read of an item, at the tool's address. The answer holds everything the page shows. */
 export type OwnItemRead = (
 	path: { workspaceSlug: string; itemId: string },
 	signal: AbortSignal,
@@ -142,18 +137,8 @@ export type WorkFilter = "repository" | "team" | "project" | "group";
 
 export interface LibraryAdapter extends Tool, Partial<ReturnType<typeof nativeViews>> {
 	workPage?: WorkPage;
-	workLink?: (workspaceSlug: string, href: string, label: ReactNode) => ReactElement | undefined;
-	memberAccess?: {
-		Panel: ComponentType<{
-			workspaceSlug: string;
-			connectionId: number;
-			onChange: () => Promise<unknown>;
-		}>;
-		finish: (params: URLSearchParams) => Promise<string | undefined>;
-	};
 	/** The filters that Work offers while this is its one tool, in their order. */
 	workFilters?: readonly WorkFilter[];
-	item?: OwnItemRead;
 	partLabel?: (anchor: string, response: GetWorkItemResponse) => string | null;
 	activityMeasures?: readonly ActivityMeasure[];
 	/** Plain-text copies use these counts without loading the tool’s views. */

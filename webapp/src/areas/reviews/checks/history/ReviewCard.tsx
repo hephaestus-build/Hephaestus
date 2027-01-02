@@ -10,8 +10,8 @@ import { ItemReference } from "@/domain/items/ItemReference";
 import { refText } from "@/domain/items/ladder";
 import { formatShortDay, formatTime } from "@/lib/dates";
 
+import type { ReviewEntry } from "@/areas/reviews/runs/reviews";
 import { ReviewCheckRow } from "./ReviewCheckRow";
-import type { ReviewEntry } from "./reviews";
 import { TimelineItem } from "./TimelineItem";
 
 export interface ReviewCardProps {

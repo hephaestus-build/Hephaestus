@@ -29,17 +29,24 @@ public interface DataOwner {
     Owner owner();
 
     /** The module's stores by name. The erasure keeps a receipt for each one. */
-    Map<String, Policy> stores();
-
-    Found find(Search search);
+    Map<String, Step> stores();
 
     List<Section> export(ExportRequest request);
 
-    /**
-     * Joins the caller's transaction, which also commits the receipt. {@link Prepare} is the exception: it runs before
-     * the steps, outside a transaction.
-     */
-    Result erase(Removal removal);
+    /** Work finds the sources that name the person. Reviews adds the jobs and results that cite them. */
+    default PersonScope withSources(PersonScope person) {
+        throw new IllegalStateException("This module knows nothing more about a person");
+    }
+
+    /** The purge takes the account's actions and notices before any other reference. */
+    default void eraseActions(long accountId) {
+        throw new IllegalStateException("This module keeps no actions for an account");
+    }
+
+    /** Join the transaction that ends the account. Its tombstone prevents cascading removal. */
+    default void eraseReferences(long accountId) {
+        throw new IllegalStateException("This module keeps nothing else for an account");
+    }
 
     /**
      * What the runner must know of a store.
@@ -65,60 +72,56 @@ public interface DataOwner {
         }
     }
 
-    sealed interface Search {}
+    /** One registered erasure step. Only the owner can export its records. */
+    final class Step {
+        private final PersonDataRows operations;
+        private final PersonDataCatalog.Store store;
+        private final Policy policy;
 
-    /**
-     * The person with what the module knows more about them. Work adds the sources that name the person, and Reviews
-     * then the jobs and the results whose evidence contains them. No other module is asked.
-     */
-    record Sources(PersonScope person) implements Search {}
+        Step(PersonDataRows operations, PersonDataCatalog.Store store) {
+            this.operations = operations;
+            this.store = store;
+            this.policy = new Policy(
+                    store.selectionMustStayUnchanged(),
+                    store.reapplyOnRetry(),
+                    store instanceof HoldsWorkspaceRows,
+                    store.latePlaces());
+        }
 
-    /** The row keys of the person in one store. */
-    record Rows(String store, PersonScope scope) implements Search {}
+        public Policy policy() {
+            return policy;
+        }
 
-    /** The rows of one store that still hold something of the person after its step. */
-    record Left(String store, PersonScope scope) implements Search {}
+        public PersonDataSelection select(PersonScope scope) {
+            return operations.select(store, scope);
+        }
 
-    /** The copies outside Hephaestus that the selected rows name. */
-    record OutsideCopies(String store, PersonDataSelection selection) implements Search {}
+        public PersonDataSelection left(PersonScope scope) {
+            return operations.left(store, scope);
+        }
 
-    sealed interface Found {}
+        public List<ExternalDelivery> externalDeliveries(PersonDataSelection selection) {
+            return store.externalDeliveries(selection);
+        }
 
-    record Person(PersonScope scope) implements Found {}
+        public void admit(PersonDataSelection selection, PersonScope scope) {
+            if (store instanceof TellsReaders readers) readers.admitErasure(selection, scope);
+        }
 
-    record Selected(PersonDataSelection selection) implements Found {}
+        /** Stop the admitted writers before any step runs, outside the receipt transaction. */
+        public void prepare(PersonDataSelection selection, PersonScope scope) {
+            operations.prepare(store, selection, scope);
+        }
 
-    record Copies(List<ExternalDelivery> copies) implements Found {}
+        public void lockWorkspaces(PersonDataSelection selection, PersonScope scope) {
+            ((HoldsWorkspaceRows) store).holdWorkspaceRows(selection, scope);
+        }
 
-    sealed interface Removal {}
-
-    /** Tells the readers that keep words of a store outside the database that an erasure is admitted. */
-    record Admit(String store, PersonDataSelection selection, PersonScope scope) implements Removal {}
-
-    /** Stops the admitted writers of a store before any step runs. */
-    record Prepare(String store, PersonDataSelection selection, PersonScope scope) implements Removal {}
-
-    /** Locks the workspace rows of a store with {@link Policy#locksWorkspaces}. */
-    record LockWorkspaces(String store, PersonDataSelection selection, PersonScope scope) implements Removal {}
-
-    /** The step of one store. */
-    record EraseRows(String store, PersonDataSelection selection, PersonScope scope) implements Removal {}
-
-    /**
-     * The actions of the account and the notices to it. The purge of an account takes them before every other reference.
-     */
-    record EraseActions(long accountId) implements Removal {}
-
-    /**
-     * Everything else that the module keeps for an account. An account stays as a tombstone, so no foreign key deletes
-     * these rows. Each module joins the one transaction that ends the account, and a failure rolls all of it back.
-     */
-    record EraseReferences(long accountId) implements Removal {}
-
-    sealed interface Result {}
-
-    /** @param count the rows, for the receipt */
-    record Done(long count) implements Result {}
+        /** Join the transaction that commits the receipt and return its row count. */
+        public long erase(PersonDataSelection selection, PersonScope scope) {
+            return operations.erase(store, selection, scope);
+        }
+    }
 
     sealed interface ExportRequest permits Current, Frozen {}
 
@@ -150,7 +153,8 @@ public interface DataOwner {
         PERSONAL_MESSAGES,
         CAPTURED_WORK,
         BOARD_REVIEW_CHECKS,
-        MENTORING_PLAN_MILESTONES;
+        GOALS,
+        PLAN_STEPS;
 
         public String key() {
             return EnumNamingStrategies.LOWER_CAMEL_CASE.convertEnumToExternalName(null, null, name());

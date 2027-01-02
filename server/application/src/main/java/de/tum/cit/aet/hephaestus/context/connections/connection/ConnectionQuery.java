@@ -2,12 +2,14 @@ package de.tum.cit.aet.hephaestus.context.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionSources.SourceConnectionRow;
 import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnections.EndedConnection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnections.EndedConnections;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -73,10 +75,22 @@ public class ConnectionQuery implements EndedConnections, SyncConnections, Ident
     }
 
     @Override
-    public boolean providerSuspended(long workspaceId, long connectionId) {
+    public boolean paused(long workspaceId, long connectionId) {
+        return active(workspaceId, connectionId, row -> row.pausedAt() != null || suspended(row));
+    }
+
+    @Override
+    public boolean suspended(long workspaceId, long connectionId) {
+        return active(workspaceId, connectionId, ConnectionQuery::suspended);
+    }
+
+    private static boolean suspended(SourceConnectionRow row) {
+        return row.reported().containsKey(ConnectionProblemType.PROVIDER_SUSPENDED);
+    }
+
+    private boolean active(long workspaceId, long connectionId, Predicate<SourceConnectionRow> held) {
         return connections.findActiveOrNamed(workspaceId, connectionId).stream()
-                .anyMatch(row -> row.id() == connectionId
-                        && row.reported().containsKey(ConnectionProblemType.PROVIDER_SUSPENDED));
+                .anyMatch(row -> row.state() == ConnectionState.ACTIVE && held.test(row));
     }
 
     @Override

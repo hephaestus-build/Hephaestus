@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.learning.catalog;
 
-import de.tum.cit.aet.hephaestus.learning.material.StaleDraftException;
+import de.tum.cit.aet.hephaestus.learning.entry.StaleDraftException;
 import de.tum.cit.aet.hephaestus.learning.practice.PracticeChangeRefusedException;
 import de.tum.cit.aet.hephaestus.learning.practice.PracticeGroupSlugConflictException;
 import de.tum.cit.aet.hephaestus.learning.practice.PracticeSlugConflictException;
@@ -81,7 +81,6 @@ public class PracticesControllerAdvice {
                     NOT_TESTED,
                     NOT_PUBLISHED,
                     NOT_THE_NEWEST_DRAFT,
-                    MIXED_NOT_CONFIRMED,
                     INCOMPATIBLE_WORKFLOW,
                     CHECK_IN_USE,
                     CANNOT_RUN -> null;
@@ -131,14 +130,6 @@ public class PracticesControllerAdvice {
         return problem(
                 HttpStatus.CONFLICT,
                 "Practice group slug conflict",
-                Objects.toString(exception.getMessage(), "Request failed"));
-    }
-
-    @ExceptionHandler(CatalogConflictException.class)
-    ProblemDetail handleCatalogConflict(CatalogConflictException exception) {
-        return problem(
-                HttpStatus.CONFLICT,
-                "Practice catalog conflict",
                 Objects.toString(exception.getMessage(), "Request failed"));
     }
 

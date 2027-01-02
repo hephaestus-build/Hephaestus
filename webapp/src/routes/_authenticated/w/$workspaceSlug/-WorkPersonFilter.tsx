@@ -8,7 +8,7 @@ import { FacetMultiSelect, type FacetOption } from "@/components/patterns/result
 import { nonEmpty } from "@/lib/search-params";
 import { firstNonBlank } from "@/lib/text";
 
-import { facetStatus } from "./-facet-status";
+import { facetStatus } from "@/areas/context/items/tool-filter";
 import { peopleRead } from "./-people-read";
 
 /** The people of the workspace, for whose work the page shows. The list loads when it opens. */
@@ -54,7 +54,7 @@ export function WorkPersonFilter({
 			options={[...names, ...found.filter(({ value }) => !selected.includes(value))]}
 			selected={selected}
 			onChange={(next) => onChange(nonEmpty(next))}
-			status={facetStatus(people, "people")}
+			status={facetStatus(people.status, "people")}
 			search={{
 				query,
 				onQueryChange: setQuery,

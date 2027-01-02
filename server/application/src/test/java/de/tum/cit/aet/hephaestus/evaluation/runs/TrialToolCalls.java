@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -30,6 +31,7 @@ record TrialToolCalls(List<McpTool> tools, ObjectMapper mapper) {
                 .setAuthentication(new JwtAuthenticationToken(Jwt.withTokenValue("token")
                         .header("alg", "none")
                         .subject(Long.toString(accountId))
+                        .jti(UUID.randomUUID().toString())
                         .build()));
     }
 

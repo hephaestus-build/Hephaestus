@@ -63,7 +63,7 @@ public final class McpPracticeChanges {
                  "versionNumber": {"type": "integer"},
                  "inUse": {"type": "boolean", "description": "Whether new reviews already use this version. Publishing does not change it"},
                  "testState": {"type": "string", "enum": [%s],
-                   "description": "TESTED: a trial of what this version checks gave an answer. NOT_TESTED: it was published without one. NOT_NEEDED: the check comes from the catalog unchanged, or the version changed nothing that Hephaestus checks"},
+                   "description": "TESTED: a trial of what this version checks gave an answer. NOT_TESTED: it was published without one. NOT_NEEDED: the version changed nothing that Hephaestus checks"},
                  "expectation": {"type": ["string", "null"], "description": "The stored answer, SAME or NEW. It differs from the call when the version was published before. Null when no answer is stored"}}}}}}
             """.formatted(codes(TestState.values()));
 

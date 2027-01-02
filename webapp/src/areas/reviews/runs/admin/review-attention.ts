@@ -1,24 +1,6 @@
 import type { ReviewOverviewCheckCounts } from "@/api/types.gen";
-import type { BadgeVariant } from "@/components/patterns/status/status-def";
-
 import { PRACTICE_MARKER_THRESHOLDS } from "@/domain/reviews/review-attention-thresholds";
-
-export type AttentionTone = Extract<BadgeVariant, "secondary" | "destructive">;
-
-export function shareOf(count: number, whole: number): number {
-	return whole > 0 ? count / whole : 0;
-}
-
-/** "5%", "0.4%": whole from one up, one decimal below, so a small loss never reads as none. */
-export function percentText(share: number): string {
-	const percent = share * 100;
-	if (percent === 0) {
-		return "0%";
-	}
-	return percent >= 1
-		? `${Math.round(percent)}%`
-		: `${Math.max(0.1, Math.round(percent * 10) / 10)}%`;
-}
+import { shareOf } from "@/lib/numbers";
 
 export type PracticeMarker = "NEVER_APPLIES" | "OFTEN_UNDECIDED";
 

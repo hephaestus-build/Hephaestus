@@ -16,6 +16,7 @@ export const QUOTE_READS = [
 	"getPracticeTrial",
 	"getReviewAnswers",
 	"getReviewCheck",
+	"getReviewComparison",
 	"getReviewProblem",
 	"getStep",
 ];

@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.AdministratorWorkspaceHold;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureNotice;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
@@ -89,7 +90,8 @@ class PersonDataServiceTest extends BaseUnitTest {
                 mock(PrivacyJournal.class),
                 mock(ErasureJournal.class),
                 mock(PersonDataReplyDeletions.class),
-                mock(TextErasure.class));
+                mock(TextErasure.class),
+                mock(ErasureNotice.class));
     }
 
     @Test
@@ -153,13 +155,11 @@ class PersonDataServiceTest extends BaseUnitTest {
         var approved = withoutAdministrator(person);
         when(resolver.resolve(null, person.identities())).thenReturn(person);
         var module = mock(DataOwner.class);
-        when(module.erase(ArgumentMatchers.any())).thenReturn(new DataOwner.Done(0));
-        when(module.find(ArgumentMatchers.any()))
-                .thenReturn(new DataOwner.Selected(new PersonDataSelection(List.of())));
+        var step = mock(DataOwner.Step.class);
+        when(step.policy()).thenReturn(new DataOwner.Policy(true, false, false, false));
+        when(step.left(ArgumentMatchers.any())).thenReturn(new PersonDataSelection(List.of()));
         when(registry.names()).thenReturn(Set.of("profile"));
-        when(registry.stores())
-                .thenReturn(List.of(new PersonDataRegistry.Store(
-                        "profile", module, new DataOwner.Policy(true, false, false, false))));
+        when(registry.stores()).thenReturn(List.of(new PersonDataRegistry.Store("profile", module, step)));
         when(jdbc.queryForObject(anyString(), eq(Timestamp.class))).thenReturn(Timestamp.from(Instant.EPOCH));
 
         var unexpected = LoggedEvents.during(

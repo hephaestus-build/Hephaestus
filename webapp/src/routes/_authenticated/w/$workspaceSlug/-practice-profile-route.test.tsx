@@ -2,9 +2,9 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import userEvent from "@testing-library/user-event";
 import { type DefaultBodyType, HttpResponse, http } from "msw";
 import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { getOwnCheckQueryKey, getOwnMembershipQueryKey } from "@/api/@tanstack/react-query.gen";
 import { refText } from "@/domain/items/ladder";
 import { articleRef } from "@/domain/items/token-fixtures";
+import { ownMembershipOptions } from "@/modules/organizations/workspaces/workspace-cache";
 import { exampleReference } from "@/stories/integrations/test-data";
 
 import type {
@@ -19,15 +19,12 @@ import type {
 	WorkspaceMembership,
 	WorkspaceOnboarding,
 } from "@/api/types.gen";
-import {
-	clearDrafts,
-	mainConversationDraftKey,
-	readDraft,
-} from "@/areas/mentoring/conversations/composer-drafts";
+import { mainConversationDraftKey } from "@/areas/mentoring/conversations/composer-drafts";
 import { subjectOf } from "@/areas/mentoring/conversations/question-subject";
 import { reviewRangeStart } from "@/areas/reviews/checks/summary/practice-profile-search";
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { formatDayTime } from "@/lib/dates";
+import { clearDrafts, readDraft } from "@/lib/drafts";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
@@ -49,6 +46,7 @@ import {
 } from "@/stories/profile-reviews-story-mock-data";
 import { STORY_NOW, daysBefore } from "@/stories/story-clock";
 import { deferred, pending } from "@/test/async";
+import { cachedReadKey } from "@/test/cached-read-key";
 import { levelsOpenedBy } from "@/test/detail-stack";
 import { ObserverStub } from "@/test/observers";
 import {
@@ -1005,8 +1003,13 @@ describe("practice profile route", () => {
 		await screen.findByText(elsewhere, undefined, SETTLE_WAIT);
 		expect(screen.queryByText(canary)).toBeNull();
 
-		const key = getOwnCheckQueryKey({ path: { workspaceSlug: "acme", checkId: check.id } });
-		expect(queryClient.getQueryData(key)).toMatchObject({ explanation: canary });
+		const cached = () =>
+			queryClient.getQueriesData({
+				queryKey: cachedReadKey("getOwnCheck", { workspaceSlug: "acme", checkId: check.id }),
+			});
+		expect(cached()).toStrictEqual([
+			[expect.anything(), expect.objectContaining({ explanation: canary })],
+		]);
 		server.use(
 			http.get(RESULT, () =>
 				HttpResponse.json({ status: 403, title: "Forbidden" }, { status: 403 }),
@@ -1016,7 +1019,7 @@ describe("practice profile route", () => {
 		await screen.findByText("You do not have access to this check", undefined, SETTLE_WAIT);
 		expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
 		expect(screen.queryByRole("list", { name: "Reviews" })).toBeNull();
-		expect(queryClient.getQueryData(key)).toBeUndefined();
+		expect(cached().filter(([, data]) => data !== undefined)).toStrictEqual([]);
 	});
 
 	it.each([
@@ -1088,7 +1091,7 @@ describe("practice profile route", () => {
 		expect(screen.queryByRole("button", { name: `Open practice ${neverApplied.name}` })).toBeNull();
 	});
 
-	it("leads a member whose work it cannot match to Connected accounts in their settings", async () => {
+	it("leads a member whose work it cannot match to Linked accounts in their settings", async () => {
 		server.use(
 			dayOneOverview("NOT_ELIGIBLE"),
 			http.get(REVIEWS, () => HttpResponse.json(pageOf([]))),
@@ -1125,7 +1128,7 @@ describe("practice profile route", () => {
 		server.use(http.get("*/workspaces/:workspaceSlug/members/me", async () => pending()));
 		act(() => {
 			void queryClient.resetQueries({
-				queryKey: getOwnMembershipQueryKey({ path: { workspaceSlug: "acme" } }),
+				queryKey: ownMembershipOptions("acme").queryKey,
 			});
 		});
 		await waitFor(

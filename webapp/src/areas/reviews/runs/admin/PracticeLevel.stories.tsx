@@ -1,10 +1,10 @@
 import { expect, fn, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
+import { reviewPracticeDefinition } from "@/app/practice-level-example";
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
-import { reviewPracticeDefinition } from "@/stories/practice-level-parts";
 import { expectNoPanelOverflow } from "@/stories/reflow";
 import {
 	expectSectionHeadings,
@@ -14,9 +14,8 @@ import {
 
 import { removedPackage } from "@/domain/learning/practice-package-fixtures";
 import { practiceVersions, workspacePractices } from "@/mocks/fixtures/review-records";
-import { forgetLevelFolds } from "./level-folds";
+import { forgetFolds } from "@/stories/section-folds";
 import { PracticeLevel } from "./PracticeLevel";
-import { SHEET_SECTIONS } from "./RecordSheet";
 import { practiceLevel } from "./review-levels";
 
 const [practice] = workspacePractices;
@@ -49,8 +48,8 @@ const meta = preview.meta({
 	),
 	// A fold is kept in this browser, so every story starts with all sections open.
 	beforeEach: () => {
-		forgetLevelFolds("practice");
-		return () => forgetLevelFolds("practice");
+		forgetFolds("practice-level:");
+		return () => forgetFolds("practice-level:");
 	},
 });
 
@@ -60,9 +59,7 @@ export const Default = meta.story({
 		const panel = within(panelElement);
 		await expect(
 			panel.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent),
-		).toEqual(
-			expect.arrayContaining([SHEET_SECTIONS.what, SHEET_SECTIONS.state, SHEET_SECTIONS.technical]),
-		);
+		).toEqual(expect.arrayContaining(["What it is", "State and history", "Technical"]));
 		// One line between each two sections, one section size, and every section folds.
 		await expectSectionLines(panelElement, 2);
 		// The definition is the one Practice setup shows; its labels and folds step down under the
@@ -87,7 +84,7 @@ export const Default = meta.story({
 export const FoldsASection = meta.story({
 	play: async ({ userEvent }) => {
 		const panel = within(await settledDrawerPanel());
-		const button = panel.getByRole("button", { name: SHEET_SECTIONS.state });
+		const button = panel.getByRole("button", { name: "State and history" });
 		const content = document.getElementById(String(button.getAttribute("aria-controls")));
 		await expect(button).toHaveAttribute("aria-expanded", "true");
 		await expect(content).not.toHaveAttribute("hidden");
@@ -163,7 +160,7 @@ export const VersionsFailed = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		panel.getByText(/the versions of this practice/u);
-		panel.getByRole("heading", { name: SHEET_SECTIONS.what });
+		panel.getByRole("heading", { name: "What it is" });
 	},
 });
 
@@ -172,8 +169,8 @@ export const FoldedVersionsFail = meta.story({
 	play: async ({ args, mount, userEvent }) => {
 		await mount();
 		let panel = within(await settledDrawerPanel());
-		await userEvent.click(panel.getByRole("button", { name: SHEET_SECTIONS.state }));
-		await expect(panel.getByRole("button", { name: SHEET_SECTIONS.state })).toHaveAttribute(
+		await userEvent.click(panel.getByRole("button", { name: "State and history" }));
+		await expect(panel.getByRole("button", { name: "State and history" })).toHaveAttribute(
 			"aria-expanded",
 			"false",
 		);
@@ -204,7 +201,7 @@ export const FoldedVersionsFail = meta.story({
 			</InLevelStack>,
 		);
 		panel = within(await settledDrawerPanel());
-		const restored = panel.getByRole("button", { name: SHEET_SECTIONS.state });
+		const restored = panel.getByRole("button", { name: "State and history" });
 		await expect(restored).toHaveAttribute("aria-expanded", "false");
 		await userEvent.click(restored);
 		await expect(restored).toHaveAttribute("aria-expanded", "true");
@@ -226,7 +223,7 @@ export const Loading = meta.story({
 	args: { practice: { status: "loading" }, versions: { status: "loading" } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.queryByRole("heading", { name: SHEET_SECTIONS.what })).toBeNull();
+		await expect(panel.queryByRole("heading", { name: "What it is" })).toBeNull();
 	},
 });
 

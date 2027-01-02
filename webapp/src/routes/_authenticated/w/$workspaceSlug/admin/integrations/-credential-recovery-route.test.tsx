@@ -15,7 +15,6 @@ import {
 	getConnectionSyncStatusQueryKey,
 	listConnectionProjectsQueryKey,
 	getIntegrationCatalogQueryKey,
-	getWorkspaceQueryKey,
 	listConnectionSyncJobsQueryKey,
 	readQueryKey,
 	listConnectionChannelsQueryKey,
@@ -36,6 +35,7 @@ import { DISCONNECT_EFFECTS } from "@/areas/context/connections/admin/integratio
 import type { Wire } from "@/lib/dates";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { workspaceDetailsOptions } from "@/modules/organizations/workspaces/workspace-cache";
 import { apiPathOf } from "@/test/api-path";
 import { deferred } from "@/test/async";
 import { precedes } from "@/test/dom";
@@ -1091,7 +1091,7 @@ describe("GitHub", () => {
 		workspaceRead.resolve();
 		await within(dialog).findByRole("button", { name: "Disconnect GitHub…" }, ROUTE_RENDER_WAIT);
 		await waitFor(() =>
-			expect(placesOf(dialog)).toStrictEqual(["reads", "writes", "history", "end"]),
+			expect(placesOf(dialog)).toStrictEqual(["reads", "writes", "history", "pause", "end"]),
 		);
 		// Nothing waits for removal at GitHub, so the level has no part for it.
 		expect(within(dialog).queryByText(/cleanup/iu)).toBeNull();
@@ -1112,7 +1112,7 @@ describe("GitHub", () => {
 		await screen.findByRole("link", manage, ROUTE_RENDER_WAIT);
 		const catalog = holdReadRetry("*/workspaces/acme/connections/catalog", () => refused(403));
 		const details = holdReadRetry("*/workspaces/acme", () => HttpResponse.json(workspace));
-		const workspaceKey = getWorkspaceQueryKey(acme);
+		const workspaceKey = workspaceDetailsOptions(acme.path.workspaceSlug).queryKey;
 		await reread(queryClient, workspaceKey, catalogKey);
 		const retry = await screen.findByRole("button", { name: "Retry" });
 		screen.getByRole("link", manage);
@@ -1777,7 +1777,14 @@ describe("Outline", () => {
 		// A key that works is one row after the collections, and its form opens on request.
 		await press(user, "Replace key");
 		await waitFor(() =>
-			expect(placesOf(level)).toStrictEqual(["reads", "writes", "access", "history", "end"]),
+			expect(placesOf(level)).toStrictEqual([
+				"reads",
+				"writes",
+				"access",
+				"history",
+				"pause",
+				"end",
+			]),
 		);
 		await user.type(screen.getByLabelText("New API key"), "replacement-key");
 		await press(user, "Replace key");
@@ -1866,7 +1873,14 @@ describe("an Outline key that waits for the admin", () => {
 		await level.findByText("Outline no longer accepts this API key", undefined, ROUTE_RENDER_WAIT);
 		await level.findAllByText("Engineering");
 		await level.findByText("Reviews wait until the connection syncs again.");
-		expect(placesOf(dialog)).toStrictEqual(["access", "reads", "writes", "history", "end"]);
+		expect(placesOf(dialog)).toStrictEqual([
+			"access",
+			"reads",
+			"writes",
+			"history",
+			"pause",
+			"end",
+		]);
 		// The collection was read before Outline refused the key, so it does not say that it syncs.
 		expect(level.queryByText("Active")).toBeNull();
 		expect(level.queryByRole("button", { name: "Sync now" })).toBeNull();
@@ -1883,7 +1897,7 @@ describe("an Outline key that waits for the admin", () => {
 		const level = within(dialog);
 		await level.findByText("The Outline app is unavailable", undefined, ROUTE_RENDER_WAIT);
 		await level.findByRole("button", { name: "Disconnect Outline…" });
-		expect(placesOf(dialog)).toStrictEqual(["history", "end"]);
+		expect(placesOf(dialog)).toStrictEqual(["history", "pause", "end"]);
 		expect(level.queryByRole("heading", { name: "API key" })).toBeNull();
 	});
 });

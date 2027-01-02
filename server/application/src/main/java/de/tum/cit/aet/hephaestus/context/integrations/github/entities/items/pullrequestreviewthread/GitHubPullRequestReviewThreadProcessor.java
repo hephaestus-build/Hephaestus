@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreviewthread;
 
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.ProviderStateVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.events.GitHubPayloads;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreviewthread.dto.GitHubPullRequestReviewThreadEventDTO;
-import de.tum.cit.aet.hephaestus.context.sync.ProviderStateVersion;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;

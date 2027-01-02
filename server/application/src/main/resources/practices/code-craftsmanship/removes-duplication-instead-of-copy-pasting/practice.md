@@ -1,7 +1,7 @@
 ---
 format: hephaestus.practice/1
 name: Factor out duplication instead of copy-pasting
-kind: change
+kind: pull_request
 group: code-craftsmanship
 reviewOn:
   events:

@@ -1,7 +1,7 @@
 ---
 format: hephaestus.practice/1
 name: Write commit subjects a reviewer can follow
-kind: change
+kind: pull_request
 group: review-ready-work
 reviewOn:
   events:

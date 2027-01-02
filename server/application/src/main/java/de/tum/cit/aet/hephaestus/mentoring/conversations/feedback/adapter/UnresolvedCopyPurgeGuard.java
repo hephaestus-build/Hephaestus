@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.adapter;
 
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionExecutor;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionExecutor;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.UnsettledComments;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspacePurgeGuard;

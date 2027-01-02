@@ -92,23 +92,23 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
                         workspaces, fixtures, WorkspaceTestFixtures.activeWorkspace("export-" + UUID.randomUUID()))
                 .getId();
         long account = Objects.requireNonNull(data.member(workspace).getId());
-        var plan = UUID.randomUUID();
+        var program = UUID.randomUUID();
         long connection = WorkFixtures.active(workspace, new ItemKind("slack.thread"));
         var owner = PostgreSQLTestContainer.ownerJdbc();
         owner.update("""
-                INSERT INTO learning_goal(id,account_id,words,started_by,state,revision,created_at)
+                INSERT INTO plan_goal(id,account_id,words,started_by,state,revision,created_at)
                 VALUES (?,?,'Write tests first','PERSON','ACTIVE',1,now())
                 """, UUID.randomUUID(), account);
         owner.update("""
                 WITH entry AS (
-                    INSERT INTO learning_entry(workspace_id,kind,key,state,current_version_id)
-                    VALUES (?,'COMPETENCY','testing','ACTIVE',
+                    INSERT INTO learning_entry(workspace_id,type,key,position,state,current_version_id)
+                    VALUES (?,'COMPETENCY','testing',0,'ACTIVE',
                             nextval(pg_get_serial_sequence('learning_entry_version','id')))
-                    RETURNING id,workspace_id,current_version_id),
+                    RETURNING id,type,workspace_id,current_version_id),
                 version AS (
-                    INSERT INTO learning_entry_version(id,workspace_id,learning_entry_id,number,name,summary,published_at)
-                    SELECT current_version_id,workspace_id,id,1,'Testing','What people learn.',now() FROM entry)
-                INSERT INTO learning_goal(id,account_id,workspace_id,competency_id,competency_chosen_as,started_by,state,created_at)
+                    INSERT INTO learning_entry_version(id,workspace_id,learning_entry_id,type,number,name,summary,published_at)
+                    SELECT current_version_id,workspace_id,id,type,1,'Testing','What people learn.',now() FROM entry)
+                INSERT INTO plan_goal(id,account_id,workspace_id,outcome_id,outcome_chosen_as,started_by,state,created_at)
                 SELECT ?,?,workspace_id,id,'Software testing','PERSON','REACHED',now()+interval '1 second' FROM entry
                 """, workspace, UUID.randomUUID(), account);
         WorkspaceTestFixtures.inWorkspace(
@@ -121,17 +121,17 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
                 """, workspace, account, connection))
                         .isOne());
         owner.update("""
-                INSERT INTO mentoring_plan(id,workspace_id,draft,revision,audience,created_at,updated_at)
+                INSERT INTO plan_program(id,workspace_id,draft,revision,audience,created_at,updated_at)
                 VALUES (?,?,'{}',1,'NAMED_PEOPLE',now(),now())
-                """, plan, workspace);
+                """, program, workspace);
         owner.update("""
-                INSERT INTO mentoring_plan_person(plan_id,role,account_id,workspace_id,created_at)
+                INSERT INTO plan_program_person(program_id,role,account_id,workspace_id,created_at)
                 VALUES (?,'AUDIENCE',?,?,now())
-                """, plan, account, workspace);
+                """, program, account, workspace);
         owner.update("""
-                INSERT INTO mentoring_plan_person_milestone(account_id,plan_id,milestone,workspace_id,days_later,left_out,done_at)
-                VALUES (?,?,'merged',?,3,false,now())
-                """, account, plan, workspace);
+                INSERT INTO plan_step(id,account_id,program_id,step_key,workspace_id,days_later,left_out,done_at)
+                VALUES (gen_random_uuid(),?,?,'merged',?,3,false,now())
+                """, account, program, workspace);
 
         UUID place = UUID.randomUUID();
         owner.update("""
@@ -150,14 +150,17 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
                 "UPDATE integration_app SET disabled_at=now() WHERE id=(SELECT app_id FROM connection WHERE id=?)",
                 connection);
         var file = export(account);
-        assertThat(file.path("profile").path("goals"))
+        assertThat(file.path("goals"))
                 .satisfiesExactly(
                         goal -> assertThat(goal.path("words").asString()).isEqualTo("Write tests first"), goal -> {
                             assertThat(goal.path("state").asString()).isEqualTo("REACHED");
-                            assertThat(goal.path("competencyChosenAs").asString())
-                                    .isEqualTo("Software testing");
-                            assertThat(goal.path("competency").path("name").asString())
+                            assertThat(goal.path("outcomeChosenAs").asString()).isEqualTo("Software testing");
+                            assertThat(goal.path("outcome").path("name").asString())
                                     .isEqualTo("Testing");
+                            assertThat(goal.path("workspace").path("deleted").asBoolean())
+                                    .isFalse();
+                            assertThat(goal.path("workspace").path("slug").asString())
+                                    .isNotBlank();
                         });
         assertThat(file.path("slackDirectMessages")).singleElement().satisfies(grant -> {
             assertThat(grant.has("grantedAt")).isTrue();
@@ -168,9 +171,9 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
             assertThat(message.path("delivery").asString()).isEqualTo("confirmed");
         });
         assertThat(file.toString()).doesNotContain("UUNLINKED", "DPRIVATE", "secret-key");
-        assertThat(file.path("mentoringPlanMilestones")).singleElement().satisfies(change -> {
-            assertThat(change.path("planId").asString()).isEqualTo(plan.toString());
-            assertThat(change.path("milestone").asString()).isEqualTo("merged");
+        assertThat(file.path("planSteps")).singleElement().satisfies(change -> {
+            assertThat(change.path("programId").asString()).isEqualTo(program.toString());
+            assertThat(change.path("step").asString()).isEqualTo("merged");
             assertThat(change.path("daysLater").asInt()).isEqualTo(3);
         });
         transactions.executeWithoutResult(status -> {
@@ -206,7 +209,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
         var file = export(account);
         assertThat(file.has("profile")).isFalse();
         assertThat(file.path("slackDirectMessages")).isEmpty();
-        assertThat(file.path("mentoringPlanMilestones")).isEmpty();
+        assertThat(file.path("planSteps")).isEmpty();
         var bundle = mapper.treeToValue(file, Contents.class);
         assertThat(file.path("feedbackReceived").path(0).propertyNames())
                 .containsExactly("workspace", "findingId", "place", "deliveredAt", "withdrawn", "erasurePending");
@@ -319,7 +322,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
                 file,
                 "schemaVersion generatedAt account identities workspaceMemberships featureFlags preferences authEvents"
                         + " aiChoice? notificationPreferences passkeys feedbackReceived feedbackResponses"
-                        + " profile? conversationHistory? slackDirectMessages personalMessages capturedWork boardReviewChecks mentoringPlanMilestones");
+                        + " profile? conversationHistory? slackDirectMessages personalMessages capturedWork boardReviewChecks goals planSteps");
         fields(
                 file.path("account"),
                 "id displayName primaryEmail? timeZone? status createdAt passkeyProtectionEnabled");
@@ -340,7 +343,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
         fields(
                 file.path("boardReviewChecks"),
                 "workspace reviewId versionId? practice outcome summary? explanation? problems recordedAt");
-        fields(file.path("mentoringPlanMilestones"), "workspace planId milestone daysLater leftOut doneAt?");
+        fields(file.path("planSteps"), "workspace programId step daysLater leftOut doneAt?");
         return file;
     }
 

@@ -17,6 +17,7 @@ import { eventually, type Person } from "./server.ts";
 import { STAND_IN } from "./stand-in.ts";
 import {
 	accountOf,
+	answeredQuestion,
 	disconnectedGitHub,
 	finishedWorkReview,
 	stoppedProject,
@@ -44,13 +45,13 @@ The board says why.
 
 const idOf = (value: Readonly<Record<string, unknown>>, name = "id") => String(value[name]);
 
-const planWith = (milestone: string) => ({
+const programWith = (step: string) => ({
 	name: "First release",
-	goal: "Ship a first version that others can try.",
+	purpose: "Ship a first version that others can try.",
 	startsOn: "2027-01-04",
 	endsOn: "2027-02-14",
 	timeZone: "Europe/Berlin",
-	milestones: [{ key: milestone, name: "First change merged", date: "2027-01-15" }],
+	steps: [{ key: step, name: "First change merged", dueOn: "2027-01-15" }],
 	moments: [],
 });
 
@@ -202,12 +203,12 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		groupSlug: idOf(group, "slug"),
 	});
 
-	const milestone = `merged-${workspace.id}`;
-	const planned = await made("/admin/mentoring-plans", { draft: planWith(milestone) });
-	const plan = idOf(planned);
-	// The reads of a member and of a version answer only for a published plan.
-	await owner.json("PATCH", `${place}/admin/mentoring-plans/${plan}/status`, {
-		revision: planned.revision,
+	const step = `merged-${workspace.id}`;
+	const program = await made("/admin/plans/programs", { draft: programWith(step) });
+	const programId = idOf(program);
+	// The reads of a member and of a version answer only for a published program.
+	await owner.json("PATCH", `${place}/admin/plans/programs/${programId}/status`, {
+		revision: program.revision,
 		status: "PUBLISHED",
 	});
 
@@ -239,21 +240,32 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		],
 		confirmNotTested: true,
 	});
-	// A practice that people read, with a draft, and a competency.
+	// An example that people read, with a draft, and a competency.
 	const learningEntry = `learning-${workspace.id}`;
 	const competency = `competency-${workspace.id}`;
-	for (const [key, kind] of [
-		[learningEntry, "PRACTICE"],
+	for (const [key, type] of [
+		[learningEntry, "EXAMPLE"],
 		[competency, "COMPETENCY"],
 	] as const) {
-		const content = { name: key, summary: "A sentence.", page: "A page.", pictures: [] };
+		const isExample = type === "EXAMPLE";
+		const content = {
+			name: key,
+			summary: "A sentence.",
+			page: null,
+			pictures: [],
+			doneWhen: null,
+			minutes: null,
+			source: isExample ? "WEB" : null,
+			webAddress: isExample ? "https://example.org/example" : null,
+			place: null,
+		};
 		const entry = `${place}/learning/entries/${key}`;
 		await owner.json("POST", `${place}/learning/entries`, {
 			key,
-			kind,
+			type,
 			icon: null,
 			color: null,
-			competencies: [],
+			helpsWith: [],
 			content,
 		});
 		const { revision } = asRecord(await owner.json("GET", `${entry}/draft`), "draft");
@@ -264,8 +276,13 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 			content,
 		});
 	}
+	const { question, findingVersion } = await answeredQuestion(
+		workReview.reviewId,
+		ids.accountId,
+		learningEntry,
+	);
 	const [goal] = asArray(
-		await owner.json("POST", `${place}/profile/goals`, { competency }),
+		await owner.json("POST", `${place}/plans/goals`, { outcome: competency }),
 		"goals of the owner",
 	);
 	const values: Values = {
@@ -290,6 +307,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		draftVersion,
 		entry: ids.entryId,
 		feedback: review.onWorkId,
+		findingVersion,
 		feedbackOnPage: review.privateIds[0] ?? "",
 		address: `${gitlab}/${workspace.project}/-/merge_requests/${mergeRequest.provider.number}`,
 		group: idOf(group, "slug"),
@@ -299,14 +317,13 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		job: idOf(job),
 		learningEntry,
 		login: ids.login,
-		milestone,
+		program: programId,
 		model: idOf(model),
 		modelConnection: idOf(modelConnection),
 		onboardingRevision: idOf(asRecord(onboarding, "onboarding settings"), "revision"),
 		owner: await accountOf(owner),
 		personKey: asString(person.key, "person key"),
 		placeKey: `gitlab.group.${atProvider.id}`,
-		plan,
 		practice: ids.practiceSlug,
 		practiceId: idOf(practice),
 		practiceVersion,
@@ -315,6 +332,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		problem: ids.problemId,
 		project: workspace.project,
 		projectRow: workspace.projectRow,
+		question,
 		repositoryItem: workspace.repositoryId,
 		result: ids.resultId,
 		review: ids.reviewId,
@@ -322,6 +340,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		practiceSettingsEtag: idOf(asRecord(practiceSettings, "practice settings"), "etag"),
 		schedule: idOf(schedule),
 		source: workspace.connectionId,
+		step,
 		trial: idOf(trial),
 		turn: base.turnId,
 		user: ids.userId,

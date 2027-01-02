@@ -2,24 +2,23 @@ import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 
 import {
 	getFeedbackModeRollupOptions,
-	getWorkspaceOptions,
-	listModelAssignmentsOptions,
 	listPracticesOptions,
 	listReviewsOptions,
 } from "@/api/@tanstack/react-query.gen";
-import type { Workspace } from "@/api/types.gen";
+import type { ListModelAssignmentsResponse, Workspace } from "@/api/types.gen";
 import { useSourceSetup } from "@/areas/context/connections/hooks/use-source-setup";
+import { feedbackModeSetupRow } from "@/domain/feedback/feedback-mode-setup";
+import { reviewModelServes } from "@/domain/reviews/review-readiness";
+import { combineReadFailures, confirmedData } from "@/lib/panel-state";
 import {
 	type FirstReviewFact,
 	type PracticeReviewsFact,
 	type ReviewModelFact,
 	setupUnreadable,
 	type WorkspaceSetupFacts,
-} from "@/areas/organizations/workspaces/admin/settings/workspace-setup";
-import type { WorkspaceSetupSummaryState } from "@/areas/organizations/workspaces/admin/settings/WorkspaceSetupSummary";
-import { feedbackModeSetupRow } from "@/domain/feedback/feedback-mode-setup";
-import { reviewModelServes } from "@/domain/reviews/review-readiness";
-import { combineReadFailures, confirmedData } from "@/lib/panel-state";
+} from "@/modules/organizations/workspaces/setup/workspace-setup";
+import type { WorkspaceSetupSummaryState } from "@/modules/organizations/workspaces/setup/WorkspaceSetupSummary";
+import { workspaceDetailsOptions } from "@/modules/organizations/workspaces/workspace-cache";
 
 /** A read that is in, or failed: either way its row can say something. A read never enabled is pending. */
 function settled(query: UseQueryResult<unknown, unknown>): boolean {
@@ -47,13 +46,13 @@ function practiceReviewsFact(workspace: Workspace | undefined): PracticeReviewsF
  */
 export function useWorkspaceSetup(
 	workspaceSlug: string,
+	bindingsQuery: UseQueryResult<ListModelAssignmentsResponse, unknown>,
 	{ enabled = true }: { enabled?: boolean } = {},
 ): WorkspaceSetupSummaryState {
 	const path = { workspaceSlug };
-	const workspaceQuery = useQuery({ ...getWorkspaceOptions({ path }), enabled });
+	const workspaceQuery = useQuery({ ...workspaceDetailsOptions(path.workspaceSlug), enabled });
 	const sources = useSourceSetup(workspaceSlug, { enabled });
 	const practicesQuery = useQuery({ ...listPracticesOptions({ path }), enabled });
-	const bindingsQuery = useQuery({ ...listModelAssignmentsOptions({ path }), enabled });
 	const rollupQuery = useQuery({ ...getFeedbackModeRollupOptions({ path }), enabled });
 	const finishedReviewsQuery = useQuery({
 		...listReviewsOptions({
@@ -99,7 +98,7 @@ export function useWorkspaceSetup(
 		practices:
 			practices === undefined
 				? { status: "unknown" }
-				: { status: "known", chosen: practices.length },
+				: { status: "known", count: practices.length },
 		reviewModel,
 		feedbackMode: feedbackModeSetupRow(confirmedData(rollupQuery)),
 		firstReview,

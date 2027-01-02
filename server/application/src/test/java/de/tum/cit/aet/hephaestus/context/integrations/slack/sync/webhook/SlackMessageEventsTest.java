@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.DirectReplies;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter.Destination;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter.Effect;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent.PartRef;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation;
@@ -193,7 +194,7 @@ class SlackMessageEventsTest extends BaseUnitTest {
         assertThat(events.translate(channel())).isEmpty();
         edited.putObject("edited").put("ts", "1790000002.000003");
         var edit = events.translate(channel()).getFirst();
-        assertThat(edit.kind()).isEqualTo(Observation.Kind.MESSAGE_EDITED);
+        assertThat(edit.type()).isEqualTo(EventType.COMMENT_EDITED);
         assertThat(edit.message()).contains(new MessageId(MESSAGE));
         assertThat(edit.occurredAt()).contains(Instant.ofEpochSecond(1790000002, 3000));
         event.remove("message");
@@ -202,7 +203,7 @@ class SlackMessageEventsTest extends BaseUnitTest {
                 .putObject("previous_message")
                 .put("thread_ts", ROOT);
         var deletion = events.translate(channel()).getFirst();
-        assertThat(deletion.kind()).isEqualTo(Observation.Kind.MESSAGE_REMOVED);
+        assertThat(deletion.type()).isEqualTo(EventType.COMMENT_REMOVED);
         assertThat(deletion.thread()).contains(ROOT);
         assertThat(deletion.message()).contains(new MessageId(MESSAGE));
         assertThat(deletion.address()).isEqualTo(Observation.Address.SHARED);

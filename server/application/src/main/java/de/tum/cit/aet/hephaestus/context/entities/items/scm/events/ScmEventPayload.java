@@ -36,7 +36,7 @@ public final class ScmEventPayload {
             @NonNull String title,
             @Nullable String body,
             StoredWork.@NonNull State state,
-            boolean isDraft,
+            @Nullable Boolean isDraft,
             boolean isMerged,
             int additions,
             int deletions,
@@ -67,8 +67,10 @@ public final class ScmEventPayload {
             @Nullable Long issueId,
             @Nullable Long repositoryId) {}
 
+    /** @param nativeId the id of the review in its tool, the key of this part of the pull request */
     public record ReviewData(
             @NonNull Long id,
+            long nativeId,
             @Nullable String body,
             StoredReview.@NonNull State state,
             boolean isDismissed,

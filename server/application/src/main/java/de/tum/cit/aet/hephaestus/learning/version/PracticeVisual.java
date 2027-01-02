@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.learning.version;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.learning.material.PracticeGuidanceRules;
+import de.tum.cit.aet.hephaestus.learning.PictureRules;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.web.ClosedPracticeInput;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -23,7 +23,7 @@ public record PracticeVisual(
         @NonNull
         @Schema(
                 description = "What the picture shows, for people who cannot see it",
-                maxLength = PracticeGuidanceRules.MAX_ALT_LENGTH)
+                maxLength = PictureRules.MAX_ALT_LENGTH)
         @JsonProperty(required = true)
         String alt)
         implements ClosedPracticeInput {

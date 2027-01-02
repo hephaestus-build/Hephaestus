@@ -55,7 +55,7 @@ for (const [name, text] of [
 const practiceWith = (reads: string) => `---
 format: hephaestus.practice/1
 group: design
-kind: change
+kind: pull_request
 name: Explain why
 reviewOn: { events: [] }
 reviewedBy: { by: HEPHAESTUS }

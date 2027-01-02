@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.account.people.People;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.context.access.spi.ItemSourceAccess;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.context.connections.contract.Connections;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
@@ -28,17 +27,18 @@ import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations.Entry;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations.Section;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentItemDescriptor;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.CapturedExtent;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.StoredWorkReads;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.WorkReferences;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.PullRequestReviewItemDescriptor;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.IntegrationManifest.ReviewContribution;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSourceAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SnapshotIndex;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceOperationManifest;
@@ -59,6 +59,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingUse;
 import de.tum.cit.aet.hephaestus.platform.telemetry.logging.LogCapture;
+import de.tum.cit.aet.hephaestus.testconfig.ToolManifests;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -241,57 +242,6 @@ class AdmittedSourceOperationsTest {
         verify(source).pin(ITEM, null);
         verify(reader, never()).read(any(), any());
         assertThat(snapshot.sections()).isEmpty();
-    }
-
-    @Test
-    void shouldBindAReviewToItsChangeAndRepositoryOnTheSameImport() {
-        var tool = IntegrationKind.GITHUB;
-        var descriptor = new PullRequestReviewItemDescriptor();
-        var review = new ItemRef(1, 9, descriptor.kind(), 31L);
-        var change = new ItemRef(1, 8, ScmItemEvents.PULL_REQUEST, 31L);
-        var repo = new ItemRef(1, 7, ScmItemEvents.REPOSITORY, 31L);
-        var sibling = new ItemRef(1, 7, ScmItemEvents.REPOSITORY, 32L);
-        var snapshot = new ItemSnapshot(
-                review,
-                new ItemVersion("v2", null),
-                new WorkspaceConnectionRef(tool, 1, null, 31),
-                Map.of(),
-                List.of(),
-                new ItemLabel(9, "Review", "Review", "review", null, null, null, tool));
-        var entry = new Entry(
-                "review",
-                "v2",
-                "item/review.md",
-                "Review",
-                null,
-                null,
-                null,
-                List.of(),
-                descriptor.evidence().recordSource(),
-                null,
-                List.of());
-        when(items.parentId(review)).thenReturn(Optional.of(8L));
-        when(items.parentId(change)).thenReturn(Optional.of(7L));
-        when(items.find(1, 8)).thenReturn(Optional.of(new ItemIndexService.IndexedItem(change, false)));
-        when(items.find(1, 7)).thenReturn(Optional.of(new ItemIndexService.IndexedItem(repo, false)));
-        var operations =
-                imported(descriptor, tool, snapshot, new Section("record", "complete", List.of(entry), List.of()));
-        var keys = operations.capture(REVIEW, "9", null).orElseThrow().dependencies();
-        assertThat(keys)
-                .contains(
-                        SourceDependencies.item(1, 9),
-                        SourceDependencies.item(1, 8),
-                        SourceDependencies.item(1, 7),
-                        SourceDependencies.connection(1, 31, tool.name()));
-        assertThat(operations.permits(RUN, "9", "v2", keys)).isTrue();
-        when(items.find(1, 7))
-                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(sibling, false)))
-                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(repo, true)))
-                .thenReturn(Optional.empty());
-        assertThat(operations.permits(RUN, "9", "v2", keys)).isFalse();
-        assertThat(operations.permits(RUN, "9", "v2", keys)).isFalse();
-        assertThat(operations.capture(REVIEW, "9", null)).isEmpty();
-        verify(source).pin(review, null);
     }
 
     @Test
@@ -545,7 +495,7 @@ class AdmittedSourceOperationsTest {
                 .thenReturn(Map.of(
                         tool.path(), new Connections.Tool(true, tool.family().name(), tool.displayName())));
         when(manifest.kind()).thenReturn(tool);
-        when(manifest.reviewContribution()).thenReturn(new ReviewContribution(Set.of(item.kind()), Set.of(), Map.of()));
+        when(manifest.reviewContribution()).thenReturn(new ReviewContribution(Set.of(item.kind()), Map.of()));
         when(manifest.reader(item.kind())).thenReturn(Optional.of(reader));
         when(source.kinds()).thenReturn(Set.of(item.kind()));
         when(source.permits(item, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW)).thenReturn(true);
@@ -572,7 +522,7 @@ class AdmittedSourceOperationsTest {
             ItemSourceAccess access,
             List<SourceOperationManifest> tools) {
         var manifests = new IntegrationManifestRegistry(List.copyOf(tools));
-        var descriptors = new ItemDescriptorRegistry(List.of(descriptor));
+        var descriptors = new ItemDescriptorRegistry(List.of(descriptor), ToolManifests.all());
         StoredWorkReads stored = mock();
         when(stored.pins(any()))
                 .thenAnswer(call -> Optional.of(itemSource).filter(p -> p.supports(call.getArgument(0))));
@@ -581,7 +531,7 @@ class AdmittedSourceOperationsTest {
                         call -> Optional.of(access).filter(check -> ItemSourceAccess.owns(check, call.getArgument(0))));
         return new AdmittedSourceOperations(
                 items,
-                new WorkReferences(manifests, descriptors),
+                new WorkReferences(manifests),
                 manifests,
                 connections,
                 readers,

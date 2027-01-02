@@ -18,15 +18,16 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncPhase;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncProgress;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecentRepositoryReads;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncTarget;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncTargetTestBuilder;
 import de.tum.cit.aet.hephaestus.context.integrations.github.sync.jobs.GitHubDataSyncService;
 import de.tum.cit.aet.hephaestus.context.integrations.github.sync.jobs.GitHubScopeSync;
 import de.tum.cit.aet.hephaestus.context.integrations.github.sync.jobs.backfill.BackfillPageObserver;
 import de.tum.cit.aet.hephaestus.context.integrations.github.sync.jobs.backfill.GitHubHistoricalBackfillService;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncTarget;
+import de.tum.cit.aet.hephaestus.context.integrations.github.sync.jobs.planning.GitHubPlanningSync;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJobHandle;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.resource.SyncSchedulerProperties.BackfillProperties;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.resource.SyncSchedulerProperties.FilterProperties;
@@ -61,6 +62,9 @@ class GitHubIntegrationSyncRunnerTest extends BaseUnitTest {
     @Mock
     private SyncJobHandle handle;
 
+    @Mock
+    private GitHubPlanningSync planning;
+
     private GitHubIntegrationSyncRunner runner;
     private WorkspaceConnectionRef ref;
 
@@ -69,7 +73,7 @@ class GitHubIntegrationSyncRunnerTest extends BaseUnitTest {
         SyncSchedulerProperties properties = new SyncSchedulerProperties(
                 7, "0 0 3 * * *", 15, new BackfillProperties(true, 50, 100, 60), new FilterProperties(Set.of()));
         runner = new GitHubIntegrationSyncRunner(
-                dataSync, scopeSync, syncTargetProvider, recentReads, backfillService, properties);
+                dataSync, scopeSync, syncTargetProvider, recentReads, backfillService, properties, planning);
         ref = new WorkspaceConnectionRef(IntegrationKind.GITHUB, WORKSPACE_ID, "100", 1L);
     }
 
@@ -129,7 +133,7 @@ class GitHubIntegrationSyncRunnerTest extends BaseUnitTest {
             SyncSchedulerProperties cycleDisabled = new SyncSchedulerProperties(
                     7, "0 0 3 * * *", 15, new BackfillProperties(false, 50, 100, 60), new FilterProperties(Set.of()));
             GitHubIntegrationSyncRunner runnerWithCycleDisabled = new GitHubIntegrationSyncRunner(
-                    dataSync, scopeSync, syncTargetProvider, recentReads, backfillService, cycleDisabled);
+                    dataSync, scopeSync, syncTargetProvider, recentReads, backfillService, cycleDisabled, planning);
 
             // hephaestus.sync.backfill.enabled gates the scheduled cycle, not the capability —
             // GitHubHistoricalBackfillService#runBackfillBatch deliberately ignores it, so an

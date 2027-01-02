@@ -7,6 +7,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemEventService;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemEventVersionRequested;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
@@ -16,8 +19,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.proj
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.pullrequest.GitLabMergeRequestReadiness;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.pullrequest.GitLabMergeRequestReadinessReader;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.context.queries.ItemEventService;
-import de.tum.cit.aet.hephaestus.context.queries.ItemEventVersionRequested;
 import de.tum.cit.aet.hephaestus.context.sync.WorkReadTarget;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
@@ -42,8 +43,7 @@ class GitLabPendingItemVersionTest extends BaseUnitTest {
         var item = new ItemRef(1L, 2L, ScmItemEvents.MERGE_REQUEST, 5L);
         when(items.find(1L, 2L)).thenReturn(Optional.of(new ItemIndexService.IndexedItem(item, false)));
         when(events.unresolved(1L, 2L))
-                .thenReturn(List.of(new ItemEventService.Unresolved(
-                        request.eventId(), ScmItemEvents.MERGE_REQUEST_OPENED, "head")));
+                .thenReturn(List.of(new ItemEventService.Unresolved(request.eventId(), EventType.OPENED, "head")));
         var mergeRequest = new MergeRequest();
         mergeRequest.setProject(project);
         mergeRequest.setIid(7);

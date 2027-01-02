@@ -11,7 +11,7 @@ import type {
 } from "../types.gen";
 
 /**
- * List every competency and material in every state
+ * List every outcome, activity and resource in every state
  */
 export const listManagedEntries = <ThrowOnError extends boolean = false>(
 	options: Options<ListManagedEntriesData, ThrowOnError>,

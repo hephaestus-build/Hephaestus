@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.slack.sync.sync;
 
 import com.slack.api.model.Message;
-import de.tum.cit.aet.hephaestus.context.commands.action.SlackRefusal;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.SlackRefusal;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageGrant;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;

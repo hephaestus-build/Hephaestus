@@ -54,6 +54,10 @@ import tools.jackson.databind.node.ObjectNode;
 @AllArgsConstructor
 @RawCheckAccess
 public class Review {
+    public boolean isTrial() {
+        return kind == ReviewKind.TRIAL;
+    }
+
     /** This marker survives case deletion. A retry may never fall back to a live capture. */
     public boolean isSavedTrial() {
         return kind == ReviewKind.TRIAL && checks.path("savedTrial").asBoolean(false);

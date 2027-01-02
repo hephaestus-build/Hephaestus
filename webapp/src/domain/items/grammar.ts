@@ -2,7 +2,7 @@ import type { IntegrationCatalogEntry } from "@/api/types.gen";
 import { workGlyph } from "@/domain/integrations/artwork";
 import type { Tool } from "@/domain/integrations/contract/define-integration";
 import { tools } from "@/domain/integrations/tools";
-import { collective } from "@/domain/items/item-kinds";
+import { COLLECTIVE } from "@/domain/items/item-kinds";
 import type { WorkOption } from "@/domain/items/work-options";
 import { address } from "@/lib/external-address";
 import { hasText } from "@/lib/text";
@@ -48,7 +48,7 @@ export function providerGrammar(
 		return {
 			key: facts.kind,
 			provider: facts.provider,
-			name: option?.name ?? tool?.nouns?.get(facts.kind) ?? collective(facts.kind),
+			name: option?.name ?? tool?.nouns?.get(facts.kind) ?? COLLECTIVE,
 			option,
 			icon: tool?.mark ?? workGlyph(facts.kind),
 		};

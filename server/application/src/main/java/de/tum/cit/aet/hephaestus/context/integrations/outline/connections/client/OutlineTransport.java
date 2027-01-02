@@ -15,6 +15,7 @@ import static de.tum.cit.aet.hephaestus.context.integrations.outline.connections
 import static de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineRequests.USERS;
 
 import de.tum.cit.aet.hephaestus.context.connections.contract.Connection;
+import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration.Operation;
@@ -64,7 +65,8 @@ class OutlineTransport implements ProviderTransport {
             URI origin,
             String team,
             ConnectionVersion version,
-            Optional<CredentialBundle> credential) {
+            Optional<CredentialBundle> credential,
+            ConnectionPurpose purpose) {
         if (team.isBlank()
                 || !(credential.orElseThrow() instanceof CredentialBundle.BearerToken bearer)
                 || bearer.token().isBlank()
@@ -75,7 +77,7 @@ class OutlineTransport implements ProviderTransport {
         var source = new Connection(receiver.workspaceId(), receiver.connectionId(), provider(), team);
         var access =
                 new Access(new Connection.Grant(source, version.lifecycle(), version.credential()), team, url, server);
-        var identity = OutlineKeys.Attempt.call(keys, access, () -> client.validateToken(url, key));
+        var identity = OutlineKeys.Attempt.call(keys, access, purpose, () -> client.validateToken(url, key));
         String owner = identity.activeOwner().orElseThrow(SecurityException::new);
         if (!team.equals(identity.teamId()))
             throw new SecurityException("Outline did not confirm the team and account");
@@ -89,7 +91,7 @@ class OutlineTransport implements ProviderTransport {
             @Override
             @SuppressWarnings("unchecked")
             public <Q, R> R read(Read<Q, R> operation, Q request) {
-                return (R) OutlineKeys.Attempt.call(keys, access, () -> {
+                return (R) OutlineKeys.Attempt.call(keys, access, purpose, () -> {
                     if (operation == AUTH && receiver.equals(request))
                         return new Server(
                                 origin, Optional.empty(), owner, Set.of("auth.info"), EnumSet.allOf(Operation.class));
@@ -141,7 +143,7 @@ class OutlineTransport implements ProviderTransport {
                 } else if (operation == DELETE && request instanceof Delete deletion) {
                     body.put("id", deletion.id().toString());
                 } else throw new IllegalArgumentException("Unknown Outline change");
-                return (R) OutlineKeys.Attempt.call(keys, access, () -> {
+                return (R) OutlineKeys.Attempt.call(keys, access, purpose, () -> {
                     try {
                         client.write(url, key, "/api/" + operation.operation(), body);
                     } catch (OutlineApiException failure) {

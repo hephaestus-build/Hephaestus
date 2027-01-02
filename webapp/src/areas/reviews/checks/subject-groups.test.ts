@@ -52,6 +52,7 @@ const question = (key: string, checks: RecordedCheck[], interpreted = true): Ask
 
 const quote = (text: string, place: Partial<WorkEvidence> = {}): WorkEvidence => ({
 	kind: "LOCATION",
+	ofReviewedWork: true,
 	partType: "comment",
 	partKey: "1",
 	open: true,
@@ -113,7 +114,13 @@ describe("subjectGroups", () => {
 
 	it("names the words of the subject once, and leaves every other place to its Check", () => {
 		const line = quote("const a = 1;", { partType: "changed_file", partKey: "a.ts", startLine: 4 });
-		const search: WorkEvidence = { kind: "SEARCH", open: true, partType: "comment", partKey: "1" };
+		const search: WorkEvidence = {
+			kind: "SEARCH",
+			ofReviewedWork: true,
+			open: true,
+			partType: "comment",
+			partKey: "1",
+		};
 		const first = high("a", { evidence: [quote("Fix this."), line] });
 		const second = high("b", { evidence: [quote("Fix this."), search] });
 		const [group] = subjectGroups({

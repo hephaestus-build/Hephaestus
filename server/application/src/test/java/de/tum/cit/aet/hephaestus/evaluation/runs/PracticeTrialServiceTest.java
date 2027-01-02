@@ -45,6 +45,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.TrialReviews.TrialPractice;
 import de.tum.cit.aet.hephaestus.reviews.runs.report.TrialReport;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewService;
+import de.tum.cit.aet.hephaestus.testconfig.ToolManifests;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.util.List;
@@ -87,7 +88,7 @@ class PracticeTrialServiceTest {
             reviews,
             trials,
             mock(WorkspaceAdminAssurance.class),
-            new ItemDescriptorRegistry(List.of(new PullRequestItemDescriptor())),
+            new ItemDescriptorRegistry(List.of(new PullRequestItemDescriptor()), ToolManifests.all()),
             removals,
             sources,
             JsonMapper.builder().build(),

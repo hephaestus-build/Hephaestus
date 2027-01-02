@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemWriterSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkPins;
@@ -45,7 +44,7 @@ public class ReviewWriters {
         var writers = new HashSet<PersonIdentity>();
         var refusing = new HashSet<Long>();
         for (var holder : work.roles()) {
-            if (!holder.human() || holder.role() != writerRole(work)) continue;
+            if (!holder.human() || holder.role() != AboutRole.AUTHOR) continue;
             for (long account : accounts(holder)) {
                 if (!refuses.test(account)) continue;
                 writers.add(holder.identity());
@@ -56,15 +55,6 @@ public class ReviewWriters {
         return source instanceof ItemWriterSource named && named.hasOtherWriters(work, writers)
                 ? Set.of()
                 : Set.copyOf(refusing);
-    }
-
-    /** The reviewer wrote a submitted review. Any other item is its author's work. */
-    static AboutRole writerRole(ItemSnapshot work) {
-        return isReview(work.item().kind()) ? AboutRole.REVIEWER : AboutRole.AUTHOR;
-    }
-
-    static boolean isReview(ItemKind kind) {
-        return kind.common().equals("review");
     }
 
     /** Also through a link that the person disconnected: the work is still theirs. */

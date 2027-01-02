@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ScmDi
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.BackfillBatchResult;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabGraphQlFixture;
@@ -43,7 +44,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.proj
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabReadProgress;
-import de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.jobs.backfill.BackfillBatchResult;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -612,6 +612,17 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
                 Map.of("hasNextPage", true, "endCursor", endCursor),
                 "nodes",
                 List.of(Map.of("id", "gid://gitlab/" + type + "/" + id)));
+    }
+
+    @Test
+    void anEmptyPageCannotWithdrawApprovalsWhenGitLabCountsAnApprover() {
+        var item = mergeRequest(3);
+        item.put("approvedBy", Map.of("count", 1, "nodes", List.of(), "pageInfo", Map.of("hasNextPage", false)));
+        scriptedResponses.add(response(nullable(List.of(item))));
+
+        service.syncMergeRequests(SCOPE_ID, repository(), null);
+
+        assertThat(synced().getFirst().syncApprovers()).isNull();
     }
 
     @Test

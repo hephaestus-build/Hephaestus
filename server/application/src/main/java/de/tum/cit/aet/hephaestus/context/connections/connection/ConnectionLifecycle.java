@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.context.connections.rules.ConnectionLife.End;
 import de.tum.cit.aet.hephaestus.context.connections.rules.ConnectionLife.Ending;
 import de.tum.cit.aet.hephaestus.context.connections.rules.ConnectionLife.KeptData;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberConnections;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -51,6 +52,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
     private final ProviderResourceRegistrations resourceRegistrations;
     private final ConnectionErasures erasures;
     private final MemberConnections memberConnections;
+    private final OwnerScope owners;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
@@ -67,7 +69,8 @@ public class ConnectionLifecycle implements ProviderUninstalls {
             ProviderResourceRegistrations resourceRegistrations,
             ConnectionErasures erasures,
             IntegrationCatalog tools,
-            MemberConnections memberConnections) {
+            MemberConnections memberConnections,
+            OwnerScope owners) {
         this.connectionRepository = connectionRepository;
         this.history = history;
         this.credentialConverter = credentialConverter;
@@ -80,6 +83,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         this.erasures = erasures;
         this.tools = tools;
         this.memberConnections = memberConnections;
+        this.owners = owners;
     }
 
     /** The database checks the app and server together, including the first disconnected row. */
@@ -410,6 +414,10 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         if (eraseAfter != null) erasures.recordEnd(workspaceId, connectionId, eraseAfter, finish.removeAtProvider());
         if (finish.keepCredential())
             eventPublisher.publishEvent(new ConnectionProviderResourceCleanupRequested(connectionId, workspaceId));
+        // An uninstall or an installation that replaces this one comes without the workspace of a request. An
+        // integration
+        // withdraws its copies in this transaction.
+        owners.keepWorkspaceJob(workspaceId);
         eventPublisher.publishEvent(new ConnectionLifecycleEvent.Deactivated(
                 connectionId, workspaceId, saved.getKind(), saved.getLifecycleGeneration(), finish.accessEnded()));
     }

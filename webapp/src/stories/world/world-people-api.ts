@@ -5,9 +5,15 @@ import type {
 	PersonAccount,
 	Tool as WorkspaceTool,
 } from "@/api/types.gen";
+import type {
+	GitHubMemberships,
+	GitHubStructure,
+} from "@/areas/context/items/github/github-places";
+import type {
+	GitLabMemberships,
+	GitLabStructure,
+} from "@/areas/context/items/gitlab/gitlab-places";
 import { isVisibleReference } from "@/domain/navigation/reference-visibility";
-import type { GitHubMemberships, GitHubStructure } from "@/integrations/github/people";
-import type { GitLabMemberships, GitLabStructure } from "@/integrations/gitlab/people";
 
 import { personReference, placeReference } from "./world-api";
 import {
@@ -108,7 +114,7 @@ const TOOL_WORDS: Pick<WorkspaceTool, "key" | "name" | "activities">[] = [
 		key: "FIGMA",
 		name: "Figma",
 		activities: [
-			word("SUBMITTED", "submitted", "board submitted", "boards submitted", ["design.board"]),
+			word("SUBMITTED", "submitted", "board submitted", "boards submitted", ["figma.board"]),
 		],
 	},
 ];

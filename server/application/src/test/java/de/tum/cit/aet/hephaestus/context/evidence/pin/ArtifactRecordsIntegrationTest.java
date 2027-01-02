@@ -4,14 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceDependencies;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.context.evidence.ArtifactsRetiring;
 import de.tum.cit.aet.hephaestus.context.evidence.Retention;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceDependencies;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.context.evidence.pin.adapter.ArtifactErasure;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.CleanupRuns;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
@@ -109,7 +108,7 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
                     .isFalse();
             assertThat(records.begin(right, key, id, expiry, metadata)).isTrue();
             assertThat(records.hold(left, id)).isFalse();
-            var store = (PersonDataCatalog.Store) erasure.contributors().getFirst();
+            var store = erasure.contributors().getFirst();
             var person = new PersonScope(contributor, List.of(), List.of());
             assertThatThrownBy(() -> jdbc.queryForObject(
                             "SELECT count(*) FROM artifact WHERE workspace_id=? AND id=?", Long.class, left, id))

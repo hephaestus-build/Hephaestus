@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.review.board.HistoryRow
 import de.tum.cit.aet.hephaestus.mentoring.conversations.review.board.SealedRowsFixture;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingWords;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckCandidate;
@@ -75,17 +76,19 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcOperations;
 import tools.jackson.databind.JsonNode;
 
 class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
+    // The contract names Findings, their people and what became of them. Only FindingWords carries what a Finding says.
     private static final DescribedPredicate<JavaClass> STORAGE = resideInAnyPackage(
-            "..reviews.[checks|review|evidence]",
-            "..reviews.evidence.dto..",
-            "..reviews.checks.[acrossworkspace|dto|history|trend]..",
-            "..reviews.*.checks..",
-            "..reviews.*.reviewoutput..",
-            "..evaluation.traces.dto..",
-            "..reviews.findings",
-            "..reviews.findings.dto..",
-            "..reviews.disputes",
-            "..reviews.disputes.dto..");
+                    "..reviews.[checks|review|evidence|history]",
+                    "..reviews.evidence.dto..",
+                    "..reviews.checks.[acrossworkspace|dto|history|trend]..",
+                    "..reviews.*.checks..",
+                    "..reviews.*.reviewoutput..",
+                    "..evaluation.traces.dto..",
+                    "..reviews.findings",
+                    "..reviews.findings.dto..",
+                    "..reviews.disputes",
+                    "..reviews.disputes.dto..")
+            .or(equivalentTo(FindingWords.class));
     private static final DescribedPredicate<JavaClass> MARKED_RAW = DescribedPredicate.describe(
             "marked as raw check access", type -> type.isAnnotatedWith(RawCheckAccess.class));
     static final DescribedPredicate<JavaClass> DIRECT_RAW_READER = oncePerClass(DescribedPredicate.describe(
@@ -167,7 +170,7 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
                             BASE_PACKAGE + ".mentoring.sessions.web..",
                             BASE_PACKAGE + ".profile..",
                             BASE_PACKAGE + ".plans..",
-                            BASE_PACKAGE + ".mentoring.sessions.relationship..")
+                            BASE_PACKAGE + ".mentoring.conversations.telemetry..")
                     .and(DescribedPredicate.describe(
                             "outside board feedback", type -> !BOARD_FEEDBACK.test(type.getBaseComponentType()))));
 

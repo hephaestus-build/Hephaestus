@@ -167,7 +167,7 @@ function element(kind: string, id: string, noun: string) {
 }
 export const board = {
 	kind: "SECTION",
-	source: exampleReference({ provider: "FIGMA", kind: "design.board", id: "4" }),
+	source: exampleReference({ provider: "FIGMA", kind: "figma.board", id: "4" }),
 	version: "v3",
 	selectedId: "v3/1:3",
 	nodes: [

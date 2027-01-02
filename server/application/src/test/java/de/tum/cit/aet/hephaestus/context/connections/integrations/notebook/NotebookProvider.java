@@ -5,6 +5,8 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionHandler;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionHandler.Absence;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionHandler.Performed;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionInput;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventUse;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration.Act;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration.Operation;
@@ -21,7 +23,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersio
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.ActionClient;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.ConnectionClient;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncRun;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Words;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.notebook.Notebook.Visibility;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import java.net.URI;
@@ -34,7 +36,7 @@ import java.util.Set;
 public record NotebookProvider(Map<String, Note> stored)
         implements Integration.Connect,
                 Integration.Listen<String>,
-                Integration.Read<Note, List<Note>, Visibility>,
+                Integration.Read<Visibility>,
                 ItemParts<Visibility>,
                 AccessRule<Visibility> {
     public static final URI ORIGIN = URI.create("https://notes.example");
@@ -128,6 +130,7 @@ public record NotebookProvider(Map<String, Note> stored)
         return new Integration<>(
                 this,
                 this,
+                new ExampleNotes(stored, 1).sync(),
                 this,
                 this,
                 List.of(
@@ -198,16 +201,11 @@ public record NotebookProvider(Map<String, Note> stored)
     }
 
     @Override
-    public Set<Observation.Kind> reports() {
-        return Set.of(Observation.Kind.OPENED, Observation.Kind.MESSAGE_ADDED);
-    }
-
-    @Override
     public List<Observation> translate(String verified) {
         boolean opened = verified.equals("opened");
         if (!opened && !verified.equals("objection")) throw new IllegalArgumentException("Unknown notebook event");
         return List.of(new Observation(
-                opened ? Observation.Kind.OPENED : Observation.Kind.MESSAGE_ADDED,
+                opened ? EventType.OPENED : EventType.COMMENT_ADDED,
                 "7",
                 "open",
                 Optional.of(new ProviderVersion("v1")),
@@ -218,11 +216,6 @@ public record NotebookProvider(Map<String, Note> stored)
                 Optional.of("author"),
                 Optional.empty(),
                 opened ? Observation.Address.SHARED : Observation.Address.REPLY_TO_US));
-    }
-
-    @Override
-    public void sync(SyncRun<Note, List<Note>> run) {
-        new ExampleNotes(stored, 1).sync().sync(run);
     }
 
     @Override
@@ -285,7 +278,7 @@ public record NotebookProvider(Map<String, Note> stored)
         if (!uri.getPath().matches("/[1-9][0-9]{0,17}")) return Optional.empty();
         // The query names a version. The fragment quotes words of the text.
         return Optional.of(Address.of(
-                "note",
+                "notebook.note",
                 uri.getPath().substring(1),
                 uri.getFragment() == null ? null : PartType.TEXT.wire(),
                 uri.getFragment() == null ? null : TEXT_KEY,
@@ -312,17 +305,23 @@ public record NotebookProvider(Map<String, Note> stored)
     @Override
     public Map<String, Kind> kinds() {
         return Map.of(
-                "note",
+                "notebook.note",
                 new Kind(
-                        "document",
-                        "Read the note before quoting it.",
-                        "Filter by a substring of the note ID, for example 12.",
+                        "note",
+                        new Words("note", "notes"),
+                        new Help(
+                                "Read the note before quoting it.",
+                                "Filter by a substring of the note ID, for example 12."),
                         Map.of(
                                 PartType.TEXT,
                                 Declared.text("Read the text of the note."),
                                 BOOK,
                                 Declared.text("Read the name of the notebook.")),
-                        Map.of("mentions", "Follow references between notes.")));
+                        Map.of("mentions", "Follow references between notes."),
+                        Map.of(EventType.OPENED, EventUse.once("Opened")),
+                        Set.of(EventType.COMMENT_ADDED),
+                        Set.of(ItemContent.Person.AUTHOR),
+                        List.of()));
     }
 
     @Override
@@ -370,7 +369,7 @@ public record NotebookProvider(Map<String, Note> stored)
                         .findFirst()
                         .map(access -> new Located(
                                 access.parameters().connectionId(),
-                                Address.item("note", id)
+                                Address.item("notebook.note", id)
                                         .at(get(access, id).orElseThrow().version())))
                         .stream())
                 .filter(hit -> hit.address().item().contains(find.filter()))
@@ -404,7 +403,7 @@ public record NotebookProvider(Map<String, Note> stored)
                 .skip(page.offset())
                 .limit(page.limit() + 1L)
                 .map(item -> {
-                    var found = Address.item("note", item.item()).at(item.version());
+                    var found = Address.item("notebook.note", item.item()).at(item.version());
                     // A find answers with items. A search answers with the parts that hold the text.
                     return type == null
                             ? found

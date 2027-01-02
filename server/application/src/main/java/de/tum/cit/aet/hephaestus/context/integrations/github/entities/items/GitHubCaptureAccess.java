@@ -1,17 +1,17 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemSourceAccess;
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -52,15 +52,11 @@ class GitHubCaptureAccess {
                 .filter(row -> row.kind().equals(IntegrationKind.GITHUB))
                 .orElse(null);
         if (active == null || active.connectionId() != connection) return Optional.empty();
-        var work = item.kind().value().equals(ItemKind.GITHUB_PULL_REQUEST_REVIEW)
-                ? items.parent(item, new ItemKind(ItemKind.GITHUB_PULL_REQUEST))
-                : item;
-        var root = work.kind().isRepository() ? work : items.parent(work, new ItemKind(ItemKind.GITHUB_REPOSITORY));
+        var root = item.kind().isRepository() ? item : items.parent(item, new ItemKind(ItemKind.GITHUB_REPOSITORY));
         Long repositoryId = repositories
                 .selected(item.workspaceId(), connection, root.itemId())
                 .orElse(null);
-        if (repositoryId == null || !connection.equals(root.connectionId()) || !connection.equals(work.connectionId()))
-            return Optional.empty();
+        if (repositoryId == null || !connection.equals(root.connectionId())) return Optional.empty();
         var grant = readers.proof(item.workspaceId(), connection, repositoryId, reader)
                 .orElse(null);
         if (grant == null) return Optional.empty();

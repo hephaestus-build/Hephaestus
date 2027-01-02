@@ -169,7 +169,7 @@ class SessionsOfAPurgedWorkspaceIntegrationTest extends AbstractWorkspaceIntegra
             assertThatThrownBy(() -> called(() -> mentors.invoke(asMentor(), late.getKey(), late.getValue())))
                     .as(late.getKey())
                     .isInstanceOf(SecurityException.class);
-        assertThat(owner.queryForObject("SELECT count(*) FROM learning_goal WHERE account_id=?", Long.class, person))
+        assertThat(owner.queryForObject("SELECT count(*) FROM plan_goal WHERE account_id=?", Long.class, person))
                 .isZero();
         assertThatThrownBy(() -> called(() -> works.invoke(asWork(), "together", request("say"))))
                 .isInstanceOf(SecurityException.class);

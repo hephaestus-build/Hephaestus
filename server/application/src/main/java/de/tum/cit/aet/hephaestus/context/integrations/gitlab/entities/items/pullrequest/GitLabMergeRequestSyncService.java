@@ -6,8 +6,10 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedE
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecentSyncResult;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecentWindow;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.BackfillBatchResult;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabGraphQlResponseHandler;
@@ -26,8 +28,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mile
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.Project;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabReadProgress;
-import de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.jobs.backfill.BackfillBatchResult;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.RecentWindow;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRunLostException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -382,7 +382,7 @@ public class GitLabMergeRequestSyncService {
             @Nullable String title,
             @Nullable String description,
             @Nullable String state,
-            boolean draft,
+            @Nullable Boolean draft,
             @Nullable Boolean mergeable,
             @Nullable String detailedMergeStatus,
             @Nullable Boolean approved,
@@ -648,6 +648,8 @@ public class GitLabMergeRequestSyncService {
                 nodePath,
                 scopeId,
                 listOf(node, projectPath, GET_MR_APPROVALS_DOCUMENT, "approvedBy", GitLabUserLookup::from)));
+        if (!GitLabMergeRequestFields.counted(node, "reviewers", syncReviewers)) syncReviewers = null;
+        if (!GitLabMergeRequestFields.counted(node, "approvedBy", syncApprovers)) syncApprovers = null;
         List<GitLabUserLookup> syncParticipants = participants(node);
 
         @SuppressWarnings("unchecked")
@@ -790,7 +792,7 @@ public class GitLabMergeRequestSyncService {
                         : node.get("updatedAt").toString();
         String closedAt = node.get("closedAt") != null ? node.get("closedAt").toString() : null;
         String mergedAt = node.get("mergedAt") != null ? node.get("mergedAt").toString() : null;
-        boolean draft = Boolean.TRUE.equals(node.get("draft"));
+        Boolean draft = node.get("draft") instanceof Boolean value ? value : null;
         // Where GitLab failed to give these, they are unknown, never a merge status or a refusal.
         Boolean mergeable = GitLabMergeRequestFields.failed(response, nodePath + ".mergeable")
                 ? null

@@ -48,9 +48,9 @@ public final class ServerAddress {
         String path = uri.getRawPath();
         int end = path.length();
         while (end > 0 && path.charAt(end - 1) == '/') end--;
-        value = origin + path.substring(0, end);
-        if (value.length() > 512) throw new IllegalArgumentException("Server address is too long");
-        return new ServerAddress(value);
+        String stored = origin + path.substring(0, end);
+        if (stored.length() > 512) throw new IllegalArgumentException("Server address is too long");
+        return new ServerAddress(stored);
     }
 
     private static String checkedOrigin(URI uri) {

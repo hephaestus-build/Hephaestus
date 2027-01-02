@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pull
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreview.GitHubPullRequestReviewSyncService;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreview.PullRequestReviewRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreview.ReviewRead;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.GitHubRepositorySyncService;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryRepository;
 import java.time.Instant;
@@ -129,7 +130,7 @@ class GitHubLivePullRequestSyncIntegrationTest extends AbstractGitHubLiveSyncInt
         assertThat(storedPR.getNumber()).isEqualTo(prArtifacts.pullRequestNumber());
 
         // 5. Sync reviews separately
-        reviewSyncService.syncForPullRequest(workspace.getId(), storedPR);
+        reviewSyncService.syncForPullRequest(workspace.getId(), storedPR, new ReviewRead(Instant.now()));
 
         // 6. Verify reviews are synced
         List<PullRequestReview> reviews = pullRequestReviewRepository.findAll().stream()

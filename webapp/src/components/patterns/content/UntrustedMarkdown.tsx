@@ -58,7 +58,7 @@ export interface UntrustedMarkdownProps {
 	 */
 	streaming?: boolean;
 	/** The level of every heading in the body: one below the heading of the section it sits under. */
-	headingLevel?: 3 | 4 | 5;
+	headingLevel?: 2 | 3 | 4 | 5;
 	/**
 	 * A person wrote the text, such as a practice guide, so its web links stay links. Model-written
 	 * text leaves it unset and links only to the hosts of `ModelLinkHostsContext`.

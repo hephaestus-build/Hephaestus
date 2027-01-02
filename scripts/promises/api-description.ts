@@ -99,14 +99,14 @@ export const BOARD = boardWith("A step");
  * undefined stays out. An entry with an input counts only for the request about this input.
  */
 const now = new Date().toISOString();
-const capture = { document: BOARD, kind: "design.board", normalizer: "figma-selection/1" };
+const capture = { document: BOARD, kind: "figma.board", normalizer: "figma-selection/1" };
 const files = { "none.md": "None" };
 const schedule = { itemKind: "gitlab.merge_request", cadence: "WEEKLY", lookbackDays: 7 };
 const CORRECTIONS: Readonly<Record<string, Schema>> = {
 	"POST /workspaces/{workspaceSlug}/connections body connectionId": {
 		accessToken: "synthetic-token",
 	},
-	"PATCH /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/status": {
+	"PATCH /workspaces/{workspaceSlug}/admin/plans/programs/{programId}/status": {
 		status: "PUBLISHED",
 	},
 	"PATCH /workspaces/{workspaceSlug}/conversation/turns/{turnId}/status": { status: "STOPPED" },
@@ -137,11 +137,21 @@ const CORRECTIONS: Readonly<Record<string, Schema>> = {
 	"GET /workspaces/{workspaceSlug}/practices/results/{resultId}/evidence/{piece} query problemId": {
 		piece: "PROBLEM",
 	},
-	// Only material explains a competency.
-	"POST /workspaces/{workspaceSlug}/learning/entries": { kind: "PRACTICE" },
-	// A goal has words, a competency or both, and only a workspace has competencies.
-	"POST /user/profile/goals": { words: "None" },
-	"POST /workspaces/{workspaceSlug}/profile/goals": { words: "None" },
+	// A resource says where its words are, and only an example or a guide can point to an item.
+	"POST /workspaces/{workspaceSlug}/learning/entries": {
+		type: "EXAMPLE",
+		"content.source": "WEB",
+	},
+	"POST /workspaces/{workspaceSlug}/learning/entries body content.place.itemId": {
+		"content.source": "ITEM",
+	},
+	"PUT /workspaces/{workspaceSlug}/learning/entries/{key}/draft": { "content.source": "WEB" },
+	"PUT /workspaces/{workspaceSlug}/learning/entries/{key}/draft body content.place.itemId": {
+		"content.source": "ITEM",
+	},
+	// A goal has words, an outcome or both, and only a workspace has outcomes.
+	"POST /user/plans/goals": { words: "None" },
+	"POST /workspaces/{workspaceSlug}/plans/goals": { words: "None" },
 	// Without one type of work, an answer has no total.
 	...Object.fromEntries(
 		["group", "person", "project"].map((filter) => [
@@ -175,7 +185,7 @@ const CORRECTIONS: Readonly<Record<string, Schema>> = {
 	},
 	"POST /workspaces/{workspaceSlug}/practices/reviews": { budgetUsd: "1" },
 	"POST /workspaces/{workspaceSlug}/practices/{practiceSlug}/file-check": { files },
-	"PUT /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/audience body accountIds": {
+	"PUT /workspaces/{workspaceSlug}/admin/plans/programs/{programId}/audience body accountIds": {
 		audience: "NAMED_PEOPLE",
 	},
 	"PUT /workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}": {

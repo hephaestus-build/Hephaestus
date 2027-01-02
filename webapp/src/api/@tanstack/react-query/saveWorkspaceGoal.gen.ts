@@ -13,7 +13,7 @@ import type {
 /**
  * Save what you work on
  *
- * A change of the state alone keeps the words and the competency.
+ * A change of the state alone keeps the words and the outcome.
  */
 export const saveWorkspaceGoalMutation = (
 	options?: Partial<Options<SaveWorkspaceGoalData>>,

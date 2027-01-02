@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ReviewListRefresh, ReviewListRows } from "./ReviewListRefresh";
+import { ListRefresh, ListRows } from "@/components/patterns/results/ListRefresh";
 
 import type { ReviewCheck } from "@/api/types.gen";
 import type { FacetSource } from "@/areas/reviews/runs/admin/facet-source";
@@ -75,14 +75,14 @@ export function ChecksListPage({
 			{checks.status !== "ready" && <CheckRows state={checks} />}
 			{checks.status === "ready" && (
 				<>
-					<ReviewListRefresh failure={checks.refreshFailure} noun="checks" />
-					<ReviewListRows stale={checks.isStale}>
+					<ListRefresh failure={checks.refreshFailure} noun="checks" />
+					<ListRows stale={checks.isStale}>
 						<CheckRows
 							state={resultsState(rows, hasFilter ? reset : undefined)}
 							byDay={byDay}
 							loadingMore={checks.isLoadingMore ? LOADING_MORE_ROWS : undefined}
 						/>
-					</ReviewListRows>
+					</ListRows>
 					{rows.length > 0 && <LoadMore {...checks} items="more checks" />}
 				</>
 			)}

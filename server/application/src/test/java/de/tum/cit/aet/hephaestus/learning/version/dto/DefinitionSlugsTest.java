@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.learning.version.dto;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.learning.catalog.ShippedCatalogFixture;
-import de.tum.cit.aet.hephaestus.learning.catalog.dto.CatalogGroupInputDTO;
-import de.tum.cit.aet.hephaestus.learning.catalog.dto.CatalogPracticeInputDTO;
 import de.tum.cit.aet.hephaestus.learning.practice.dto.CreatePracticeGroupRequestDTO;
 import de.tum.cit.aet.hephaestus.learning.practice.dto.CreatePracticeRequestDTO;
 import de.tum.cit.aet.hephaestus.learning.practice.dto.ReorderRequestDTO;
@@ -23,16 +21,15 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.yaml.snakeyaml.Yaml;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @Tag("unit")
 class DefinitionSlugsTest {
     private static final ValidatorFactory FACTORY = Validation.buildDefaultValidatorFactory();
     private static final Validator VALIDATOR = FACTORY.getValidator();
-    private static final List<Class<?>> PRACTICES =
-            List.of(CreatePracticeRequestDTO.class, CatalogPracticeInputDTO.class);
-    private static final List<Class<?>> GROUPS =
-            List.of(CreatePracticeGroupRequestDTO.class, CatalogGroupInputDTO.class);
+    private static final List<Class<?>> PRACTICES = List.of(CreatePracticeRequestDTO.class);
+    private static final List<Class<?>> GROUPS = List.of(CreatePracticeGroupRequestDTO.class);
 
     @AfterAll
     static void closeFactory() {
@@ -78,22 +75,16 @@ class DefinitionSlugsTest {
                 .valueToTree(yaml)
                 .path("components")
                 .path("schemas");
-        for (String name : List.of("CreatePracticeRequest", "CatalogPracticeInput")) {
-            assertThat(schemas.path(name)
-                            .path("properties")
-                            .path("slug")
-                            .path("pattern")
-                            .asString())
-                    .isEqualTo(DefinitionSlugs.PRACTICE_PATTERN);
-        }
-        for (String name : List.of("CreatePracticeGroupRequest", "CatalogGroupInput")) {
-            assertThat(schemas.path(name)
-                            .path("properties")
-                            .path("slug")
-                            .path("pattern")
-                            .asString())
-                    .isEqualTo(DefinitionSlugs.DEFINITION_PATTERN);
-        }
+        assertThat(pattern(schemas, "CreatePracticeRequest")).isEqualTo(DefinitionSlugs.PRACTICE_PATTERN);
+        assertThat(pattern(schemas, "CreatePracticeGroupRequest")).isEqualTo(DefinitionSlugs.DEFINITION_PATTERN);
+    }
+
+    private static String pattern(JsonNode schemas, String name) {
+        return schemas.path(name)
+                .path("properties")
+                .path("slug")
+                .path("pattern")
+                .asString();
     }
 
     @Test

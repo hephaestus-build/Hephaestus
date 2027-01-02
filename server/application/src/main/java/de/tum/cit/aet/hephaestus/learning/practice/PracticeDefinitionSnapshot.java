@@ -2,10 +2,8 @@ package de.tum.cit.aet.hephaestus.learning.practice;
 
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditSnapshot;
-import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * What the configuration audit keeps of a practice. {@code sourceCommit} is the commit that the
@@ -20,11 +18,9 @@ public record PracticeDefinitionSnapshot(
         @Nullable String sourceCommit,
         @Nullable String groupSlug,
         int position,
-        @Nullable FeedbackMode feedbackMode,
-        @Nullable String catalogSlug,
-        @Nullable String catalogBaseDigest)
+        @Nullable FeedbackMode feedbackMode)
         implements ConfigAuditSnapshot {
-    public static PracticeDefinitionSnapshot of(Practice practice, JsonMapper mapper) {
+    public static PracticeDefinitionSnapshot of(Practice practice) {
         return new PracticeDefinitionSnapshot(
                 practice.getSlug(),
                 practice.getState(),
@@ -34,12 +30,6 @@ public record PracticeDefinitionSnapshot(
                 practice.getCurrentVersion().getSourceCommit(),
                 practice.getGroup() == null ? null : practice.getGroup().getSlug(),
                 practice.getPosition(),
-                practice.getFeedbackMode(),
-                practice.getCatalogSlug(),
-                practice.getCatalogBase() == null
-                        ? null
-                        : new CanonicalDigest()
-                                .add(mapper.writeValueAsString(practice.getCatalogBase()))
-                                .hex());
+                practice.getFeedbackMode());
     }
 }

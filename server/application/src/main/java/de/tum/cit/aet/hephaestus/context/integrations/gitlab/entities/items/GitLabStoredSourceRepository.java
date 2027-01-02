@@ -16,13 +16,13 @@ import org.springframework.transaction.annotation.Transactional;
 interface GitLabStoredSourceRepository extends StoredSourceRows {
     @WorkspaceAgnostic("Reads the stored rows of an indexed item; its project is authorized before use")
     @NativeQuery("""
-        SELECT w.id, 'gitlab.work_item' AS kind, w.project_id AS repository_id, CAST(NULL AS bigint) AS change_id,
+        SELECT w.id, 'gitlab.work_item' AS kind, w.project_id AS repository_id,
             w.iid AS number, w.title, w.web_url AS url, false AS draft, w.deleted_at IS NOT NULL AS deleted,
             w.confidential AS hidden, w.authored_text_erased AS erased, w.created_at, w.updated_at,
             CAST(NULL AS timestamptz) AS merged_at, CAST(NULL AS text) AS revision
         FROM gitlab.issue w WHERE w.id IN (:ids)
         UNION ALL
-        SELECT w.id, 'gitlab.merge_request', w.project_id, NULL, w.iid, w.title, w.web_url, w.draft,
+        SELECT w.id, 'gitlab.merge_request', w.project_id, w.iid, w.title, w.web_url, w.draft,
             w.deleted_at IS NOT NULL, false, w.authored_text_erased, w.created_at, w.updated_at, w.merged_at, w.head_sha
         FROM gitlab.merge_request w WHERE w.id IN (:ids)
         """)

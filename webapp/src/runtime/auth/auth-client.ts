@@ -1,9 +1,9 @@
-import { logout } from "@/api/sdk.gen";
 import type { CurrentUserView } from "@/api/types.gen";
 import environment from "@/environment";
 import { hasText } from "@/lib/text";
 import { safeReturnTo } from "@/runtime/auth/return-to";
 import { withSessionLock } from "./session-lock";
+import { sessionRequests } from "./session-requests";
 
 export interface UserProfile {
 	id: string;
@@ -74,7 +74,7 @@ export const authClient = {
 
 	async logout(): Promise<void> {
 		await withSessionLock(async () => {
-			const { response, error } = await logout();
+			const { response, error } = await sessionRequests().signOut();
 			if (response?.ok !== true && response?.status !== 401) {
 				throw new Error("Could not sign out.", { cause: response ?? error });
 			}

@@ -1,7 +1,7 @@
 ---
 format: hephaestus.practice/1
 name: Confirm the linked issue's outcome
-kind: change
+kind: pull_request
 group: issue-traceability-and-lifecycle
 reviewOn:
   events:

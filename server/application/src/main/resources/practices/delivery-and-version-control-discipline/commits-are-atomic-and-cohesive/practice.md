@@ -1,7 +1,7 @@
 ---
 format: hephaestus.practice/1
 name: Keep each commit to one logical change
-kind: change
+kind: pull_request
 group: delivery-and-version-control-discipline
 reviewOn:
   events:

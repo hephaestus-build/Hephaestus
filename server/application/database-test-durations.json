@@ -47,8 +47,8 @@
 		"de.tum.cit.aet.hephaestus.platform.persistence.StoredRefusalDatabaseTest": 2.5,
 		"de.tum.cit.aet.hephaestus.platform.persistence.StoredTransitionQualificationTest": 1.1,
 		"de.tum.cit.aet.hephaestus.platform.schema.ProductionSchemaContractIntegrationTest": 32.9,
-		"de.tum.cit.aet.hephaestus.context.integrations.github.privacy.GitHubItemTextErasureParityDatabaseTest": 2.9,
-		"de.tum.cit.aet.hephaestus.context.integrations.gitlab.privacy.GitLabItemTextErasureParityDatabaseTest": 2.9,
+		"de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.GitHubItemTextErasureParityDatabaseTest": 2.9,
+		"de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabItemTextErasureParityDatabaseTest": 2.9,
 		"de.tum.cit.aet.hephaestus.organizations.workspaces.validation.ConversationSlugDatabaseTest": 0,
 		"de.tum.cit.aet.hephaestus.organizations.workspaces.validation.WorkspaceSubdomainDatabaseTest": 5
 	}

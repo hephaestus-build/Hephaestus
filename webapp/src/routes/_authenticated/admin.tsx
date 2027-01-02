@@ -6,9 +6,9 @@ import {
 	useMatchRoute,
 } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { RestoreHoldBanner } from "@/areas/operations/recovery/admin/RestoreHoldBanner";
-import { useRestoreBarrier } from "@/areas/operations/recovery/use-restore-barrier";
 import { readRetry } from "@/lib/panel-state";
+import { RestoreHoldBanner } from "@/modules/operations/recovery/RestoreHoldBanner";
+import { useRestoreBarrier } from "@/modules/operations/recovery/use-restore-barrier";
 import type { Route as RootRoute } from "@/routes/__root";
 
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";

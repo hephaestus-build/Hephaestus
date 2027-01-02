@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.context.queries.workspace;
 
+import de.tum.cit.aet.hephaestus.context.access.spi.MonitoredReadersProof;
 import de.tum.cit.aet.hephaestus.context.access.spi.ToolRepositoryAccess;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.ConnectionStatus;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.metrics.MonitoredRepositoryMetrics;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryScopeFilter;
+import de.tum.cit.aet.hephaestus.context.sync.workspace.metrics.MonitoredRepositoryMetrics;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceProviderAccounts.SourceAccount;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -44,7 +46,7 @@ public class RepositoryReadersMeter {
 
     private final OrganizationJobs organizations;
     private final List<ToolRepositoryAccess> tools;
-    private final WorkspaceScopeFilter scopeFilter;
+    private final RepositoryScopeFilter scopeFilter;
     private final WorkspaceProviderAccounts accounts;
     private final ConnectionStatus sources;
     private final MultiGauge readers;
@@ -57,7 +59,7 @@ public class RepositoryReadersMeter {
             List<ToolRepositoryAccess> tools,
             WorkspaceProviderAccounts accounts,
             ConnectionStatus sources,
-            WorkspaceScopeFilter scopeFilter,
+            RepositoryScopeFilter scopeFilter,
             MeterRegistry meterRegistry) {
         this.organizations = organizations;
         this.tools = tools;

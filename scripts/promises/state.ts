@@ -696,6 +696,87 @@ export async function finishBoardReview(
 	return endReview(reviewId, { person: null, source, summary, board });
 }
 
+/** The title of the merge request answers one question. The finding names a published example. */
+export async function answeredQuestion(reviewId: string, author: string, entry: string) {
+	const question = "Does the title name the screen?";
+	const expectation = "Name the screen that changed.";
+	const criteria = JSON.stringify({
+		name: "Merge request titles",
+		criteria: [
+			{ key: "screen", question, expectation, instructions: "Read the title.", form: "DECISION" },
+		],
+	});
+	const [answer] = await query(
+		`WITH work AS (
+			SELECT r.workspace_id, r.id AS review_id, r.item_id, r.item_version, e.id AS entry_id,
+				e.current_version_id AS entry_version, 'title-' || r.workspace_id AS workflow_key
+			FROM review r JOIN learning_entry e ON e.workspace_id = r.workspace_id AND e.key = $3
+			WHERE r.id = $1 AND r.status = 'COMPLETE' AND e.current_version_id IS NOT NULL
+		), published AS (
+			INSERT INTO workflow_version(workspace_id, workflow_key, version, digest, files, created_at)
+			SELECT workspace_id, workflow_key, 1, $4, jsonb_build_object('criteria.json', $5::text), now() FROM work
+			RETURNING workspace_id, workflow_key, id
+		), current_workflow AS (
+			INSERT INTO workflow_head(workspace_id, workflow_key, active_version_id, setting_revision)
+			SELECT workspace_id, workflow_key, id, 1 FROM published RETURNING workspace_id, workflow_key
+		), criterion AS (
+			INSERT INTO reviews.criterion(workspace_id, workflow_key, answer_form, responsible_scope, responsible_role)
+			SELECT workspace_id, workflow_key, 'DECISION', 'ITEM', 'author' FROM current_workflow
+			RETURNING workspace_id, id
+		), words AS (
+			INSERT INTO reviews.criterion_version(workspace_id, criterion_id, number, question, expectation, instructions)
+			SELECT workspace_id, id, 1, $6, $7, 'Read the title.' FROM criterion RETURNING workspace_id, criterion_id, id
+		), options AS (
+			INSERT INTO reviews.answer_option(workspace_id, criterion_version_id, key, position, label, description, interpretation)
+			SELECT workspace_id, id, key, ordinal, label, label, interpretation FROM words CROSS JOIN
+				(VALUES ('met', 0, 'Names the screen', 'MET'), ('not_met', 1, 'No screen named', 'NOT_MET'))
+				AS option(key, ordinal, label, interpretation)
+		), asked AS (
+			INSERT INTO reviews.workflow_version_criterion(workspace_id, workflow_version_id, workflow_key, key,
+				criterion_version_id, criterion_id, position)
+			SELECT workspace_id, p.id, workflow_key, 'screen', w.id, w.criterion_id, 0
+			FROM published p JOIN words w USING (workspace_id)
+			RETURNING workspace_id, workflow_version_id, criterion_version_id, criterion_id
+		), covered AS (
+			INSERT INTO reviews.review_coverage(workspace_id, review_id, item_id, item_version, workflow_version_id,
+				criterion_version_id, criterion_id, complete)
+			SELECT workspace_id, review_id, item_id, item_version, workflow_version_id, criterion_version_id, criterion_id, true
+			FROM work JOIN asked USING (workspace_id) RETURNING *
+		), checked AS (
+			INSERT INTO reviews.review_check(id, workspace_id, review_id, item_id, item_version, criterion_id,
+				criterion_version_id, answer_form, status, option_key, occurred_at)
+			SELECT gen_random_uuid(), workspace_id, review_id, item_id, item_version, criterion_id, criterion_version_id,
+				'DECISION', 'ANSWERED', 'met', now() FROM covered RETURNING *
+		), writer AS (
+			INSERT INTO reviews.check_person(workspace_id, check_id, account_id)
+			SELECT workspace_id, id, $2 FROM checked
+		), proof AS (
+			INSERT INTO reviews.evidence(id, workspace_id, check_id, ordinal, kind, item_id, version, part_type, quote)
+			SELECT gen_random_uuid(), workspace_id, id, 0, 'LOCATION', item_id, item_version, 'title', 'Add the login screen'
+			FROM checked
+		), found AS (
+			INSERT INTO reviews.finding(id, workspace_id, item_id, kind)
+			SELECT gen_random_uuid(), workspace_id, item_id, 'POSITIVE' FROM checked RETURNING workspace_id, id, kind
+		), said AS (
+			INSERT INTO reviews.finding_version(id, workspace_id, finding_id, kind, number, review_id, item_version, state, statement)
+			SELECT gen_random_uuid(), workspace_id, id, kind, 1, review_id, item_version, 'ACTIVE', 'The title names the login screen.'
+			FROM found JOIN work USING (workspace_id) RETURNING workspace_id, id
+		), named AS (
+			INSERT INTO reviews.finding_learning(workspace_id, finding_version_id, learning_entry_id, learning_entry_version_id)
+			SELECT workspace_id, id, entry_id, entry_version FROM said JOIN work USING (workspace_id)
+		), explains AS (
+			INSERT INTO reviews.check_finding(workspace_id, check_id, finding_version_id)
+			SELECT workspace_id, c.id, s.id FROM checked c JOIN said s USING (workspace_id)
+		)
+		SELECT c.criterion_id AS question, s.id AS finding_version FROM checked c JOIN said s USING (workspace_id)`,
+		[reviewId, author, entry, sha256(criteria), criteria, question, expectation],
+	);
+	if (typeof answer?.question !== "string" || typeof answer.finding_version !== "string") {
+		throw new Error("Missing answer about the merge request title");
+	}
+	return { question: answer.question, findingVersion: answer.finding_version };
+}
+
 /** A finished review of the same work that is about no person, as a review of a whole repository is. The staff reads it. */
 export async function finishedWorkReview(
 	reviewId: string,

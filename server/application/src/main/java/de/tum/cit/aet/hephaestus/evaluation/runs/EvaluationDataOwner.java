@@ -20,18 +20,8 @@ final class EvaluationDataOwner implements DataOwner {
     }
 
     @Override
-    public Map<String, Policy> stores() {
-        return local.policies();
-    }
-
-    @Override
-    public Found find(Search search) {
-        return local.find(search);
-    }
-
-    @Override
-    public Result erase(Removal removal) {
-        return local.erase(removal);
+    public Map<String, Step> stores() {
+        return local.steps();
     }
 
     @Override

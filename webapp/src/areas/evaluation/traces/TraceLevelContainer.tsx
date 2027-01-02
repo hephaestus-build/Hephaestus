@@ -1,35 +1,23 @@
-import { hashKey, skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import { hashKey, type UseQueryResult, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import {
-	getItemEvaluationTraceOptions,
-	getEvaluationTraceLineageOptions,
-	getReviewOptions,
-	listPracticesOptions,
-	listReviewChecksOptions,
-} from "@/api/@tanstack/react-query.gen";
-import type { ItemEvent, ItemTrace, Practice, ReviewLineage } from "@/api/types.gen";
+import { getEvaluationTraceLineageOptions } from "@/api/@tanstack/react-query.gen";
+import type { ItemEvent, ItemTrace, ReviewDetail, ReviewLineage } from "@/api/types.gen";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { ItemReference } from "@/domain/items/ItemReference";
 import { type RecordRef, REVIEW_RECORD_LABELS } from "@/domain/reviews/review-runs";
 import { isActiveReview } from "@/domain/reviews/review-status-defs";
 import { combineReadFailures, keepsLastRead } from "@/lib/panel-state";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
-import { ACTIVE_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
-import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 import type { TraceNode } from "./review-trace";
 import { useTraceDisplay } from "./trace-display";
 import { ALL_STEPS, type TraceFilter } from "./trace-filter";
 import { type TraceChainState, TraceLevel } from "./TraceLevel";
-import { type ReviewLineageTarget, useReviewLineage } from "./use-review-lineage";
+import type { ReviewLineageTarget, useRecordLineage } from "./use-review-lineage";
 
 interface LevelReadProps {
 	workspaceSlug: string;
 	nested: boolean;
 	path: LevelPath;
-}
-
-function practiceName(practice: Practice): string | undefined {
-	return practice.currentVersion.definition?.name ?? practice.currentVersion.name ?? undefined;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -70,32 +58,6 @@ function hereOf(
 		}
 		case "practice": {
 			return newestResult === undefined ? undefined : { kind: "check", id: newestResult };
-		}
-	}
-}
-
-function lineageTarget(
-	record: RecordRef,
-	newestResult: string | undefined,
-): ReviewLineageTarget | undefined {
-	switch (record.kind) {
-		case "review": {
-			return { kind: "REVIEW", reviewId: record.id };
-		}
-		case "check": {
-			return { kind: "CHECK", checkId: record.id };
-		}
-		case "problem": {
-			return { kind: "PROBLEM", problemId: record.id };
-		}
-		case "feedback": {
-			return { kind: "FEEDBACK", feedbackId: record.id };
-		}
-		case "item": {
-			return { kind: "ITEM", itemId: record.id };
-		}
-		case "practice": {
-			return newestResult === undefined ? undefined : { kind: "CHECK", checkId: newestResult };
 		}
 	}
 }
@@ -169,34 +131,12 @@ function latestEvent(trace: ItemTrace): ItemEvent | undefined {
 	return latest;
 }
 
-// Items with no review have no lineage graph; use their latest recorded event instead.
-function useRecordedItem(workspaceSlug: string, record: RecordRef) {
-	const itemId = record.kind === "item" ? record.id : undefined;
-	const traceOptions = getItemEvaluationTraceOptions({
-		path: { workspaceSlug, itemId: itemId ?? "" },
-	});
-	const traced = useQuery({
-		...traceOptions,
-		queryFn: itemId === undefined ? skipToken : traceOptions.queryFn,
-	});
-	const withoutReview = traced.isSuccess && traced.data.reviews.length === 0;
-	const askChain = itemId === undefined || !(traced.isPending || withoutReview);
-	return { itemId, traced, askChain };
-}
-
 function useTraceReview(
 	workspaceSlug: string,
 	target: ReviewLineageTarget | undefined,
 	reviewId: string | undefined,
+	reviewQuery: UseQueryResult<ReviewDetail, unknown>,
 ) {
-	const reviewOptions = getReviewOptions({ path: { workspaceSlug, reviewId: reviewId ?? "" } });
-	const reviewQuery = useQuery({
-		...reviewOptions,
-		queryFn: reviewId === undefined ? skipToken : reviewOptions.queryFn,
-		refetchInterval: ({ state }) =>
-			state.data !== undefined && isActiveReview(state.data.status) ? ACTIVE_POLL_MS : false,
-	});
-	useQueryReadRefusal(reviewOptions.queryKey, reviewQuery.isError, reviewQuery.error);
 	const current = reviewQuery.data;
 	const keepsReview = keepsLastRead(reviewQuery);
 	const review = reviewQuery.isError && !keepsReview ? undefined : current;
@@ -219,10 +159,15 @@ function useTraceReview(
 			void queryClient.invalidateQueries({ queryKey: lineageOptions.queryKey, exact: true });
 		}
 	});
-	return { reviewQuery, review, keepsReview };
+	return { review, keepsReview };
 }
 
 export function TraceLevelContainer({
+	trace,
+	reviewQuery,
+	newest,
+	loadingCheck,
+	practiceName,
 	labelEvent,
 	practicesEnabled,
 	workspaceSlug,
@@ -231,6 +176,11 @@ export function TraceLevelContainer({
 	record,
 	onOpen,
 }: LevelReadProps & {
+	trace: ReturnType<typeof useRecordLineage>;
+	reviewQuery: UseQueryResult<ReviewDetail, unknown>;
+	newest: { id: string; practiceName: string } | undefined;
+	loadingCheck: boolean;
+	practiceName: string | undefined;
 	labelEvent: (name: string) => string;
 	practicesEnabled?: boolean;
 	record: RecordRef;
@@ -241,28 +191,11 @@ export function TraceLevelContainer({
 	const [display, setDisplay] = useTraceDisplay();
 	const [filter, setFilter] = useState<TraceFilter>(practiceFilter);
 
-	const newestOptions = listReviewChecksOptions({
-		path: { workspaceSlug },
-		query: { practiceSlug: record.id, size: 1 },
-	});
-	const newestQuery = useQuery({
-		...newestOptions,
-		queryFn: record.kind === "practice" ? newestOptions.queryFn : skipToken,
-	});
-	const newest = newestQuery.data?.content[0];
-	const practicesOptions = listPracticesOptions({ path: { workspaceSlug } });
-	const practices = useQuery({
-		...practicesOptions,
-		queryFn: record.kind === "practice" ? practicesOptions.queryFn : skipToken,
-	}).data;
-
-	const { itemId, traced, askChain } = useRecordedItem(workspaceSlug, record);
-	const target = askChain ? lineageTarget(record, newest?.id) : undefined;
-	const lineage = useReviewLineage(workspaceSlug, target);
+	const { itemId, traced, target, lineage, reviewId } = trace;
 	let chain: TraceChainState = { status: "none" };
 	if (lineage !== undefined) {
 		chain = lineage;
-	} else if (record.kind === "practice" && newestQuery.isPending) {
+	} else if (record.kind === "practice" && loadingCheck) {
 		chain = { status: "loading" };
 	} else if (itemId !== undefined) {
 		if (traced.isPending) {
@@ -281,8 +214,8 @@ export function TraceLevelContainer({
 	}
 
 	const ready = chain.status === "ready" ? chain.lineage : undefined;
-	const reviewId = ready?.nodes.find((node) => node.kind === "REVIEW")?.review?.id;
-	const { reviewQuery, review, keepsReview } = useTraceReview(workspaceSlug, target, reviewId);
+
+	const { review, keepsReview } = useTraceReview(workspaceSlug, target, reviewId, reviewQuery);
 	let refreshFailure: RefreshFailure | undefined = keepsReview
 		? combineReadFailures([reviewQuery])
 		: undefined;
@@ -297,16 +230,12 @@ export function TraceLevelContainer({
 	if (chain.status === "ready" && !keepsReview) {
 		chain = combineReadFailures([reviewQuery]) ?? chain;
 	}
-	const practice = practices?.find((candidate) => candidate.slug === record.id);
+
 	return (
 		<TraceLevel
 			nested={nested}
 			path={path}
-			title={traceTitle(
-				record,
-				ready,
-				(practice && practiceName(practice)) ?? newest?.practiceName,
-			)}
+			title={traceTitle(record, ready, practiceName ?? newest?.practiceName)}
 			description={traceDescription(record)}
 			chain={chain}
 			refreshFailure={chain.status === "ready" ? refreshFailure : undefined}

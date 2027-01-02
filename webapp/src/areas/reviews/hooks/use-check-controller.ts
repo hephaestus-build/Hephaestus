@@ -1,19 +1,18 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { CheckMarkKind } from "@/api/types.gen";
+import { useReviewCheck } from "@/areas/reviews/runs/use-check-record";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { toast } from "@/lib/toast";
 
 import {
 	createCheckMarkMutation,
-	getReviewCheckOptions,
 	getReviewCheckQueryKey,
 	removeCheckMarkMutation,
 } from "@/api/@tanstack/react-query.gen";
-import type { CheckLevelProps } from "@/areas/reviews/runs/admin/CheckLevel";
 import { PRACTICE_REVIEW_READS } from "@/areas/reviews/runs/review-reads";
 import { CHECK_MARK_DEFS } from "@/areas/reviews/vocabulary/check-mark-defs";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
-import { useEvidenceRead } from "@/runtime/tanstack-query/use-evidence-read";
 
 const READS_OF_CHECK_MARKS: ReadonlySet<string> = new Set([
 	...PRACTICE_REVIEW_READS,
@@ -31,13 +30,10 @@ const READS_OF_CHECK_MARKS: ReadonlySet<string> = new Set([
 	"getOwnPracticePageFeedback",
 ]);
 
-export function useCheckController(
-	workspaceSlug: string,
-	checkId: string,
-): Pick<CheckLevelProps, "check" | "marks"> {
+export function useCheckController(workspaceSlug: string, checkId: string) {
 	const queryClient = useQueryClient();
 	const path = { workspaceSlug, checkId };
-	const read = useEvidenceRead(getReviewCheckOptions({ path }));
+	const read = useReviewCheck(workspaceSlug, checkId);
 	const settled = {
 		onError: (error: unknown) => {
 			void queryClient.invalidateQueries({ queryKey: getReviewCheckQueryKey({ path }) });
@@ -62,11 +58,12 @@ export function useCheckController(
 	});
 
 	return {
-		check: read.status === "ready" ? { status: "ready", check: read.data } : read,
+		check: read.status === "ready" ? { status: "ready" as const, check: read.data } : read,
 		marks: {
 			pending: mark.isPending || removal.isPending,
-			onMark: async (kind, reason) => mark.mutateAsync({ path, body: { kind, reason } }),
-			onRemoveMark: async (markId, reason) =>
+			onMark: async (kind: CheckMarkKind, reason: string) =>
+				mark.mutateAsync({ path, body: { kind, reason } }),
+			onRemoveMark: async (markId: string, reason: string) =>
 				removal.mutateAsync({ path: { ...path, markId }, body: { reason } }),
 		},
 	};

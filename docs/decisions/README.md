@@ -99,7 +99,7 @@ For a proposal with an implementation, the entry covers the part in use. The pro
 - [0190](0190-a-change-is-judged-against-the-advisory-snapshot-that-it-pins-and-a-release-against-the-newest-advisories.md) A change is judged against the advisory snapshot that it pins, and a release against the newest advisories.
 - [0193](0193-reviews-judges-the-mentor-speaks-and-delivery-acts.md) Reviews judges, the Mentor speaks, and Delivery acts.
 - [0195](0195-one-starting-schema-at-1-0-0-rc-31-replaces-the-released-changelogs-before-it.md) One starting schema at 1.0.0-rc.31 replaces the released changelogs before it.
-- [0196](0196-a-mentoring-plan-is-shared-and-hephaestus-writes-first-only-after-the-persons-yes.md) A Mentoring Plan is shared, and Hephaestus writes first only after the person's yes.
+- [0196](0196-a-program-is-shared-and-hephaestus-writes-first-only-after-the-persons-yes.md) A program is shared, and Hephaestus writes first only after the person's yes.
 - [0199](0199-practices-are-edited-in-hephaestus-and-no-repository-edits-them.md) Practices are edited in Hephaestus, and no repository edits them.
 - [0200](0200-a-workspace-is-a-path-on-the-instance-host-and-has-no-host-of-its-own.md) A workspace is a path on the instance host and has no host of its own.
 - [0201](0201-the-overview-shows-the-work-first-and-gives-nobody-a-position.md) The overview shows the work first and gives nobody a position.

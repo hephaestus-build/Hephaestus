@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.settings;
 
-import de.tum.cit.aet.hephaestus.context.commands.spi.SendPermission;
+import de.tum.cit.aet.hephaestus.context.actions.spi.SendPermission;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.FeedbackSending;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;

@@ -33,8 +33,7 @@ class ChangedFiles {
                 || observation.delivery().isEmpty()
                 || item == null
                 || event.version().isEmpty()
-                || !Set.of(Observation.Kind.OPENED, Observation.Kind.READY, Observation.Kind.VERSION)
-                        .contains(event.kind())) return;
+                || !event.newContent()) return;
         long workspace = cause.receiver().workspaceId();
         long connection = cause.receiver().connectionId();
         long id = Long.parseLong(item);
@@ -43,7 +42,7 @@ class ChangedFiles {
         try {
             var reader = reads.bind(workspace, connection, 0, Purpose.WORK);
             var declaration = reader.kinds().get(kind);
-            if (declaration == null || !declaration.common().equals("change")) return;
+            if (declaration == null || !declaration.common().equals("pull_request")) return;
             var address = Address.item(kind, item)
                     .parts(PartType.CHANGED_FILE)
                     .at(event.version().orElseThrow().value());

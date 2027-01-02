@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
@@ -131,8 +132,8 @@ public record ItemContent(
     }
 
     /**
-     * A relation of an item to an actor with its role: {@code author}, {@code merged_by}, {@code closed_by},
-     * {@code reviewer}, {@code assignee} or {@code member}. The writer of a part is on the part.
+     * A relation of an item to an actor with its role. The writer of a part is on the part. Somebody who is not here is
+     * not known: the tool names nobody, or this person chose No AI.
      */
     @NamedInterface(name = "integrations", propagate = false)
     public record Person(
@@ -140,13 +141,29 @@ public record ItemContent(
         public static final String AUTHOR = "author";
         public static final String MERGED_BY = "merged_by";
         public static final String CLOSED_BY = "closed_by";
-        public static final String REVIEWER = "reviewer";
         public static final String ASSIGNEE = "assignee";
-        public static final String MEMBER = "member";
+
+        /** Asked for a review that is not there yet. */
+        public static final String REQUESTED_REVIEWER = "requested_reviewer";
+
+        public static final String REVIEWER = "reviewer";
+        public static final String APPROVER = "approver";
+
+        /** Chose the answer of a discussion. */
+        public static final String ANSWER_CHOSEN_BY = "answer_chosen_by";
+
+        /** The one list of the roles. */
+        static final Set<String> ROLES = Set.of(
+                AUTHOR, MERGED_BY, CLOSED_BY, ASSIGNEE, REQUESTED_REVIEWER, REVIEWER, APPROVER, ANSWER_CHOSEN_BY);
 
         public Person {
-            if (role.isBlank() || identity == null || (name != null && name.isBlank()))
+            if (!ROLES.contains(role) || identity == null || (name != null && name.isBlank()))
                 throw new IllegalArgumentException("Invalid person");
+        }
+
+        /** An author wrote what the item says. Any other person only did something to it. */
+        boolean wrote() {
+            return role.equals(AUTHOR);
         }
 
         @Override

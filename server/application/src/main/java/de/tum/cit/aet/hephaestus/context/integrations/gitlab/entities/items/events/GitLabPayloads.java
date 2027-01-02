@@ -62,7 +62,7 @@ public final class GitLabPayloads {
                         : mergeRequest.getState() == MergeRequest.State.CLOSED
                                 ? StoredWork.State.CLOSED
                                 : StoredWork.State.OPEN,
-                mergeRequest.isDraft(),
+                mergeRequest.getDraft(),
                 mergeRequest.isMerged(),
                 Objects.requireNonNullElse(mergeRequest.getAdditions(), 0),
                 Objects.requireNonNullElse(mergeRequest.getDeletions(), 0),

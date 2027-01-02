@@ -18,7 +18,9 @@ class PersonDataRequestTest extends BaseUnitTest {
         request.setListedCopiesJson("[]");
 
         request.startErasure(7L);
+        request.setNoticeAddress("person@example.org");
         request.fail("STORE_ERASURE_FAILED");
+        assertThat(request.isNoticeFollowing()).isTrue();
         assertThat(request.getState()).isEqualTo(State.FAILED);
         assertThat(request.getFailureCode()).isEqualTo("STORE_ERASURE_FAILED");
 
@@ -33,6 +35,7 @@ class PersonDataRequestTest extends BaseUnitTest {
         assertThat(request.getScopeJson()).isNull();
         assertThat(request.getSelectionsJson()).isNull();
         assertThat(request.getListedCopiesJson()).isNull();
+        assertThat(request.getNoticeAddress()).isNull();
     }
 
     @Test

@@ -2,12 +2,12 @@ import preview from "#.storybook/preview";
 
 import { expect, fn } from "storybook/test";
 
+import { checkDetail } from "@/app/practice-level-example";
 import {
 	detailCheck,
 	detailReviews,
 	focusedChanges,
 } from "@/stories/practice-detail-story-mock-data";
-import { checkDetail } from "@/stories/practice-level-parts";
 import { StatefulPatch } from "@/stories/stateful";
 
 import type { CheckFilter } from "./check-filter";

@@ -9,6 +9,7 @@ import com.jayway.jsonpath.JsonPath;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.client.OutlineApiClient.PageReader;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.client.model.OutlineDocumentModel;
@@ -167,7 +168,7 @@ class OutlineApiClientPagingTest extends BaseUnitTest {
                     return null;
                 })
                 .when(access)
-                .requireCurrent(grant);
+                .requireCurrent(grant, ConnectionPurpose.WORK);
 
         assertThatThrownBy(() -> OutlineKeys.Attempt.call(
                         access, grant, () -> client.listDocuments(SERVER_URL, TOKEN, COLLECTION_ID, Supplier::get)))

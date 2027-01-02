@@ -248,7 +248,7 @@ public class BoardStorageData {
         int versions = 0;
         long board = Objects.requireNonNull(owner().queryForObject(
                         "INSERT INTO captured_work(workspace_id, kind, source_key, created_at)"
-                                + " VALUES (?, 'design.board', ?, now()) RETURNING id",
+                                + " VALUES (?, 'figma.board', ?, now()) RETURNING id",
                         Long.class,
                         workspace,
                         source));

@@ -158,14 +158,7 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractCheckAdmissionIntegr
         var late = running(workOf(IntegrationKind.GITHUB));
         var other = running(workOfAnotherTool(IntegrationKind.GITHUB));
 
-        lifecycle.record(
-                workspace,
-                IntegrationKind.GITHUB,
-                connection().getId(),
-                Objects.requireNonNull(connection().getProviderAccountId()),
-                "PROVIDER_UNINSTALLED",
-                UUID.randomUUID().toString(),
-                "GitHub reported the installation was deleted");
+        uninstall();
 
         assertThat(connection().getState()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(connection().getEraseAfter()).as("no erasure follows").isNull();
@@ -176,6 +169,71 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractCheckAdmissionIntegr
         assertThatThrownBy(() -> storeCheck(late)).isInstanceOf(IllegalArgumentException.class);
         assertThat(checks(late)).isZero();
         assertGoesOn(other);
+    }
+
+    /** The copy goes with the connection. The rows that it deletes name the reviews and the quotes that end. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldEndWhatRestsOnADiscussionWhenItsCopyGoes(boolean uninstalled) {
+        connect(IntegrationKind.GITHUB);
+        var discussion = discussion();
+        var review = running(discussion);
+        var other = running(workOfAnotherTool(IntegrationKind.GITHUB));
+        storeCheck(other);
+        long item = Objects.requireNonNull(discussion.item().getId());
+        assertThat(sql.sql("""
+                UPDATE evidence SET item_id=:item WHERE quote IS NOT NULL
+                  AND check_id IN (SELECT id FROM review_check WHERE review_id=:review)
+                """)
+                        .param("item", item)
+                        .param("review", other.review().getId())
+                        .update())
+                .isPositive();
+
+        if (uninstalled) uninstall();
+        else ConnectionFixtures.disconnect(lifecycle, erasures, connection(), byAnAdmin(), anyStrategy());
+
+        assertThat(state(review)).isEqualTo(tuple("CANCELLED", true));
+        assertThat(count("github.discussion", item)).isZero();
+        assertThat(count("item_connection", item)).isZero();
+        // An uninstall keeps the results until their retention, as for other work.
+        if (!uninstalled)
+            assertThat(count("(SELECT item_id FROM evidence WHERE quote IS NOT NULL) quoted", item))
+                    .isZero();
+    }
+
+    private Scenario discussion() {
+        var source = connection();
+        var discussion = data.onOtherWork(base, new ItemKind(ItemKind.GITHUB_DISCUSSION), randomId(), source.getId());
+        sql.sql("""
+                INSERT INTO github.discussion(workspace_id,connection_id,id,item_id,number,title,body,category_id,category,
+                    answerable,closed,created_at,updated_at,observed_at,url)
+                VALUES (:workspace,:connection,'D',:item,8,'Plan','Words','C','Ideas',false,false,now(),now(),now(),
+                    'https://github.com/plans/site/discussions/8')
+                """)
+                .param("workspace", workspace)
+                .param("connection", source.getId())
+                .param("item", discussion.item().getId())
+                .update();
+        return discussion;
+    }
+
+    private void uninstall() {
+        lifecycle.record(
+                workspace,
+                IntegrationKind.GITHUB,
+                connection().getId(),
+                Objects.requireNonNull(connection().getProviderAccountId()),
+                "PROVIDER_UNINSTALLED",
+                UUID.randomUUID().toString(),
+                "GitHub reported the installation was deleted");
+    }
+
+    private int count(String rows, long item) {
+        return sql.sql("SELECT count(*) FROM " + rows + " WHERE item_id=:item")
+                .param("item", item)
+                .query(Integer.class)
+                .single();
     }
 
     @Test
@@ -286,10 +344,13 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractCheckAdmissionIntegr
 
     private ReviewAdmissionData.Pending running(ItemKind kind) {
         var source = connection();
+        return running(data.onOtherWork(
+                base, kind, randomId(), kind.equals(workOf(source.getKind())) ? source.getId() : null));
+    }
+
+    private ReviewAdmissionData.Pending running(Scenario work) {
         var pending = admissions.pending(
-                data.onOtherWork(base, kind, randomId(), kind.equals(workOf(source.getKind())) ? source.getId() : null),
-                Instant.now(),
-                Objects.requireNonNull(base.account().getId()));
+                work, Instant.now(), Objects.requireNonNull(base.account().getId()));
         admissions.running(pending);
         assertThat(statistics.activeRunsOf(workspace, pending.review().getId()))
                 .as("the review has an open run")

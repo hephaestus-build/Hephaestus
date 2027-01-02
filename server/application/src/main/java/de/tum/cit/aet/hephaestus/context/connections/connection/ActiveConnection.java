@@ -24,6 +24,7 @@ import org.springframework.modulith.NamedInterface;
  * @param accountPath       the confirmed login or group path, if known
  * @param since             when it last became active; null when no record names the time
  * @param problems          what is wrong with it now
+ * @param pausedByAdmin     whether an admin holds it
  * @param serverId the registered server of this connection, absent before activation
  * @param facts             what only its tool has; null when it has nothing, as for a connection to GitHub with a token
  */
@@ -39,6 +40,7 @@ public record ActiveConnection(
         @Nullable String accountPath,
         @Nullable Instant since,
         Set<ConnectionProblemType> problems,
+        boolean pausedByAdmin,
         @Nullable ToolFacts facts,
         @Nullable Long serverId,
         boolean setsRoles) {
@@ -66,6 +68,11 @@ public record ActiveConnection(
 
     public boolean has(ConnectionProblemType problem) {
         return problems.contains(problem);
+    }
+
+    /** Whether nothing may be read or written through it now: an admin holds it, or the provider suspends the access. */
+    public boolean paused() {
+        return pausedByAdmin || has(ConnectionProblemType.PROVIDER_SUSPENDED);
     }
 
     /** The facts that one tool has and the other does not. */

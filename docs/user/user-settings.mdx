@@ -1,6 +1,6 @@
 ---
 title: Your settings
-description: Change your AI choice, comments on your work, connected accounts, notifications, and sessions, and export or delete your account.
+description: Change your AI choice, comments on your work, linked accounts, notifications, and sessions, and export or delete your account.
 page_type: feature
 ---
 
@@ -14,7 +14,7 @@ Settings open over the page you are on. Close them to go back to it.
 
 | Section | What you find there |
 | --- | --- |
-| **Account** | [Connected accounts](./user-settings#connected-accounts), [Workspaces](./user-settings#workspaces), [Export data](./user-settings#export-your-data), [Delete account](./user-settings#delete-your-account) |
+| **Account** | [Linked accounts](./user-settings#connected-accounts), [Workspaces](./user-settings#workspaces), [Export data](./user-settings#export-your-data), [Delete account](./user-settings#delete-your-account) |
 | **Security** | [Passkeys](./user-settings#passkeys), [Sessions](./user-settings#active-sessions) |
 | **General** | [Theme](./user-settings#theme), [Time zone](./user-settings#time-zone) |
 | **Notifications** | [Email](./user-settings#email-notifications) |
@@ -33,13 +33,13 @@ You can also open Settings from **Search**: press ⌘K on a Mac, or Ctrl+K on ot
 
 ## Account
 
-### Connected accounts [#connected-accounts]
+### Linked accounts [#connected-accounts]
 
 Connecting an account lets Hephaestus recognize your work on that service.
 It grants neither workspace membership nor AI permission.
 If GitHub or GitLab already makes that account a member of a workspace, the workspace then appears.
 
-1. Open **Settings → Account**. Under **Connected accounts**, select **Connect** next to the service.
+1. Open **Settings → Account**. Under **Linked accounts**, select **Connect** next to the service.
 2. Finish the sign-in on that service.
 
 For Slack, connect the account of the Slack workspace where you want to send Hephaestus direct messages.
@@ -51,7 +51,7 @@ Hephaestus keeps your Figma ID and shows **Figma account** with the date you con
 It discards the name, email address, and profile image URL.
 
 To stop using an account, select **Disconnect** next to it.
-You can disconnect an account that you sign in with only while another connected account can still sign you in.
+You can disconnect an account that you sign in with only while another linked account can still sign you in.
 An account doesn’t count while your instance has turned off sign-in through that service.
 You can disconnect Slack and Outline at any time.
 
@@ -91,7 +91,7 @@ Keep the file private.
 
 The file holds your account, connected sign-in identities, memberships, preferences, AI choice, and sign-in history.
 If your organization's sign-in gives Hephaestus an identifier for you, such as a student ID, the file holds it too.
-It also holds your learning goals, how you want feedback, and what you wrote about yourself.
+It also holds your goals, how you want feedback, and what you wrote about yourself.
 It also holds, for every workspace:
 
 - Your conversations with Hephaestus, in the app and in Slack.
@@ -103,7 +103,7 @@ It also holds, for every workspace:
   Feedback that came from another person's data keeps only its dates while the erasure of that data runs. It is marked `erasurePending`.
   A comment in a reply that such an erasure will remove keeps its date, but not its words.
 - Your responses to feedback, also earlier ones that you changed.
-- What you changed in a Mentoring Plan for yourself.
+- What you changed in a program for yourself.
 
 The file holds no credentials or session secrets.
 [Your data in Hephaestus](./privacy#get-a-copy-of-your-data) explains how to ask for the records that the export leaves out.
@@ -132,7 +132,8 @@ You can also delete your account without a handover. An instance admin can then 
 3. Select **Delete account** again.
    If you have not signed in recently, Hephaestus first asks you to sign in again.
 
-The sign-in page shows the status of your deletion request.
+The sign-in page then shows a reference for your request and says whether we’ll email you when the erasure is complete.
+Keep the reference: with it, the privacy contact can find your request.
 Hephaestus erases your sign-in details, AI choice, memberships, Checks, feedback and conversations.
 It also erases the contributor profiles and the copies of the work of the identities connected to your account.
 
@@ -258,7 +259,7 @@ Your name can still appear where a record only names you, for example as the per
 
 When a teammate asks Hephaestus about shared work, it leaves out your comments and messages there.
 It also leaves out an Outline page that you worked on, and a Figma version that you saved.
-For Figma, this needs your [connected account](./user-settings#connected-accounts). In a design, Figma names only the person who saved the version.
+For Figma, this needs your [linked account](./user-settings#connected-accounts). In a design, Figma names only the person who saved the version.
 If a teammate saved the version, Hephaestus can read a frame of yours in it.
 
 **In-house** limits the reviews of your own work, not the reviews of a teammate's work.
@@ -291,7 +292,7 @@ A required account must belong to the Slack workspace or Outline workspace that 
 - On later visits, **Back to workspace** leaves without saving.
 
 An account that is unavailable, and an optional account, never block setup.
-**No AI** never needs a connected account.
+**No AI** never needs a linked account.
 After setup, you return to the workspace page that you came from.
 
 ### Comments on your work [#practice-feedback]

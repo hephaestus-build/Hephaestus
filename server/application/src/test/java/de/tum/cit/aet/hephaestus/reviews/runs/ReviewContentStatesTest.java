@@ -29,13 +29,13 @@ class ReviewContentStatesTest extends BaseUnitTest {
         var removed = Instant.parse("2026-11-20T23:59:59.999Z");
         var item = new ItemRefDTO(
                 "9",
-                "design.board",
+                "figma.board",
                 null,
                 removed,
                 new ProviderReference.Visible(
                         "AVAILABLE",
                         "9",
-                        "design.board",
+                        "figma.board",
                         ProviderReference.Origin.connection(1L, IntegrationKind.FIGMA, null),
                         new ProviderReference.Noun("work", "work"),
                         "A board",
@@ -50,13 +50,13 @@ class ReviewContentStatesTest extends BaseUnitTest {
         assertThat(ReviewContentStates.withheld(item).removedAt()).isEqualTo(Instant.parse("2026-11-20T00:00:00Z"));
         assertThat(ReviewContentStates.withheld(new ItemRefDTO(
                                 "9",
-                                "design.board",
+                                "figma.board",
                                 null,
                                 null,
                                 new ProviderReference.Visible(
                                         "AVAILABLE",
                                         "9",
-                                        "design.board",
+                                        "figma.board",
                                         ProviderReference.Origin.connection(1L, IntegrationKind.FIGMA, null),
                                         new ProviderReference.Noun("work", "work"),
                                         "A board",

@@ -30,7 +30,7 @@ export interface FirstReviewInput {
 	aiChoiceLink?: (label: string) => ReactElement;
 	/** The way to ask for a review of the reader's work; absent where they cannot ask. */
 	requestReviewLink?: ReactElement;
-	/** The way to Connected accounts in the reader's settings, where they link a GitHub or GitLab account. */
+	/** The way to Linked accounts in the reader's settings, where they link a GitHub or GitLab account. */
 	connectAccountLink?: ReactElement;
 	/** A workspace admin hid the reader from workspace activity. Reviews record nothing about a hidden member. */
 	hidden?: boolean;

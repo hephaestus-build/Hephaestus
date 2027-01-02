@@ -41,6 +41,7 @@ class WorkspacePurgeOrderIntegrationTest extends BaseIntegrationTest {
                             "SlackPurgeContributor",
                             "PracticesWorkspacePurgeAdapter",
                             "PracticeWorkspacePurgeContributor",
+                            "LearningWorkspacePurgeContributor",
                             "ActionPurgeContributor");
             assertThat(names(WorkspaceDataPurge.purgeOrder(injected)))
                     .containsSubsequence("PracticesWorkspacePurgeAdapter", "ItemEventEvidenceErasure");

@@ -1,13 +1,9 @@
-import { skipToken, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import {
-	getItemFactsOptions,
-	getItemEvaluationTraceOptions,
 	getPracticeDefinitionOptionsOptions,
-	getReviewProblemOptions,
 	listPracticeGroupsOptions,
 	listPracticesOptions,
 	listPracticeVersionsOptions,
-	listReviewsOptions,
 } from "@/api/@tanstack/react-query.gen";
 import type { ItemTrace, ReviewRequestOutcome, WorkAction } from "@/api/types.gen";
 import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
@@ -15,7 +11,10 @@ import { TrialResultContainer } from "@/areas/evaluation/runs/TrialResultContain
 import { ReviewCalls } from "@/areas/evaluation/traces/ReviewCalls";
 import { TraceLevelContainer } from "@/areas/evaluation/traces/TraceLevelContainer";
 import { useReviewCalls } from "@/areas/evaluation/traces/use-review-calls";
+import { useRecordLineage } from "@/areas/evaluation/traces/use-review-lineage";
+import { useItemTrace } from "@/areas/evaluation/traces/use-traced-item";
 import { WorkspacePracticeDefinitionPreview } from "@/areas/learning/catalog/adoption/admin/WorkspacePracticeDefinitionPreview";
+import { usePracticeBySlug } from "@/areas/learning/catalog/use-practice-choices";
 import { eventLabel } from "@/areas/learning/material/admin/review-events";
 import { useCheckController } from "@/areas/reviews/hooks/use-check-controller";
 import {
@@ -37,10 +36,17 @@ import {
 	type PracticeReviewLevel,
 } from "@/areas/reviews/runs/admin/review-levels";
 import { ReviewLevel } from "@/areas/reviews/runs/admin/ReviewLevel";
+import { ReviewPageWorkspace } from "@/areas/reviews/runs/admin/ReviewRecordLink";
 import { WorkLevel } from "@/areas/reviews/runs/admin/WorkLevel";
 import { RefusalFixLink } from "@/areas/reviews/runs/RefusalFixLink";
 import { ReviewRefusalAlert } from "@/areas/reviews/runs/ReviewRefusalAlert";
 import { ReviewRequestedNotice } from "@/areas/reviews/runs/ReviewRequestedNotice";
+import { useLatestPracticeCheck } from "@/areas/reviews/runs/use-check-list";
+import { useReviewProblem } from "@/areas/reviews/runs/use-check-record";
+import { useReviewWhileActive } from "@/areas/reviews/runs/use-current-review";
+import { useItemFacts } from "@/areas/reviews/runs/use-item-facts";
+import { useStaffRunStep } from "@/areas/reviews/runs/use-run-step";
+import { useWorkHasActiveReview, useWorkReviews } from "@/areas/reviews/runs/use-work-reviews";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { levelPathAt } from "@/components/patterns/details/drawer/level-path";
@@ -52,8 +58,6 @@ import { isActiveReview } from "@/domain/reviews/review-status-defs";
 import { combineReadFailures, panelState } from "@/lib/panel-state";
 import { problemStatusOf } from "@/lib/problem-detail";
 import { firstNonBlank } from "@/lib/text";
-import { ACTIVE_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
-import { useEvidenceRead } from "@/runtime/tanstack-query/use-evidence-read";
 import { useReviewController } from "./-use-review-controller";
 
 export interface PracticeReviewDrawerProps {
@@ -183,7 +187,12 @@ function TraceLevelRead(
 	props: LevelReadProps & { record: RecordRef; onOpen: (record: RecordRef) => void },
 ) {
 	const labelEvent = useEventLabel(props.workspaceSlug);
-	const { workspaceSlug } = props;
+	const { workspaceSlug, record } = props;
+	const slug = record.kind === "practice" ? record.id : undefined;
+	const version = usePracticeBySlug(workspaceSlug, slug).data?.currentVersion;
+	const { newest, loadingCheck } = useLatestPracticeCheck(workspaceSlug, slug);
+	const trace = useRecordLineage(workspaceSlug, record, newest?.id);
+	const reviewQuery = useReviewWhileActive(workspaceSlug, trace.reviewId);
 	const { administrationWorkspace, administrationWorkspaceSlug, workspaces } = useWorkspaceAccess();
 	const practicesEnabled =
 		administrationWorkspaceSlug === workspaceSlug
@@ -191,7 +200,16 @@ function TraceLevelRead(
 			: workspaces.find((workspace) => workspace.workspaceSlug === workspaceSlug)?.practicesEnabled;
 
 	return (
-		<TraceLevelContainer practicesEnabled={practicesEnabled} {...props} labelEvent={labelEvent} />
+		<TraceLevelContainer
+			trace={trace}
+			newest={newest}
+			loadingCheck={loadingCheck}
+			reviewQuery={reviewQuery}
+			practiceName={version?.definition?.name ?? version?.name ?? undefined}
+			practicesEnabled={practicesEnabled}
+			{...props}
+			labelEvent={labelEvent}
+		/>
 	);
 }
 
@@ -210,51 +228,53 @@ export function ReviewLevelRead({
 	// The sheet shows the work, so a refusal is said on it.
 	const request = useRequestPracticeReview(workspaceSlug, { showsInline: () => true });
 	const review = controller.review.status === "ready" ? controller.review.review : undefined;
-	const calls = useReviewCalls({ workspaceSlug, reviewId }, review, controller.calls);
+	const { detail, ...calls } = useReviewCalls(
+		{ workspaceSlug, reviewId },
+		review,
+		controller.calls,
+	);
+	const step = useStaffRunStep(workspaceSlug, detail.link, 15_000);
 	const item = review?.item;
 	const requestable = item !== undefined && REVIEWABLE_ON_DEMAND.has(item.kind);
-	const activeOptions = listReviewsOptions({
-		path: { workspaceSlug },
-		query: { itemId: item?.id, status: ["QUEUED", "RUNNING"], size: 1 },
-	});
-	const activeQuery = useQuery({
-		...activeOptions,
-		queryFn: requestable ? activeOptions.queryFn : skipToken,
-		// Another review of the work ends with no signal to this sheet, so ask again while one is active.
-		refetchInterval: ({ state }) =>
-			(state.data?.content.length ?? 0) > 0 ? ACTIVE_POLL_MS : false,
-	});
-	const otherActive = (activeQuery.data?.content.length ?? 0) > 0;
+	const otherActive = useWorkHasActiveReview(workspaceSlug, requestable ? item.id : undefined);
 	return (
-		<ReviewLevel
-			testResult={
-				review?.id === reviewId && (
-					<TrialResultContainer workspaceSlug={workspaceSlug} review={review} />
-				)
-			}
+		<ReviewPageWorkspace value={props.path === undefined ? workspaceSlug : undefined}>
+			<ReviewLevel
+				testResult={
+					review?.id === reviewId && (
+						<TrialResultContainer workspaceSlug={workspaceSlug} review={review} />
+					)
+				}
 
-			{...props}
-			{...controller}
-			calls={
-				review !== undefined && <ReviewCalls {...calls} foldKey={levelFoldKey("review", "calls")} />
-			}
-			renderPracticeFeedback={(check) => <PracticeFeedback {...check} />}
-			renderFeedbackCounts={(shown) => (
-				<FeedbackCountLinks workspaceSlug={workspaceSlug} review={shown} />
-			)}
-			workspaceSlug={workspaceSlug}
-			eventLabel={labelEvent}
-			onRequestReview={requestable ? () => request.ask(item.id) : undefined}
-			requestingReview={request.asking !== undefined}
-			requestBlocked={otherActive ? REQUEST_BLOCKED.active : undefined}
-			requestOutcome={
-				<RequestOutcome
-					workspaceSlug={workspaceSlug}
-					refusal={request.refusal?.outcome}
-					accepted={request.accepted}
-				/>
-			}
-		/>
+				{...props}
+				{...controller}
+				calls={
+					review !== undefined && (
+						<ReviewCalls
+							{...calls}
+							detail={detail.withStep(step)}
+							foldKey={levelFoldKey("review", "calls")}
+						/>
+					)
+				}
+				renderPracticeFeedback={(check) => <PracticeFeedback {...check} />}
+				renderFeedbackCounts={(shown) => (
+					<FeedbackCountLinks workspaceSlug={workspaceSlug} review={shown} />
+				)}
+				workspaceSlug={workspaceSlug}
+				eventLabel={labelEvent}
+				onRequestReview={requestable ? () => request.ask(item.id) : undefined}
+				requestingReview={request.asking !== undefined}
+				requestBlocked={otherActive ? REQUEST_BLOCKED.active : undefined}
+				requestOutcome={
+					<RequestOutcome
+						workspaceSlug={workspaceSlug}
+						refusal={request.refusal?.outcome}
+						accepted={request.accepted}
+					/>
+				}
+			/>
+		</ReviewPageWorkspace>
 	);
 }
 
@@ -279,7 +299,7 @@ function ProblemLevelRead({
 	workspaceSlug,
 	...props
 }: LevelReadProps & { problemId: string }) {
-	const read = useEvidenceRead(getReviewProblemOptions({ path: { workspaceSlug, problemId } }));
+	const read = useReviewProblem(workspaceSlug, problemId);
 	return (
 		<ProblemLevel
 			{...props}
@@ -287,9 +307,6 @@ function ProblemLevelRead({
 		/>
 	);
 }
-
-/** How many reviews the sheet of a piece of work lists; the Reviews tab has all of them. */
-const WORK_REVIEWS = 20;
 
 export function WorkReviewRead({
 	workspaceSlug,
@@ -303,25 +320,10 @@ export function WorkReviewRead({
 	requestReview?: WorkAction;
 }) {
 	const labelEvent = useEventLabel(workspaceSlug);
-	const traceQuery = useQuery({
-		...getItemEvaluationTraceOptions({ path: { workspaceSlug, itemId } }),
-		retry: false,
-		refetchInterval: (check) => (reviewing(check.state.data) ? ACTIVE_POLL_MS : false),
-	});
-	const factsQuery = useQuery({
-		...getItemFactsOptions({ path: { workspaceSlug, itemId } }),
-		// An item outside the monitored repositories has no facts: asking again answers the same.
-		retry: false,
-	});
+	const traceQuery = useItemTrace(workspaceSlug, itemId, reviewing);
+	const factsQuery = useItemFacts(workspaceSlug, itemId);
 	const running = reviewing(traceQuery.data);
-	const reviewsQuery = useQuery({
-		...listReviewsOptions({ path: { workspaceSlug }, query: { itemId, size: WORK_REVIEWS } }),
-		// The two reads poll on their own, so the end of a review can reach the trace first.
-		refetchInterval: (check) =>
-			running || check.state.data?.content.some(({ status }) => isActiveReview(status)) === true
-				? ACTIVE_POLL_MS
-				: false,
-	});
+	const reviewsQuery = useWorkReviews(workspaceSlug, itemId, running);
 	const request = useRequestPracticeReview(workspaceSlug, { showsInline: () => true });
 	const refusal =
 		requestReview?.allowed === false ? firstNonBlank(requestReview.reason) : undefined;

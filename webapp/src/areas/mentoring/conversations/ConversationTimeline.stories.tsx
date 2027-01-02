@@ -16,11 +16,7 @@ import { earlierToday, minutesBefore } from "@/stories/story-clock";
 import { nextFrame } from "@/test/async";
 
 import { ConversationComposer } from "./ConversationComposer";
-import {
-	ConversationTimeline,
-	type ConversationTimelineProps,
-	type ConversationTimelineState,
-} from "./ConversationTimeline";
+import { ConversationTimeline } from "./ConversationTimeline";
 import {
 	ANSWER_WITH_FEEDBACK,
 	CONVERSATION,
@@ -38,6 +34,7 @@ import {
 	WORKSPACE_SLUG,
 } from "./fixtures";
 import { Greeting } from "./Greeting";
+import type { ConversationTimelineProps, ConversationTimelineState } from "./timeline-state";
 
 const BEFORE_FOLLOW_UP = CONVERSATION.slice(0, 4);
 

@@ -1,7 +1,7 @@
 ---
 format: hephaestus.practice/1
 name: Keep the change reviewable
-kind: change
+kind: pull_request
 group: review-ready-work
 reviewOn:
   events:

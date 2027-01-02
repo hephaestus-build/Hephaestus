@@ -1,17 +1,17 @@
-import { defaultScheduler, notifyManager } from "@tanstack/react-query";
+import { defaultScheduler, notifyManager, type QueryClient } from "@tanstack/react-query";
 import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { getRestoreNoticeQueryKey } from "@/api/@tanstack/react-query.gen";
+import environment from "@/environment";
+import { queryOperationId } from "@/lib/query-operation-id";
+import { unauthenticatedUser } from "@/mocks/handlers";
+import { server } from "@/mocks/server";
 import {
 	publication,
 	publicUsageOptions,
 	publicUsagePolicyOptions,
-} from "@/areas/operations/installation/public-usage/use-public-usage-published";
-import environment from "@/environment";
-import { unauthenticatedUser } from "@/mocks/handlers";
-import { server } from "@/mocks/server";
+} from "@/modules/operations/installation/use-public-usage-published";
 import { deferred } from "@/test/async";
 import {
 	ROUTE_RENDER_WAIT,
@@ -25,6 +25,13 @@ import { failed, ok, serve } from "@/test/serve";
 beforeAll(async () => loadRouteCode("/usage", "/about", "/privacy"), ROUTE_RENDER_WAIT.timeout);
 
 const usage = { figures: { workspaces: 40, reviewedPeople: 1234, reviewedWork: 18_412 } };
+
+/** The tab becomes visible again and reads the notice of the last restore. */
+async function readNoticeAgain(client: QueryClient) {
+	return client.invalidateQueries({
+		predicate: ({ queryKey }) => queryOperationId(queryKey) === "getRestoreNotice",
+	});
+}
 
 function publishedDocument() {
 	const client = testQueryClient();
@@ -282,7 +289,7 @@ describe("Statistics", () => {
 				restorePoint: "2026-12-07T23:00:00Z",
 				dismissed: true,
 			});
-			await act(async () => client.invalidateQueries({ queryKey: getRestoreNoticeQueryKey() }));
+			await act(async () => readNoticeAgain(client));
 			await waitFor(() => expect(figures.requests).toHaveLength(2));
 			expect(screen.queryByText("This server does not publish its figures.")).toBeNull();
 			screen.getByText("18,412");
@@ -322,7 +329,7 @@ describe("Statistics", () => {
 					restorePoint: "2026-12-07T23:00:00Z",
 					dismissed: true,
 				});
-				await act(async () => client.invalidateQueries({ queryKey: getRestoreNoticeQueryKey() }));
+				await act(async () => readNoticeAgain(client));
 				await waitFor(() =>
 					expect(client.getQueryData(publicUsagePolicyOptions().queryKey)).toBeUndefined(),
 				);

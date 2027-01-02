@@ -11,10 +11,7 @@ import {
 } from "@/app/shell/commands/admin-pages";
 import { memberEntries, nonMemberEntries } from "@/app/shell/commands/member-pages";
 import { useConversationInNavigation } from "@/app/shell/use-conversation-in-navigation";
-import {
-	manageSearchOf,
-	viewSearchOf,
-} from "@/areas/organizations/membership/people/people-address";
+import { manageSearchOf, viewSearchOf } from "@/areas/context/people/people-address";
 import { LineTabsRail, PageTabLink } from "@/components/patterns/details/LineTabsRail";
 import { type PageSection, PageSectionContext } from "@/components/patterns/page/page-section";
 import { ViewManageSwitch } from "@/components/patterns/page/ViewManageSwitch";
@@ -27,23 +24,34 @@ import {
 	routeOf,
 } from "@/domain/navigation/navigation-entry";
 import { entryLabel, type PageId, PAGE_LABELS } from "@/domain/navigation/navigation-labels";
-import { hasMinimumWorkspaceRole } from "@/domain/workspaces/workspace-roles";
+import { resourcesSearch } from "@/modules/learning/resources/resources-search";
+import { hasMinimumWorkspaceRole } from "@/modules/organizations/workspaces/shared/workspace-roles";
 import { rememberPageView } from "@/modules/platform/navigation/shared/page-view";
 import { useAuth } from "@/runtime/auth/AuthContext";
+
+/** What of an address the other page keeps. Each takes the search of the page that is open. */
+interface KeptSearch {
+	onManage: (viewSearch: unknown) => object;
+	onView: (manageSearch: unknown) => object;
+}
+
+/** A list of Learning and its Manage page narrow by the same words, and the resources also by type. */
+const LEARNING_SEARCH: KeptSearch = {
+	onManage: (search) => resourcesSearch.parse(search),
+	onView: (search) => resourcesSearch.parse(search),
+};
 
 /**
  * A page that everybody reads and the page where an admin manages the same thing. Both show the
  * switch between them, when the reader's entry has both.
  */
-const MANAGED: {
-	view: PageId;
-	manage: PageId;
-	/** What of an address the other page keeps. Each takes the search of the page that is open. */
-	kept?: { onManage: (viewSearch: unknown) => object; onView: (manageSearch: unknown) => object };
-}[] = [
+const MANAGED: { view: PageId; manage: PageId; kept?: KeptSearch }[] = [
 	{ view: "teams", manage: "members", kept: { onManage: manageSearchOf, onView: viewSearchOf } },
-	// Only beside the person's own plans: the other tabs of Mentoring are the person's alone.
-	{ view: "your-mentoring-plans", manage: "mentoring-plans" },
+	// Only beside the person's own programs: the other tabs of Mentoring are the person's alone.
+	{ view: "your-programs", manage: "programs" },
+	{ view: "learning-outcomes", manage: "learning-outcomes-setup", kept: LEARNING_SEARCH },
+	{ view: "learning-activities", manage: "learning-activities-setup", kept: LEARNING_SEARCH },
+	{ view: "learning-resources", manage: "learning-resources-setup", kept: LEARNING_SEARCH },
 ];
 
 /** The page that an admin sets up, and the tabs that offer the way to it. */
@@ -143,32 +151,41 @@ function sectionOf(
 					/>
 				}
 			>
-				{tabs.map(({ id, tab, link, view, loadWrites }) => (
-					<CurrentListItem
-						key={id}
-						itemId={id}
-						render={
-							<PageTabLink
-								page={id}
-								render={
-									<Link
-										{...link}
-										data-agent-confirm={loadWrites}
-										// Two views share a path. A search that is not exact lets a filter or a drawer stay open.
-										activeOptions={{ exact: view === undefined, includeSearch: view !== undefined }}
-										onClick={() => {
-											if (view !== undefined && workspaceSlug !== undefined) {
-												rememberPageView(workspaceSlug, entry.id, view);
-											}
-										}}
-									/>
-								}
-							/>
-						}
-					>
-						{tab}
-					</CurrentListItem>
-				))}
+				{tabs.map((tabPage) => {
+					const { id, tab, view, loadWrites } = tabPage;
+					// On Manage, a tab that has a Manage page leads to it, so an admin stays there.
+					const shown = page === managed?.manage ? managedOf(entry, tabPage)?.manage : undefined;
+					const { link } = shown ?? tabPage;
+					return (
+						<CurrentListItem
+							key={id}
+							itemId={id}
+							render={
+								<PageTabLink
+									page={id}
+									render={
+										<Link
+											{...link}
+											data-agent-confirm={loadWrites}
+											// Two views share a path. A search that is not exact lets a filter or a drawer stay open.
+											activeOptions={{
+												exact: view === undefined,
+												includeSearch: view !== undefined,
+											}}
+											onClick={() => {
+												if (view !== undefined && workspaceSlug !== undefined) {
+													rememberPageView(workspaceSlug, entry.id, view);
+												}
+											}}
+										/>
+									}
+								/>
+							}
+						>
+							{tab}
+						</CurrentListItem>
+					);
+				})}
 			</CurrentList>
 		) : null,
 		actions: managed ? (

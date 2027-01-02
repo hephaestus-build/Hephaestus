@@ -10,13 +10,8 @@ export const adapter = {
 	...tool,
 	...nativeViews(async () => import("@/integrations/outline/items/document/Preview")),
 	workPage: "documents",
-	item: async (path, signal) => {
-		const { readDocument } = await import("./items/document/read-document");
-		return readDocument(path, signal);
-	},
 	activityMeasures: [
 		{
-			key: "outline.document",
 			kind: "outline.document",
 			states: ["ACTIVE", "ARCHIVED"],
 			label: "Documents",

@@ -11,9 +11,9 @@ import type {
 } from "../types.gen";
 
 /**
- * Read a competency or a material
+ * Read an outcome, an activity or a resource
  *
- * An archived entry opens too. An entry that was never published is not found.
+ * An archived entry opens too. An entry that was never published is not found. The place of a resource in the work of the team is there only if you can open it.
  */
 export const getLearningEntry = <ThrowOnError extends boolean = false>(
 	options: Options<GetLearningEntryData, ThrowOnError>,

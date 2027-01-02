@@ -12,7 +12,10 @@ import { SubjectChecks } from "./SubjectChecks";
 import { WorkEvidenceList } from "./WorkEvidenceList";
 
 const quoted = (label: string, partType: string, quote: string) => (
-	<WorkEvidenceList label={label} evidence={[{ kind: "LOCATION", partType, open: true, quote }]} />
+	<WorkEvidenceList
+		label={label}
+		evidence={[{ kind: "LOCATION", ofReviewedWork: true, partType, open: true, quote }]}
+	/>
 );
 
 const findings = (

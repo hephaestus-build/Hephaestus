@@ -27,8 +27,7 @@ public record PullRequestBefore(
         return new PullRequestBefore(
                 stored.getState() == GitHubWork.State.OPEN,
                 stored.mergeKnown() ? merged(stored) : null,
-                // A row that a GitHub comment created has no head, and says "not a draft" without knowing it.
-                (stored.isDraft() || head != null) ? stored.isDraft() : null,
+                stored.getDraft(),
                 head);
     }
 
@@ -41,7 +40,7 @@ public record PullRequestBefore(
             events.add(new ScmDomainEvent.PullRequestSynchronized(
                     data, context.withSourceKey(ScmEventIdentity.push(now.getId(), head, newHead))));
         }
-        if (draft != null && draft != now.isDraft()) {
+        if (draft != null && now.getDraft() != null && !draft.equals(now.getDraft())) {
             events.add(
                     draft
                             ? new ScmDomainEvent.PullRequestReady(data, dated(now, "ready", context))

@@ -42,7 +42,7 @@ The next pass of the erasure reads the ended action and stores the outcome on it
 
 One executor carries out the actions on every server replica.
 [ADR 0079](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0079-one-agent-system.md) records why there is one outbox.
-The code is in `server/application/src/main/java/de/tum/cit/aet/hephaestus/context/commands/action/`.
+The code is in `server/application/src/main/java/de/tum/cit/aet/hephaestus/context/actions/outbox/`.
 
 ## Enqueue an effect
 
@@ -211,6 +211,8 @@ It skips each action that another transaction holds, so it waits for none of the
 The deadline moves only when a server claims the head. If no server runs, or if an unresolved write holds the lane, the deadline can pass.
 When the suspension ends, the actions run in the order of the lane. If the write of an action may have started before, the action reads back first.
 If an admin suspends the workspace in the meantime, the table above applies.
+The same rules apply while an admin [pauses the connection](./lifecycles#a-paused-connection), with one difference.
+A removal by `IntegrationOutbox` goes out during that pause. It waits only while the provider suspends the tool.
 
 ## The lease and the fence
 
@@ -367,6 +369,8 @@ If the history cannot be read or has more pages, the attempt keeps the marker an
 ## Retention and erasure
 
 The executor deletes an ended action 30 days after it ended.
+It keeps a completed write of a shared conversation, and its completed removal, while the `item` row exists.
+Without these rows, `IntegrationOutbox` can no longer show, correct, or remove the comment.
 For a notice, 30 days is longer than its expiry, so a late redelivery of the event still finds the idempotency key.
 
 `ActionPersonDataCatalog` deletes actions addressed to the erased account or its exact native provider identities.
@@ -442,7 +446,7 @@ An action under a live attempt lease stays pending.
 After the lift, an instance admin can hold sends again from now (`POST /admin/restore-barrier/hold`).
 The request names the lift with the exact `heldSince` and `liftedAt` strings from the report.
 The transaction locks that lift and calls `RestoreBarrier.raise` to mark all live actions.
-It then records the previous hold and lift times, the new hold time and the number of marked actions in the audit log.
+It then records the previous hold and lift times, the new hold time and the number of marked actions in the change log.
 If the audit write fails, the transaction rolls back the new hold and its marks.
 A stopped send stays stopped.
 

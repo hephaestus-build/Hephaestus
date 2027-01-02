@@ -10,9 +10,9 @@ import type {
 } from "../types.gen";
 
 /**
- * Delete an entry that nothing names
+ * Delete an entry that nobody published
  *
- * Nothing brings it back. Members keep their goals for this competency, with the name that they chose.
+ * Nothing brings it back. A published entry stays: archive it.
  */
 export const deleteLearningEntry = <ThrowOnError extends boolean = false>(
 	options: Options<DeleteLearningEntryData, ThrowOnError>,

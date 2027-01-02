@@ -1,7 +1,7 @@
 ---
 format: hephaestus.practice/1
 name: Link the change to the issue it implements
-kind: change
+kind: pull_request
 group: issue-traceability-and-lifecycle
 reviewOn:
   events:

@@ -4,16 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.Dependency;
 import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaModifier;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataDeliveryController;
 import de.tum.cit.aet.hephaestus.accounts.privacy.export.ExportGenerationWorker;
 import de.tum.cit.aet.hephaestus.platform.privacy.ExportRunner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.HoldsWorkspaceRows;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.IntegrationTables;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataRows;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
 import java.util.List;
 import java.util.Locale;
 import org.junit.jupiter.api.Test;
@@ -31,8 +31,9 @@ class DataOwnerArchitectureTest extends HephaestusArchitectureTest {
                         .map(Enum::name)
                         .toList());
         var catalogs = classes.stream()
-                .filter(type -> type.isAnnotatedWith(PersonDataStores.class)
-                        || (type.isAssignableTo(IntegrationTables.class) && !type.isInterface()))
+                .filter(type -> type.isAssignableTo(PersonDataCatalog.class)
+                        && !type.isInterface()
+                        && !type.getModifiers().contains(JavaModifier.ABSTRACT))
                 .toList();
         assertThat(owners.stream()
                         .flatMap(type -> type.getConstructors().stream())
@@ -72,6 +73,19 @@ class DataOwnerArchitectureTest extends HephaestusArchitectureTest {
                 .containsExactly(PersonDataRows.class.getName());
     }
 
+    @Test
+    void shouldRunEveryErasureStepThroughTheRunner() {
+        var calls = classes.stream()
+                .flatMap(type -> type.getAccessesFromSelf().stream())
+                .filter(call -> call.getTargetOwner().isEquivalentTo(DataOwner.Step.class))
+                .filter(call -> List.of("prepare", "lockWorkspaces", "erase").contains(call.getName()))
+                .toList();
+        assertThat(calls).extracting(call -> call.getName()).contains("prepare", "lockWorkspaces", "erase");
+        assertThat(calls)
+                .extracting(call -> call.getOriginOwner().getName())
+                .containsOnly(ExportRunner.class.getPackageName() + ".PersonDataRunner");
+    }
+
     /** Platform runs erasure through each data owner. Only a store or its owner may name the stores' types. */
     @Test
     void shouldLetTheRunnerOfAnErasureNameOnlyTheOwners() {
@@ -81,10 +95,13 @@ class DataOwnerArchitectureTest extends HephaestusArchitectureTest {
                                 && !type.isAssignableTo(PersonDataContributor.class)
                                 && !type.isAssignableTo(DataOwner.class))
                         .flatMap(type -> type.getDirectDependenciesFromSelf().stream())
-                        .filter(dependency ->
-                                List.of(PersonDataCatalog.class, PersonDataContributor.class, HoldsWorkspaceRows.class)
-                                        .stream()
-                                        .anyMatch(dependency.getTargetClass()::isAssignableTo))
+                        .filter(dependency -> List.of(
+                                        PersonDataCatalog.class,
+                                        PersonDataContributor.class,
+                                        HoldsWorkspaceRows.class,
+                                        OwnedStores.class)
+                                .stream()
+                                .anyMatch(dependency.getTargetClass()::isAssignableTo))
                         .map(Dependency::getDescription))
                 .isEmpty();
     }

@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
 import { assert, expect, it } from "vitest";
+import { useModelBindings } from "@/modules/ai/models/assignments/use-model-bindings";
 
 import { listPracticesQueryKey } from "@/api/@tanstack/react-query.gen";
 import { server } from "@/mocks/server";
@@ -30,7 +31,7 @@ it("keeps the setup summary in error until all reads Retry started finish", asyn
 	const practices = holdReadRetry("*/workspaces/acme/practices", () => HttpResponse.json([]));
 	const bindings = holdReadRetry("*/workspaces/acme/model-assignments", unavailable);
 	const client = testQueryClient();
-	const { result } = renderHook(() => useWorkspaceSetup("acme"), {
+	const { result } = renderHook(() => useWorkspaceSetup("acme", useModelBindings("acme")), {
 		wrapper: ({ children }: { children: ReactNode }) => (
 			<QueryClientProvider client={client}>{children}</QueryClientProvider>
 		),

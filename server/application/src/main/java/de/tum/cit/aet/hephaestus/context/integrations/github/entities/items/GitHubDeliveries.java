@@ -4,9 +4,9 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionClient
 import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Address;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Kind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
@@ -44,24 +44,26 @@ public class GitHubDeliveries {
     public void pull(Event event, GitHubPullRequestEventDTO payload, EventSteps steps) {
         var pull = payload.pullRequest();
         if (pull == null || pull.head() == null || payload.repository() == null) return;
-        var kind = switch (payload.actionType()) {
-            case OPENED -> Kind.OPENED;
-            case READY_FOR_REVIEW -> Kind.READY;
-            case SYNCHRONIZE -> Kind.VERSION;
-            case CLOSED, REOPENED, CONVERTED_TO_DRAFT -> Kind.STATE;
+        var type = switch (payload.actionType()) {
+            case OPENED -> EventType.OPENED;
+            case READY_FOR_REVIEW -> EventType.READY_FOR_REVIEW;
+            case SYNCHRONIZE -> EventType.NEW_VERSION;
+            case CLOSED -> pull.isMerged() ? EventType.MERGED : EventType.CLOSED;
+            case REOPENED -> EventType.REOPENED;
+            case CONVERTED_TO_DRAFT -> EventType.EDITED;
             default -> null;
         };
-        if (kind == null) return;
+        if (type == null) return;
         var subject =
                 find(event, payload.repository().fullName(), pull.number()).orElse(null);
         if (subject == null
                 || !ItemKind.GITHUB_PULL_REQUEST.equals(subject.kind().value())) return;
         var state = pull.isMerged()
                 ? "merged"
-                : pull.isDraft() ? "draft" : Objects.requireNonNullElse(pull.state(), "open");
+                : Boolean.TRUE.equals(pull.isDraft()) ? "draft" : Objects.requireNonNullElse(pull.state(), "open");
         var fact = new Change(
                 subject.itemId(),
-                kind,
+                type,
                 state,
                 new ProviderVersion(pull.head().sha()),
                 pull.author(),
@@ -131,12 +133,12 @@ public class GitHubDeliveries {
             @Nullable Instant at) {
         // The native deletion handler already withdraws receipts and erases the comment.
         // A verified deletion must also finish when the workspace cannot open a client.
-        var kind = switch (action) {
-            case "created" -> Kind.MESSAGE_ADDED;
-            case "edited" -> Kind.MESSAGE_EDITED;
+        var type = switch (action) {
+            case "created" -> EventType.COMMENT_ADDED;
+            case "edited" -> EventType.COMMENT_EDITED;
             default -> null;
         };
-        if (kind == null) return;
+        if (type == null) return;
         var subject = find(event, repository, number).orElse(null);
         if (subject == null
                 || (review
@@ -172,7 +174,7 @@ public class GitHubDeliveries {
         if (state == null) return;
         var change = new Change(
                 subject.itemId(),
-                kind,
+                type,
                 state.threadState(),
                 state.version(),
                 author,

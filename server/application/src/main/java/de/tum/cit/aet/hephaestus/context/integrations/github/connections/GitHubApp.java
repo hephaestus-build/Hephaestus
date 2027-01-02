@@ -11,4 +11,9 @@ public interface GitHubApp {
 
     /** The ID of this server's App; 0 without one. */
     long appId();
+
+    /** Check the installation itself. An owner may still need to approve a change to the App. */
+    Permissions permissions(long installationId);
+
+    record Permissions(boolean discussions, boolean projects, boolean organization) {}
 }

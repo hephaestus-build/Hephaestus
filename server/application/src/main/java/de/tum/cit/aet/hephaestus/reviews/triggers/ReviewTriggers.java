@@ -1,17 +1,18 @@
 package de.tum.cit.aet.hephaestus.reviews.triggers;
 
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Observed;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
+import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.FoundBy;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventDefinition;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventDefinition.Signal;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ProviderOccasion;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.runs.OccasionKind;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewPermission;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -26,33 +27,27 @@ import org.springframework.stereotype.Component;
 public class ReviewTriggers {
     private final WorkspaceQueries workspaces;
     private final ItemDescriptorRegistry descriptors;
+    private final IntegrationManifestRegistry manifests;
     private final ItemIndexService items;
     private final ReviewPermission permission;
 
-    private Optional<ItemEventName> event(Observed source, ItemKind kind) {
+    private Optional<EventType> event(Observed source, ItemKind kind) {
         var fact = source.event();
-        Signal signal = switch (fact.kind()) {
-            case OPENED -> Signal.OPENED;
-            case READY -> Signal.READY;
-            case VERSION -> Signal.VERSION;
-            case STATE ->
-                switch (fact.state()) {
-                    case "closed" -> Signal.CLOSED;
-                    case "merged" -> Signal.MERGED;
-                    case "archived" -> Signal.ARCHIVED;
-                    default -> Signal.OTHER;
-                };
-            default -> Signal.OTHER;
-        };
-        if (signal == Signal.OTHER || (!signal.terminal() && fact.version().isEmpty())) return Optional.empty();
-        return descriptors
-                .descriptorFor(kind)
-                .filter(descriptor -> descriptor.reviewable())
-                .flatMap(descriptor -> descriptor.events().stream()
-                        .filter(event ->
-                                event.trigger() == ItemEventDefinition.Trigger.PROVIDER && event.signal() == signal)
-                        .map(ItemEventDefinition::name)
-                        .findFirst());
+        return Optional.of(fact.type())
+                .filter(type -> descriptors
+                        .descriptorFor(kind)
+                        .filter(ItemDescriptor::reviewable)
+                        .isPresent())
+                .filter(type -> reported(kind, type))
+                .filter(type -> OccasionKind.ends(type) || fact.version().isPresent());
+    }
+
+    private boolean reported(ItemKind kind, EventType name) {
+        return manifests
+                .kind(kind)
+                .map(declared -> declared.events().get(name))
+                .filter(use -> !use.byClock())
+                .isPresent();
     }
 
     public boolean enabled(Observed source, ItemKind kind) {
@@ -87,11 +82,8 @@ public class ReviewTriggers {
     /** Runs synchronously while the importer holds the selected connection and generation. */
     @EventListener
     public void record(ProviderOccasion event) {
-        var descriptor = descriptors.descriptorFor(event.item().kind()).orElseThrow();
-        if (descriptor.events().stream()
-                .noneMatch(entry ->
-                        entry.name().equals(event.name()) && entry.trigger() == ItemEventDefinition.Trigger.PROVIDER))
+        if (!reported(event.item().kind(), event.name()))
             throw new IllegalArgumentException("The item has no such provider event");
-        items.recordObservation(descriptor, event);
+        items.recordObservation(event);
     }
 }

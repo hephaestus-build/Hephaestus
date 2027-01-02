@@ -18,6 +18,47 @@ import org.springframework.dao.PermissionDeniedDataAccessException;
 @ExtendWith(TestDatabaseCleanup.class)
 class PublishedViewsDatabaseTest {
     @Test
+    void shouldShowTheKeyOfADraftAndOnlyPublishedWordsOfThisWorkspace() {
+        var database = TestDatabaseCleanup.createMigratedDatabase("learning_views");
+        NativeOrganization.seed(database);
+        NativeOrganization.workspaces(database, 978001, 978002);
+        var owner = NativeOrganization.bind(database);
+        execute(owner, """
+                INSERT INTO learning_entry(id,workspace_id,key,type,position)
+                VALUES (1,978001,'testing','COMPETENCY',0),(2,978001,'naming','PRACTICE',NULL),
+                       (3,978002,'testing','COMPETENCY',0);
+                INSERT INTO learning_entry_version(id,workspace_id,learning_entry_id,type,source,number,name,summary,
+                                                   published_at)
+                VALUES (11,978001,1,'COMPETENCY',NULL,1,'Original','First',now()),
+                       (12,978001,1,'COMPETENCY',NULL,2,'Current','Second',now()),
+                       (13,978001,1,'COMPETENCY',NULL,3,'Draft','Hidden',NULL),
+                       (21,978001,2,'PRACTICE','PAGE',1,'New','Hidden',NULL),
+                       (31,978002,3,'COMPETENCY',NULL,1,'Other','Separate',now());
+                UPDATE learning_entry SET state='ACTIVE',current_version_id=12 WHERE id=1;
+                UPDATE learning_entry SET state='ACTIVE',current_version_id=31 WHERE id=3;
+                """);
+
+        var first = inWorkspace(owner, 978001);
+        var second = inWorkspace(owner, 978002);
+        String entries = "SELECT concat_ws('|',key,type,state,current_version_id) FROM learning_entry_view ORDER BY id";
+        assertThat(column(first, entries)).containsExactly("testing|COMPETENCY|ACTIVE|12", "naming|PRACTICE|DRAFT");
+        assertThat(column(second, entries)).containsExactly("testing|COMPETENCY|ACTIVE|31");
+        String versions = """
+                SELECT concat_ws('|',learning_entry_id,number,name,summary) FROM learning_entry_version_view ORDER BY id
+                """;
+        assertThat(column(first, versions)).containsExactly("1|1|Original|First", "1|2|Current|Second");
+        assertThat(column(second, versions)).containsExactly("3|1|Other|Separate");
+        assertReadOnly(first, "learning_entry_view");
+        assertReadOnly(first, "learning_entry_version_view");
+    }
+
+    private static TestDatabase inWorkspace(TestDatabase owner, long workspace) {
+        var app = PostgreSQLTestContainer.asApplication(owner);
+        return new TestDatabase(
+                app.jdbcUrl() + "%20-c%20hephaestus.owner_workspace=" + workspace, app.username(), app.password());
+    }
+
+    @Test
     void shouldOnlyReadRowsOfTheCallingOrganization() {
         var database = TestDatabaseCleanup.createMigratedDatabase("published_views");
         NativeOrganization.seedWork(database);
@@ -45,6 +86,20 @@ class PublishedViewsDatabaseTest {
                 INSERT INTO account(id,display_name,status) VALUES (978103,'Second','ACTIVE');
                 INSERT INTO membership(workspace_id,account_id,review_selected) VALUES (978101,978103,false)
                 """);
+        execute(first, """
+                INSERT INTO identity(id,account_id,server_id,provider_user_key,linked_via,disabled_at)
+                VALUES (978012,978003,978007,'42','SIGN_IN',NULL),(978013,978003,978007,'43','SIGN_IN',now())
+                """);
+        String links = """
+                SELECT concat_ws('|',account_id,server_id,provider_user_key,provider_team_id,status,display_name)
+                FROM standing_link_view JOIN account_view USING (account_id)
+                """;
+        assertThat(column(first, links)).containsExactly("978003|978007|42||ACTIVE|First");
+        assertThat(column(second, links)).isEmpty();
+        assertThat(column(second, "SELECT display_name FROM account_view")).containsExactly("Second");
+        assertReadOnly(first, "standing_link_view");
+        assertReadOnly(first, "account_view");
+
         String members = "SELECT concat_ws('|',workspace_id,review_selected) FROM member_view";
         assertThat(column(first, members)).containsExactly("978001|t");
         assertThat(column(second, members)).containsExactly("978101|f");
@@ -63,6 +118,25 @@ class PublishedViewsDatabaseTest {
         var workspace = NativeOrganization.inWorkspace(first, 978001);
         var otherWorkspace = NativeOrganization.inWorkspace(first, 978002);
         var otherOrganization = NativeOrganization.inWorkspace(second, 978101);
+        execute(first, """
+                INSERT INTO provider_user(id,server_id,provider_user_key,name,login,avatar_url,html_url)
+                VALUES (978011,978007,'42','First','first','https://example.test/a','https://example.test/first')
+                """);
+        String people = """
+                SELECT concat_ws('|',id,server_id,provider_user_key,provider_team_id,name,login,avatar_url,html_url)
+                FROM provider_user_view
+                """;
+        assertThat(column(first, people))
+                .containsExactly("978011|978007|42||First|first|https://example.test/a|https://example.test/first");
+        assertThat(column(second, people)).isEmpty();
+        assertReadOnly(first, "provider_user_view");
+
+        String imports =
+                "SELECT concat_ws('|',workspace_id,item_id,connection_id,parent_item_id) FROM item_connection_view";
+        assertThat(column(first, imports)).containsExactly("978001|978006|978008");
+        assertThat(column(second, imports)).isEmpty();
+        assertReadOnly(first, "item_connection_view");
+
         String items = "SELECT id FROM current_item";
         assertThat(column(workspace, items)).containsExactly("978006");
         assertThatThrownBy(() -> column(first, items))
@@ -74,7 +148,7 @@ class PublishedViewsDatabaseTest {
 
         execute(first, """
                 INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by)
-                VALUES (gen_random_uuid(),978001,978006,'github.pull_request.opened','v1',now(),'SYNC')
+                VALUES (gen_random_uuid(),978001,978006,'opened','v1',now(),'SYNC')
                 """);
         String events = "SELECT item_id FROM current_item_event";
         assertThat(column(workspace, events)).containsExactly("978006");
@@ -94,9 +168,11 @@ class PublishedViewsDatabaseTest {
                 VALUES (gen_random_uuid(),978001,'RUNTIME_SESSION','CONVERSATION_TURN',gen_random_uuid(),
                         'CHAT','{"role":"personal","end":"usable"}',now(),now(),'session-call');
                 INSERT INTO llm_usage_event(id,workspace_id,job_type,source_type,source_id,model_kind,
-                                            runtime_attempt,occurred_at,started_at,runtime_call,review_id)
+                                            runtime_attempt,occurred_at,started_at,runtime_call,review_id,
+                                            model,source_attempt)
                 SELECT gen_random_uuid(),workspace_id,'RUNTIME_REVIEW','REVIEW_JOB',gen_random_uuid(),
-                       'CHAT','{"end":"usable"}',now(),now(),'review-call',id
+                       'CHAT','{"end":"usable"}',now(),now(),'review-call',id,
+                       'model-a',2
                 FROM review WHERE workspace_id=978001 AND item_id=978006
                 """);
         String usage = "SELECT concat_ws('|',workspace_id,runtime_call,attempt_end) FROM run_usage";
@@ -106,6 +182,13 @@ class PublishedViewsDatabaseTest {
                 SELECT column_name FROM information_schema.columns
                 WHERE table_schema='public' AND table_name='run_usage'
                 """)).doesNotContain("session_role");
+        String call = """
+                SELECT concat_ws('|',model,source_attempt) FROM run_usage
+                WHERE workspace_id=978001 AND runtime_call='review-call' AND id IS NOT NULL AND source_id IS NOT NULL
+                ORDER BY source_attempt DESC LIMIT 1
+                """;
+        assertThat(column(first, call)).containsExactly("model-a|2");
+        assertThat(column(second, call)).isEmpty();
         assertReadOnly(first, "run_usage");
     }
 
@@ -130,17 +213,9 @@ class PublishedViewsDatabaseTest {
         String participants = "SELECT work_id FROM scm_work_participant";
         assertThat(column(first, participants)).containsExactlyInAnyOrder("978008", "978018");
         assertThat(column(second, participants)).containsExactlyInAnyOrder("978108", "978118");
-        String parents = """
-                SELECT p.id FROM scm_item_row r JOIN scm_review_parent p ON p.id=r.parent_row_id
-                WHERE r.kind='github.pull_request_review'
-                """;
-        assertThat(column(first, parents)).containsExactly("978008");
-        assertThat(column(second, parents)).containsExactly("978108");
-
         for (String view : new String[] {
             "github.place_row",
             "github.item_row",
-            "github.review_parent",
             "github.work_row",
             "github.work_participant",
             "gitlab.place_row",
@@ -149,7 +224,6 @@ class PublishedViewsDatabaseTest {
             "gitlab.work_participant",
             "public.scm_place_row",
             "public.scm_item_row",
-            "public.scm_review_parent",
             "public.scm_work_row",
             "public.scm_work_participant"
         }) {

@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans.Prob
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.People;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Touch;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.plans.goals.Goals;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.profile.preferences.FeedbackPreferenceOnItem;
 import de.tum.cit.aet.hephaestus.profile.preferences.FeedbackPreferenceRepository;
@@ -33,6 +34,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** Whose feedback preferences the shared session of an item gets. */
 class FeedbackPreferencesOnItemIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String SHORT = "Give me one sentence";
+
+    @Autowired
+    private Goals goals;
 
     @Autowired
     private Profiles profiles;
@@ -84,7 +88,7 @@ class FeedbackPreferencesOnItemIntegrationTest extends AbstractWorkspaceIntegrat
         prefer(author, "item", Long.toString(item), "Be brief here");
         prefer(author, "practice", "a-practice-of-another-workspace", "Elsewhere");
         prefer(author, "item", Long.toString(item + 1), "On other work");
-        profiles.saveGoalFromSession(ws, author, null, "goal", "Write smaller tests", "active");
+        goals.saveFromSession(ws, author, null, "goal", "Write smaller tests", "active");
 
         String name = owner.queryForObject(
                 "SELECT v.name FROM practice p JOIN practice_version v ON v.id = p.current_version_id WHERE p.id = ?",
@@ -221,7 +225,7 @@ class FeedbackPreferencesOnItemIntegrationTest extends AbstractWorkspaceIntegrat
                 """, item, ws);
         owner.update("""
                 INSERT INTO item_news(item_id,workspace_id,n,news_id,what,touches,stops)
-                VALUES (?,?,1000,'question','MESSAGE_ADDED',ARRAY['thread:9',?],'ONCE')
+                VALUES (?,?,1000,'question','comment_added',ARRAY['thread:9',?],'ONCE')
                 """, item, ws, Touch.person(account));
     }
 }

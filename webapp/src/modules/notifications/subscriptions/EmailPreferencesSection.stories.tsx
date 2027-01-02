@@ -110,7 +110,11 @@ export const DeliveryNotConfigured = meta.story({
 export const Saving = meta.story({
 	args: { state: { ...ready, pending: true } },
 	play: async ({ canvas }) => {
-		await expectUnavailable(canvas.getByRole("switch", { name: "Connection alerts" }));
+		const alerts = canvas.getByRole("switch", { name: "Connection alerts" });
+		alerts.focus();
+		await userEvent.keyboard(" ");
+		await expect(ready.onChange).not.toHaveBeenCalled();
+		await expect(alerts).toHaveFocus();
 		await expect(
 			await canvas.findByText("Saving email choices…", {}, { timeout: 2000 }),
 		).toHaveAttribute("role", "status");

@@ -14,9 +14,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
-import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.StoredWorkReads;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
@@ -53,11 +51,10 @@ import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 class ProductItemQueryTest extends BaseUnitTest {
-    final ItemDescriptorRegistry descriptors = mock();
     final WorkItems rows = mock(WorkItems.class);
     final WorkPins source = mock(WorkPins.class);
     final ItemReaders readers = mock();
-    final WorkRead<?, ?, ?> integration = mock();
+    final WorkRead<?> integration = mock();
     final ProductItemQuery query = queryFor(source);
 
     private ProductItemQuery queryFor(WorkPins reader) {
@@ -68,7 +65,7 @@ class ProductItemQueryTest extends BaseUnitTest {
         lenient()
                 .when(stored.reader(any(ItemRef.class)))
                 .thenAnswer(call -> Optional.of(integration).filter(read -> reader.supports(call.getArgument(0))));
-        return new ProductItemQuery(rows, stored, readers, descriptors, mock(ReviewWriters.class), mock());
+        return new ProductItemQuery(rows, stored, readers, mock(ReviewWriters.class), mock());
     }
 
     @Test
@@ -175,7 +172,7 @@ class ProductItemQueryTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"github.repository", "github.pull_request_review", "slack.thread", "outline.document"})
+    @ValueSource(strings = {"github.repository", "slack.thread", "outline.document"})
     void shouldNotReadTheSourceWhenTheKindHasNoComparableWorkVersion(String kind) {
         stored(kind, null);
 
@@ -244,7 +241,6 @@ class ProductItemQueryTest extends BaseUnitTest {
         var base = "a".repeat(40);
         var head = "b".repeat(40);
         var version = ScmVersion.pullRequest(base, head, "title", "before");
-        when(descriptors.require(item.kind())).thenReturn(new PullRequestItemDescriptor());
         when(source.supports(item)).thenReturn(true);
         when(source.currentVersion(item))
                 .thenReturn(Optional.of(ScmVersion.pullRequest(base, head, "title", "after")))
@@ -267,7 +263,7 @@ class ProductItemQueryTest extends BaseUnitTest {
 
     @Test
     void aSubmittedBoardIsComparedWithTheSubmissionItNames() {
-        var item = new ItemRef(1, 2, new ItemKind("design.board"), null);
+        var item = new ItemRef(1, 2, new ItemKind("figma.board"), null);
         var version = new ItemVersion(UUID.randomUUID().toString(), null);
         var pinned = new ItemSnapshot(
                 item,

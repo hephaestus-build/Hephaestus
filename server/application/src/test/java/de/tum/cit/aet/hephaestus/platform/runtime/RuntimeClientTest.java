@@ -31,9 +31,9 @@ class RuntimeClientTest {
         var json = JsonMapper.builder().build();
         var requests = new LinkedBlockingQueue<String>();
         var declarations = json.readTree("""
-                {"inputs":["work"],"roles":["judge"],"kinds":["note"],"parts":["body"],"relations":["mentions"]}
+                {"inputs":["work"],"roles":["judge"],"kinds":["note"],"partTypes":["text"],"relations":["mentions"]}
                 """);
-        var diagnostic = "workflow.ts:3: Unknown name \"title\". Choose from body.";
+        var diagnostic = "workflow.ts:3: Unknown name \"title\". Choose from text.";
         var server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         server.createContext("/", exchange -> {
             requests.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));

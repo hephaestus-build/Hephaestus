@@ -27,7 +27,7 @@ export const setCompetencyOrder = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/learning/competencies/order",
+		url: "/workspaces/{workspaceSlug}/learning/outcomes/order",
 		...options,
 		headers: {
 			"Content-Type": "application/json",

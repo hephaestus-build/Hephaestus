@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connect
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberConnections;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.web.errors.PreconditionFailedException;
 import de.tum.cit.aet.hephaestus.platform.web.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -125,7 +126,8 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
                 resourceRegistrations,
                 erasures,
                 tools,
-                mock(MemberConnections.class));
+                mock(MemberConnections.class),
+                mock(OwnerScope.class));
         lenient()
                 .when(tools.connectableKinds())
                 .thenReturn(TestTool.connectable().collect(Collectors.toSet()));

@@ -304,7 +304,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
     }
 
     /** The thread that a reply to this comment names. GitHub has no threads here, so each comment is its own. */
-    static String thread(long commentId) {
+    public static String thread(long commentId) {
         return "issue:" + commentId;
     }
 

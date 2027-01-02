@@ -6,12 +6,17 @@ import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { OPENS_CONVERSATION } from "@/modules/platform/navigation/shared/open-confirmation";
 
 import { ActivityLogContainer } from "./ActivityLogContainer";
-import { ConnectedToolsContainer } from "./ConnectedToolsContainer";
 import { ConversationListContainer } from "./ConversationListContainer";
-import { HephaestusActivityPage } from "./HephaestusActivityPage";
+import { HephaestusActivityPage, type HephaestusActivityPageProps } from "./HephaestusActivityPage";
 import { PersonalNotesContainer } from "./PersonalNotesContainer";
 
-export function HephaestusActivityContainer({ workspaceSlug }: { workspaceSlug: string }) {
+export function HephaestusActivityContainer({
+	workspaceSlug,
+	tools,
+}: {
+	workspaceSlug: string;
+	tools: HephaestusActivityPageProps["tools"];
+}) {
 	const queryClient = useQueryClient();
 	return (
 		<HephaestusActivityPage
@@ -36,7 +41,7 @@ export function HephaestusActivityContainer({ workspaceSlug }: { workspaceSlug: 
 			activity={<ActivityLogContainer workspaceSlug={workspaceSlug} />}
 			conversations={<ConversationListContainer workspaceSlug={workspaceSlug} />}
 			notes={<PersonalNotesContainer workspaceSlug={workspaceSlug} />}
-			tools={<ConnectedToolsContainer workspaceSlug={workspaceSlug} />}
+			tools={tools}
 		/>
 	);
 }

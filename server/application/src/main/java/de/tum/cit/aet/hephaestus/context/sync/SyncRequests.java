@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionAccessRestoredEvent;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.connection.SyncConnections;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.web.errors.MaintenanceInProgressException;
@@ -58,7 +58,7 @@ public class SyncRequests {
                                         request.type(),
                                         event.readAfter(),
                                         SyncJobStatus.SUCCESSFUL))) return null;
-                refuseWhileProviderSuspends(workspaceId, connectionId);
+                refuseWhilePaused(workspaceId, connectionId);
                 Optional<SyncJob> active = jobs.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
                         workspaceId, connectionId, SyncJobStatus.ACTIVE);
                 if (active.isPresent()) {
@@ -108,10 +108,10 @@ public class SyncRequests {
         return connection;
     }
 
-    void refuseWhileProviderSuspends(long workspaceId, long connectionId) {
-        if (connections.providerSuspended(workspaceId, connectionId)) {
+    void refuseWhilePaused(long workspaceId, long connectionId) {
+        if (connections.paused(workspaceId, connectionId)) {
             throw new SyncStateConflictException(
-                    "Cannot start sync for connection " + connectionId + " while its provider suspends it");
+                    "Cannot start sync for connection " + connectionId + " while it is paused");
         }
     }
 
@@ -123,6 +123,6 @@ public class SyncRequests {
     }
 
     boolean canStart(long workspaceId, long connectionId) {
-        return isWorkspaceActive(workspaceId) && !connections.providerSuspended(workspaceId, connectionId);
+        return isWorkspaceActive(workspaceId) && !connections.paused(workspaceId, connectionId);
     }
 }

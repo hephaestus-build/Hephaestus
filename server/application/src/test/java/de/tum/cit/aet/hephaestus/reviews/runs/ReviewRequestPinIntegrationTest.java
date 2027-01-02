@@ -208,7 +208,7 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
                                 0,
                                 review.request().requestedById(),
                                 PracticeState.ACTIVE,
-                                null))
+                                false))
                         .getId()));
         var request = ReviewRequest.builder()
                 .workspaceId(review.workspace())
@@ -578,7 +578,7 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
         return Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
             var slug = "another-" + UUID.randomUUID().toString().substring(0, 8);
             var practice = practiceVersions.create(new PracticeVersionService.NewPractice(
-                    workspace, slug, like.getKind(), definition, null, 0, null, PracticeState.ACTIVE, null));
+                    workspace, slug, like.getKind(), definition, null, 0, null, PracticeState.ACTIVE, false));
             long workflow = workflowPackage(workspace, slug, purposes);
             practiceVersions.appendWithWorkflow(practice, definition, new WorkflowPin(workflow, slug), null);
             return practice.getId();

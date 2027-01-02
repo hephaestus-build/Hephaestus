@@ -10,7 +10,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.account.people.People;
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountContactQuery;
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountMembershipQuery;
-import de.tum.cit.aet.hephaestus.context.commands.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.context.actions.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.notifications.delivery.ClosedWorkspaceEmails.Requested;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailMessage;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailNotice.Prepared;
@@ -64,7 +64,8 @@ class ClosedWorkspaceEmailsTest extends BaseUnitTest {
         assertThat(message.text())
                 .contains("The workspace “Delivery team” closed on 10 November 2026 at 15:05 CET,"
                         + " because the Hephaestus app was uninstalled in GitHub.")
-                .contains("keeps the workspace’s data until an owner decides.")
+                .contains(
+                        "deleted its copies of GitHub Discussions and Projects, and keeps the workspace’s other data until an owner decides.")
                 .contains("Installing the app again does not reopen this workspace.")
                 .contains("Open the workspace settings: " + SETTINGS + "\n");
         assertThat(message.html())

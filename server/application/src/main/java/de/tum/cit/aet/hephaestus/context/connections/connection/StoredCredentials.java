@@ -19,9 +19,9 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The stored credential of a connection, for the client of its tool. No other module gets it.
  *
- * <p>Each answer is for a purpose. A workspace that is not active gets none, and nothing is decrypted for it, except for a
- * purpose that the tool allows then. An unreadable credential and an ended connection leave the caller's transaction
- * usable.
+ * <p>Each answer is for a purpose. A workspace that is not active and a paused connection get none, and nothing is
+ * decrypted for them, except for a purpose that the tool allows then or that passes the pause. An unreadable credential
+ * and an ended connection leave the caller's transaction usable.
  */
 @Service
 @RequiredArgsConstructor
@@ -157,18 +157,18 @@ public class StoredCredentials {
      * read of the connection: a workspace that stops between the two reads is then refused.
      */
     public boolean admits(StoredConnection connection, ConnectionPurpose purpose) {
-        return admits(connection.config(), connection.workspaceId(), purpose);
+        return admits(connection.config(), connection.paused(), connection.workspaceId(), purpose);
     }
 
-    private boolean admits(ConnectionConfig config, long workspaceId, ConnectionPurpose purpose) {
+    private boolean admits(ConnectionConfig config, boolean paused, long workspaceId, ConnectionPurpose purpose) {
         return config.purposesWhileInactive().contains(purpose)
-                || SourceConnectionReader.mayAsk(workspaces, workspaceId);
+                || ((!paused || purpose.passesPause()) && SourceConnectionReader.mayAsk(workspaces, workspaceId));
     }
 
     private Optional<StoredCredential> read(Connection connection, ConnectionPurpose purpose) {
         var config = connection.getConfig();
         if (!config.kind().equals(connection.getKind())) return Optional.empty();
-        if (!admits(config, connection.getWorkspaceId(), purpose)) return Optional.empty();
+        if (!admits(config, connection.isPaused(), connection.getWorkspaceId(), purpose)) return Optional.empty();
         return Optional.of(new StoredCredential(StoredConnection.of(connection), token(connection, purpose)));
     }
 

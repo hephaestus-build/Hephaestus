@@ -39,7 +39,7 @@ export const Connecting = meta.story({
 	},
 });
 
-/** A connected account needs nothing. The reconnect is there for a new sign-in with the same account. */
+/** A linked account needs nothing. The reconnect is there for a new sign-in with the same account. */
 export const Connected = meta.story({
 	args: connected,
 	play: async ({ canvas, userEvent }) => {

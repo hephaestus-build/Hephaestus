@@ -14,9 +14,9 @@ import {
 import { levelsOpenedBy } from "@/test/detail-stack";
 
 import { evidenceHiddenProblemDetail, reviewProblemDetail } from "@/mocks/fixtures/review-records";
-import { forgetLevelFolds } from "./level-folds";
+import { forgetFolds } from "@/stories/section-folds";
 import { ProblemLevel } from "./ProblemLevel";
-import { problemLevel } from "./review-levels";
+import { problemLevel } from "./record-levels";
 
 const meta = preview.meta({
 	component: ProblemLevel,
@@ -35,8 +35,8 @@ const meta = preview.meta({
 	),
 	// A fold is kept in this browser, so every story starts with all sections open.
 	beforeEach: () => {
-		forgetLevelFolds("problem");
-		return () => forgetLevelFolds("problem");
+		forgetFolds("problem-level:");
+		return () => forgetFolds("problem-level:");
 	},
 });
 

@@ -6,16 +6,17 @@ import { drawnCharts } from "@/stories/charts";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
-import { feedbackCounts } from "@/mocks/fixtures/review-records";
-import { FEEDBACK_STAGE } from "./feedback-outcomes";
+import { FEEDBACK_STAGE } from "@/app/reviews/feedback-stage";
 import {
 	practiceReviewOverview,
 	quietPracticeReviewOverview,
 	withheldReviewOverview,
 	reviewOverviewScope,
-} from "./overview-fixtures";
+} from "@/mocks/fixtures/review-overview";
+import { feedbackCounts } from "@/mocks/fixtures/review-records";
+import type { PreviousReviewPeriodState } from "./overview-section";
 import { REVIEW_STAGES } from "./pipeline-stages";
-import type { OverviewRegionState, PreviousReviewPeriodState } from "./review-states";
+import type { OverviewRegionState } from "./review-states";
 import { ReviewPipeline } from "./ReviewPipeline";
 
 const PREVIOUS: ReviewOverview = {

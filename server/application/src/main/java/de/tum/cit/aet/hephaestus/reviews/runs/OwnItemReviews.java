@@ -1,7 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.queries.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
@@ -10,6 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.checks.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.findings.dto.CheckListDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckPresentation;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckReaders;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
@@ -41,7 +43,7 @@ public class OwnItemReviews {
     private final CheckPresentation presentation;
     private final CurrentDeveloperLookup developer;
     private final EvidenceAuthorization authorization;
-    private final ItemDescriptorRegistry itemOptions;
+    private final IntegrationManifestRegistry manifests;
     private final ReviewLiveQueryService liveReviews;
     private final RunSummaries runs;
     private final ReviewRequestTransactions transactions;
@@ -148,11 +150,10 @@ public class OwnItemReviews {
     }
 
     private String displayName(String kind, String eventName) {
-        return itemOptions.all().stream()
-                .filter(descriptor -> descriptor.kind().value().equals(kind))
-                .flatMap(descriptor -> descriptor.events().stream())
-                .filter(event -> event.name().value().equals(eventName))
-                .map(event -> event.displayName())
+        return manifests.kind(new ItemKind(kind)).stream()
+                .flatMap(declared -> declared.events().entrySet().stream())
+                .filter(event -> event.getKey().wire().equals(eventName))
+                .map(event -> event.getValue().label())
                 .findFirst()
                 .orElse("Activity recorded");
     }

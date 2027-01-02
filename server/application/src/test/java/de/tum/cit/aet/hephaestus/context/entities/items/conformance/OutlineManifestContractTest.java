@@ -50,8 +50,7 @@ class OutlineManifestContractTest extends ReadOnlyManifestContractTest implement
 
     @Override
     public Webhook webhook() {
-        return new Webhook(
-                new OutlineSubjectParser(), "outline.sub.documents~publish", "document", DocumentEvents.PUBLISHED);
+        return new Webhook(new OutlineSubjectParser(), "outline.sub.documents~publish", "document");
     }
 
     @Override

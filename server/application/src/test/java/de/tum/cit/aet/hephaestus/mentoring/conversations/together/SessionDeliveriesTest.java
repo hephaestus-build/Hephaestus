@@ -134,7 +134,7 @@ class SessionDeliveriesTest {
                     null,
                     wake.session());
             plans.lock(1, 11)
-                    .observed(wake, input, removed ? "MESSAGE_REMOVED" : "MESSAGE_EDITED", List.of(), Stops.NEVER);
+                    .observed(wake, input, removed ? "comment_removed" : "comment_edited", List.of(), Stops.NEVER);
             assertThat(events).isEqualTo(removed ? List.of(wake) : List.of());
         }
     }

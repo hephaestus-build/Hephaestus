@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.notifications.delivery;
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountContactQuery;
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountMembershipQuery.Role;
-import de.tum.cit.aet.hephaestus.context.commands.spi.AlertTool;
+import de.tum.cit.aet.hephaestus.context.actions.spi.AlertTool;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblemAction;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblemChangedEvent;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblemQuery;

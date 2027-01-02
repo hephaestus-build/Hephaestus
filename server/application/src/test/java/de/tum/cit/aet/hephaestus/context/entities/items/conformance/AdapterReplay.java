@@ -14,14 +14,14 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** One synthetic provider exchange and the ordered observations made at the core boundary. */
-final class AdapterReplay {
+public final class AdapterReplay {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final String base;
     private final JsonNode recording;
     private final Map<String, Object> observations = new LinkedHashMap<>();
 
-    AdapterReplay(IntegrationKind kind, String scenario) throws IOException {
+    public AdapterReplay(IntegrationKind kind, String scenario) throws IOException {
         base = "adapter-kit/" + kind.name().toLowerCase(Locale.ROOT) + "/" + scenario;
         recording = read(base + ".derived.json");
         var header = recording.required("header");
@@ -31,25 +31,25 @@ final class AdapterReplay {
         }
     }
 
-    record Webhook(Map<String, String> headers, JsonNode body) {}
+    public record Webhook(Map<String, String> headers, JsonNode body) {}
 
-    Webhook webhook(String name) {
+    public Webhook webhook(String name) {
         return JSON.treeToValue(recording.required("webhooks").required(name), Webhook.class);
     }
 
-    record Response(int status, Map<String, String> headers, JsonNode body) {}
+    public record Response(int status, Map<String, String> headers, JsonNode body) {}
 
-    Response response(String name) {
+    public Response response(String name) {
         return JSON.treeToValue(recording.required("responses").required(name), Response.class);
     }
 
-    void observe(String step, Object value) {
+    public void observe(String step, Object value) {
         assertThat(observations.putIfAbsent(step, value))
                 .as("duplicate step %s", step)
                 .isNull();
     }
 
-    void verify() throws IOException {
+    public void verify() throws IOException {
         String golden = base + ".golden.json";
         JsonNode actual = JSON.valueToTree(observations);
         if ("1".equals(System.getenv("UPDATE_ADAPTER_GOLDENS"))) {

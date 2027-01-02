@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.Issue;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.IssueRepository;
@@ -263,7 +263,7 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
                         workspace.getId(),
                         "github.issue",
                         parent.getId(),
-                        ScmItemEvents.ISSUE_UPDATED.value())
+                        EventType.NEW_VERSION.wire())
                 .stream()
                 .map(GitHubSubIssuesEventHandlerIntegrationTest::required)
                 .toList();

@@ -61,7 +61,7 @@ Past usage keeps the rates that it was charged at.
 
 1. Turn on **Active** for the connection.
 2. Edit the model, turn on **Active**, and select **Save changes**.
-3. Optional: to change who can use the model, select its **Workspace access**. In **Who can use this model**, choose **All workspaces** or **Selected workspaces**, and select **Save access**.
+3. Optional: to change who can use the model, select **Access** in its row. In **Who can use this model**, choose **All workspaces** or **Selected workspaces**, and select **Save access**.
 
 A workspace admin then assigns the model, as [Assign models](/user/ai-models#assign-models) describes.
 [Shared models and your own provider](/user/ai-models#shared-models-and-your-own-provider) lists what the workspace sees of the model.
@@ -83,7 +83,7 @@ Your provider account pays for these questions, and no workspace budget is used.
 People cannot ask such a question yet. This page prepares the models and the budgets.
 Each person must also confirm in their own settings that their AI choice covers these questions.
 
-1. Open **Instance administration → AI models**, and find **Questions outside a workspace**.
+1. As an organization admin, open **Organization administration → Settings → Personal AI**.
 2. Select an **In-house model**, a **Cloud model**, or both. A list shows only the models that **Data handling** declares for it. A model that cannot answer shows the reason, and you cannot select it.
 3. Enter the **Monthly budget for everyone (USD)** and the **Monthly budget for each person (USD)**. There is no default. A month is a calendar month in UTC.
 4. Select **Save settings**.
@@ -300,7 +300,7 @@ A request with a null or missing amount and without `"unlimited": true` gets 422
 To stop all AI work of a workspace, turn off its practice reviews and conversation models, not its budget.
 
 When a budget is reached, its work pauses, as [Set a cap on your own provider](/user/ai-models#set-a-cap-on-your-own-provider) describes.
-The pause shows on the workspace's **AI usage** and **AI models** pages.
+The pause shows in the workspace on **AI models** and on its **Usage and budget** tab.
 Developers can see a reached cap and report it, so plan for support requests.
 
 A cap counts each running call at its upper bound until its usage is measured.
@@ -315,7 +315,7 @@ Hephaestus never estimates tokens or charges.
 #### Unpriced and unmeasured usage [#missing-prices-and-unverified-measurements]
 
 A call of a model without a price, or without a rate that the call uses, has no cost and no upper bound.
-The **AI usage** pages show it as **Unavailable cost**, and the spend that they show is a lower bound.
+The **Usage and budget** pages show it as **Unavailable cost**, and the spend that they show is a lower bound.
 Such a call pauses a capped budget, as [Set a cap on your own provider](/user/ai-models#set-a-cap-on-your-own-provider) describes.
 Do not edit the database to clear a pause.
 

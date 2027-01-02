@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.AccountDeletion;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataErasureHold;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRegistry;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataReplyDeletions;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequestRepository;
@@ -21,6 +22,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataStoreReceipt;
 import de.tum.cit.aet.hephaestus.platform.privacy.PostgresPersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.AdministratorWorkspaceHold;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureNotice;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
@@ -31,6 +33,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.LoggedEvents;
+import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles.ServerStopped;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
@@ -40,6 +43,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -152,24 +157,7 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
                     }
                 };
         var registry = TestDataOwner.registry(preferences, profile);
-        var service = new PersonDataService(
-                new PersonDataScopeResolver(resolver, TestDataOwner.registry(), new AccountOwnerScope(jdbc)),
-                registry,
-                requests,
-                new PersonDataErasureHold(
-                        suppression,
-                        removals,
-                        new PostgresPersonDataCopyFence(Objects.requireNonNull(jdbc.getDataSource()), jdbc),
-                        mock(AdministratorWorkspaceHold.class)),
-                accountDeletion,
-                transactions,
-                mapper,
-                jdbc,
-                new SimpleMeterRegistry(),
-                mock(PrivacyJournal.class),
-                mock(PrivacyJournalShipping.class),
-                replyDeletions,
-                mock(TextErasure.class));
+        var service = service(registry);
         var tx = new TransactionTemplate(transactions);
         var identities = List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "42", null));
         var preview = Objects.requireNonNull(tx.execute(status -> service.preview(adminId, null, identities)));
@@ -239,6 +227,118 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
         service.run(requestId);
         assertThat(firstCalls.get()).isEqualTo(1);
         assertThat(secondCalls.get()).isEqualTo(2);
+    }
+
+    private enum Stop {
+        BEFORE_THE_FIRST_STEP,
+        IN_A_STEP,
+        AFTER_THE_LAST_STEP
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void shouldFinishAConfirmedErasureAfterARestartWithoutAnotherConfirmation(Stop stop) {
+        databaseTestUtils.cleanDatabase();
+        var provider = providers.saveAndFlush(
+                new IdentityProvider(IdentityProviderType.GITLAB, "https://restart.example.test"));
+        var target = users.saveAndFlush(TestUserFactory.createUser(42L, "target", provider));
+        fixtureRows.update("UPDATE provider_user SET name='Target profile' WHERE id=?", target.getId());
+        var administrator = new Account("Administrator");
+        administrator.setOrganizationAdmin(true);
+        long adminId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        var stops = new AtomicBoolean(true);
+        var registry = TestDataOwner.registry(
+                new JdbcPersonDataStore(
+                        namedJdbc,
+                        mapper,
+                        "preferences_step",
+                        "provider_user",
+                        "t.id = ANY(:users) AND t.avatar_url IS NOT NULL",
+                        "id,avatar_url",
+                        "id",
+                        "avatar_url=NULL"),
+                new JdbcPersonDataStore(
+                        namedJdbc,
+                        mapper,
+                        "profile_step",
+                        "provider_user",
+                        "t.id = ANY(:users) AND t.name IS NOT NULL",
+                        "id,name",
+                        "id",
+                        "name=NULL") {
+                    @Override
+                    public void prepareErasure(PersonDataSelection selection, PersonScope frozenScope) {
+                        stopAt(Stop.BEFORE_THE_FIRST_STEP);
+                    }
+
+                    @Override
+                    public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+                        long count = super.erase(selection, frozenScope);
+                        stopAt(Stop.IN_A_STEP);
+                        return count;
+                    }
+
+                    @Override
+                    public PersonDataSelection left(PersonScope person) {
+                        stopAt(Stop.AFTER_THE_LAST_STEP);
+                        return super.left(person);
+                    }
+
+                    private void stopAt(Stop here) {
+                        if (here == stop && stops.getAndSet(false)) throw new ServerStopped();
+                    }
+                });
+        var stopping = service(registry);
+        var tx = new TransactionTemplate(transactions);
+        var identities = List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "42", null));
+        UUID id = Objects.requireNonNull(tx.execute(status -> stopping.preview(adminId, null, identities)))
+                .request()
+                .getId();
+        tx.executeWithoutResult(status -> stopping.requestErasure(id, adminId, true, false));
+
+        assertThatThrownBy(() -> stopping.run(id)).isInstanceOf(ServerStopped.class);
+
+        assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.ERASING);
+        assertThat(profileName(target.getId())).isEqualTo(stop == Stop.AFTER_THE_LAST_STEP ? null : "Target profile");
+
+        var restarted = service(registry);
+        assertThat(requests.dueForErasure()).containsExactly(id);
+        requests.dueForErasure().forEach(restarted::run);
+
+        var completed = requests.findById(id).orElseThrow();
+        assertThat(completed.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertThat(completed.getAdministratorAccountId()).isEqualTo(adminId);
+        assertThat(PersonDataStoreReceipt.read(mapper, completed.getCompletedJson()))
+                .hasSize(2)
+                .allSatisfy((store, receipt) -> assertThat(receipt.count()).isEqualTo(1L));
+        assertThat(preferenceCount(target.getId())).isZero();
+        assertThat(profileName(target.getId())).isNull();
+        assertThat(removals.isRemoved(provider.getId(), "42", null)).isTrue();
+        assertThat(requests.dueForErasure()).isEmpty();
+    }
+
+    /** The service as a server that starts on this database builds it. */
+    private PersonDataService service(PersonDataRegistry registry) {
+        return new PersonDataService(
+                new PersonDataScopeResolver(resolver, TestDataOwner.registry(), new AccountOwnerScope(jdbc)),
+                registry,
+                requests,
+                new PersonDataErasureHold(
+                        suppression,
+                        removals,
+                        new PostgresPersonDataCopyFence(Objects.requireNonNull(jdbc.getDataSource()), jdbc),
+                        mock(AdministratorWorkspaceHold.class)),
+                accountDeletion,
+                transactions,
+                mapper,
+                jdbc,
+                new SimpleMeterRegistry(),
+                mock(PrivacyJournal.class),
+                mock(PrivacyJournalShipping.class),
+                replyDeletions,
+                mock(TextErasure.class),
+                mock(ErasureNotice.class));
     }
 
     private long preferenceCount(Long userId) {

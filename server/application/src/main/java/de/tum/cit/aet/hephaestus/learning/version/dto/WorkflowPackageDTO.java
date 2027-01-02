@@ -10,14 +10,12 @@ import org.jspecify.annotations.Nullable;
 
 @Schema(description = "One version of a workflow package, and the check in it that belongs to the practice")
 public record WorkflowPackageDTO(
-        @Schema(description = "Absent before the workspace accepts a catalog package") @Nullable
-        String workflowVersionId,
+        @NonNull String workflowVersionId,
 
         @Schema(description = "The key of the package in its workspace. The versions of one package share it") @NonNull
         String key,
 
-        @Schema(description = "Absent before the workspace accepts a catalog package") @Nullable
-        Integer version,
+        int version,
 
         @NonNull String name,
 
@@ -28,16 +26,6 @@ public record WorkflowPackageDTO(
         List<String> steps,
 
         @Nullable WorkflowContentDTO content) {
-    public WorkflowPackageDTO(
-            @Nullable String workflowVersionId,
-            String key,
-            @Nullable Integer version,
-            String name,
-            String practiceKey,
-            List<String> steps) {
-        this(workflowVersionId, key, version, name, practiceKey, steps, null);
-    }
-
     public WorkflowPackageDTO {
         steps = List.copyOf(steps);
     }

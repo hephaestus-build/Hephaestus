@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.EvidencePiece;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.EvidenceReader;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryKey;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkChangesDTO;
-import de.tum.cit.aet.hephaestus.context.evidence.CitationSide;
 import java.time.Instant;
 import java.util.List;
 import org.jspecify.annotations.Nullable;

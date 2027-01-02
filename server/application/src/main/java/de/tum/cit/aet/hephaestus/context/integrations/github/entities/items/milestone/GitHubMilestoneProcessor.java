@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.milestone;
 
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.ProviderStateVersion;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.milestone.dto.GitHubMilestoneDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
-import de.tum.cit.aet.hephaestus.context.sync.ProviderStateVersion;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Objects;

@@ -13,7 +13,7 @@ export function useWorkReference({ reference, state, isDraft }: ReferencedWork) 
 	if (!state || !isAvailableReference(reference)) {
 		return reference;
 	}
-	const code = state === "OPEN" && isDraft ? "DRAFT" : state;
+	const code = state === "OPEN" && isDraft === true ? "DRAFT" : state;
 	const signal = artwork?.state?.(reference.kind, code);
 	if (!signal) {
 		return reference;

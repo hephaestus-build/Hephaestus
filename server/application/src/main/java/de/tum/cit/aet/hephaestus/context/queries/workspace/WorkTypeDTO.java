@@ -1,13 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.queries.workspace;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor.Words;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersionScheme;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkType;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.StateUse;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Words;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import org.jspecify.annotations.NonNull;
@@ -17,11 +11,8 @@ import org.jspecify.annotations.Nullable;
 public record WorkTypeDTO(
         @NonNull
         @Schema(
-                description = "The type in addresses and filters, with its tool in front",
+                description = "The kind of the item, with its tool in front. Addresses and filters use it",
                 example = "gitlab.merge_request")
-        String key,
-
-        @NonNull @Schema(description = "The native kind of the item")
         String kind,
 
         @NonNull WorkNounDTO name,
@@ -30,19 +21,10 @@ public record WorkTypeDTO(
         @Schema(description = "In the tool's order. An item is in at most one; empty if the type has only activity")
         List<WorkStatusDTO> statuses,
 
-        @NonNull String group,
-        @NonNull WorkNounDTO part,
         @NonNull List<WorkEventDTO> events,
-        @NonNull List<AboutRole> roles,
-        @NonNull List<String> peopleRoles,
-        @NonNull List<CopyCapability> onWork) {
 
-    @JsonProperty
-    @Schema(description = "The kind of work a practice selects across tools")
-    public @Nullable String practiceKind() {
-        var common = new ItemKind(kind).common();
-        return common.equals(kind) ? null : common;
-    }
+        @Schema(description = "The kind of work a practice selects across tools") @Nullable
+        String practiceKind) {
 
     @Schema(name = "WorkStatus")
     public record WorkStatusDTO(
@@ -53,8 +35,8 @@ public record WorkTypeDTO(
             boolean open,
 
             @Schema(description = "Which people of the item have the next step; absent if it waits for nobody")
-            WorkType.@Nullable WaitsFor waitsFor) {
-        static WorkStatusDTO from(WorkType.Status status) {
+            StateUse.@Nullable WaitsFor waitsFor) {
+        static WorkStatusDTO from(StateUse status) {
             return new WorkStatusDTO(status.code(), status.label(), status.open(), status.waitsFor());
         }
     }
@@ -66,13 +48,12 @@ public record WorkTypeDTO(
     }
 
     public record WorkEventDTO(
-            @NonNull String key,
-            @NonNull String label,
-            @NonNull ItemVersionScheme versionScheme) {
-        @JsonProperty
-        @Schema(description = "The event a practice selects across tools")
-        public String practiceEvent() {
-            return new ItemEventName(key).common();
-        }
-    }
+            @NonNull
+            @Schema(
+                    description = "The event as a practice selects it. An event of each tool has one name",
+                    example = "opened")
+            String key,
+
+            @NonNull @Schema(description = "The event in the words of its tool")
+            String label) {}
 }

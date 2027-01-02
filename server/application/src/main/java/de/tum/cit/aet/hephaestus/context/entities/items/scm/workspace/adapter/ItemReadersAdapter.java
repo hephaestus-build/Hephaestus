@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemSourceAccess;
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.ItemReaders;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
@@ -13,6 +11,8 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.Stored
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.PartlyWrittenItems;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Collection;
 import java.util.HashMap;
@@ -42,7 +42,7 @@ class ItemReadersAdapter implements ItemReaders {
     private final RepositoryReadAccess access;
     private final StoredWorkReader stored;
     private final IdentityProviderLookup providers;
-    private final ScmItemSourceAccess sources;
+    private final PartlyWrittenItems sources;
 
     /** An item with the id of its repository, which is not the id of the repository's own item. */
     private record Located(Stored item, long repositoryId) {}

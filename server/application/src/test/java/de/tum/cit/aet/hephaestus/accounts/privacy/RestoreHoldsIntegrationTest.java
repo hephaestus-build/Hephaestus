@@ -8,11 +8,11 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.account.restore.RestoreHold;
 import de.tum.cit.aet.hephaestus.accounts.account.restore.RestoreHolds;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionExecutor;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionTestSupport;
-import de.tum.cit.aet.hephaestus.context.commands.action.RestoreBarrier;
-import de.tum.cit.aet.hephaestus.context.commands.action.RestoreBarrierReport;
-import de.tum.cit.aet.hephaestus.context.commands.action.RestoreChecks;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionExecutor;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.RestoreBarrier;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.RestoreBarrierReport;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.RestoreChecks;
 import de.tum.cit.aet.hephaestus.operations.recovery.RestoredSendsHold;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestrictedRowRepair;

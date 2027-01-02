@@ -17,7 +17,7 @@ export const tool = {
 		sized.searchParams.set("s", String(pixels));
 		return sized.href;
 	},
-	evidenceKinds: { change: ITEM_KIND.pullRequest, issue: ITEM_KIND.issue },
+	evidenceKinds: { pull_request: ITEM_KIND.pullRequest, issue: ITEM_KIND.issue },
 	nouns: new Map([
 		["scm.team", team],
 		["github.pull_request", pullRequest],

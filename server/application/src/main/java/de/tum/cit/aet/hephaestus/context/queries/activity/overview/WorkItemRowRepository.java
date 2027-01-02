@@ -1,9 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.queries.activity.overview;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess;
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess.Feature;
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess.Source;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ReadableItems;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemReferences;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.place.ScmPlaces;
@@ -11,6 +8,9 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.place.Tool
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PlaceReader.Person;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Feature;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Source;
 import de.tum.cit.aet.hephaestus.context.queries.activity.overview.dto.WorkItemRowDTO;
 import de.tum.cit.aet.hephaestus.context.queries.activity.overview.dto.WorkItemRowDTO.PersonRefDTO;
 import de.tum.cit.aet.hephaestus.context.queries.activity.overview.dto.WorkItemRowDTO.WorkPersonDTO;
@@ -68,7 +68,7 @@ class WorkItemRowRepository {
     private static final String STATUS = "(CASE WHEN w.status IN ('review','merge','open') AND " + CHECKS
             + "='FAILURE' THEN 'failed' WHEN w.status='no_reply' THEN 'open' ELSE w.status END)";
 
-    private static final String TYPE = "(i.source_tool||':'||i.kind)";
+    private static final String TYPE = "i.kind";
     /** The repository or project of the work, with its tool: both tools can give it the same number. */
     private static final String PLACE = "(place.source_tool||':'||place.id)";
 
@@ -87,7 +87,7 @@ class WorkItemRowRepository {
     private static final String ASKED = "unnest(CAST(:askedRepositories AS bigint[]),CAST(:askedWork AS bigint[]))";
     /** Open work that asks a team of these people, that is not theirs and that does not ask them by name. */
     private static final String TEAM_REQUESTS =
-            " AND i.kind" + CHANGES + " AND w.status NOT IN ('draft','merged','closed')"
+            " AND i.kind" + CHANGES + " AND w.draft IS FALSE AND w.status NOT IN ('merged','closed')"
                     + " AND EXISTS (SELECT 1 FROM " + ASKED + " AS asked(repository,work)"
                     + " WHERE asked.repository=w.repository_id AND asked.work=w.id)"
                     + " AND NOT EXISTS (SELECT 1" + PEOPLE + " AND p.role IN ('AUTHOR','REQUESTED','REVIEWER')"
@@ -117,7 +117,7 @@ class WorkItemRowRepository {
     /**
      * A question with its keys resolved for one reader.
      *
-     * @param types the asked types as {@link WorkTypes.Type#code()}; null if no type was asked
+     * @param types the asked types as {@link WorkTypes.Type#key()}; null if no type was asked
      * @param persons the keys of the asked people; null if no person was asked
      * @param users the stored accounts behind {@code persons}, resolved with the rows; null before that
      * @param teams the teams and groups that the question names, resolved in the same way; null if it names none
@@ -204,13 +204,13 @@ class WorkItemRowRepository {
             @Nullable Long upper) {}
 
     private static final String ROW = "SELECT i.id,i.kind,w.id,place.item_id,"
-            + "place.connection_id,i.source_tool,"
+            + "place.connection_id,"
             + STATUS + ",w.created_at," + LAST + "," + ReadableItems.FILES + " ";
-    // Where ROW has these columns. The first six are the reference of the item.
-    private static final int ROW_STATUS = 6;
-    private static final int ROW_OPENED = 7;
-    private static final int ROW_CHANGED = 8;
-    private static final int ROW_FILES = 9;
+    // Where ROW has these columns. The first five are the reference of the item.
+    private static final int ROW_STATUS = 5;
+    private static final int ROW_OPENED = 6;
+    private static final int ROW_CHANGED = 7;
+    private static final int ROW_FILES = 8;
 
     private Admitted admit(long workspaceId, long accountId) {
         return new Admitted(workspaceId, accountId, access.features(workspaceId, accountId));
@@ -594,7 +594,7 @@ class WorkItemRowRepository {
             }
             result.add(new WorkItemRowDTO(
                     Long.toString(id),
-                    types.key((String) row[5], (String) row[1]),
+                    (String) row[1],
                     reference.withItemId(Long.toString(id)),
                     (String) row[ROW_STATUS],
                     named,
@@ -766,7 +766,7 @@ class WorkItemRowRepository {
                     String asked = period
                             ? filter.personal() ? null : " AND p.role='REQUESTED' AND p.since>=:from AND p.since<:to"
                             : " AND p.role IN ('REQUESTED','REVIEWER')";
-                    if (!period) text.append(" AND w.status NOT IN ('draft','merged','closed')");
+                    if (!period) text.append(" AND w.draft IS FALSE AND w.status NOT IN ('merged','closed')");
                     text.append(" AND (");
                     if (asked != null)
                         text.append("EXISTS (SELECT 1")
@@ -872,7 +872,7 @@ class WorkItemRowRepository {
                     + " JOIN LATERAL (VALUES (CASE place.kind WHEN 'github.repository' THEN 'github.issue' ELSE 'gitlab.work_item' END,place.issues),"
                     + "(CASE place.kind WHEN 'github.repository' THEN 'github.pull_request' ELSE 'gitlab.merge_request' END,place.changes)) AS granted(kind,level) ON granted.level>0"
                     + " WHERE (CAST(:types AS text[]) IS NULL"
-                    + " OR (place.source_tool||':'||granted.kind)=ANY(CAST(:types AS text[])))"
+                    + " OR granted.kind=ANY(CAST(:types AS text[])))"
                     + " AND (CAST(:places AS text[]) IS NULL OR " + PLACE + "=ANY(CAST(:places AS text[])))"
                     + " AND (CAST(:teams AS bigint[]) IS NULL OR " + OF_TEAMS.formatted("teams")
                     + " OR " + OF_TEAMS.formatted("groups") + ")"

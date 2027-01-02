@@ -27,7 +27,7 @@ export const updateCompetencyLook = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/learning/entries/{key}",
+		url: "/workspaces/{workspaceSlug}/learning/outcomes/{key}",
 		...options,
 		headers: {
 			"Content-Type": "application/json",

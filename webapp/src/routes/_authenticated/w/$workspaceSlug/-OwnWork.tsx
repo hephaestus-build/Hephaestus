@@ -2,7 +2,6 @@ import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 
-import { getWorkspaceOptions } from "@/api/@tanstack/react-query.gen";
 import type { Workspace } from "@/api/types.gen";
 import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
 import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
@@ -21,10 +20,10 @@ import {
 } from "@/areas/context/items/hooks/use-overview-counts";
 import { NoCodeAccount } from "@/areas/context/items/NoCodeAccount";
 import { overviewFromReads } from "@/areas/context/items/overview/overview-reads";
+import { PracticeReviewsOffNote } from "@/areas/context/items/overview/PracticeReviewsOffNote";
 import { WorkCharts } from "@/areas/context/items/overview/WorkCharts";
 import type { WorkFrameOf } from "@/areas/context/items/tool-work";
 import { narrowsTool } from "@/areas/context/items/work-pages";
-import { PracticeReviewsOffNote } from "@/areas/organizations/membership/onboarding/PracticeReviewsOffNote";
 import { buttonVariants } from "@/components/ui/button";
 import { listLevel } from "@/domain/items/levels/level-kinds";
 import { WorkLevelLink } from "@/domain/items/levels/WorkLevelLink";
@@ -33,6 +32,7 @@ import { settingsLink } from "@/domain/navigation/settings-pages";
 import { useWorkspaceTools } from "@/domain/workspaces/workspace-tools";
 import { useNow } from "@/lib/hooks/use-now";
 import { combineReadFailures } from "@/lib/panel-state";
+import { workspaceDetailsOptions } from "@/modules/organizations/workspaces/workspace-cache";
 
 import { useWorkConnections } from "./-use-work-connections";
 import { useWorkTablePart } from "./-WorkTablePart";
@@ -46,7 +46,7 @@ export function OwnWork({ workspaceSlug, frame }: { workspaceSlug: string; frame
 	const { workspaces } = useActiveWorkspaceSlug();
 	const workspace = workspaces.find((candidate) => candidate.workspaceSlug === workspaceSlug);
 	const sources = sourcesOfTools(workspace, search.tool);
-	const details = useQuery(getWorkspaceOptions({ path: { workspaceSlug } }));
+	const details = useQuery(workspaceDetailsOptions(workspaceSlug));
 	const hasAccount = details.data && hasCodeAccount(details.data, sources.code);
 	// From the reader's own membership, so this page makes no admin read: one would ask for a passkey.
 	const { isAdmin } = useWorkspaceAccess();

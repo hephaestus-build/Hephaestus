@@ -12,7 +12,9 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.client
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.connection.OutlineConnectionResolver;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.Outline.Access;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineApiException;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineWebhookEvents;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineWebhookUrl;
 import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
 import java.util.List;
 import java.util.Map;

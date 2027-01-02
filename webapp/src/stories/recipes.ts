@@ -15,12 +15,9 @@ export const workflows = [
 			[
 				"Secure an account",
 				[
-					["Passkeys", "accounts-account-settings-passkeysection--enrolled"],
-					["Active sessions", "accounts-sessions-sessionssection--default"],
-					[
-						"Sign out another device",
-						"accounts-sessions-sessionssection--sign-out-one-by-keyboard",
-					],
+					["Passkeys", "accounts-signin-passkeysection--enrolled"],
+					["Active sessions", "accounts-signin-sessionssection--default"],
+					["Sign out another device", "accounts-signin-sessionssection--sign-out-one-by-keyboard"],
 				],
 			],
 		],
@@ -35,7 +32,7 @@ export const workflows = [
 						"Choose practices",
 						"learning-catalog-adoption-admin-workspacepracticecatalog--populated",
 					],
-					["Assign a model", "ai-models-admin-workspace-llm-modelassignmentspage--default"],
+					["Assign a model", "ai-models-assignments-modelassignmentspage--default"],
 					[
 						"Review settings",
 						"learning-catalog-adoption-admin-review-reviewsettingspage--automated-review",
@@ -75,17 +72,17 @@ export const workflows = [
 			[
 				"Review sign-in access",
 				[
-					["Login providers", "accounts-signin-admin-loginproviderstable--default"],
-					["Disable a provider", "accounts-signin-admin-loginproviderstable--confirm-disable"],
-					["Audit details", "platform-audit-admin-configaudittable--row-detail"],
+					["Login providers", "accounts-signin-loginproviderstable--default"],
+					["Disable a provider", "accounts-signin-loginproviderstable--confirm-disable"],
+					["Audit details", "accounts-audit-configaudittable--row-detail"],
 				],
 			],
 			[
 				"Inspect a data request",
 				[
-					["Find a person", "accounts-account-admin-adminuserstable--default"],
-					["Preview data", "accounts-privacy-admin-instancepersondatapage--preview"],
-					["Provider copies", "accounts-privacy-admin-instancepersondatapage--provider-copies"],
+					["Find a person", "accounts-signin-adminuserstable--default"],
+					["Preview data", "accounts-privacy-instancepersondatapage--preview"],
+					["Provider copies", "accounts-privacy-instancepersondatapage--provider-copies"],
 				],
 			],
 		],
@@ -103,7 +100,7 @@ export const recipes = [
 			{ label: "Settings sections", href: patternDocs("page", "SettingsSections") },
 			{
 				label: "Account settings",
-				href: "./?path=/docs/areas-accounts-account-settings-settingsdialog--docs",
+				href: "./?path=/docs/app-settings-settingsdialog--docs",
 			},
 		],
 	},
@@ -116,7 +113,7 @@ export const recipes = [
 			{ label: "Confirm dialog", href: patternDocs("forms", "ConfirmDialog") },
 			{
 				label: "Active sessions",
-				href: "./?path=/docs/areas-accounts-sessions-sessionssection--docs",
+				href: "./?path=/docs/areas-accounts-signin-sessionssection--docs",
 			},
 		],
 	},
@@ -141,7 +138,7 @@ export const recipes = [
 			{ label: "Time zone select", href: patternDocs("forms", "TimeZoneSelect") },
 			{
 				label: "Time zone setting",
-				href: "./?path=/docs/areas-accounts-account-settings-timezonesetting--docs",
+				href: "./?path=/docs/areas-accounts-account-timezonesetting--docs",
 			},
 		],
 	},
@@ -154,7 +151,7 @@ export const recipes = [
 			{ label: "TanStack table", href: patternDocs("results", "DataTableHeader") },
 			{
 				label: "Workspace members",
-				href: "./?path=/docs/areas-organizations-membership-admin-members-workspacememberstable--docs",
+				href: "./?path=/docs/areas-organizations-membership-workspacememberstable--docs",
 			},
 		],
 	},
@@ -166,7 +163,7 @@ export const recipes = [
 			{ label: "Status badge", href: patternDocs("status", "StatusBadge") },
 			{
 				label: "Instance release",
-				href: "./?path=/docs/areas-operations-releases-admin-instancereleasecard--docs",
+				href: "./?path=/docs/areas-operations-releases-instancereleasecard--docs",
 			},
 		],
 	},

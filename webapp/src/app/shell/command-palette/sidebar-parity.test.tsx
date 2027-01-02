@@ -191,11 +191,9 @@ const OPENED_ELSEWHERE = new Set([
 	// The settings on their own, from a link. The entry opens them over the page.
 	"/settings",
 	"/settings/$section",
-	// Not in the navigation yet. An admin opens these by their address until the new Learning replaces the practice pages.
+	// Each leads to Outcomes.
+	"/w/$workspaceSlug/learning",
 	"/w/$workspaceSlug/admin/learning",
-	"/w/$workspaceSlug/admin/learning/catalog",
-	"/w/$workspaceSlug/admin/learning/releases",
-	"/w/$workspaceSlug/admin/learning/entries/$key",
 ]);
 
 /** The addresses of the pages that no command opens, nor a page above them. */

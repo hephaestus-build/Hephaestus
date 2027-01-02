@@ -1,14 +1,10 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
+import { PracticeChecksSummaryContainer } from "@/areas/reviews/runs/admin/PracticeChecksSummaryContainer";
+import { useCheckList } from "@/areas/reviews/runs/use-check-list";
 
-import {
-	getReviewOverviewOptions,
-	listReviewChecksInfiniteOptions,
-} from "@/api/@tanstack/react-query.gen";
-import { useReviewScopeSources } from "@/areas/reviews/hooks/use-review-scope-sources";
-import { useScopeRecordFilter } from "@/areas/reviews/hooks/use-scope-record-filter";
+import { usePracticeChoices } from "@/areas/learning/catalog/use-practice-choices";
 import { ChecksListPage } from "@/areas/reviews/runs/admin/ChecksListPage";
-import { PracticeChecksSummary } from "@/areas/reviews/runs/admin/PracticeChecksSummary";
+import { scopeFacets } from "@/areas/reviews/runs/admin/practice-facet";
 import { practiceReviewsHead } from "@/areas/reviews/runs/admin/review-levels";
 import {
 	type ChecksSearch,
@@ -17,19 +13,10 @@ import {
 	onePracticeQuery,
 	REVIEW_PAGE_SIZE,
 } from "@/areas/reviews/runs/admin/review-search";
-import { dateRangeLabel } from "@/components/patterns/results/DateRangeFacet";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
-import { toDateRange, utcDayWindow } from "@/lib/date-range-search";
-import { panelState } from "@/lib/panel-state";
 import { useSearchState } from "@/lib/search-params";
-import {
-	pagedListState,
-	useEarlierRows,
-	usePausedNextPage,
-} from "@/runtime/tanstack-query/infinite-list";
-import { keepSameSubject } from "@/runtime/tanstack-query/keep-same-subject";
-import { offsetPageParams } from "@/runtime/tanstack-query/list-pages";
-import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+
+import { useScopeRecordFilter } from "./-use-selected-record";
 
 export const Route = createFileRoute(
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/checks",
@@ -47,19 +34,8 @@ function ResultsListRoute() {
 		void setSearch((previous) => ({ ...previous, ...patch }), { replace: true });
 	};
 
-	const listOptions = listReviewChecksInfiniteOptions({
-		path: { workspaceSlug },
-		query: checksQuery(search, REVIEW_PAGE_SIZE),
-	});
-	const earlierRows = useEarlierRows(listOptions.queryKey);
-	const checksQueryResult = useInfiniteQuery({
-		...listOptions,
-		...offsetPageParams,
-		placeholderData: earlierRows,
-	});
-	const pausedNextPage = usePausedNextPage(listOptions.queryKey, checksQueryResult.fetchStatus);
-	useQueryReadRefusal(listOptions.queryKey, checksQueryResult.isError, checksQueryResult.error);
-	const { groups, practices } = useReviewScopeSources(workspaceSlug);
+	const checks = useCheckList(workspaceSlug, checksQuery(search, REVIEW_PAGE_SIZE));
+	const { groups, practices } = scopeFacets(usePracticeChoices(workspaceSlug));
 	const record = useScopeRecordFilter(workspaceSlug, search);
 	const summaryPractice = onePracticeQuery(search);
 
@@ -67,60 +43,22 @@ function ResultsListRoute() {
 		<ChecksListPage
 			search={search}
 			onSearchChange={updateSearch}
-			checks={pagedListState(checksQueryResult, (check) => check.id, pausedNextPage)}
+			checks={checks}
 			groups={groups}
 			practices={practices}
 			record={record}
 			summary={
 				summaryPractice === undefined ? undefined : (
-					<PracticeSummaryRead
+					<PracticeChecksSummaryContainer
 						workspaceSlug={workspaceSlug}
 						practiceSlug={summaryPractice}
 						practiceName={
 							practices.options.find((option) => option.value === summaryPractice)?.label
 						}
-						search={search}
+						days={search}
 					/>
 				)
 			}
-		/>
-	);
-}
-
-function PracticeSummaryRead({
-	workspaceSlug,
-	practiceSlug,
-	practiceName,
-	search,
-}: {
-	workspaceSlug: string;
-	practiceSlug: string;
-	practiceName: string | undefined;
-	search: ChecksSearch;
-}) {
-	const window = utcDayWindow(search);
-	const query = useQuery({
-		...getReviewOverviewOptions({
-			path: { workspaceSlug },
-			query: {
-				...(window.from === undefined ? { allTime: true } : { from: window.from }),
-				to: window.to,
-			},
-		}),
-		placeholderData: keepSameSubject({ workspaceSlug }),
-	});
-	const range = toDateRange(search);
-	return (
-		<PracticeChecksSummary
-			workspaceSlug={workspaceSlug}
-			practiceSlug={practiceSlug}
-			practiceName={practiceName}
-			rangeLabel={(range && dateRangeLabel(range)) ?? "All time"}
-			counts={panelState(query, (overview) => ({
-				status: "ready" as const,
-				stale: query.isPlaceholderData,
-				counts: overview.practices.find((counts) => counts.practiceSlug === practiceSlug),
-			}))}
 		/>
 	);
 }

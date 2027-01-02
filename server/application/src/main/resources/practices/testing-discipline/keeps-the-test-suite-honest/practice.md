@@ -1,7 +1,7 @@
 ---
 format: hephaestus.practice/1
 name: Keep the test suite honest
-kind: change
+kind: pull_request
 group: testing-discipline
 reviewOn:
   events:

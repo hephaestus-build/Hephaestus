@@ -2,13 +2,16 @@ package de.tum.cit.aet.hephaestus.context.evidence.pin;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations;
+import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.Searched;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkTools;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -36,7 +39,9 @@ final class EvidenceCoverage {
     private final Set<Keyed> openedParts = new HashSet<>();
     private final Set<JsonNode> continuations = new HashSet<>();
     private final List<JsonNode> receipts = new ArrayList<>();
+    private final Map<String, Searched> searched = new HashMap<>();
     private final List<Opened> pages = new ArrayList<>();
+    private final Map<String, Set<PersonIdentity>> people = new HashMap<>();
 
     /** The number of the item. A listing names it with its connection too, as in {@code item:4:<digest>}. */
     private static String itemId(JsonNode value) {
@@ -57,6 +62,16 @@ final class EvidenceCoverage {
     /** Every receipt that the replay confirmed. */
     List<JsonNode> receipts() {
         return List.copyOf(receipts);
+    }
+
+    /** What each receipt with an item looked at. */
+    Map<String, Searched> searched() {
+        return Map.copyOf(searched);
+    }
+
+    /** Who holds each role of the reviewed item, as its own open says. */
+    Map<String, Set<PersonIdentity>> people() {
+        return Map.copyOf(people);
     }
 
     Set<Keyed> listed() {
@@ -137,6 +152,8 @@ final class EvidenceCoverage {
             var replay = answer.result();
             if (!receipt.equals(replay.path("receipt"))) throw EvidenceQuery.invalid();
             receipts.add(receipt);
+            if (query.has("item"))
+                searched(query, replay).ifPresent(one -> searched.put(EvidenceQuery.text(receipt, "id"), one));
             if (receipt.has("cursor") && query instanceof ObjectNode request)
                 continuations.add(request.deepCopy().put("cursor", EvidenceQuery.text(receipt, "cursor")));
             for (var gap : receipt.path("omitted")) if (!omitted.contains(gap)) throw EvidenceQuery.invalid();
@@ -172,7 +189,13 @@ final class EvidenceCoverage {
                 returned.add(span);
             }
             var result = replay.path("result");
-            if ("opened".equals(result.path("state").asString(""))) opened.addAll(answer.sources());
+            if ("opened".equals(result.path("state").asString(""))) {
+                opened.addAll(answer.sources());
+                if (query.path("item").equals(work.pin().path("work")) && !query.has("partType"))
+                    for (var person : result.path("people"))
+                        people.computeIfAbsent(EvidenceQuery.text(person, "role"), _ -> new HashSet<>())
+                                .add(identity(person));
+            }
             if ("search".equals(query.path("op").asString(""))
                     && "".equals(query.path("text").asString(null))
                     && !query.has("partKey")
@@ -224,6 +247,25 @@ final class EvidenceCoverage {
                 }
             }
         }
+    }
+
+    static PersonIdentity identity(JsonNode person) {
+        return new PersonIdentity(
+                Long.parseLong(EvidenceQuery.text(person, "serverId")),
+                EvidenceQuery.text(person, "subject"),
+                person.has("teamId") ? EvidenceQuery.text(person, "teamId") : null);
+    }
+
+    /** The version of a linked item is the one at which its answer is whole. */
+    private Optional<Searched> searched(JsonNode query, JsonNode replay) {
+        var item = itemId(query);
+        var result = replay.path("result");
+        var version = item.equals(work.pin().path("work").asString(null))
+                ? work.pin().path("revision")
+                : result.hasNonNull("completeAt") ? result.path("completeAt") : result.path("version");
+        return version.isString()
+                ? Optional.of(new Searched(Long.parseLong(item), version.asString()))
+                : Optional.empty();
     }
 
     private boolean checkClaims(JsonNode claims, boolean closureIsProblem) {

@@ -37,6 +37,6 @@ public class PasskeySignInExceptionHandler {
                 .failureReason("passkey_sign_in_refused")
                 .record();
         return ProblemDetail.forStatusAndDetail(
-                HttpStatus.UNAUTHORIZED, "Couldn’t sign in with a passkey. Try again or use a connected account.");
+                HttpStatus.UNAUTHORIZED, "Couldn’t sign in with a passkey. Try again or use a linked account.");
     }
 }

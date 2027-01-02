@@ -159,7 +159,7 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
             assertThat(readersOf(shared)).containsExactlyInAnyOrder(first.getId(), peer.getId());
         fixtureRows.update("""
                 INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by,evidence)
-                VALUES (gen_random_uuid(),?,?,'gitlab.merge_request.opened','v1',now(),'WEBHOOK','{"title":"review"}')
+                VALUES (gen_random_uuid(),?,?,'opened','v1',now(),'WEBHOOK','{"title":"review"}')
                 """, ws, work);
 
         if (restore) {

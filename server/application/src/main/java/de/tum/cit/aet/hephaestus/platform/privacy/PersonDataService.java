@@ -1,8 +1,7 @@
 package de.tum.cit.aet.hephaestus.platform.privacy;
 
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.EraseActions;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.EraseReferences;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Owner;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureNotice;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
@@ -56,6 +55,7 @@ public class PersonDataService implements AccountErasure {
     private final PrivacyJournal journal;
     private final ErasureJournal shipping;
     private final PersonDataReplyDeletions replies;
+    private final ErasureNotice notice;
 
     private final PersonDataRunner runner;
 
@@ -72,7 +72,8 @@ public class PersonDataService implements AccountErasure {
             PrivacyJournal journal,
             ErasureJournal shipping,
             PersonDataReplyDeletions replies,
-            TextErasure textErasure) {
+            TextErasure textErasure,
+            ErasureNotice notice) {
         this.scopes = scopes;
         this.registry = registry;
         this.requests = requests;
@@ -84,8 +85,20 @@ public class PersonDataService implements AccountErasure {
         this.journal = journal;
         this.shipping = shipping;
         this.replies = replies;
+        this.notice = notice;
         this.runner = new PersonDataRunner(
-                scopes, registry, requests, hold, transactions, mapper, jdbc, meters, shipping, replies, textErasure);
+                scopes,
+                registry,
+                requests,
+                hold,
+                transactions,
+                mapper,
+                jdbc,
+                meters,
+                shipping,
+                replies,
+                textErasure,
+                notice);
     }
 
     @PostConstruct
@@ -228,10 +241,10 @@ public class PersonDataService implements AccountErasure {
                     throw new ExternalCopiesFoundOnResume(found);
                 }
                 // A resolution covers the copies that the request showed to the administrator.
-                requireExternalRemoval(
-                        Stream.concat(listedForAdministrator.stream(), ListedCopies.late(mapper, r).stream())
-                                .toList(),
-                        resolved || reviewedCopies != null);
+                var toRemove = Stream.concat(listedForAdministrator.stream(), ListedCopies.late(mapper, r).stream())
+                        .toList();
+                requireExternalRemoval(toRemove, resolved || reviewedCopies != null);
+                if (externalCopiesUnconfirmed && !toRemove.isEmpty()) r.setCopiesUnconfirmed(true);
             } catch (PersonDataCopyUnresolved unresolved) {
                 // The erasure keeps waiting with its hold. Resume rebuilds the selection and names the copy again.
                 r.setFailureCode(WAITING_FOR_ADMINISTRATOR);
@@ -270,6 +283,8 @@ public class PersonDataService implements AccountErasure {
         try {
             var listing = ListedCopies.listed(registry, replies, selected, null);
             requireExternalRemoval(listing.deliveries(), resolved || reviewedCopies != null);
+            r.setCopiesUnconfirmed(
+                    externalCopiesUnconfirmed && !listing.deliveries().isEmpty());
             proofs = List.copyOf(listing.proofs(mapper, selected).values());
             needsReview = reviewedCopies != null && !reviewedCopies.containsAll(proofs);
         } catch (PersonDataCopyUnresolved refusal) {
@@ -284,18 +299,29 @@ public class PersonDataService implements AccountErasure {
         hold.suppress(person, id, externalCopiesRemoved, externalCopiesUnconfirmed, resolved ? proofs : List.of());
         if (person.accountId() != null) accounts.startErasure(person.accountId());
         r.startErasure(administratorId);
+        // A recovery erases again what the person already heard about.
+        if (person.accountId() != null && reviewedCopies == null)
+            r.setNoticeAddress(notice.addressOf(person.accountId()).orElse(null));
         registry.admit(selected, scopes.forErasure(person));
         if (needsReview || unresolved != null) r.fail(WAITING_FOR_ADMINISTRATOR);
         if (unresolved != null) ListedCopies.stopped(meters, id, unresolved);
     }
 
+    /** The deletion that a person asks for themselves. They hear when it ended, if this instance can tell them. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Nullable
+    public PersonRequest admitOwnErasure(long accountId) {
+        return admitAccount(accountId, notice.addressOf(accountId).orElse(null));
+    }
+
+    /** An erasure that nobody asks for now, such as one that a recovery repeats. */
     @Transactional(propagation = Propagation.MANDATORY)
     @Nullable
     public PersonRequest admitAccountErasure(long accountId) {
-        return admitAccount(accountId);
+        return admitAccount(accountId, null);
     }
 
-    private @Nullable PersonDataRequest admitAccount(long accountId) {
+    private @Nullable PersonDataRequest admitAccount(long accountId, @Nullable String noticeAddress) {
         PersonScope held = scopes.resolve(accountId, List.of());
         hold.acquire(held.identities());
         var accountStatus = hold.locks().lockStatus(accountId);
@@ -312,7 +338,7 @@ public class PersonDataService implements AccountErasure {
         // alone, and freeze that scope: the old key cannot enter the request, and the new row is in its selection.
         PersonScope person = scopes.resolve(accountId, List.of());
         if (!person.identities().equals(held.identities())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "The connected accounts changed. Try again.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The linked accounts changed. Try again.");
         }
 
         var request = requests.create();
@@ -322,6 +348,7 @@ public class PersonDataService implements AccountErasure {
         request.setCountsJson(mapper.writeValueAsString(registry.counts(selected)));
         request.setListedCopiesJson(ListedCopies.record(mapper, registry, replies, selected));
         request.startErasure(null);
+        request.setNoticeAddress(noticeAddress);
         requests.saveAndFlush(request);
         hold.suppress(person, request.getId(), false, false, List.of());
         registry.admit(selected, scopes.forErasure(person));
@@ -346,8 +373,8 @@ public class PersonDataService implements AccountErasure {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void eraseReferences(long accountId) {
-        registry.owner(Owner.DELIVERY).erase(new EraseActions(accountId));
-        for (var owner : ErasureOrder.REFERENCES) registry.owner(owner).erase(new EraseReferences(accountId));
+        registry.owner(Owner.DELIVERY).eraseActions(accountId);
+        for (var owner : ErasureOrder.REFERENCES) registry.owner(owner).eraseReferences(accountId);
     }
 
     /** Resumes accepted deletion off the request thread. Older deletions may still need their first frozen request. */
@@ -357,7 +384,7 @@ public class PersonDataService implements AccountErasure {
         if (shipping.accountErasurePending(accountId)) throw new JournalPendingException();
         var tx = new TransactionTemplate(transactions);
         var request = tx.execute(status -> {
-            var admitted = admitAccount(accountId);
+            var admitted = admitAccount(accountId, null);
             // A direct purge can admit an active account without going through the HTTP deletion admission.
             if (admitted != null) accounts.startErasureOnce(accountId);
             return admitted;

@@ -54,7 +54,7 @@ class ConnectionReaders implements ItemReaders {
     private final PersonAiChoices choices;
 
     @Override
-    public Map<String, Integration.Read<?, ?, ?>> installed() {
+    public Map<String, Integration.Read<?>> installed() {
         return integrations.stream().collect(Collectors.toUnmodifiableMap(Integration::provider, Integration::read));
     }
 
@@ -211,6 +211,7 @@ class ConnectionReaders implements ItemReaders {
     }
 
     private static boolean stopped(SourceConnectionRow row) {
+        if (row.pausedAt() != null) return true;
         return ConnectionProblems.of(new ConnectionProblems.Facts(
                         row.state(), row.config().credentialUse(), row.rotationFailedAt(), row.reported()))
                 .stream()

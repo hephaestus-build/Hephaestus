@@ -2,19 +2,17 @@ import { Link } from "@tanstack/react-router";
 import type { ComponentProps } from "react";
 
 import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
+import { RunDetailContainer } from "@/app/reviews/RunDetailContainer";
+import { useLiveReview } from "@/app/reviews/use-live-review";
+import { useRunTraces } from "@/app/reviews/use-run-traces";
 import { ReviewAnswersContainer } from "@/areas/reviews/checks/ReviewAnswersContainer";
 import { feedbackSentences } from "@/areas/reviews/runs/feedback-after-review";
 import { CommentsOnWorkContainer } from "@/areas/reviews/runs/live-review/CommentsOnWorkContainer";
+import type { LiveReviewAddress } from "@/areas/reviews/runs/live-review/live-review";
 import { LiveReviewContainer } from "@/areas/reviews/runs/live-review/LiveReviewContainer";
-import { RunDetailContainer } from "@/areas/reviews/runs/live-review/RunDetailContainer";
-import {
-	useLiveReview,
-	type LiveReviewAddress,
-} from "@/areas/reviews/runs/live-review/use-live-review";
-import { useRunTraces } from "@/areas/reviews/runs/live-review/use-run-traces";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { practiceLevel } from "@/domain/navigation/practice-profile-address";
-import { RecentSignInConfirmAccess } from "@/routes/-settings/RecentSignInConfirmAccess";
+import { RecentSignInContainer } from "@/modules/accounts/signin/RecentSignInContainer";
 
 /**
  * The run of a review for each page and drawer that shows one: the review, the traces of its runs, the
@@ -45,7 +43,7 @@ export function LiveReviewContent({
 						itemId={itemId}
 						work={work}
 						checks={checks}
-						confirmAccess={(refused) => <RecentSignInConfirmAccess {...refused} />}
+						confirmAccess={(refused) => <RecentSignInContainer {...refused} />}
 					/>
 				)
 			}

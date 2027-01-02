@@ -1,7 +1,7 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
+import { exampleReview } from "@/app/live-review-example";
 import { StepRecord } from "@/domain/reviews/StepRecord";
-import { exampleReview } from "./live-review-fixtures";
 import { ReviewDetail } from "./ReviewDetail";
 
 const meta = preview.meta({

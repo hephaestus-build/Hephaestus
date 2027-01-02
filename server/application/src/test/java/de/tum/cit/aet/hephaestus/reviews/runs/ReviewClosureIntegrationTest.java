@@ -86,7 +86,7 @@ class ReviewClosureIntegrationTest extends AbstractCheckAdmissionIntegrationTest
         var event = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO item_event (id,workspace_id,item_id,name,item_version,recorded_at,found_by)"
-                        + " VALUES (?,?,?,'github.pull_request.synchronized','new-head',?,'WEBHOOK')",
+                        + " VALUES (?,?,?,'new_version','new-head',?,'WEBHOOK')",
                 event,
                 workspace,
                 review.getItemId(),

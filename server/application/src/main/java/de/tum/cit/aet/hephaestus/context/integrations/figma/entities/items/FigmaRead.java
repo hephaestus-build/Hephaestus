@@ -12,19 +12,15 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent.Pa
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads.ItemAccess;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads.Snapshot;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.Location;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartList;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncRun;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkRead;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi.Failure;
-import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaCatalog.File;
-import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaCatalog.Listing;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaMembers;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items.FigmaFileRepository.Access;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items.FigmaFileRepository.Selected;
@@ -44,13 +40,8 @@ import org.springframework.stereotype.Component;
 
 @Component
 @ConditionalOnServerRole
-record FigmaRead(
-        FigmaFileRepository files,
-        ConnectionClients clients,
-        FigmaSync refresh,
-        FigmaMembers members,
-        FigmaFileSource pins)
-        implements WorkRead<File, Listing, Access>, ItemParts<Access> {
+record FigmaRead(FigmaFileRepository files, ConnectionClients clients, FigmaMembers members, FigmaFileSource pins)
+        implements WorkRead<Access>, ItemParts<Access> {
     /** Beyond it the author of an old version stays unknown, and Hephaestus does not read that version. */
     private static final int MAX_HISTORY_PAGES = 20;
 
@@ -65,42 +56,8 @@ record FigmaRead(
     }
 
     @Override
-    public String schedule() {
-        return refresh.schedule();
-    }
-
-    @Override
-    public SyncRun.Coverage<File, Listing> coverage(Receiver receiver, String family) {
-        return refresh.coverage(receiver, family);
-    }
-
-    @Override
-    public void sync(SyncRun<File, Listing> run) {
-        refresh.sync(run);
-    }
-
-    @Override
     public Map<String, Kind> kinds() {
-        return Map.of(
-                KIND,
-                new Kind(
-                        "design",
-                        "A page, a frame, a section, a sticky note and a text are nodes. Open node without a key"
-                                + " for each node of the file, or one node by its key for it and the nodes inside it."
-                                + " Open a node as a picture to see it.",
-                        "Find file names and folder IDs. Use folder: followed by an ID for one folder. "
-                                + "Search the file for the text of nodes and comments.",
-                        Map.of(
-                                PartType.NODE,
-                                Declared.text("One node with its words. The field type says what it is. A node is"
-                                                + " inside the node around it.")
-                                        .with(Location.Form.REGION, Location.Form.TEXT),
-                                PartType.COMMENT,
-                                Declared.text("A comment. A reply is inside the comment that starts its thread.")
-                                        .own()
-                                        .written()),
-                        Map.of(),
-                        List.of("Figma comments", "Text inside Figma files")));
+        return FigmaKinds.FILES;
     }
 
     @Override
@@ -209,7 +166,7 @@ record FigmaRead(
                             .filter(version -> !version.equals(file.version()))
                             .isPresent()
                     ? Gap.UNAVAILABLE
-                    : new Content(file.content(), Set.of(), Optional.empty());
+                    : new Content(file.content(author(access, file)), Set.of(), Optional.empty());
         if (!stillAllowed(access, file)) return Gap.REFUSED;
         try {
             var client = client(access);
@@ -257,6 +214,13 @@ record FigmaRead(
         return nodes;
     }
 
+    /** The author of a file is who saved this version. Nobody is named until Figma told who that is. */
+    private List<ItemContent.Person> author(ItemAccess<Access> access, Selected file) {
+        return files.savedBy(access, file.item(), file.version()).stream()
+                .map(saved -> new ItemContent.Person(ItemContent.Person.AUTHOR, saved, null))
+                .toList();
+    }
+
     /** Figma names who saved a version, and nobody for a node. So that person is the author of the whole version. */
     private Answer by(ItemAccess<Access> access, ConnectionClient client, Selected file, Answer answer) {
         if (!(answer instanceof Content opened)) return answer;
@@ -276,11 +240,10 @@ record FigmaRead(
 
     private Set<PersonIdentity> savedBy(
             ItemAccess<Access> access, ConnectionClient client, Selected file, String version) {
-        var parameters = access.parameters();
         return files
-                .savedBy(parameters.workspaceId(), parameters.connectionId(), file.item(), version)
-                .or(() -> savedBy(client, file.key(), version))
-                .map(subject -> new PersonIdentity(client.principal().server(), subject, null))
+                .savedBy(access, file.item(), version)
+                .or(() -> savedBy(client, file.key(), version)
+                        .map(subject -> new PersonIdentity(client.principal().server(), subject, null)))
                 .stream()
                 .collect(Collectors.toSet());
     }

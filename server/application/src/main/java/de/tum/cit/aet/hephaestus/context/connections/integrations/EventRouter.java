@@ -23,6 +23,9 @@ public final class EventRouter {
 
         void capture(Observed event);
 
+        /** Keep a new version in the history of the item. Whether a Review starts from it is decided later. */
+        void record(Observed event, Principal principal);
+
         void apply(EventRouter.Route route, Principal principal, Optional<State> current);
 
         void direct(Observation.DirectMessage message);
@@ -89,11 +92,10 @@ public final class EventRouter {
     /** Why a message to Hephaestus gets no answer. Empty if it gets one, or if nobody asked anything. */
     public static Optional<Unanswered> unanswered(Observed source, Facts facts, boolean late) {
         var event = source.event();
-        boolean asked = switch (event.kind()) {
-            case MESSAGE_ADDED -> event.address() != Address.SHARED && event.address() != Address.PRIVATE_DRAFT;
-            case MESSAGE_EDITED -> event.address() == Address.MENTION || event.address() == Address.REPLY_TO_US;
-            default -> false;
-        };
+        boolean addressed = event.address() == Address.MENTION || event.address() == Address.REPLY_TO_US;
+        boolean asked = event.type().equals(EventType.COMMENT_ADDED)
+                ? addressed || event.address() == Address.DIRECT
+                : event.type().equals(EventType.COMMENT_EDITED) && addressed;
         if (!asked || event.actor() != Actor.PERSON || facts.ownMessage()) return Optional.empty();
         if (facts.off().isPresent()) return facts.off();
         if (!facts.readable())
@@ -112,8 +114,8 @@ public final class EventRouter {
         if (!facts.readable() || facts.ownMessage() || event.actor() == Actor.SELF) return List.of();
         boolean live = !late && facts.current() && event.actor() == Actor.PERSON;
         boolean respond = live && facts.off().isEmpty();
-        boolean message = event.kind() == Observation.Kind.MESSAGE_ADDED
-                || (event.kind() == Observation.Kind.MESSAGE_EDITED && event.address() != Address.DIRECT);
+        boolean message = event.type().equals(EventType.COMMENT_ADDED)
+                || (event.type().equals(EventType.COMMENT_EDITED) && event.address() != Address.DIRECT);
         boolean addressed = event.address() == Address.MENTION || event.address() == Address.REPLY_TO_US;
         boolean question = message && respond && (addressed || event.address() == Address.DIRECT);
         if (event.address() == Address.DIRECT || event.address() == Address.PRIVATE_DRAFT) {
@@ -128,27 +130,16 @@ public final class EventRouter {
                     question && facts.canUndoReaction()));
         }
         var result = new ArrayList<Route>();
-        boolean closed = event.kind() == Observation.Kind.STATE
-                && (event.state().equals("closed") || event.state().equals("merged"));
+        boolean closed = event.type().equals(EventType.CLOSED) || event.type().equals(EventType.MERGED);
         Effect effect = Effect.NOTE;
-        boolean reviewed = event.kind() == Observation.Kind.OPENED
-                || event.kind() == Observation.Kind.READY
-                || event.kind() == Observation.Kind.VERSION;
-        if (reviewed) {
+        if (event.newContent()) {
             // A Review runs also where Hephaestus may not comment.
             if (live && facts.reviewEnabled()) effect = Effect.REVIEW;
-        } else if (respond) {
-            effect = switch (event.kind()) {
-                case MESSAGE_ADDED, MESSAGE_EDITED -> {
-                    if (!addressed) yield Effect.NOTE;
-                    if (event.address() != Address.REPLY_TO_US
-                            || facts.findings().isEmpty()) yield Effect.TURN;
-                    yield facts.findings().size() == 1 ? Effect.RECHECK : Effect.CLARIFY;
-                }
-                case STATE -> closed && facts.discussionOpen() ? Effect.TURN : Effect.NOTE;
-                default -> Effect.NOTE;
-            };
-        }
+        } else if (question) {
+            effect = event.address() != Address.REPLY_TO_US || facts.findings().isEmpty()
+                    ? Effect.TURN
+                    : facts.findings().size() == 1 ? Effect.RECHECK : Effect.CLARIFY;
+        } else if (respond && closed && facts.discussionOpen()) effect = Effect.TURN;
         result.add(new Route(
                 source,
                 effect == Effect.REVIEW ? Destination.REVIEW : Destination.SHARED,

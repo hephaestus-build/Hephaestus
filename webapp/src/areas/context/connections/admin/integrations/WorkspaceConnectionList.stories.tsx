@@ -190,6 +190,32 @@ export const WithAProblem = meta.story({
 	},
 });
 
+/** An admin paused the connection. The row says since when, and the other connection goes on. */
+export const Paused = meta.story({
+	args: {
+		tools: [
+			tool("GITLAB", [
+				row("GITLAB", 3, "acme/platform", 22, {
+					connection: {
+						nextAction: "NONE",
+						noActionReason: "PAUSED",
+						pause: { since: minutesBefore(20), by: "Ada Lovelace" },
+					},
+				}),
+				research,
+			]),
+		],
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: /acme\/platform/u })).toHaveTextContent(
+			"Paused 20 minutes ago",
+		);
+		await expect(canvas.getByRole("link", { name: /acme\/research/u })).toHaveTextContent(
+			"Last synced",
+		);
+	},
+});
+
 /** The first sync of a new connection, beside one that is up to date. */
 export const StillImporting = meta.story({
 	args: {

@@ -5,7 +5,8 @@ import { HttpResponse, http } from "msw";
 import { StrictMode, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getCurrentUserQueryKey } from "@/api/@tanstack/react-query.gen";
+import { installSession } from "@/app/access/install-session";
+import { currentUser } from "@/mocks/fixtures/auth";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
 import { currentUserQueryOptions, registerTabUnmount } from "./guard";
@@ -13,14 +14,12 @@ import * as sessionRefresh from "./session-refresh";
 import { SESSION_COOLDOWN_MS } from "./session-refresh";
 import { useSessionKeepAlive } from "./use-session-keep-alive";
 
+installSession();
+
 function userPayload(expiresInSec: number) {
 	return {
+		...currentUser,
 		id: 1,
-		displayName: "Active Annie",
-		appRole: "USER",
-		status: "ACTIVE",
-		linkedProviders: [],
-		roles: [],
 		accessTokenExpiresAt: Math.floor(Date.now() / 1000) + expiresInSec,
 	};
 }
@@ -54,7 +53,7 @@ function mountSession(expiresInSec = 61) {
 		}),
 	);
 	const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-	queryClient.setQueryData(getCurrentUserQueryKey(), userPayload(expiresInSec));
+	queryClient.setQueryData(currentUserQueryOptions().queryKey, userPayload(expiresInSec));
 	const { unmount } = renderHook(() => useSessionKeepAlive(), {
 		wrapper: ({ children }: { children: ReactNode }) => (
 			<StrictMode>
@@ -96,7 +95,7 @@ describe("useSessionKeepAlive", () => {
 		await advance(1000);
 		await act(async () =>
 			vi.waitFor(() =>
-				expect(queryClient.getQueryData(getCurrentUserQueryKey())).toMatchObject(renewed),
+				expect(queryClient.getQueryData(currentUserQueryOptions().queryKey)).toMatchObject(renewed),
 			),
 		);
 		expect(queryClient.getQueryData(["private"])).toBe("previous answer");

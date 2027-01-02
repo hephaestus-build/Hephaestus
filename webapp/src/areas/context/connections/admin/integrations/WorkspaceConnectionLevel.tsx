@@ -37,6 +37,8 @@ export interface WorkspaceConnectionLevelProps {
 	accessFirst?: boolean;
 	/** The earlier sync runs. */
 	history?: ReactNode;
+	/** The way to hold the connection and to let it go on. */
+	pause?: ReactNode;
 	/** The way out: disconnect. */
 	end?: ReactNode;
 	/**
@@ -64,13 +66,14 @@ export function WorkspaceConnectionLevel({
 	access,
 	accessFirst = false,
 	history,
+	pause,
 	end,
 	cleanup,
 }: WorkspaceConnectionLevelProps) {
-	const places = { reads, writes, access, history, end };
+	const places = { reads, writes, access, history, pause, end };
 	const order = accessFirst
-		? (["access", "reads", "writes", "history", "end"] as const)
-		: (["reads", "writes", "access", "history", "end"] as const);
+		? (["access", "reads", "writes", "history", "pause", "end"] as const)
+		: (["reads", "writes", "access", "history", "pause", "end"] as const);
 	return (
 		<>
 			<LevelHeader

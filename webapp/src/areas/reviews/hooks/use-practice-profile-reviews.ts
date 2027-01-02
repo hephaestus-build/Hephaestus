@@ -1,4 +1,9 @@
 import { skipToken, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import {
+	EMPTY_REVIEW_FEED,
+	PROFILE_REVIEWS_PAGE_SIZE,
+	reviewFeedState,
+} from "@/areas/reviews/runs/reviews";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 import {
@@ -6,34 +11,18 @@ import {
 	listOwnReviewsInfiniteOptions,
 	listOwnReviewsInfiniteQueryKey,
 } from "@/api/@tanstack/react-query.gen";
-import type { ProfileReviewDetail, ReviewRef } from "@/api/types.gen";
-import {
-	PROFILE_REVIEWS_PAGE_SIZE,
-	type ReviewOrder,
-	reviewRangeStart,
-	type ReviewTimeframe,
-} from "@/areas/reviews/checks/summary/practice-profile-search";
-import type { ProfileReviewListState } from "@/areas/reviews/checks/summary/ProfileReviewsLevel";
+import type { ListOwnReviewsData, ProfileReviewDetail, ReviewRef } from "@/api/types.gen";
 import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
 import { feedbackPending, type ReviewStatus } from "@/domain/reviews/review-status-defs";
 import { useInvalidateOnSettle } from "@/lib/hooks/use-invalidate-on-settle";
-import { useNow } from "@/lib/hooks/use-now";
 import { type PanelState, panelState } from "@/lib/panel-state";
-import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
-import { offsetPageParams, pageContents } from "@/runtime/tanstack-query/list-pages";
+import { usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
+import { offsetPageParams } from "@/runtime/tanstack-query/list-pages";
 import {
 	ACTIVE_POLL_MS,
 	BACKGROUND_POLL_MS,
 	retryQuery,
 } from "@/runtime/tanstack-query/query-defaults";
-
-const CLOSED_REVIEW_LIST = {
-	status: "ready",
-	reviews: [],
-	hasMore: false,
-	isLoadingMore: false,
-	onLoadMore: () => undefined,
-} satisfies ProfileReviewListState;
 
 interface ProfileReviewsRequest {
 	workspaceSlug: string;
@@ -41,11 +30,12 @@ interface ProfileReviewsRequest {
 	listOpen: boolean;
 	reviewId?: string;
 	itemKind?: string[];
-	since?: ReviewTimeframe;
+	/** The first day whose reviews count; absent is every review. */
+	since?: Date;
 	/** Only reviews in these statuses. */
 	status?: ReviewStatus[];
 	/** Oldest first; absent is newest first. */
-	order?: ReviewOrder;
+	order?: NonNullable<ListOwnReviewsData["query"]>["order"];
 	/** Only the reviews of this work, by its id. */
 	itemId?: string;
 }
@@ -67,7 +57,6 @@ export function usePracticeProfileReviews({
 	itemId,
 	order,
 }: ProfileReviewsRequest) {
-	const now = useNow();
 	const listOptions = listOwnReviewsInfiniteOptions({
 		path: { workspaceSlug },
 		query: {
@@ -76,7 +65,7 @@ export function usePracticeProfileReviews({
 			itemId,
 			status,
 			order,
-			since: since === undefined ? undefined : reviewRangeStart(now, since),
+			since,
 		},
 	});
 	const reviewsQuery = useInfiniteQuery({
@@ -104,9 +93,7 @@ export function usePracticeProfileReviews({
 	const active = isActive(reviewQuery.data?.review);
 
 	const pausedNextPage = usePausedNextPage(listOptions.queryKey, reviewsQuery.fetchStatus);
-	const list: ProfileReviewListState = listOpen
-		? infiniteListState(reviewsQuery, (pages) => ({ reviews: pageContents(pages) }), pausedNextPage)
-		: CLOSED_REVIEW_LIST;
+	const list = listOpen ? reviewFeedState(reviewsQuery, pausedNextPage) : EMPTY_REVIEW_FEED;
 	// Refresh the slower-polled list when an open review ends so its final checks appear.
 	useInvalidateOnSettle(reviewId, active, [
 		listOwnReviewsInfiniteQueryKey({ path: { workspaceSlug } }),

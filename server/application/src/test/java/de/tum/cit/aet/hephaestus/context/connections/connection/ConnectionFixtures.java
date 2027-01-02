@@ -42,6 +42,10 @@ public final class ConnectionFixtures {
 
     private ConnectionFixtures() {}
 
+    public static Connection slack(long workspace, String team) {
+        return slack(workspace, new SlackConfig(team, team, null));
+    }
+
     public static Connection slack(long workspace, SlackConfig config) {
         var app = WorkFixtures.slackApp(workspace);
         var connection = new Connection(

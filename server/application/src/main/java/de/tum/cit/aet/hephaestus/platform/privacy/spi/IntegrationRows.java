@@ -152,6 +152,7 @@ public class IntegrationRows {
                 for (var part : table.parts())
                     if (part instanceof IntegrationTable.Fields group && group.shared()) fields.addAll(group.columns());
             }
+            var erased = table.erasedColumns();
             var types = Objects.requireNonNull(jdbc.query("""
                 SELECT attname, atttypid IN ('timestamptz'::regtype,'timestamp'::regtype,'date'::regtype),
                        atttypid IN ('smallint'::regtype,'integer'::regtype,'bigint'::regtype)
@@ -162,7 +163,9 @@ public class IntegrationRows {
                 while (rs.next()) {
                     String name = Objects.requireNonNull(rs.getString(1));
                     names.put(name, rs.getBoolean(3));
-                    if (rs.getBoolean(2) && kind != Kind.SECONDARY && !columns.contains(name)) fields.add(name);
+                    // A timestamp owned by a different role, such as the choice of an answer, belongs only to it.
+                    if (rs.getBoolean(2) && kind != Kind.SECONDARY && !erased.contains(table.table() + "." + name))
+                        fields.add(name);
                 }
                 return names;
             }));
@@ -170,7 +173,7 @@ public class IntegrationRows {
                 throw new IllegalArgumentException("Unknown export fields in " + table.table());
             for (var field : fields) {
                 IntegrationTable.check(field);
-                if (!columns.contains(field) && table.erasedColumns().contains(table.table() + "." + field))
+                if (!columns.contains(field) && erased.contains(table.table() + "." + field))
                     throw new IllegalArgumentException("Another person's field: " + field);
             }
             String redact = delete()

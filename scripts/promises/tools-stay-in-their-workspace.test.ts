@@ -45,30 +45,31 @@ const NAMES: Readonly<Record<string, string>> = {
 	"set_workflow_adoption id": "caseRef",
 	"set_expected_answer practiceVersion": "practiceVersion",
 	"get_review_call reviewId": "workReview",
+	"get_review_answers reviewId": "workReview",
+	"get_review_comparison reviewId": "workReview",
 	"get_run_evidence id": "runTarget",
 	"get_run_step path": "workDetail",
 	"list_reviews reviewId": "workReview",
-	"preview_practice_reset slug": "adoptedPractice",
 	"publish_practice expectedVersionId": "draftVersion",
 	"publish_practice practiceSlug": "draft",
 	"remove_practice_draft slug": "draft",
-	"reset_practice slug": "adoptedPractice",
 	"use_practice_version expectedVersionId": "draftVersion",
 	"use_practice_version practiceSlug": "draft",
-	"reset_practice expectedVersionId": "adoptedVersion",
-	"get_practice_release slug": "adoptedPractice",
-	"preview_practice_release slug": "adoptedPractice",
-	"preview_practice_release practiceSlug": "adoptedPractice",
-	"preview_practice_release expectedVersionId": "adoptedVersion",
-	"accept_practice_release slug": "adoptedPractice",
-	"accept_practice_release practiceSlug": "adoptedPractice",
-	"accept_practice_release expectedVersionId": "adoptedVersion",
-	"decline_practice_release slug": "adoptedPractice",
-	"decline_practice_release expectedVersionId": "adoptedVersion",
 	key: "learningEntry",
 	"set_competency_look key": "competency",
-	"set_competency_material key": "competency",
+	"set_learning_helped_by key": "competency",
 };
+
+/** What each call that gives the words of a Learning entry also names. Only an example or a guide can point to an item. */
+const LEARNING_TEXT: Readonly<
+	Record<string, (given: Readonly<Record<string, unknown>>) => Readonly<Record<string, string>>>
+> = {
+	create_learning_entry: (given) => ({ type: "EXAMPLE", source: sourceOf(given) }),
+	save_learning_draft: (given) => ({ source: sourceOf(given) }),
+};
+
+const sourceOf = ({ place }: Readonly<Record<string, unknown>>) =>
+	place === undefined || place === null ? "WEB" : "ITEM";
 
 const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 	"A position in the caller's own list, which grants no access to a case.": [
@@ -98,28 +99,26 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 	"The version of what the tool names, or of the settings of the client's own workspace.": [
 		"etag",
 		"offeredTag",
-		"previewEtag",
-		"resetEtag",
 	],
 	"A text of the request, or a name for something new.": [
 		"files{}",
-		"choices{}",
-		"reset_practice reason",
-		"preview_practice_release reason",
-		"accept_practice_release reason",
 		"baseBranches",
 		"kind",
 		"check_practice_files slug",
 		"create_practice slug",
 		"create_learning_entry key",
 		"color",
+		"doneWhen",
 		"fileName",
 		"icon",
 		"name",
 		"page",
+		"partKey",
+		"partType",
 		"picture",
 		"summary",
 		"svg",
+		"webAddress",
 		"reason",
 		"save_test_case note",
 		"set_expected_answer why",
@@ -132,10 +131,6 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"source",
 	],
 	"The instance's catalog: every workspace has the same.": [
-		"adopt_catalog_group slug",
-		"adopt_catalog_practice slug",
-		"preview_catalog_group slug",
-		"preview_catalog_practice slug",
 		"get_offered_learning key",
 		"take_from_learning_catalog key",
 	],
@@ -161,13 +156,13 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 	],
 	"This suite does not open a workflow conversation.": ["conversationId"],
 	"The server refuses a list with a key that the workspace lacks like every other wrong list.": [
-		"create_learning_entry competencies",
-		"set_competency_material from",
-		"set_competency_material to",
+		"create_learning_entry helpsWith",
 		"set_competency_order from",
 		"set_competency_order to",
-		"set_material_competencies from",
-		"set_material_competencies to",
+		"set_learning_helped_by from",
+		"set_learning_helped_by to",
+		"set_learning_helps_with from",
+		"set_learning_helps_with to",
 	],
 	"Only a contribution that a test judged has an expected answer of its own.": ["account", "role"],
 };
@@ -220,12 +215,7 @@ const endTrial = async (person: Person, place: string, id: unknown) =>
 	person.json("POST", `${place}/practices/reviews/${String(id)}/cancel`);
 
 /** The client, which adds to a call what the tool needs besides the names, so that no call is refused for its form. */
-async function prepared(
-	client: AiClient,
-	person: Person,
-	place: Place,
-	resetEtag: unknown,
-): Promise<Caller> {
+async function prepared(client: AiClient, person: Person, place: Place): Promise<Caller> {
 	const { values } = place;
 	const { definition, etag: practiceTag } = await client.read("get_practice", {
 		slug: values.practice,
@@ -242,21 +232,20 @@ async function prepared(
 		.map((row) => asRecord(row, "proposal"))
 		.find((row) => row.slug === values.draft);
 	assert.ok(draft);
+	const tags: Readonly<Record<string, unknown>> = {
+		remove_practice: practiceTag,
+		remove_practice_draft: draft.etag,
+	};
 	const more = async (name: string, given: Readonly<Record<string, unknown>>) => {
-		if (name === "remove_practice") {
-			return { etag: practiceTag };
-		}
-		if (name === "remove_practice_draft") {
-			return { etag: draft.etag };
+		if (name in tags) {
+			return { etag: tags[name] };
 		}
 		if (name === "save_practice_draft" && "expectedVersionId" in given) {
 			return { slug: values.practice, files: changed };
 		}
-		if (name === "get_practice_release") {
-			return { includeDeclined: true };
-		}
-		if (name === "accept_practice_release" || name === "decline_practice_release") {
-			return { etag: '"old"' };
+		const text = LEARNING_TEXT[name]?.(given);
+		if (text) {
+			return text;
 		}
 		if ("etag" in given) {
 			const { etag } = await client.read(READ_OF_ETAG[name] ?? "get_review_settings");
@@ -270,8 +259,7 @@ async function prepared(
 		}
 		return {
 			...("definition" in given && { definition }),
-			...(name === "create_practice" && { kind: "change" }),
-			...("resetEtag" in given && { resetEtag }),
+			...(name === "create_practice" && { kind: "pull_request" }),
 		};
 	};
 	return {
@@ -291,16 +279,6 @@ async function prepared(
 			return answer;
 		},
 	};
-}
-
-/** Takes a practice of the catalog into use, and returns its name and the version that a reset names. */
-async function adopt(client: AiClient) {
-	const { practices } = await client.read("list_catalog_practices");
-	const slug = asString(asRecord(asArray(practices, "catalog")[0], "practice").slug, "slug");
-	const { previewEtag } = await client.read("preview_catalog_practice", { slug });
-	await client.read("adopt_catalog_practice", { slug, previewEtag });
-	const { resetEtag, expectedVersionId } = await client.read("preview_practice_reset", { slug });
-	return { slug, resetEtag, expectedVersionId: asString(expectedVersionId, "version") };
 }
 
 /** Saves the work of the workspace as a test case, and returns its ID. */
@@ -334,12 +312,9 @@ void test("an AI client stays in its workspace", async (t) => {
 
 	const theirs = other.client;
 	const testCases = { theirs: await testCaseIn(other), own: await testCaseIn(own) };
-	const adopted = await adopt(theirs);
 	const theirValues: Values = {
 		...other.values,
 		testCase: testCases.theirs,
-		adoptedPractice: adopted.slug,
-		adoptedVersion: adopted.expectedVersionId,
 	};
 	// A trial starts only on work that its person can open at the provider.
 	await listedReaders({
@@ -449,7 +424,7 @@ void test("an AI client stays in its workspace", async (t) => {
 				[helper, helpers[role], false],
 			] as const) {
 				const { different, hidden } = await tellsApart(
-					await prepared(asker, as, own, adopted.resetEtag),
+					await prepared(asker, as, own),
 					named
 						.filter(({ operation }) => isForOnePerson(operation) === forOne)
 						.map((one) =>
@@ -457,8 +432,6 @@ void test("an AI client stays in its workspace", async (t) => {
 								{
 									...own.values,
 									testCase: testCases.own,
-									adoptedPractice: unknownLike(adopted.slug),
-									adoptedVersion: unknownLike(adopted.expectedVersionId),
 								},
 								one,
 								{ ...theirValues, trial: String(trial.id) },
@@ -488,12 +461,11 @@ void test("an AI client stays in its workspace", async (t) => {
 
 	await t.test("in its own workspace, the same calls find the thing", async () => {
 		await endTrial(inBoth.admin, other.place, trial.id);
-		const client = await prepared(theirs, other.people.owner, other, adopted.resetEtag);
+		const client = await prepared(theirs, other.people.owner, other);
 		const helper = await prepared(
 			await AiClient.of(helpers.theirs, other.workspace),
 			helpers.theirs,
 			other,
-			adopted.resetEtag,
 		);
 		// A draft that is in use is no draft any more, so its version is asked for before its name.
 		const same: string[] = [];

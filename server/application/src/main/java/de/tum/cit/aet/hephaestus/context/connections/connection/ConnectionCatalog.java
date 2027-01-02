@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.connections.connection;
 
+import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountSummaryQuery;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
@@ -14,7 +15,9 @@ import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -39,6 +42,7 @@ public class ConnectionCatalog {
     private final EndingTokens endingTokens;
     private final ConnectionProgress progress;
     private final MemberConnections memberConnections;
+    private final AccountSummaryQuery accounts;
 
     /**
      * What a workspace can connect. The rows still repeat the connection of each tool, for the pages that do not read
@@ -133,6 +137,7 @@ public class ConnectionCatalog {
             if (app != null && !apps.available(workspaceId, app)) return IntegrationNoActionReason.APP_UNAVAILABLE;
             // Source control still syncs its connection when an admin cannot connect it here any more.
             if (disabled(kind)) return IntegrationNoActionReason.NOT_ENABLED;
+            if (row.pausedAt() != null) return IntegrationNoActionReason.PAUSED;
             boolean stopped =
                     row.problems().stream().anyMatch(problem -> problem.type().stopsSync());
             return stopped ? IntegrationNoActionReason.PROBLEM : null;
@@ -177,6 +182,10 @@ public class ConnectionCatalog {
                                 row.id(), row.kind().name(), row.config().providerAccountId()))
                         .toList());
         var memberConnectionIds = memberConnections.of(workspaceId);
+        var admins = accounts.findAllByIds(wanted.stream()
+                .map(SummaryRow::pausedBy)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet()));
         return wanted.stream()
                 .map(row -> {
                     var noAction = noActionReason(workspaceId, row.kind(), row, rows);
@@ -191,6 +200,7 @@ public class ConnectionCatalog {
                             problem(workspaceId, row.id(), row.kind(), row.problem()),
                             disconnectEffects(row, tokenEnds),
                             etag(row, tokenEnds),
+                            ConnectionPauseDTO.from(row, admins),
                             read == null ? null : ConnectionProgressDTO.from(read),
                             (row.state() == ConnectionState.ACTIVE && row.kind().family() == IntegrationFamily.SCM)
                                     ? (Boolean) memberConnectionIds.contains(row.id())

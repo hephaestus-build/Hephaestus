@@ -48,8 +48,8 @@ void test("one design practice reads a selection and a file as nodes and opens p
 		partKey: "6:7",
 		as: "picture",
 	});
-	const board = practice({ design }, { ...opened, kind: "design.board" });
-	assert.equal(board.kind, "design.board");
+	const board = practice({ design }, { ...opened, kind: "figma.board" });
+	assert.equal(board.kind, "figma.board");
 	assert.equal(board.content[0]?.image, undefined);
 });
 

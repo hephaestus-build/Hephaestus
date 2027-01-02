@@ -9,13 +9,13 @@ import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentItemDe
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.IssueItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.PullRequestItemDescriptor;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.PullRequestReviewItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.RepositoryItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkDeclarations;
 import de.tum.cit.aet.hephaestus.learning.catalog.BundledPracticeCatalog;
 import de.tum.cit.aet.hephaestus.learning.catalog.BundledPracticeCatalogLoader;
 import de.tum.cit.aet.hephaestus.learning.version.dto.PracticeFileProblemDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.ToolManifests;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
@@ -37,13 +37,15 @@ class PracticeFilesTest extends BaseUnitTest {
     private final JsonMapper json = JsonMapper.builder().build();
     private final PracticeDefinitionValidator validator = new PracticeDefinitionValidator(
             Mockito.mock(WorkDeclarations.class),
-            new ItemDescriptorRegistry(List.of(
-                    new PullRequestItemDescriptor(),
-                    new PullRequestReviewItemDescriptor(),
-                    new IssueItemDescriptor(),
-                    new RepositoryItemDescriptor(),
-                    new ThreadItemDescriptor(),
-                    new DocumentItemDescriptor())));
+            new ItemDescriptorRegistry(
+                    List.of(
+                            new PullRequestItemDescriptor(),
+                            new IssueItemDescriptor(),
+                            new RepositoryItemDescriptor(),
+                            new ThreadItemDescriptor(),
+                            new DocumentItemDescriptor()),
+                    ToolManifests.all()),
+            ToolManifests.all());
     private final PracticeFiles files = new PracticeFiles(json, validator);
     private final BundledPracticeCatalogLoader catalog = new BundledPracticeCatalogLoader(json, validator);
 

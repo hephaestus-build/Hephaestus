@@ -15,8 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.ai.models.spi.ConversationContextShare;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.PullRequestItemDescriptor;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmLabelFixtures;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.context.queries.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
@@ -25,6 +24,7 @@ import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckPresentation;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
@@ -44,6 +44,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import tools.jackson.databind.json.JsonMapper;
 
 class OwnItemReviewsTest extends BaseUnitTest {
@@ -69,14 +70,14 @@ class OwnItemReviewsTest extends BaseUnitTest {
             presentation,
             developer,
             authorization,
-            new ItemDescriptorRegistry(List.of(new PullRequestItemDescriptor())),
+            ScmLabelFixtures.manifests(),
             live,
             history,
             new ReviewRequestTransactions(
                     mock(ConversationContextShare.class),
                     mock(ItemIndexService.class),
                     mock(OwnerScope.class),
-                    mock(ReviewOccasionRepository.class)));
+                    mock(JdbcClient.class)));
 
     @Test
     void shouldCheckEvidenceBeforeShowingAnswersOfAnOpenReview() {
@@ -103,9 +104,9 @@ class OwnItemReviewsTest extends BaseUnitTest {
 
     @ParameterizedTest
     @CsvSource({
-        "github.pull_request, github.pull_request.opened, Opened",
-        "github.pull_request, github.pull_request.retired, Activity recorded",
-        "legacy.work, github.pull_request.opened, Activity recorded"
+        "github.pull_request, opened, Opened",
+        "github.pull_request, github.retired, Activity recorded",
+        "legacy.work, opened, Activity recorded"
     })
     void shouldSerializeTheCatalogLabelOrNeutralFallbackWithoutChangingEventFacts(
             String kind, String eventName, String expectedLabel) {

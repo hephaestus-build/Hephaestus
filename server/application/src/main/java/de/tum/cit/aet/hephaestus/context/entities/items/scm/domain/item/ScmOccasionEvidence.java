@@ -18,16 +18,14 @@ import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * What a pull request or submitted review occasion retains, read in the transaction that records it: the version it
- * pins, the state and roles a review is admitted with, and the work record and review decision at that time. It
+ * What a pull request occasion retains, read in the transaction that records it: the version it
+ * pins, the state and roles a review is admitted with, and the work record at that time. It
  * is the mirror as this occasion stored it, observed at {@code observedAt}; it is no provider snapshot of an earlier
  * moment.
  *
  * @param itemVersion null until the occasion pins its version; a GitLab occasion fills it with its diff base later
  * @param linkedContextVersion the version of the linked issues' material that {@code itemVersion} folds in
- * @param decision the submitted review's decision and its reviewer, as the review occasion stored them; null for a pull
- *     request occasion
- * @param participants every person whose identity or words {@code record} or {@code decision} copies; core erases by
+ * @param participants every person whose identity or words {@code record} copies; core erases by
  *     them
  */
 public record ScmOccasionEvidence(
@@ -43,7 +41,6 @@ public record ScmOccasionEvidence(
         ItemLabel label,
         ScmCapturedWork work,
         ObjectNode record,
-        @Nullable ObjectNode decision,
         List<Participant> participants,
         Instant observedAt,
         FoundBy foundBy) {
@@ -62,10 +59,8 @@ public record ScmOccasionEvidence(
 
     public ScmOccasionEvidence {
         if (schema != SCHEMA) throw new IllegalArgumentException("Unsupported SCM occasion evidence");
-        if (!kind.equals(ScmItemEvents.PULL_REQUEST.value())
-                && !kind.equals(ScmItemEvents.MERGE_REQUEST.value())
-                && !kind.equals(ScmItemEvents.PULL_REQUEST_REVIEW.value()))
-            throw new IllegalArgumentException("SCM occasion evidence covers pull requests and reviews only");
+        if (!kind.equals(ScmItemEvents.PULL_REQUEST.value()) && !kind.equals(ScmItemEvents.MERGE_REQUEST.value()))
+            throw new IllegalArgumentException("SCM occasion evidence covers pull requests only");
         if ((itemVersion == null) != (baseVersion == null) || (itemVersion == null) != (work.base() == null))
             throw new IllegalArgumentException("SCM occasion evidence pins its version and diff base together");
         if (itemVersion != null
@@ -75,28 +70,15 @@ public record ScmOccasionEvidence(
                                 .orElse(null),
                         work.head()))
             throw new IllegalArgumentException("SCM occasion evidence does not match its version");
-        if (kind.equals(ScmItemEvents.PULL_REQUEST_REVIEW.value()) == (decision == null))
-            throw new IllegalArgumentException("SCM occasion evidence keeps a decision for a review only");
         state = Map.copyOf(state);
         roles = List.copyOf(roles);
         participants = List.copyOf(participants);
         record = record.deepCopy();
-        decision = decision == null ? null : decision.deepCopy();
     }
 
     @Override
     public ObjectNode record() {
         return record.deepCopy();
-    }
-
-    @Override
-    public @Nullable ObjectNode decision() {
-        return decision == null ? null : decision.deepCopy();
-    }
-
-    /** Whether this occasion is about {@code participant}'s own work: the reviewer of a review, else the author. */
-    boolean subject(Participant participant) {
-        return decision == null ? authored(participant) : Objects.equals(work.reviewerUserId(), participant.userId());
     }
 
     /** Whether {@code participant} wrote the title and description that {@code record} retains. */
@@ -151,7 +133,6 @@ public record ScmOccasionEvidence(
                 label,
                 work.withBase(parsed.base()),
                 record,
-                decision,
                 participants,
                 observedAt,
                 foundBy);

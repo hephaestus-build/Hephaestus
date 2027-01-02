@@ -338,7 +338,7 @@ Then a mistake in the values cannot change the source's backups.
    Then close the Statistics page, as step 6 of [Recover the live installation](#recover-the-live-installation) describes.
    The Statistics page answers without sign-in.
 9. Upgrade with `server.stopped=false`.
-   Directly after the start, open **Instance settings** and read **Public address of this server**.
+   Directly after the start, open **Instance administration → Settings** and read **Public address of this server**.
    If the card does not show **Changes are held**, select **Hold changes again…** and then **Hold changes**.
    Do not allow changes on the clone. It would replace webhooks and tokens of the live installation.
    During the hold, the clone can connect no Slack workspace and create no webhook.
@@ -515,10 +515,10 @@ It does not repeat the other changes.
 A restored login provider lets people sign in through it again.
 A restored AI connection can receive work from reviews when you release the hold.
 
-The restored audit log ends at the recovery point, so it does not show these changes. Use these sources:
+The restored change log ends at the recovery point, so it does not show these changes. Use these sources:
 
 - Ask each instance admin and workspace admin what they deleted or turned off after the recovery point.
-- If the copy of the failed data from step 2 still starts, read its audit logs.
+- If the copy of the failed data from step 2 still starts, read its change logs.
 - Read the server logs, if you keep them outside the cluster. For a deleted login provider, they have a record with the text `auth.login-provider: admin deleted`.
 
 If you cannot find out whether a login provider or an AI connection was closed, turn it off until an admin confirms it.

@@ -41,7 +41,7 @@ class SlackConnectionResolver implements MessageTeams, MessageHistory {
 
     @Override
     public MessageUse findUse(long workspaceId) {
-        if (refusedSince(workspaceId).isPresent()) return new MessageUse(null, true);
+        if (paused(workspaceId) || refusedSince(workspaceId).isPresent()) return new MessageUse(null, true);
         return new MessageUse(
                 stored.findActive(workspaceId, IntegrationKind.SLACK)
                         .filter(connection -> credentials.admits(connection, ConnectionPurpose.WORK))
@@ -53,13 +53,21 @@ class SlackConnectionResolver implements MessageTeams, MessageHistory {
     @Override
     public MessageUse findUse(long workspaceId, long connectionId) {
         var ref = new WorkspaceConnectionRef(IntegrationKind.SLACK, workspaceId, null, connectionId);
-        if (stored.credentialRefused(ref)) return new MessageUse(null, true);
+        if (stored.findActive(ref).filter(StoredConnection::paused).isPresent() || stored.credentialRefused(ref))
+            return new MessageUse(null, true);
         return new MessageUse(
                 stored.findActive(ref)
                         .filter(connection -> credentials.admits(connection, ConnectionPurpose.WORK))
                         .flatMap(SlackConnectionResolver::teamOf)
                         .orElse(null),
                 false);
+    }
+
+    @Override
+    public boolean paused(long workspaceId) {
+        return stored.findActive(workspaceId, IntegrationKind.SLACK)
+                .filter(StoredConnection::paused)
+                .isPresent();
     }
 
     private Optional<Instant> refusedSince(long workspaceId) {

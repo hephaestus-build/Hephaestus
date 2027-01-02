@@ -6,11 +6,8 @@ import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.context.entities.items.item.Item;
 import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.learning.version.ReviewOn;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
@@ -27,6 +24,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.PracticeKinds;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.time.Duration;
 import java.time.Instant;
@@ -121,54 +119,8 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldListOnlyOwnDirectReviewChildrenWithTheirParentPullRequest() {
-        var at = Instant.now();
-        var parentCheck = data.check(scenario, CheckOutcome.MET, at);
-        var first = historyItem(scenario.account(), "github.pull_request_review", scenario.item());
-        var firstCheck = data.check(first, CheckOutcome.NOT_MET, at.plusSeconds(1));
-        var second = historyItem(scenario.account(), "github.pull_request_review", scenario.item());
-        var secondCheck = data.check(second, CheckOutcome.MET, at.plusSeconds(2));
-        var anotherDeveloper =
-                historyItem(data.member(scenario.workspace().getId()), "github.pull_request_review", scenario.item());
-        data.check(anotherDeveloper, CheckOutcome.NOT_MET, at.plusSeconds(3));
-        var otherParent = historyItem(scenario.account(), "github.pull_request", scenario.item());
-        data.check(
-                historyItem(scenario.account(), "github.pull_request_review", otherParent.item()),
-                CheckOutcome.NOT_MET,
-                at.plusSeconds(5));
-        data.check(data.scenario(), CheckOutcome.NOT_MET, at.plusSeconds(6));
-        WorkFixtures.withdraw(
-                scenario.workspace().getId(),
-                Objects.requireNonNull(scenario.item().getActingConnectionId()),
-                scenario.item().getId());
-
-        get("/practices/items/" + scenario.item().getId() + "/reviews")
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.totalElements")
-                .isEqualTo(3)
-                .jsonPath("$.content[*].review.id")
-                .value(ids -> assertThat(ids)
-                        .asInstanceOf(InstanceOfAssertFactories.list(String.class))
-                        .containsExactlyInAnyOrder(
-                                parentCheck.getReviewId().toString(),
-                                firstCheck.getReviewId().toString(),
-                                secondCheck.getReviewId().toString()));
-        get("/practices/items/" + first.item().getId() + "/reviews")
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.totalElements")
-                .isEqualTo(1)
-                .jsonPath("$.content[0].review.id")
-                .isEqualTo(firstCheck.getReviewId().toString());
-    }
-
-    @Test
-    void shouldKeepReviewChildEvidenceHiddenInParentHistoryWhenNotAuthorized() {
-        var child = historyItem(scenario.account(), "github.pull_request_review", scenario.item());
-        var check = data.check(child, CheckOutcome.NOT_MET, Instant.now());
+    void shouldHideTheEvidenceInTheHistoryOfAnItemWhenTheReaderIsNotAuthorized() {
+        var check = data.check(scenario, CheckOutcome.NOT_MET, Instant.now());
         Mockito.when(evidenceAuthorization.permitsAll(
                         ArgumentMatchers.anyLong(), ArgumentMatchers.anyCollection(), ArgumentMatchers.any()))
                 .thenReturn(Set.of());
@@ -184,32 +136,6 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 .doesNotExist()
                 .jsonPath("$.content[0].checks[0].problems.length()")
                 .isEqualTo(0);
-    }
-
-    private Scenario historyItem(Account account, String kind, Item parent) {
-        var ref = WorkFixtures.supply(
-                parent.getWorkspaceId(),
-                Objects.requireNonNull(parent.getActingConnectionId()),
-                new ItemKind(kind),
-                UUID.randomUUID().toString(),
-                parent.getId());
-        var item = WorkFixtures.item(items, ref).orElseThrow();
-        var definition = DefinitionTestFixtures.definition(
-                item.getKind(), "Historical readback", "Check the captured work.", null);
-        if (kind.equals("github.pull_request_review")) {
-            definition = DefinitionTestFixtures.withAbout(
-                    DefinitionTestFixtures.withReviewOn(definition, new ReviewOn(List.of("submitted"), Map.of())),
-                    AboutRole.REVIEWER);
-        }
-        var practice = versions.create(new PracticeVersionService.NewPractice(
-                scenario.workspace().getId(),
-                "history-" + UUID.randomUUID(),
-                PracticeKind.of(item.getKind()),
-                definition,
-                null,
-                0,
-                account.getId()));
-        return new Scenario(scenario.workspace(), account, practice, item);
     }
 
     @Test
@@ -296,7 +222,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 ReviewVersionKind.ITEM_REVISION);
         var board = data.onOtherWork(
                 scenario,
-                new ItemKind("design.board"),
+                new ItemKind("figma.board"),
                 BoardRows.board(scenario.workspace().getId()));
         var boardReview = data.activeReview(board, account, ReviewStatus.QUEUED, Instant.now(), account);
         new BoardReviewRows(JdbcClient.create(jdbc)).asBoardReview(boardReview.getId());
@@ -796,5 +722,25 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 .doesNotExist()
                 .jsonPath("$.content[0].checks[0].problems.length()")
                 .isEqualTo(0);
+    }
+
+    private Scenario historyItem(Account account, String kind, Item parent) {
+        var ref = WorkFixtures.supply(
+                parent.getWorkspaceId(),
+                Objects.requireNonNull(parent.getActingConnectionId()),
+                new ItemKind(kind),
+                UUID.randomUUID().toString(),
+                parent.getId());
+        var item = WorkFixtures.item(items, ref).orElseThrow();
+        var practice = versions.create(new PracticeVersionService.NewPractice(
+                scenario.workspace().getId(),
+                "history-" + UUID.randomUUID(),
+                PracticeKinds.of(item.getKind()),
+                DefinitionTestFixtures.definition(
+                        item.getKind(), "Historical readback", "Check the captured work.", null),
+                null,
+                0,
+                account.getId()));
+        return new Scenario(scenario.workspace(), account, practice, item);
     }
 }

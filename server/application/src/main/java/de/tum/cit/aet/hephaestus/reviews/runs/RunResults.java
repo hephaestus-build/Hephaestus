@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ProviderPeople;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.Maker;
+import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.Searched;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.Spot;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.VerifiedResult;
 import de.tum.cit.aet.hephaestus.learning.version.Criteria;
@@ -20,6 +21,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
 import de.tum.cit.aet.hephaestus.reviews.checks.CriterionChecks;
+import de.tum.cit.aet.hephaestus.reviews.checks.FindingAnnouncements;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Answer;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Claim;
@@ -28,8 +30,8 @@ import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Gap;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Left;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Output;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Place;
-import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Proof;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Requirement;
+import de.tum.cit.aet.hephaestus.reviews.evidence.ReviewEvidence.Proof;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CriterionProblems;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import java.math.BigDecimal;
@@ -62,21 +64,21 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 class RunResults {
     private final RunQuestions questions;
-    private final CriterionChecks checks;
+    private final ReviewAdmission admission;
     private final RunOutcomes outcomes;
     private final ItemIndexService items;
     private final AccountIdentityQuery accounts;
     private final ProviderPeople people;
     private final Removals removals;
     private final CriterionProblems problems;
+    private final FindingAnnouncements findings;
     private final Clock clock;
 
     /** The caller holds the locks of the run and has verified the result with the reads of the run. */
     JsonNode admit(RunAuthority.Locked locked, JsonNode body, VerifiedResult proof) {
         var run = locked.run();
         var digest = RuntimeProtocol.digest(body);
-        var recorded = object().put("recorded", true);
-        if (run.said(digest)) return recorded;
+        if (run.said(digest)) return recorded();
         locked.active();
         var review = locked.review();
         var asked = questions.of(run).orElseThrow(() -> new IllegalArgumentException("denied"));
@@ -87,25 +89,27 @@ class RunResults {
         answers.coverage(body.path("scopes"));
         var now = clock.instant();
         if (review.getAdmittedAt() == null) review.setAdmittedAt(now);
-        boolean askAgain = checks.admit(
-                new CriterionChecks.By(
-                        review.getWorkspaceId(),
-                        review.getId(),
-                        run.getRunId(),
-                        text(run.getVersion(), "workflow"),
-                        Long.parseLong(text(run.getVersion(), "id")),
-                        item.itemId(),
-                        Objects.requireNonNull(review.getItemVersion()),
-                        review.getOrderedAt(),
-                        // The start handed over the corrections. A run that says something has started.
-                        Objects.requireNonNull(run.getLastStartAttemptAt())),
-                answers.all(),
-                now);
+        var by = new CriterionChecks.By(
+                review.getWorkspaceId(),
+                review.getId(),
+                run.getRunId(),
+                text(run.getVersion(), "workflow"),
+                Long.parseLong(text(run.getVersion(), "id")),
+                item.itemId(),
+                Objects.requireNonNull(review.getItemVersion()),
+                review.getOrderedAt(),
+                run.toldCorrections());
+        boolean askAgain = admission.admit(by, answers.all(), now);
         run.say(digest);
         outcomes.answered(locked, digest, answers::gap);
         if (askAgain) outcomes.askAgain(review);
         problems.announce(review.getWorkspaceId(), review.getId(), now);
-        return recorded;
+        if (!review.isTrial()) findings.admitted(by, now);
+        return recorded();
+    }
+
+    static JsonNode recorded() {
+        return object().put("recorded", true);
     }
 
     /** What the result says, in the words of the admission. */
@@ -180,14 +184,28 @@ class RunResults {
          * removed while the run worked.
          */
         private boolean withheld(@Nullable Maker maker) {
-            return maker != null
-                    && refused.computeIfAbsent(
-                            maker.who(),
-                            one -> removed(one)
-                                    || accounts.resolveHolderAccountId(
-                                                    one.serverId(), one.subject(), one.providerTeamId())
-                                            .filter(locked.withheld())
-                                            .isPresent());
+            return maker != null && withheld(maker.who());
+        }
+
+        private boolean withheld(PersonIdentity person) {
+            return refused.computeIfAbsent(
+                    person,
+                    one -> removed(one)
+                            || accounts.resolveHolderAccountId(one.serverId(), one.subject(), one.providerTeamId())
+                                    .filter(locked.withheld())
+                                    .isPresent());
+        }
+
+        /**
+         * Whose work the answer is about. A tool that does not say who holds the role leaves the answer about nobody, so
+         * it never counts for a person who did something else.
+         */
+        private Set<PersonIdentity> responsible(Criteria.Criterion criterion, @Nullable Maker maker) {
+            var who = criterion.words().path("responsible");
+            if (who.isMissingNode()) return Set.of();
+            if (who.required("scope").asString().equals("ITEM"))
+                return proof.people().getOrDefault(text(who, "role"), Set.of());
+            return maker == null ? Set.of() : Set.of(maker.who());
         }
 
         /** The caller shares the context fence, so a removal that starts after this answer waits for its commit. */
@@ -229,18 +247,20 @@ class RunResults {
                     .toList();
         }
 
-        /** The evidence with its place. A Finding about a part that quotes nothing of the item still names the part. */
+        /**
+         * The evidence with the place of the Finding, which is the subject that the run named and never another place
+         * that it quotes. A Finding about the whole item has none.
+         */
         private List<Proof> about(JsonNode subject, List<Proof> evidence) {
+            if (!subject.has("partType")) return evidence;
             long item = review.getItemId();
+            var place = new Spot(item, text(subject, "partType"), text(subject, "partKey"));
             for (int i = 0; i < evidence.size(); i++) {
-                var one = evidence.get(i);
-                if (one.itemId() != item || !one.kind().equals("LOCATION")) continue;
+                if (!place.equals(evidence.get(i).cited())) continue;
                 var all = new ArrayList<>(evidence);
-                all.set(i, one.asSubject());
+                all.set(i, evidence.get(i).asSubject());
                 return all;
             }
-            if (!subject.has("partType")) return evidence;
-            var place = new Spot(item, text(subject, "partType"), text(subject, "partKey"));
             var part = new Proof(
                     "LOCATION",
                     true,
@@ -263,12 +283,14 @@ class RunResults {
         }
 
         void answers(JsonNode list) {
+            var withheld = new HashSet<Integer>();
             for (var one : list) {
                 var criterion = given(criteria.get(text(one, "criterion")));
                 var subject = one.path("subject");
                 require(about(criterion, subject), "invalid");
                 var maker = maker(subject);
-                boolean stored = !withheld(maker);
+                var responsible = responsible(criterion, maker);
+                boolean stored = !withheld(maker) && responsible.stream().noneMatch(this::withheld);
                 var requirement = requirement(criterion, one);
                 var places = answered.computeIfAbsent(criterion.key(), _ -> new HashMap<>());
                 boolean first = places.put(place(subject), stored) == null;
@@ -280,7 +302,10 @@ class RunResults {
                                 requirement == null ? null : requirement.item(),
                                 requirement == null ? null : requirement.key())),
                         "invalid");
-                if (!stored) continue;
+                if (!stored) {
+                    one.path("findings").forEach(n -> withheld.add(n.intValue()));
+                    continue;
+                }
                 var status = text(one, "status");
                 var option = optional(one, "answer");
                 if (status.equals("ANSWERED")) proven(criterion, subject, option);
@@ -304,7 +329,7 @@ class RunResults {
                         number(one, "total"),
                         one.has("explanation") ? readerText(one, "explanation") : null,
                         occurredAt(maker),
-                        maker == null || !criterion.words().has("responsible") ? List.of() : List.of(id(maker.who())),
+                        responsible.stream().map(this::id).toList(),
                         one.path("outputs")
                                 .valueStream()
                                 .map(given -> output(criterion, given))
@@ -312,23 +337,18 @@ class RunResults {
                         evidence(one),
                         explained));
             }
+            // A Finding that explains only answers about such a person is about this person too.
+            for (var answer : answers) withheld.removeAll(answer.claims());
+            claims.keySet().removeAll(withheld);
         }
 
         /** The sentence that the answer is measured against. The same words of the same item are the same one. */
         private @Nullable Requirement requirement(Criteria.Criterion criterion, JsonNode one) {
             if (!one.has("requirement")) return null;
             require(criterion.words().has("requirement"), "invalid");
-            var quote = one.path("requirement");
-            var said = quotes.citation(quote).quote();
-            var at = given(proof.addresses().get(text(quote, "source")));
+            var said = quotes.citation(one.path("requirement")).quote();
             return new Requirement(
-                    at.item(),
-                    at.version(),
-                    CanonicalDigest.sha256Hex(said.strip().replaceAll("\\s+", " ")),
-                    given(proof.cited().get(text(quote, "source"))).writers().stream()
-                                    .anyMatch(this::removed)
-                            ? null
-                            : said);
+                    CanonicalDigest.sha256Hex(said.strip().replaceAll("\\s+", " ")), quote(one.path("requirement")));
         }
 
         private static Output output(Criteria.Criterion criterion, JsonNode given) {
@@ -505,11 +525,15 @@ class RunResults {
         private Proof search(JsonNode receipt) {
             var query = receipt.path("query");
             var relation = text(query, "op").equals("follow") ? optional(query, "relation") : null;
+            // Only a search for items has no item of its own. It looks from the reviewed one.
+            var at = query.has("item")
+                    ? given(proof.searched().get(text(receipt, "id")))
+                    : new Searched(review.getItemId(), Objects.requireNonNull(review.getItemVersion()));
             return new Proof(
                     "SEARCH",
                     false,
-                    review.getItemId(),
-                    Objects.requireNonNull(review.getItemVersion()),
+                    at.item(),
+                    at.version(),
                     query.has("partType") ? text(query, "partType") : null,
                     query.has("partType") ? optional(query, "partKey") : null,
                     null,

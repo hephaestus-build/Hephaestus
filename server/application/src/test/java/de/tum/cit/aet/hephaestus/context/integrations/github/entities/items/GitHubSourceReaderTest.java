@@ -7,9 +7,9 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.people.People;
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.ChangeDiscussion;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.ChangeSections;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.IssueDetails;
@@ -17,12 +17,11 @@ import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.LinkedI
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadCheckRuns;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredReview;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceAdmissions;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
@@ -105,45 +104,6 @@ class GitHubSourceReaderTest extends BaseUnitTest {
         assertThat(reader.authorize(
                         new SourceOperations.Access(1, 7, "run", "trial", 1, "OPERATIONAL"), item, "version"))
                 .contains(proof);
-    }
-
-    @Test
-    void preservesTheSubmittedRevisionWithoutDatingTheDismissal() {
-        var submitted = Instant.parse("2026-01-02T03:04:05Z");
-        var review = new GitHubActivity.Submitted(new ChangeDiscussion.Decision(
-                11,
-                "alice",
-                22,
-                false,
-                true,
-                submitted,
-                "b".repeat(40),
-                StoredReview.State.APPROVED,
-                true,
-                "Reviewed",
-                ALICE));
-        var snapshot = new GitHubActivity.Snapshot(
-                new GitHubActivity.Origin(1, 2, 3, "example/repo", "main"),
-                new ItemVersion("revision", null),
-                review,
-                new RepositoryReadAccess.Grant(submitted.plusSeconds(60), "grant"),
-                "epoch",
-                Set.of(),
-                List.of(),
-                Set.of(),
-                null,
-                null);
-        var section = reader.sections(snapshot).getFirst();
-        assertThat(section.scope()).isEqualTo("decisions");
-        assertThat(section.status()).isEqualTo("partial");
-        assertThat(section.omissions()).containsExactly("INCOMPLETE");
-        var entry = section.entries().getFirst();
-        assertThat(entry.side()).isNull();
-        assertThat(entry.path()).isEqualTo("item/decisions.json");
-        var decision = mapper.readTree(entry.text()).path("decisions").get(0);
-        assertThat(decision.path("dismissed").asBoolean()).isTrue();
-        assertThat(decision.path("commitId").asString()).isEqualTo("b".repeat(40));
-        assertThat(decision.has("dismissedAt")).isFalse();
     }
 
     @Test
@@ -370,7 +330,7 @@ class GitHubSourceReaderTest extends BaseUnitTest {
                         null,
                         null,
                         checks,
-                        new ChangeDiscussion.Said(List.of(), inline, comments, gaps, List.of()),
+                        new ChangeDiscussion.Said(List.of(), inline, comments, gaps),
                         NO_ISSUES),
                 new RepositoryReadAccess.Grant(Instant.MAX, "grant"),
                 "epoch",

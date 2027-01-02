@@ -1,11 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
-
-import { getPracticeGuidanceOptions } from "@/api/@tanstack/react-query.gen";
 import type { PracticeGuidanceDto, PracticeStanding, ReviewedPractice } from "@/api/types.gen";
-import { type PanelState, panelState } from "@/lib/panel-state";
+import type { PanelState } from "@/lib/panel-state";
 
 export interface PracticeGroupDetailRequest {
-	workspaceSlug: string;
 	/** The open group level. Undefined while the drawer is closed. */
 	groupSlug?: string;
 	/** The open practice level, if any. */
@@ -16,6 +12,8 @@ export interface PracticeGroupDetailRequest {
 	 */
 	practiceStandings: PracticeStanding[];
 	reviewedPractices: ReviewedPractice[];
+	/** The open practice's guidance; loading while no practice is open. */
+	guidance: PanelState<PracticeGuidanceDto>;
 }
 
 export interface PracticeGroupDetail {
@@ -35,25 +33,16 @@ export interface PracticeGroupDetail {
 }
 
 export function usePracticeGroupDetail({
-	workspaceSlug,
 	groupSlug,
 	practiceSlug,
 	practiceStandings,
 	reviewedPractices,
+	guidance,
 }: PracticeGroupDetailRequest): PracticeGroupDetail {
 	const practice =
 		practiceSlug === undefined
 			? undefined
 			: practiceStandings.find((candidate) => candidate.slug === practiceSlug);
-	// Its own request, so the words the standing carries show while the picture is on its way. It
-	// keeps the app's staleTime: the server answers a refetch of an unchanged guidance with a 304.
-	const guidanceQuery = useQuery({
-		...getPracticeGuidanceOptions({
-			path: { workspaceSlug, practiceSlug: practiceSlug ?? "" },
-		}),
-		enabled: practiceSlug !== undefined,
-	});
-
 	const practices = practiceStandings.filter((candidate) => candidate.groupSlug === groupSlug);
 	return {
 		practices,
@@ -62,6 +51,6 @@ export function usePracticeGroupDetail({
 			practice === undefined && practiceSlug !== undefined
 				? reviewedPractices.find((candidate) => candidate.slug === practiceSlug)
 				: undefined,
-		guidance: panelState(guidanceQuery, (data) => ({ status: "ready" as const, ...data })),
+		guidance,
 	};
 }

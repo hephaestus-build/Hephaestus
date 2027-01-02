@@ -181,7 +181,7 @@ class ReviewAudienceStorageIntegrationTest extends BaseIntegrationTest {
             return Objects.requireNonNull(
                     jdbc.queryForObject("""
                     INSERT INTO item(workspace_id,kind,submission_id,created_at)
-                    VALUES (?, 'design.board', ?, now()) RETURNING id
+                    VALUES (?, 'figma.board', ?, now()) RETURNING id
                     """, Long.class, id(workspace), BoardRows.board(id(workspace))));
         }
         return WorkFixtures.supply(

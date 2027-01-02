@@ -62,13 +62,12 @@ class UsageDataCatalogDatabaseTest {
                 client, new OutlineDocumentImportsAdapter(client), new SlackThreadImports(client));
     }
 
-    /** The request in the history fixture has a review that is no longer selected. Select it through the same connection. */
+    /** The request in the history fixture has work below it that is no longer selected. Select it through the same connection. */
     private static List<Long> reviewedSources(NamedParameterJdbcTemplate jdbc) {
         var source = Objects.requireNonNull(jdbc.getJdbcTemplate().getDataSource());
         new TransactionTemplate(new DataSourceTransactionManager(source)).executeWithoutResult(tx -> {
-            var review =
-                    WorkFixtures.supply(992101, 992700, new ItemKind(ItemKind.GITHUB_PULL_REQUEST_REVIEW), "119", 4L);
-            assertThat(review.itemId()).isEqualTo(5L);
+            var below = WorkFixtures.supply(992101, 992700, new ItemKind(ItemKind.GITHUB_ISSUE), "119", 4L);
+            assertThat(below.itemId()).isEqualTo(5L);
         });
         return List.of(992109L);
     }

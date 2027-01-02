@@ -84,23 +84,6 @@ public class PracticeVersionService {
         }));
     }
 
-    /** Prepare the accepted check before the workspace records its expectation and puts the version in use. */
-    @Transactional
-    public PracticeVersion prepareCatalog(
-            Practice practice,
-            PracticeDefinition definition,
-            @Nullable WorkflowPin pin,
-            boolean exact,
-            @Nullable Long account) {
-        var current = practice.getCurrentVersion();
-        if (holds(current, definition, pin)) return current;
-        if (exact) validator.validate(practice.getKind(), definition);
-        else validator.validate(current.getWorkspaceId(), practice.getKind(), definition);
-        workflows.requireFit(current.getWorkspaceId(), practice.getKind(), definition, pin);
-        if (!exact) requireSavable(practice, definition, pin);
-        return newVersion(practice, definition, account, pin, true);
-    }
-
     private PracticeVersion appendVersion(
             Practice practice,
             PracticeDefinition definition,
@@ -261,7 +244,7 @@ public class PracticeVersionService {
         var definition = request.definition();
         var workflow = request.workflow();
         workflows.requireFit(workspace, kind, definition, workflow);
-        if (request.catalogSlug() != null) validator.validate(kind, definition);
+        if (request.shipped()) validator.validate(kind, definition);
         else {
             validator.validate(workspace, kind, definition);
             files.requireSavable(
@@ -311,8 +294,8 @@ public class PracticeVersionService {
     }
 
     /**
-     * A practice to create with its first version. {@code catalogSlug} names the catalog practice it was
-     * adopted from, or is null for a practice of the workspace.
+     * A practice to create with its first version. A {@code shipped} one comes with the release, so its text
+     * is checked without the items of the workspace.
      */
     public record NewPractice(
             long workspaceId,
@@ -323,7 +306,7 @@ public class PracticeVersionService {
             int position,
             @Nullable Long createdByAccountId,
             PracticeState state,
-            @Nullable String catalogSlug,
+            boolean shipped,
             @Nullable WorkflowPin workflow) {
         public NewPractice(
                 long workspaceId,
@@ -334,8 +317,8 @@ public class PracticeVersionService {
                 int position,
                 @Nullable Long createdByAccountId,
                 PracticeState state,
-                @Nullable String catalogSlug) {
-            this(workspaceId, slug, kind, definition, groupId, position, createdByAccountId, state, catalogSlug, null);
+                boolean shipped) {
+            this(workspaceId, slug, kind, definition, groupId, position, createdByAccountId, state, shipped, null);
         }
 
         public NewPractice(
@@ -355,7 +338,7 @@ public class PracticeVersionService {
                     position,
                     createdByAccountId,
                     PracticeState.ACTIVE,
-                    null);
+                    false);
         }
     }
 

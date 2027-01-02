@@ -10,13 +10,8 @@ export const adapter = {
 	...tool,
 	...nativeViews(async () => import("@/integrations/slack/items/thread/Preview")),
 	workPage: "threads",
-	item: async (path, signal) => {
-		const { readThread } = await import("./items/thread/read-thread");
-		return readThread(path, signal);
-	},
 	activityMeasures: [
 		{
-			key: "slack.thread",
 			kind: "slack.thread",
 			states: [],
 			label: "Threads",

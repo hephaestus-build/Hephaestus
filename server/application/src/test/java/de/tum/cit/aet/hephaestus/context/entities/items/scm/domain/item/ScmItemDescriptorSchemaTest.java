@@ -34,7 +34,6 @@ class ScmItemDescriptorSchemaTest extends BaseUnitTest {
     private static Stream<ItemDescriptor> descriptors() {
         return Stream.of(
                 new PullRequestItemDescriptor(),
-                new PullRequestReviewItemDescriptor(),
                 new IssueItemDescriptor(),
                 new GitLabProjectDescriptor(),
                 new GitLabMergeRequestDescriptor(),

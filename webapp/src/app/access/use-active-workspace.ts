@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useParams, useSearch } from "@tanstack/react-router";
 
-import { listWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
 import type { WorkspaceListItem } from "@/api/types.gen";
 import { readInFlight } from "@/lib/panel-state";
+import { workspaceListOptions } from "@/modules/organizations/workspaces/workspace-cache";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
 /**
@@ -20,7 +20,7 @@ const NO_WORKSPACES: WorkspaceListItem[] = [];
 export function useActiveWorkspaceSlug() {
 	const { isAuthenticated, isLoading: authLoading } = useAuth();
 	const query = useQuery({
-		...listWorkspacesOptions(),
+		...workspaceListOptions(),
 		enabled: isAuthenticated && !authLoading,
 	});
 	const workspaces = Array.isArray(query.data) ? query.data : NO_WORKSPACES;

@@ -14,7 +14,7 @@ export type StepState =
 	| "skipped";
 
 /** The status of the review. `stopping`: someone canceled it and it has not ended yet. */
-export type ReviewState =
+type ReviewState =
 	| "queued"
 	| "running"
 	| "stopping"
@@ -124,96 +124,6 @@ export function isOpen(state: StepState) {
 	return OPEN.has(state);
 }
 
-export function hasEnded(state: ReviewState) {
-	return state !== "queued" && state !== "running" && state !== "stopping";
-}
-
-/** A check without a result that is no longer open: the review did not check the practice. */
-export function isUnchecked(check: Check) {
-	return check.outcome === undefined && !isOpen(check.state);
-}
-
-/**
- * The status that the page shows. A review that ran to its end is complete only when each practice
- * has a result. The same checks make the bar of the summary.
- */
-export function shownState(review: Pick<LiveReviewData, "state" | "checks">): ReviewState {
-	return review.state === "finished" && review.checks.some(isUnchecked) ? "partial" : review.state;
-}
-
-/** The practices that the review did not check, each counted once. */
-export function uncheckedPractices(checks: readonly Check[]) {
-	return new Set(checks.filter(isUnchecked).map((check) => check.practice)).size;
-}
-
-/** The cost of a review from its workflow runs. A run without a price is counted, never read as zero. */
-export function reviewCost(
-	runs: readonly Pick<WorkflowRun, "cost">[],
-): Pick<LiveReviewData, "cost" | "unpriced"> {
-	const known = runs.flatMap((run) => (typeof run.cost === "number" ? [run.cost] : []));
-	const unpriced = runs.filter((run) => run.cost === null).length;
-	const sum = known.reduce((total, price) => total + price, 0);
-	// With a price missing, a sum of zero is not "Free": nothing is known to have cost anything.
-	if (unpriced > 0 && sum === 0) {
-		return { cost: null, unpriced };
-	}
-	return known.length > 0 ? { cost: sum, unpriced } : {};
-}
-
-export const TALLY_ORDER = [
-	"NOT_MET",
-	"COULD_NOT_DETERMINE",
-	"unchecked",
-	"open",
-	"MET",
-	"DOES_NOT_APPLY",
-] as const;
-export type TallyKey = (typeof TALLY_ORDER)[number];
-
-export function tallyKey(check: Check): TallyKey {
-	if (check.outcome !== undefined) {
-		return check.outcome;
-	}
-	return isOpen(check.state) ? "open" : "unchecked";
-}
-
-export function tally(checks: readonly Check[]) {
-	const counts = new Map<TallyKey, number>();
-	for (const check of checks) {
-		const key = tallyKey(check);
-		counts.set(key, (counts.get(key) ?? 0) + 1);
-	}
-	return TALLY_ORDER.flatMap((key) => {
-		const count = counts.get(key);
-		return count === undefined ? [] : [{ key, count }];
-	});
-}
-
-export interface PracticeRow {
-	practice: string;
-	name: string;
-	/** One entry per workflow run, in the order of the runs. */
-	checks: readonly (Check | undefined)[];
-}
-
-/** One row per practice. Problems and missing checks come first; nothing is ranked. */
-export function practiceRows(data: Pick<LiveReviewData, "runs" | "checks">): PracticeRow[] {
-	const rows = new Map<string, PracticeRow & { order: number }>();
-	for (const check of data.checks) {
-		const row = rows.get(check.practice) ?? {
-			practice: check.practice,
-			name: check.practiceName,
-			checks: data.runs.map(() => undefined),
-			order: TALLY_ORDER.length,
-		};
-		const index = data.runs.findIndex((run) => run.id === check.run);
-		row.checks = row.checks.map((item, at) => (at === index ? check : item));
-		row.order = Math.min(row.order, TALLY_ORDER.indexOf(tallyKey(check)));
-		rows.set(check.practice, row);
-	}
-	return [...rows.values()].sort((a, b) => a.order - b.order);
-}
-
 export function findStep(steps: readonly RunStep[], id: string): RunStep | undefined {
 	for (const step of steps) {
 		const found = step.id === id ? step : findStep(step.steps ?? [], id);
@@ -224,79 +134,52 @@ export function findStep(steps: readonly RunStep[], id: string): RunStep | undef
 	return undefined;
 }
 
-/** The steps that work now, deepest first, so the name says what is read or asked. */
-export function activeSteps(steps: readonly RunStep[]): RunStep[] {
-	return steps.flatMap((step) => {
-		if (step.state !== "running" && step.state !== "waiting") {
-			return [];
-		}
-		const inner = activeSteps(step.steps ?? []);
-		return inner.length > 0 ? inner : [step];
-	});
-}
-
-export function axisOf(data: LiveReviewData, now: number) {
-	const start = (data.startedAt ?? data.queuedAt).getTime();
-	const ends = data.runs.map((run) => run.span?.end ?? now);
-	const end = data.endedAt?.getTime() ?? Math.max(start, ...ends);
-	return { start, end: Math.max(end, start + 1) };
-}
-
 export function spanSeconds(span: Span, now: number) {
 	return Math.max(0, (span.end ?? now) - span.start) / 1000;
 }
 
-export interface StepInRun {
-	run: WorkflowRun;
-	step: RunStep;
-	/** The step that holds it. */
-	inside?: RunStep;
-}
-
-/** Each step of a run. A step stands after the steps that it holds. */
-function stepsOf(run: WorkflowRun, steps = run.steps, inside?: RunStep): StepInRun[] {
-	return steps.flatMap((step) => [...stepsOf(run, step.steps ?? [], step), { run, step, inside }]);
-}
-
-/**
- * The failed step with the earliest recorded end. When a step and the step that holds it
- * ended at the same time, the inner step is first: it is the cause.
- */
-export function firstFailure(runs: readonly WorkflowRun[]) {
-	let first: (StepInRun & { at: number }) | undefined;
-	for (const found of runs.flatMap((run) => stepsOf(run))) {
-		const at = found.step.span?.end;
-		if (
-			found.step.state === "failed" &&
-			at !== undefined &&
-			(first === undefined || at < first.at)
-		) {
-			first = { ...found, at };
-		}
-	}
-	return first;
-}
-
-/**
- * The waiting step that took longest. A wait that is still open counts up to now.
- * Less than a second is no wait.
- */
-export function longestWait(runs: readonly WorkflowRun[], now: number) {
-	let longest: (StepInRun & { seconds: number; open: boolean }) | undefined;
-	for (const found of runs.flatMap((run) => stepsOf(run))) {
-		const { kind, span, state } = found.step;
-		const open = span?.end === undefined;
-		if (kind !== "wait" || span === undefined || (open && !isOpen(state))) {
-			continue;
-		}
-		const seconds = spanSeconds(span, now);
-		if (seconds >= 1 && seconds > (longest?.seconds ?? 0)) {
-			longest = { ...found, seconds, open };
-		}
-	}
-	return longest;
-}
-
 export function modelSeconds(span: Span) {
 	return (span.model ?? []).reduce((sum, part) => sum + part.end - part.start, 0) / 1000;
+}
+
+/** One workflow run of the review, as its trace supplies it. */
+export interface RecordedRun {
+	run: WorkflowRun;
+	/** Where each check stands, by the target that it has in the run. */
+	checks: ReadonlyMap<string, Pick<Check, "state" | "outcome" | "reason"> & { name: string }>;
+	/**
+	 * The history of the run was not read. Without it, a practice without a recorded outcome would
+	 * read as waiting or skipped.
+	 */
+	unread?: boolean;
+}
+
+/** A read of the runs failed. */
+interface RunsFailure {
+	/** Every run was read before, so the page shows the last state of each one. */
+	read: boolean;
+	error: unknown;
+	pending: boolean;
+	onRetry: () => void;
+}
+
+/** The workflow runs of a review, as their traces supply them. */
+export interface ReviewRuns {
+	runs: readonly RecordedRun[];
+	failure?: RunsFailure;
+	/** How many runs have a history that the reader cannot open: it expired, was deleted, or is refused. */
+	unavailable: number;
+	/** The live connection dropped. The runs show their last state. */
+	reconnecting: boolean;
+	/** The run through which the reader may stop the review. */
+	stoppable?: string;
+}
+
+export interface LiveReviewAddress {
+	workspaceSlug: string;
+	reviewId: string;
+	/** The reader looks at a review of their own work, through their own reads. */
+	own: boolean;
+	/** Only this run of the review. */
+	run?: string;
 }

@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataStoreReceipt;
 import de.tum.cit.aet.hephaestus.platform.privacy.PostgresPersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.AdministratorWorkspaceHold;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureNotice;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
@@ -535,6 +536,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
                 mock(PrivacyJournal.class),
                 mock(PrivacyJournalShipping.class),
                 replyDeletions,
-                mock(TextErasure.class));
+                mock(TextErasure.class),
+                mock(ErasureNotice.class));
     }
 }

@@ -103,6 +103,39 @@ class StoredCredentialsTest extends BaseUnitTest {
                 .isNotNull();
     }
 
+    /** A comment that holds data of an erased person goes, whether or not an admin paused the connection. */
+    @ParameterizedTest
+    @EnumSource(ConnectionPurpose.class)
+    void shouldTakeBackWhatHephaestusWroteThroughAPausedSourceAndNothingElse(ConnectionPurpose purpose) {
+        workspaces.connect(17L, gitLab(1L, 41L, SERVER), "stored");
+        workspaces.pause(17L);
+
+        boolean asked = purpose == ConnectionPurpose.PERSON_ERASURE || purpose == ConnectionPurpose.STARTED_WRITE;
+
+        assertThat(workspaces.find(17L, IntegrationKind.GITLAB, purpose).isPresent())
+                .isEqualTo(asked);
+        workspaces.suspend(17L);
+        assertThat(workspaces.find(17L, IntegrationKind.GITLAB, purpose).isPresent())
+                .as("the workspace is not active either")
+                .isEqualTo(purpose == ConnectionPurpose.STARTED_WRITE);
+    }
+
+    @ParameterizedTest
+    @EnumSource(ConnectionPurpose.class)
+    void shouldGiveTheCredentialOfAPausedConnectionOnlyForWhatAPausedWorkspaceMayAsk(ConnectionPurpose purpose) {
+        var slack = new ConnectionFencingToken(1L, IntegrationKind.SLACK, 3L, 1L);
+        workspaces.connect(17L, new Row(slack, new SlackConfig("T1", null, null), STORED));
+        workspaces.pause(17L);
+
+        boolean asked =
+                new SlackConfig("T1", null, null).purposesWhileInactive().contains(purpose);
+
+        assertThat(workspaces.find(17L, IntegrationKind.SLACK, purpose).isPresent())
+                .isEqualTo(asked);
+        assertThat(workspaces.isCurrent(17L, slack, purpose)).isEqualTo(asked);
+        assertThat(workspaces.tokenReads()).isEqualTo(asked ? 1 : 0);
+    }
+
     @ParameterizedTest
     @EnumSource(value = ConnectionPurpose.class, names = "STARTED_WRITE", mode = EnumSource.Mode.EXCLUDE)
     void shouldGiveASourceNothingInAWorkspaceThatIsNotActive(ConnectionPurpose purpose) {

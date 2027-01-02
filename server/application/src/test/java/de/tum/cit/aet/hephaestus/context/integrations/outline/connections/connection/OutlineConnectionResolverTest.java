@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProble
 import de.tum.cit.aet.hephaestus.context.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.context.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.context.connections.contract.Connection;
+import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSet.Target;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
@@ -86,6 +87,7 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
                 new OutlineConfig(serverUrl, team),
                 true,
                 null,
+                false,
                 31L);
     }
 
@@ -201,6 +203,18 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
         assertThat(resolver().findActive(WORKSPACE_ID, CONNECTION_ID)).isEmpty();
     }
 
+    @Test
+    void shouldServeOnlyARemovalWhileAnAdminPausesTheConnection() {
+        connected(SERVER_URL);
+        Access grant = resolver().findActive(WORKSPACE_ID, CONNECTION_ID).orElseThrow();
+        credentials.pause(WORKSPACE_ID);
+
+        assertThatThrownBy(() -> resolver().requireCurrent(grant, ConnectionPurpose.WORK))
+                .isInstanceOf(ConnectionEndedException.class);
+        assertThatCode(() -> resolver().requireCurrent(grant, ConnectionPurpose.PERSON_ERASURE))
+                .doesNotThrowAnyException();
+    }
+
     /** The queued work of a key must not go on with the key that replaced it. */
     @Test
     void shouldRefuseTheGrantOfAKeyThatWasReplaced() {
@@ -213,9 +227,11 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
                 new ConnectionFencingToken(CONNECTION_ID, IntegrationKind.OUTLINE, 2L, 3L));
 
         assertThat(resolver().isCurrent(current)).isTrue();
-        assertThatCode(() -> resolver().requireCurrent(current)).doesNotThrowAnyException();
+        assertThatCode(() -> resolver().requireCurrent(current, ConnectionPurpose.WORK))
+                .doesNotThrowAnyException();
         assertThat(resolver().isCurrent(earlier)).isFalse();
-        assertThatThrownBy(() -> resolver().requireCurrent(earlier)).isInstanceOf(ConnectionEndedException.class);
+        assertThatThrownBy(() -> resolver().requireCurrent(earlier, ConnectionPurpose.WORK))
+                .isInstanceOf(ConnectionEndedException.class);
         assertThatThrownBy(() -> resolver().keyOf(earlier)).isInstanceOf(ConnectionEndedException.class);
         assertThat(resolver().isUsable(earlier)).isFalse();
         assertThat(credentials.tokenReads()).isZero();

@@ -3,7 +3,6 @@ import { CrosshairIcon, EllipsisIcon, RouteIcon } from "lucide-react";
 import { useId } from "react";
 
 import { cn } from "cn";
-import type { RecordTableColumn } from "@/areas/reviews/runs/RecordTable";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,13 +16,13 @@ import { useSearchState } from "@/lib/search-params";
 import { STARTS_REVIEW } from "@/modules/platform/navigation/shared/open-confirmation";
 
 import type { RecordRef } from "@/domain/reviews/review-runs";
+import { recordSelection, traceLevel } from "./record-selection";
 import {
 	REQUEST_BLOCKED,
 	REQUESTING,
 	RequestReviewIcon,
 	type RowReviewRequest,
 } from "./RequestReviewAction";
-import { recordSelection, traceLevel } from "./review-layers";
 import {
 	isSameSelection,
 	parseSelectionSearch,
@@ -31,20 +30,6 @@ import {
 	readSelection,
 	selectionSearch,
 } from "./review-selection";
-
-/** The head over the menu of a row, which `PracticeTableRow` draws from its `action`. */
-export const ROW_ACTIONS_COLUMN: RecordTableColumn = {
-	label: "Actions",
-	srOnly: true,
-	className: "w-12",
-};
-
-/** The head over the row's own "Open …" link, after the menu. */
-export const ROW_OPEN_COLUMN: RecordTableColumn = {
-	label: "Open",
-	srOnly: true,
-	className: "w-36",
-};
 
 export interface RecordRowActionsProps {
 	/**

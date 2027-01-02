@@ -2,6 +2,7 @@ import { CircleAlertIcon, TrendingUpIcon } from "lucide-react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
+import { groupStandingSummary } from "@/app/practice-level-example";
 import type { StatusDef } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { DrawerBody } from "@/components/ui/drawer";
@@ -9,7 +10,6 @@ import { GroupPill } from "@/domain/learning/GroupPill";
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
 import { expectSettledVisible, settledDrawerPanel, settledPopup } from "@/stories/overlay";
-import { groupStandingSummary } from "@/stories/practice-level-parts";
 import { expectNoOverflowingElement, expectNoPanelOverflow } from "@/stories/reflow";
 import { precedes } from "@/test/dom";
 import { levelInfo } from "./level-info";

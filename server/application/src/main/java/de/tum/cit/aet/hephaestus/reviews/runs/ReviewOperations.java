@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.learning.version.RuntimePackages;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.telemetry.logging.StructuredLogKeys;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.runs.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.runs.job.ReviewMethodVerifier;
@@ -90,7 +91,7 @@ class ReviewOperations {
                     default -> held(binding, locked -> context(locked, body));
                 };
             case "detail" -> keep(binding, body);
-            case "find", "open", "search", "follow" -> {
+            case "find", "open", "search", "follow", "history" -> {
                 fields(body, "owner pin cause input");
                 require(body.path("input").isObject(), "invalid");
                 var id = held(binding, locked -> check(locked, body, false));
@@ -142,7 +143,13 @@ class ReviewOperations {
             }
             case "result" -> {
                 RuntimeProtocol.result(body);
-                var id = held(binding, locked -> result(locked, body));
+                var open = held(binding, locked -> {
+                    var id = result(locked, body);
+                    return locked.run().said(RuntimeProtocol.digest(body)) ? Optional.<Read>empty() : Optional.of(id);
+                });
+                // The runtime sends a stored result again when the reply was lost. Its evidence can be gone by then.
+                if (open.isEmpty()) yield RunResults.recorded();
+                var id = open.get();
                 var proof = evidence.verifiedResult(id.access(), id.review(), binding.run(), body)
                         .orElseThrow(() -> new IllegalArgumentException("invalid"));
                 yield held(binding, locked -> {

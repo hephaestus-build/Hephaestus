@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.learning.practice.PracticeGroup;
 import de.tum.cit.aet.hephaestus.learning.practice.PracticeGroupRepository;
 import de.tum.cit.aet.hephaestus.learning.practice.PracticeRepository;
-import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckQueryFilter;
@@ -26,6 +25,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.PracticeKinds;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
@@ -70,7 +70,7 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest implement
     ReviewIntegrationData reviews;
 
     @Autowired
-    ReviewRepository reviewRows;
+    ReviewQueries reviewRows;
 
     @Autowired
     CheckRepository checks;
@@ -129,7 +129,7 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest implement
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 ws,
                 "other-" + UUID.randomUUID().toString().substring(0, 8),
-                PracticeKind.of(scenario.item().getKind()),
+                PracticeKinds.of(scenario.item().getKind()),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,
@@ -200,7 +200,7 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest implement
         var other = versions.create(new PracticeVersionService.NewPractice(
                 ws,
                 "personal-only",
-                PracticeKind.of(scenario.item().getKind()),
+                PracticeKinds.of(scenario.item().getKind()),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,

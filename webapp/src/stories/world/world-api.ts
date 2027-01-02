@@ -213,7 +213,7 @@ const ITEM_URLS: Record<
 	"slack.thread": (host, place, item) =>
 		`${host}/archives/${slug(place.name)}/p${item.createdAt.getTime()}`,
 	"outline.document": (host, _place, item) => `${host}/doc/${slug(item.title)}-${item.sequence}`,
-	"design.board": (host, _place, item) => `${host}/board/${item.sequence}/${slug(item.title)}`,
+	"figma.board": (host, _place, item) => `${host}/board/${item.sequence}/${slug(item.title)}`,
 };
 function itemUrl(world: World, item: WorldItem): string {
 	return ITEM_URLS[item.kind](`https://${HOSTS[item.tool]}`, findPlace(world, item.placeId), item);
@@ -867,7 +867,7 @@ function weeklyFlow(world: World, scope: WorldScope = {}): WorldWeek[] {
 			comments: count("COMMENTED", "CODE_COMMENTED"),
 			messages: on("slack.thread"),
 			documentEdits: on("outline.document", "CREATED", "REVISED", "PUBLISHED"),
-			boardSubmissions: on("design.board"),
+			boardSubmissions: on("figma.board"),
 			activePeople: new Set(week.map((event) => event.actorId).filter((id) => id !== undefined))
 				.size,
 			openAtEnd: changes.filter(

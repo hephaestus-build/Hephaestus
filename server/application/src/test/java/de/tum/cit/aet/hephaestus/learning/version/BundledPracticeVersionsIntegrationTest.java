@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.learning.catalog.BundledPracticeCatalogLoader;
 import de.tum.cit.aet.hephaestus.learning.practice.PracticeState;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.testconfig.PracticeReviewDigests;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.util.Objects;
 import java.util.UUID;
@@ -26,9 +27,6 @@ class BundledPracticeVersionsIntegrationTest extends AbstractWorkspaceIntegratio
 
     @Autowired
     private ItemDescriptorRegistry sources;
-
-    @Autowired
-    private PracticeReviewDigest digest;
 
     private long workspace;
 
@@ -63,7 +61,7 @@ class BundledPracticeVersionsIntegrationTest extends AbstractWorkspaceIntegratio
     @Test
     void shouldKeepTheReviewDigestWhenACosmeticChangeIsSavedOnEachWritePath() {
         var document = withExtensions();
-        var bundledDigest = digest.of(document.definition());
+        var bundledDigest = PracticeReviewDigests.of(document.definition());
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace,
                 "cosmetic",
@@ -73,19 +71,16 @@ class BundledPracticeVersionsIntegrationTest extends AbstractWorkspaceIntegratio
                 0,
                 null,
                 PracticeState.ACTIVE,
-                "cosmetic"));
+                true));
         var fromEditor = DefinitionTestFixtures.withCommentAtPlace(
                 document.definition(), !document.definition().commentAtPlace());
 
         var edited = versions.append(practice, fromEditor, null);
         assertThat(edited.getNumber()).isEqualTo(2);
-        assertThat(digest.of(edited.getDefinition())).isEqualTo(bundledDigest);
-
-        var reset = versions.prepareCatalog(practice, document.definition(), null, true, null);
-        assertThat(digest.of(reset.getDefinition())).isEqualTo(bundledDigest);
+        assertThat(PracticeReviewDigests.of(edited.getDefinition())).isEqualTo(bundledDigest);
 
         var criteria = versions.append(practice, withCriteria(fromEditor, "Edited here"), null);
-        assertThat(digest.of(criteria.getDefinition())).isNotEqualTo(bundledDigest);
+        assertThat(PracticeReviewDigests.of(criteria.getDefinition())).isNotEqualTo(bundledDigest);
         assertThat(versions.definitionOf(criteria).reads())
                 .isEqualTo(document.definition().reads());
     }
@@ -108,33 +103,12 @@ class BundledPracticeVersionsIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     @Test
-    void shouldResetACustomizedPracticeToTheCatalog() {
-        var document = first();
-        var customized = withCriteria(document.definition(), "Customized here");
-        var practice = versions.create(new PracticeVersionService.NewPractice(
-                workspace,
-                "customized-reset",
-                document.kind(),
-                customized,
-                null,
-                0,
-                null,
-                PracticeState.ACTIVE,
-                "customized-reset"));
-        versions.append(practice, withCriteria(customized, "Edited here"), null);
-
-        var reset = versions.prepareCatalog(practice, customized, null, true, null);
-
-        assertThat(versions.definitionOf(reset)).isEqualTo(customized);
-    }
-
-    @Test
     void shouldSaveTheDefinitionFromAFolderAsADraft() {
         var document = first();
         var folder = withCriteria(document.definition(), "Saved as a draft from a folder");
 
         var draft = versions.create(new PracticeVersionService.NewPractice(
-                workspace, "draft-from-folder", document.kind(), folder, null, 0, null, PracticeState.DRAFT, null));
+                workspace, "draft-from-folder", document.kind(), folder, null, 0, null, PracticeState.DRAFT, false));
 
         assertThat(versions.definitionOf(draft.getCurrentVersion())).isEqualTo(folder);
     }
@@ -144,7 +118,7 @@ class BundledPracticeVersionsIntegrationTest extends AbstractWorkspaceIntegratio
         var document = first();
         var customized = withCriteria(document.definition(), "Customized here");
         var practice = versions.create(new PracticeVersionService.NewPractice(
-                workspace, "trial", document.kind(), customized, null, 0, null, PracticeState.ACTIVE, "trial"));
+                workspace, "trial", document.kind(), customized, null, 0, null, PracticeState.ACTIVE, true));
 
         var proposed = versions.propose(practice, customized, null);
 

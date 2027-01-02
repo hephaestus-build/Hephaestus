@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.testconfig.ToolManifests;
 import jakarta.validation.ConstraintValidatorContext;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
@@ -16,15 +17,17 @@ import org.junit.jupiter.api.Test;
 class ValidPracticeKindTest {
     @Test
     void acceptsOnlyTheNamesAReviewCanMatch() {
-        var items = new ItemDescriptorRegistry(List.of(
-                descriptor(ItemKind.GITHUB_PULL_REQUEST, true),
-                descriptor(ItemKind.GITLAB_MERGE_REQUEST, true),
-                descriptor(ItemKind.DOCUMENT, true),
-                descriptor("notebook.note", true),
-                descriptor("notebook.book", false)));
+        var items = new ItemDescriptorRegistry(
+                List.of(
+                        descriptor(ItemKind.GITHUB_PULL_REQUEST, true),
+                        descriptor(ItemKind.GITLAB_MERGE_REQUEST, true),
+                        descriptor(ItemKind.DOCUMENT, true),
+                        descriptor("notebook.note", true),
+                        descriptor("notebook.book", false)),
+                ToolManifests.all());
         var validator = new ValidPracticeKind.Validator(items);
         var context = mock(ConstraintValidatorContext.class);
-        for (String name : List.of("change", "document", "notebook.note"))
+        for (String name : List.of("pull_request", "document", "notebook.note"))
             assertThat(validator.isValid(name, context)).as(name).isTrue();
         for (String name : List.of(
                 "github.pull_request",

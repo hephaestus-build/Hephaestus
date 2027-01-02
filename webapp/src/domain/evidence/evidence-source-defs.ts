@@ -56,7 +56,7 @@ const EVIDENCE_SOURCE_DEFS: Record<string, EvidenceSourceDef> = {
 		locator: "object",
 	},
 	"design.work.elements": {
-		workKind: "design.board",
+		workKind: "figma.board",
 		label: "Submitted selection",
 		icon: Layers2Icon,
 		badgeVariant: "outline",
@@ -74,7 +74,7 @@ const EVIDENCE_SOURCE_DEFS: Record<string, EvidenceSourceDef> = {
 		MessagesSquareIcon,
 	),
 	"scm.pull-request.core": {
-		workKind: "change",
+		workKind: "pull_request",
 		label: "The reviewed work itself",
 		icon: GitPullRequestIcon,
 		badgeVariant: "outline",

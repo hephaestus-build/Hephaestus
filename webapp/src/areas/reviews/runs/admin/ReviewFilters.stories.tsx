@@ -6,7 +6,7 @@ import { precedes } from "@/test/dom";
 
 import { clearedScope } from "./review-scope";
 import { clearedReviewFacets, ReviewFilters } from "./ReviewFilters";
-import { STORY_GROUPS, STORY_PRACTICES } from "./story-scope-sources";
+import { STORY_GROUPS, STORY_PRACTICES } from "./story-scope-fixtures";
 
 const meta = preview.meta({
 	component: ReviewFilters,

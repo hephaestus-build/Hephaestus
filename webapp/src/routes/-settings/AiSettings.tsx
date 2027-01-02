@@ -1,35 +1,43 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { getPersonalAiReadinessQueryKey } from "@/api/@tanstack/react-query.gen";
-import { useUserSettings } from "@/areas/accounts/account/hooks/use-user-settings";
-import { AiChoiceSection } from "@/areas/accounts/account/settings/AiChoiceSection";
-import { BrowserAssistantSetting } from "@/areas/accounts/account/settings/BrowserAssistantSetting";
-import { PracticeFeedbackSetting } from "@/areas/accounts/account/settings/PracticeFeedbackSetting";
-import { useAiChoice } from "@/areas/accounts/privacy/hooks/use-ai-choice";
-import { useBrowserAssistantSetting } from "@/areas/accounts/privacy/hooks/use-browser-assistant-setting";
+import { BrowserAssistantSetting } from "@/app/settings/BrowserAssistantSetting";
+import { useBrowserAssistantSetting } from "@/app/settings/use-browser-assistant-setting";
 import { practiceProfileOverviewQueryScope } from "@/areas/mentoring/conversations/feedback/practice-profile-overview-cache";
-import { memberOnboardingQueryScope } from "@/areas/organizations/workspaces/hooks/use-member-onboarding";
 import { panelState } from "@/lib/panel-state";
+import { PracticeFeedbackSetting } from "@/modules/accounts/account/PracticeFeedbackSetting";
+import { useUserSettings } from "@/modules/accounts/account/use-user-settings";
+import { RecentSignInContainer } from "@/modules/accounts/signin/RecentSignInContainer";
+import { PersonalUseControl } from "@/modules/ai/budgets/PersonalUseControl";
+import {
+	personalAiReadinessKey,
+	usePersonalAiScope,
+} from "@/modules/ai/budgets/use-personal-ai-scope";
+import { AiChoiceSection } from "@/modules/organizations/membership/AiChoiceSection";
+import { memberSetupScope } from "@/modules/organizations/membership/member-setup-cache";
+import { useAiChoice } from "@/modules/organizations/membership/use-ai-choice";
 import { SettingsGroup } from "@/modules/platform/navigation/shared/SettingsGroup";
-import { RecentSignInConfirmAccess } from "./RecentSignInConfirmAccess";
 import type { SettingsPaneProps } from "./settings-pane";
 
 export function AiSettings({ returnTo }: SettingsPaneProps) {
 	const queryClient = useQueryClient();
 	const rereadAiChoiceUses = () => {
 		// Every workspace's setup page reads the same answer.
-		void queryClient.invalidateQueries({ queryKey: memberOnboardingQueryScope() });
+		void queryClient.invalidateQueries({ queryKey: memberSetupScope() });
 		// The choice decides whether Hephaestus can answer outside a workspace.
-		void queryClient.invalidateQueries({ queryKey: getPersonalAiReadinessQueryKey({}) });
+		void queryClient.invalidateQueries({ queryKey: personalAiReadinessKey() });
 		// Practices says whether a review waits for the choice.
 		void queryClient.invalidateQueries({ queryKey: practiceProfileOverviewQueryScope() });
 	};
-	const { choiceProps, aiChoice, challenge, closeChallenge } = useAiChoice(rereadAiChoiceUses);
+	const { choiceProps, aiChoice, rereadAiChoice } = useAiChoice(rereadAiChoiceUses);
 	const browserAssistant = useBrowserAssistantSetting(aiChoice);
+	const { control, challenge, closeChallenge } = usePersonalAiScope(aiChoice, rereadAiChoice);
 	const { query, update, pending } = useUserSettings();
 
 	return (
 		<>
-			<AiChoiceSection {...choiceProps} />
+			<AiChoiceSection
+				{...choiceProps}
+				personalUse={control && <PersonalUseControl {...control} />}
+			/>
 			<SettingsGroup title="Where AI can act">
 				<PracticeFeedbackSetting
 					state={panelState(query, ({ practiceFeedbackDeliveryEnabled }) => ({
@@ -41,11 +49,7 @@ export function AiSettings({ returnTo }: SettingsPaneProps) {
 				/>
 				{browserAssistant && <BrowserAssistantSetting {...browserAssistant} />}
 			</SettingsGroup>
-			<RecentSignInConfirmAccess
-				challenge={challenge}
-				onClose={closeChallenge}
-				returnTo={returnTo}
-			/>
+			<RecentSignInContainer challenge={challenge} onClose={closeChallenge} returnTo={returnTo} />
 		</>
 	);
 }

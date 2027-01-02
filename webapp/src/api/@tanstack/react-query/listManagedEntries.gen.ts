@@ -15,7 +15,7 @@ export const listManagedEntriesQueryKey = (options: Options<ListManagedEntriesDa
 	createQueryKey("listManagedEntries", options, false, ["learning-entry"]);
 
 /**
- * List every competency and material in every state
+ * List every outcome, activity and resource in every state
  */
 export const listManagedEntriesOptions = (options: Options<ListManagedEntriesData>) =>
 	queryOptions<

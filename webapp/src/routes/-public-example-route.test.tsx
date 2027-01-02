@@ -2,10 +2,10 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, expect, it } from "vitest";
 
-import { listWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { unauthenticatedUser } from "@/mocks/handlers";
 import { server } from "@/mocks/server";
+import { workspaceListOptions } from "@/modules/organizations/workspaces/workspace-cache";
 import { currentUserQueryOptions } from "@/runtime/auth/guard";
 import {
 	loadRouteCode,
@@ -47,7 +47,7 @@ it("lets a signed-out visitor follow the made-up example without an API request"
 it("keeps the account menu when a signed-in visitor opens the example", async () => {
 	const queryClient = testQueryClient({ staleTime: Number.POSITIVE_INFINITY });
 	queryClient.setQueryData(currentUserQueryOptions().queryKey, currentUser);
-	queryClient.setQueryData(listWorkspacesOptions().queryKey, []);
+	queryClient.setQueryData(workspaceListOptions().queryKey, []);
 	renderRouteAt("/example", queryClient);
 
 	const notice = await screen.findByRole("region", { name: "This is an example, not your work" });

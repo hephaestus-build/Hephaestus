@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "@tanstack/react-router";
 
-import { getMemberOnboardingOptions } from "@/api/@tanstack/react-query.gen";
 import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
 import { conversationNotice, isConversationOutOfReach } from "@/lib/conversation-availability";
+import { memberSetupOptions } from "@/modules/organizations/membership/member-setup-cache";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
 /** The member's setup in the workspace that the app chrome shows, if they are a member there. */
@@ -14,7 +14,7 @@ function useMemberSetup() {
 	const isMember = role !== undefined;
 	// The saved choice belongs to the signed-in account.
 	const onboarding = useQuery({
-		...getMemberOnboardingOptions({ path: { workspaceSlug: chromeWorkspaceSlug ?? "" } }),
+		...memberSetupOptions(chromeWorkspaceSlug ?? ""),
 		enabled:
 			!pathname.startsWith("/admin") && isAuthenticated && isMember && Boolean(chromeWorkspaceSlug),
 	});

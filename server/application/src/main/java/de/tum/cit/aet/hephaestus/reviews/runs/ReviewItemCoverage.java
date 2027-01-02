@@ -65,20 +65,19 @@ class ReviewItemCoverage {
                             repository,
                             item.state().get("baseBranch"),
                             null,
-                            ReviewPlanner.hasBaseBranch(item.item().kind()));
+                            item.item().kind().isChange());
             return new Holders(
                     inScope ? admitted : List.of(), inScope ? null : ReviewWithholdings.OUTSIDE_REVIEW_SCOPE);
         }
 
         private String missingRoleReason(AboutRole role) {
-            boolean authoredWork = role == AboutRole.AUTHOR
-                    || (role == AboutRole.REVIEWER
-                            && ReviewWriters.isReview(item.item().kind()));
             var holders = item.roles().stream()
                     .filter(holder -> holder.role() == role)
                     .toList();
-            return authoredWork && !holders.isEmpty() && holders.stream().allMatch(RoleHolder::bot)
-                    ? role == AboutRole.REVIEWER ? ReviewWithholdings.BOT_REVIEWER : ReviewWithholdings.BOT_AUTHOR
+            return role == AboutRole.AUTHOR
+                            && !holders.isEmpty()
+                            && holders.stream().allMatch(RoleHolder::bot)
+                    ? ReviewWithholdings.BOT_AUTHOR
                     : ReviewWithholdings.ROLE_UNAVAILABLE;
         }
     }

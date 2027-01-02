@@ -50,8 +50,7 @@ final class GitLabWorkAnswers {
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             int iid,
 
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
-            boolean draft,
+            @Nullable Boolean draft,
 
             @NonNull List<GitLabWorkLabelDTO> labels,
 

@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleServ
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspacePurgeContributor;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.host.HostSessionClient;
 import de.tum.cit.aet.hephaestus.reviews.requests.host.dto.HostBoardReviewStartedDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.runs.host.AbstractHostSessionIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -128,7 +129,7 @@ class EndedVersionRunIntegrationTest extends AbstractHostSessionIntegrationTest 
                         0,
                         scenario.account().getId(),
                         PracticeState.ACTIVE,
-                        null))));
+                        false))));
         var host = new HostSessionClient(http, cookieName);
         var cookie = host.signIn("board-asker");
         long asker = McpAuthorizationFlow.accountId(cookie);
@@ -267,7 +268,7 @@ class EndedVersionRunIntegrationTest extends AbstractHostSessionIntegrationTest 
                         Map.of(
                                 "requestKey", UUID.randomUUID(),
                                 "extent", "WHOLE_PAGE",
-                                "kind", "design.board",
+                                "kind", "figma.board",
                                 "normalizer", "figma-selection/1",
                                 "document", Base64.getEncoder().encodeToString(document),
                                 "title", "Cups",

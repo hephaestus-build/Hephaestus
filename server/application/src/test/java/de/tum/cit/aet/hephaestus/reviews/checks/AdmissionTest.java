@@ -10,13 +10,15 @@ import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Coverage;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Gap;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Left;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Place;
-import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Proof;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Requirement;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Standing;
+import de.tum.cit.aet.hephaestus.reviews.evidence.ReviewEvidence.Proof;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -29,10 +31,9 @@ class AdmissionTest {
     private static final long CLARITY = 1;
     private static final Instant BEFORE = Instant.parse("2026-01-01T10:00:00Z");
     private static final Instant ORDERED = Instant.parse("2026-01-01T11:00:00Z");
-    private static final Instant STARTED = Instant.parse("2026-01-01T12:00:00Z");
-    private static final Instant DURING = Instant.parse("2026-01-01T12:30:00Z");
 
     private final Map<Spot, String> digests = new HashMap<>(Map.of(spot("a"), "text a", spot("b"), "text b"));
+    private final Set<UUID> told = new HashSet<>();
     private boolean later;
 
     private static Spot spot(String key) {
@@ -90,17 +91,18 @@ class AdmissionTest {
     }
 
     private static Standing check(String key, String option) {
-        return standing(key, option, false, BEFORE, Map.of());
+        return standing(key, option, false, Map.of());
     }
 
     /** What a person answered, going by the comment {@code b}. */
-    private static Standing correction(String key, String option, Instant recorded) {
-        return standing(key, option, true, recorded, Map.of(spot("b"), "text b"));
+    private Standing correction(String key, String option) {
+        var correction = standing(key, option, true, Map.of(spot("b"), "text b"));
+        told.add(correction.id());
+        return correction;
     }
 
-    private static Standing standing(
-            String key, String option, boolean corrected, Instant recorded, Map<Spot, String> evidence) {
-        return standing(key, null, option, corrected, recorded, evidence);
+    private static Standing standing(String key, String option, boolean corrected, Map<Spot, String> evidence) {
+        return standing(key, null, option, corrected, evidence);
     }
 
     private static Standing standing(
@@ -108,7 +110,6 @@ class AdmissionTest {
             @Nullable Requirement requirement,
             String option,
             boolean corrected,
-            Instant recorded,
             Map<Spot, String> evidence) {
         return new Standing(
                 UUID.randomUUID(),
@@ -121,7 +122,6 @@ class AdmissionTest {
                 option,
                 null,
                 null,
-                recorded,
                 BEFORE,
                 corrected,
                 evidence.keySet(),
@@ -143,7 +143,7 @@ class AdmissionTest {
                                 List.of(coverage), answer == null ? List.of() : List.of(answer), List.of(), digests),
                         ITEM,
                         ORDERED,
-                        STARTED,
+                        told,
                         List.of(standing),
                         (_, _) -> later)
                 .decide();
@@ -174,7 +174,7 @@ class AdmissionTest {
 
     @Test
     void shouldKeepTheAnswerOfAPersonWhenTheRunBringsNothingNew() {
-        var old = correction("a", "clear", BEFORE);
+        var old = correction("a", "clear");
         stands(decide(all("a", "b"), answer("a", "unclear"), old), old);
         // The place itself and what the person went by are known to them.
         stands(decide(all("a", "b"), answer("a", "unclear", "a", "b"), old), old);
@@ -183,13 +183,13 @@ class AdmissionTest {
 
     @Test
     void shouldReplaceTheAnswerOfAPersonWhenTheRunCitesAnotherPlace() {
-        var old = correction("a", "clear", BEFORE);
+        var old = correction("a", "clear");
         replaces(decide(all("a", "b"), answer("a", "unclear", "c"), old), old);
     }
 
     @Test
     void shouldReplaceTheAnswerOfAPersonWhenItsPlaceOrItsEvidenceChanged() {
-        var old = correction("a", "clear", BEFORE);
+        var old = correction("a", "clear");
         digests.put(spot("a"), "other text");
         replaces(decide(all("a", "b"), answer("a", "unclear"), old), old);
         digests.put(spot("a"), "text a");
@@ -199,7 +199,8 @@ class AdmissionTest {
 
     @Test
     void shouldDropTheAnswerAndAskAgainOnlyForChangedWorkWhenThePersonAnsweredDuringTheRun() {
-        var old = correction("a", "clear", DURING);
+        var old = correction("a", "clear");
+        told.clear();
         var unchanged = decide(all("a", "b"), answer("a", "unclear", "c"), old);
         stands(unchanged, old);
         assertThat(unchanged.askAgain()).isFalse();
@@ -278,13 +279,37 @@ class AdmissionTest {
         assertThat(answered.unchecked()).hasSize(1);
     }
 
+    private static Requirement requirement(String key, String words) {
+        return new Requirement(
+                key,
+                new Proof(
+                        "LOCATION",
+                        false,
+                        8,
+                        "v1",
+                        "body",
+                        null,
+                        null,
+                        null,
+                        null,
+                        words,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        List.of()));
+    }
+
     @Test
     void shouldEndTheAnswerAboutARequirementThatTheWorkNoLongerStates() {
-        var kept = new Requirement(8, "v1", "kept", "It retries.");
-        var gone = new Requirement(8, "v1", "gone", "It is fast.");
-        var old = standing("a", gone, "met", false, BEFORE, Map.of());
-        var same = standing("a", kept, "met", false, BEFORE, Map.of());
-        var person = standing("a", new Requirement(8, "v1", "person", "It logs."), "met", true, BEFORE, Map.of());
+        var kept = requirement("kept", "It retries.");
+        var gone = requirement("gone", "It is fast.");
+        var old = standing("a", gone, "met", false, Map.of());
+        var same = standing("a", kept, "met", false, Map.of());
+        var person = standing("a", requirement("person", "It logs."), "met", true, Map.of());
+        told.add(person.id());
         var decision = decide(all("a"), answer("a", kept, "not_met"), old, same, person);
         assertThat(decision.ended())
                 .containsExactlyInAnyOrder(new End(same.id(), "REPLACED"), new End(old.id(), "SUBJECT_CHANGED"));

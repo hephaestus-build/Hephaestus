@@ -12,8 +12,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.ai.models.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.OpenWork;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.learning.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.evidence.EvidenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.evidence.model.Evidence;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.reviewoutput.ReviewCheckDetails;
@@ -475,7 +476,7 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
 
     private JsonNode publish(long workspace, long author) {
         var compiled = runtimeClient.compile(workspace, author, "default", WORKFLOW, null, json.readTree("""
-                {"inputs":["text"],"roles":[],"kinds":["github.pull_request"],"parts":["text"],"relations":[]}
+                {"inputs":["text"],"roles":[],"kinds":["github.pull_request"],"partTypes":["text"],"relations":[]}
                 """));
         var digest = CanonicalDigest.sha256Hex(compiled.required("source").asString());
         transactions.writeOfWorkspace(

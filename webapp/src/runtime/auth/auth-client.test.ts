@@ -2,11 +2,14 @@ import { HttpResponse, http } from "msw";
 import { afterEach, assert, describe, expect, it } from "vitest";
 
 import type { CurrentUserView } from "@/api/types.gen";
+import { installSession } from "@/app/access/install-session";
 import { hasText } from "@/lib/text";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { server } from "@/mocks/server";
 
 import { applyStateChangingHeaders, authClient, toUserProfile } from "./auth-client";
+
+installSession();
 
 function makeCurrentUser(overrides: Partial<CurrentUserView> = {}): CurrentUserView {
 	return {

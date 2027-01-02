@@ -1,7 +1,7 @@
 ---
 format: hephaestus.practice/1
 name: Keep linked wiki docs consistent with the change
-kind: change
+kind: pull_request
 group: decisions-and-documentation
 reviewOn:
   events:

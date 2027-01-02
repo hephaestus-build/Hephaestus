@@ -48,16 +48,6 @@ class IntegrationAppRepository {
                 .toList();
     }
 
-    record Dependents(long connections, long signIns, long linkedAccounts) {}
-
-    /** What depends on the app, for an installation app in every organization. */
-    Dependents dependents(UUID id) {
-        return jdbc.sql("SELECT connections,sign_ins,linked_accounts FROM app_dependents(?)")
-                .param(id)
-                .query(Dependents.class)
-                .single();
-    }
-
     /** A new connection or sign-in method holds a key share of its app, so it waits for the removal and then fails. */
     void lockForRemoval(UUID id) {
         jdbc.sql("SELECT id FROM integration_app WHERE id=? FOR UPDATE")

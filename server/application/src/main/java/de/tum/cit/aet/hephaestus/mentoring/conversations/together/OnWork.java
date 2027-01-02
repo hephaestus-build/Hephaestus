@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.together;
 
-import de.tum.cit.aet.hephaestus.context.commands.spi.IntegrationActions.Offered;
+import de.tum.cit.aet.hephaestus.context.actions.spi.IntegrationActions.Offered;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionInput;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration.Operation;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration.State;

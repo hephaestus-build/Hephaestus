@@ -16,7 +16,7 @@ final class PartReceipt {
     private PartReceipt() {}
 
     static boolean accepts(JsonNode query) {
-        return Set.of("find", "open", "follow", "search")
+        return Set.of("find", "open", "follow", "search", "history")
                         .contains(query.path("op").asString(""))
                 && !query.has("scope");
     }
@@ -44,8 +44,10 @@ final class PartReceipt {
         var opened = result.path("state").asString().equals("opened");
         var candidates = result.path("state").asString().equals("candidates");
         var id = hash.add(result.toString()).hex();
+        var events = result.path("state").asString().equals("events");
         var scope = query.path("op").asString().equals("follow") ? query.path("relation") : query.path("partType");
-        receipt.put("id", id).put("scope", scope.asString("items"));
+        receipt.put("id", id)
+                .put("scope", scope.asString(query.path("op").asString().equals("history") ? "history" : "items"));
         receipt.set("query", query);
         receipt.set("pin", work.pin());
         if (opened) {
@@ -73,7 +75,8 @@ final class PartReceipt {
                 for (var fact : FACTS) if (section.has(fact)) place.set(fact, section.required(fact));
             }
         }
-        int count = candidates ? result.required("items").size() : pages.size();
+        int count =
+                opened ? pages.size() : result.path(events ? "events" : "items").size();
         var omitted = receipt.putArray("omitted");
         receipt.put("scanned", count).put("matches", count);
         boolean complete = !result.has("cursor")
@@ -81,7 +84,7 @@ final class PartReceipt {
                 && (opened || (candidates && result.hasNonNull("completeAt")));
         if (complete) receipt.put("status", "complete").put("total", count);
         else {
-            var status = opened || candidates
+            var status = opened || candidates || events
                     ? "partial"
                     : switch (result.path("reason").asString("")) {
                         case "refused" -> "withheld";

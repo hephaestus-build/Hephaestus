@@ -1,7 +1,7 @@
 /**
  * The synthetic workspace that the user-guide screenshots show. Every person, repository and piece of
  * work here is invented; the practice and group names come from the shipped catalog, so the screens
- * show what a new workspace adopts.
+ * show what a new workspace starts with.
  */
 import { HttpResponse, http } from "msw";
 
@@ -14,6 +14,7 @@ import type {
 	CursorPageDtoConversationEntry,
 	IntegrationCatalogEntry,
 	ItemRef,
+	ManagedLearningEntry,
 	ModelAssignment,
 	OffsetPageDtoReviewFeedback,
 	PasskeyStatus,
@@ -30,19 +31,19 @@ import type {
 	WorkspaceMembership,
 	WorkspaceOnboarding,
 } from "@/api/types.gen";
-import {
-	catalogGroup,
-	catalogPractice,
-	catalogPracticeDefinition,
-} from "@/areas/learning/catalog/admin/fixtures";
-import { releaseProposal } from "@/areas/learning/catalog/adoption/admin/fixtures";
 import { buildFeedbackModeFixture } from "@/areas/learning/catalog/adoption/admin/practice-feedback-mode/fixtures";
 import { entry } from "@/areas/mentoring/conversations/fixtures";
 import type { Wire } from "@/lib/dates";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
-import { catalogOrigin, mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
+import { definitionOf, mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
+import {
+	exampleActivities,
+	exampleEntry,
+	exampleOutcomes,
+	exampleResources,
+} from "@/modules/learning/entry/learning-examples";
 
 import { NOW, WORKSPACE, daysAgo, minutesAgo, story } from "#screenshot-story";
 
@@ -203,7 +204,7 @@ const groupStandings: Wire<PracticeGroupStanding>[] = groups.map((group) => ({
 	guidance: null,
 	guidanceSource: null,
 	checks: group.practices.flatMap((practice) => practice.checks),
-	sources: [{ count: 4, itemKind: "scm.pull_request" }],
+	sources: [{ count: 4, itemKind: "github.pull_request" }],
 	standing: group.standing,
 	trendSupport: null,
 }));
@@ -223,7 +224,7 @@ const overview: Wire<PracticeProfileOverview> = {
 	finishedWithoutChecks: null,
 	reviewReadiness: {
 		blocker: null,
-		events: ["scm.pull_request.opened", "scm.pull_request.ready"],
+		events: ["opened", "ready_for_review"],
 	},
 	changes: [
 		{
@@ -466,8 +467,6 @@ const workspaceDetail: Wire<Workspace> = {
 	workspaceSlug: WORKSPACE,
 };
 
-const activityOnly = { statuses: [], onWork: [], peopleRoles: [], roles: ["AUTHOR" as const] };
-
 const thesisTools: Tool[] = [
 	{
 		key: "OUTLINE",
@@ -477,47 +476,24 @@ const thesisTools: Tool[] = [
 		activities: [],
 		types: [
 			{
-				...activityOnly,
-				key: "outline.document",
+				statuses: [],
 				kind: "outline.document",
 				name: { one: "document", many: "documents" },
-				part: { one: "section", many: "sections" },
-				group: "Work",
 				events: [
 					{
-						key: "outline.document.published",
+						key: "published",
 						label: "Published",
-						versionScheme: "CONTENT_DIGEST",
 					},
 					{
-						key: "outline.document.updated",
+						key: "new_version",
 						label: "Content changed",
-						versionScheme: "CONTENT_DIGEST",
 					},
-					{ key: "outline.document.archived", label: "Archived", versionScheme: "TERMINAL_STATE" },
+					{ key: "archived", label: "Archived" },
 				],
 			},
 		],
 	},
 ];
-
-const practiceOptions = {
-	...mockPracticeDefinitionOptions,
-	itemTypes: [
-		...mockPracticeDefinitionOptions.itemTypes,
-		{
-			kind: "scm.pull_request_review",
-			label: "Pull request review",
-			aboutRoles: ["AUTHOR"],
-			events: [],
-			readSources: [],
-			reviewOnStateDimensions: [],
-			feedbackOnWork: false,
-			applicabilityClauses: [],
-			applicabilitySources: [],
-		},
-	],
-};
 
 const orbitTools: Tool[] = [
 	{
@@ -528,31 +504,15 @@ const orbitTools: Tool[] = [
 		activities: [],
 		types: [
 			{
-				...activityOnly,
-				key: "github.pull_request_review",
-				kind: "scm.pull_request_review",
-				name: { one: "pull request review", many: "pull request reviews" },
-				part: { one: "file", many: "files" },
-				peopleRoles: ["AUTHOR"],
-				group: "Code",
-				events: [],
-			},
-			{
-				...activityOnly,
-				key: "github.pull_request",
-				kind: "scm.pull_request",
+				statuses: [],
+				kind: "github.pull_request",
 				name: { one: "pull request", many: "pull requests" },
-				part: { one: "file", many: "files" },
-				roles: ["AUTHOR", "ASSIGNEE", "MERGER"],
-				group: "Code",
-				onWork: ["SUMMARY", "LINE_NOTE"],
 				events: mockPracticeDefinitionOptions.itemTypes
-					.filter((item) => item.kind === "scm.pull_request")
+					.filter((item) => item.kind === "pull_request")
 					.flatMap((item) =>
 						item.events.map((event) => ({
 							key: event.name,
 							label: event.label,
-							versionScheme: "HEAD_COMMIT" as const,
 						})),
 					),
 			},
@@ -566,17 +526,13 @@ const orbitTools: Tool[] = [
 		activities: [],
 		types: [
 			{
-				...activityOnly,
-				key: "slack.thread",
+				statuses: [],
 				kind: "slack.thread",
 				name: { one: "thread", many: "threads" },
-				part: { one: "message", many: "messages" },
-				group: "Work",
 				events: [
 					{
-						key: "slack.thread.settled",
+						key: "settled",
 						label: "Discussion settled",
-						versionScheme: "CONTENT_DIGEST",
 					},
 				],
 			},
@@ -700,70 +656,12 @@ const feedbackModes = buildFeedbackModeFixture({
 	})),
 });
 
-const catalog = {
-	groups: groups.map(({ slug, name }, position) =>
-		catalogGroup({ slug, name, position, description: null, icon: null, color: null }),
-	),
-	practices: groups.flatMap((group) =>
-		group.practices.map(({ slug, name }, position) =>
-			catalogPractice({
-				slug,
-				groupSlug: group.slug,
-				position,
-				definition: catalogPracticeDefinition({ name }),
-			}),
-		),
-	),
-};
-
-const setupPractices = feedbackModes.practices.map((practice) => {
-	const catalogEntry = catalog.practices.find(
-		(item) => item.definition.name === practice.currentVersion.name,
-	);
-	if (!catalogEntry) {
-		throw new Error(`Missing catalog entry for ${practice.slug}`);
-	}
-	return {
-		...practice,
-		catalogOrigin: catalogOrigin(
-			catalogEntry.slug,
-			catalogEntry.slug === story.waitingUpdate.slug ? "UPDATE_WAITING" : "FROM_HEPHAESTUS",
-		),
-	};
-});
-const description = setupPractices.find(
-	(practice) => practice.catalogOrigin.state === "UPDATE_WAITING",
-);
-if (!description || description.currentVersion.name === null) {
-	throw new Error("Missing practice with a catalog update");
-}
-const base = catalogPracticeDefinition({
-	name: description.currentVersion.name,
-	criteria: "Explain why the change is needed.",
-});
-const update = releaseProposal({
-	practiceSlug: description.slug,
-	currentVersionId: description.currentVersion.id,
-	base,
-	current: { ...base, criteria: "Explain why the change is needed and link the issue." },
-	offered: { ...base, criteria: "Describe the change and explain why it is needed." },
-	fields: [
-		{
-			field: "CRITERIA",
-			changedLocally: true,
-			offeredChanged: true,
-			conflict: true,
-			suggestion: "CURRENT",
-		},
-	],
-});
-
 const draft: PracticeProposal = {
 	etag: '"draft"',
 	slug: "scope-one-reviewable-change",
-	kind: "scm.pull_request",
+	kind: "pull_request",
 	state: "DRAFT",
-	definition: catalogPracticeDefinition({
+	definition: definitionOf({
 		name: "Keep the change reviewable",
 		criteria: "Keep the pull request focused on one change.",
 	}),
@@ -781,22 +679,41 @@ const noReviewFeedback: Wire<OffsetPageDtoReviewFeedback> = {
 	totalPages: 0,
 };
 
+const competencies = exampleOutcomes.filter(({ type }) => type === "COMPETENCY");
+const learningEntries: ManagedLearningEntry[] = [
+	...exampleOutcomes,
+	...exampleActivities,
+	...exampleResources,
+].map(({ key, helpedBy, helpsWith }) => {
+	const { kind, type, state, name, icon, color } = exampleEntry(key);
+	return {
+		key,
+		kind,
+		type,
+		state,
+		name,
+		icon,
+		color,
+		helpedBy,
+		helpsWith,
+		namedBy: [],
+		position: type === "COMPETENCY" ? competencies.findIndex((one) => one.key === key) : null,
+		origin: "CATALOG",
+		releaseOffered: false,
+		currentVersion: 1,
+		draft: null,
+	};
+});
+
 const ws = `*/workspaces/${WORKSPACE}`;
 
 /** The API answers that the user-guide screens need, for a reader with this workspace role. */
-export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = false) => [
-	http.get("*/user", () =>
-		HttpResponse.json(
-			instanceAdmin
-				? { ...reader, appRole: "APP_ADMIN", roles: ["ROLE_USER", "ROLE_ADMIN"] }
-				: reader,
-		),
+export const handlers = (role: WorkspaceMembership["role"]) => [
+	http.get("*/user", () => HttpResponse.json(reader)),
+	http.get(`${ws}/practices/definition-options`, () =>
+		HttpResponse.json(mockPracticeDefinitionOptions),
 	),
-	http.get("*/admin/practice-catalog", () => HttpResponse.json(catalog)),
-	http.get("*/admin/practice-catalog/definition-options", () => HttpResponse.json(practiceOptions)),
-	http.get(`${ws}/practices/definition-options`, () => HttpResponse.json(practiceOptions)),
 	http.get(`${ws}/practice-drafts/proposals`, () => HttpResponse.json([draft])),
-	http.get(`${ws}/practices/releases`, () => HttpResponse.json([update])),
 	http.get("*/user/consent", () => HttpResponse.json(consent)),
 	// What the settings read.
 	http.get("*/user/ai-choice", () => HttpResponse.json(aiChoice)),
@@ -814,7 +731,7 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 	http.get(`${ws}/connections`, () => HttpResponse.json(connections)),
 	http.get(`${ws}/failed-events`, () => HttpResponse.json({ content: [] })),
 	http.get(`${ws}/model-assignments`, () => HttpResponse.json(agents)),
-	http.get(`${ws}/practices`, () => HttpResponse.json(setupPractices)),
+	http.get(`${ws}/practices`, () => HttpResponse.json(feedbackModes.practices)),
 	http.get(`${ws}/practice-groups`, () => HttpResponse.json(feedbackModes.groups)),
 	http.get(`${ws}/practice-settings`, () => HttpResponse.json(feedbackModes.practiceSettings)),
 	http.get(`${ws}/mentoring-settings`, () =>
@@ -843,6 +760,15 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 	http.get(`${ws}/practice-groups/standings`, () => HttpResponse.json(groupStandings)),
 	http.get(`${ws}/practice-profile/overview`, () => HttpResponse.json(overview)),
 	http.get(`${ws}/practices/feedback/practice-page`, () => HttpResponse.json(practiceFeedback)),
+	http.get(`${ws}/learning/outcomes`, () => HttpResponse.json(exampleOutcomes)),
+	http.get(`${ws}/learning/activities`, () => HttpResponse.json(exampleActivities)),
+	http.get(`${ws}/learning/resources`, () => HttpResponse.json(exampleResources)),
+	http.get<{ key: string }>(`${ws}/learning/entries/:key`, ({ params: { key } }) =>
+		HttpResponse.json(exampleEntry(key)),
+	),
+	http.get(`${ws}/learning/entries`, () => HttpResponse.json(learningEntries)),
+	http.get(`${ws}/learning/releases`, () => HttpResponse.json([])),
+	http.get(`${ws}/plans/goals`, () => HttpResponse.json([])),
 	// Every conversation read names the scope and the position it answered at.
 	http.get(`${ws}/conversation`, () => HttpResponse.json(conversation, { headers: AT })),
 	http.get(`${ws}/conversation/entries`, () => HttpResponse.json(entries, { headers: AT })),

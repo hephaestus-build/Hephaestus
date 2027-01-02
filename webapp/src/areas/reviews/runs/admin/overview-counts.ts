@@ -1,10 +1,5 @@
-import {
-	FINISHED_REVIEW_STATUSES,
-	finishedCount,
-	type OutcomeScope,
-	type ReviewListTarget,
-	scopeSearch,
-} from "./review-outcomes";
+import { type OutcomeScope, type ReviewListTarget, scopeSearch } from "./review-list-target";
+import { FINISHED_REVIEW_STATUSES, finishedCount } from "./review-outcomes";
 import type { ReviewCountState, ReviewOverviewState } from "./review-states";
 
 export function finishedInRange(

@@ -146,7 +146,7 @@ const lines = (title: string, rows: readonly string[]) =>
 	rows.length === 0 ? [] : [`${title}\n${rows.map((row) => `- ${row}`).join("\n")}`];
 // What the session reads in place of most of the profile when the person wrote in a tool.
 const directText = (app: string) =>
-	`The person wrote in the private chat of another tool, and your answer goes there. So you do not see their learning goals, what they wrote about themselves, your notes or what was said in the app. If an answer needs one of these, say that they can ask you in Hephaestus: ${app}
+	`The person wrote in the private chat of another tool, and your answer goes there. So you do not see their goals, what they wrote about themselves, your notes or what was said in the app. If an answer needs one of these, say that they can ask you in Hephaestus: ${app}
 Hephaestus can have sent them a message in that chat that says only that it has feedback for them. If they answer that message, say that the feedback is in Hephaestus and give this link. Never say in the chat what the feedback is, also when look shows that something was told in private.
 You can still save a goal or a preference.`;
 // The person's own rows, as Hephaestus reads them.
@@ -154,7 +154,7 @@ const profileText = ({ goals, preferences, note }: Profile) =>
 	[
 		"The person's profile",
 		...lines(
-			"Learning goals",
+			"Goals",
 			goals.map(
 				(goal) =>
 					`${goal.id}: ${quote(goal.words)} (${goal.state}, started by ${goal.startedBy === "person" ? "the person" : "you"})`,

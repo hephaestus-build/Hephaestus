@@ -1,19 +1,17 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item;
 
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.context.entities.items.ReviewPart;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ScmCapturedWork;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventDefinition;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewLimitation;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewStateDimension;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewStateValue;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -29,31 +27,6 @@ public class IssueItemDescriptor implements ItemDescriptor, ItemDescriptor.Repos
     @Override
     public ItemKind kind() {
         return ScmItemEvents.ISSUE;
-    }
-
-    /** GitHub gives a comment on the whole item no thread of its own. */
-    @Override
-    public boolean onItem(String thread) {
-        return thread.startsWith("issue:");
-    }
-
-    @Override
-    public WorkWords words() {
-        return new WorkWords("Issue", new Words("issue", "issues"), new Words("entry", "entries"));
-    }
-
-    @Override
-    public List<ItemEventDefinition> events() {
-        return List.of(
-                ScmItemEvents.declare(ScmItemEvents.ISSUE_OPENED, "Opened", true, true),
-                ScmItemEvents.declare(ScmItemEvents.ISSUE_UPDATED, "Details changed", true, true),
-                ScmItemEvents.declare(ScmItemEvents.ISSUE_CLOSED, "Closed", false, true),
-                ScmItemEvents.declare(ScmItemEvents.ISSUE_DELETED, "Deleted", false, false));
-    }
-
-    @Override
-    public Set<AboutRole> roles() {
-        return Set.of(AboutRole.AUTHOR, AboutRole.ASSIGNEE);
     }
 
     @Override

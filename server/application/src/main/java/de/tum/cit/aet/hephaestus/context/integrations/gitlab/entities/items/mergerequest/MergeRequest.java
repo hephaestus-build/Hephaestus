@@ -83,9 +83,7 @@ public class MergeRequest extends BaseGitServiceEntity implements GitLabWork {
 
     private @Nullable Instant stateObservedAt;
 
-    @Column(nullable = false)
-    @ColumnDefault("false")
-    private boolean draft;
+    private @Nullable Boolean draft;
 
     /** Whether the required approvals are there and GitLab lists at least one. Null when GitLab did not say it. */
     private @Nullable Boolean approved;
@@ -209,6 +207,11 @@ public class MergeRequest extends BaseGitServiceEntity implements GitLabWork {
 
     private @Nullable Instant headPipelineObservedAt;
     private @Nullable Instant reviewersObservedAt;
+
+    /** Both the reviewers with their states and the settled approvers were read at reviewersObservedAt. */
+    @ColumnDefault("false")
+    private boolean reviewsReadWhole;
+
     private @Nullable Instant discussionsObservedAt;
 
     private @Nullable Boolean discussionsReadWhole;
@@ -309,6 +312,7 @@ public class MergeRequest extends BaseGitServiceEntity implements GitLabWork {
         Instant stored = observedAt.truncatedTo(ChronoUnit.MICROS);
         if (reviewersObservedAt != null && stored.isBefore(reviewersObservedAt)) return false;
         reviewersObservedAt = stored;
+        reviewsReadWhole = false;
         return true;
     }
 

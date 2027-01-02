@@ -176,6 +176,9 @@ val compileShippedWorkflows by
                     "src/reviews/workflows/catalog/release.ts",
                     "src/reviews/workflows/catalog/packages.ts",
                     "src/reviews/workflows/catalog/workflows/*.ts",
+                    "src/reviews/workflows/catalog/criteria/*.ts",
+                    "src/reviews/workflows/catalog/methods/*.ts",
+                    "src/reviews/workflows/standard.ts",
                     "src/reviews/workflows/graph/**/*.ts",
                     "src/reviews/workflows/contract/**/*.ts",
                 )
@@ -880,6 +883,9 @@ val joinedFloors =
                 "context/integrations/outline/connections/client/*",
                 "context/integrations/outline/connections/connection/*",
                 "context/integrations/outline/connections/credential/*",
+                "context/integrations/outline/connections/contract/OutlineWebhookClient*",
+                "context/integrations/outline/connections/contract/OutlineWebhookUrl*",
+                "context/integrations/outline/connections/webhook/*",
                 "context/integrations/outline/sync/webhooks/ingress/*",
             ),
         ),
@@ -898,6 +904,19 @@ val joinedFloors =
             "webhookReceiverCoverage",
             "0.70",
             listOf("context/sync/webhook/*", "context/sync/inbox/ProviderEventReceiver*"),
+        ),
+        joinedCoverage(
+            "slackDeliveryCoverage",
+            "0.60",
+            listOf(
+                "context/integrations/slack/connections/SlackSubjectKeyDeriver*",
+                "context/integrations/slack/sync/webhooks/ingress/*",
+            ),
+        ),
+        joinedCoverage(
+            "evidenceCoverage",
+            "0.60",
+            listOf("context/evidence/*", "context/entities/items/evidence/*"),
         ),
     )
 
@@ -944,8 +963,6 @@ tasks.jacocoTestCoverageVerification {
             includes =
                 listOf(
                     "de.tum.cit.aet.hephaestus.context.integrations.slack.sync.webhook",
-                    "de.tum.cit.aet.hephaestus.context.integrations.slack.sync.webhooks.ingress",
-                    "de.tum.cit.aet.hephaestus.context.evidence",
                 )
             limit {
                 counter = "BRANCH"
@@ -955,7 +972,7 @@ tasks.jacocoTestCoverageVerification {
         }
         mapOf(
                 "reviews.runs.admission" to "0.81",
-                "context.commands.text" to "0.85",
+                "context.actions.text" to "0.85",
             )
             .forEach { (packageName, floor) ->
                 rule {

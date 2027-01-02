@@ -25,7 +25,9 @@ export const noInlineWorkspaceRole = defineRule({
 	meta: {
 		type: "problem",
 		docs: { description: "Workspace access decisions use the shared workspace role helpers." },
-		messages: { role: "Use the shared workspace role helpers in src/lib/workspace-roles.ts." },
+		messages: {
+			role: "Use the shared workspace role helpers in src/modules/organizations/workspaces/shared/workspace-roles.ts.",
+		},
 	},
 	create(context) {
 		return {

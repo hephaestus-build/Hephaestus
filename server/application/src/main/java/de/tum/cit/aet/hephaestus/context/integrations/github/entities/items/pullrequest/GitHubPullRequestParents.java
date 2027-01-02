@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest;
 
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.ProviderStateVersion;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.BaseGitHubProcessor;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.ProcessingContext;
@@ -9,7 +10,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.labe
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.milestone.MilestoneRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.dto.GitHubPullRequestDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
-import de.tum.cit.aet.hephaestus.context.sync.ProviderStateVersion;
 import java.time.Instant;
 import java.util.Objects;
 import lombok.extern.slf4j.Slf4j;
@@ -111,7 +111,7 @@ public class GitHubPullRequestParents extends BaseGitHubProcessor {
             pr.setBody(sanitize(dto.body()));
         }
         pr.setState(GitHubPullRequestProcessor.convertState(dto.state()));
-        pr.setDraft(dto.isDraft());
+        if (dto.isDraft() != null) pr.setDraft(dto.isDraft());
         pr.setMerged(dto.isMerged());
         pr.setMergedAt(dto.mergedAt());
         pr.setClosedAt(dto.closedAt());

@@ -1,6 +1,6 @@
-import { listMembershipsOptions } from "@/api/@tanstack/react-query.gen";
-import type { WorkspaceMembersTableView } from "@/areas/organizations/membership/admin/members/WorkspaceMembersTable";
 import { hasText } from "@/lib/text";
+import type { WorkspaceMembersTableView } from "@/modules/organizations/membership/WorkspaceMembersTable";
+import { membersOptions } from "@/modules/organizations/workspaces/workspace-cache";
 
 // The route's loader and component share these reads, so they live outside the route file (`prefetchPageRead`).
 
@@ -28,14 +28,11 @@ export function viewOf(search: MembersSearch): WorkspaceMembersTableView {
 
 /** The page's member read, shared by its loader and its component so both hit one cache entry. */
 export function membersRead(workspaceSlug: string, view: WorkspaceMembersTableView) {
-	return listMembershipsOptions({
-		path: { workspaceSlug },
-		query: {
-			q: hasText(view.q.trim()) ? view.q.trim() : undefined,
-			team: view.team === "all" ? undefined : view.team,
-			page: view.page,
-			size: view.size,
-			sort: [`${view.sort},${view.desc ? "desc" : "asc"}`],
-		},
+	return membersOptions(workspaceSlug, {
+		q: hasText(view.q.trim()) ? view.q.trim() : undefined,
+		team: view.team === "all" ? undefined : view.team,
+		page: view.page,
+		size: view.size,
+		sort: [`${view.sort},${view.desc ? "desc" : "asc"}`],
 	});
 }

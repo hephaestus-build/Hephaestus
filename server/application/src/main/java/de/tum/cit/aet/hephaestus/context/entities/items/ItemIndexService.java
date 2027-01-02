@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items;
 
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.item.Item;
 import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRepository;
@@ -8,8 +9,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRepository.Subm
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.StoredWorkReads;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventDefinition.Signal;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
@@ -17,7 +16,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ProviderOccasion;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RetainedOccasions;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkPins;
-import de.tum.cit.aet.hephaestus.context.queries.ItemEventService;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -128,14 +126,13 @@ public class ItemIndexService {
 
     /** The observation identifies a native revision. Only the selected source can pin the corresponding work. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void recordObservation(ItemDescriptor descriptor, ProviderOccasion event) {
+    public void recordObservation(ProviderOccasion event) {
         var item = event.item();
-        if (!descriptor.kind().equals(item.kind()) || !item.equals(lockItem(item.workspaceId(), item.itemId())))
+        if (!item.equals(lockItem(item.workspaceId(), item.itemId())))
             throw new SecurityException("The selected connection changed");
         // An issue or change opens once. A late webhook can see a newer version than the initial sync did.
         var opening = (item.kind().isIssue() || item.kind().isChange())
-                        && descriptor.events().stream()
-                                .anyMatch(entry -> entry.name().equals(event.name()) && entry.signal() == Signal.OPENED)
+                        && event.name().equals(EventType.OPENED)
                 ? events.opening(item, event.name())
                 : Optional.<Boolean>empty();
         if (opening.orElse(false)) return;
@@ -159,7 +156,8 @@ public class ItemIndexService {
                         event.foundBy(),
                         event.actorUserId(),
                         event.sourceKey(),
-                        event.changes());
+                        event.changes(),
+                        event.part());
                 return;
             }
             events.record(new ItemEventInput(
@@ -173,15 +171,15 @@ public class ItemIndexService {
                             event.actorUserId(),
                             null,
                             reader instanceof RetainedOccasions retained
-                                    ? retained.retain(item, null, event.foundBy())
+                                    ? retained.retain(item, null, event.foundBy(), event.part())
                                     : null,
                             event.sourceKey(),
                             event.providerTime())
+                    .about(event.part())
                     .changing(null, event.changes()));
             return;
         }
-        if (event.nativeRevision() != null
-                && !descriptor.providerVersion(version).equals(event.nativeRevision())) return;
+        if (event.nativeRevision() != null && !version.provider().equals(event.nativeRevision())) return;
         events.record(new ItemEventInput(
                         item.workspaceId(),
                         item.itemId(),
@@ -193,10 +191,11 @@ public class ItemIndexService {
                         event.actorUserId(),
                         null,
                         reader instanceof RetainedOccasions retained
-                                ? retained.retain(item, version, event.foundBy())
+                                ? retained.retain(item, version, event.foundBy(), event.part())
                                 : null,
                         event.sourceKey(),
                         event.providerTime())
+                .about(event.part())
                 .changing(null, event.changes()));
     }
 

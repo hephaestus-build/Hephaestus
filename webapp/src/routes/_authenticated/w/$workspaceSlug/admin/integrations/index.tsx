@@ -19,7 +19,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/int
 	validateSearch: z.object(integrationsSearch),
 	// A route's loader is in the entry, so the code that reads the draft loads with the form.
 	loader: async (options) => {
-		const { credentialLoader } = await import("@/routes/_authenticated/-credential-loader");
+		const { credentialLoader } = await import("@/modules/accounts/signin/credential-loader");
 		return credentialLoader(options);
 	},
 	// A level consumes the draft. A cached answer would bring it back on a later visit.

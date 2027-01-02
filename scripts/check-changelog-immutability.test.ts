@@ -282,6 +282,17 @@ void test("only the pre-release master permits the replacement of the starting s
 	});
 	const from = withPolicies(before, "slack_monitored_channel");
 	assert.deepEqual(violations(from, withPolicies(installed, "slack.channel")), []);
+	const outbox = withPolicies(before, "agent_action");
+	assert.match(
+		violations(from, withPolicies(installed, "outbox_entry")).join(" "),
+		/outbox_entry must include its owner policy/u,
+		"a renamed table that was not excepted",
+	);
+	assert.deepEqual(violations(outbox, withPolicies(installed, "outbox_entry")), []);
+	assert.match(
+		violations(outbox, withPolicies(installed, "agent_action\noutbox_entry")).join(" "),
+		/must include its owner policy/u,
+	);
 	assert.match(
 		violations(from, withPolicies(installed, "slack.message")).join(" "),
 		/must include its owner policy/u,

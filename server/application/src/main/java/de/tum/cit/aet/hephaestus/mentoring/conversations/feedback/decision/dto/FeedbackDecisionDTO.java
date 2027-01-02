@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.decision.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.accounts.identities.dto.AccountRefDTO;
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackDecisionAction;
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackDecisionReason;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackDecisionAction;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackDecisionReason;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.decision.FeedbackDecision;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;

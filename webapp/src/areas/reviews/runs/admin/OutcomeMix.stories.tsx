@@ -1,13 +1,13 @@
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { FEEDBACK_STAGE } from "@/app/reviews/feedback-stage";
 import { InlineLink } from "@/components/ui/inline-link";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
-import { feedbackSlots } from "./feedback-outcomes";
+import { practiceReviewOverview, reviewOverviewScope } from "@/mocks/fixtures/review-overview";
 import { OutcomeMix } from "./OutcomeMix";
-import { practiceReviewOverview, reviewOverviewScope } from "./overview-fixtures";
 import { markedIncorrectSlot, resultSlots, slotsTotal } from "./review-outcomes";
 import { ReviewListLink } from "./ReviewListLink";
 
@@ -16,7 +16,7 @@ const feedbackNoun = (total: number): string =>
 	total === 1 ? "piece of feedback" : "pieces of feedback";
 
 const RESULTS = resultSlots(practiceReviewOverview.checks, reviewOverviewScope);
-const FEEDBACK = feedbackSlots(practiceReviewOverview.feedback, reviewOverviewScope);
+const FEEDBACK = FEEDBACK_STAGE.slots(practiceReviewOverview, reviewOverviewScope);
 
 // Incorrect marks overlap outcomes; they cannot form another mutually exclusive outcome slice.
 const meta = preview.meta({
@@ -85,8 +85,9 @@ export const Feedback = meta.story({
 			"1 ready",
 			"14 delivered",
 			"1 delivery unconfirmed",
-			"5 withheld",
+			"4 withheld",
 			"1 failed to deliver",
+			"1 replaced by newer",
 		]);
 		await expect(legend.queryByRole("link")).not.toBeInTheDocument();
 	},
@@ -96,7 +97,7 @@ export const Feedback = meta.story({
 export const OnePractice = meta.story({
 	args: {
 		...Feedback.input.args,
-		slots: feedbackSlots(practiceReviewOverview.feedback, {
+		slots: FEEDBACK_STAGE.slots(practiceReviewOverview, {
 			...reviewOverviewScope,
 			practiceSlug: "thin-controllers",
 		}),
@@ -129,12 +130,12 @@ export const OnePractice = meta.story({
 export const WordsOnly = meta.story({
 	args: {
 		...Feedback.input.args,
-		slots: feedbackSlots(practiceReviewOverview.feedback),
+		slots: FEEDBACK_STAGE.slots(practiceReviewOverview),
 		label: "Feedback by delivery",
 	},
 	play: async ({ canvas }) => {
 		const legend = within(canvas.getByRole("list", { name: "Feedback by delivery" }));
-		await expect(legend.getAllByRole("listitem")).toHaveLength(5);
+		await expect(legend.getAllByRole("listitem")).toHaveLength(6);
 		await expect(legend.queryAllByRole("link")).toHaveLength(0);
 	},
 });

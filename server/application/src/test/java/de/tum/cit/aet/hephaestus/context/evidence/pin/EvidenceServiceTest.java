@@ -18,11 +18,13 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.context.evidence.ReadVersions;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkTools;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -284,6 +286,7 @@ class EvidenceServiceTest {
         var body = new ItemEvidence.Body(
                 new ItemContent("4", "a", content),
                 Optional.empty(),
+                Optional.empty(),
                 List.of(),
                 List.of(),
                 List.of(),
@@ -423,6 +426,58 @@ class EvidenceServiceTest {
         copies.clear();
         assertThat(evidence.compare(reader, check, 4, version)).isEqualTo(ReadVersions.State.WITHDRAWN);
         assertThat(evidence.verified(reader, review, run, closure)).isEmpty();
+    }
+
+    @Test
+    void whatHappenedNamesItsPeopleForAnErasureAndNeedsNoNewReviewWhenMoreHappens() {
+        var pin = capture();
+        var query = JSON.createObjectNode().put("item", "4");
+        var person = new PersonIdentity(9, "ada", null);
+        var result = JSON.createObjectNode()
+                .put("state", "events")
+                .put("item", "4")
+                .put("since", "2026-01-01T00:00:00Z")
+                .put("gap", "incomplete");
+        result.putArray("events")
+                .addObject()
+                .put("event", "opened")
+                .put("recorded", "2026-01-01T00:00:00Z")
+                .putObject("by")
+                .put("name", "Ada");
+        var version = new ItemVersion("a", null);
+        when(tools.pinned(reader, review, 4, version, "history", query))
+                .thenReturn(new WorkTools.Answer(result, List.of(person)));
+
+        var response = evidence.read(reader, review, run, "history", pin, query);
+
+        assertThat(response.at("/receipt/status").asString()).isEqualTo("partial");
+        assertThat(response.at("/receipt/matches").asInt()).isEqualTo(1);
+        assertThat(Objects.requireNonNull(receipt().metadata()).dependencies())
+                .containsExactly("origin", SourceDependencies.writer(person));
+        var closure = JSON.createObjectNode()
+                .put("review", review.toString())
+                .put("run", run.toString())
+                .put("kind", "unchecked");
+        closure.set("pin", pin);
+        var step = closure.putArray("coverage").addObject().put("step", "inspect");
+        for (String section : List.of("read", "presented")) step.putArray(section);
+        step.set("omitted", response.at("/receipt/omitted"));
+        step.putArray("receipts").add(response.required("receipt"));
+        var check = evidence.verified(reader, review, run, closure)
+                .orElseThrow()
+                .reads()
+                .checkId();
+        when(index.receipts(7, check)).thenReturn(List.of(receipt().id()));
+        var current = result.deepCopy();
+        current.withArray("events").addObject().put("event", "merged").put("recorded", "2026-01-02T00:00:00Z");
+        when(tools.current(reader, check, 4, version, "history", query)).thenReturn(current);
+        var checks = List.of(new ReadVersions.Check(reader, check, 4, version));
+        assertThat(evidence.compare(reader, check, 4, version)).isEqualTo(ReadVersions.State.SAME);
+        assertThat(evidence.prepare(checks).call(() -> evidence.compare(reader, check, 4, version)))
+                .isEqualTo(ReadVersions.State.SAME);
+        current.withArray("events").remove(0);
+        assertThat(evidence.prepare(checks).call(() -> evidence.compare(reader, check, 4, version)))
+                .isEqualTo(ReadVersions.State.UNAVAILABLE);
     }
 
     @Test
@@ -674,7 +729,7 @@ class EvidenceServiceTest {
         var pin = evidence.pin(sender, review, 4, "a");
         var input = JSON.createObjectNode().put("item", "4").put("partType", "node");
         var opened = evidence.read(runAccess, review, run, "open", pin, input);
-        assertThat(opened.at("/result/kind").asString()).isEqualTo("design.board");
+        assertThat(opened.at("/result/kind").asString()).isEqualTo("figma.board");
         assertThat(opened.at("/result/common").asString()).isEqualTo("design");
         assertThat(opened.at("/result/evidence")).isEqualTo(pin.at("/manifest/id"));
         assertThat(opened.at("/result/image").isMissingNode()).isTrue();

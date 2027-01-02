@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.iss
 
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.ProviderStateVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmEventIdentity;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.GitHubUserProcessor;
@@ -20,7 +21,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.mile
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.organization.Organization;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
-import de.tum.cit.aet.hephaestus.context.sync.ProviderStateVersion;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;

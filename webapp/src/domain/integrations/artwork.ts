@@ -6,7 +6,6 @@ import {
 	GitPullRequestIcon,
 	Layers2Icon,
 	LayoutDashboardIcon,
-	MessageSquareTextIcon,
 	MessagesSquareIcon,
 	ShapesIcon,
 } from "lucide-react";
@@ -73,12 +72,11 @@ export function useArtwork(provider?: string) {
 const icons = new Map<string, Glyph>([
 	["github.pull_request", GitPullRequestIcon],
 	["github.issue", CircleDotIcon],
-	["github.pull_request_review", MessageSquareTextIcon],
 	["scm.file", FileCodeIcon],
 	["github.repository", FolderGit2Icon],
 	["slack.thread", MessagesSquareIcon],
 	["outline.document", FileTextIcon],
-	["design.board", LayoutDashboardIcon],
+	["figma.board", LayoutDashboardIcon],
 	["figma.file", Layers2Icon],
 ]);
 
@@ -110,7 +108,7 @@ export function evidenceArtwork(
 	const { provider } = reference.origin;
 	const kinds = toolByProvider.get(provider)?.evidenceKinds;
 	if (kinds && reference.kind.startsWith(`${provider.toLowerCase()}.`)) {
-		if (kind === "change" || kind === "issue") {
+		if (kind === "pull_request" || kind === "issue") {
 			return { kind: kinds[kind], provider };
 		}
 		if (kind.startsWith("scm.")) {

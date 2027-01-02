@@ -7,15 +7,15 @@ import {
 } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useId, useState } from "react";
-import { getPersonOptions, getWorkspaceOptions } from "@/api/@tanstack/react-query.gen";
+import { getPersonOptions } from "@/api/@tanstack/react-query.gen";
 import type { Person } from "@/api/types.gen";
 import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
-import { ActivityVisibility } from "@/areas/organizations/membership/people/ActivityVisibility";
+import { ActivityVisibility } from "@/areas/context/people/ActivityVisibility";
 import {
 	directoryData,
 	structureTrees,
 	type ToolStructure,
-} from "@/areas/organizations/membership/people/directory";
+} from "@/areas/context/people/directory";
 import {
 	chosenIn,
 	PEOPLE_EXCEPTIONS,
@@ -23,23 +23,19 @@ import {
 	peopleStack,
 	searchFor,
 	type StructureSearch,
-} from "@/areas/organizations/membership/people/people-address";
-import {
-	EXCEPTION_TEXT,
-	STRIP_EXCEPTIONS,
-} from "@/areas/organizations/membership/people/people-exceptions";
+} from "@/areas/context/people/people-address";
+import { EXCEPTION_TEXT, STRIP_EXCEPTIONS } from "@/areas/context/people/people-exceptions";
 import {
 	PeopleDirectory,
 	PeopleTable,
 	type DirectoryView,
-} from "@/areas/organizations/membership/people/PeopleDirectory";
-import { PeopleExceptions } from "@/areas/organizations/membership/people/PeopleExceptions";
+} from "@/areas/context/people/PeopleDirectory";
+import { PeopleExceptions } from "@/areas/context/people/PeopleExceptions";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { PageHeaderSkeleton } from "@/components/patterns/page/PageSkeleton";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
-import { peopleReads } from "@/domain/integrations/reads";
 import { memberships as membershipSources } from "@/domain/integrations/tool-navigation";
 import {
 	allStructures,
@@ -47,11 +43,6 @@ import {
 	type Structure,
 	type VisibilityWrite,
 } from "@/domain/people/structure";
-import {
-	hasMinimumWorkspaceRole,
-	isWorkspaceRole,
-	type WorkspaceRole,
-} from "@/domain/workspaces/workspace-roles";
 import { useWorkspaceTools } from "@/domain/workspaces/workspace-tools";
 import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import { pathString, usePendingMutationIds } from "@/lib/hooks/use-pending-mutation-ids";
@@ -64,6 +55,12 @@ import {
 import { problemDetailOf } from "@/lib/problem-detail";
 import { firstNonBlank } from "@/lib/text";
 import { toast } from "@/lib/toast";
+import {
+	hasMinimumWorkspaceRole,
+	isWorkspaceRole,
+	type WorkspaceRole,
+} from "@/modules/organizations/workspaces/shared/workspace-roles";
+import { workspaceDetailsOptions } from "@/modules/organizations/workspaces/workspace-cache";
 import { NoWorkspaceContainer } from "@/routes/-NoWorkspaceContainer";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
@@ -81,6 +78,7 @@ import {
 	type Narrowed,
 	narrowedTo,
 	PEOPLE_PAGE,
+	peopleReads,
 	readsOf,
 } from "./-people-read";
 
@@ -378,7 +376,7 @@ export function PeopleScreen(props: ScreenProps) {
 	const adminRole =
 		allowed && isWorkspaceRole(role) && hasMinimumWorkspaceRole(role, "ADMIN") ? role : undefined;
 	const settings = useQuery({
-		...getWorkspaceOptions({ path: { workspaceSlug } }),
+		...workspaceDetailsOptions(workspaceSlug),
 		enabled: adminRole !== undefined,
 	});
 	const hasRoster = settings.isSuccess ? settings.data.hasRoster : undefined;

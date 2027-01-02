@@ -139,6 +139,7 @@ export function ownName(type: string) {
 /** The common part types, as a row names one of them. */
 const PART_DEFS: Readonly<Record<string, string>> = {
 	comment: "comment",
+	thread: "thread",
 	review: "review",
 	commit: "commit",
 	changed_file: "changed file",

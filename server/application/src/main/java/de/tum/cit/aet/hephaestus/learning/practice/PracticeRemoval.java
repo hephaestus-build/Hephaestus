@@ -15,7 +15,6 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.json.JsonMapper;
 
 /** Deletes a draft practice with its trials, or a practice without review history. */
 @Service
@@ -28,7 +27,6 @@ public class PracticeRemoval {
     private final DraftErasure erasure;
     private final WorkspaceQueries workspaces;
     private final AuditLog audit;
-    private final JsonMapper mapper;
 
     @Transactional
     public void deleteDraft(WorkspaceContext ctx, String slug, @Nullable EntityTagPrecondition expected) {
@@ -43,7 +41,7 @@ public class PracticeRemoval {
                 ConfigAuditEntityType.PRACTICE_DEFINITION,
                 practice.getId(),
                 ctx.id(),
-                PracticeDefinitionSnapshot.of(practice, mapper)));
+                PracticeDefinitionSnapshot.of(practice)));
         practices.delete(practice);
         practices.flush();
     }
@@ -59,7 +57,7 @@ public class PracticeRemoval {
                 ConfigAuditEntityType.PRACTICE_DEFINITION,
                 practice.getId(),
                 ctx.id(),
-                PracticeDefinitionSnapshot.of(practice, mapper)));
+                PracticeDefinitionSnapshot.of(practice)));
         try {
             practices.delete(practice);
             practices.flush();

@@ -3,9 +3,9 @@ import { HttpResponse, http, type PathParams } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import type { AdminWorkspaceLlmUsage, WorkspaceLlmUsageReport } from "@/api/types.gen";
-import { organizationUsageReport } from "@/areas/ai/usage/admin/fixtures";
-import { currentMonthUtc, formatMonthLabel } from "@/areas/ai/usage/admin/usage-utils";
 import { server } from "@/mocks/server";
+import { organizationUsageReport } from "@/modules/ai/usage/fixtures";
+import { currentMonthUtc, formatMonthLabel } from "@/modules/ai/usage/usage-utils";
 import { deferred } from "@/test/async";
 import {
 	ROUTE_RENDER_WAIT,

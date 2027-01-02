@@ -62,6 +62,7 @@ public final class ActiveConnectionFixtures {
                 source.accountPath(),
                 source.since(),
                 source.problems(),
+                source.pausedByAdmin(),
                 source.facts(),
                 source.serverId(),
                 source.setsRoles());
@@ -78,6 +79,7 @@ public final class ActiveConnectionFixtures {
                 path,
                 source.since(),
                 source.problems(),
+                source.pausedByAdmin(),
                 source.facts(),
                 source.serverId(),
                 source.setsRoles());
@@ -94,6 +96,7 @@ public final class ActiveConnectionFixtures {
                 source.accountPath(),
                 source.since(),
                 source.problems(),
+                source.pausedByAdmin(),
                 source.facts(),
                 source.serverId(),
                 source.setsRoles());
@@ -110,6 +113,7 @@ public final class ActiveConnectionFixtures {
                 source.accountPath(),
                 source.since(),
                 source.problems(),
+                source.pausedByAdmin(),
                 source.facts(),
                 source.serverId(),
                 source.setsRoles());
@@ -143,6 +147,7 @@ public final class ActiveConnectionFixtures {
                 null,
                 SINCE,
                 Set.of(problems),
+                false,
                 facts,
                 7L,
                 false);

@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.account.people.People;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.ChangeDiscussion;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.ChangeSections;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.CommentErasure;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.IssueDetails;
@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceOperationManifest;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -135,7 +134,6 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
     List<SourceOperations.Section> sections(GitHubActivity.Snapshot current) {
         List<SourceOperations.Section> result = new ArrayList<>();
         switch (current.detail()) {
-            case GitHubActivity.Submitted review -> result.add(decision(current, review.decision()));
             case GitHubActivity.Tracked issue -> {
                 result.add(record(current, issue.ticket(), null, issue.details()));
                 var said = issue.details().said();
@@ -167,7 +165,7 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
             record.put("commit_sha", pull.head());
             record.put("baseBranch", pull.baseBranch());
             record.put("headBranch", pull.headBranch());
-            record.put("is_draft", pull.draft());
+            if (pull.draft() != null) record.put("is_draft", pull.draft());
             if (pull.mergedAt() != null) {
                 // GitHub's event of a merge says closed. Without this the record would say that the change never
                 // merged.
@@ -184,14 +182,6 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
         if (ticket.body() != null && !ticket.body().isBlank())
             entries.add(entry(current, kind, "item/description.md", ticket.body(), current.authors()));
         return new SourceOperations.Section("record", "complete", entries, List.of());
-    }
-
-    private SourceOperations.Section decision(GitHubActivity.Snapshot current, ChangeDiscussion.Decision decision) {
-        return partial("decisions", List.of(change.decisions(place(current), List.of(decision))));
-    }
-
-    private static SourceOperations.Section partial(String scope, List<SourceOperations.Entry> entries) {
-        return new SourceOperations.Section(scope, "partial", entries, List.of("INCOMPLETE"));
     }
 
     private static ChangeSections.Place place(GitHubActivity.Snapshot current) {

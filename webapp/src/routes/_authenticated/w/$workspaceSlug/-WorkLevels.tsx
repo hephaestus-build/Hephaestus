@@ -1,6 +1,7 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import { type ReactElement, type ReactNode, Suspense, useState } from "react";
 
+import { ownItemReads } from "@/app/work/own-item-reads";
 import type { ActivityPeriod } from "@/areas/context/items/activity/activity-period";
 import {
 	arrivalOf,
@@ -32,7 +33,7 @@ import { listItems, listTitle, useListLevel, WorkListLevel } from "./-WorkListLe
 
 /** What the levels show and do beyond the work itself. The route joins it. */
 export interface WorkLevelActions {
-	renderItem: (item: Omit<WorkItemContainerProps, "review" | "question">) => ReactElement;
+	renderItem: (item: Omit<WorkItemContainerProps, "reads" | "review" | "question">) => ReactElement;
 	/** Opens the conversation about an item. Absent where the reader gets no answer. */
 	onAsk?: (itemId: string) => void;
 }
@@ -69,7 +70,7 @@ export function WorkLevels({
 	const list = useListLevel(workspaceSlug, stack, period);
 	const items = stack.flatMap(({ kind, id }) => (kind === "item" ? [itemOfLevel(id)] : []));
 	const itemIds = items.map(({ id }) => id);
-	const itemOf = useOpenedItems(workspaceSlug, items);
+	const itemOf = useOpenedItems(ownItemReads, workspaceSlug, items);
 	// The trail names an item after its level closed, when its answer has left the cache.
 	const [itemNames, setItemNames] = useState<Record<string, string>>({});
 	const named = itemIds.flatMap((itemId) => {

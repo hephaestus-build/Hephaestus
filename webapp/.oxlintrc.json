@@ -235,12 +235,12 @@
 		{
 			// Work references in conversations and personal feedback use the shared vocabulary.
 			"files": [
-				"src/areas/mentoring/**/*.{ts,tsx}",
-				"src/areas/reviews/checks/summary/**/*.{ts,tsx}",
-				"src/areas/reviews/runs/*.{ts,tsx}",
-				"src/areas/evaluation/traces/**/*.{ts,tsx}",
-				"src/areas/context/items/activity/*Row.tsx",
-				"src/areas/reviews/checks/history/*Row.tsx"
+				"src/{areas,modules}/mentoring/**/*.{ts,tsx}",
+				"src/{areas,modules}/reviews/checks/summary/**/*.{ts,tsx}",
+				"src/{areas,modules}/reviews/runs/*.{ts,tsx}",
+				"src/{areas,modules}/evaluation/traces/**/*.{ts,tsx}",
+				"src/{areas,modules}/context/items/activity/*Row.tsx",
+				"src/{areas,modules}/reviews/checks/history/*Row.tsx"
 			],
 			"excludeFiles": [
 				"src/integrations/**",
@@ -251,7 +251,7 @@
 			"rules": { "hephaestus/provider-vocabulary": "error" }
 		},
 		{
-			"files": ["src/areas/mentoring/conversations/live/**/*.{ts,tsx}"],
+			"files": ["src/{areas,modules}/mentoring/conversations/live/**/*.{ts,tsx}"],
 			"excludeFiles": ["**/*.stories.tsx", "**/*.test.{ts,tsx}"],
 			"rules": { "hephaestus/conversation-catalog-copy": "error" }
 		},
@@ -348,6 +348,7 @@
 				"src/lib/**",
 				"src/components/**",
 				"src/areas/**",
+				"src/modules/**",
 				"src/app/shell/keyboard-shortcuts.ts",
 				"src/app/shell/commands/use-plain-key-shortcuts.ts"
 			],
@@ -467,7 +468,7 @@
 								"message": "Logic and state must not reach into the view layer."
 							},
 							{
-								"group": ["@/areas/*/**", "!@/areas/*/lib/**"],
+								"group": ["@/areas/*/**", "!@/areas/*/lib/**", "@/modules/**"],
 								"message": "Logic and state must not reach into the view layer."
 							},
 							{
@@ -531,7 +532,7 @@
 								"message": "Logic and state must not reach into the view layer."
 							},
 							{
-								"group": ["@/areas/*/**", "!@/areas/*/lib/**"],
+								"group": ["@/areas/*/**", "!@/areas/*/lib/**", "@/modules/**"],
 								"message": "Logic and state must not reach into the view layer."
 							},
 							{
@@ -599,7 +600,7 @@
 								"message": "A UI primitive cannot depend on a route. Take what it needs as a prop."
 							},
 							{
-								"group": ["@/components/**", "!@/components/ui/**", "@/areas/**"],
+								"group": ["@/components/**", "!@/components/ui/**", "@/areas/**", "@/modules/**"],
 								"message": "A UI primitive cannot depend on a feature component; the dependency runs the other way."
 							}
 						]
@@ -610,7 +611,7 @@
 		{
 			// A UI primitive gets the stricter entry above instead; `excludeFiles` keeps the two apart.
 			// An area's hooks take it too. Its helpers have the `src/lib/**` entry.
-			"files": ["src/components/**", "src/areas/**"],
+			"files": ["src/components/**", "src/areas/**", "src/modules/**"],
 			"excludeFiles": ["src/components/ui/**", "src/areas/*/lib/**"],
 			"rules": {
 				"no-restricted-imports": [
@@ -725,7 +726,7 @@
 			"files": ["src/**"],
 			// Access decisions only: a test that sets up a reader's role decides nothing.
 			"excludeFiles": [
-				"src/domain/workspaces/workspace-roles.ts",
+				"src/modules/organizations/workspaces/shared/workspace-roles.ts",
 				"src/**/*.test.ts",
 				"src/**/*.test.tsx"
 			],

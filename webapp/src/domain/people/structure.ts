@@ -199,10 +199,7 @@ export interface VisibilityWrite {
 	body: { hidden: boolean };
 }
 
-/**
- * What People reads from one tool, at the tool's own addresses. Each tool has a `people-reads.ts`.
- * Only the People page loads them (`people-reads.ts` beside this file).
- */
+/** What People reads from one tool, at the tool's own addresses. Only the People page loads them. */
 export interface PeopleReads {
 	provider: string;
 	/** The tool's own lists: its organizations, teams or groups, and what they hold. */

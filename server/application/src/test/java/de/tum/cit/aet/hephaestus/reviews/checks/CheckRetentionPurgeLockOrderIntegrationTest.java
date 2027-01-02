@@ -95,15 +95,16 @@ class CheckRetentionPurgeLockOrderIntegrationTest extends BaseIntegrationTest {
             try {
                 expired = threads.submit(OrganizationJobs.capture(
                         () -> retention.purgeWorkspace(ws, Instant.now().minus(Duration.ofDays(1)))));
-                int retaining = awaitWaiter(holder.get(), holder.get(), holder.get());
+                int retaining = awaitWaiter(expired, holder.get(), holder.get(), holder.get());
                 // The purge starts while retention holds its other review locks. The blocker lets go only once the
                 // purge waits too: if the two took reviews and checks in opposite orders, each would now wait for
                 // the other.
-                purged = threads.submit(OrganizationJobs.capture(() -> transactions.executeWithoutResult(status -> {
-                    feedbackPurge.deleteWorkspaceData(ws);
-                    purge.deleteWorkspaceData(ws);
-                })));
-                awaitWaiter(retaining, holder.get(), retaining);
+                purged = threads.submit(OrganizationJobs.capture(() -> OrganizationJobs.workspace(ws)
+                        .run(() -> transactions.executeWithoutResult(status -> {
+                            feedbackPurge.deleteWorkspaceData(ws);
+                            purge.deleteWorkspaceData(ws);
+                        }))));
+                awaitWaiter(purged, retaining, holder.get(), retaining);
             } finally {
                 release.countDown();
             }
@@ -194,7 +195,7 @@ class CheckRetentionPurgeLockOrderIntegrationTest extends BaseIntegrationTest {
     }
 
     /** Waits until a backend other than {@code except} waits for a lock that one of the two holders holds. */
-    private int awaitWaiter(int except, int holder, int otherHolder) throws InterruptedException {
+    private int awaitWaiter(Future<?> waiting, int except, int holder, int otherHolder) throws Exception {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
         while (System.nanoTime() < deadline) {
             var waiters = jdbc.queryForList(
@@ -204,6 +205,8 @@ class CheckRetentionPurgeLockOrderIntegrationTest extends BaseIntegrationTest {
                     holder,
                     otherHolder);
             if (!waiters.isEmpty()) return waiters.getFirst();
+            // One that ended tells its own failure here.
+            if (waiting.isDone()) waiting.get();
             Thread.sleep(20); // NOPMD - poll interval of a bounded wait
         }
         throw new AssertionError("no transaction waited for the held review");

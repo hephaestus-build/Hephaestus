@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadCandidate;
@@ -109,7 +110,7 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
         assertThat(captured.getValue().workspaceId()).isEqualTo(7L);
         assertThat(captured.getValue().itemId()).isEqualTo(41L);
         assertThat(captured.getValue().itemVersion()).isEqualTo("frozen-version");
-        assertThat(captured.getValue().name()).isEqualTo(ThreadEvents.SETTLED);
+        assertThat(captured.getValue().name()).isEqualTo(EventType.SETTLED);
         assertThat(captured.getValue().foundBy()).isEqualTo(FoundBy.SYNC);
         assertThat(captured.getValue().requestedById()).isNull();
         var order = inOrder(workspaces, connections, channels, candidates, source);

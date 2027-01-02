@@ -4,7 +4,6 @@ import { HttpResponse, http, type PathParams } from "msw";
 import { assert, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { exampleReference, exampleWireReference } from "@/stories/integrations/test-data";
 
-import { listWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
 import type {
 	PracticeGroup,
 	ReviewSettings,
@@ -29,6 +28,7 @@ import {
 import { currentUser } from "@/mocks/fixtures/auth";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { workspaceListOptions } from "@/modules/organizations/workspaces/workspace-cache";
 import { deferred } from "@/test/async";
 import {
 	ROUTE_RENDER_WAIT,
@@ -265,7 +265,7 @@ describe("review route", () => {
 			body: { practiceReviewRequestEnabled: false },
 		});
 		expect(target.practicesEnabled).toBe(true);
-		expect(queryClient.getQueryData(listWorkspacesQueryKey())).toStrictEqual([
+		expect(queryClient.getQueryData(workspaceListOptions().queryKey)).toStrictEqual([
 			workspaceListItem("acme"),
 		]);
 	});

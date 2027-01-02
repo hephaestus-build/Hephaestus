@@ -213,8 +213,8 @@ async function run(
 					...(query.partType === undefined ? {} : { partType: query.partType }),
 					version: pin.revision,
 					...(query.op === "follow" ? {} : { partKey: p.path }),
-					kind: "change",
-					common: "change",
+					kind: "pull_request",
+					common: "pull_request",
 					instructions: "",
 					filterHelp: "",
 					partTypes: {},
@@ -253,8 +253,8 @@ async function run(
 								state: "opened",
 								...reference,
 								version: pin.revision,
-								kind: "change",
-								common: "change",
+								kind: "pull_request",
+								common: "pull_request",
 								instructions: "",
 								filterHelp: "",
 								partTypes: {},
@@ -267,6 +267,9 @@ async function run(
 		},
 		search: async (args) => candidates({ op: "search", ...args }),
 		follow: async (args) => candidates({ op: "follow", ...args }),
+		async history() {
+			throw new Error("Unexpected history");
+		},
 		async agent(name, prompt, options) {
 			const pages = (options.evidence ?? []).flatMap((read) => read.pages);
 			const call = { name, prompt, pages, tools: options.tools, focus: options.focus ?? [] };
@@ -944,15 +947,15 @@ const merged = fields("", {
 	mergedAt: "2026-01-03T00:00:00Z",
 	mergedByAuthor: false,
 });
-const thread = (id: string, resolution: string, createdAt: string, resolvedAt: string | null) =>
-	fields(`note:${id}`, {
+const thread = (id: string, resolved: boolean, createdAt: string, resolvedAt?: string) => ({
+	comment: fields(`note:${id}`, {
 		thread: id,
-		resolution,
 		createdAt,
-		resolvedAt,
 		byAuthor: true,
 		body: "Please check",
-	});
+	}),
+	thread: fields(id, { resolved, ...(resolvedAt !== undefined && { resolvedAt }) }),
+});
 await test("approval uses reviewer identity, ordering, ties, withdrawals and incomplete history without a model", async () => {
 	for (const [rows, expected] of [
 		[[approved], "MET"],
@@ -997,7 +1000,7 @@ await test("approval uses reviewer identity, ordering, ties, withdrawals and inc
 await test("a change that has not merged needs no model after the whole read", async () => {
 	for (const [check, needed] of [
 		[approval, ["text", "review"]],
-		[threads, ["text", "review", "comment"]],
+		[threads, ["text", "review", "comment", "thread"]],
 	] as const) {
 		const open = [page("state", "OPEN")];
 		const result = await run(check, { text: open });
@@ -1011,9 +1014,9 @@ await test("a change that has not merged needs no model after the whole read", a
 await test("review gates join inline replies, holds, later approvals and waivers by time and reviewer", async () => {
 	const reviews = history([request, laterApproval]);
 	const threadsAtMerge = [
-		thread("1", "UNRESOLVED", approved.submittedAt, null),
-		thread("2", "RESOLVED", "2026-01-04T00:00:00Z", "2026-01-05T00:00:00Z"),
-		thread("3", "RESOLVED", approved.submittedAt, "2026-01-03T00:00:00Z"),
+		thread("1", false, approved.submittedAt),
+		thread("2", true, "2026-01-04T00:00:00Z", "2026-01-05T00:00:00Z"),
+		thread("3", true, approved.submittedAt, "2026-01-03T00:00:00Z"),
 	];
 	const inline = attributed(
 		"inline",
@@ -1044,7 +1047,8 @@ await test("review gates join inline replies, holds, later approvals and waivers
 	const result = await run(threads, {
 		review: reviews,
 		text: merged,
-		comment: [...threadsAtMerge.flat(), ...inline, ...waiver, ...answer],
+		comment: [...threadsAtMerge.flatMap((one) => one.comment), ...inline, ...waiver, ...answer],
+		thread: threadsAtMerge.flatMap((one) => one.thread),
 	});
 	assert.equal(result.calls.length, 5);
 	const prompts = result.calls.map((call) => call.prompt).join("\n");

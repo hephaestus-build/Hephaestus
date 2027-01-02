@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter.Fa
 import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter.Finding;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Actor;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Address;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Kind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Observed;
 import java.time.Instant;
 import java.util.Optional;
@@ -20,12 +19,12 @@ import org.junit.jupiter.api.Test;
 @Tag("unit")
 class EventRouterTest {
     private static Observed event(Actor actor, Address address) {
-        return event(Kind.MESSAGE_ADDED, actor, address);
+        return event(EventType.COMMENT_ADDED, actor, address);
     }
 
-    private static Observed event(Kind kind, Actor actor, Address address) {
+    private static Observed event(EventType type, Actor actor, Address address) {
         var event = new Observation(
-                kind,
+                type,
                 address == Address.DIRECT ? null : "note",
                 "open",
                 Optional.of(new ProviderVersion("1")),
@@ -58,14 +57,14 @@ class EventRouterTest {
 
     @Test
     void anEditCanAddressHephaestusForTheFirstTime() {
-        var edit = event(Kind.MESSAGE_EDITED, Actor.PERSON, Address.MENTION);
+        var edit = event(EventType.COMMENT_EDITED, Actor.PERSON, Address.MENTION);
         assertThat(EventRouter.decide(edit, facts(false, Set.of())).getFirst().effect())
                 .isEqualTo(Effect.TURN);
         assertThat(EventRouter.decide(edit, facts(false, Set.of()), true)
                         .getFirst()
                         .effect())
                 .isEqualTo(Effect.NOTE);
-        var other = event(Kind.MESSAGE_EDITED, Actor.PERSON, Address.SHARED);
+        var other = event(EventType.COMMENT_EDITED, Actor.PERSON, Address.SHARED);
         assertThat(EventRouter.decide(other, facts(false, Set.of())).getFirst().effect())
                 .isEqualTo(Effect.NOTE);
     }
@@ -97,9 +96,9 @@ class EventRouterTest {
     }
 
     @Test
-    void shouldRememberAReactionWithoutStartingASessionTurn() {
-        for (var kind : Set.of(Kind.REACTION_ADDED, Kind.REACTION_REMOVED)) {
-            var routes = EventRouter.decide(event(kind, Actor.PERSON, Address.REPLY_TO_US), facts(false, Set.of()));
+    void shouldRememberWhatAsksNothingWithoutStartingASessionTurn() {
+        for (var type : Set.of(EventType.REOPENED, EventType.COMMENT_REMOVED)) {
+            var routes = EventRouter.decide(event(type, Actor.PERSON, Address.REPLY_TO_US), facts(false, Set.of()));
             assertThat(routes)
                     .filteredOn(route -> route.to() != Destination.AUTOMATION)
                     .extracting(EventRouter.Route::effect)
@@ -137,10 +136,11 @@ class EventRouterTest {
                 .isEmpty();
         assertThat(EventRouter.unanswered(event(Actor.BOT, Address.MENTION), unreadable, true))
                 .isEmpty();
-        assertThat(EventRouter.unanswered(event(Kind.MESSAGE_EDITED, Actor.PERSON, Address.DIRECT), unreadable, true))
+        assertThat(EventRouter.unanswered(
+                        event(EventType.COMMENT_EDITED, Actor.PERSON, Address.DIRECT), unreadable, true))
                 .isEmpty();
         assertThat(EventRouter.unanswered(
-                        event(Kind.REACTION_ADDED, Actor.PERSON, Address.REPLY_TO_US), unreadable, true))
+                        event(EventType.COMMENT_REMOVED, Actor.PERSON, Address.REPLY_TO_US), unreadable, true))
                 .isEmpty();
     }
 
@@ -176,8 +176,8 @@ class EventRouterTest {
                 Optional.empty(),
                 Set.of(),
                 Set.of("remind"));
-        for (var kind : Set.of(Kind.OPENED, Kind.READY, Kind.VERSION))
-            assertThat(EventRouter.decide(event(kind, Actor.PERSON, Address.SHARED), off))
+        for (var type : Set.of(EventType.OPENED, EventType.READY_FOR_REVIEW, EventType.NEW_VERSION))
+            assertThat(EventRouter.decide(event(type, Actor.PERSON, Address.SHARED), off))
                     .extracting(EventRouter.Route::effect)
                     .containsExactly(Effect.REVIEW);
     }

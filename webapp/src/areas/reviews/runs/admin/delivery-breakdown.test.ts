@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { deliveredByLocationCounts } from "@/mocks/fixtures/review-overview";
 import { deliveredByLocation, withheldByReason } from "./delivery-breakdown";
-import { deliveredByLocationCounts } from "./overview-fixtures";
 
 const SCOPE = { from: "2026-09-10", to: "2026-10-09" };
 /** The scope as a Feedback link carries it: every key, the ones it does not narrow by empty. */

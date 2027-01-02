@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.issue;
 
-import de.tum.cit.aet.hephaestus.context.sync.ProviderStateVersion;
+import de.tum.cit.aet.hephaestus.context.entities.items.ProviderStateVersion;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Collection;

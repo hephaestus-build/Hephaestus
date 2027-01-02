@@ -11,7 +11,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Component;
@@ -116,33 +115,6 @@ class GitHubWorkPeople implements ToolWorkPeople {
                                 Objects.requireNonNull(rs.getString(8)))),
                 bigints(itemIds),
                 bigints(itemIds));
-    }
-
-    @Override
-    public List<StoredReview> reviews(Collection<Long> reviewIds) {
-        return jdbc.query(
-                """
-                SELECT review.id,review.pull_request_id,review.authored_text_erased,pull.authored_text_erased,
-                    u.server_id,u.provider_user_key
-                FROM github.review review JOIN github.pull_request pull ON pull.id=review.pull_request_id
-                LEFT JOIN provider_user u ON u.id=review.author_id WHERE review.id=ANY(?)
-                """,
-                (rs, row) -> {
-                    @Nullable String author = rs.getString(6);
-                    return new StoredReview(
-                            rs.getLong(1),
-                            rs.getLong(2),
-                            rs.getBoolean(3) || rs.getBoolean(4),
-                            author == null ? null : person(rs.getLong(5), author));
-                },
-                bigints(reviewIds));
-    }
-
-    @Override
-    public List<Long> reviewsOf(Collection<Long> changeIds) {
-        return ids(
-                "SELECT r.id FROM github.pull_request p JOIN github.review r ON r.pull_request_id=p.id WHERE p.id=ANY(?)",
-                changeIds);
     }
 
     @Override

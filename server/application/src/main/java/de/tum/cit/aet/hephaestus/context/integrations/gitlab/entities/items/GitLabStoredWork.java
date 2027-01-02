@@ -88,11 +88,6 @@ class GitLabStoredWork implements ToolStoredWork, ToolStoredRepositories {
     }
 
     @Override
-    public List<StoredReview> reviews(Collection<Long> ids) {
-        return List.of();
-    }
-
-    @Override
     public List<StoredRepository> repositories(Collection<Long> ids) {
         return projects.findAllById(ids).stream().map(GitLabStoredWork::stored).toList();
     }
@@ -275,7 +270,7 @@ class GitLabStoredWork implements ToolStoredWork, ToolStoredRepositories {
                 change.getHeadSha(),
                 change.getTargetBranch(),
                 change.getSourceBranch(),
-                change.isDraft(),
+                change.getDraft(),
                 change.isMerged(),
                 change.getMergedAt(),
                 change.getMergeUser(),

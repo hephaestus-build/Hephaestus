@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -34,6 +35,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -226,8 +228,9 @@ public class AccountWebController {
     @Operation(summary = "Delete the current account (GDPR Art. 17)", operationId = "deleteCurrentUser")
     @ApiResponse(
             responseCode = "202",
-            description = "Account erasure accepted and the account is on hold. An instance admin must finish it")
-    @ApiResponse(responseCode = "204", description = "Account erasure accepted and the account is on hold")
+            description = "Account erasure accepted and the account is on hold. An instance admin must finish it",
+            content = @Content(schema = @Schema(implementation = AccountDeletionDTO.class)))
+    @ApiResponse(responseCode = "200", description = "Account erasure accepted and the account is on hold")
     @ApiResponse(
             responseCode = "409",
             description =
@@ -243,18 +246,31 @@ public class AccountWebController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @Audited(ledger = AuditLedger.AUTH_EVENT, type = "ACCOUNT_DELETED")
     @RequiresRecentSignIn
-    public ResponseEntity<Void> deleteAccount(
+    public ResponseEntity<AccountDeletionDTO> deleteAccount(
             @RequestHeader(value = "X-Confirm-Delete", required = false) @Nullable String confirmHeader) {
         Long accountId = CurrentAccount.requireId();
         if (confirmHeader == null || !confirmHeader.equals(String.valueOf(accountId))) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "To confirm deletion, set the X-Confirm-Delete header to your account ID.");
         }
-        return switch (erasure.requestDeletion(accountId)) {
-            case HEPHAESTUS -> ResponseEntity.noContent().build();
-            case INSTANCE_ADMIN -> ResponseEntity.accepted().build();
+        var accepted = erasure.requestDeletion(accountId);
+        var status = switch (accepted.finish()) {
+            case HEPHAESTUS -> HttpStatus.OK;
+            case INSTANCE_ADMIN -> HttpStatus.ACCEPTED;
         };
+        return ResponseEntity.status(status)
+                .body(new AccountDeletionDTO(accepted.reference(), accepted.emailFollows()));
     }
+
+    @Schema(name = "AccountDeletion")
+    public record AccountDeletionDTO(
+            @NonNull @Schema(description = "Names this request to the privacy contact. It is random and opens nothing")
+            UUID reference,
+
+            @Schema(
+                    requiredMode = RequiredMode.REQUIRED,
+                    description = "Whether the person gets an email when the erasure is complete")
+            boolean emailFollows) {}
 
     private Map<Long, IdentityProviderLookup.Provider> instances(List<Identity> identities) {
         return providers.requireByIds(

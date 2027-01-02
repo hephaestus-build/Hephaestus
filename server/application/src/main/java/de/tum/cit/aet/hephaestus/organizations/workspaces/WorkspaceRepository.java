@@ -176,8 +176,6 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
         """)
     List<Facts> findFactsByStatus(@Param("status") Workspace.WorkspaceStatus status);
 
-    long countByIdInAndStatusAndKind(List<Long> ids, Workspace.WorkspaceStatus status, WorkspaceKind kind);
-
     List<Workspace> findAllByKind(WorkspaceKind kind);
 
     List<Workspace> findByStatusAndKind(Workspace.WorkspaceStatus status, WorkspaceKind kind);

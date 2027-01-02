@@ -9,15 +9,11 @@ import { hasText } from "@/lib/text";
 import { isModelAnswer } from "./is-model-answer";
 
 import { ConversationMessage, visibleLinkText } from "./ConversationMessage";
-import type {
-	ConversationTimelineProps,
-	TimelineActions,
-	ThreadActions,
-} from "./ConversationTimeline";
 import { ConversationTurnStatus } from "./ConversationTurnStatus";
 import { MessageActions } from "./MessageActions";
 import { MessageStatus, type MessageState } from "./MessageStatus";
 import { dayLabel, type TimelineRow, type TurnOutcome } from "./timeline-rows";
+import type { ConversationTimelineProps, TimelineActions, ThreadActions } from "./timeline-state";
 
 type RowProps = Pick<
 	ConversationTimelineProps,

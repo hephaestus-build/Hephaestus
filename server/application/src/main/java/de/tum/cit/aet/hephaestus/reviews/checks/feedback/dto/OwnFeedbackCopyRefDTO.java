@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.checks.feedback.dto;
 
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.platform.web.LabelDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;

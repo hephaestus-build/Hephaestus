@@ -48,18 +48,14 @@ import { additionalEvidence, CitationEvidence } from "@/domain/evidence/Citation
 import { ItemReference } from "@/domain/items/ItemReference";
 import { CHECK_WORDS_UNAVAILABLE } from "@/domain/reviews/check-words";
 import { WorkflowFacts } from "@/domain/reviews/WorkflowFacts";
+import { resultHistory } from "./check-history";
+import { CheckOutcome } from "./CheckOutcome";
 import { type CorrectionReasonCopy, CorrectionReasonPopover } from "./CorrectionReason";
 import { levelFoldKey } from "./level-folds";
-import {
-	ReviewActor,
-	type SheetEvent,
-	SheetHistory,
-	SheetSection,
-	SheetStatusLine,
-	SheetTechnical,
-} from "./RecordSheet";
-import { practiceLevel, problemLevel } from "./review-levels";
-import { CheckOutcome } from "./ReviewBadges";
+import { problemLevel } from "./record-levels";
+import { SheetHistory, SheetSection, SheetStatusLine, SheetTechnical } from "./RecordSheet";
+import { practiceLevel } from "./review-levels";
+import { ReviewActor } from "./ReviewActor";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
 
 const HIDDEN_EVIDENCE = "The evidence of this check is hidden.";
@@ -380,29 +376,6 @@ function EvidenceSection({
 			</CheckEvidence>
 		</Section>
 	);
-}
-
-export function resultHistory(check: ReviewCheckDetail): SheetEvent[] {
-	const events: SheetEvent[] = [{ key: "recorded", at: check.recordedAt, title: "Recorded" }];
-	for (const mark of check.marks) {
-		events.push({
-			key: mark.id,
-			at: mark.createdAt,
-			title: definitionFor(CHECK_MARK_DEFS, mark.kind).label,
-			by: mark.createdBy,
-			detail: `Reason: “${mark.reason}”`,
-		});
-		if (mark.removedAt !== null) {
-			events.push({
-				key: `${mark.id}-removed`,
-				at: mark.removedAt,
-				title: "Mark removed",
-				by: mark.removedBy,
-				detail: hasText(mark.removalReason) ? `Reason: “${mark.removalReason}”` : undefined,
-			});
-		}
-	}
-	return events;
 }
 
 function resultNow(check: ReviewCheckDetail): ReactNode {

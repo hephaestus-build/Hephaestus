@@ -50,6 +50,8 @@ You never receive them yourself ([ADR 0197](https://github.com/hephaestus-build/
    The preview shows **Delivered to the person**.
 3. Tell the person that the records are ready.
    They download them under [Export data](/user/user-settings#export-your-data) until the preview expires.
+   Ask them to start their own export on the same page too.
+   Only that export has their goals, feedback preferences, note and changes to programs, because no admin may learn of them.
 4. Write the reply from your [record of processing](./dsms/record-of-processing.mdx).
    Include the purposes, categories, recipients, retention, rights, complaint route, sources and transfer safeguards (GDPR Art. 15).
 
@@ -89,7 +91,7 @@ A second delivery of the same preview changes nothing. Its entry has `first` set
    A line that says that answers **may still be in Slack** stands for all such answers in one direct message.
    For each answer, Slack did not confirm a post. This can be an earlier post of an answer that Hephaestus sent again.
    Hephaestus has no timestamp to delete that post.
-   Hephaestus deletes its own Slack replies that the preview lists under **Slack replies that Hephaestus deletes**. Do not remove them by hand.
+   Hephaestus deletes its own Slack replies that the preview lists under **Replies that Hephaestus deletes**. Do not remove them by hand.
 3. Select **Erase data…**.
 4. If the preview lists copies for you, select in the dialog what happened to them:
    - **I removed all N listed copies**: Hephaestus records that each copy is gone.
@@ -115,14 +117,22 @@ A second delivery of the same preview changes nothing. Its entry has `first` set
    Then the erasure finds the person's data again, so it also erases what those writes stored.
    If it finds a new copy outside Hephaestus, it stops and lists the copy. Follow [An erasure stops](#an-erasure-stops).
    After its last store, it looks once more, and erases what was stored about the person while it ran.
-   While Slack has not answered every delete of a reply, the page shows **Waiting for Slack to confirm deletion**.
+   While Slack has not confirmed every delete, the page shows **Waiting until the replies are deleted**.
    Slack can answer a delete with "not now", for example during recovery or a Slack outage.
    Then the delete tries again for up to 24 hours after the erasure asked for it.
    The page shows the same while an answer to the person is still on its way to Slack.
    That wait ends at most 24 hours after Hephaestus queued the answer.
    If Slack never confirmed the answer, or Hephaestus posted it again, the erasure stops and lists it for you.
    If Hephaestus could not delete a reply, the erasure stops and lists it. Follow [The erasure stops for a Slack reply](#the-erasure-stops-for-a-slack-reply).
-8. Tell the requester what stays outside the control of Hephaestus:
+8. Check by hand the texts that no search covers.
+   Hephaestus does not know who wrote them, so an erasure does not change them, also if they name the person:
+   - On GitHub: the descriptions of repositories, labels, teams and issue types.
+   - On GitLab: the descriptions of groups, projects and labels.
+   - In Outline: the descriptions of collections.
+   - The error that a tool gave for a sync. Hephaestus keeps the newest 50 runs of each connection, and its newest full run.
+
+   Correct a description at the source. The next sync brings the corrected text.
+9. Tell the requester what stays outside the control of Hephaestus:
    - The original records at the provider, and provider comments that you did not remove.
    - A Slack reply of Hephaestus that it could not delete, and that you could not find. Only the person who received it sees it.
    - A post that Slack did not confirm in a direct message to the person or a teammate.
@@ -142,7 +152,7 @@ These are the ones that rest on a look at work since the person's first work the
 In these workspaces, it also removes the advice and the reasons that conversations left on the feedback plans.
 Other people can lose answers and notes that are not about the person.
 
-A learning goal or a preference of another person stays, because that person agreed to it and can change it on their own page.
+A goal or a preference of another person stays, because that person agreed to it and can change it on their own page.
 Their own messages stay.
 
 The removal starts when you start the erasure, and Hephaestus repeats it after the last deletion.
@@ -723,7 +733,7 @@ The purge can miss a workspace that Hephaestus did not mark. Examples:
    If it answers `503` with `journal-pending`, the replacement took effect. The server retries the journal copy. Do not repeat the call.
 
 The replacement is final. Hephaestus cannot restore the login.
-The instance audit log records each replacement as `PERSON_DATA_NAMESPACE_REMEDIED`, with your account and the workspace.
+The change log of the instance records each replacement as `PERSON_DATA_NAMESPACE_REMEDIED`, with your account and the workspace.
 The privacy journal records it as `NAMESPACE_ERASED`, with the workspace and the connections that you named.
 
 **Check:** The query no longer lists the workspace.
@@ -765,7 +775,8 @@ Recovery does not stop startup for it.
 The preview and the request list the copy as `Feedback copy <copy id> of feedback <feedback id>: unresolved provider write`.
 The server log event `person_data.erasure.failed` holds the refusal in `person_data.refusal`.
 The refusal also names the review and the workspace of the copy.
-A person who deleted their own account sees only that an administrator must finish the deletion.
+A person who deleted their own account sees that an administrator must finish the deletion, and the reference of the request.
+The reference is the ID of the request.
 
 When the erasure stops, Hephaestus checks the work for the comment by itself, also in a suspended workspace.
 A workspace purge that stops for the copy starts the same check.

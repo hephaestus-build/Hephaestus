@@ -83,6 +83,7 @@ class SourceConnectionReaderTest extends BaseUnitTest {
                 SINCE,
                 null,
                 Map.of(),
+                null,
                 7L,
                 false);
         active(app, token);
@@ -141,14 +142,36 @@ class SourceConnectionReaderTest extends BaseUnitTest {
         assertThat(grant.connection().providerAccountId()).isEqualTo("instance");
         assertThat(ConnectionFencingToken.from(grant))
                 .isEqualTo(new ConnectionFencingToken(7L, IntegrationKind.GITHUB, 2L, 3L));
-        assertThat(sources.providerSuspended(42L)).isFalse();
 
         active(row(IntegrationKind.GITHUB, APP, ConnectionProblemType.PROVIDER_SUSPENDED));
 
         assertThat(sources.findForRequests(42L)).isEmpty();
-        assertThat(sources.findActive(42L)).isPresent();
+        assertThat(sources.findActive(42L)).get().matches(ActiveConnection::paused);
         assertThat(repositories.requestGrant(42L)).isEmpty();
-        assertThat(sources.providerSuspended(42L)).isTrue();
+    }
+
+    @Test
+    void shouldGiveNoConnectionForRequestsWhileAnAdminPausesIt() {
+        var row = row(IntegrationKind.GITHUB, APP, null);
+        active(new SourceConnectionRow(
+                row.id(),
+                row.kind(),
+                row.state(),
+                row.lifecycleGeneration(),
+                row.credentialsGeneration(),
+                row.version(),
+                row.config(),
+                row.providerAccountId(),
+                row.root(),
+                row.activatedAt(),
+                row.rotationFailedAt(),
+                row.reported(),
+                SINCE,
+                null,
+                false));
+
+        assertThat(sources.findForRequests(42L)).isEmpty();
+        assertThat(sources.findActive(42L)).get().matches(ActiveConnection::paused);
     }
 
     @Test
@@ -297,6 +320,7 @@ class SourceConnectionReaderTest extends BaseUnitTest {
                 SINCE,
                 unreadableSince,
                 reported,
+                null,
                 7L,
                 false);
     }
@@ -317,6 +341,7 @@ class SourceConnectionReaderTest extends BaseUnitTest {
                 null,
                 SINCE,
                 Set.of(),
+                false,
                 facts,
                 7L,
                 false);

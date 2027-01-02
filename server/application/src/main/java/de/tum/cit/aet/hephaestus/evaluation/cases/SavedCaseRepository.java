@@ -18,9 +18,7 @@ interface SavedCaseRepository extends Repository<EvaluationCase, UUID> {
     /** The columns of {@link CaseRow}, in its order. */
     String CAPTURE = """
              c.id,c.workspace_id,c.account_id,c.item_id,c.item_version,c.captured_at,
-             GREATEST(c.captured_at,(SELECT max(coalesce(r.completed_at,statement_timestamp())) FROM review r
-                 WHERE r.workspace_id=c.workspace_id AND r.requested_by_id=c.account_id AND r.saved_case_id=c.id))
-                 AS last_activity,CAST(c.dependencies AS text) AS dependencies
+             CAST(c.dependencies AS text) AS dependencies
             """;
 
     record CaseRow(
@@ -30,7 +28,6 @@ interface SavedCaseRepository extends Repository<EvaluationCase, UUID> {
             long itemId,
             String itemVersion,
             Instant capturedAt,
-            Instant lastActivity,
             String dependencies) {}
 
     record Details(@Nullable String note, @Nullable Instant noteEditedAt) {}
@@ -43,7 +40,6 @@ interface SavedCaseRepository extends Repository<EvaluationCase, UUID> {
             long itemId,
             String itemVersion,
             Instant capturedAt,
-            Instant lastActivity,
             String dependencies,
             @Nullable String note,
             @Nullable Instant noteEditedAt) {
@@ -52,7 +48,7 @@ interface SavedCaseRepository extends Repository<EvaluationCase, UUID> {
         }
 
         CaseRow savedCase() {
-            return new CaseRow(id, workspaceId, accountId, itemId, itemVersion, capturedAt, lastActivity, dependencies);
+            return new CaseRow(id, workspaceId, accountId, itemId, itemVersion, capturedAt, dependencies);
         }
     }
 
@@ -121,17 +117,6 @@ interface SavedCaseRepository extends Repository<EvaluationCase, UUID> {
             @Param("cursorAt") @Nullable Instant cursorAt,
             @Param("cursorId") @Nullable UUID cursorId,
             @Param("limit") int limit);
-
-    /** Locks the trials that the deletion of the case detaches, in ID order. */
-    @NativeQuery("""
-            SELECT r.id FROM review r
-            WHERE r.workspace_id=:workspaceId AND r.requested_by_id=:accountId AND r.saved_case_id=:captureId
-            ORDER BY r.id FOR UPDATE OF r
-            """)
-    List<UUID> lockTrials(
-            @Param("workspaceId") long workspaceId,
-            @Param("accountId") long accountId,
-            @Param("captureId") UUID captureId);
 
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying

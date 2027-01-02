@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.learning.practice;
 
 import static java.util.stream.Collectors.toUnmodifiableMap;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries;
@@ -25,6 +26,7 @@ class ReviewPracticeQueriesAdapter implements ReviewPracticeQueries {
     private final PracticeRepository practices;
     private final PracticeVersionRepository versions;
     private final PracticeGroupRepository groups;
+    private final IntegrationManifestRegistry manifests;
 
     @Override
     public List<PracticeFacts> inUse(long workspaceId) {
@@ -33,7 +35,7 @@ class ReviewPracticeQueriesAdapter implements ReviewPracticeQueries {
 
     @Override
     public List<PracticeFacts> inUseForKind(long workspaceId, ItemKind kind) {
-        return inUse(practices.findByWorkspaceIdAndKind(workspaceId, PracticeKind.of(kind)))
+        return inUse(practices.findByWorkspaceIdAndKind(workspaceId, new PracticeKind(manifests.common(kind))))
                 .toList();
     }
 

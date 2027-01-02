@@ -73,7 +73,7 @@ class GitHubWorkRows implements ToolWorkRows {
                 work.getBody(),
                 work.getCreatedAt(),
                 work.getUpdatedAt(),
-                pull == null ? null : pull.isDraft(),
+                pull == null ? null : pull.getDraft(),
                 pull == null ? null : pull.getReviewDecision(),
                 pull == null ? null : pull.getHeadRefName(),
                 pull == null ? null : pull.getBaseRefName(),

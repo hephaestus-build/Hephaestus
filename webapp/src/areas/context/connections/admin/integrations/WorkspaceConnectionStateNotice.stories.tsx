@@ -25,6 +25,15 @@ export const AppUnavailable = meta.story({
 	},
 });
 
+/** An admin chose the pause, so it is not a warning. */
+export const Paused = meta.story({
+	args: { entry: { displayName: "Slack", kind: "SLACK", noActionReason: "PAUSED" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Slack is paused")).toBeVisible();
+		await expect(canvas.getByText(/can still take back its own comments/u)).toBeVisible();
+	},
+});
+
 const GITLAB = { entry: { displayName: "GitLab", kind: "GITLAB" } };
 
 /** No webhook of the connection is confirmed, so it is live but changes wait for a sync. */

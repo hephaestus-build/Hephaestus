@@ -4,7 +4,17 @@
  */
 export const itemKinds = {
 	pull_request: {
-		parts: ["text", "comment", "review", "commit", "changed_file", "file", "attachment", "ci_job"],
+		parts: [
+			"text",
+			"comment",
+			"thread",
+			"review",
+			"commit",
+			"changed_file",
+			"file",
+			"attachment",
+			"ci_job",
+		],
 		roles: [
 			"author",
 			"assignee",
@@ -20,14 +30,13 @@ export const itemKinds = {
 			"edited",
 			"new_version",
 			"review_submitted",
-			"checks_completed",
-			"linked_issue_updated",
+			"ci_completed",
 			"merged",
 			"closed",
 		],
 	},
 	issue: {
-		parts: ["text", "comment", "attachment"],
+		parts: ["text", "comment", "thread", "attachment"],
 		roles: ["author", "assignee", "closed_by"],
 		events: ["opened", "new_version", "closed"],
 	},
@@ -56,6 +65,7 @@ export type PartType = SubjectType | "field" | "event";
 /** The roles of a part itself. A part without roles was made by nobody in particular, so its item names the person. */
 export const partRoles: Partial<Record<SubjectType, readonly string[]>> = {
 	comment: ["author"],
+	thread: ["author"],
 	review: ["author"],
 	commit: ["author", "co_author", "committer"],
 	revision: ["author"],

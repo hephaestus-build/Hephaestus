@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ScmDiscussionRead;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ScmDiscussionSource.Outcome;
@@ -18,12 +17,8 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -78,46 +73,36 @@ public class ScmWorkLookup {
                 .map(_ -> ScmDiscussionSource.Target.of(work.work(), work.change() != null));
     }
 
-    /** The stored reviews among {@code reviewIds}, by id. */
-    Map<Long, StoredReview> reviews(Set<Long> reviewIds) {
-        return stored.reviews(reviewIds).stream()
-                .collect(Collectors.toMap(review -> Objects.requireNonNull(review.id()), Function.identity()));
-    }
-
     /**
      * The work of an item as stored now.
      *
      * @param issue the work, when it is an issue
      * @param change the work, when it is a change
-     * @param review the review of {@code change} that the item is
      */
     record Work(
             StoredWork work,
             @Nullable StoredIssue issue,
-            @Nullable StoredChange change,
-            @Nullable StoredReview review) {
+            @Nullable StoredChange change) {
         StoredChange requireChange() {
             return Objects.requireNonNull(change, "The work is no change");
         }
     }
 
-    /**
-     * The change of a review, or the issue or the change itself. It refuses as {@link ScmItemAccess#gone} work that is not
-     * stored, and a review that is nobody's work any more because its reviewer was erased (#6209).
-     */
+    /** The issue or the change. It refuses as {@link ScmItemAccess#gone} work that is not stored. */
     Work current(ItemRef item) {
         long sourceId = items.rowId(item);
         if (item.kind().isIssue()) {
             var issue = stored.issue(sourceId).orElseThrow(ScmItemAccess::gone);
-            return new Work(issue.work(), issue, null, null);
+            return new Work(issue.work(), issue, null);
         }
-        StoredReview review = null;
-        if (item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)) {
-            review = stored.review(sourceId).orElseThrow(ScmItemAccess::gone);
-            sourceId = review.changeId();
-        } else if (!item.kind().isChange()) throw ScmItemAccess.gone();
+        if (!item.kind().isChange()) throw ScmItemAccess.gone();
         var change = stored.change(sourceId).orElseThrow(ScmItemAccess::gone);
-        return new Work(change.work(), null, change, review);
+        return new Work(change.work(), null, change);
+    }
+
+    /** The submitted reviews of the change. */
+    List<StoredReview> reviewsOf(StoredChange change) {
+        return stored.reviewsOf(change.work().id());
     }
 
     /** The issues that the tool closes with the change. */

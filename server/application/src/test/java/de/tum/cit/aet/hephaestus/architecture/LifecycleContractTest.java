@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.ai.models.LlmCallPermitState;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionState;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionState;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventState;
 import de.tum.cit.aet.hephaestus.evaluation.traces.step.ReviewStepView;
@@ -19,10 +19,10 @@ import de.tum.cit.aet.hephaestus.mentoring.sessions.SessionRecord;
 import de.tum.cit.aet.hephaestus.organizations.organization.Organization;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.host.HostPairing;
+import de.tum.cit.aet.hephaestus.plans.goals.Goal;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.platform.runtime.ContinuingLifecycle;
 import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
-import de.tum.cit.aet.hephaestus.profile.goals.LearningGoal;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewJobStatus;
@@ -59,7 +59,7 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
                         ProviderEventState.class, Set.of(ProviderEventState.QUEUED, ProviderEventState.DONE), Set.of()),
                 new Contract<>(Organization.State.class, Set.of(Organization.State.ACTIVE), Set.of()),
                 new Contract<>(ConnectionState.class, Set.of(ConnectionState.ACTIVE), Set.of()),
-                new Contract<>(LearningGoal.State.class, EnumSet.allOf(LearningGoal.State.class), Set.of()),
+                new Contract<>(Goal.State.class, EnumSet.allOf(Goal.State.class), Set.of()),
                 new Contract<>(
                         SessionRecord.State.class,
                         Set.of(SessionRecord.State.OPEN),

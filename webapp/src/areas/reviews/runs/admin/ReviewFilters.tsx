@@ -4,9 +4,9 @@ import { statusFacetOptions } from "@/components/patterns/status/status-def";
 import { REVIEW_STATUS_DEFS } from "@/domain/reviews/review-status-defs";
 import { nonEmpty } from "@/lib/search-params";
 
-import { listFacet } from "@/areas/reviews/vocabulary/AppliedFacetPills";
-import type { PracticeFacetOption } from "./CheckFilters";
-import { QUEUE_STATE_LABELS } from "./review-queue";
+import { listFacet } from "@/components/patterns/results/AppliedFacetPills";
+import type { PracticeFacetOption } from "./practice-facet";
+import { QUEUE_STATE_LABELS } from "./queue-filter";
 import { clearedScopeFilters, hasAppliedScope, readScope } from "./review-scope";
 import type { ReviewsSearch } from "./review-search";
 import { ReviewFilterBar } from "./ReviewFilterBar";

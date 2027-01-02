@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 import { feedbackSearch } from "@/areas/mentoring/conversations/feedback/feedback-search";
+import { checkFilters } from "@/areas/reviews/checks/summary/check-search";
 import {
-	checkFilters,
 	checkWorkSchema,
 	practiceGroupSortSchema,
 	profileReviewSearchSchema,

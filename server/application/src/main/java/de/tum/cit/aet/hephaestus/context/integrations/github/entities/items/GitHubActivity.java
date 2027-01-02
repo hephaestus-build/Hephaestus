@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemSourceAccess;
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.ChangeDiscussion;
@@ -12,17 +11,16 @@ import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorR
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.LinkedWorkItemContentSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.PullRequestContentSource;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ReviewThreadContentSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.ReviewDecision;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceOperationManifest.Standing;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.GitHubWork;
@@ -86,7 +84,7 @@ public class GitHubActivity {
 
     public record ClosingCheck(ConnectionFencingToken token, String url, Instant updatedAt) {}
 
-    public sealed interface Detail permits Tracked, Pull, Submitted {}
+    public sealed interface Detail permits Tracked, Pull {}
 
     public record Ticket(
             @Nullable Long nativeId,
@@ -109,7 +107,7 @@ public class GitHubActivity {
             String head,
             @Nullable String baseBranch,
             @Nullable String headBranch,
-            boolean draft,
+            @Nullable Boolean draft,
             @Nullable Instant mergedAt,
             @Nullable Boolean mergedByAuthor,
             @Nullable String mergeCommit,
@@ -118,9 +116,6 @@ public class GitHubActivity {
             ChangeDiscussion.Said said,
             LinkedIssues.@Nullable Linked issues)
             implements Detail {}
-
-    /** One submitted review as a piece of work of its own. */
-    public record Submitted(ChangeDiscussion.Decision decision) implements Detail {}
 
     /** A current observation. Retained occasions must be read from their own capture. */
     @Transactional(readOnly = true)
@@ -191,37 +186,27 @@ public class GitHubActivity {
             if (details.said() != null) writers.addAll(details.said().writers());
             detail = new Tracked(ticket(issue), details);
         } else {
-            if (item.kind().value().equals(ItemKind.GITHUB_PULL_REQUEST_REVIEW)) {
-                if (!descriptors.isSourceUsePermitted(ReviewThreadContentSource.KIND, purpose)) return Optional.empty();
-                var review = stored.review(id).orElse(null);
-                if (review == null) return Optional.empty();
-                var decision = discussions.decision(review, provider);
-                if (decision == null) return Optional.empty();
-                writers.add(decision.writer());
-                detail = new Submitted(decision);
-            } else {
-                var pull = pulls.findById(id).orElse(null);
-                if (pull == null
-                        || pull.isAuthoredTextErased()
-                        || !Objects.equals(repo, pull.getRepository())
-                        || !descriptors.isSourceUsePermitted(PullRequestContentSource.CORE, purpose)
-                        || !access.partlyWithheld(List.of(item), SourceReadAudience.PROCESSING)
-                                .isEmpty()) return Optional.empty();
-                if (purpose == SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW
-                        && descriptors.isSourceUsePermitted(PullRequestContentSource.DIFF, purpose)) {
-                    changeAuthors = pins.changeAuthors(pin).map(List::copyOf).orElse(null);
-                    if (changeAuthors != null) writers.addAll(changeAuthors);
-                }
-                detail = pull(pin, pull, provider, purpose, changeAuthors != null, writers, related);
-                if (purpose == SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW
-                        && descriptors.isSourceUsePermitted(LinkedWorkItemContentSource.KIND, purpose)
-                        && pulls.findClosingIssuesById(item.workspaceId(), item.connectionId(), item.itemId())
-                                .isEmpty()) {
-                    var url = pull.getHtmlUrl();
-                    var updated = pull.getUpdatedAt();
-                    if (url != null && !url.isBlank() && updated != null) {
-                        closingCheck = new ClosingCheck(active.fencingToken(), url, updated);
-                    }
+            var pull = pulls.findById(id).orElse(null);
+            if (pull == null
+                    || pull.isAuthoredTextErased()
+                    || !Objects.equals(repo, pull.getRepository())
+                    || !descriptors.isSourceUsePermitted(PullRequestContentSource.CORE, purpose)
+                    || !access.partlyWithheld(List.of(item), SourceReadAudience.PROCESSING)
+                            .isEmpty()) return Optional.empty();
+            if (purpose == SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW
+                    && descriptors.isSourceUsePermitted(PullRequestContentSource.DIFF, purpose)) {
+                changeAuthors = pins.changeAuthors(pin).map(List::copyOf).orElse(null);
+                if (changeAuthors != null) writers.addAll(changeAuthors);
+            }
+            detail = pull(pin, pull, provider, purpose, changeAuthors != null, writers, related);
+            if (purpose == SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW
+                    && descriptors.isSourceUsePermitted(LinkedWorkItemContentSource.KIND, purpose)
+                    && pulls.findClosingIssuesById(item.workspaceId(), item.connectionId(), item.itemId())
+                            .isEmpty()) {
+                var url = pull.getHtmlUrl();
+                var updated = pull.getUpdatedAt();
+                if (url != null && !url.isBlank() && updated != null) {
+                    closingCheck = new ClosingCheck(active.fencingToken(), url, updated);
                 }
             }
         }
@@ -275,7 +260,6 @@ public class GitHubActivity {
         var change = stored.change(pull.getId()).orElseThrow();
         var said = discussions.read(pin.item(), change, provider, purpose);
         writers.addAll(said.writers());
-        related.addAll(said.related());
         LinkedIssues.Linked named = null;
         if (descriptors.isSourceUsePermitted(LinkedWorkItemContentSource.KIND, purpose)) {
             named = linked.read(pin, change, provider, purpose, true, readsCommits);
@@ -290,7 +274,7 @@ public class GitHubActivity {
                 head,
                 pull.getBaseRefName(),
                 pull.getHeadRefName(),
-                pull.isDraft(),
+                pull.getDraft(),
                 pull.getMergedAt(),
                 pull.isMerged() ? ChangeDiscussion.same(pull.getMergedBy(), pull.getAuthor()) : null,
                 pull.isMerged() ? pull.getMergeCommitSha() : null,

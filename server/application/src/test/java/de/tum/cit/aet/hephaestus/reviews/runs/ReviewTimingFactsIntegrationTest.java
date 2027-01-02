@@ -120,7 +120,7 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
                 .sql(
                         "INSERT INTO"
                                 + " item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by,stop_reason)"
-                                + " VALUES(:id,:ws,:item,'github.pull_request.merged',:version,:at,:foundBy, CASE WHEN :unknown THEN 'TIME_UNKNOWN' END)")
+                                + " VALUES(:id,:ws,:item,'merged',:version,:at,:foundBy, CASE WHEN :unknown THEN 'TIME_UNKNOWN' END)")
                 .param("id", event)
                 .param("ws", scenario.workspace().getId())
                 .param("item", itemId)
