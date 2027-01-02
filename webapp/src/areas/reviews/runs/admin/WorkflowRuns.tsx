@@ -40,9 +40,6 @@ export function WorkflowRuns({ workspaceSlug, rows, total }: WorkflowRunsProps) 
 			<TableBody>
 				{runs.map((item) => {
 					const { reviewId } = item;
-					if (reviewId === undefined) {
-						return null;
-					}
 					const label = item.kind === "test" ? "Test" : "Review";
 					return (
 						<TableRow key={item.run}>
