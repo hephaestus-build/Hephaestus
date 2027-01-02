@@ -8,11 +8,11 @@ This document helps you upgrade between versions of Hephaestus. For what a versi
 
 ## Quick Reference
 
-| Symbol | Meaning |
-|--------|---------|
-| 🔴 | **Breaking**: Action required before upgrade |
-| 🟡 | **Deprecated**: Works now. Removed in a later release — the release notes say which |
-| 🟢 | **New**: No action needed |
+| Symbol | Meaning                                                                             |
+| ------ | ----------------------------------------------------------------------------------- |
+| 🔴     | **Breaking**: Action required before upgrade                                        |
+| 🟡     | **Deprecated**: Works now. Removed in a later release — the release notes say which |
+| 🟢     | **New**: No action needed                                                           |
 
 ## Check Your Version
 
@@ -51,6 +51,2507 @@ Entries exist only for releases that need operator action. Everything else is in
 [release notes](https://github.com/hephaestus-build/Hephaestus/releases).
 
 ### Next release
+
+### v1.0.0-rc.32
+
+#### 🔴 Stop every role before the issues of reports move to the outbox
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, verify the database backup, run the migration, then start every role on the new release.
+
+This release keeps one row in the table `agent_action` for each GitHub issue of a report from **Send feedback**.
+The migration Job makes these rows by itself. You run no SQL.
+It moves the issue number, the node ID and the repository of each issue, each GitHub write that still waits, and each manual step in **Needs action**.
+Then it removes the table `product_feedback_cleanup` and the moved columns of the table `product_feedback_filing`.
+
+Do not keep a server of the previous release running after the migration.
+It cannot file, publish or erase a report, because its table and columns are gone.
+
+**If the migration stops.** The migration checks the issues before it removes the table and the columns.
+If an issue or a waiting write does not fit, it stops, and the error names it.
+Changes that ran before this one stay in the database, so do not start the previous release on it.
+
+1. Follow [If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails). Restore the database before you start the previous release.
+2. If the error starts with `A waiting action belongs to no issue of its report`, start the previous release and let the waiting writes to GitHub finish. Then upgrade again.
+3. For any other error, or if the same error comes back, report the error of the Job log and the version of the previous release to the maintainers.
+
+Do not change the tables by SQL.
+
+**To go back.** The previous release needs the old table and columns. Restore the database from the restore point first.
+[If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) has the steps. An image or Helm rollback does not undo the change.
+
+#### 🔴 Stop every role before captured work belongs to its review
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, verify the database backup, run the migration, then start every role on the new release.
+
+A review now keeps the work that it read when its server stops, and goes on with it.
+The migration deletes the stored files of the reviews that run now, and changes the columns of the table `review_attempt_input`.
+A review that ran before the upgrade reads its work again. Results and feedback stay as they are.
+It adds the empty column `evidence_copy_id` to the tables `review_job`, `review_item` and `result`. You run no SQL.
+
+Do not keep a server of the previous release running after the migration.
+It cannot store the files of a review, because the columns that it writes are gone.
+
+**To go back.** Restore the database from the backup before you start the previous release.
+See [If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails).
+
+#### 🔴 Stop every role before Activity takes its waiting events
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, verify the database backup, run the migration, then start every role on the new release.
+
+Hephaestus now writes an activity in the same transaction as its change.
+The migration writes the activities that still wait as stored events, and removes those events.
+It writes no activity that the server would refuse, such as one for a workspace that is gone, for a repository that the workspace does not follow, or for an erased person.
+If one activity is missing after that, the migration stops, and this step changes nothing.
+An older server would store new events that the new release does not read.
+To return to the previous release, restore the verified database backup from before the migration.
+
+#### 🔴 Stop every role before support shares and the half-years of the Statistics page go
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, verify the database backup, run the migration, then start every role on the new release.
+
+The migration deletes the tables `support_share` and `usage_release`.
+It also deletes the column `public_usage_withdrawn` of `public_usage_policy`, and the column `not_employer` of `operator_statement`.
+You run no SQL. The switch of **Statistics** keeps its value.
+
+Do not keep a server of the previous release running after the migration. It cannot read these tables and columns.
+
+The upgrade deletes each withdrawal of a figure or a half-year from **Statistics**.
+If the page is on, it shows three exact totals of the instance to anyone after the upgrade: workspaces, developers whose work was reviewed, and reviewed work.
+While fewer than 5 developers had their work reviewed, the page shows no figure.
+A total also counts what you withdrew earlier. You can no longer withdraw a single figure.
+
+If a withdrawn figure must stay out of the public page, turn the page off before the upgrade:
+
+1. Open **Instance administration → Instance settings**.
+2. Under **Hephaestus in numbers**, turn off **Publish Hephaestus in numbers**.
+   After an admin saved a choice, the chart value `config.publicUsage.enabled` alone does not turn off the page.
+3. Check that `GET /api/public/usage` answers 404 without sign-in. A shared cache can keep an earlier response for 5 minutes.
+
+The page then stays off after the upgrade, until an instance admin turns it on.
+
+Before the upgrade, check your statement or works agreement.
+If it says workspace admins cannot see any of the following facts, correct it:
+
+- A review reason can show that an AI choice stopped the review.
+- It can also show that consent to read the work was missing.
+- Workspace admins can see who opted out of Slack message use.
+
+The review reason gives no name, but an admin who knows the work can often tell whose choice it was.
+
+**To go back.** Restore the database from the restore point of this window before you start the previous release.
+
+#### 🔴 Stop every role before team projects are deleted
+
+- **When:** in the window, after the upgrade
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, verify the database backup, run the migration, then start every role on the new release. After the upgrade, change practice folders that you keep outside Hephaestus and your API clients, as this note says below.
+
+The migration deletes this data of every workspace, for good:
+
+- team projects, their members, join links, placements and links to repositories;
+- the ends of team projects and the settings for the time that team work is kept;
+- the versions and files that a team submitted, and their contents;
+- saved practice cases made from those versions, with their files, notes and comparisons. A saved case holds a copy of the deleted upload;
+- team review setups;
+- the reviews of team work, with their observations, feedback, trials and run records;
+- the questions, answers and discussions of team reviews, the team decisions and the team guidance;
+- the team work that was attached to messages in conversations.
+
+The upgrade also deletes boards sent before the upgrade, with their reviews, observations and feedback.
+Finished data exports of affected members expire. These members can request a new export.
+Personal conversations stay, including answers that quoted team work.
+Reviews and feedback on other work stay, as do practices and teams from GitHub and GitLab.
+On the same FigJam board, the next review starts a new list.
+
+A server of the previous release still writes the removed tables, so none can run beside the new release.
+The new release cannot show or export the deleted data. The way back is the database backup from this window, with the previous release.
+[If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) has the steps.
+
+The upgrade changes the stored practices of the kinds `team.board` and `design.board` to the kind `design.board` and the source contract 3.3.0.
+Before you save a practice folder that you keep outside Hephaestus again, change it:
+
+1. Change `kind: team.board` to `design.board`.
+2. Change the source `team.work.elements` to `design.work.elements`, and remove `team.work.supporting`.
+3. Set the source contract to 3.3.0.
+
+The workspace setting `teamMentorEnabled` is now `boardReviewsEnabled`, and it keeps its value.
+In a workspace where it was on, members can ask for board reviews after the upgrade, and every member who opens the board reads them. To stop new board reviews, set `boardReviewsEnabled` to `false`. Members can still read the board reviews that exist. Change API clients that use it. The refusal code `TEAM_AI_NOT_PERMITTED` is now `BOARD_REVIEWS_OFF`.
+
+#### 🔴 Set shared call pools and pool limits as you want them
+
+- **When:** before the window
+- **Action:** Find each call pool that is shared or has a limit that an admin set, and change or delete it while the previous release still runs.
+
+This release has no API call that changes a call pool. Only a call to the API could create or change one, so most installations have none.
+
+List them in the application database:
+
+```sql
+SELECT id, slug, dedicated, max_concurrent_calls, requests_per_minute, tokens_per_minute,
+       input_tokens_per_minute, output_tokens_per_minute, tokens_per_call
+FROM llm_call_pool
+WHERE NOT dedicated
+   OR max_concurrent_calls IS NOT NULL
+   OR requests_per_minute IS NOT NULL
+   OR tokens_per_minute IS NOT NULL
+   OR input_tokens_per_minute IS NOT NULL
+   OR output_tokens_per_minute IS NOT NULL
+   OR tokens_per_call IS NOT NULL;
+```
+
+If the list is empty, you have nothing to do.
+Otherwise, an instance admin decides for each pool.
+Keep it if its models and limits still fit your provider.
+To remove a shared pool, send `DELETE /api/admin/llm/call-pools/{id}` to the previous release. Each of its models then gets a pool of its own.
+To change a limit, send `PUT /api/admin/llm/call-pools/{id}` with the slug, the display name and the limits to keep.
+
+#### 🔴 Stop old webhook workers before the first upgrade
+
+- **When:** before the window, in the window
+- **Action:** Set `server.inboxClaimers` to `0` on the old release. Wait for all old workers to stop. Restore the previous value when you deploy the new release.
+
+Old workers select events by provider. They can mark an event complete even when they lack the handler for its event type.
+With zero workers, the inbox keeps accepted deliveries in the queue.
+Check that the [age of waiting events](https://docs.hephaestus.build/admin/webhook-ingestion-operations#when-an-event-waits-for-a-handler) falls after the upgrade.
+
+#### 🔴 Stop every role before review threads stay closed
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, verify the database backup, run the migration, then start every role on the new release.
+
+The migration ends waiting requests to reopen GitHub and GitLab review threads. It makes no calls to either service. Requests to resolve review threads can still run after the upgrade.
+
+To go back, restore the verified backup before you start the previous release.
+
+#### 🔴 Stop every role before the migration of comments on the work
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
+
+Keep a verified restore point. The migration locks the feedback and copy tables.
+It copies each comment and its receipt to the placement table and checks the count and the identifiers.
+It stops if a comment is missing or a provider reference has no unique owner.
+The migration sends nothing to GitHub or GitLab.
+
+**To go back.** Restore the database from the restore point before you start the previous release.
+See [If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails).
+
+#### 🔴 Keep the backup from before commits without a message are marked
+
+- **When:** before the window
+- **Action:** Take the [backup before the upgrade](https://docs.hephaestus.build/admin/upgrade) and keep it until you are sure that you do not go back.
+
+The migration marks each older commit that has no message and no file list. An earlier erasure leaves such a commit. An author who wrote no message can also leave one. The message and the file list of a marked commit stay empty.
+
+The rollback stops at this step. To undo it, restore the verified backup from before the upgrade.
+
+#### 🔴 Update clients that delete practices, drafts or groups
+
+- **When:** before the window
+- **Action:** Update clients that delete practices, drafts or groups through the API or MCP. No action is necessary if you use only the web app.
+
+Read the item in the workspace. Send its `etag` from the response body, including the quotation marks, in the `If-Match` header of the DELETE request.
+
+| Item | Read with GET | Delete with DELETE |
+| --- | --- | --- |
+| Practice | `/workspaces/{workspaceSlug}/practices/{slug}` | `/workspaces/{workspaceSlug}/practices/{slug}` |
+| Draft | `/workspaces/{workspaceSlug}/practice-drafts/proposals` | `/workspaces/{workspaceSlug}/practice-drafts/{slug}` |
+| Group | `/workspaces/{workspaceSlug}/practice-groups/{slug}` | `/workspaces/{workspaceSlug}/practice-groups/{slug}` |
+
+HTTP 428 means the request has no `If-Match` header. HTTP 412 means the tag does not match. Read the item again and confirm the deletion before you send another request.
+
+For MCP, pass the `slug` and `etag` from `get_practice` to `remove_practice`. For a draft, pass both values from `list_practice_proposals` to `remove_practice_draft`.
+
+#### 🔴 Stop every role before the connections change their form
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
+
+This release stores the server address, the provider IDs and the webhooks of a connection in their own columns and tables.
+The migration Job converts every connection by itself. You run no SQL.
+It makes no call to GitHub, GitLab, Slack or Outline.
+
+Do not keep a server of the previous release running after the migration.
+It cannot read or change a connection, because the database refuses the old form.
+
+**If the migration stops before its first step.** The migration first checks the stored connections.
+If a connection has a value that the new form cannot hold, or two connections have the same webhook on the same server, it stops.
+It has then changed nothing, and you do not have to restore a backup.
+
+1. Start the previous release again.
+   If the same window also upgraded PostgreSQL to 19, follow [Return to PostgreSQL 18](https://docs.hephaestus.build/admin/upgrade#return-to-postgresql-18) first.
+2. List the connections in the application database with the query below. `rule` is the rule that the connection breaks.
+3. Correct each listed connection: connect it again, or disconnect the one that is wrong.
+4. Run the query again. When it returns no rows, start the upgrade again.
+   If it still lists a connection that you disconnected, wait and run it again. This can take about a day.
+
+The previous release keeps the webhook IDs of a disconnected connection until it has removed the webhooks at the provider.
+If the provider does not confirm the removal, an hourly check deletes the IDs 24 hours after the disconnect.
+Until then, a webhook ID that breaks a rule keeps the connection in the query, and the migration stops.
+
+For this reason, also run the query at least two days before the window, while the previous release runs.
+You then have the time to correct a connection and to wait.
+
+**If the query still lists a disconnected connection after more than a day.** Of the stored settings, a disconnect deletes only the webhook IDs.
+It does not correct a server address or another ID.
+
+1. For Slack or Outline, connect the same Slack workspace or the same Outline server again. This stores its settings again.
+2. Run the query again.
+3. If it still lists the connection, do not start the upgrade. Keep the previous release running.
+4. Report the rule, the provider and the version of the previous release to the maintainers. Do not send the IDs or the server address.
+
+Do not change the connection by SQL.
+
+```sql
+WITH stored AS (
+    SELECT c.id, c.workspace_id, c.kind, c.state, c.config,
+           c.config ->> 'type' AS mode, c.config ->> 'serverUrl' AS server_url,
+           c.config ->> 'webhookSubscriptionId' AS subscription, c.config ->> 'webhookRoute' AS route,
+           CASE WHEN jsonb_typeof(c.config -> 'projectHooks') = 'array' THEN c.config -> 'projectHooks'
+                ELSE '[]' END AS project_hooks
+    FROM public.connection AS c
+), broken AS (
+    SELECT s.workspace_id, s.id AS connection_id, s.kind AS provider, rule.name AS rule
+    FROM stored AS s
+    CROSS JOIN LATERAL (VALUES
+        ('the connection type belongs to the provider',
+            CASE WHEN s.kind = 'GITHUB' THEN s.mode IN ('GITHUB_APP', 'GITHUB_PAT') ELSE s.mode = s.kind END),
+        ('the server address is a URL with at most 512 characters, and only a provider with a server has one',
+            CASE WHEN s.server_url IS NULL THEN true
+                 WHEN btrim(s.server_url) = '' THEN s.kind IN ('GITHUB', 'GITLAB')
+                 ELSE s.kind IN ('GITHUB', 'GITLAB', 'OUTLINE') AND length(s.server_url) <= 512
+                      AND strpos(s.server_url, '://') > 1 END),
+        ('no field of another provider is set',
+            (s.kind = 'GITHUB' OR COALESCE(s.config ->> 'installationId', s.config ->> 'appId') IS NULL)
+            AND (s.kind = 'GITLAB' OR COALESCE(s.config ->> 'gitlabGroupId', s.config ->> 'gitlabWebhookId',
+                s.config ->> 'projectHooks', s.config ->> 'webhookOwnershipHash') IS NULL)
+            AND (s.kind = 'SLACK' OR s.config ->> 'teamId' IS NULL)
+            AND (s.kind = 'OUTLINE' OR COALESCE(s.subscription, s.route) IS NULL)),
+        ('each provider ID is a positive number',
+            COALESCE(s.config ->> 'installationId' ~ '^[1-9][0-9]{0,17}$', true)
+            AND COALESCE(s.config ->> 'appId' ~ '^(0|[1-9][0-9]{0,17})$', true)
+            AND COALESCE(s.config ->> 'gitlabWebhookId' ~ '^[1-9][0-9]{0,17}$', true)
+            AND COALESCE(s.config ->> 'gitlabGroupId' ~ '^[1-9][0-9]{0,17}$', true)),
+        ('an active Slack connection names its team',
+            CASE WHEN s.config ->> 'teamId' IS NULL THEN s.kind <> 'SLACK' OR s.state <> 'ACTIVE'
+                 ELSE btrim(s.config ->> 'teamId') <> '' AND length(s.config ->> 'teamId') <= 64 END),
+        ('the GitLab webhooks are one group webhook or one webhook for each project',
+            s.config ->> 'projectHooks' IS NULL
+            OR (jsonb_typeof(s.config -> 'projectHooks') = 'array'
+                AND (s.config ->> 'gitlabWebhookId' IS NULL OR s.project_hooks = '[]')
+                AND NOT EXISTS (
+                    SELECT FROM jsonb_array_elements(s.project_hooks) AS stored_hook(entry)
+                    WHERE (CASE WHEN jsonb_typeof(entry) = 'object'
+                                THEN entry ->> 'projectId' ~ '^[1-9][0-9]{0,17}$'
+                                     AND entry ->> 'hookId' ~ '^[1-9][0-9]{0,17}$'
+                                     AND entry - 'projectId' - 'hookId' = '{}' END) IS NOT TRUE)
+                AND (SELECT count(*) = count(DISTINCT entry ->> 'projectId')
+                     FROM jsonb_array_elements(s.project_hooks) AS stored_hook(entry)))),
+        ('the ownership hash of the webhooks has at most 64 characters',
+            COALESCE(length(s.config ->> 'webhookOwnershipHash') <= 64, true)),
+        ('an Outline subscription has a server address, and its fields have 1 to 255 characters',
+            (s.subscription IS NULL
+                OR (s.server_url IS NOT NULL AND btrim(s.subscription) <> '' AND length(s.subscription) <= 255))
+            AND (s.route IS NULL OR (btrim(s.route) <> '' AND length(s.route) <= 255)))
+    ) AS rule(name, holds)
+    WHERE rule.holds IS NOT TRUE
+), held AS (
+    SELECT c.workspace_id, c.id AS connection_id, c.kind AS provider,
+           count(*) OVER (PARTITION BY c.kind, hook.native_id,
+               split_part(lower(btrim(c.config ->> 'serverUrl')), '/', 1),
+               split_part(lower(btrim(c.config ->> 'serverUrl')), '/', 3)) AS holders
+    FROM public.connection AS c
+    CROSS JOIN LATERAL (
+        SELECT c.config ->> 'webhookSubscriptionId' AS native_id WHERE c.kind = 'OUTLINE'
+        UNION ALL
+        SELECT c.config ->> 'gitlabWebhookId' WHERE c.kind = 'GITLAB'
+        UNION ALL
+        SELECT stored_hook.entry ->> 'hookId'
+        FROM jsonb_array_elements(CASE WHEN jsonb_typeof(c.config -> 'projectHooks') = 'array'
+                                       THEN c.config -> 'projectHooks' ELSE '[]' END) AS stored_hook(entry)
+        WHERE c.kind = 'GITLAB'
+    ) AS hook
+    WHERE hook.native_id IS NOT NULL AND strpos(c.config ->> 'serverUrl', '://') > 1
+)
+SELECT workspace_id, connection_id, provider, rule FROM broken
+UNION
+SELECT workspace_id, connection_id, provider, 'no other connection has the same webhook on the same server'
+FROM held WHERE holders > 1
+ORDER BY workspace_id, connection_id, rule;
+```
+
+**If the migration stops later and names connections.** The query cannot find three problems:
+
+- A GitHub or GitLab connection has no server address.
+- A server address is not a valid URL, but it looks like one.
+- Two connections have the same webhook, and they write the address of the server in two ways.
+
+The Job log then gives the connection IDs. It gives no address and no credential.
+
+1. Restore the database from the restore point of this window.
+2. Start the previous release.
+3. Correct each listed connection, as above.
+4. Start the upgrade again.
+
+**To go back.** The previous release cannot read the new form. Restore the database from the restore point first.
+[If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) has the steps. An image or Helm rollback does not undo the conversion.
+
+#### 🔴 Stop every role before the names of connections change
+
+- **When:** before the window, in the window
+- **Action:** Before the window, run the query below. It must return no row. In the window, follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
+
+The migration gives tables, columns and stored values of connections the words that the app uses. You run no SQL to change them.
+No connection ends, and no credential is read or written.
+A server of the previous release does not know the new names, so it cannot work on the new database.
+
+If you have your own reports or scripts on the database, change these names in them:
+
+| Before                                                            | After                                                                                                    |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Table `provider_resource_repair`                                  | `provider_resource_operation`                                                                            |
+| Table `connection_provider_repair`                                | `provider_resource_operation_owner`                                                                      |
+| Table `github_installation_request`, column `account_kind`        | `github_installation`, column `account_type`                                                             |
+| `connection_provider_repair.repair_id`                            | `operation_id`. The column `id` is gone: `workspace_id`, `connection_id` and `operation_id` are the key. |
+| `provider_resource_repair.observed_team_id`                       | Gone. The rows with `resource_type` `OAUTH_EXCHANGE`, which used it, are deleted.                        |
+| `provider_resource_repair.observed_bot_user_id`                   | Gone. The rows with `resource_type` `OAUTH_EXCHANGE`, which used it, are deleted.                        |
+| `provider_resource_repair.observed_token_fingerprint`             | Gone. The rows with `resource_type` `OAUTH_EXCHANGE`, which used it, are deleted.                        |
+| `connection.instance_key`                                         | `github_installation_id`, `gitlab_group_id` or `provider_team_id` of the same row                        |
+| `connection.state = 'UNINSTALLED'`                                | `connection.state = 'DISCONNECTED'`, also in `connection_audit`                                          |
+| `connection.credentials_rotation_failed_at`                       | `credentials_reencryption_failed_at`                                                                     |
+| `connection.attention_revision`                                   | `problems_revision`                                                                                      |
+| `connection.provider_teardown_requested_at`                       | `provider_resource_cleanup_requested_at`                                                                 |
+| `connection.provider_repair_capture_generation`                   | `provider_resource_cleanup_recorded_for_generation`                                                      |
+| `orgLogin` in `connection.config`                                 | Gone. `display_name` holds the name of the GitHub account.                                               |
+| `identity.team_key`, `identity_restriction.team_key`              | `provider_team_id`                                                                                       |
+| `workspace.paused_by_admin_at`, `workspace.paused_by_provider_at` | `suspended_by_admin_at`. The column of the provider is gone: the connection holds the suspension.        |
+
+The new column `connection.credentials_associated_data` holds the text that a stored credential is encrypted with.
+Never change it. The credential then becomes unreadable.
+
+**Before the window**, run this query in the application database. It works on the previous release and changes nothing:
+
+```sql
+WITH stored AS (
+    SELECT c.workspace_id, c.id AS connection_id, c.kind AS provider, c.state,
+           COALESCE(c.config ->> 'mode', c.config ->> 'type') AS mode,
+           to_jsonb(c) ->> 'instance_key' AS stored_key,
+           CASE c.kind
+               WHEN 'GITHUB' THEN COALESCE(to_jsonb(c) ->> 'github_installation_id', c.config ->> 'installationId')
+               WHEN 'SLACK' THEN COALESCE(to_jsonb(c) ->> 'provider_team_id', to_jsonb(c) ->> 'slack_team_id', c.config ->> 'teamId')
+               WHEN 'OUTLINE' THEN to_jsonb(c) ->> 'provider_team_id' END AS stored_id
+    FROM public.connection AS c
+), account AS (
+    SELECT s.*, CASE WHEN s.mode = 'GITHUB_PAT' THEN 'token'
+                     WHEN s.mode IN ('GITHUB_APP', 'SLACK', 'OUTLINE')
+                     THEN COALESCE(s.stored_id, NULLIF(btrim(s.stored_key), '')) END AS account_id
+    FROM stored AS s
+), counted AS (
+    SELECT a.*, count(*) OVER (PARTITION BY a.workspace_id, a.mode, a.account_id) AS holders FROM account AS a
+), broken AS (
+    SELECT c.workspace_id, c.connection_id, c.provider, rule.name AS rule
+    FROM counted AS c
+    CROSS JOIN LATERAL (VALUES
+        ('the connection names one account at the provider',
+            c.mode NOT IN ('GITHUB_APP', 'SLACK') OR c.stored_key IS NULL OR c.stored_id IS NULL
+            OR c.stored_key = c.stored_id),
+        ('the installation of the GitHub App is a number',
+            c.mode <> 'GITHUB_APP' OR c.account_id IS NULL OR c.account_id ~ '^[1-9][0-9]{0,17}$'),
+        ('an active Outline connection names its team',
+            c.mode <> 'OUTLINE' OR c.state <> 'ACTIVE' OR c.account_id IS NOT NULL),
+        ('the workspace has one connection for each account', c.account_id IS NULL OR c.holders = 1)
+    ) AS rule(name, holds)
+    WHERE rule.holds IS NOT TRUE
+)
+SELECT * FROM broken ORDER BY 1,2;
+```
+
+The server never writes such a row, so the query usually returns nothing.
+If it returns a row, do not upgrade. [Open an issue](https://github.com/ls1intum/Hephaestus/issues) with the `provider` and the `rule` of each row, and leave out the other columns.
+The migration checks the same rules before its first step. If one does not hold, it stops and leaves the database as it was. You can start the previous release again without a restore.
+
+To go back to the previous release after the migration, first restore the database from the restore point of this window.
+[If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) has the steps. An image or Helm rollback does not bring the old names back.
+
+#### 🔴 Stop every role before the unfinished connections go
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
+
+A connection is now active or disconnected. The migration Job deletes each setup that nobody finished.
+If a setup has history, syncs, stored documents or an unfinished token at the provider, the Job marks it as disconnected instead.
+You run no SQL.
+
+The database then refuses the state `PENDING`, which the previous release writes when a person starts to connect a tool.
+If a server of the previous release still runs, that start fails with an error and stores nothing.
+The person starts again on the new release. Active connections are not affected.
+A setup that a person started before the window also ends. They start it again.
+
+To go back to the previous release, first restore the database from the restore point of this window.
+[If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) has the steps.
+
+#### 🔴 Update API callers that read the problem of a connection
+
+- **When:** before the window
+- **Action:** Update each program that reads one of the fields below from `GET /workspaces/{workspaceSlug}/connections`, `GET /workspaces/{workspaceSlug}/connections/{id}` or `GET /workspaces/{workspaceSlug}/connections/catalog`. Do nothing if only the web app uses these addresses.
+
+`problem` holds the one problem that an admin acts on first. It is absent when nothing is wrong, and for a connection that is not active.
+When several problems apply at the same time, the next one appears after the first one ends.
+It has a `type`, an `action` and, when Hephaestus recorded it, the time `since`.
+
+| Before | After |
+| --- | --- |
+| `credentialsUnreadableSince` | `problem.type: "CREDENTIAL_UNREADABLE"`, with the time in `problem.since` |
+| `attentionProblem: "PROVIDER_SUSPENDED"` | `problem.type: "PROVIDER_SUSPENDED"` |
+| `attentionProblem: "CREDENTIAL_REVOKED"` | `problem.type: "CREDENTIAL_REFUSED"` |
+| `attentionProblem: "CREDENTIAL_EXPIRING"` | `problem.type: "CREDENTIAL_EXPIRING"` |
+| `attentionProblem: "WEBHOOK_UNAVAILABLE"` | `problem.type: "WEBHOOK_UNAVAILABLE"` |
+| `webhookFailure: "CONNECTION_ERROR"` | `problem.type: "WEBHOOK_CONNECTION_ERROR"` |
+| `webhookFailure: "HTTP_ERROR"` | `problem.type: "WEBHOOK_HTTP_ERROR"` |
+
+An active connection with a problem now has the health `DEGRADED`, or `FAILED` when its last sync failed.
+A problem that Hephaestus stored before the upgrade has no `since`.
+
+#### 🔴 Stop every role before the problems of a connection move
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
+
+The migration moves each stored problem of a connection to the new column `connection.problems` and removes the column `connection.attention_problem`. You run no SQL.
+A server of the previous release names the removed column, so the database refuses its reads and writes of connections.
+
+To go back to the previous release, first restore the database from the restore point of this window.
+[If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) has the steps. An image or Helm rollback does not bring the column back.
+
+#### 🔴 Give the connection settings their new names
+
+- **When:** before the window, after the upgrade
+- **Action:** Run `sh hephaestus-keys.sh --rename-keys` of the target release before the upgrade, and `--remove-old-keys` after it. Rename the settings that you set outside the chart.
+
+The settings of the provider connections have new names.
+The new release does not start if a value is only under an old name, or if the old and the new name have different values.
+The message names the settings and shows no value.
+The Helm values do not change.
+No role needs a stop for this entry.
+
+**Before the upgrade**, with the running release untouched:
+
+1. [Download and verify](https://docs.hephaestus.build/admin/kubernetes#create-the-secret) the release files of the target release.
+2. Copy the keys of the release Secret. Add `--namespace` and `--secret` when your release does not use `hephaestus` and `hephaestus-app`.
+
+   ```bash
+   sh hephaestus-keys.sh --rename-keys
+   ```
+
+   The script prints one line for each key that it copied, or that every key has its new name. It restarts nothing.
+3. If another tool writes the release Secret, such as External Secrets or Sealed Secrets, add the new names there with the same values, and keep the old ones.
+4. If you set one of the names below outside the chart, rename it together with the upgrade.
+
+Then upgrade.
+Run the script before the first phase of a stopped upgrade.
+
+**To go back** to the previous release, roll back as usual.
+The old keys are still in the Secret, and the previous release reads only them.
+It does not see a key that you added only under a new name.
+Until you remove the old keys, do not rotate, change or remove a key from this table.
+The new release refuses a key whose old and new names have different values.
+If a secret leaks in this time, [Rotate a value](https://docs.hephaestus.build/admin/secret-custody#rotate-a-value) gives the first step.
+
+**After the upgrade**, when the new release runs and you do not plan to go back:
+
+```bash
+sh hephaestus-keys.sh --remove-old-keys
+```
+
+If another tool writes the release Secret, remove the old names there too.
+The previous release cannot start with the Secret after that.
+To go back even then, first add each old key again with the value of its new name.
+
+If you restore an older copy of the Secret later, run `--rename-keys` again.
+[Keys with an old name](https://docs.hephaestus.build/admin/secret-custody#keys-with-an-old-name) describes both commands.
+
+| Where | Before | After |
+| --- | --- | --- |
+| Secret key | `GH_APP_CLIENT_SECRET` | `GITHUB_APP_CLIENT_SECRET` |
+| Secret key | `GH_APP_PRIVATE_KEY` | `GITHUB_APP_PRIVATE_KEY` |
+| Secret key | `WEBHOOK_SECRET` | `GITHUB_WEBHOOK_SECRET` |
+| Secret key | `WEBHOOK_PREVIOUS_SECRET` | `GITHUB_WEBHOOK_SECRET_PREVIOUS` |
+| Secret key | `WEBHOOK_PREVIOUS_SECRET_UNTIL` | `GITHUB_WEBHOOK_SECRET_PREVIOUS_UNTIL` |
+| Secret key | `GH_AUTH_TOKEN` | `GITHUB_CONTRIBUTORS_TOKEN` |
+| Secret key | `HEPHAESTUS_INTEGRATION_SLACK_CLIENT_SECRET` | `SLACK_CLIENT_SECRET` |
+| Secret key | `HEPHAESTUS_INTEGRATION_SLACK_SIGNING_SECRET` | `SLACK_SIGNING_SECRET` |
+| Secret key | `HEPHAESTUS_INTEGRATION_SLACK_PREVIOUS_SIGNING_SECRET` | `SLACK_SIGNING_SECRET_PREVIOUS` |
+| Secret key | `HEPHAESTUS_INTEGRATION_SLACK_PREVIOUS_SIGNING_SECRET_UNTIL` | `SLACK_SIGNING_SECRET_PREVIOUS_UNTIL` |
+| Secret key | `WEBHOOK_ROUTING_SECRET` | `HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY` |
+| Secret key | `WEBHOOK_ROUTING_PREVIOUS_SECRET` | `HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY_PREVIOUS` |
+| Secret key | `HEPHAESTUS_INTEGRATION_OAUTH_STATE_SECRET` | `HEPHAESTUS_CONNECTIONS_OAUTH_STATE_KEY` |
+| Environment variable | `GH_APP_ID` | `GITHUB_APP_ID` |
+| Environment variable | `GH_APP_INSTALLATION_URL` | `GITHUB_APP_INSTALLATION_URL` |
+| Environment variable | `GH_APP_CLIENT_ID` | `GITHUB_APP_CLIENT_ID` |
+| Environment variable | `GH_APP_PRIVATE_KEY_LOCATION` | `GITHUB_APP_PRIVATE_KEY_LOCATION` |
+| Environment variable | `HEPHAESTUS_SYNC_GRAPHQL_TIMEOUT` | `GITHUB_SYNC_GRAPHQL_TIMEOUT` |
+| Environment variable | `HEPHAESTUS_SYNC_EXTENDED_GRAPHQL_TIMEOUT` | `GITHUB_SYNC_EXTENDED_GRAPHQL_TIMEOUT` |
+| Environment variable | `HEPHAESTUS_SYNC_PAGINATION_THROTTLE` | `GITHUB_SYNC_PAGINATION_THROTTLE` |
+| Environment variable | `HEPHAESTUS_SYNC_INCREMENTAL_BUFFER` | `GITHUB_SYNC_INCREMENTAL_SYNC_BUFFER` |
+| Environment variable | `HEPHAESTUS_SYNC_BACKFILL_TIMEOUT` | `GITHUB_SYNC_BACKFILL_GRAPHQL_TIMEOUT` |
+| Environment variable | `HEPHAESTUS_SYNC_BACKFILL_PR_PAGE_SIZE` | `GITHUB_SYNC_BACKFILL_PR_PAGE_SIZE` |
+| Environment variable | `WEBHOOK_TOKEN_ROTATION_THRESHOLD_DAYS` | `GITLAB_ACCESS_TOKEN_ROTATION_THRESHOLD_DAYS` |
+| Environment variable | `WEBHOOK_TOKEN_ROTATION_VALIDITY_DAYS` | `GITLAB_ACCESS_TOKEN_ROTATION_VALIDITY_DAYS` |
+| Environment variable | `HEPHAESTUS_RATE_LIMIT_GITLAB_PREFLIGHT_PERIOD` | `HEPHAESTUS_RATE_LIMIT_GITLAB_TOKEN_VALIDATION_PERIOD` |
+| Environment variable | `HEPHAESTUS_RATE_LIMIT_GITLAB_PREFLIGHT_CAPACITY` | `HEPHAESTUS_RATE_LIMIT_GITLAB_TOKEN_VALIDATION_CAPACITY` |
+| Environment variable | `HEPHAESTUS_INTEGRATION_SLACK_ENABLED` | `SLACK_ENABLED` |
+| Environment variable | `HEPHAESTUS_INTEGRATION_SLACK_CLIENT_ID` | `SLACK_CLIENT_ID` |
+| Environment variable | `HEPHAESTUS_INTEGRATION_SLACK_API_BASE` | `SLACK_API_BASE_URL` |
+| Environment variable | `HEPHAESTUS_INTEGRATION_SLACK_CONVERSATION_INGEST_ENABLED` | `SLACK_CHANNEL_MESSAGES_ENABLED` |
+| Environment variable | `HEPHAESTUS_INTEGRATION_OUTLINE_ENABLED` | `OUTLINE_ENABLED` |
+| Environment variable | `HEPHAESTUS_INTEGRATION_OUTLINE_ALLOWED_ORIGINS` | `OUTLINE_ALLOWED_ORIGINS` |
+| Environment variable | `HEPHAESTUS_INTEGRATION_OUTLINE_SYNC_CRON` | `OUTLINE_SYNC_CRON` |
+| Environment variable | `HEPHAESTUS_INTEGRATION_OUTLINE_SYNC_EXPORT_BUDGET` | `OUTLINE_SYNC_EXPORT_BUDGET` |
+| Environment variable | `HEPHAESTUS_INTEGRATION_OUTLINE_CACHE_MAX_SIZE_MB` | `OUTLINE_CACHE_MAX_SIZE_MB` |
+| Environment variable | `HEPHAESTUS_INTEGRATION_OUTLINE_STALENESS` | `OUTLINE_REMOVED_DOCUMENT_RETENTION` |
+| Environment variable | `HEPHAESTUS_INTEGRATION_CONSUMER_CLAIMERS` | `HEPHAESTUS_CONNECTIONS_INBOX_CONCURRENCY` |
+| Environment variable | `HEPHAESTUS_INTEGRATION_CONSUMER_REPLAY_WINDOW` | `HEPHAESTUS_CONNECTIONS_INBOX_HANDLED_RETENTION` |
+| Environment variable | `HEPHAESTUS_INTEGRATION_CONSUMER_DEAD_RETENTION` | `HEPHAESTUS_CONNECTIONS_INBOX_FAILED_EVENT_RETENTION` |
+| Property | `hephaestus.webhook.secret` | `hephaestus.integration.github.webhook-secret` |
+| Property | `hephaestus.webhook.previous-secret` | `hephaestus.integration.github.webhook-secret-previous` |
+| Property | `hephaestus.webhook.previous-secret-until` | `hephaestus.integration.github.webhook-secret-previous-until` |
+| Property | `hephaestus.webhook.token-rotation.threshold-days` | `hephaestus.integration.gitlab.access-token-rotation.threshold-days` |
+| Property | `hephaestus.webhook.token-rotation.validity-days` | `hephaestus.integration.gitlab.access-token-rotation.validity-days` |
+| Property | `hephaestus.webhook.routing.secret` | `hephaestus.connections.webhook.signing-key` |
+| Property | `hephaestus.webhook.routing.previous-secret` | `hephaestus.connections.webhook.signing-key-previous` |
+| Property | `hephaestus.webhook.http.max-payload-bytes` | `hephaestus.connections.webhook.max-payload-bytes` |
+| Property | `hephaestus.integration.oauth-state.secret` | `hephaestus.connections.oauth-state.key` |
+| Property | `hephaestus.integration.oauth-state.ttl` | `hephaestus.connections.oauth-state.ttl` |
+| Property | `hephaestus.integration.oauth-state.nonce-retention` | `hephaestus.connections.oauth-state.nonce-retention` |
+| Property | `hephaestus.integration.oauth.success-redirect` | `hephaestus.connections.oauth.success-redirect` |
+| Property | `hephaestus.integration.oauth.failure-redirect` | `hephaestus.connections.oauth.failure-redirect` |
+| Property | `hephaestus.integration.consumer.claimers` | `hephaestus.connections.inbox.concurrency` |
+| Property | `hephaestus.integration.consumer.replay-window` | `hephaestus.connections.inbox.handled-retention` |
+| Property | `hephaestus.integration.consumer.dead-retention` | `hephaestus.connections.inbox.failed-event-retention` |
+| Property | `hephaestus.integration.consumer.handler-timeout` | `hephaestus.connections.inbox.handler-timeout` |
+| Property | `hephaestus.integration.consumer.poison.max-attempts` | `hephaestus.connections.inbox.retry.max-attempts` |
+| Property | `hephaestus.integration.consumer.poison.base-delay` | `hephaestus.connections.inbox.retry.base-delay` |
+| Property | `hephaestus.integration.consumer.poison.max-delay` | `hephaestus.connections.inbox.retry.max-delay` |
+| Property | `hephaestus.integration.consumer.poison.transient-window` | `hephaestus.connections.inbox.retry.transient-window` |
+| Property | `hephaestus.integration.slack.previous-signing-secret` | `hephaestus.integration.slack.signing-secret-previous` |
+| Property | `hephaestus.integration.slack.previous-signing-secret-until` | `hephaestus.integration.slack.signing-secret-previous-until` |
+| Property | `hephaestus.integration.slack.api-base` | `hephaestus.integration.slack.api-base-url` |
+| Property | `hephaestus.integration.slack.conversation-ingest.enabled` | `hephaestus.integration.slack.channel-messages.enabled` |
+| Property | `hephaestus.sync.slack.cron` | `hephaestus.integration.slack.sync.cron` |
+| Property | `hephaestus.sync.slack.history-request-budget` | `hephaestus.integration.slack.sync.history-request-budget` |
+| Property | `hephaestus.sync.slack.history-page-limit` | `hephaestus.integration.slack.sync.history-page-limit` |
+| Property | `hephaestus.sync.slack.history-request-interval` | `hephaestus.integration.slack.sync.history-request-interval` |
+| Property | `hephaestus.sync.slack.replies-enabled` | `hephaestus.integration.slack.sync.replies-enabled` |
+| Property | `hephaestus.sync.slack.replies-request-budget` | `hephaestus.integration.slack.sync.replies-request-budget` |
+| Property | `hephaestus.sync.slack.metadata-enabled` | `hephaestus.integration.slack.sync.metadata-enabled` |
+| Property | `hephaestus.sync.slack.reconcile-request-budget` | `hephaestus.integration.slack.sync.reconcile-request-budget` |
+| Property | `hephaestus.integration.outline.staleness` | `hephaestus.integration.outline.removed-document-retention` |
+| Property | `hephaestus.contributors.github.auth-token` | `hephaestus.contributors.github.token` |
+| Property | `hephaestus.auth.rate-limit.gitlab-preflight.capacity` | `hephaestus.auth.rate-limit.gitlab-token-validation.capacity` |
+| Property | `hephaestus.auth.rate-limit.gitlab-preflight.period` | `hephaestus.auth.rate-limit.gitlab-token-validation.period` |
+| Metric label | `auth_ratelimit_blocked_total{bucket="gitlab-preflight"}` | `auth_ratelimit_blocked_total{bucket="gitlab-token-validation"}` |
+
+#### 🔴 Resume or disconnect each suspended connection
+
+- **When:** before the window
+- **Action:** Find each connection with the state `SUSPENDED`, and resume or disconnect it while the previous release still runs.
+
+This release has no suspended connections. Only a call to the API could suspend one, so most installations have none.
+
+List them in the application database:
+
+```sql
+SELECT c.id, w.slug, c.kind
+FROM connection c JOIN workspace w ON w.id = c.workspace_id
+WHERE c.state = 'SUSPENDED';
+```
+
+If the list is empty, you have nothing to do.
+Otherwise, ask an admin of each workspace what to do with the connection.
+Hephaestus does not decide it: a resumed connection syncs again, and a disconnect erases the data that Hephaestus stored for the integration.
+[Disconnect an integration](https://docs.hephaestus.build/user/integrations#disconnect-an-integration) names this data.
+
+A signed-in workspace admin then sends this request to the previous release for each connection.
+Take the workspace slug and the connection ID from the list.
+Send the value of the cookie `__Host-XSRF-TOKEN` in the header `X-XSRF-TOKEN`.
+
+```http
+PATCH /api/workspaces/{workspaceSlug}/connections/{connectionId}/status
+Content-Type: application/json
+
+{"state":"ACTIVE"}
+```
+
+Use `{"state":"UNINSTALLED"}` to disconnect.
+If the workspace is suspended, [resume it](https://docs.hephaestus.build/user/workspace#resume-a-suspended-workspace) first.
+A workspace that closed because GitHub uninstalled the App cannot be resumed. Follow [the GitHub guide](https://docs.hephaestus.build/admin/github-integration) to open it again, or ask its owner to delete it.
+Run the query again. Start the upgrade only when it returns no rows.
+
+If a suspended connection is left, the migration stops before its first step and does not change the database.
+You do not have to restore a backup. Start the previous release again, and resume or disconnect the connection there.
+If the same window also upgraded PostgreSQL to 19, follow [Return to PostgreSQL 18](https://docs.hephaestus.build/admin/upgrade#return-to-postgresql-18) before you start the previous release.
+Then start the upgrade again.
+
+Do not start a server of the previous release on the new schema. It can still accept a request to suspend a connection, and the database then refuses the change.
+
+#### 🔴 Stop every role before connections get their final names
+
+- **When:** before the window, in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
+
+The migration Job changes the tables, the columns and the saved events by itself. You run no SQL.
+
+Before the window, change these names in your own dashboards, alert rules and scripts:
+
+| Before                                                                                      | Now                                                                                |
+| ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `integration_consumer_inbox_*`                                                              | `integration_inbox_*`                                                              |
+| `integration_consumer_*`, but not `integration_consumer_poison_total`                       | `integration_inbox_*`                                                              |
+| `integration_message_*`                                                                     | `integration_event_*`                                                              |
+| `integration_provider_repair_*`                                                             | `integration_provider_resource_cleanup_*`                                          |
+| Alert `HephaestusConsumerHandlerTimedOut`                                                   | `HephaestusInboxHandlerTimedOut`                                                   |
+| Alert `HephaestusConsumerRetryStalled`                                                      | `HephaestusInboxRetryStalled`                                                      |
+| Alert `HephaestusProviderRemovalNeedsConfirmation`                                          | `HephaestusProviderResourceCleanupNeedsConfirmation`                               |
+| Page **Provider removals** under **Instance administration**                                | **Provider resource cleanup**                                                      |
+| Health component `integrationConsumer`                                                      | `inbox`                                                                            |
+| `/admin/provider-resource-repairs`                                                          | `/admin/provider-resource-cleanup`                                                 |
+| `/workspaces/{workspaceSlug}/connections/{connectionId}/provider-repairs`                   | `/workspaces/{workspaceSlug}/connections/{connectionId}/provider-resource-cleanup` |
+| `/workspaces/gitlab/preflight`                                                              | `/workspaces/gitlab/token-validation`                                              |
+| `GET /workspaces/{workspaceSlug}/connections/outline/token`                                 | `GET /workspaces/{workspaceSlug}/connections/outline/api-key`                      |
+| `teamId` of an identity in `POST /admin/person-data/preview`                                | `providerTeamId`                                                                   |
+| `event.name` of a log record: `integration.message.*`, but not `integration.message.failed` | `integration.event.*`                                                              |
+
+To replace an Outline API key, send `PUT /workspaces/{workspaceSlug}/connections/{connectionId}/token`.
+The server ignores a field that it does not know. With `teamId`, a request for an Outline person runs without the team.
+The record `integration.event.captured` tells you that an event became a failed event. Change each log alert on the old name.
+
+Fields of the API changed too. The API description of this release has the names.
+Logger names and the value of `error.type` in metrics change with the classes. A log search or a log level setting with an old name no longer matches.
+
+If the new release does not start, keep every role stopped, correct the cause and start it again. The renames can stay.
+To go back to the previous release, first restore the database from the restore point of this window.
+[If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) has the steps. An image or Helm rollback does not undo the renames.
+
+#### 🔴 Stop every role before the connection classes move
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
+
+This release moves the server classes for connections, and some for work items and workspaces, to new packages.
+The migration Job changes three event names and three listener names in the saved deliveries of the `event_publication` table by itself. You run no SQL.
+
+If the new release does not start, keep every role stopped, correct the cause and start it again. The renames can stay.
+To go back to the previous release, first restore the database from the restore point of this window.
+[If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) has the steps. An image or Helm rollback does not undo the renames.
+
+Logger names change with the packages. A log level setting or a log search with an old package name no longer matches.
+The class name at the end of a logger name stays the same.
+
+Do not keep a server of the previous release running after the migration. It writes deliveries with the old names.
+The new release cannot read these names, so it never delivers them.
+Then the cleanup after a disconnected provider or a changed credential can stay pending.
+The alert `HephaestusEventPublicationsOverdue` then fires for the listeners with the old names.
+
+#### 🔴 Update API callers that connect an integration
+
+- **When:** before the window
+- **Action:** Update each program that sends `POST /workspaces/{workspaceSlug}/connections`, or that reads `config` from `GET /workspaces/{workspaceSlug}/connections/{id}`. Do nothing if only the web app uses these addresses.
+
+The request names its fields for each kind. The `userInput` map is gone.
+
+| Kind | Before | After |
+| --- | --- | --- |
+| `GITLAB` | `userInput.personalAccessToken` | `accessToken` |
+| `OUTLINE` | `userInput.server_url`, `userInput.token` | `serverUrl`, `apiKey` |
+| `GITHUB`, `SLACK` | `userInput` empty or absent | Only `kind` |
+
+The answer has new fields:
+
+| Before | After |
+| --- | --- |
+| `type: "LINKED"`, `connectionId` | `connection`, with its `id` and `state` |
+| `type: "REDIRECT"`, `vendorUrl` | `nextAction`, with `type: "REDIRECT"`, `url` and `expiresAt`, and no `connection` |
+
+A new connection answers with 201 and a `Location` header. A reconnect and a next action answer with 200.
+`GET /workspaces/{workspaceSlug}/connections/{id}` no longer has `config`, the stored configuration.
+
+The operation ID in the API specification changes from `initiate` to `createConnection`. A generated client gets a new method name.
+
+#### 🔴 Update clients that read the provider of a failed event
+
+- **When:** before the window
+- **Action:** Accept both upper-case and lower-case provider names in clients that read the failed events of a workspace or of the instance.
+
+The `provider` field now uses the integration name, for example `GITHUB`.
+During an upgrade, an older server can still send `github`.
+After all servers run the new release, clients can use only the upper-case names.
+
+#### 🔴 Stop every role before erasure starts listing copies of deleted feedback
+
+- **When:** in the window
+- **Action:** Use the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start all roles on the new release.
+
+This release adds the person-data store `feedback_copy_location`.
+A server of the previous release cannot process an erasure request that names this store.
+Its retention job can also delete feedback without keeping the location of each posted copy.
+Keep all roles on the same release.
+
+#### 🔴 Stop every role before the outbox check for open comment edits
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades).
+
+Before the window, run this read-only query on the database of the previous release.
+The count uses the same conditions as the migration.
+
+```sql
+SELECT count(*)
+  FROM public.agent_action a
+ WHERE a.ended_at IS NULL
+   AND (a.kind = 'EDIT_FEEDBACK'
+        OR (a.kind = 'DELIVER_FEEDBACK' AND a.idempotency_key LIKE '%:READBACK')
+        OR (a.kind = 'WORK_COMMENT' AND to_jsonb(a)->>'operation' IN ('EDIT', 'READBACK')));
+```
+
+In the window, stop every role. Verify the database backup. Run the migration.
+If the check finds an open comment edit or readback, it stops the upgrade before any database change.
+If the check passes, the migration also updates live actions that skipped their restore check.
+It repeats removals of Slack replies and corrections to comments on the work, which can run safely after the hold lifts.
+It gives each other such action a new check. It leaves withdrawn actions as they are.
+After the upgrade succeeds, start every role on the new release.
+
+Silent Mode can hold a write that started.
+A prior write with an unknown result can also block later work on the same target.
+See the entry for `HephaestusWorkCopyLaneBlocked` and **Check delivery** in the [1.0.0-rc.31 runbook](https://github.com/hephaestus-build/Hephaestus/blob/v1.0.0-rc.31/docs/admin/production-operations-runbook.mdx#feedback-delivery-and-the-outbox).
+If a write is unsafe or the provider cannot give proof, keep the hold and ask for help.
+After the upgrade, **Check delivery** can still verify a past edit at its recorded address.
+
+If the check stops the upgrade, start every role on the previous release.
+Let the open actions finish before you try the upgrade again.
+If you go back after the check passes, restore the verified backup before you start the previous release.
+
+#### 🔴 Update API callers that disconnect an integration
+
+- **When:** before the window
+- **Action:** Update each program that changes the state of a connection through the API. Do nothing if only the web app does this.
+
+`DELETE /workspaces/{workspaceSlug}/connections/{id}` disconnects an integration. `PATCH /workspaces/{workspaceSlug}/connections/{id}/status` is gone.
+
+1. Read the connection. Its answer has the new field `etag`.
+2. Send the value of `etag` in the header `If-Match` of the `DELETE` request.
+
+| Answer | Meaning |
+| --- | --- |
+| 204 without a body | The integration is disconnected |
+| 409 | The integration is off on this server: turn it on first. Or another change holds the connection: send the request again. |
+| 412 | The state of the connection changed after you read it. Read it again |
+| 428 | The request has no `If-Match` |
+
+A request can no longer suspend or resume a connection.
+
+#### 🔴 Keep the backup from before the erased commits are marked
+
+- **When:** before the window
+- **Action:** Take the [backup before the upgrade](https://docs.hephaestus.build/admin/upgrade) and keep it until you are sure that you do not go back.
+
+The migration marks the commits that it recognizes as emptied by an earlier erasure, and it removes the person's part from each commit that still names an erased person. A mark also removes what is left of the erased part. For the message, that is a body that an earlier release wrote back. For the author or the committer, that is the name and email of a contributor record of that role that links to nobody. If the migration removes the author or the committer, it also removes the other one if that has the same email and no link to another person. If the commit is linked to the erased person as author or co-author, the migration also deletes the file list. The migration does not search for the commits of a person whose erasure is still running or stopped. That erasure removes their part.
+
+The rollback stops at this step. To undo it, restore the verified backup from before the upgrade.
+
+#### 🔴 Stop every role before the cleanup of removed workspaces
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
+
+The migration deletes connection and sync history, Slack channel consent history, feedback copy counters, MCP client grants, actions, work items and their events only for workspaces with status `PURGED`. Active and suspended workspaces keep their records. Leave all roles stopped during the check and deletion so that no new references can appear.
+
+Before deletion, the upgrade logs one `Workspace cleanup preflight` line for each of the nine stores. Each line gives the table name and the number of rows to remove. The counts also appear if a retained reference stops the upgrade.
+
+If an audit entry, growth point, review, review batch, result, feedback, repository setting, usage record or Mentor effect still refers to a grant, action, work item or event, the migration stops before it deletes any rows. Follow [If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails). Report the failed check to the maintainers. Keep the references intact. To undo the cleanup, restore the verified pre-upgrade database backup.
+
+#### 🔴 Stop every role before commits stay erased
+
+- **When:** in the window
+- **Action:** Use the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start all roles on the new release.
+
+From this release on, an erasure marks the commits of the person. The database then refuses the erased message, author and committer, and the new server also does not store the file list again. A server of the previous release does not know the marks. It can store the file list of a marked commit, and an erasure that it runs does not mark every commit. Thus, old and new servers cannot run together.
+
+The migration adds three columns and five triggers.
+
+#### 🔴 Stop every role before the deletes of erased Slack replies move
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
+
+When a person is erased, Hephaestus deletes its own Slack replies to that person.
+From this release on, the row in `agent_action` that sent a reply also deletes it.
+The migration Job removes the rows of the kind `SLACK_REPLY_DELETE` and the column `first_attempt_at` of `person_data_reply_deletion`.
+It sends nothing to Slack. You run no SQL.
+
+Do not keep a server of the previous release running after the migration.
+Its erasures fail, because the database refuses the old kind and the column is gone.
+
+An erasure that waits for Slack during the upgrade continues on the new release.
+It asks again for each reply that has no result yet. The 24 hours for that delete start again.
+
+**To go back.** Restore the database from the restore point before you start the previous release.
+[If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) has the steps. An image or Helm rollback does not undo the change.
+
+#### 🔴 Stop every role before the upgrade converts stored webhook events
+
+- **When:** before the window, in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role before the migration. Start all roles on the new release after the migration succeeds.
+
+Before the window, verify the database backup. Allow space for a second copy of the event inbox and its indexes.
+
+The migration removes the GitHub installation ID, the GitLab group path and external headers such as `X-GitHub-*` and `X-Gitlab-*`.
+It discards the parts of an incomplete or invalid GitLab webhook proof. Hephaestus keeps the payload and holds the event without a sender.
+
+The upgrade stops before the first change set if a stored event has any of these values:
+
+- An unknown `Hephaestus-*` field, including a known name with a different case.
+- A source URL over 2048 characters, a Slack author ID over 255 characters or a producer over 16 characters.
+- An empty GitHub item, Outline document ID, Outline collection ID or Slack message source.
+- A `traceparent`, `tracestate` or `baggage` value that is not a JSON string.
+
+If this check stops the upgrade, run this read-only query on the database of the previous release.
+It lists each event ID and each cause. It shows no payloads or header values.
+
+```sql
+SELECT e.id AS event_id, problem.cause
+FROM provider_event e
+CROSS JOIN LATERAL (VALUES
+    ('Unknown Hephaestus field or wrong case', EXISTS (
+        SELECT FROM jsonb_object_keys(headers) k
+        WHERE k ILIKE 'Hephaestus-%' AND k NOT IN (
+            'Hephaestus-Source-Server-Url', 'Hephaestus-Producer', 'Hephaestus-Slack-Source', 'Hephaestus-Slack-Source-Author',
+            'Hephaestus-GitHub-Installation-Id', 'Hephaestus-GitHub-Items', 'Hephaestus-Outline-Document', 'Hephaestus-Outline-Collection',
+            'Hephaestus-Route', 'Hephaestus-Route-Workspace', 'Hephaestus-Route-Origin', 'Hephaestus-Route-Group-Id',
+            'Hephaestus-Route-Group-Path', 'Hephaestus-Route-Registration', 'Hephaestus-Route-Hook',
+            'Hephaestus-Route-Project-Id', 'Hephaestus-Route-Lifecycle'))),
+    ('Source URL exceeds 2048 characters', length(headers ->> 'Hephaestus-Source-Server-Url') > 2048),
+    ('Slack author ID exceeds 255 characters', length(headers ->> 'Hephaestus-Slack-Source-Author') > 255),
+    ('Producer exceeds 16 characters', length(headers ->> 'Hephaestus-Producer') > 16),
+    ('Empty GitHub item', headers ->> 'Hephaestus-GitHub-Items' ~ '(^|,)(,|$)'),
+    ('Empty Outline document ID', headers ->> 'Hephaestus-Outline-Document' = ''),
+    ('Empty Outline collection ID', headers ->> 'Hephaestus-Outline-Collection' = ''),
+    ('Empty Slack message source', headers ->> 'Hephaestus-Slack-Source' = ''),
+    ('traceparent is not a string', jsonb_typeof(headers -> 'traceparent') <> 'string'),
+    ('tracestate is not a string', jsonb_typeof(headers -> 'tracestate') <> 'string'),
+    ('baggage is not a string', jsonb_typeof(headers -> 'baggage') <> 'string')
+) AS problem(cause, found)
+WHERE problem.found
+ORDER BY e.id, problem.cause;
+```
+
+A restore of the same backup does not remove the cause.
+Before you retry, check that the query returns no rows.
+
+If the conversion loses a value that it must keep, the migration stops and rolls back that transaction.
+If the migration stops, keep every role stopped. Preserve the original data. Report the failure with the event IDs and causes.
+Follow [If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) before you retry or return to the previous release.
+
+#### 🔴 Change the names of failed events in your dashboards and scripts
+
+- **When:** before the window
+- **Action:** Change these names in your own dashboards, alert rules and scripts.
+
+| Before                                                     | Now                                         |
+| ---------------------------------------------------------- | ------------------------------------------- |
+| `integration_consumer_poison_total`                        | `integration_inbox_failed_events_total`     |
+| Alert `HephaestusConsumerPoison`                           | `HephaestusInboxFailedEvent`                |
+| `event.name` of a log record: `integration.message.failed` | `integration.event.attempt_failed`          |
+| `/admin/integration/dead-letters`                          | `/admin/failed-events`                      |
+| `/workspaces/{workspaceSlug}/integrations/dead-letters`    | `/workspaces/{workspaceSlug}/failed-events` |
+| Detail of an audit record of a replay: `deadLetterId`      | `failedEventId`                             |
+
+A failed event is an event that Hephaestus stopped trying to handle. Its earlier name was dead letter.
+The record `integration.event.attempt_failed` reports one failed attempt, also when a retry follows. For a failed event, use `integration.event.captured`.
+Audit records from before the upgrade keep `deadLetterId`.
+The alert has the label `provider` instead of `kind`.
+
+#### 🔴 Stop every role before feedback records the kind of work
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
+
+Allow time to update the feedback that has an item. A server of the previous release cannot write that feedback because it omits the kind of work. Its list query can also fail because it gives two columns the same name.
+
+To return to the previous release, first restore the database from the backup for this upgrade.
+See [If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails).
+
+#### 🔴 Stop every role before the feedback records move
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
+
+The migration replaces the table `team_feedback` with the new table `review_feedback`.
+A server of the previous release still writes the old table, so none can run beside the new release.
+You run no SQL. Reviews that ended before the upgrade get no record from it. The mentor can add a record later, when it still works on such a review.
+
+To go back to the previous release, first restore the database from the restore point of this window.
+[If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) has the steps.
+
+#### 🔴 Stop every role, and update API callers that pause or resume feedback
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release. Update each program that reads or changes `deliveryStatus` or `deliverToMerged` of a workspace.
+
+This release moves the pause of sending of a workspace into the table `feedback_settings`.
+The migration Job moves the values by itself. You run no SQL.
+A workspace that paused feedback stays paused.
+
+Do not keep a server of the previous release running after the migration.
+It cannot read a workspace, because the columns `practice_delivery_status`, `practice_rollout_revision` and `practice_deliver_to_merged` of the table `workspace` are gone.
+
+**Post feedback after merge.** This switch and its variable `PRACTICE_REVIEW_DELIVER_TO_MERGED` are gone. Remove the variable if you set it.
+Hephaestus posts no new feedback on merged or closed work, also if it was already waiting at the upgrade.
+
+**API callers.** Do nothing if only the web app uses these addresses.
+
+| Before | After |
+| --- | --- |
+| `deliveryStatus` in `GET /workspaces/{workspaceSlug}/practices/review-settings` | The same field in `GET /workspaces/{workspaceSlug}/feedback-settings` |
+| `deliveryStatus` in `PATCH /workspaces/{workspaceSlug}/practices/review-settings` | The same field in `PATCH /workspaces/{workspaceSlug}/feedback-settings`, with the `ETag` of that address in `If-Match` |
+| `deliverToMerged` and `reset: ["DELIVER_TO_MERGED"]` | Gone |
+
+Read the new address first, and send the `ETag` of that answer in `If-Match`.
+Do not send an `ETag` of the old address to the new one.
+The new address answers 412 if its settings changed after you read them, and 428 to a request without `If-Match`.
+
+The old address is gone.
+
+**AI clients.** `get_feedback_settings` returns whether feedback is sent or paused. `get_review_settings` no longer returns it.
+`set_feedback_delivery` needs the `etag` of `get_feedback_settings`.
+
+**Diagnosis login.** Do nothing if you did not create the login `hephaestus_reader`.
+Its queries on `practice_delivery_status`, `practice_rollout_revision` and `practice_deliver_to_merged` of `workspace` fail after the upgrade.
+Run [`database-reader.sh`](https://docs.hephaestus.build/admin/monitoring#give-read-access-for-diagnosis) of the new release again. Then `diagnosis.feedback_sending()` returns the pause of each workspace.
+
+**If the migration stops.** The migration compares the pause of each workspace with its row in `feedback_settings` before it removes the columns.
+If a row is missing or has another value, it stops and gives the number of these workspaces.
+Changes that ran before this one stay in the database, so do not start the previous release on it.
+
+1. Follow [If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails). Restore the database before you start the previous release.
+2. Report the error of the Job log and the version of the previous release to the maintainers.
+
+Do not change the tables by SQL.
+
+**To go back.** The previous release needs the old columns. Restore the database from the restore point first.
+[If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) has the steps. An image or Helm rollback does not undo the change.
+
+#### 🔴 Stop every role for the feedback workflow upgrade
+
+- **When:** in the window
+- **Action:** Stop all runtime roles before the upgrade. Keep a verified database backup.
+
+The upgrade ends each open run of the previous feedback writer. Its observations stay, and Hephaestus does not write feedback for that run again. The upgrade keeps the run for usage history under the review kind. It settles open model usage from those runs without a price.
+
+The upgrade deletes the old writer's inputs, stored records and transcript parts. The transcript parts hold fingerprints and, for an unfinished run, can hold a model answer. The upgrade also removes the old record of which feedback writer each job used and why. Conversation messages stay in their own records.
+
+Unread cards on the practice page and work copies that can still be sent stay. Conversation feedback stays when it has a receipt or when the outcome of a started write is still unknown. Earlier pieces in those conversations stay too. The upgrade deletes the remaining prepared conversation feedback and its withdrawal decisions and notes.
+
+A download can expire when the upgrade removes a source in it. If that happens, request a new data export.
+
+#### 🔴 Stop every role before the suspension by GitHub moves to the connection
+
+- **When:** in the window, after the upgrade
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release. Then resume each workspace that GitHub suspended before an upgrade from 1.0.0-rc.31.
+
+If someone suspends the GitHub App, the workspace now stays active, and only the work with GitHub waits.
+The migration Job makes each workspace active that only GitHub suspended. You run no SQL.
+A workspace that an admin suspended stays suspended. A closed workspace, or one that is being deleted, does not change.
+
+Do not keep a server of the previous release running after the migration. It still suspends the whole workspace if someone suspends the GitHub App.
+
+**After an upgrade from 1.0.0-rc.31**, a workspace that GitHub suspended is still suspended.
+That release did not record who suspended a workspace, so the migration treats each one as suspended by an admin.
+Open the workspace and select **Resume workspace**.
+
+If a dashboard or an alert reads `agent_run_runs`, its label `hold_reason` has the new value `source_paused`.
+
+**To go back.** The previous release cannot work on the database of this release. Restore the database from the restore point first.
+[If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) has the steps.
+
+#### 🔴 Create GitHub workspaces only for github.com
+
+- **When:** before the window
+- **Action:** Find each program that sends `POST /workspaces` for a GitHub workspace with another `serverUrl` than `https://github.com`. Remove `serverUrl` or do not create that workspace. Do nothing if only the web app creates workspaces.
+
+Hephaestus reads GitHub only from `https://github.com`. A request that names another GitHub server now gets 422 and creates nothing.
+
+The request also gets 422 if GitHub refuses the token, or has no organization or person with the name in `accountLogin`.
+It gets 502 if GitHub gives no answer. Then you can send it again.
+A workspace that exists does not change.
+
+#### 🔴 Stop every role before changing how GitLab numbers identify work
+
+- **When:** in the window
+- **Action:** Stop every role, take a database dump and run the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Start all roles on the new version.
+
+The old server requires one row per repository, item type and number.
+The new server keeps the old row and gives a replacement its own row.
+The two versions cannot write to the same schema.
+
+To go back, stop all roles and [restore the pre-upgrade backup](https://docs.hephaestus.build/admin/upgrade#rollback).
+Changing the images alone leaves the new schema in place.
+Once two rows share a repository, type and number, the old unique key cannot cover both rows.
+Restore the backup or repair the database on the new version. Never delete history to restore the key.
+
+#### 🔴 Stop every role before the GitLab workspace check
+
+- **When:** before the window, in the window
+- **Action:** Check the GitLab addresses below. Stop every role and take a database backup before the upgrade.
+
+Use one GitLab instance for all workspaces in an install. Other GitLab login providers can only sign people in. Check `GITLAB_DEFAULT_SERVER_URL`, its fallback `GITLAB_OAUTH_BASE_URL` and the Helm value `config.gitlab.oauthBaseUrl`. Use the host and optional port, for example `https://gitlab.example.com:8443`. A final slash is valid. Give the migration the same address as the server when connections need a default.
+
+Run this read-only check on the database before the upgrade. It returns row IDs without credentials.
+
+```sql
+SELECT 'connection' AS source, id FROM connection
+WHERE kind = 'GITLAB' AND NULLIF(btrim(config ->> 'serverUrl'), '') !~* '^https://[^/?#@]+/?$'
+UNION ALL
+SELECT 'identity_provider', id FROM identity_provider
+WHERE type = 'GITLAB' AND server_url !~* '^https://[^/?#@]+/?$'
+UNION ALL
+SELECT 'login_provider', id FROM login_provider
+WHERE type = 'GITLAB' AND base_url !~* '^https://[^/?#@]+/?$';
+```
+
+If the query returns rows, stop the upgrade. Verify which GitLab instance owns each row. Check the original GitLab application and group IDs against the installation records. If a root row already exists, keep both provider IDs. Do not remove the path, merge the rows or delete either ID. The root address must stay unique. If two paths name different instances, use separate installs.
+
+Even if only one row has a path and no root row exists, keep the current release and the backup. Ask the [Hephaestus maintainers](https://github.com/hephaestus-build/Hephaestus/issues) for a repair that preserves the identity links. Give the release version, the table names and the number of affected rows. Keep addresses, IDs and credentials private.
+
+Follow the [stopped upgrade procedure](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades).
+
+The upgrade uses stored GitLab group IDs to correct personal workspaces that have a GitLab connection and no GitHub connection. It keeps workspaces with a GitHub connection or an erased name unchanged. It does not contact GitLab. To undo a correction, restore the backup.
+
+#### 🔴 Assign an In-house review model for members who chose In-house
+
+- **When:** before the window
+- **Action:** In each team workspace, open **Administration** > **AI models**. Assign an **In-house** model to **Practice reviews**, if your organization runs one.
+
+After the upgrade, only a model in the **In-house** assignment reviews the work of a member who chose **In-house**.
+A workspace without a ready one gives these members no practice review. Their Practice profile tells them the reason.
+If your organization runs no model, tell the members before the upgrade. Hephaestus does not tell you who chose **In-house**.
+
+This replaces an earlier entry on this page: it said that the choice **In-house** no longer limits the model of these reviews.
+Nothing changes for members who chose **Cloud** or **No AI**, or who did not choose.
+
+#### 🔴 Update API callers that read whether an integration is connected
+
+- **When:** before the window
+- **Action:** Update each program that reads one of the fields below. Do nothing if only the web app uses these addresses.
+
+`GET /workspaces/{workspaceSlug}/connections/catalog` gives `nextAction` instead of `connected` and `connectable`.
+
+| Before | After |
+| --- | --- |
+| `connected: true` | `connectionState: "ACTIVE"` |
+| `connectable: false` | `nextAction: "NONE"` with `noActionReason: "NOT_ENABLED"`, if the integration is not connected |
+
+`nextAction` is `CONNECT`, `RECONNECT`, `SYNC` or `NONE`. With `NONE`, `noActionReason` says why:
+
+- `NOT_ENABLED`: this instance does not offer the integration.
+- `CHOSEN_WITH_WORKSPACE`: an admin chooses GitHub or GitLab when they create the workspace.
+- `PROBLEM`: a problem stops the connection. `problem` says what ends it.
+- `ERASING`: Hephaestus still erases the data of the connection that ended. After that, an admin can connect again.
+
+The sync status of a connection has no `syncIntervalSeconds` now.
+Read `freshness` of the status, of a resource or of a count: `NEVER`, `UNKNOWN`, `FRESH`, `STALE` or `VERY_STALE`.
+`STALE` starts after two intervals of the schedule, and `VERY_STALE` after six.
+`UNKNOWN` means that the schedule has no regular interval.
+
+#### 🔴 Remove the sync notification metrics from your own monitoring
+
+- **When:** after the upgrade
+- **Action:** Remove the four `integration_sync_push_*` and `integration_sync_sse_*` metrics from your own dashboards and alert rules.
+
+The server no longer sends sync notifications.
+These metrics are gone:
+
+- `integration_sync_push_messages_total`
+- `integration_sync_sse_events_total`
+- `integration_sync_sse_subscribers`
+- `integration_sync_sse_subscriptions_total`
+
+The chart no longer has the alert `HephaestusSyncNotificationsFailing`.
+
+#### 🔴 Stop every role before item text stays erased
+
+- **When:** in the window
+- **Action:** Use the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start all roles on the new release.
+
+From this release on, each issue, pull request, milestone, comment, review and review comment that an erasure redacted keeps a mark. A provider refresh cannot write the erased text back. The new server's upserts carry the mark. A server of the previous release does not, so its refresh can clear the author that the mark needs and write the text back. Thus, old and new servers cannot run together.
+
+The migration marks the items that hold an erasure's output, and it erases the text of each item that still names an erased person. The items of a person whose erasure is still running or stopped stay for that erasure. The rollback stops at this correction, and Liquibase rolls back in reverse order, so the new column and triggers stay too. To undo the upgrade, restore the verified pre-upgrade database backup.
+
+#### 🔴 Stop every role before upgrading account and instance settings
+
+- **When:** before the window, in the window
+- **Action:** Back up the database, stop every server role, apply the upgrade, and start the roles at the new version.
+
+The server no longer creates a GitHub or GitLab workspace at startup.
+Remove these settings from your deployment.
+
+| Where | Before | After |
+| --- | --- | --- |
+| Server configuration | `hephaestus.workspace.init-default`, `hephaestus.workspace.default.*`, `hephaestus.workspace.init-gitlab-default`, `hephaestus.workspace.gitlab-default.*` | Remove these properties |
+| Server environment | `HEPHAESTUS_WORKSPACE_INIT_DEFAULT`, `GITHUB_PAT_LOGIN`, `GITHUB_PAT`, `GITLAB_WORKSPACE_INIT_DEFAULT`, `GITLAB_GROUP_PATH`, `GITLAB_PAT`, `GITLAB_SERVER_URL` | Remove these variables |
+
+To create the first GitHub workspace in the web app, configure the GitHub App and install it on the organization. The installation selects the repositories to follow.
+With the default `ADMIN_ONLY` creation policy, an instance admin adopts the installation or creates the GitLab workspace from **Create workspace**.
+For GitLab, link the account on the configured GitLab instance first, then select the group and projects.
+With the `SELF_SERVICE` policy, a signed-in person who meets the provider requirements can create a workspace.
+
+A workspace that was created from these settings stays. Check its members and roles after the upgrade.
+An existing token workspace continues to use its stored token. Keep that token active at the provider.
+
+#### 🔴 Stop every role before removing retired activity events
+
+- **When:** before the window, in the window
+- **Action:** Back up the database, stop every server role, apply the upgrade, and start the roles at the new version.
+
+The upgrade deletes 15 retired kinds of activity events, including commit events, label changes, edits, and deletions. It keeps every kind that Activity shows, seven kinds from earlier releases, and the Git commits and their authors.
+Restore the pre-upgrade database backup to recover the removed events.
+
+#### 🔴 Connect MCP clients that read practices again
+
+- **When:** before the window, after the upgrade
+- **Action:** Before the window, tell workspace admins to close each open consent page of an MCP client. After the upgrade, tell them to connect each MCP client that reads or changes practices again, once.
+
+The upgrade ends the access of these clients. The review tools now return the contents of a review call, which can quote code, and the earlier consent page said that the client cannot read source code.
+The access that an admin approves now covers the observations of reviews, the feedback shared with people, and the answers that admins can read.
+
+Hephaestus refuses the calls of each connected client until an admin connects it again.
+Approve a client only on a consent page that you opened after the upgrade. An earlier page shows the old text.
+
+[Connect a client to a workspace](https://docs.hephaestus.build/admin/mcp-clients#connect-a-client-to-a-workspace) has the steps.
+
+#### 🔴 Stop every role before the review times move
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, verify the database backup, run the migration, then start every role on the new release.
+
+Plan a short off-peak stop. The migration copies the review times and job digests to a new table and removes the old columns.
+An older server could write to the old columns after the copy and cannot read them after the migration.
+To return to the previous release, restore the verified database backup from before the migration.
+
+#### 🔴 Stop every role before erasure starts deleting people from Mentoring Plans
+
+- **When:** in the window
+- **Action:** Use the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start all roles on the new release.
+
+This release adds the person-data stores `mentoring_plan_person` and `mentoring_plan_person_milestone`.
+A server of the previous release cannot process an erasure request that names one of these stores.
+Keep all roles on the same release.
+
+#### 🔴 Stop every role before you move the AI budgets
+
+- **When:** in the window
+- **Action:** Stop all roles. Verify the backup and apply the migration before you start the new roles.
+
+The migration locks the workspace, AI settings, budget and usage tables.
+It copies the limits and choices and counts the calls that remain from the current UTC month.
+It cannot recover charges for calls that the retention job already deleted.
+To return to the previous version, restore the backup from before the migration.
+
+#### 🔴 Update API callers that read the providers of a new workspace
+
+- **When:** before the window
+- **Action:** Make each program that reads `GET /workspaces/providers` accept the old and the new answer. Do nothing if only the web app uses this address.
+
+The answer has one list in place of a field for each provider. A provider that is not available is not in the list.
+Until the upgrade, the server sends the old answer.
+After all servers run the new release, a program can read only the new one.
+
+| Before                      | After                                                        |
+| --------------------------- | ------------------------------------------------------------ |
+| `github.appInstallationUrl` | `setupUrl` of the entry in `available` with `kind: "GITHUB"` |
+| `gitlab.defaultServerUrl`   | `setupUrl` of the entry in `available` with `kind: "GITLAB"` |
+
+#### 🔴 Stop every role before posted comments stay as written
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
+
+The migration deletes the waiting deliveries to a listener that the new release does not have.
+A server of the previous release can write such a delivery again. No server of the new release can complete it, and the alert for overdue deliveries would report it.
+
+The migration changes no comment and no feedback. Its rollback does not restore the deleted deliveries.
+
+#### 🔴 Stop every role before weekly digests become ordinary messages
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, verify the database backup and run the migration. Start all roles on the new version.
+
+The server can no longer store a weekly digest or start a digest run.
+The migration ends waiting and active digest runs without sending a message. It removes the list of feedback from each digest.
+Earlier messages keep their dates and retention periods. A prepared download that contains a digest expires.
+To recover the lists or return to the previous version, restore the backup.
+
+#### 🔴 Stop every role before the commands on feedback cards go
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Remove `practice_card_commands_total` and `HephaestusCardCommandsRefused` from your own dashboards and alert rules.
+
+Nobody withdraws or restores feedback by hand any more, and people confirm no commands on the cards of their feedback.
+The migration Job closes each command that is still open with the state `ENDED`. You run no SQL.
+The database then refuses the state `PENDING`, which the previous release writes when a person confirms a command.
+
+A withdrawal or a restore that waits for GitHub or GitLab goes on after the upgrade, with the deadline that it had.
+The same is true of a copy whose posting a person confirmed with **Post these exact words**.
+If it still waits and its first write starts within two hours of that confirmation, the new release posts it after the usual checks.
+Those checks can still withhold it.
+Feedback that was withdrawn stays withdrawn, and nobody can restore it on the new release.
+If you must restore feedback, do it on the previous release before the window.
+
+To go back to the previous release, first restore the database from the restore point of this window.
+[If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) has the steps.
+
+#### 🔴 Use Node.js 26 for your own agent image and for the release's scripts
+
+- **When:** before the window
+- **Action:** Rebuild a custom agent image from this release. Install Node.js 26.15.1 where you run tools from a checkout of this release: the managed-cluster preflight, the sandbox isolation gate, or `vp` commands.
+
+The agent image's runtime contract is now 21.
+An image from the release needs no action when you deploy it with the server of the same release.
+If you build your own agent image, verify that its `hephaestus.agent.runtime-contract` label is `21`.
+
+Node.js 26 does not include Corepack.
+To install the packages of the preflight, use the command in [Install on a managed cluster without cluster-admin](https://docs.hephaestus.build/admin/managed-cluster).
+
+#### 🔴 Stop every role: work without feedback records only observations
+
+- **When:** in the window
+- **Action:** Stop every role, then start all roles on the new release.
+
+This release records three new reasons on review jobs: a scan, a backfill, and work that takes no feedback.
+An older server that loads such a job cannot read its reason, so no older server may run beside the new one.
+The database migration applies on its own.
+A rollback stops while a review job records one of the new reasons. Then restore the database backup that you took before the upgrade.
+
+#### 🔴 Update copied alert rules and dashboards for the gauges of connections
+
+- **When:** after the upgrade
+- **Action:** Update each copied alert rule, dashboard or query that uses one of the names below. Do nothing if you use only the rules and dashboards of the release.
+
+| Before | After |
+| --- | --- |
+| The alert `HephaestusProviderEventBacklogUnsampled` | `HephaestusConnectionGaugesUnsampled`, which also covers the gauges for connection problems and for removals at a provider |
+| The counter `integration_consumer_backlog_sampler_failures_total`, or `integration_inbox_backlog_sampler_failures_total` if you already changed the prefix | The gauge `integration_gauge_read_timestamp_seconds`, with the label `gauge`. It holds the time of the last good read on each server |
+| The gauge `outline_webhook_subscription_unrouted` | No replacement |
+
+The gauges have no value on a new server until its first read. A rule that treats an absent value as a problem can therefore fire at a start.
+
+#### 🔴 Stop every role before the unused question inbox is removed
+
+- **When:** before the window, in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, verify the database backup and run the migration. Start all roles on the new version.
+
+The migration drops the unused question inbox and its delivery and erasure records. It also removes the producer and author columns from the provider event inbox. The release removes the `HephaestusMentorAnswerTextMissing` alert and the `mentor_effect_answer_missing_total` counter. Conversations, goals and board feedback stay.
+
+An earlier server could store runtime records for personal and work-place reviews when it enabled `hephaestus.practice-review.feedback-producer.allow-mentor-before-advice-erasure` and listed workspaces in `mentor-workspace-ids`. The question inbox migration deletes those runtime records. Only servers that enabled the setting can lose these records. This migration leaves reviews, results and feedback texts in place. The earlier review-writer change removed both settings.
+
+The migration deletes closed board runtime records with obsolete reasons and their dependent records.
+It clears old run IDs from model calls for personal conversations and Mentor attempts.
+The calls keep their tokens and costs.
+
+To return to the previous version, restore the verified backup with the previous release.
+[If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) has the steps.
+
+#### 🔴 Stop every role before the comments on the work get one kind
+
+- **When:** in the window, after the upgrade
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, verify the database backup, run the migration, then start every role on the new release. Then change your own dashboards, alert rules and SQL that name the earlier kinds.
+
+The table `agent_action` holds each message that Hephaestus sends.
+The migration gives the comments on pull requests, merge requests and issues one kind.
+It writes in the new column `operation` what each message does.
+
+The migration Job does this by itself. You run no SQL.
+It makes no call to GitHub or GitLab, and it sends and deletes no message.
+After the start of the new release, a message that waits goes on if the usual checks before a send still allow it.
+For example, Hephaestus withholds a comment if its workspace is not active. A new comment that a review sends must also start within two hours after the end of the review. If these two hours end while the server is stopped, Hephaestus withholds the comment.
+
+| Earlier `kind` | New `kind` | `operation` |
+| --- | --- | --- |
+| `DELIVER_FEEDBACK` | `WORK_COMMENT` | `POST` or `READBACK` |
+| `EDIT_FEEDBACK` | `WORK_COMMENT` | `EDIT` |
+| `RETRACT_FEEDBACK` | `WORK_COMMENT` | `RETRACT` |
+
+Do not keep a server of the previous release running after the migration.
+It does not know the new kind, and the database refuses its new comments.
+
+**Metrics and alerts.** These metrics have the new value in the label `kind`, and no label for the operation:
+
+- `action_attempts_total`
+- `action_ended_total`
+- `action_backlog`
+- `action_oldest_due_seconds`
+- `action_oldest_open_seconds`
+
+The log field `action.kind` also has the new value.
+
+`HephaestusOutboxFailing` counts failed posts, edits and removals together. Thus it can fire earlier than before.
+`HephaestusOutboxStalled`, `HephaestusOutboxUncertain` and `HephaestusOutboxWaitingLong` give one alert for the three. Their thresholds stay the same.
+
+**If the migration stops.** It counts the messages before and after the change, and it stops if a number differs.
+Follow [If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails).
+Report the error of the Job log and the version of the previous release to the maintainers.
+Do not send the content of a row, and do not change the table by SQL.
+
+**To go back.** Restore the database from the restore point before you start the previous release.
+An image or Helm rollback does not undo the change.
+
+#### 🔴 Leave one Outline connection in each workspace
+
+- **When:** before the window, in the window
+- **Action:** Before the window, run the query below. In each workspace that it lists, disconnect Outline connections until one is left. In the window, run the query again after every role has stopped.
+
+The migration stops if a workspace holds more than one Outline connection that is not disconnected.
+A suspended connection counts too.
+The migration chooses none and changes no connection. Its message does not name the workspace. The query does.
+
+```sql
+SELECT w.slug, w.status, c.id, c.state, c.config->>'serverUrl' AS server, c.created_at
+FROM connection c JOIN workspace w ON w.id = c.workspace_id
+WHERE c.kind = 'OUTLINE' AND c.state <> 'UNINSTALLED'
+  AND c.workspace_id IN (
+    SELECT workspace_id FROM connection
+    WHERE kind = 'OUTLINE' AND state <> 'UNINSTALLED'
+    GROUP BY workspace_id HAVING count(*) > 1)
+ORDER BY w.slug, c.created_at;
+```
+
+If the query returns no row, do nothing.
+
+On the previous release, a disconnect of one connection erases the mirrored documents, the selected collections and the feedback of both.
+It also removes the answers in conversations that used these documents.
+The feedback and the answers do not come back. Take a database backup first if you need it.
+
+1. If Outline is turned off for your instance, turn it on. Without it, the server refuses the disconnect.
+2. If the status of the workspace is `SUSPENDED`, [resume it](https://docs.hephaestus.build/user/workspace#resume-a-suspended-workspace) first.
+   If GitHub suspended the app, unsuspend the installation in GitHub instead.
+3. In the workspace, open **Administration → Integrations → Outline**. The page shows one connection at a time.
+4. Select **Disconnect Outline**. The page then shows the other connection.
+5. To keep the connection that is left, select its collections again. The next sync brings their documents back.
+   If the query shows its state as `SUSPENDED`, the page offers no collections. Disconnect it too, then connect that server again.
+6. To use the other Outline server instead, disconnect this connection too, then connect that server.
+
+In the window, run the query again after every role has stopped and before the migration starts.
+If it returns a row, start the previous release again, disconnect as above, and start the window again.
+
+**Recover when the migration stops.** Earlier migrations of the release can be committed by then.
+Running the migration again stops again, and the previous release must not run on that database.
+
+1. Keep every role of the new release stopped.
+2. Follow [If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails). Restore the final restore point that you took after the previous release stopped, and start the previous release.
+3. Run the query, and disconnect as above until it returns no row.
+4. Stop the previous release, and take and verify a new final restore point. Use only this one from now on: an earlier one brings the erased documents back.
+5. Start the stopped upgrade again.
+
+#### 🔴 Stop every role before the table of messages changes
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
+
+The table `agent_action` holds each message that Hephaestus sends: comments, Slack messages, emails and product-feedback issues.
+From this release on, each row also says what the message wants at the provider and what was last seen there.
+The migration Job fills this in by itself. You run no SQL.
+It makes no call to GitHub, GitLab, Slack or Outline, and it sends and deletes no message.
+It reads and writes the whole table once, so it needs free disk space for a second copy of the table.
+
+Do not keep a server of the previous release running after the migration.
+It cannot store a new message, because the database refuses the old form.
+
+**Messages that were on their way.** The previous release can stop while it sends a message.
+The new release first looks for such a message at the provider.
+It does not send such an email again, because nobody can look for an email. Its row ends as `UNCERTAIN`.
+
+**If the migration stops.** The migration counts the messages of each kind before and after the change.
+If a number differs, or if a row has the state `PROPOSED`, it stops. No release writes `PROPOSED`.
+Changes that ran before this one stay in the database, so do not start the previous release on it.
+
+1. Follow [If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails). Restore the database before you start the previous release.
+2. Report the error of the Job log and the version of the previous release to the maintainers. Do not send the content of a row.
+
+Do not change the table by SQL.
+
+**To go back.** The previous release cannot write the new form. Restore the database from the restore point first.
+[If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) has the steps. An image or Helm rollback does not undo the change.
+
+#### 🔴 Stop every role before you upgrade practice definitions
+
+- **When:** before the window, in the window
+- **Action:** Verify a database backup. Stop every role before you run the migration. Start all roles with the new release.
+
+The migration removes `reads.contract` and `scan.reads.contract` from stored practice versions, catalog entries and comparison bases.
+Only the pre-upgrade backup retains the source contract version of each earlier practice version.
+The migration keeps the source names and the meaning of each version.
+The previous release requires the removed fields.
+To return to that release, stop every role and restore the verified pre-upgrade backup.
+
+Remove the `contract` line from both sets of reads in practice files and API requests before you send them to the new release.
+
+#### 🔴 Stop every role before the operator statement and the last restore move
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, verify the database backup, run the migration, then start every role on the new release.
+
+The migration moves two things out of the table `instance_settings`. You run no SQL.
+The text of **Who runs this server** goes to the table `operator_statement`, and the last restore goes to `database_restore`.
+The texts and the times stay the same. A person who dismissed the notice of the last restore does not see it again.
+
+Do not keep a server of the previous release running after the migration. It cannot read these values.
+
+**If the migration stops.** Follow [If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails).
+If the error names a null value in `database_restore`, the database has only one of the two times of its last restore.
+Read `restored_at` and `restore_point` in `instance_settings`, and report both with the error of the Job log to the maintainers.
+
+**To go back.** Restore the database from the restore point of this window before you start the previous release.
+
+#### 🔴 Stop every role before the upgrade changes how Outline collection access is stored
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, back up the database, run the migration, then start every role on the new release.
+
+The previous release cannot read the new values that record when members of the Outline workspace can read a collection.
+Existing collections get no new access from the migration. Hephaestus checks the permission when it next reads the list of collections.
+
+To return to the previous release, stop every role and restore the database from the backup you took before the migration.
+Then start every role on the previous release.
+
+#### 🔴 Stop every role before an Outline collection can be deleted
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
+
+The database now accepts the state `DELETED` for an Outline collection. You run no SQL.
+A server of the previous release does not know this state, so it cannot read such a collection.
+
+To go back to the previous release, first restore the database from the restore point of this window.
+[If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) has the steps.
+
+#### 🔴 Stop every role before the unused advice tables go
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
+
+The migration drops five empty tables that held lasting advice to one person. No release wrote to them.
+It also removes the names of these tables from every person-data request, so an open request continues on the new release.
+A server of the previous release still expects the tables, so none can run beside the new release.
+
+If you set `hephaestus.practices.advice.writable-workspace-ids` or `hephaestus.practices.advice.allow-without-erasure-listener`, remove it. The new release does not read it.
+
+The migration first checks that no advice is stored.
+If one of the five tables has a row, the upgrade stops before its first step and does not change the database.
+You do not have to restore a backup. Start the previous release again.
+If the same window also upgraded PostgreSQL to 19, follow [Return to PostgreSQL 18](https://docs.hephaestus.build/admin/upgrade#return-to-postgresql-18) before you start the previous release.
+Each row of the other four tables belongs to a row of `practice_advice`. Count those rows in the application database:
+
+```sql
+SELECT workspace_id, count(*) FROM practice_advice GROUP BY workspace_id;
+```
+
+These rows are about people, and something other than Hephaestus stored them.
+If the rows can go, delete them, and start the upgrade again:
+
+```sql
+DELETE FROM practice_advice;
+```
+
+This also deletes the texts, the references and the receipts of that advice.
+
+To go back to the previous release after the migration ran, first restore the database from the restore point of this window.
+[If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) has the steps.
+
+#### 🔴 Stop every role before the upgrade to account ownership of runs
+
+- **When:** in the window
+- **Action:** Stop all roles. Apply the migration before you start the new roles.
+
+The migration stops if a run without a workspace is not a report draft.
+The account generation does not identify its owner.
+If the migration stops, keep the old version and check the affected runs before you try again.
+To return to the old version after a personal answer has a run, restore the verified backup from before the upgrade.
+
+#### 🔴 Stop every role before practice question reviews go away
+
+- **When:** before the window
+- **Action:** Remove the questions from each affected practice. Dismiss each waiting proposal that has questions. You can first save a new proposal without them. Stop every role before the migration.
+
+Check the instance catalog, the current versions of practices, and the waiting proposals in each workspace.
+If you need the questions in order, use a workflow.
+If the migration names a practice, make the change in the previous release and run the migration again.
+Earlier versions and dismissed proposals keep their saved definitions. After the upgrade, versions with questions appear as unreadable.
+
+#### 🔴 Replace practice scripts that a workspace wrote or changed
+
+- **When:** before the window, after the upgrade
+- **Action:** Rehearse the migration on a copy. After the upgrade, ask workspace admins to look for stopped practices in **Practice setup**.
+
+The migration gives each unchanged copy of a catalog practice a new version with the workflow of this release.
+It stops each practice whose current version has another script, also one that an instance admin wrote in the catalog.
+The text and the observations of the practice stay.
+While the catalog has a script that an instance admin wrote, it also stops a copy of that practice with an older shipped script.
+If an instance admin put the shipped script back after a workspace took theirs, an unchanged copy in that workspace gets the workflow of this release, and only its earlier version keeps the script.
+A workspace admin saves new instructions or a workflow, publishes that version, and resumes the practice.
+[Switch practice reviews to workflows](https://docs.hephaestus.build/admin/upgrade#switch-practice-reviews-to-workflows) has the steps.
+
+#### 🔴 Stop every role, and update API callers of the default feedback mode
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release. Update each program that reads or changes the default feedback mode of a workspace.
+
+This release moves the default feedback mode of a workspace, and its switch for the copy on the work, into the table `practice_settings`.
+The migration Job moves the values by itself. You run no SQL.
+
+Do not keep a server of the previous release running after the migration.
+It cannot read a workspace, because the columns `practice_default_feedback_mode` and `work_copy_enabled` of the table `workspace` are gone.
+
+**API callers.** Do nothing if only the web app uses these addresses.
+
+| Before | After |
+| --- | --- |
+| `defaultFeedbackMode`, `defaultFeedbackModeOverride` and `workCopyEnabled` in `GET /workspaces/{workspaceSlug}/practices/review-settings` | The same fields in `GET /workspaces/{workspaceSlug}/practice-settings` |
+| `defaultFeedbackMode`, `workCopyEnabled` and `reset: ["DEFAULT_FEEDBACK_MODE"]` in `PATCH /workspaces/{workspaceSlug}/practices/review-settings` | The same fields in `PATCH /workspaces/{workspaceSlug}/practice-settings`, with the `ETag` of that address in `If-Match` |
+
+Read the new address first, and send the `ETag` of that answer in `If-Match`.
+Do not send an `ETag` of the old address to the new one.
+The new address answers 412 if its settings changed after you read them, and 428 to a request without `If-Match`.
+
+The old address is gone.
+
+**AI clients.** `get_practice_settings` returns the default feedback mode. `get_review_settings` no longer returns it.
+`set_default_feedback_mode` needs the `etag` of `get_practice_settings`.
+
+**If the migration stops.** The migration compares both values of each workspace with its row in `practice_settings` before it removes the columns.
+If a row is missing or has another value, it stops and gives the number of these workspaces.
+Changes that ran before this one stay in the database, so do not start the previous release on it.
+
+1. Follow [If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails). Restore the database before you start the previous release.
+2. Report the error of the Job log and the version of the previous release to the maintainers.
+
+Do not change the tables by SQL.
+
+**To go back.** The previous release needs the old columns. Restore the database from the restore point first.
+[If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) has the steps. An image or Helm rollback does not undo the change.
+
+#### 🔴 Stop every role before the practice settings get their own table
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
+
+This release stores the time when a workspace got its copy of the practice catalog in the new table `practice_settings`.
+The table has one row for each workspace, also for a workspace that never got a copy.
+The migration Job fills it by itself. You run no SQL.
+
+Do not keep a server of the previous release running after the migration.
+It cannot read a workspace, because the column `practice_catalog_installed_at` of the table `workspace` is gone.
+
+**If the migration stops.** The migration compares each workspace with its new row before it removes the column.
+If a row is missing or has another time, it stops and gives the number of these workspaces.
+Changes that ran before this one stay in the database, so do not start the previous release on it.
+
+1. Follow [If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails). Restore the database before you start the previous release.
+2. Report the error of the Job log and the version of the previous release to the maintainers.
+
+Do not change the table by SQL.
+
+**To go back.** The previous release needs the old column. Restore the database from the restore point first.
+[If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) has the steps. An image or Helm rollback does not undo the change.
+
+#### 🔴 Stop every role for the practice workflow upgrade
+
+- **When:** before the window, in the window, after the upgrade
+- **Action:** Export custom workflows that use `workflow.json`. Stop all runtime roles before the upgrade. Publish replacement workflows after the upgrade.
+
+The migration ends open reviews. Practices with old workflow packages switch to Standard.
+It clears the calls of earlier reviews and the record of which sources a review read for each result.
+The results, feedback, model usage and cost of earlier reviews stay.
+A practice that used a workflow of the catalog also runs the default workflow, until a workspace admin accepts the new one.
+To accept it, the admin opens **Practice setup**, selects **Catalog updates** and uses the version on offer.
+Workspace admins can use the exports to write TypeScript replacements for their own workflows.
+See the [workflow guide](https://docs.hephaestus.build/contributor/write-a-workflow).
+
+To go back to the previous release, first restore the database from the restore point of this window.
+[If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) has the steps.
+
+#### 🔴 Stop every role before practices from a repository become editable in Hephaestus
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
+
+A workspace can no longer keep its practices in a practice repository.
+The migration makes each practice that a repository edited an ordinary practice. You run no SQL.
+Its text, versions, feedback mode, position and observations stay as they are.
+A practice that nobody reviews because its folder was removed stays that way.
+The configuration history of the workspace gets one entry for each of these practices.
+The migration also deletes the stored settings and sync reports of each practice repository.
+
+Do not keep a server of the previous release running after the migration. It reads a column that the migration removed.
+
+Tell the admins of a workspace that used a practice repository:
+
+- A later change in the repository changes no practice. Edit the practices in **Practice setup**, or use an [MCP client](https://docs.hephaestus.build/admin/mcp-clients) to change many at once.
+- If a token-managed workspace monitors the repository only for its practices, [stop monitoring it](https://docs.hephaestus.build/user/workspace#stop-monitoring-a-repository).
+- If a GitHub App workspace monitors the repository only for its practices, remove the repository from the [app installation on GitHub](https://docs.hephaestus.build/user/workspace#repositories).
+
+Remove these calls from scripts and MCP clients. The routes answer 404, and the tools are unknown:
+
+- each route under `/api/workspaces/<slug>/practice-repository`
+- the MCP tools `get_practice_repository` and `sync_practice_repository`
+
+**To go back.** The previous release needs the column that the migration removed. Restore the database from the restore point first.
+[If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) has the steps. An image or Helm rollback does not bring the column back.
+
+#### 🔴 Stop every role before practice version identity is removed
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
+
+The upgrade drops the growth point table and the portable identity and comparability class of each practice version.
+The previous server cannot run on the new schema, because it still writes these columns.
+To return to the previous release, restore the pre-upgrade backup and follow the erasure recovery procedure before you reopen access.
+
+#### 🔴 Stop every role before the store for sent boards is added
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, verify the database backup, run the migration, then start every role on the new release.
+
+Plan a short off-peak stop. The migration adds two tables for the boards that members send for a review.
+An older server does not know them and would fail an erasure request that names them.
+The migration also gives team items and captured work one shared sequence for their ids.
+To return to the previous release after a member sent a board, restore the verified database backup from before the migration.
+
+#### 🔴 Stop every role before two instance settings move
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, verify the database backup, run the migration, then start every role on the new release.
+
+Plan a short off-peak stop. The migration moves the public activity setting and the start of the review history to tables of their own.
+Both keep their values. An older server cannot read the instance settings after the migration.
+To go back to the previous release, first restore the database from the restore point of this window.
+[If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) has the steps.
+
+#### 🔴 Stop every role before the public address moves
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, verify the database backup, run the migration, then start every role on the new release.
+
+The migration moves the public address, its confirmation time and the hold on provider changes to one table.
+It keeps their values and revision. An older server cannot read these settings after the migration.
+To go back, first restore the database from the restore point of this window.
+[If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) has the steps.
+
+#### 🔴 Stop every role before the last instance settings get their own table
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, verify the database backup, run the migration, then start every role on the new release.
+
+The migration renames the table `instance_settings` to `public_usage_policy`. You run no SQL.
+The switch of **Statistics** stays the same.
+The migration also removes the table `release_start`. No release from `1.0.0-rc.31` on writes or reads it.
+
+Do not keep a server of the previous release running after the migration. It cannot read the switch.
+
+**If you restore a backup.** Use the restore files of the release that you install. This release closes the public pages in a backup from before and from after this migration.
+The file `restore-close-public-pages.sql` of an earlier release stops with an error on the new table and changes nothing.
+
+**To go back.** Restore the database from the restore point of this window before you start the previous release.
+
+#### 🔴 Take a verified backup before the approval records are deleted
+
+- **When:** before the window
+- **Action:** Take and verify a [database backup](https://docs.hephaestus.build/admin/backup-restore). Remove the label `approval` of `practice_review_first_delivery_seconds` from your own alert rules and dashboards.
+
+The upgrade deletes each approval and each rejection that an admin recorded under Approve first, with its author, time and note.
+A rollback of the migration stops, because the deleted records cannot be made again. Only the backup from before the upgrade can bring them back.
+
+Rejected feedback stays rejected, and nobody receives it. Withdrawals and restorations stay.
+A selector such as `approval="none"` finds no new samples after the upgrade, so an alert that uses it stays silent. The alert and the dashboard of the chart no longer use the label.
+
+#### 🔴 Remove the sync setting for server startup
+
+- **When:** before the window
+- **Action:** Remove `config.sync.runOnStartup` from your Helm site file. The chart rejects the key even when its value is `false`.
+
+Remove `SYNC_RUN_ON_STARTUP` and `HEPHAESTUS_SYNC_RUN_ON_STARTUP` from the server environment and `hephaestus.sync.run-on-startup` from server configuration if you set them.
+The server continues waiting jobs. If it missed one or more scheduled syncs, it requests one sync for the connection.
+
+#### 🔴 Update API callers that replace a token
+
+- **When:** before the window
+- **Action:** Update each program that replaces the token of a connection through the API. Do nothing if only the web app does this.
+
+One request replaces the token for each tool:
+
+| Before | After |
+| --- | --- |
+| `PATCH /workspaces/{workspaceSlug}/token` with `personalAccessToken` | `PUT /workspaces/{workspaceSlug}/connections/{connectionId}/token` with `token` |
+| `PUT /workspaces/{workspaceSlug}/connections/outline/token` with `token` | `PUT /workspaces/{workspaceSlug}/connections/{connectionId}/token` with `token` |
+
+`GET /workspaces/{workspaceSlug}/connections` gives the `id` of each connection.
+
+The answer is 204 without a body. Before, it was the workspace or the state of the Outline key.
+A key that Outline refuses, or a key of another Outline workspace, now gets 422. Before, it got 400.
+
+#### 🔴 Stop every role before the change to report erasure
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role. Verify the database backup. Run the migration. Start every role on the new release.
+
+The previous release relies on a database trigger to remove drafts when it erases a report from **Send feedback**.
+The new release does this work in the application.
+The migration removes the trigger and its function.
+It also prevents deletion of an account or workspace that still has reports.
+It checks both foreign keys against the existing reports and changes no report.
+
+Do not start a previous release on this schema.
+It can leave draft runs and links to erased reports in the database.
+
+**If the migration fails or you must go back**, keep every role stopped.
+Follow [If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails).
+Restore the database from the verified backup before you start the previous release.
+An image rollback alone leaves the new schema in place.
+
+#### 🔴 Stop every role before the report states change
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, verify the database backup, run the migration, then start every role on the new release.
+
+The migration changes `FILING` and `FILED` to `HANDED_OVER` in `product_feedback_filing`.
+The actions in `agent_action` keep their progress and leases.
+A previous server cannot read the new state.
+
+If the migration fails or you must go back, [restore the database](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) before you start the previous release.
+An image or Helm rollback does not change the report states.
+
+#### 🔴 Stop every role before a repository proof names its connection
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
+
+The migration keeps each proof that counts and checks their number. If the numbers differ, it stops and this step changes nothing.
+Changes that ran before this one stay in the database, so do not start the previous release on it. A second try gives the same result.
+Follow [If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) and report the error of the Job log to the maintainers.
+
+A server of the previous release cannot store what GitHub or GitLab says about a repository on the new schema, so its syncs fail.
+To return to the previous release, first restore the database from the backup for this upgrade.
+
+#### 🔴 Update research file readers and check earlier copies
+
+- **When:** before the window, after the upgrade
+- **Action:** Update file readers for schema version 3. Delete earlier copies and close their datasets. Choose unused UTC days for each new export.
+
+Before the upgrade, stop research exports. Earlier files can show private responses or another person's participation. Delete all copies and record closure under **Research datasets**. The upgrade cannot change downloaded files.
+
+Schema version 3 replaces `counts` with `minimumParticipants`, the configured minimum. A review has no `subjectScope`, `subjectParticipants` or `usage`. Its practices omit `itemsListed`, `listingComplete` and `assignments`. Practice versions omit `number`. The cutoff is a UTC date.
+
+After the upgrade, each workspace can export a UTC day only once. This includes days in earlier exports, even after closure. Save the file when you export it. Once the server records the export, it cannot issue another file for those days.
+
+#### 🔴 Check missing research releases before you resume exports
+
+- **When:** after the upgrade
+- **Action:** If recovery reported `COMPLETED_WITH_UNKNOWN_RELEASES`, check the dataset IDs in the recovery log with the research steward.
+
+The server reserves the days of each missing release in its workspace. For older journal entries without dates, it reserves every day through the day after release. The extra day covers a release that crossed UTC midnight.
+
+For recoveries before the server kept reservations, keep exports stopped in those workspaces until you can exclude every day of each missing release. Recovery cannot restore the link to participants. Check outstanding removals with the research steward.
+
+#### 🔴 Choose who can write to the backup repository before a restore
+
+- **When:** before the window
+- **Action:** With the new chart, set `postgresql.backup.readOnly` to `true` for a drill or `false` for live recovery.
+
+This release is the first with a chart that accepts `postgresql.backup.readOnly`.
+The chart requires this choice when `postgresql.backup.restore.enabled` is `true`.
+An upgrade without a restore needs no change.
+
+Use the signed chart that matches the backup.
+Older charts reject this setting, so omit it on those charts.
+For live recovery, use the live repository.
+For a drill with an older chart, [use independent copies](https://docs.hephaestus.build/admin/backup-restore#drill-with-an-older-chart).
+
+For a drill with the new chart, clear `privacyJournal.bucket` and use a read-only credential for the backup bucket.
+Keep `postgresql.backup.readOnly` set to `true` until you discard the clone, including while PostgreSQL replays the WAL.
+See the [isolated restore drill](https://docs.hephaestus.build/admin/backup-restore#isolated-restore-drill).
+
+#### 🔴 Stop every role before reviews and results record the kind of work
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
+
+Allow time to update the reviews, review assignments and results. A server of the previous release omits the kind of work when it inserts these rows. The new schema refuses those inserts.
+
+To return to the previous release, first restore the database from the backup for this upgrade.
+See [If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails).
+
+#### 🔴 Stop every role before the upgrade to shared run retries
+
+- **When:** in the window
+- **Action:** Stop all roles, apply the database migration and start the new roles. Install the updated alert rules.
+
+An older server does not read or clear the time of the next try.
+The new `HephaestusAgentRunEndDelayed` alert uses the time of the first failure on each open run.
+
+#### 🔴 Stop every role before you migrate practice reviews
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade procedure](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role before migration.
+
+When a review ends, the server removes its recorded index.
+For ended reviews, the migration deletes the file list and the list of texts that a review could cite.
+These lists contain file paths, commits and digests. They contain no file contents.
+The migration also deletes the list of places that the capture had no permission to read.
+The state and reason of each source and the quotes in each result stay.
+Only a database backup can restore the deleted lists.
+
+An open attempt can resume from its recorded copy.
+The migration also converts open jobs with sealed results, even if the server already removed their recorded index.
+Only an open job without sealed results and without `INDEX.json` in its current copy stays unchanged.
+The migration reports the number of these jobs.
+An attempt that cannot verify its copy stops with a capture failure.
+To go back, restore the verified database backup from before the upgrade.
+
+#### 🔴 Stop every role before the review engine changes
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
+
+The migration cancels open reviews, including reviews that wait for a source, a budget or a model.
+Hephaestus keeps finished results and sends no new feedback for these reviews.
+Let reviews finish before the stop if you need their feedback.
+
+To go back to the previous release, first restore the database from the restore point of this window.
+See [If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails).
+
+#### 🔴 Stop every role before review jobs get their attempt number
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
+
+The migration adds the column `attempt` to `review_job` and fills it from the runs of the jobs. You run no SQL.
+It rewrites the row of each job that a server ever claimed, all in one transaction.
+On a large installation, this can take longer, and every role stays stopped until it ends.
+A review that ran when you stopped the servers goes on after the upgrade, or runs again.
+
+A server of the previous release that still runs claims a review without this number.
+The new release then does not accept what that attempt reports, and the review can get stuck.
+If a server claims a review while the migration fills the column, the migration can fail and change no job.
+Then stop every role and run it again.
+
+To go back to the previous release, first restore the database from the restore point of this window.
+[If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) has the steps.
+
+#### 🔴 Stop every role before the outcome of a review job moves
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
+
+The migration moves why a review job ended, and how its measurement ended, from `review_job.output` to the new columns `outcome`, `measured_status` and `measured_error` of `review_job`. You run no SQL.
+
+A server of the previous release that still runs writes these values where the new release does not read them.
+Then a review can end with a less exact reason.
+A review whose measurement timed out can also end as complete, although it is not.
+The previous release also does not see the moved values.
+
+To go back to the previous release, first restore the database from the restore point of this window.
+[If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) has the steps. An image or Helm rollback does not move the values back.
+
+#### 🔴 Stop every role before reviews store their steps
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
+
+The migration adds the empty table `review_step` and its functions. You run no SQL, and it changes no existing row.
+
+A server of the previous release does not know the table.
+Thus, its erasure of a person leaves the steps of a review that a new server stored.
+Do not keep such a server running after the migration.
+
+To go back to the previous release, first restore the database from the restore point of this window.
+[If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) has the steps.
+
+#### 🔴 Stop every role before the server moves review decisions
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
+
+The migration copies the review decision of each item event into a separate table.
+It keeps the time of the next check for each waiting review.
+An old server can start a second review of the same event.
+To return to the previous release, restore the backup from before the upgrade.
+
+#### 🔴 Stop every role before the server takes over the checks on review results
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
+
+The server checks the scanned files before it writes a review or a result.
+The previous release relied on database triggers for these checks.
+To return to the previous release, restore the backup from before the upgrade.
+
+#### 🔴 Stop every role and update callers of the review settings
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop each role, run the migration, then start each role on the new release.
+
+The migration copies the repository mode, the people mode and the version of each workspace into `review_settings`.
+It checks each copy before it removes `review_scope_repositories`, `review_scope_people`, `practice_config_version` and `practice_cooldown_minutes` from `workspace`.
+It discards the old wait times. Remove `PRACTICE_REVIEW_COOLDOWN_MINUTES` if you set it.
+The wait between requests for a review of the same work is now 15 minutes.
+
+**API callers** must replace `/practices/review-settings` after `/workspaces/{workspaceSlug}` as follows.
+
+| Method | New path after the workspace |
+| --- | --- |
+| `GET`, `PATCH` | `/admin/review-settings` |
+| `POST` | `/admin/review-settings/scope-preview` |
+
+Read the settings first. Send the returned `ETag` in `If-Match` with each `PATCH`.
+A stale tag returns 412. A missing tag returns 428.
+Remove `cooldownMinutes`, `cooldownMinutesOverride` and `reset` from callers.
+To reset the scope, send `ALL` for both modes and empty lists for `selectedRepositories` and `accountIds`.
+
+**Diagnosis login.** If you use `hephaestus_reader`, run [the reader setup](https://docs.hephaestus.build/admin/monitoring#give-read-access-for-diagnosis) again.
+Read the version from `diagnosis.review_settings()`.
+
+**If the migration stops or you need the previous release**, restore the database first.
+Follow [If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails).
+A Helm rollback does not restore the columns or the wait times.
+
+#### 🔴 Stop every role before the review listener changes
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
+
+The migration Job changes the listener name in pending deliveries of completed reviews in `event_publication`.
+It leaves completed deliveries unchanged. You run no SQL.
+
+An older server that runs after the migration can save deliveries with the old listener name.
+The new release cannot deliver them. Slack can then offer a thread for review again.
+
+If the new release fails to start, keep every role stopped, correct the cause and start the new release again.
+To return to the previous release, restore the database from the restore point of this window first.
+An image or Helm rollback does not restore the listener names.
+See [If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails).
+
+#### 🔴 Do not repair the input `previous` in your own practice scripts
+
+- **When:** before the window
+- **Action:** Nothing to repair. This release replaces practice scripts with workflows. Follow **Replace practice scripts that a workspace wrote or changed** instead.
+
+A practice no longer gets its earlier result on the same work, so `previous` is gone.
+The upgrade stops each practice that has its own script, also one that reads `previous`.
+The practices that Hephaestus ships do not read it.
+
+#### 🔴 Stop every role before the server packages move
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
+
+This release moves almost every server class to a new package.
+The migration Job changes the class names in the saved deliveries of the `event_publication` table by itself. You run no SQL.
+It also converts each unfinished request to read what the server missed during a connection problem.
+
+The server is down from phase 1 until phase 3 is ready. Plan the window from these parts:
+
+- **Stop:** Running work can finish first. This takes at most `server.drainTimeoutSeconds` plus 2 minutes: 32 minutes by default, and 12 minutes in the `small` profile.
+- **Restore point:** The time depends on the size of your database. Measure it in the rehearsal.
+- **Migration:** The Job updates one table for this move.
+  In our test, 10,000 saved deliveries took less than one second, and 1,000,000 took about three minutes.
+  The bundled PostgreSQL usually restarts once, because each release builds its image again.
+- **Start:** A server has up to 12 minutes to become ready.
+
+If the new release does not start, keep every role stopped, correct the cause and start it again. The renames can stay.
+To go back to the previous release, first restore the database from the restore point of this window.
+[If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) has the steps. An image or Helm rollback does not undo the renames.
+
+Logger names change with the packages. A log level setting or a log search with an old package name no longer matches.
+The class name at the end of a logger name stays the same.
+
+Do not keep a server of the previous release running after the migration. It writes deliveries with the old names.
+The new release cannot read these names, so it never delivers them.
+Then a review can fail to start, a notification email can stay unsent, and the cleanup after a disconnected provider can stay pending.
+The alert `HephaestusEventPublicationsOverdue` then fires for the listeners with the old names.
+
+#### 🔴 Stop every role before silent mode moves
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, verify the database backup, run the migration, then start every role on the new release.
+
+The migration moves silent mode from the instance settings to a table of its own.
+It keeps the state, the reason, the time and the admin. If silent mode is off, it stays off.
+An older server cannot read silent mode after the migration.
+To go back, first restore the database from the restore point of this window.
+[If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) has the steps.
+
+If a script reads silent mode, change its request and its field names after the upgrade:
+
+| Before | After |
+| --- | --- |
+| `GET /api/admin/settings` | `GET /api/admin/settings/silent-mode` |
+| `silentModeEngaged` | `engaged` |
+| `silentModeReason` | `reason` |
+| `silentModeChangedAt` | `changedAt` |
+| `silentModeChangedByAccountId` | `changedByAccountId` |
+
+If you restore a backup on this release or a later one, use `restore-clone-lockdown.sql` from the chart of the release that you upgrade to.
+The file of an earlier release stops with an error after this migration.
+
+#### 🔴 Stop every role to upgrade the server and web app together for Practice reviews
+
+- **When:** before the window, in the window, after the upgrade
+- **Action:** Ask admins to remove any mark on a personal observation that they want to undo. Schedule a short [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades) outside peak hours. During the stop, upgrade the server and web app together. After the upgrade, ask admins to reload open Practice reviews tabs.
+
+The Observations and Problems tabs and their counts leave out personal reviews to keep a person's learning history private.
+Workspace admins and owners can still read operational findings.
+People can read their own observations in their Practice profile.
+
+If you use the Practice reviews API, expect shorter lists.
+Requests that read or mark a personal result or problem return 404.
+So does a trace that starts at a personal review, result or problem.
+Review traces of work and feedback leave out links to personal findings.
+The Reviews tab, the details of a piece of work and its API trace still list personal reviews.
+The Overview leaves the observations of personal reviews out of its figures.
+
+Existing marks stay in history and keep their effect.
+An incorrect mark on a personal observation still withholds the feedback that rests on it.
+Before the upgrade, an admin can undo the mark with **Remove mark** on the observation.
+After the upgrade, the web app cannot open that observation.
+An admin can then remove the mark only through the API, with a `DELETE` request to `/api/workspaces/{workspaceSlug}/practices/reviews/results/{resultId}/marks/{markId}` and a JSON body with a `reason`.
+This query lists the active marks on personal observations, without the reasons:
+
+```sql
+SELECT w.slug, m.result_id, m.id AS mark_id, m.kind, m.created_at
+FROM result_mark m
+JOIN result r ON r.id = m.result_id AND r.workspace_id = m.workspace_id
+JOIN review v ON v.id = r.review_id AND v.workspace_id = r.workspace_id
+JOIN workspace w ON w.id = m.workspace_id
+WHERE v.audience = 'PERSONAL' AND m.removed_at IS NULL
+ORDER BY w.slug, m.created_at;
+```
+
+The stop keeps every server on the same access rule when the web app starts again.
+This change needs no database migration.
+
+#### 🔴 Stop every role before a model call names its step
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
+
+The migration adds one nullable column to `llm_usage_event` for the step of a call.
+PostgreSQL holds a short table lock to add the column. It does not rewrite the table or change previous calls.
+A server of the previous release does not check the step of a call.
+
+To go back to the previous release, first restore the database from the restore point of this window.
+
+#### 🔴 Stop every role before practices can be stopped
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, verify the database backup, run the migration, then start every role on the new release.
+
+Plan a short off-peak stop. The migration changes no practice and no feedback.
+It lets the database store a stopped practice, and an older server cannot read that state.
+To go back to the previous release, first restore the database from the restore point of this window.
+[If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) has the steps.
+
+#### 🔴 Stop every role before the upgrade to new reasons of a review
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, verify the database backup, run the migration, then start every role on the new release.
+
+The migration adds five reasons to the check on `review`. It reads each row of that table one time, and other writes can continue.
+The previous server cannot read the new reasons.
+The rollback stops before it changes anything if a record has a new reason. Then restore the verified backup from before the upgrade.
+
+#### 🔴 Stop every role before a message can be stopped
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
+
+From this release on, Hephaestus can stop a message whose attempt has not started to send it.
+The column `wanted` of `agent_action` then holds the value `NOT_SENT`.
+The migration Job allows this value. It changes no row, and it sends nothing. You run no SQL.
+
+Do not run a server of the previous release beside the new one. It cannot read the new value.
+
+**To go back.** Restore the database from the restore point before you start the previous release.
+[If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) has the steps. An image or Helm rollback does not undo the change.
+
+#### 🔴 Stop every role before the stopped GitLab projects move
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
+
+This release stores the stopped GitLab projects with the workspace. Earlier releases stored them in the settings of the GitLab connection.
+The migration Job moves each stopped project by itself. You run no SQL.
+It deletes the stopped projects of workspaces that were purged earlier. It makes no call to GitLab.
+
+Do not keep a server of the previous release running after the migration.
+It does not know the new place of the stopped projects.
+
+**To go back.** The previous release cannot read the stopped projects in their new place. Restore the database from the restore point first.
+[If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) has the steps. An image or Helm rollback does not move the stopped projects back.
+
+#### 🔴 Take a verified backup before stored tool outputs are removed
+
+- **When:** before the window
+- **Action:** Take and verify a [database backup](https://docs.hephaestus.build/admin/backup-restore). Count the stored outputs.
+
+The upgrade replaces each output of a context tool that an earlier release stored in a conversation by a note of what was read or run, and when.
+It also replaces the text of each stored conversation summary, because a summary can quote such an output.
+Messages, answers and deleted entries do not change.
+If the migration fails, follow [If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails).
+
+In a measurement, the conversion of 100,000 outputs of about 8 KB each took between five and six minutes.
+In phase 2 of a [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades), the servers stay stopped during this time.
+On a pull-based host, the new server starts beside the migration. It waits up to 10 minutes for it, and then stops and starts again.
+Before the upgrade, count the outputs in the database:
+
+```sql
+SELECT count(*) FROM conversation_entry
+WHERE kind = 'TOOL_RESULT' AND redacted_at IS NULL
+  AND payload -> 'message' ->> 'toolName' IN ('read', 'bash', 'load_context', 'fetch_context');
+```
+
+If the count is above 500,000, set a longer `--timeout` than `45m` in phase 2 of the stopped upgrade.
+On a pull-based host with a count above 100,000, keep the timer stopped and do the stopped upgrade by hand.
+
+A rollback of the migration stops, because the removed text cannot be made again. Only the backup from before the upgrade can bring it back.
+
+#### 🔴 Stop every role before a sync can continue on another server
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
+
+A server of the previous release would end a waiting sync as failed after two minutes. It also does not check whether another server continues its sync.
+So do not run both releases at the same time.
+
+The migration adds the columns `held_by`, `lost` and `again` to the table `sync_job`. You run no SQL.
+A sync that runs when you stop the servers ends as canceled or failed, as before. Its next scheduled sync runs as usual, or select **Sync now**.
+A sync whose server was killed can still show as running. If it is an Outline sync, it continues on the new release about three minutes after its last sign of life.
+If it is a sync of another tool, the new release ends it as failed within about an hour.
+
+A collection whose read failed no longer starts a sync after five minutes. The next sync reads it again, and **Sync now** starts one.
+
+Remove the environment variable `OUTLINE_SYNC_CATCH_UP_DELAY` if you set it. Its earlier name is `HEPHAESTUS_INTEGRATION_OUTLINE_SYNC_CATCH_UP_DELAY`.
+The property `hephaestus.integration.outline.sync.catch-up-delay` is gone too. Hephaestus ignores each of them.
+
+**To go back.** Restore the database from the backup for this upgrade before you start the previous release.
+
+#### 🔴 Stop every role before team questions, decisions and guidance are deleted
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, verify the database backup and run the migration. Start all roles on the new version.
+
+The migration deletes this data of every team in every workspace:
+
+- the questions that members asked about a team review, and the answers;
+- the decisions that a team recorded, with their notes;
+- the guidance that Hephaestus wrote for a team, with its earlier versions;
+- the team feedback that Hephaestus wrote from one of these.
+
+It also ends each finished data export of a person who asked a team question. That person can request a new export.
+A person who wants to keep their own team questions can download a data export before the window.
+That export does not hold the team decisions that the person recorded. Those are only in the answer to an access request, which the person downloads. Before the window, deliver each open access request and ask the person to download it.
+The reviews and conversations of each person stay. The upgrade also deletes the team reviews themselves: see the entry about team projects.
+
+A server of the previous release still reads and writes this data, so none can run beside the new release.
+The new release cannot show or export the deleted data. The way back is the database backup from this window, with the previous release.
+[If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) has the steps.
+
+#### 🔴 Stop every role before the review writer changes
+
+- **When:** before the window, in the window
+- **Action:** Restore the default review writer and let it finish pending work. Remove the names below from your own dashboards, alert rules and alert routes. Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades).
+
+If you set a different writer under `hephaestus.practice-review.feedback-producer`, remove those settings on the previous release.
+Keep `hephaestus.mentor.review.enabled=true` until the earlier work finishes.
+Take a new recovery point, stop every role and run the migration.
+
+The migration stops if a review, job, event, request, attempt or open record still needs the earlier writer.
+If it reports **Unfinished feedback**, restore the previous release and its database from the recovery point.
+If a suspended workspace has pending work, ask its admin to [resume the workspace](https://docs.hephaestus.build/user/workspace#resume-a-suspended-workspace).
+Let the previous release finish the work. Then take a new recovery point and try again.
+
+The upgrade removes the input copies that the earlier writer used.
+The previous release cannot run on the new schema.
+The upgrade keeps completed reviews and feedback that is ready to send.
+Start all roles on the new release.
+
+The release removes these alerts, metrics and log records of the earlier writer.
+Remove them from your own dashboards, alert rules, alert routes and log searches.
+An alert rule that reads a removed metric finds no data.
+
+| Kind | Removed name |
+| --- | --- |
+| Alert | `HephaestusMentorReviewStalled` |
+| Alert | `HephaestusMentorReviewWaitingReadFailing` |
+| Alert | `HephaestusWorkPlaceHandoffFailing` |
+| Metric | `mentor_review_waiting_seconds` |
+| Metric | `mentor_review_waiting_read_failed_total` |
+| Metric | `mentor_review_request_ended_total` |
+| Metric | `mentor_review_outcome_total` |
+| Metric | `mentor_review_check_refused_total` |
+| Metric | `agent_job_work_place_handoff_total` |
+| Log record | `mentoring.review.request.ended` |
+| Log record | `mentoring.review.waiting.read.failed` |
+| Log record | `mentor.review.check_refused` |
+
+These metrics stay, but new reviews no longer count under some label values.
+Remove a selector that names only these values:
+
+| Metric | Label | Values without new counts |
+| --- | --- | --- |
+| `mentor_review_pass_failures_total` | `step` | `timeouts` |
+| `mentor_review_call_refused_total` | `refusal` | `consent_changed` |
+| `mentoring_events_total` | `kind` | `REVIEW_REQUEST_ENDED`, `REVIEW_WAITING_READ_FAILED` |
+| `mentor_review_event_total` | `reason` | `owner_refused`, `author_not_consenting`, `author_not_member` |
+| `agent_job_feedback_producer_total` | `producer` | `mentor`, `work_place` |
+| `agent_job_feedback_producer_total` | `reason` | `not_selected`, `owner_bound`, `unsupported_route`, `no_linked_author`, `several_authors`, `author_inactive`, `author_not_member`, `author_not_consenting`, `owner_refused` |
+
+The log record `mentoring.review.event.taken` carries the same reason values.
+
+#### 🔴 Remove the setting and the scripts for the end of team work
+
+- **When:** in the window
+- **Action:** Remove `HEPHAESTUS_TEAM_WORK_KEEP_AFTER_PROJECT_END` (Helm `config.teamWorkKeepAfterProjectEnd`) before you start the new release. Remove the scripts that set an end of team work.
+
+The routes `PUT /workspaces/{slug}/admin/team-work/retention` and `PUT /workspaces/{slug}/admin/team-projects/{teamProjectId}/work-end` do not exist any more.
+The migration deletes the ends and the settings together with the team projects.
+
+#### 🔴 Stop every role before teams refer to their organization by ID
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
+
+This release stores each team with the ID of its GitHub organization or GitLab group. Earlier releases stored the name.
+The migration Job sets the ID and removes the stored name. You run no SQL.
+
+The Job sets the ID only when the stored data shows which organization a team belongs to.
+Each other team is missing from its workspace until the next team sync finds it. Its settings stay.
+If no sync finds a team in the 30 days after the upgrade, a daily job deletes it.
+The job waits longer when a workspace with settings for the team has not finished a team sync since the upgrade.
+
+Do not keep a server of the previous release running after the migration. It reads and writes the column that the Job removed.
+
+**To go back.** The previous release needs the names that the Job removed. Restore the database from the restore point first.
+[If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) has the steps. An image or Helm rollback does not bring the names back.
+
+#### 🔴 Stop every role before the sources of feedback and answers move
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Keep all roles stopped until the migration ends.
+
+The migration keeps the feedback citations in place and adds the sources of conversation answers.
+It checks the records before it removes the two old tables for answers.
+The previous release cannot read the new table.
+To return to that release, restore the verified backup from before the upgrade.
+
+#### 🔴 Stop every role before the outbox takes over thread changes
+
+- **When:** in the window, after the upgrade
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role and verify the database backup before the migration. Start all roles on the new release. Change `RESOLVE_FEEDBACK_THREAD` to `WORK_THREAD` in your dashboards, alerts and SQL.
+
+The migration Job moves the delivery records from `feedback_thread_resolution` to `thread_message`.
+It changes the kind of the stored actions in `agent_action`. It makes no call to GitHub or GitLab.
+After the upgrade, each waiting action checks the thread again before it writes.
+
+Update custom SQL that reads `feedback_thread_resolution`.
+Join `thread_message` on `workspace_id` and `id`.
+Read `actor`, `generation`, `provider` and `resolve_written` from `thread_message`.
+Use `coalesce(wanted, false)` for the old `resolved` value.
+For `state`, use `CASE WHEN stop_reason IS NOT NULL THEN 'STOPPED' WHEN wanted IS DISTINCT FROM seen THEN 'PENDING' ELSE 'DONE' END`.
+A null `wanted` with a null `seen` does not confirm a thread change.
+
+If a record is missing or the action counts differ, the migration stops.
+Follow [If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails).
+Report the error in the Job log and the version of the previous release. Keep the row contents private.
+
+To go back, restore the verified backup before you start the previous release.
+An image or Helm rollback cannot undo the migration.
+
+#### 🔴 Stop every role before practice trials get their own review kind
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
+
+The migration gives existing trials the review kind `TRIAL`.
+The previous server cannot read this kind.
+To return to the previous release, restore the backup from before the upgrade.
+
+#### 🔴 Tell the members of monitored Slack channels about practice trials
+
+- **When:** after the upgrade
+- **Action:** Tell the members of each monitored Slack channel that a workspace admin can try a practice on a thread, and then reads the lines that the trial quotes.
+
+This applies only if a workspace monitors Slack channels.
+The notice in a newly monitored channel, the App Home and the Slack settings give this information.
+Hephaestus does not post a new notice in a channel that it already monitors.
+A person who does not agree can turn off the use of their messages in the Slack settings.
+
+#### 🔴 Upgrade to 1.0.0-rc.31 first from an older release
+
+- **When:** before the window
+- **Action:** If the installed release is older than 1.0.0-rc.31, upgrade to 1.0.0-rc.31 first, as the [upgrade path](https://docs.hephaestus.build/admin/compatibility-policy#upgrade-path) describes.
+
+The migration refuses a database from a release before 1.0.0-rc.31 before it writes anything.
+It logs `database.migration.below_upgrade_floor` and names the release to install. The installed release can keep running.
+A release before 1.0.0-rc.26 needs 1.0.0-rc.26 before 1.0.0-rc.31. The upgrade path lists each step.
+
+#### 🔴 Remove `publicWorkspaceHosts` from the site values
+
+- **When:** before the window, after the upgrade
+- **Action:** Delete `publicWorkspaceHosts` from `site.yaml`, also when it is `false`. If it was `true`, add a redirect of your own for the old links, or tell your users the new addresses.
+
+A workspace has one address: `<host>/w/<short name>`. The chart refuses the removed value.
+
+| Where | Before | After |
+| --- | --- | --- |
+| Site values | `publicWorkspaceHosts.enabled` | removed |
+| Installer option | `--public-workspace-hosts` | removed |
+| Installer option | `--dns01-issuer` | removed |
+| Environment variable | `HEPHAESTUS_WORKSPACE_PUBLIC_HOSTS_ENABLED` | removed |
+| Environment variable | `HEPHAESTUS_WORKSPACE_PUBLIC_HOSTS_BASE_DOMAIN` | removed |
+
+**Before the upgrade,** delete the value from `site.yaml`. With the pull-based deployment, delete it from `/etc/hephaestus/chart.yaml`.
+The installer of earlier releases wrote the value into each new `site.yaml`, so look for it on every host.
+The running release also accepts a file without it, and then has no workspace hosts.
+The pull-based deployment applies the file at its next run, so prepare the redirects below before you delete a value that was `true`.
+
+**If the value was `false`,** do nothing more.
+
+**If the value was `true`,** links to `<short name>.<host>` no longer reach Hephaestus after the upgrade.
+This includes links in earlier email, Slack messages and provider comments.
+Sign-in, OAuth callbacks and webhooks always used `<host>`, so they do not change.
+
+To keep the old links, redirect each old host name in front of Hephaestus, at your proxy or at the Gateway.
+The redirect is for links that people open, not for API clients or webhooks. Those must use `<host>`.
+On one host with k3s, do these steps:
+
+1. Keep the wildcard DNS record, the wildcard certificate and its DNS-01 issuer.
+2. On each later run of the installer, pass the installed certificates with `--certificates FILE`. [Run the installer](https://docs.hephaestus.build/admin/k3s#2-run-the-installer) shows how to copy them.
+   The installer refuses `--extra-host NAME` together with `--certificates`. If you use an extra host name, do these steps too:
+   - In the route of `NAME`, add a second entry to `parentRefs` with `sectionName: websecure`. Keep the entry of the listener `NAME`.
+   - In the file, add `NAME` to `dnsNames` of the certificate `hephaestus-tls`. The DNS-01 issuer must have access to the DNS zone of `NAME`.
+   - Run the installer with the file and without `--extra-host NAME`.
+   - Remove the entry of the listener `NAME` from the route.
+3. Apply one route for each workspace. Replace `acme` and `hephaestus.example.com`.
+
+   ```yaml
+   apiVersion: gateway.networking.k8s.io/v1
+   kind: HTTPRoute
+   metadata:
+     name: acme-redirect
+     namespace: traefik
+   spec:
+     parentRefs:
+       - name: traefik-gateway
+         namespace: traefik
+         sectionName: websecure
+     hostnames:
+       - acme.hephaestus.example.com
+     rules:
+       - matches:
+           - path:
+               type: PathPrefix
+               value: /
+         filters:
+           - type: RequestRedirect
+             requestRedirect:
+               scheme: https
+               hostname: hephaestus.example.com
+               path:
+                 type: ReplacePrefixMatch
+                 replacePrefixMatch: /w/acme
+               statusCode: 301
+   ```
+
+4. Check one old link: `curl -sI https://acme.hephaestus.example.com/activity` answers with `location: https://hephaestus.example.com/w/acme/activity`.
+
+If you keep no old links, remove the wildcard DNS record.
+On one host with k3s, run the installer with `--standard-certificates` for a certificate of `<host>` alone. `Let's Encrypt` must then reach the host on port 80.
+Remove the DNS-01 issuer and its DNS credential when nothing else uses them.
+If the host has no path from the internet on port 80, keep your certificate and pass its manifest with `--certificates FILE`.
+
+#### 🔴 Stop every role before the server takes over Slack authorization at a workspace pause
+
+- **When:** in the window
+- **Action:** Stop every server role before the migration. Start only the new release after the migration.
+
+Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades).
+The migration removes the database trigger that ends Slack authorization when a workspace leaves the active state.
+The previous server depends on this trigger.
+Without it, the previous server could send a Slack answer from before a pause after the workspace resumes.
+
+To return to the previous release, stop every server role first.
+Restore the database from the backup that you made before the upgrade.
+Then start the previous release.
+
+#### 🔴 Stop every role before the event of a resumed workspace gets its new name
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
+
+The migration Job changes the event name in the saved deliveries of resumed workspaces in `event_publication`.
+You run no SQL.
+
+An older server that runs after the migration can save a delivery with the old event name.
+The new release cannot deliver it, and the row stays in `event_publication`.
+The workspace can miss a sync. The hourly check still updates the notices of the workspace.
+
+If the new release fails to start, keep every role stopped, correct the cause and start the new release again.
+To return to the previous release, restore the database from the restore point of this window first.
+An image or Helm rollback does not restore the event name.
+See [If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails).
+
+#### 🔴 Update log searches that use `integration.scope.id`
+
+- **When:** after the upgrade
+- **Action:** Change each log search and log alert of your own from `context.integration.scope.id` to `context.workspace.id`. Do nothing if you have none.
+
+The log records of failed, late and dropped provider events and of GitLab sync conflicts named the workspace in `integration.scope.id`.
+They now name it in `workspace.id`, as other records do.
+The alerts and dashboards that Hephaestus ships do not use the old key.
+
+#### 🔴 Stop every role before the upgrade removes the destination from workspace rename records
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, verify the database backup, run the migration, then start every role on the new release.
+
+The migration drops `workspace_slug_history.new_slug`.
+It keeps each row with the workspace ID, previous address and time of the rename.
+The previous release reads and writes the deleted column.
+To go back, restore the verified backup from before the migration.
+
+#### 🔴 Stop every role before the sync state leaves the workspace
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
+
+The migration copies the repository selection and the times of the last syncs of each workspace that is not purged into the table `workspace_sync_state`.
+It checks each copy before it removes the columns from `workspace`. If a copy differs, it stops and this step changes nothing.
+Changes that ran before this one stay in the database, so do not start the previous release on it. A second try gives the same result.
+Follow [If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) and report the error of the Job log to the maintainers.
+
+It also removes `workspace.users_synced_at`, which nothing reads.
+A server of the previous release cannot run on the new schema, because it still reads these columns.
+To return to the previous release, first restore the database from the backup for this upgrade.
+
+#### 🔴 Stop every role before workspaces can start without Git
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, verify the database backup, run the migration, then start every role on the new release.
+
+Earlier versions expect a Git account on each workspace. The migration keeps existing accounts and adds a table for workspace invitations.
+
+**To go back.** The last change set blocks rollback. Stop every role and restore the database from the restore point for this upgrade window. Then start the previous release.
 
 ### v1.0.0-rc.30
 
@@ -5418,17 +7919,17 @@ HEPHAESTUS_MENTOR_AGENT_PULL_POLICY=IF_NOT_PRESENT
 
 ### Normal Startup Migrations
 
-| Component | Tool | Notes |
-|-----------|------|-------|
+| Component       | Tool      | Notes                                                                                                                      |
+| --------------- | --------- | -------------------------------------------------------------------------------------------------------------------------- |
 | Database schema | Liquibase | Follow the [database migration instructions](https://docs.hephaestus.build/admin/compatibility-policy#database-migrations) |
 
 ### Manual (Action Required)
 
-| Component | How | Notes |
-|-----------|-----|-------|
-| Database cutover | Follow the target release's migration entry | Complete any required procedure before starting the new runtime roles |
-| Environment variables | Check release notes | New config may be required |
-| Helm chart | Check the chart values of the target release | Values may be added or renamed |
+| Component             | How                                          | Notes                                                                 |
+| --------------------- | -------------------------------------------- | --------------------------------------------------------------------- |
+| Database cutover      | Follow the target release's migration entry  | Complete any required procedure before starting the new runtime roles |
+| Environment variables | Check release notes                          | New config may be required                                            |
+| Helm chart            | Check the chart values of the target release | Values may be added or renamed                                        |
 
 ---
 
@@ -5459,12 +7960,12 @@ Liquibase normally runs each changeset in a transaction. A changeset with `runIn
 can fail after applying some statements. Earlier completed changesets also remain applied.
 Do not assume that a failed upgrade rolled back or that the previous application can read its schema.
 
-| Symptom in the log | What it means | What to do |
-| --- | --- | --- |
-| `Could not acquire change log lock` | A migration is active, or an interrupted process left its lock. | Follow [stale lock recovery](https://docs.hephaestus.build/admin/runtime-roles#one-migration-at-a-time) with the target release image. Never clear an active migration process's lock. |
-| `Validation Failed: … checksums do not match` | A changelog file that already ran was edited. Released changelogs are immutable for exactly this reason. | Restore the file to its released content and fix forward with a *new* changelog. Do not `clearCheckSums` on production to make the error go away — it tells Liquibase to trust a file whose applied effect you no longer know. |
-| A constraint or `NOT NULL` addition fails | Existing rows violate the new constraint. Migration tests do not cover every installed dataset. | Report the failing changeset and follow the release's recovery instructions. Do not bypass the constraint or mark a failed changeset as applied. |
-| `permission denied` / `must be owner of` | The migration user lacks the required rights on an existing object. | Have the database owner restore the required ownership or permissions before retrying. |
+| Symptom in the log                            | What it means                                                                                            | What to do                                                                                                                                                                                                                     |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Could not acquire change log lock`           | A migration is active, or an interrupted process left its lock.                                          | Follow [stale lock recovery](https://docs.hephaestus.build/admin/runtime-roles#one-migration-at-a-time) with the target release image. Never clear an active migration process's lock.                                         |
+| `Validation Failed: … checksums do not match` | A changelog file that already ran was edited. Released changelogs are immutable for exactly this reason. | Restore the file to its released content and fix forward with a _new_ changelog. Do not `clearCheckSums` on production to make the error go away — it tells Liquibase to trust a file whose applied effect you no longer know. |
+| A constraint or `NOT NULL` addition fails     | Existing rows violate the new constraint. Migration tests do not cover every installed dataset.          | Report the failing changeset and follow the release's recovery instructions. Do not bypass the constraint or mark a failed changeset as applied.                                                                               |
+| `permission denied` / `must be owner of`      | The migration user lacks the required rights on an existing object.                                      | Have the database owner restore the required ownership or permissions before retrying.                                                                                                                                         |
 
 **Follow the target release's recovery procedure.** A `<rollback>` block does not establish a supported
 downgrade. Keep writers stopped if the release requires it. Choose one of these recovery paths:

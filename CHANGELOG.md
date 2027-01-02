@@ -1,5 +1,2105 @@
 # Changelog
 
+## 1.0.0-rc.32
+
+### Minor Changes
+
+- For a personal review, workspace admins now read what the whole review cost.
+  They no longer read its calls, tokens, attempts and job details.
+
+  In the API, `costUsd`, `priced` and `includesUpperBound` of a review moved from `usage` to the new object `cost`.
+  `usage` and `runtime` are `null` for a personal review. `jobCount` and `activeJobCount` stay.
+
+- When a practice has no result because the review did not read a source that the practice needs, the review now says so. Before, the review said only that it failed. In the API, the new reason is `EVIDENCE_NOT_READ`.
+- Hephaestus now keeps one record for each GitHub issue of a report from **Send feedback**, also when the report is published, made private and published again. An export lists each recorded issue, and an erasure cleans up each one. An erasure still searches GitHub for an issue that has no record, for example of a report from before this release or after a restore. If the first issue of a report must exist but is not found, a step in **Needs action** names the marker to look for.
+
+  The step in **Needs action** for a cleaned-up issue now asks you to delete the issue, because the timeline on GitHub still shows the earlier title.
+
+  **API clients:** The list of sends that wait for a check after a restore no longer returns the kinds `PUBLISH_REPORT`, `CLEANUP_ISSUE` and `TRANSFER_ISSUE`. These sends now have the kind `FILE_ISSUE`.
+
+  **Operators:** Stop every role for the upgrade, and verify the database backup before the migration. The migration moves the issue numbers and the unfinished cleanups of reports into the table `agent_action`, and removes the table `product_feedback_cleanup`.
+
+- A review that starts again after a restart or a lost server goes on with the work that it already read, if that work is unchanged and may still be read. Before, it read the work again from the start. **Operators:** Stop every role for the upgrade. The migration deletes the stored files of reviews that run, and these reviews read their work again.
+- When a person deletes their account and an instance admin must finish it, `DELETE /api/user` now answers with the status 202. Before, it answered 409, although the deletion was accepted. The problem type `account-erasure-accepted` no longer exists.
+- **Copy as text** in Activity shows the text before you copy it, with the range, the time zone, the number of items and what is missing. It copies the whole range or nothing: for more than 1,000 items, it asks for a shorter range.
+- **Workspace activity** opens with the work that moved last, one row for each pull request or issue. The table of people shows the last work of each person first. Position numbers are gone, also from the public activity page. The weeks of a person are in their own view.
+- A merge, a review or a comment is in Activity as soon as Hephaestus has it. Before, Activity could be some minutes behind the work it is about.
+
+  **Operators:** Plan a short off-peak stop. Stop every role and verify the database backup before the migration. Start all roles on the new release.
+
+- When an MCP client asks for more permissions, the consent page shows which permissions are new for that client in this workspace. You can approve or deny the request without disconnecting the client. Existing connections keep their permissions.
+- Workspace admins can read how a developer answered feedback: the answer, the rating and the note. The details of the feedback show them under **Answer**. The page where the developer answers says so. An answer from before this release stays closed, also after an edit. If the developer clears it and answers again, admins can read the new answer. The export of a person's data says for each answer if admins can read it.
+- When Hephaestus skips a review, workspace admins can now read the recorded reason, such as missing consent to read the work. The **Members** tab of **People** shows who chose to hide from the public activity page, and the Slack page lists the people who opted out and counts the messages of each channel. The Mentor tells you plainly why your own work is missing when it knows the reason. Your conversation with the Mentor, your goals and your plans stay private.
+
+  **Statistics** shows three current totals instead of half-year releases: workspaces, developers whose work was reviewed, and reviewed work. It shows them from 5 developers on. The server starts or stops giving out the totals at once. A page that is already open keeps them until it loads them again. Nobody withdraws single figures any more.
+
+  **Not the employer of the people who use this server** is gone from **Instance settings**, with the sentence that it put into your settings.
+
+  **Operators:** Stop every role and verify the backup before the migration. The migration deletes earlier support shares, the stored half-years of **Statistics** with their withdrawals, and the declaration about the employer. The alert `HephaestusUsageReleaseFailing` and the metrics `practice_usage_releases_total` and `practice_usage_release_runs_total` are gone. The server now ignores the headers `X-User-View-Workspace` and `X-User-View-Account` of the removed **View as user**, so a request that carries them no longer gets an error.
+
+- Admins now see facts that Hephaestus kept from them before.
+
+  - The details of a review name the person who asked for it, also for a review of a board.
+  - Feedback on a practice page shows the name of the developer and the text, as feedback on the work does.
+  - Each workspace admin can read the result of a practice test that another admin started, if the admin may read the repository.
+  - An admin can cancel the review of a board, although the admin cannot see the board or its results.
+  - An admin can export the SARIF report of a private repository that the admin may read.
+  - The **Workspace** tab of **Practices**, the list of workspaces, and the sign-in providers show real counts, also for 1 to 4 people.
+  - A person-data request shows how many records each store holds, also zero.
+  - A refused research export says how many participants the dataset has, for example "14 of 20".
+
+  **Activity** now shows each member the repositories that this member may read. Before, one member without access hid a repository from everyone.
+
+- Before each call to the AI, a review checks the AI choice of the people who wrote the work and the comments that it reads.
+  If one of these people then chooses No AI, the running attempt sends no further request.
+- The API can read the workflow of a practice, save a change as a draft, publish the draft and use it. The database records who published a version, if it was tested, and if the changed check still expects the same. A person's data export includes the publications of that person, and an erasure removes the person from them.
+
+  If you call the API or the MCP tools with your own client, change two things:
+
+  - **Name the version.** To save a draft of a practice that exists, send `expectedVersionId`. The HTTP route `PUT /practice-drafts/{practiceSlug}` and the MCP tool `save_practice_draft` refuse a save without it. If somebody changed the practice after you read it, they refuse the save too.
+  - **Read a list.** `PUT /practice-drafts/{practiceSlug}` answers with a list of drafts. The first one is the practice in the address.
+
+  A practice folder can now contain a workflow package. Before, the save refused such a folder.
+
+- An observation now says in one line what Hephaestus did not read of the work, such as "Hidden layers and images were not read." You see the line on your practice page, in practice reviews, in a practice trial, on a team's review and in the Figma plugin, and conversations with Hephaestus know it too. An observation of a review that ran before this release has no such line.
+
+  A review no longer withholds an observation because part of the work was not read. Before, it withheld an observation that said "every" or "none", or that something was missing, when hidden layers, images or a part of a long discussion were left out. A practice that needs all of a source still says so with **Must be captured whole**.
+
+- Hephaestus takes your personal goal into account when it answers your private questions in the app. On **Goal and plans**, you choose the workspace where it does so, or no workspace. A goal that you saved before stays unused until you save it again. The answer lists your goal under **What Hephaestus used**. Reviews, digests and answers in Slack do not use it.
+
+  The account export has a new field, `personalGoalWorkspace`, with the address of that workspace.
+
+- **Help**, in the menu under your name, shows which version runs beside **About Hephaestus**. That page links the version to its release notes and shows the commit.
+
+  If you run your own server and `deploymentEnvironment` names something other than `production` or `local`, such as `staging`, the app shows that name first in the browser tab and beside its own name at the top of the sidebar. Point at that name to see the version, the commit and when the server started, with links to the release notes and the changes. An instance admin also gets a link to the earlier releases. A build between releases shows its commit instead of a version. The default stays `local`, which shows no name.
+
+- The Workspaces page of instance administration marks each workspace without an owner whose account is active with **No active owner**. A notice above the list counts the workspaces for which you can appoint one: active and closed workspaces, which offer **Appoint owner**. You choose one of its current members with an active account, and that member becomes the owner.
+- **Integrators:** `APPROVE_FIRST` is gone from the feedback modes of the API. `GET /workspaces/{workspaceSlug}/practices?feedbackMode=APPROVE_FIRST` now answers 400, as for any unknown mode. A request that sets the mode was already refused.
+
+  Results from before Approve first ended now store Automatic as their mode. They count toward a standing as before. Audit entries still name Approve first.
+
+  The upgrade corrects the stored modes by itself. A rolling upgrade is safe.
+
+- Team projects are removed. With them go join links, project ends, submitted versions and files, team review setups, team reviews and their feedback, the team pages and admin pages, their API routes, trials on a team's board, "Ask privately" with attached team work, class diagram submissions, and the MCP tools `list_team_projects`, `set_team_review_setup` and `remove_team_review_setup`. Teams from GitHub and GitLab stay.
+
+  A member can now ask for a review of a FigJam board in the Hephaestus plugin: open the board, select the work, and select **Get feedback**. Hephaestus writes one feedback for everybody on the board. Each current member of the workspace who opens the plugin on that board reads it, with the observations behind it, also for earlier reviews, and can ask for a new review. It does not matter who asked. The observations of a board review name no person and count in no practice standing, trend or total.
+
+  Board reviews are off by default. A workspace owner or admin turns them on in **Workspace settings**. The API field `boardReviewsEnabled` replaces `teamMentorEnabled` and keeps its value. The plugin offers only practices whose feedback Hephaestus may post on the work without a request. A member who chose **No AI**, or has not chosen, cannot ask. The page that connects an editor says that the editor can see your workspaces. A board has practices of the kind `design.board`. The source contract is now 3.3.0.
+
+  You cannot use boards in **Test workflow** yet.
+
+  **The upgrade deletes all stored data of team projects for good**: the projects, members, join links, placements, submitted versions and files, review setups, and the reviews, observations, feedback and trials of team work. Saved practice cases made from those uploads go too, with their notes, files and comparisons. A saved case is a copy of the deleted upload. The upgrade also deletes boards sent before the upgrade, with their reviews, observations and feedback. Reviews and feedback on other work stay, as do personal conversations and practices. Finished data exports of affected members expire. These members can request a new export.
+
+  The account export has the schema version 3.0. It has no `teamMessages`, and `boardReviewObservations` holds your observations from board reviews.
+
+  **Operators:** Take and verify a database backup if you want to keep any of this data. Stop every role for the upgrade. Change practice folders that you keep outside Hephaestus. The migration guide has the steps.
+
+- Workspace admins can save work and a private expected outcome in Practice setup.
+  They can check the estimated cost before they test a version or compare two versions on the same saved work.
+  Tests send no feedback and do not change the version in use.
+- The API no longer creates, changes or deletes model call pools, and no longer moves models into one. Each model still has its own pool that learns the provider's limit, and you can still list pools and models. **Operators:** a shared pool or a limit that you set through these calls stays in effect and you cannot change it after the upgrade. Set it as you want it before you upgrade.
+- Instance admins can keep the current workflow or take the proposed one when they accept a catalog update.
+  Workspace admins can see the workflow and its steps before they add a practice or a group.
+- When you connect an MCP client, you now choose each permission on the approval page. Before, you could only allow or deny everything that the client asked for. If a client asks to read and change practices, clear **Change practices**, and it can only read. Clients that you already connected keep the access they have. A client that renews its sign-in and asks for a permission that Hephaestus does not know is now refused.
+- **Operators:** Stop every role for the upgrade. The migration records the request and the provider receipt for each comment on the work. It sends no comments.
+- This change was only for team projects. Team projects were removed before this feature shipped.
+- An instance now stores the public address that its webhooks and tokens belong to. A server at another address keeps reading GitHub, GitLab, Slack and Outline and keeps posting feedback, but it creates, replaces and removes no webhook there, and it replaces and revokes no stored access token. These changes start again after an instance admin confirms the move on **Instance settings**, on the new card **Public address of this server**. The same card holds the changes again.
+
+  The update finds the address by itself in most instances. If the database records no webhook, the first start stores the address of that server. Otherwise the first check of a webhook at the provider stores the address that this webhook posts to, usually a few minutes after the start. If no recorded webhook can be read, an instance admin confirms the address. This happens when GitLab or Outline refuses the token or no longer has the webhook, or when the connection is disconnected or suspended. A new token that works also starts the check at once. The upgrade guide has a query that counts these connections before the update.
+
+  Later, an instance needs the confirmation when the scheme, host name or port of its public address changes. A restored backup that stores no address needs it too, because the recovery run then holds the changes. The alert `HephaestusProviderChangesStopped` fires when the changes stay stopped on at least one server for one hour.
+
+- Confirm deletion of the practice, draft or group that you reviewed. If it changes, review it again before you delete it.
+
+  **Operators:** Update clients that delete practices, drafts or groups. HTTP clients must send the `etag` from the response body in `If-Match`. AI clients must pass `etag` to `remove_practice` and `remove_practice_draft`.
+
+- Workspace owners and admins now get an email by default when a connection needs attention, such as a refused or expiring token. If you saved any email settings before the upgrade, your connection alerts stay as you saved them. Turn the email off under **Settings → Notifications**, or with the link in the email.
+
+  If your instance has no email set up, **Settings** no longer shows email choices, because no email can arrive.
+
+- The database now uses the same words for connections as the app. A connection that ended is stored as disconnected, also in its history. The ID of the connected account stands in a column of its own. Your connections, their history and their credentials stay as they are. Nothing changes in the app.
+
+  **Operators:** Stop every role for the upgrade. Before the window, run the query in the migration guide. It must return no row. If your own reports read the database, change the names that the guide lists.
+
+- Workspace admins and owners can see which connections need attention in Workspace settings. Each notice links to Integrations while the problem is open and shows when it ended.
+- A connection to GitHub, GitLab, Slack or Outline is now active or disconnected. It exists only after the tool confirmed it, so a setup that you did not finish no longer shows as "Finishing setup". The API no longer returns `PENDING` as the state or the health of a connection. The upgrade removes the setups that nobody finished. Start such a connection again.
+
+  **Operators:** Stop every role before this upgrade. The migration guide has the steps.
+
+- The card of an integration, its page and the alert email now say the same thing about a problem with a connection: what is wrong and what to do. The card and the page also say when Hephaestus found the problem, if it recorded the time. The card links to the page where you replace a token or reconnect Slack. Before, the overview did not show a refused or expiring token or a webhook problem.
+
+  A connection with a problem now shows **Degraded** instead of **Healthy**.
+
+  When an operator turns Slack or Outline off while a workspace is connected, the card and the page now say so. Before, they offered actions that failed. If the connection also has a problem, they say that it can be repaired after an operator turns the tool on.
+
+  **Operators:** If your own program reads `connectionProblem`, `credentialsUnreadableSince` or `webhookFailure` of a connection from the API, update it before the upgrade. The web app needs no change.
+
+- The settings of the provider connections now have the names that the providers use, with the provider first: for example, `GITHUB_WEBHOOK_SECRET`, `GITHUB_APP_PRIVATE_KEY` and `SLACK_SIGNING_SECRET`. The server does not start if a value is only under an old name, and it names the new one.
+
+  **Operators:** Before you upgrade, run `sh hephaestus-keys.sh --rename-keys` of the target release. It copies the keys of the release Secret to their new names and keeps the old ones, so you can go back. Rename the settings that you set outside the chart.
+
+- **Operators:** Before the upgrade, resume or disconnect each suspended connection. If one exists, the upgrade stops before it changes the database, because only a person can decide this.
+
+  A connection to GitHub, GitLab, Slack or Outline can no longer be suspended. The API no longer accepts `SUSPENDED` as the state of a connection, and the sync status of a removed connection reads "Disconnected" instead of "Suspended". To pause all work of a workspace, suspend the workspace. The history of earlier suspensions stays. The personal Slack settings no longer show a workspace as paused.
+
+- Everything about connections has one set of names, from the API to the database. The API, metrics, alerts and tables that had an old name changed. The page **Provider removals** is now **Provider resource cleanup**: Hephaestus removes the webhooks and access that it created at a provider and no longer needs.
+
+  **Operators:** Stop every role for the upgrade and run the migration before you start the new release. Before the window, change your own dashboards, alert rules and scripts that use a metric, an alert or an API path of connections. The alert `HephaestusProviderRemovalNeedsConfirmation` is now `HephaestusProviderResourceCleanupNeedsConfirmation`. The upgrade notes list each name.
+
+- You can no longer share a question of your conversation with an instance admin, and no admin can open one that was shared earlier. **Share with support**, **Support shares** in your settings and the admin console's **Support shares** page are gone, with their API routes. If you need help, describe the problem to your admin, and copy only the text that you want them to read. The upgrade deletes each earlier share.
+
+  Behind the `PAGE_TOOLS` feature flag, which stays off, **Attach this page** is gone from the message box, and Hephaestus will not fill in a page. The tools of the page for a browser assistant stay behind the same flag.
+
+- The API request that connects an integration now names its fields for each tool, and its answer is the connection, or the page where an admin must first approve it. That page comes with the time at which the request ends. The API reference has an example of each request.
+
+  The API answer for one connection no longer repeats its stored configuration.
+
+  When a request to connect an integration, change a connection, or start or cancel a sync leaves out a field, or sends a blank or too long value, the API answer now names the field. If the request leaves out the integration itself, or names one that is not offered, the answer does not name the field.
+
+  **Operators:** If your own program connects integrations through the API, or reads `config` from the answer for one connection, update it before the upgrade. The web app needs no change.
+
+- The API for failed events now uses the same provider names as the connections API.
+
+  **Operators:** Update clients that read `provider` in a failed event. For example, accept `GITHUB` in place of `github`.
+
+- A workspace admin can delete a draft practice in **Practice setup**. Before, the web app had no way to do it.
+- When Hephaestus deletes feedback, it now keeps the location of each posted comment or Slack reply for one more feedback retention period. A later erasure can then list these copies for removal. Hephaestus cannot find copies of feedback that an earlier release deleted.
+
+  **Operators:** Plan a short upgrade outside busy hours. Stop every role before the migration and start all roles on the new release. Older servers cannot process erasure requests that name these locations.
+
+- When you select **Disagree** on a card of your Practice profile, the card closes and moves to **Resolved and closed**. Select **Disagree** again to take it back. In a conversation, Hephaestus does not raise a point that you disagreed with, or that you marked as not fitting your work, unless you ask about it. Your observations, standing and trend do not change, and workspace admins do not see that you disagreed.
+- When you select **Disagree** on feedback that Hephaestus also posted on your work, you can now choose **Also remove the comment from my work**. Hephaestus deletes the comment on GitHub or GitLab, and it does not come back when you take your answer back. GitHub cannot delete the text of a submitted review, so Hephaestus replaces it. Hephaestus does not tell workspace admins that you asked for the removal.
+- A disconnect now names the state of the connection that the page shows. If another admin disconnected and connected the integration again in the meantime, Hephaestus keeps the new connection and its data, and asks you to reload the page.
+
+  **Operators:** If your own program disconnects an integration through the API, send `DELETE /workspaces/{workspaceSlug}/connections/{id}` with `If-Match`. The request that changed the state of a connection is gone.
+
+- An admin can now disconnect GitHub, GitLab, Slack or Outline while a synchronization runs.
+  The disconnect stops the synchronization, and the synchronization stores nothing more.
+  The run shows as canceled in the synchronization history. After a reconnect, a new synchronization can start at once.
+  `DELETE /workspaces/{workspaceSlug}/connections/{id}` no longer answers `409` because a synchronization runs.
+- Before you disconnect GitLab, Slack or Outline, the dialog now lists everything that Hephaestus erases, what stays, and what you must still do at the provider. The earlier dialogs left out data. For Slack, they did not name the direct messages, the practice results and the feedback. The dialog closes when you confirm, and a message tells you the result.
+
+  The integration catalog in the API has the same list for each connection, as `disconnectEffects`.
+
+- A disconnect of GitHub, GitLab, Slack or Outline now ends access first and then erases the data. A problem during the erasure no longer keeps the connection alive: access is gone at once, and Hephaestus tries the erasure again every ten minutes. Until the data is erased, the workspace cannot connect that integration again.
+
+  The alert `HephaestusPrivacyJobFailing` with the job `connection_erasure` now also names a disconnect whose data is still stored. The runbook row gives the steps.
+
+- You can dismiss a proposed change to a practice in use. In **Practice setup**, open **Review drafts**, open the version and select **Dismiss**. An MCP client does the same with `remove_practice_proposal`. The proposal leaves the list for every admin, and the practice does not change. To bring it back, an MCP client saves the same definition again with `save_practice_draft`.
+- **Operators:** This upgrade removes data that earlier workspace removals left behind. Stop every role and verify your database backup before the upgrade. The migration logs the row count for each store and stops if a record that must stay still needs the data. It removes data only from workspaces marked `PURGED`. To undo the cleanup, restore the backup.
+- You now see when email stops leaving your instance, for example after the mail server password changed. **Instance settings → Email** shows what became of the last email and how many wait for another try. The new alert `HephaestusEmailNotSent` fires when attempts to send email fail and none succeeds. The [runbook](https://docs.hephaestus.build/admin/production-operations-runbook#alert-response) says what to do.
+- After a database restore, the recovery profile raises the restore barrier and turns on silent mode.
+  Hephaestus checks GitHub, GitLab and Slack for earlier writes before it sends again.
+  Silent mode withholds most of the sends that the barrier releases, and the restore guide says how to follow them up.
+  On **Instance settings**, review **Sends held after a restore** before you turn off silent mode.
+  The recovery manifest must give `restorePoint` as an ISO 8601 time in a string, to the microsecond at most.
+- Fix the cause before you replay a failed webhook event. Do not replay a GitLab event without valid proof of its webhook registration. It fails again. See [GitLab events from an earlier version](https://docs.hephaestus.build/admin/webhook-replay#gitlab-events-from-an-earlier-version).
+
+  The migration removes the GitHub installation ID, the GitLab group path and external headers such as `X-GitHub-*` and `X-Gitlab-*`. It discards incomplete or invalid GitLab webhook proofs. Hephaestus keeps those payloads and holds the events without a sender.
+
+  **Operators:** Stop every role before the migration. Start all roles on the new release only after success.
+
+  The upgrade stops before the first change set for any of these reasons:
+
+  - An unknown `Hephaestus-*` field, including a known name with a different case.
+  - A source URL over 2048 characters, a Slack author ID over 255 characters or a producer over 16 characters.
+  - An empty GitHub item, Outline document ID, Outline collection ID or Slack message source.
+  - A `traceparent`, `tracestate` or `baggage` value that is not a JSON string.
+
+  The migration also stops if the conversion loses a value that it must keep. Keep all roles stopped. Preserve the original data. Report the failure. Follow [If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) before you retry.
+
+- Workspace admins can use the API to set, change or clear the expected answer for work they saved.
+  The API returns the expected answer with the saved work and with its comparison.
+  The workflow never receives it.
+- The Chrome extension no longer adds a Hephaestus button to lists of pull requests, merge requests, or issues, and the one-line preview that the button opened is gone. To see a review, open the pull request, merge request, or issue.
+- The Chrome extension tells you when your server requires a newer extension.
+  The report and settings show the required version and how to update.
+- An event that Hephaestus stopped trying to handle now has one name everywhere: failed event. The API and the admin guide called it a dead letter. The metric and the alert called it poison.
+
+  **Operators:** Change your own dashboards, alert rules and scripts before the upgrade. The metric `integration_consumer_poison_total` is now `integration_inbox_failed_events_total`, and the alert `HephaestusConsumerPoison` is now `HephaestusInboxFailedEvent`. The API paths of the dead letters are now `/admin/failed-events` and `/workspaces/{workspaceSlug}/failed-events`.
+
+- The integrations overview of a workspace now warns while Hephaestus could not handle some events from GitHub, GitLab, Slack or Outline. The warning says what Sync now brings back, and leads to a page where a workspace admin replays the failed events. Instance admins have a Failed events page for GitHub App installation events that belong to no workspace.
+- The checks of feedback no longer show a number of the workspace settings, which told nobody what had changed. A check that stopped feedback still says why.
+
+  The API no longer returns that number. If your own program reads it, remove `admittedRolloutRevision` and `evaluatedRolloutRevision` from the facts of a feedback check, and `revision` from the review settings of a workspace. To change these settings, send `etag` in `If-Match`, as before.
+
+- **Send feedback** asks what your report is about: a bug, an idea or a question. For a question, the form shows who can help you, and sends nothing. It says who reads your report before you send it, and links to **Feedback you sent**.
+- Feedback records the kind of work and its tool when Hephaestus prepares it. The upgrade copies these values to existing feedback. If the source is missing, the tool stays empty.
+
+  **Operators:** Stop every role before the migration. Start all roles on the new release after the migration finishes.
+
+- **Operators:** Stop every role before this upgrade. The migration guide has the steps.
+
+  Hephaestus now records, for each review of one piece of work, whether it gave feedback on the work and to each person, or why it gave none. No page shows this record yet. A person-data export contains the person's records, and an erasure deletes them. A new alert, `HephaestusFeedbackNotWritten`, tells you when Hephaestus could not write three pieces of feedback for one destination in one hour.
+
+- In **Review settings**, an admin can pause or resume **Send feedback** while another admin changes what Hephaestus reviews. Both changes are now saved.
+
+  The switch **Post feedback after merge** is gone. Hephaestus posts no new feedback on work that is merged or closed. This also applies to a workspace where the switch was on, and to feedback that still waits for such work at the upgrade. The developer still gets feedback on the Practice profile and in conversation.
+
+  **AI clients:** The new tool `get_feedback_settings` returns whether feedback is sent or paused. `get_review_settings` no longer returns it. `set_feedback_delivery` needs the `etag` of `get_feedback_settings`.
+
+  **API clients:** `deliveryStatus` moves from `/practices/review-settings` to `/feedback-settings`. `deliverToMerged` is gone. The old address is gone.
+
+  **Operators:** Stop every role for the upgrade. The migration moves the pause of each workspace into the table `feedback_settings` and removes the columns `practice_delivery_status`, `practice_rollout_revision` and `practice_deliver_to_merged` of the table `workspace`. A workspace that paused feedback stays paused. The variable `PRACTICE_REVIEW_DELIVER_TO_MERGED` has no effect any more.
+
+- Practice reviews keep their observations when feedback writing fails. A separate model call writes for each reader and place. The review shows when Hephaestus could not write feedback.
+
+  When a review requested in a comment finishes without feedback on the work, the answer tells the author where to check for feedback.
+
+  **Operators:**
+
+  Stop every runtime role before the upgrade. Keep a verified database backup. The upgrade ends the old feedback runs and deletes their stored inputs and transcript parts. The observations stay. Open usage of those runs settles without a price. Unread practice-page cards, work copies that can still be sent, and conversation feedback with a receipt or an uncertain write stay. The upgrade keeps the earlier pieces those conversations replaced. Other prepared conversation feedback and its withdrawal decisions and notes are deleted. Request a new data export if a removed source expires a download.
+
+- You find your way with fewer entries in the sidebar: **Work**, **Practices** and **People** each hold your own view and the view of the workspace, or the matching pages for admins, as tabs. **My reviews** is a tab of Work. Work and Practices open the tab that you chose last. Your settings and instance administration open from the menu under your name. Search finds each page by its new name and by its old one. Links that Hephaestus sent in comments, emails and messages keep working. Five page addresses that Hephaestus never sent have ended: bookmarks of **Your activity**, **Workspace activity**, **Practice profile**, **Practices across the workspace** and **Teams** need the new address.
+- In FigJam, you can put a **Get feedback from Hephaestus** card into a section of your board. Click the card to open Hephaestus for that section. The card keeps no feedback or sign-in on the board.
+- Workspace admins can use `list_reviews` in an MCP client to find disputed results and attempts that ended without a result. They can count matches by day and follow a disagreement through `get_review_feedback` and `get_review_result` to the quote and the call it cites, if the review kept it. For repository work, opening a call outside a trial now requires current repository access.
+- When you hide **Get started** in a workspace, it is now hidden on all your devices, and **Show it again** brings it back on all of them. If you hid it before this release and a setup step is still open, it shows once more: hide it again. The example of feedback no longer shows a **Done** mark, because only one browser knew about it.
+- If GitHub refuses the Hephaestus app for a reason other than a suspension, the page of the connection now says so and gives the next step.
+  Owners and admins who keep connection alerts on also get an email.
+  Before, Hephaestus treated each such refusal as a suspension of the app.
+  The new alert `HephaestusConnectionProviderRefused` tells operators when this lasts for an hour.
+  If you keep your own alert rules, add this one.
+- If someone suspends the GitHub App, only the work with GitHub waits now. Before, the whole workspace stopped. Hephaestus still answers questions and reads Slack channels and Outline documents.
+
+  Reviews and feedback on work on GitHub wait for the end of the suspension. Hephaestus then starts a sync, continues the reviews and posts the feedback that waited, each comment at most once. It does not post feedback that no longer applies, or whose deadline passed while no server ran. A suspension by an admin still stops the whole workspace.
+
+  **Operators:** stop every role for this upgrade. The migration makes each workspace active that only GitHub suspended. See the migration guide.
+
+- If a server stops during a GitHub sync, another server can continue the same sync.
+  A repository that you add during a sync gets its first read after that sync.
+  Each server runs up to two GitHub syncs at a time. If both wait for GitHub's rate limit to reset, other GitHub syncs on that server wait until a worker is free. Each rate-limit wait can take up to 75 minutes. A sync can wait more than once.
+  A GitHub sync in progress when you upgrade from the previous version stops. The next sync starts a new run.
+
+  After the upgrade, Hephaestus can read repositories once to check the progress that the previous version saved. Later server starts do not request an extra GitHub sync.
+
+- When you create a workspace with a GitHub token through the API, Hephaestus now asks GitHub about the token first. If GitHub refuses the token, or has no organization or person with that name, the answer says so and nothing is created. Before, the workspace was created and its first sync failed.
+
+  The workspace also keeps the type of account that GitHub reports. A person's workspace is no longer stored as an organization because the request said so.
+
+  **Operators:** The API no longer creates a GitHub workspace for a server other than `https://github.com`. Hephaestus never read work from such a server. A workspace that already names one does not change.
+
+- After each new GitLab token, Hephaestus tries the group webhook again. When GitLab accepts it, the group webhook replaces the webhooks of the single projects. A token that may not create a group webhook changes nothing.
+- When GitLab gives a deleted issue or merge request's number to a new one, the next sync can store the new work separately. The original feedback and history stay with the original work.
+
+  **Operators:** Stop every role and take a database dump before the upgrade. Once two items share a number, you can only restore the dump or repair the database on the new version.
+
+- GitLab workspaces and sign-in now reject server addresses with a path. A group or subgroup needs a group ID from GitLab before Hephaestus can save the workspace as an organization.
+
+  **Operators:** Before you upgrade, check the configured and stored GitLab addresses. If an address has a path, stop the upgrade. Keep each provider ID and its links. Do not remove the path or merge provider rows. Stop every role and back up the database before the upgrade checks existing group workspaces.
+
+- When you create a GitLab workspace, the page now says why a token check did not succeed.
+  GitLab does not accept the token, the token has too few rights, GitLab limits requests, or GitLab does not answer.
+  For a limit, the page says when to try again.
+
+  The list of groups now has pages and a search, so you can also choose a group after the first 100.
+  For API clients, `POST /workspaces/gitlab/groups` now returns one page: the groups are in `content`, and `nextCursor` reads the next page.
+  `POST /workspaces/gitlab/token-validation` answers 200 only for a token that GitLab accepts, without `valid` and `error`. It answers 422 for a refused token, 503 for a limit, and 502 if GitLab does not answer.
+
+- A disconnect from GitLab or the deletion of a workspace now also revokes the access token in GitLab, if it is a group or project access token that no other workspace uses. Everything else that uses this token then loses access, and the dialog says so before you confirm. If GitLab does not confirm it, **Provider resource cleanup** says so and names the place in GitLab where you revoke the token.
+- Workspace admins can grant an MCP client permission to publish and use practice versions separately from permission to edit drafts. An existing client needs a new connection before it can publish. Disconnect the client to remove its access.
+- The review health report of the API and the `get_review_health` MCP tool now say what stops the reviews of your practices: reviews that are off, a missing review model, or a practice that needs an event, a role or a source that Hephaestus does not offer for its kind of work. Each problem counts the practices that it stops and names up to 20 of them.
+- The AI choice **In-house** now also covers the reviews of your work in a team workspace.
+  Only a model that your organization runs reviews the work of a person who chose In-house.
+  An earlier release candidate of 1.0.0 let these reviews use any review model of the workspace. That ends.
+
+  If a workspace has only a **Cloud** or a **Not declared** review model, members who chose In-house get no reviews there.
+
+  **Operators:** to review the work of these members, assign an **In-house** model to **Practice reviews** under **AI models**.
+  Their Practice profile tells them the reason. Admins see the general rule and never who is affected.
+
+  Nothing changes for the work of members who chose Cloud or No AI, or who did not choose.
+
+- A monthly installation budget can now limit spending on instance model tests and product feedback drafts.
+  The AI usage API returns this spending separately from workspace spending.
+  On new and upgraded installations, these calls can run without a budget choice.
+  The budget editor will come in a later update.
+- The API now says what an admin can do next with an integration: connect it, reconnect it, sync it, or nothing, with the reason. It also says whether a person can release a removal at the provider, and how old the last sync is, measured against its schedule.
+
+  While Hephaestus still erases the data of a connection that ended, the card and the page of the integration say so. They offer a new connection when the erasure is complete.
+
+  **Operators:** If your own program reads `connected`, `connectable` or `syncIntervalSeconds` from the API, update it before the upgrade. The web app needs no change.
+
+- The browser extension now uses the server's words for a result's outcome and severity, a review's status, and the reason why a review request was refused. When a new outcome or refusal reason appears before the extension knows it, the report and the confirmation window name it in words, not as an unknown value. API clients get the same labels, a catalog code with English text, beside the outcome, severity and currentness of a result, the status and origin of a review, the kind of a recorded comment, and the status and refusal reason of a review request. Existing fields stay as they are.
+- Sign-in uses the account role and no longer adds roles from account feature rows.
+  The web app reads deployment switches when it loads.
+  Workspace MCP clients can request read, write, and publish permissions for practices.
+
+  **Operators:** Stop all server roles before the upgrade. Remove the startup workspace settings and use the workspace setup flow for new workspaces. The web app creates GitHub workspaces from an App installation. Its settings select which repositories to follow.
+  The API no longer serves `GET /api/user/features`. A recovery manifest with an unsupported journal kind now gives `MANIFEST_INVALID`.
+
+- The upgrade deletes 15 retired kinds of stored activity events, including commit events, label changes, edits, and deletions. The deleted events leave personal data exports. Activity pages and the authors on commits stay the same.
+
+  **Operators:** Stop all server roles before the upgrade and keep the pre-upgrade backup if you need the retired events.
+
+- Restarting the server no longer tests AI models or reads limits from providers. Use the saved connection test to read model limits. Select **Test tool choice** to retry an unfinished model test. The tool-choice test logs no longer contain the `llm.model.tool_choice_test.skipped` event or `trigger=start`.
+
+  Usage with no saved catalog reference stays unpriced.
+
+  The connection row no longer shows model purposes. You can still see them in the model assignments.
+
+  **API clients:** Connection and available-model responses no longer include a `purposes` field. Both model purposes use the supported protocols.
+
+- Before you disable or delete a login provider, **Login providers** shows how many accounts sign in only with it. A count of 1 to 4 shows as **1 to 4 accounts**. A disable now asks for confirmation. Enabling a provider again stays one step. A GitLab provider whose address the server no longer allows no longer counts as a remaining way to sign in.
+- An admin's MCP client can now publish a practice version and choose the version that reviews use, also for a practice that is already in use. `save_practice_draft` saves a practice folder with its workflow package. `publish_practice` publishes a version. For one that was not tried, it needs your confirmation. `use_practice_version` puts a published version in use or goes back to an earlier one.
+
+  **MCP clients:** `use_practice_version` replaces `put_practice_in_use`, after `publish_practice`. `update_practice` no longer changes who reviews a practice in use directly: it saves a version that waits until a client or an admin puts it in use. `save_practice_draft` needs `expectedVersionId` for a practice that exists. A client that is already connected needs a new connection before it can publish.
+
+- The review tools for a workspace admin's MCP client return more fields of the review pages. `list_reviews` and `get_review` add the title and link of the work, outcome and feedback counts, and the model. `get_review_queue` adds the title and link of the work. `get_review` also names the person who requested the review, and gives the cost. `get_review_call` can return the request and answer, which can quote code and results. For a call of a practice test, the client needs `practices:write`. `list_members` adds the names of the members and the fields of the **Members** page. `list_practice_cases` adds the version, the limitations and the note. Each of these tools tells the client to treat text from the work and from people as data.
+
+  **Operators:** This update ends the access of each MCP client that can read practices, because its admin approved a narrower access. Workspace admins connect such a client again, once. The consent page says what it can read. If an admin approved a client during the upgrade, disconnect it and connect it again.
+
+  Some field names changed: a practice in `get_review` has `practiceSlug` and `reason` in place of `slug` and `reasonCode`, and a member in `list_members` has `account.id` in place of `accountId`. A page of `list_reviews` has 10 reviews in place of 25, a page of `list_review_calls` has 12 calls, and a page of `list_members` has 15 members in place of 50.
+
+- Workspace admins can now use an MCP client to save work, check the estimated cost and compare practice versions on that work. Only the admin who saved the case can use or delete it. The tests send no feedback.
+- The upgrade keeps the time of the first public review when a review job expires. It removes the job's digest and private preparation times with the job.
+
+  **Operators:** Plan a short off-peak stop. Stop every role and verify the database backup before the migration. Start all roles on the new release.
+
+- Operators can see when an AI provider outage kept the mentor from giving feedback. A mentor request now ends with `PROVIDER_UNAVAILABLE` if its last call could not connect, stalled or received HTTP 408, 429 or 5xx. A local deadline alone does not count. Before, it ended with `ATTEMPTS_EXHAUSTED`, which did not name the cause.
+- Workspace admins prepare Mentoring Plans on a page of their own, **Mentoring Plans** under Administration. The page says what a draft still needs, previews it with four invented people, and publishes, withdraws and deletes a plan. Publishing contacts nobody.
+- Workspace admins can keep a Mentoring Plan as a draft, check and preview it, and publish it for the whole workspace or for named people. Publishing contacts nobody.
+
+  **Operators:** Plan a short upgrade outside busy hours. Stop every role before the migration and start all roles on the new release. Older servers cannot process erasure requests that name the people of a plan or what they changed for themselves.
+
+- Instance admins can fill a missing cache rate of a shared model on **AI models**, also for a past price. Hephaestus then recalculates the verified calls of that price that had no cost, which can end the pause of a workspace budget. Before, only a hand-written API request could do this.
+- AI budgets now keep a monthly total. When the retention job deletes call details, the cost still counts.
+  If your instance keeps call details for less than a month, a workspace can now reach a limit that it did not reach before.
+  The usage tables show the calls that still have details.
+
+  **Operators:** Stop all roles for this upgrade. The migration counts the calls that remain from the current UTC month.
+
+- Open **My reviews**, a tab of **Work**, to follow reviews of your work. You can see which practices are waiting or running. If the review program stores its steps, you can follow them while the review runs. When the review ends, you can see your observations and whether Hephaestus held back feedback. Some reasons stay private.
+- The API lists the providers that a new workspace can start with. In the answer of `GET /workspaces/providers`, `available` replaces the fields `github` and `gitlab`. Each entry has the provider as `kind` and the address of its setup as `setupUrl`.
+
+  **Operators:** If your own program reads this answer, make it accept both forms before the upgrade. The server sends the old form until then. The web app needs no change.
+
+- Every new workspace starts with the practices and practice groups that your practice catalog includes. Before, a workspace from a GitHub App installation had none. All of these practices are active. After you turn on practice reviews, Hephaestus reviews work against each of them, except those that people review. Delete the ones that you do not want before the first review. Existing workspaces do not change.
+- New team workspaces start with **Post on the work** on. Everyone who can see the work can read its feedback comments. Workspace admins can turn off the switch under **Feedback mode**. Existing workspaces keep their settings.
+- A posted comment stays as written, and a later review adds a new one.
+
+  **Operators:** Stop every role for the upgrade. The migration deletes waiting deliveries that the new release cannot complete.
+
+- Our work no longer offers weekly check-ins. You can still get your saved check-ins through a data access request. **Forget goal** deletes the ones linked to that goal. Earlier weekly digests stay in your conversation as messages with their dates. The list of feedback in each digest is gone. A recap that Hephaestus wrote stays in the conversation. Hephaestus does not use the digest date line in later answers.
+
+  If you prepared a download that contains a weekly digest, request a new download after the upgrade.
+
+  The API no longer has the check-in and first agreement endpoints, the `digest` field or the `DIGEST` message kind.
+
+  **Operators:** Stop every role and verify the database backup before the upgrade. Restore that backup to recover the earlier lists of feedback.
+
+- Nobody withdraws or restores feedback by hand any more. To take a comment back, a workspace admin marks the wrong observation as incorrect. A developer selects **Disagree** and also removes the comment.
+
+  As a workspace admin, you no longer have **Withdraw feedback** and **Restore feedback**. You cannot take back feedback from a personal review, or feedback with a right observation and wrong words. Someone with the right to do so must delete that comment in GitHub or GitLab.
+
+  On your Practice profile, **Copy on the work** no longer has **Withdraw**, **Put the copy back on the work** or **Post these exact words**. It still shows the state of the copy, with its words or a link to it. A comment that you withdrew earlier stays off your work, and you cannot put it back. A copy that missed its deadline is not posted any more, unless you confirmed **Post these exact words** before the upgrade and the two hours after that are not over. On a card that shows only its copy, select **Disagree** to remove its comments.
+
+  Feedback that was withdrawn before stays hidden, and its history stays. **Check delivery** stays. **Retry withdrawal** is now **Retry removal**. It also takes back a comment on an observation that you marked as incorrect, if GitHub or GitLab did not confirm the first tries.
+
+  **Operators:** Stop every role before the upgrade. The upgrade closes each command on a feedback card that is still open. The metric `practice_card_commands_total` and the alert `HephaestusCardCommandsRefused` end, so remove them from your own dashboards and alert rules.
+
+  **Integrators:** The API loses `POST /workspaces/{workspaceSlug}/practices/reviews/feedback/{feedbackId}/decisions` and the two routes under `/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/card/commands`. A feedback card no longer has `revision`, `allowedCommands` and `pendingCommand`, and the details of a piece of feedback for admins no longer have `contentDigest`. The details have the new field `markedComment`, and a card of the kind `COPY_ONLY` has the new field `disagreeWith`. A refused `POST` on `/practices/reviews/feedback/{feedbackId}/retry` gives one message for every reason, except for withdrawn feedback. The problem types `feedback-withheld` and `card-command-rejected` are gone. `GET` on the decisions still lists the earlier withdrawals and restorations.
+
+- **API clients:** `POST /api/oauth/callback/{kind}` is removed. GitHub and Slack send the browser back with `GET /api/oauth/callback/{kind}`, which does not change. The callback addresses in your GitHub App and Slack app stay valid.
+- Work that gets no written feedback now records only its observations. This covers scans, backfills, and reviews of a file, a repository, a Slack thread or a document. A scan or a backfill no longer starts a feedback run that has nothing to write. A document or a Slack thread no longer gets private written feedback. A review that recorded its observations before the upgrade keeps its feedback.
+
+  **Operators:** This is a stopped upgrade. Stop every role, then start all roles on the new release: an older server cannot read the reasons that this release records. See _Stop every role: work without feedback records only observations_ in the migration guide.
+
+- An alert now tells operators when a count on connections, provider events or removals at a provider is old. While a server cannot read a count from the database, its gauge keeps the last value. The new gauge `integration_gauge_read_timestamp_seconds` shows when each server last read it. The new alert `HephaestusConnectionGaugesUnsampled` fires after 15 minutes without a good read, and the runbook shows where to look until the reads work.
+
+  **Operators:** if you copied the alert rules, replace `HephaestusProviderEventBacklogUnsampled` with `HephaestusConnectionGaugesUnsampled`. The counter `integration_consumer_backlog_sampler_failures_total` and the gauge `outline_webhook_subscription_unrouted` are gone. These gauges have no value until the first read of a new server.
+
+- The facts of a document or a Slack thread now come from the stored work.
+  The log record `mentor.review.call_refused` is no longer written for every refused call.
+  The counters do not change.
+- You can recognize Hephaestus by the same orange in the web app, the Chrome extension, the docs, email and the Figma plugin.
+  On a feedback card, a warm background draws attention to your next step.
+  Warnings and errors still have their own icons and text.
+- Hephaestus has a new look: a small, calm flame with two eyes. You see it in the sidebar, on the sign-in pages, beside its answers, in the browser tab, in the Chrome extension and in the Figma plugin. It replaces the blue robot head.
+
+  If you run your own instance, the picture of your GitHub App or Slack app does not change by itself. To change it, upload `external-app-icon-1024.png` or `slack-app-icon-512.png` again, as the [GitHub guide](https://docs.hephaestus.build/admin/github-integration) and the [Slack guide](https://docs.hephaestus.build/admin/connect-slack) describe.
+
+- Each part of the app has one icon everywhere. AI has its two letters in the sidebar, in **Settings** and beside a model without a logo, mentoring has a compass, a conversation with Hephaestus has a speech bubble, and every **Settings** entry has a gear. The workspace menu shows its names while the sidebar is folded, and the contents of the **Privacy** page stay in place while you scroll.
+- **Operators:** Stop every role and verify the database backup before the upgrade. The migration removes the unused question inbox and its delivery records. The provider event inbox no longer has producer and author columns. The release removes the missing answer text alert and its counter, the `mentor_requests_already_answered_total` counter, and the `binding` and `grant` values of the `guard` label on `mentor_authority_busy_total`.
+
+  An earlier server could store runtime records for personal and work-place reviews when it enabled `hephaestus.practice-review.feedback-producer.allow-mentor-before-advice-erasure` and listed workspaces in `mentor-workspace-ids`. The question inbox migration deletes those runtime records. Only servers that enabled the setting can lose these records. This migration leaves reviews, results and feedback texts in place. The earlier review-writer change removed both settings.
+
+- The posts, edits and removals of Hephaestus's comments on the work now have one kind of message in the outbox.
+
+  **Operators:** Stop every role for the upgrade. The migration changes the kind of the stored comment messages in the table `agent_action` and adds the column `operation`. It sends nothing and deletes nothing. A server of the previous release cannot send comments on the work after the migration. If your own dashboards, alert rules or SQL name `DELIVER_FEEDBACK`, `EDIT_FEEDBACK` or `RETRACT_FEEDBACK`, change them after the upgrade. The alerts `HephaestusOutboxFailing`, `HephaestusOutboxStalled`, `HephaestusOutboxUncertain` and `HephaestusOutboxWaitingLong` now treat posts, edits and removals as one kind.
+
+  **API clients:** The list of sends that a restore held no longer returns the kinds `DELIVER_FEEDBACK`, `EDIT_FEEDBACK` and `RETRACT_FEEDBACK`. These sends now have the kind `WORK_COMMENT`, and the new field `operation` says what they do. The `action` of a feedback send can now have values that the examples do not name, and `operation` too: accept other values.
+
+- A practice has one size limit: 768 KiB as files, with its workflow package.
+  It replaces the limits of 128 KiB for a file and 256 KiB for a folder.
+  A save now refuses a practice that is larger, or that holds control characters other than tabs and line ends.
+  A practice that you saved before stays in use, and you can still read and download it. A change that you saved before can still be put in use. Only a new change is refused, and the answer names the place or the size.
+- In your MCP client, `list_practice_proposals` now lists every draft practice with its name, its group and the kind of work that it reviews, 30 to a page. It replaces `list_practice_drafts`, which is removed. If a saved prompt or script names `list_practice_drafts`, use `list_practice_proposals` instead: a draft has the state `DRAFT`.
+- **Review drafts** now says for each new or changed practice whether it was tried on real work: not tried, trial running, tried with no answer, or tried with an answer. A trial still counts after you change a text that Hephaestus does not check with, such as **What good looks like**. Before, a trial that still ran, or that was refused, stopped or failed, looked the same as no trial. You can still put a practice in use without a trial.
+
+  **API and MCP clients:** `trialState` replaces `tried` in the list of practice proposals. Its values are `NOT_TRIED`, `RUNNING`, `NO_ANSWER` and `ANSWERED`.
+
+- A workspace now holds one Outline connection at a time. If you connect a second one, Hephaestus asks you to disconnect the first one.
+
+  **Operators:** Before the upgrade, find each workspace that holds two Outline connections, and disconnect until one is left. The database migration stops if a workspace still holds two, and it chooses none. The migration guide has the query that names them, and the recovery. On the previous release, a disconnect of one erases the documents, the selected collections and the feedback of both, and the answers in conversations that used these documents. The documents come back after an administrator selects the collections again. The feedback and the answers do not come back.
+
+- Adds **Review repository** to **Practice reviews**. A workspace admin or owner chooses a monitored repository and a budget, and Hephaestus reviews its default branch once. The **Scans** page goes away. Its reviews are on the **Reviews** tab with all other reviews, and the report opens from the review.
+
+  A review of a repository now also uses the practices about the repository itself, such as a practice on its license. Each such practice adds one observation to each review of a repository, also to the reviews that a recurring check starts. A comparison of two reviews no longer lists the other evidence, which was always unknown.
+
+  The routes under `/workspaces/{workspaceSlug}/practices/scans` are removed:
+
+  - `POST /practices/scans` is now `POST /practices/reviews`. The body has `repositoryItemId` and `budgetUsd`, and each review uses every practice that reviews repositories. It answers with `reviewId`, and no longer with the whole scan.
+  - `GET /practices/scans` is now `GET /practices/reviews?kind=SCAN`.
+  - `GET /practices/scans/{scanId}` is now `GET /practices/reviews/{reviewId}`.
+  - `PATCH /practices/scans/{scanId}/status` is now `POST /practices/reviews/{reviewId}/cancel`.
+  - `GET /practices/scans/{scanId}/report`, `/report/items`, `/report/problems` and `/report/sarif` are now under `/practices/reviews/{reviewId}/report`.
+
+  Error answers name `reviewId` and `activeReviewId` in place of `scanId` and `activeScanId`, and the SARIF file names `reviewId`.
+
+  The report body changes too. It no longer embeds the scan summary or `complete`; it has `reviewId`, `status`, `ref`, `requestedBy` and `budgetUsd`, and the review itself comes from `GET /practices/reviews/{reviewId}`. A review schedule no longer has `setupId`. A review and its comparison with an earlier one no longer have `evidence`, and the comparison no longer has the difference `UNKNOWN`.
+
+- Pages have more room, because the bar at the top and the footer are gone. The sidebar now holds everything: search at the top, then your workspace with its pages, and your name at the bottom. Select your name for your settings, instance administration, **Send feedback**, **Help** and **Sign out**. Your personal goal and your mentoring plans are two tabs of **Goal and plans**, which you open from **Practices** or with search. When you fold the sidebar, its icons stay in place, and your browser remembers the fold.
+
+  On a phone, the button at the top left opens the sidebar. Close it with a tap beside it, a swipe or Escape.
+
+  **Get started** is a card in the sidebar with your next step, also on a phone. After you hide it, you find it under **Help** while a step is open.
+
+- Practices now list the sources they read. A new source contract no longer requires a practice update. The catalog lists the permitted uses of each source.
+  Hephaestus can review a practice again if only the old contract version stopped the review.
+  If a source is unavailable for the kind of work, Hephaestus still withholds the review.
+
+  **Operators:** Stop every role before the upgrade. Remove each `contract` line from item and scan reads in practice files and API requests.
+
+- More operations now have a request limit: those that need no sign-in, call a connected provider or an AI provider, start reviews or other background work, or build a file. A request above a limit gets status 429 and says when to try again. `auth_ratelimit_blocked_total` counts each refused request by `bucket`.
+
+  The new limits are fixed, and the chart has no value that changes them:
+
+  - Some requests that need no sign-in, such as the list of sign-in providers and the unsubscribe link: 1200 a minute from one account or one address. The start of a sign-in and the return from the provider count too.
+  - Requests that ask a connected provider: 300 in 10 minutes for each account.
+  - Changes and checks of an AI model: 120 in 10 minutes for each account.
+  - Background work, such as scans and estimates for reviews of past work: 60 in 10 minutes for each account. Confirming, pausing, resuming or cancelling a review of past work does not count.
+  - Exports of files: 30 in 10 minutes for each account.
+
+- The sign-in page and the sign-in window name the server that you sign in to, and what Hephaestus receives from your provider. They link to **Privacy**, **Imprint** and **Accessibility**. In the window, press Enter to continue with the first provider.
+
+  **Privacy** starts with the text of whoever runs the server, followed by links to your own data and choices. If the text of a page does not load, the page says so and offers **Retry**. Before, it could say that the operator had not published a text.
+
+- An instance admin can change **Who runs this server** while another admin changes **Statistics**. Each change gives the statement a new revision, so a page cannot overwrite a change that it has not read, also after a restore.
+
+  **Operators:** Stop every role and verify the backup before the migration. Start all roles on the new release. If a script reads the last restore from the database, read the table `database_restore` instead of `instance_settings`.
+
+- Two new alerts tell you when sends fail or never end.
+  `HephaestusOutboxFailing` fires when three emails, comments, Slack messages or issue writes of one kind failed for good in one day.
+  `HephaestusOutboxWaitingLong` fires when an action is still open two days after Hephaestus admitted it.
+- Hephaestus now records when Outline confirms that members of the Outline workspace can read a selected collection. If the collection disappears from the list, Hephaestus withdraws that confirmation. A missing entry alone does not delete the documents.
+
+  **Operators:** Stop every role before the migration. To return to the previous release, restore the database from the backup you took before the upgrade.
+
+- Hephaestus now erases the stored documents of a deleted Outline collection also if the event of the deletion did not arrive. The next complete sync asks Outline, and a paused collection is included. This needs Outline 0.85 or later. With an earlier version, select **Remove and erase…** in the actions menu of the collection, as before.
+
+  **Operators:** Plan a short off-peak stop. Stop every role and verify the database backup before the migration. Start all roles on the new release.
+
+  A deleted collection now has the state **Deleted in Outline** in the list of the collections. It cannot be paused or resumed, and you can remove it. In the API, `state` of an Outline collection can now be `DELETED`. The request that changes the state still accepts only `ENABLED` and `PAUSED`, and answers 422 for a deleted collection.
+
+  A sync no longer erases a document that somebody restores from the archive while the sync runs. A sync that already read a document can no longer store it after its collection was deleted.
+
+- **Instance administration → Person data** lists every store that an erasure covers, and shows for each one whether the erasure is done with it. It no longer shows numbers of rows. The page now shows the name and the login of the person, so that you can check the ID before an erasure. If a preview matches nobody, the page now says **No data found**, so you can correct a typing error in an identity. In the API, `stores` and `dataFound` replace `counts` and `completed` in a person-data request, so an API client that reads the old fields must change. The records for an instance admin’s own access request list the erasures that they approved, without numbers of rows.
+- **Operators:** Stop every role before this upgrade. The migration guide has the steps.
+
+  Hephaestus no longer has the unused tables for lasting advice to one person. No release wrote advice there and no page showed it, so nothing changes for a person. An open request to remove a person's data continues after the upgrade. The settings `hephaestus.practices.advice.writable-workspace-ids` and `hephaestus.practices.advice.allow-without-erasure-listener` no longer exist. Guidance for a team is not affected.
+
+- Instance admins can now choose the in-house and the cloud model for questions that people ask outside a workspace, and set a monthly budget for everyone and one for each person. The settings are under **Questions outside a workspace** on the instance's AI models page. People cannot ask such questions yet. Until you choose a model and enter both budgets, these questions stay off.
+- The database now requires an account for a personal answer run outside a workspace. The server does not yet start these runs.
+
+  **Operators:** Stop all roles for this upgrade. The migration stops if a run without a workspace is not a report draft.
+
+- You can edit and sort practice groups with the slugs `order` and `reorder`.
+  If you call the API, replace `PATCH /workspaces/{workspaceSlug}/practice-groups/reorder` with `PUT /workspaces/{workspaceSlug}/practice-groups/order`.
+  Send the same list of group slugs.
+- The upgrade removes the built-in question review.
+
+  **Operators:** Before the upgrade, remove the questions from every practice that has them. If you need them in order, use a workflow. Dismiss each waiting proposal that has questions. You can first save a new proposal without them. The upgrade stops with the name of the affected practice if one is left.
+
+- Workflows replace practice scripts. A practice from the catalog whose script nobody changed gets a new version with the workflow that this release ships for it, also if the script came from an earlier release. Its other text stays the same, and earlier observations stay comparable. A practice stops if its script is its own or was changed, or if this release ships no workflow for it. While the catalog has a script that an instance admin wrote, a copy of that practice with an older shipped script also stops. The upgrade guide names a changed script that the upgrade cannot recognize. If the catalog still offers the practice, an admin can reset it to the catalog's version in Practice setup and resume it. Older versions with a script stay readable, but nobody can use them again. Hephaestus refuses a script when a person or an MCP client saves a practice, and it does not offer a catalog practice that still has one.
+
+  If you write workflow packages, use `defineWorkflow`: the function `definePracticeScript` is gone. The function `issueReferences` now always needs the work as its second argument.
+
+  **Operators:** Rehearse the migration on a copy. It stops before the first change if the stored text of a practice is damaged. After the upgrade, ask workspace admins to look for stopped practices.
+
+- In **Review settings**, an admin can change the workspace default for feedback while another admin changes what Hephaestus reviews or whether feedback is sent. Both changes are now saved. If two admins change the same settings at once, the page still refuses the second change, says which settings it refused, and keeps what was typed.
+
+  **AI clients:** The new tool `get_practice_settings` returns the default feedback mode. `get_review_settings` no longer returns it.
+
+  **API clients:** The default feedback mode and its switch for the copy on the work move from `/practices/review-settings` to `/practice-settings`.
+
+  **Operators:** Stop every role for the upgrade. The migration moves the two values of each workspace into the table `practice_settings` and removes the columns `practice_default_feedback_mode` and `work_copy_enabled` of the table `workspace`. Each value stays the same, also when nobody chose a mode.
+
+- In Practice setup, you can save a draft from instructions or a practice folder and test it on your own work. You can publish it, choose which practices use it and go back to the version that was in use before.
+- A practice workflow can now review several practices and several people at once. In a shared thread, each person whose work the practice is about gets their own result.
+  Results are saved as soon as their practice is done, and a review that was interrupted goes on without asking the model again for answers that it has.
+  A review shows the calls that its workflows made and what they read.
+  Before, a workflow gave one result for one person, and results waited for the end of the review.
+
+  **Operators:** Stop every role before this upgrade, because a server of the previous release cannot write reviews after the migration. The migration ends the reviews that are still open and clears the call details of earlier reviews. Finished results and feedback stay.
+  A custom workflow in the format of an earlier release candidate is removed, and its practice then uses the default workflow. Export such a workflow before the upgrade if you want to write it again.
+  A practice no longer has a share of tokens in a review, so remove `PRACTICE_REVIEW_PRACTICE_INPUT_TOKENS`: Hephaestus no longer reads it. `PRACTICE_REVIEW_PRACTICE_MODEL_CALLS` now limits only the practices of a scan and the composition of feedback. The budget of the workspace still limits the cost of every review.
+
+- Practices are now edited only in Hephaestus. If your workspace kept practices in a practice repository, they stay as they are, with their versions, feedback mode, position and observations. A workspace admin can now edit them in **Practice setup**. A version of such a practice that somebody saved to try can now show under **Review drafts**. A later change in the repository changes no practice. To change many practices at once, use an [MCP client](https://docs.hephaestus.build/admin/mcp-clients). You can still download a practice as files, and an MCP client can check a practice folder and save it as a draft.
+
+  If the workspace monitors the repository only for its practices, you can end that. In a token-managed workspace, [stop monitoring the repository](https://docs.hephaestus.build/user/workspace#stop-monitoring-a-repository). In a GitHub App workspace, remove the repository from the [app installation on GitHub](https://docs.hephaestus.build/user/workspace#repositories).
+
+  **Operators:** Stop every role for the upgrade. Run the migration before starting the new release. A server of the previous release cannot read practices after it. To go back, restore the database backup from before the upgrade. Remove calls to the REST routes under `/practice-repository` and to the MCP tools `get_practice_repository` and `sync_practice_repository` from your scripts: they are gone. The API and the MCP tools no longer return `editedIn`.
+
+- Practice responses no longer include a portable identity or comparability class. The upgrade removes the unused growth point table.
+
+  **Operators:** Stop every role before you run the migration. Take a verified database backup before the upgrade.
+
+- In the app, Hephaestus now talks more like a good mentor. It can play the other person until you stop. When you ask what it would do, it takes a side and leaves the decision to you. This is for the app, not for Slack.
+
+  When somebody writes that they may hurt themselves, Hephaestus now answers with a short, warm text that points to people they trust and to crisis lines, in English or German. In Slack direct messages, clear English words still get the fixed reply that Slack already sends.
+
+- The database gets the tables for FigJam boards that members send for a review. A sent copy goes after 90 days.
+
+  **Operators:** Plan a short off-peak stop. Stop every role and verify the database backup before the migration. Start all roles on the new release. The privacy-job alerts also watch the new hourly job, `captured_work_expiry`.
+
+- Workspace admins can save work for a practice test through the API. Only the admin who saved the case can read it. The admin can add a private note and change it later.
+- After a change of the review model, Hephaestus still compares the problems of a pull request, merge request or repository with the earlier review. It closes a comment thread only when the new review read all the work and the quoted text is gone. A repository review shows no problem as **Absent** after such a change. With or without a model change, a thread also stays open while Hephaestus cannot show that every text quoted earlier for the same problem is gone. Comparisons made before this release do not change.
+- Item reviews and trials can now run practices that need no model even when no review model is available. The review shows which practices could not run and when feedback needed the missing model.
+- The audit log of a workspace shows when an admin changes which GitLab projects the workspace follows, and when an admin removes the work of a stopped project.
+  It names the stopped project by its GitLab ID.
+  The upgrade widens one database check automatically and needs no operator action.
+- When two instance admins change **Allow public activity pages** at the same time, the later change no longer overwrites the earlier one without notice. The page reads the current setting again and asks the admin to check it. The change and its entry in the audit log are now saved together, or not at all.
+
+  A script that sends `PUT /api/admin/settings/public-activity` must now send the ETag of the policy in `If-Match`. Without it, the server answers with the status 428. A change that starts from an older revision gets the status 412.
+
+- See how Hephaestus can help you with the work you already do. The landing page shows feedback on a made-up pull request. Open the example of feedback without signing in to review the evidence and see how the author revised the work. **About** says what Hephaestus is for, who makes it, how to get it, and where to ask for help or contribute.
+- The database table `instance_settings` has the name `public_usage_policy`, because it only stores the switch of **Statistics**. The unused table `release_start` is gone.
+
+  **Operators:** Stop every role and verify the backup before the migration. Start all roles on the new release.
+
+- The upgrade deletes the stored settings and sync reports of each practice repository. This release has no page or API that shows them. To get them back, restore the database backup from before the upgrade.
+- **AI models** now says when an AI provider refuses the API key of a connection, and since when.
+  Instance admins see it for the connections of the instance, and workspace admins for their own providers.
+  A new key or a successful call to a model clears the message.
+- Operators now see when GitHub, GitLab, Slack or Outline refuses the token or API key of a workspace. The metric `integration_connection_problems` counts the connections that wait for an admin, and the alert `HephaestusConnectionCredentialRefused` fires after one hour. The runbook shows how to find the workspaces. Before, only the owners and admins of the workspace could get an email.
+
+  For a refused Slack token or Outline API key, the owners and admins now get an email too. If Slack answers that the token was revoked, Hephaestus also starts the check that a removal notice starts, so a late or lost notice no longer keeps a removed app connected. If Slack confirms the end of the token, Hephaestus disconnects Slack and deletes the stored Slack data of the workspace later, as after a notice. After a restore, a connection from before the restore only counts as refused.
+
+- The upgrade deletes the records of who approved or rejected feedback under Approve first, a mode that has ended. Rejected feedback stays rejected, and nobody receives it. Withdrawals and restorations keep their history. The review timing shows the same numbers as before.
+
+  The guide of the Chrome extension no longer says that you approve feedback.
+
+  **Operators:** The deletion is permanent. Only a backup from before the upgrade can bring the records back. The histogram `practice_review_first_delivery_seconds` loses its label `approval`, so remove the label from your own alert rules and dashboards.
+
+  **Integrators:** The API no longer knows the decisions `APPROVE` and `REJECT` on feedback. The history of feedback no longer lists them, and a new research export no longer contains them.
+
+- A GitLab sync can continue on another server after a restart.
+
+  **Operators:** Remove `config.sync.runOnStartup` from your Helm site file before you upgrade. The chart rejects the key even when its value is `false`. Remove `SYNC_RUN_ON_STARTUP` and `HEPHAESTUS_SYNC_RUN_ON_STARTUP` if you set them. A server continues waiting syncs and requests one sync for a connection if it missed a scheduled sync.
+
+- One API request now replaces the token of a connection, for GitHub, GitLab and Outline: `PUT /workspaces/{workspaceSlug}/connections/{connectionId}/token`. The two earlier requests, one for the workspace and one for Outline, are gone.
+
+  A new Outline API key now shows in the configuration audit of the workspace, as a GitHub or GitLab token does.
+
+  **Operators:** If your own program replaces a token through the API, update it before the upgrade. The web app needs no change.
+
+- When Hephaestus erases a report from **Send feedback**, it removes the draft runs in the same transaction. The cost records stay without the report ID. The database refuses to delete an account or workspace that still owns reports.
+
+  **Operators:** Stop every role before the migration. Verify the database backup. Start every role on the new release after the migration succeeds.
+
+- **Feedback you sent** and the admin console show **Visibility unknown** while GitHub has not confirmed a change that can make an issue public or private.
+  When recovery replays an erasure, Hephaestus also searches for issues of reports that still waited for a draft in the backup.
+
+  **Operators:** Stop every role and verify the database backup before the upgrade. The migration changes how the server records reports that it sent to GitHub.
+
+- **Research datasets** now shows the days that a new export cannot include. When a restore reserved more days than the missing export covers, you can keep only the right days reserved or make all of them available. You can also reserve days for an export that has no record. The days of a recorded export stay reserved. The instance audit log records each change.
+- You can export each UTC day only once per workspace, even if you close the dataset. Save the file when you export it.
+
+  **Operators:** Update research file readers for schema version 3. Check earlier copies and plan the next export for days that no earlier export covered.
+
+- A research dataset no longer carries totals for the whole dataset. The file, export page and audit entry show the configured minimum number of participants. In schema version 3, `minimumParticipants` replaces `counts`. Reviews omit assignment counts, item counts and model usage.
+- Instance admins can read the restore barrier with `GET /admin/restore-barrier`: whether it holds sends, the outcome of each check, and the held sends.
+  If a provider cannot answer a check, an instance admin who signed in recently can call `POST /admin/restore-barrier/stop-checks` with the barrier's `heldSince`. It ends the waiting checks of that barrier, so the barrier can lift.
+  The stop is final: Hephaestus does not send what these checks held, and each stopped send stays listed as unproven. A new send can come only from its source.
+- After a restore, instance admins see the held sends on **Instance settings**, under **Sends held after a restore**. The card shows when the hold started and ended, and what the check of each send found.
+  If GitHub, GitLab or Slack cannot answer, an instance admin who signed in recently can select **Stop the checks…** there. After the hold ends, **Hold sends again…** starts a new hold for sends still on their way across all workspaces. Stopped sends stay stopped.
+  `GET /admin/restore-barrier` returns the times as strings with microseconds. Send `heldSince` unchanged to `POST /admin/restore-barrier/stop-checks`. For `POST /admin/restore-barrier/hold`, send both `heldSince` and `liftedAt` unchanged.
+- The chart contains `files/restore-close-public-pages.sql`. During a restore, it turns off public activity pages and the Statistics page before a server starts, and people who chose to show are asked again. [Back up and restore](https://docs.hephaestus.build/admin/backup-restore) says when to run it, and in which order to open the pages again. The upgrade needs no action.
+- A restore drill can now read the source installation’s backups without writing to them. With `postgresql.backup.readOnly: true`, the clone restores the database and replays the WAL. It takes no backups of its own and keeps its privacy journal in its database.
+
+  **Operators:** the new chart requires `postgresql.backup.readOnly` for a restore. Set `true` for a drill on a clone and `false` to recover the installation that owns the backups. For a drill with an older chart that lacks this setting, use a separate copy of the backup repository and a separate journal bucket. An upgrade without a restore needs no action.
+
+- The upgrade copies the kind of work into reviews, review assignments and results. Assignments and results also keep the file path when the item is a file.
+
+  **Operators:** Stop every role before the migration. Start all roles on the new release after the migration finishes.
+
+- If the reply to a request for a review of past work is lost, you can retry it without creating a second batch.
+
+  **API clients:** Send a new UUID in the `Idempotency-Key` header for each `createReviewBatch` request. Reuse the key and request body for a retry. If the estimate is still in progress, retry after the 409 response. A different request with the same key receives 422.
+
+  A browser client on another origin can now send `Idempotency-Key`, also for a repeated scan request.
+
+- If the server cannot end a run, it waits longer between tries and continues with other runs. After an hour, a warning gives the first failure time. The server log names the run and its next try.
+
+  **Operators:** Stop all roles before the upgrade. Install the updated alert rules.
+
+- Large practice reviews use less memory when they save results or resume after a server restart.
+
+  **Operators:** Stop all roles before migration. An older server cannot continue or save an open review after the migration converts it.
+
+  For ended reviews, the migration deletes the file list and the list of texts that a review could cite.
+  These lists contain file paths, commits and digests. They contain no file contents.
+  The migration also deletes the list of places that the capture had no permission to read.
+  The state and reason of each source and the quotes in each result stay.
+  Only a database backup can restore the deleted lists.
+
+- This release changes the review engine. Reviews that are open at the upgrade end without finishing. A review that waits for a budget ends after its wait.
+  Hephaestus keeps finished results. It sends no new feedback for a cancelled review.
+  You can request a new review. It measures the work again because Hephaestus does not reuse results from an earlier engine.
+
+  **Operators:** Stop every role before this upgrade. Let reviews finish first if you need their feedback.
+
+- Hephaestus keeps a journal of workflow and agent calls for each review. The retention rules for review data also cover the journal contents.
+
+  **Operators:** Stop every role before this upgrade. Follow the stopped upgrade procedure in the upgrade guide.
+
+- A review of a pull request waits while an email address in its commits belongs to no GitHub or GitLab account that Hephaestus knows.
+  This covers the author, the committer and each co-author of a commit.
+  The page and the answer to `/hephaestus review` say what the person can do.
+  An automatic review starts by itself after the address is linked.
+- In Practice reviews, open the history of a work item to see why a review waits and when the next check is due.
+  While the agent is off, the history shows a new event as recorded, without a reason. An event that came too late, or that waits for a version which can no longer come, still gets its reason. After you turn the agent on, the server decides the event at its next check, unless the event expired.
+
+  **Operators:** Stop every role for the upgrade. Run the migration before you start the new release. Old and new servers store review decisions in different tables.
+
+- A review now shows all its practices in one list, in place of the sections **Every practice**, **Practice scripts**, **Attempts** and **Timing**. Each planned practice has its outcome or the reason why it has none, what its observation says, and the feedback and the comment on the work. When a review ended before a practice did and recorded no reason, the practice says that the review has no record of its run. The review job IDs, exit codes and error messages for operators are under **Technical**.
+- An admin can ask an AI client how many items each practice has finished in a review.
+  For a personal review, the client gets the status and reason without the counts.
+  An admin can see that Hephaestus withheld a result in a personal review without seeing why.
+  The page shows the duration of a personal practice run and omits its exact start and end times.
+- The server checks that a file belongs to the repository under review.
+
+  **Operators:** Stop every role for the upgrade. Run the migration before you start the new release. Previous servers rely on database checks that the new release makes in the server.
+
+- In **Review settings**, two admins can change the review scope and the default feedback mode at the same time. Both changes are saved. If both change the scope, the second admin must check the latest settings and try again.
+
+  **Time between reviews** is gone. After someone requests a review, another request for the same work must wait 15 minutes. A review that stopped because an admin turned practices off does not start this wait.
+
+  **API clients** must use `/workspaces/{workspaceSlug}/admin/review-settings` for `GET` and `PATCH`. Use `POST` at that address with `/scope-preview` for a preview. The old address `/workspaces/{workspaceSlug}/practices/review-settings` is gone. Send the latest `ETag` in `If-Match` with each change. The tool `get_review_settings` no longer returns `cooldownMinutes`.
+
+  **Operators:** Stop every role for this upgrade. The migration moves both scope modes and the version from `workspace` to `review_settings`. Remove `PRACTICE_REVIEW_COOLDOWN_MINUTES` if you set it.
+
+- Workspace admins can now read one review as a single answer: what started it, each planned practice with its result or the reason why it has none, the feedback that came from it, and the comments on the work. API clients use `GET /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/trace`. For a review of a person's own work, the answer has only its state and its day. How a person reacted to feedback is never part of it.
+- Hephaestus now records practice review results that it withheld before because of their wording.
+  A result can say that the repository lacks something, describe a problem in cautious words, or give a practice's criteria in other words.
+  Hephaestus still checks each quote from the work against the work itself, and withholds a result that names a source it could not read.
+  Reviews that ended before this version keep the reasons that they recorded.
+- You can request a repository review without a ready model or a monthly AI budget if none of its practices needs a model.
+  For a review that also uses AI, only the practices that need a model count toward each file's estimated cost.
+- A practice review now starts without the earlier result of the practice on the same work.
+
+  The server and the agent image must come from the same release. A review in an image of an earlier release stops before its first model call, and the runner names the reason.
+
+  **Operators:** You need not repair a practice script that reads the input `previous`. The upgrade to workflows stops each practice that has its own script.
+
+- Your settings open over the page you are on, in six sections: **Account**, **Security**, **General**, **Notifications**, **AI** and **Privacy**. Close them to go on where you were. Each section has its own address, a search field finds a setting by its usual words, and a setting that does not apply to you is hidden. Addresses of settings in earlier emails and comments open the right section.
+
+  Your AI choice in the settings applies when you select it, without **Save**.
+
+- You can now select **Sign in with a passkey** to open your account without going through your provider.
+  If your device does not show your passkey, sign in through your provider.
+  To add a replacement, confirm with an existing passkey or recover access first.
+  A passkey sign-in counts as a recent sign-in.
+  You still need to confirm again if a passkey policy or your personal protection requires it.
+  You can disconnect a sign-in account only while another connected account can still sign you in.
+  An account whose provider is turned off no longer counts.
+- You can replace the GitHub webhook secret without losing deliveries, and the Slack signing secret with a shorter gap. During a rotation, set the old value in the new optional `GITHUB_WEBHOOK_SECRET_PREVIOUS` or `SLACK_SIGNING_SECRET_PREVIOUS`, with an end time at most 14 days ahead in the variable with the suffix `_UNTIL`. The receiver accepts both values until that time, and refuses the old one after it without a restart. `hephaestus-keys.sh --rotate GITHUB_WEBHOOK_SECRET` does this for GitHub. The new alert `HephaestusWebhookSignatureRefused` reports deliveries whose signature no secret matches.
+- An instance admin can turn off silent mode while another admin changes other instance settings. Silent mode has a revision of its own, and each change gives a new one.
+
+  **Operators:** Stop every role and verify the backup before the migration. Start all roles on the new release. If a script reads silent mode, change `GET /api/admin/settings` to `GET /api/admin/settings/silent-mode`. The response fields `silentModeEngaged`, `silentModeReason`, `silentModeChangedAt` and `silentModeChangedByAccountId` are now `engaged`, `reason`, `changedAt` and `changedByAccountId`. `PATCH /api/admin/settings/silent-mode` keeps its address and its request.
+
+- When Slack limits one method, such as the read of a channel's history, Hephaestus waits only with that method. Answers, notices and all other calls to the same Slack workspace go out at once. No call leaves before the time that Slack gave.
+
+  While a workspace is suspended, Hephaestus sends nothing in Slack for it, except to confirm that someone stopped the use of their messages. An answer that was still waiting is not sent after the workspace resumes. Personal data is still deleted.
+
+  **For operators:** the counter `slack_calls_limited_total` with the label `method` replaces the gauges `slack_api_ratelimit_throttles` and `slack_api_ratelimit_throttled_until_seconds`. The Slack page of a workspace still shows the latest wait.
+
+- Hephaestus now answers a Slack direct message that has a file.
+  It answers the text of the message, and a line under the answer says that it does not read files.
+  If the message has only a file, Hephaestus replies once with what the person can ask.
+  Before, it gave no reply to such a message.
+- When someone removes the Hephaestus app in Slack, or Slack revokes its token, Hephaestus still closes access and deletes the token at once. It now erases the workspace's Slack data 7 days later instead of at once, so a removal by mistake loses nothing. The **Slack** page of the workspace shows the date. Until then, Hephaestus does not use the data. A workspace admin can connect the same Slack workspace again to keep the data, or select **Erase now**. To connect a different Slack workspace before that date, they erase the data first. A person's own requests, such as an opt-out or an account deletion, do not wait for the date.
+
+  The upgrade needs no action. Hephaestus erases the data on that date also while Slack is off for the instance. If the erasure fails, the alert `HephaestusPrivacyJobFailing` fires for the new job `connection_erasure`. `HephaestusPrivacyJobNotRunning` covers the job too. A recovery manifest can now contain the kinds `CONNECTION_REMOVED` and `CONNECTION_KEPT`, as [Reapply erasures after a restore](https://docs.hephaestus.build/admin/erasure-recovery) says.
+
+- You can now see the first read of a Slack channel in the sync history of the connection.
+  If the server stops, another server continues the same sync.
+  If you activate a channel during a sync, Hephaestus checks for new channels again when the sync ends.
+  A server runs at most two Slack syncs at a time.
+  The first read of a new channel can wait for a long sync in another workspace.
+- As a workspace admin or owner, you no longer see the personal observations behind a piece of feedback. Its details used to show the outcome, severity and summary of each one. **Based on** now lists only observations from operational reviews, such as scans. This keeps a person's learning history out of workspace administration. People still see their own observations in their Practice profile.
+
+  You still see the feedback, its delivery status and, for feedback on the work, its text.
+
+  When you filter **Feedback** by one practice or group, feedback from personal reviews stays off the list. A note above the list says so.
+
+  If you use the API, `basis`, `resultCount` and `unverifiedHistory` of a piece of feedback leave out personal observations. The `practiceSlug` and `groupSlug` filters no longer match feedback from personal reviews.
+
+- Workspace admins can inspect the calls of a review. The journal shows what each workflow or agent did and explains why a call stopped. Access to the captured work controls who can open the call's contents. Calls in someone else's personal review stay private.
+- As a workspace admin or owner, you no longer see personal reviews in **Observations** and **Problems** or their tab counts. This keeps a person's learning history out of workspace administration. You can still see your own observations in your Practice profile.
+
+  You can review and mark findings from operational reviews, such as scans. Existing marks stay in history and keep their effect.
+
+  The review trace also leaves out personal findings and their links to feedback. Personal reviews still show in **Reviews** and in the details of a piece of work.
+
+  If you use the API, expect shorter lists and a 404 when you read or mark a personal result or problem in Practice reviews. You can still remove an existing mark if you know its ID. A trace that starts at a personal review, result or problem also returns 404.
+
+  **Operators:** Schedule a short stop outside peak hours to upgrade the server and web app together. Before the upgrade, ask admins to remove any mark on a personal observation that they want to undo, because the web app cannot remove it afterwards. Ask admins to reload open Practice reviews tabs after the upgrade. No database migration is needed.
+
+- As a workspace admin or owner, you no longer see how the observations of a personal review came out. The details of a review used to count them by outcome for each practice. The details of a personal review also do not say why Hephaestus refused an observation. This keeps a person's learning history out of workspace administration. People still see their own observations in their Practice profile.
+
+  You still see each personal review with its work, status, times and cost, and which practices it checked. You still see the outcomes of operational reviews, such as scans.
+
+  The **Overview** no longer counts the observations of personal reviews, in total, over time or by practice. Its **Practices** table also leaves out their feedback. If your workspace has only personal reviews, the **Overview** shows no observations and no practice rows. Personal reviews still count in the reviews, the feedback totals and the review times.
+
+  The practice and group filters of **Reviews** now also find a review whose only observation of that practice was marked incorrect.
+
+  If you use the API, `results` is null for each practice of a personal review, and for the review itself. The trace of a piece of work also returns null `results` for a practice that no review covered. The file coverage of a review leaves out the ID of a personal observation. The overview leaves personal observations out of `results`, `resultsMarkedIncorrect`, `practices` and the `results` of each bucket.
+
+- The public page **Hephaestus in numbers** is now called **Statistics**. Its address, `/usage`, and the choice of an instance admin stay the same.
+- The usage record of a workflow's model call now names the step that made the call.
+  The gateway stops a call when its practice reaches the limit for calls or tokens.
+
+  **Operators:** Stop every role before this upgrade.
+
+- Workspace admins can stop a practice and resume it in Practice setup or with an MCP client. A stopped practice keeps its version, observations, feedback mode and group. Hephaestus starts no review of it and sends no feedback about it, except for a send that is already in progress when the admin stops it. Feedback that waited when the practice was stopped is not sent, even after it is resumed.
+
+  **Operators:** Plan a short off-peak stop. Stop every role and verify the database backup before the migration. Start all roles on the new release.
+
+- Hephaestus no longer stores a separate record of each practice script run. The upgrade deletes the stored records of earlier reviews: the error, the start, the duration and the number of model calls of each script. To go back to an earlier release, restore the backup from before the upgrade. Each practice of a review keeps its status and its reason. In the API, a practice of a review has no `script` any more.
+
+  For operators, the metric `agent.review.practice_scripts` and the function `diagnosis.review_job_script_run_calls` of the read-only diagnosis login are gone. Remove them from your dashboards and queries. If you use that login, run `files/database-reader.sh` only from this release or a later one: the file of an earlier release names the deleted table and fails.
+
+- The upgrade removes the stored output of commands and the stored text of files that Hephaestus read during conversations in earlier releases. A note of what Hephaestus read or ran, and when, stays. The upgrade also removes the text of the summaries that Hephaestus wrote of long conversations, because a summary can quote such an output. All messages and answers stay. In a long conversation, Hephaestus can know less about the older part until it reads the sources again.
+
+  **Operators:** The removal is permanent. Only a backup from before the upgrade can bring the outputs and the summaries back. The upgrade takes longer: in a measurement, the conversion of 100,000 outputs of about 8 KB each took between five and six minutes. The migration note says how to count them, and when the upgrade needs a longer timeout.
+
+- Two new alerts tell you when your stored work falls behind GitHub or GitLab.
+  `HephaestusSyncErrors` fires when sync calls return errors run after run. For GitLab, it counts only GraphQL answers that carry errors.
+  `HephaestusDeletionSweepsSkipped` fires when Hephaestus repeatedly cannot confirm which items were deleted, so it keeps them.
+- An Outline sync now continues after a restart of the server. The page of the connection shows the same sync, first as **Waiting to continue**.
+
+  Hephaestus now reads an Outline collection that you add right after the sync that runs, not up to five minutes later.
+  The same applies to a collection that you resume, unless that sync already reads it.
+  A collection whose read failed no longer starts a sync after five minutes. The next sync reads it again, and **Sync now** starts one.
+
+  **Operators:** stop every role for this upgrade. The setting `OUTLINE_SYNC_CATCH_UP_DELAY` is gone, so remove it. The new alert `HephaestusSyncWaiting` tells you when no server takes a sync.
+
+- Teams no longer ask questions, record decisions or keep guidance in Hephaestus. Ask about feedback in your own conversation. Links to earlier decisions no longer open.
+
+  **Operators:** Stop every role and verify the database backup before the upgrade. The upgrade deletes the team questions, answers, decisions and guidance for good, and only the backup brings them back. If somebody wants to keep their own questions, they download a data export before the upgrade.
+
+- Hephaestus now uses the review to write feedback about a person's work.
+  It removes the two settings under `hephaestus.practice-review.feedback-producer`.
+
+  **Operators:** Stop every role for this upgrade. If the migration reports unfinished feedback, let the earlier release finish it before you try again. The release also removes the alerts, metrics and log records of the earlier writer: remove them from your own dashboards and alert routes. See _Stop every role before the review writer changes_ in the migration guide, which names each one.
+
+- Team members can follow a review of a submitted version while it runs. Practices set to Off no longer appear in the review, its coverage or attached observations.
+- The workflow of a practice can read a FigJam board that a member sent as typed records with the `board` kit. It gets the elements, a table by row and column with the notes in each cell, the connectors and what the capture left out. A citation names the lines of an element in the board's text. The Figma plugin now also tells a connector end that is attached to nothing from one that leads outside the selection.
+- Team work has no end and no period of its own any more, because team projects are removed. Their settings and API routes go too.
+
+  **Operators:** Remove the setting `HEPHAESTUS_TEAM_WORK_KEEP_AFTER_PROJECT_END` (Helm `config.teamWorkKeepAfterProjectEnd`) and the scripts that set an end of team work.
+
+- Workspace admins can use the API to test two versions of a practice on the same saved work. Each version runs once, and the admin reads both results side by side. An admin can check the estimated cost first. The tests send no feedback. A test now waits in the queue while another test of the workspace runs.
+- Hephaestus now stores the sources of feedback and conversation answers together. The upgrade keeps the sources of earlier texts.
+
+  When Hephaestus writes private feedback, it records whose words it read for that call.
+  When someone erases their data, a private card can stay if its complete record shows that the writer did not read that person's words.
+  This applies even if another call in the same review read those words.
+  If the record is incomplete, the previous erasure rules still apply.
+
+  **Operators:** Stop all server roles before the upgrade. Restore the verified backup to return to the previous release.
+
+- The page of a review now lists the steps that the review program stored, for workspace admins.
+  A step that checks a practice names that practice.
+  Each step has its name, what the workflow package says that it does, its state, its start and how long it ran, and a failed step has its reason.
+  The steps of a personal review stay private, and the page says so.
+  A review without stored steps looks as before.
+- The outbox now records the state that Hephaestus requests for a thread on the work and the state that the tool confirms.
+
+  **Operators:** Stop every role for this upgrade. The migration moves the delivery records to `thread_message` and keeps the waiting actions. Update dashboards, alerts and SQL that use `RESOLVE_FEEDBACK_THREAD` to use `WORK_THREAD`.
+
+  If your SQL reads `state`, `resolved`, `actor`, `generation`, `provider` or `resolve_written` from `feedback_thread_resolution`, join `thread_message` on `workspace_id` and `id`. Derive the state from `stop_reason`, `wanted` and `seen`. Use `coalesce(wanted, false)` for the old `resolved` value.
+
+  **API clients:** The restore report now uses `WORK_THREAD` for requests to resolve a thread.
+
+- If your AI client gets no answer when it tries a practice, it can repeat the request without a second charge.
+  Send a new UUID as `requestKey` in `try_practice` or as the `Idempotency-Key` header over HTTP for each new trial.
+  Reuse that UUID only to repeat the same request.
+- The reviews API and the `list_reviews` MCP tool now identify practice trials as `TRIAL`.
+  The `ITEM` filter leaves out your trials, including those from before the upgrade.
+  A completed trial no longer counts as the first review in workspace setup.
+
+  **Operators:** Stop every role for the upgrade. Run the migration before you start the new release. The previous server cannot read the new review kind.
+
+- As a workspace admin, you can now try a practice on a Slack thread, a document or a repository, not only on a pull request, merge request or issue. You can also save this work and compare two versions of the practice on it. For a repository, your MCP client gets `repositoryItemId` from `list_repositories`. For a Slack thread or document, it needs an earlier review in `list_reviews`. You still cannot try a practice for boards, or a practice that reviews the files of a repository. The Slack notice now explains that an admin can try a practice on a thread and read the lines the trial quotes. **Operators:** Channels that Hephaestus already monitors get no new notice. Tell their members about this use.
+- Workflow authors can read the repository ID, provider ID and commit ID of a captured repository.
+- An upgrade must start from 1.0.0-rc.31 or later. The migration refuses a database from an older release before it changes anything, and names the release to install first.
+
+  **Operators:** if the installed release is older than 1.0.0-rc.31, upgrade to 1.0.0-rc.31 first, then to this release.
+
+- The page of a pull request, an issue or a document now lists its reviews, with the date, the state and what each one observed. **See every review of this work** on the page of a review opens it. The page of an observation now opens the review that recorded it. The history of a review now marks long waits. For a review that is not personal, it also shows when the first feedback on its observations was delivered on the work.
+- A review can run a workflow package that checks several practices together.
+  Each practice keeps its own result, also when the package fails at another one.
+  If the package stops for a technical reason, the review runs it one more time for the practices that failed.
+  A practice that the package did not finish gets no result, and its reason says when the package is the cause.
+- **API clients:** `GET /workspaces/{workspaceSlug}`, and each answer that returns a workspace after a change, no longer says how the workspace's GitHub, GitLab, and Slack connections are set up: `installationId`, `installationLinkedAt`, `hasPersonalAccessToken`, `hasSlackToken`, `slackConnectionId` and `gitlabWebhookRegistered` are gone. A workspace admin reads `managedAtProvider`, `credentialsStored` and `connectionId` from `GET /workspaces/{workspaceSlug}/connections/catalog`, the installation ID and the link time from `GET /workspaces/{workspaceSlug}/connections/{id}`, and whether the webhook is registered from `GET /workspaces/{workspaceSlug}/connections/{connectionId}/sync`.
+- Paid model calls now wait until an admin chooses the budget that pays for them. Reviews wait, and Hephaestus tells you in a conversation who can choose the budget. An instance admin chooses the shared-model budget. A workspace admin chooses the provider cap. Models with no metered API cost and **Test tool choice** still work.
+
+  The upgrade keeps existing choices and gives each empty budget **No limit (not chosen by a person)**. The instance default applies only to new workspaces. During a rolling upgrade, the previous release can create a workspace after the migration. Paid calls on any budget that still shows **Not chosen** wait for an admin to choose it.
+
+- The AI usage pages show what each workspace budget is: an amount, **No limit**, **No limit (not chosen by a person)**, or **Not chosen**. A budget that was empty before the upgrade shows **No limit (not chosen by a person)**. Its work continues. Open it with **Choose budget** or **Choose provider cap**, then save an amount or select **No limit** to confirm it. A budget that nobody chose shows **Not chosen**. The page names who chooses it: an instance admin for the shared-model budget, a workspace admin for the provider cap.
+- Each workspace budget is now a choice: a monthly amount, or No limit. The upgrade keeps every budget working: each amount stays, and a budget that was empty keeps no limit.
+
+  **API clients:** both budget operations no longer read a null or missing `monthlyBudgetUsd` as no limit. Send `{"unlimited": true}` for no limit. Any other request without an amount gets 422 `budget-choice-required`, and nothing changes.
+
+- Instance admins can set the shared-model budget that each new workspace starts with: an amount, or **No limit**. Set it in **Instance administration → AI models**, under **Budget for new workspaces**. It applies only to workspaces created after you save it. Existing workspaces keep their budgets. Without a default, a new workspace starts with no shared-model budget chosen. The provider cap of a new workspace has no default: its workspace admins choose it.
+- A workspace has one address: `/w/<short name>` on the host of your instance. The optional host name for each workspace, such as `acme.hephaestus.example.com`, is gone. It only redirected to that address.
+
+  **Operators:** remove `publicWorkspaceHosts` from your site values before the upgrade, also when it is `false`. The installer wrote it into each `site.yaml`, and the chart now refuses it. If it was on, links to the old host names stop working after the upgrade, unless you add a redirect of your own.
+
+- If a Slack reply is waiting when you pause a workspace, its next authorization check still fails after you resume the workspace. The server now enforces this rule when it changes the workspace status.
+
+  **Operators:** Stop every server role before the migration. Start only the new release after the migration.
+
+- The log records of failed provider events and GitLab sync conflicts now name the workspace in `workspace.id`, as other records do. Before, they named it in `integration.scope.id`.
+
+  **Operators:** If you search or alert on `integration.scope.id` in your logs, use `workspace.id` instead.
+
+- The list of workspace members and the list of users with their teams are for workspace admins.
+- An instance admin can make a current member with an active account the owner of a workspace that has none, for example after its last owner deleted their account. The appointment asks for a recent sign-in and appears in the workspace's audit log. The instance's workspace list now says whether each workspace has an owner.
+- The API description of a new workspace says that the token is required, as the server demands it.
+  A client no longer sends an account type: the server stores the type that the provider reports, and ignores one that an older client sends.
+  If the token is missing, the answer names the field `accessToken`.
+- The upgrade deletes the copy of the destination address in each workspace rename record.
+  It keeps the previous addresses and the time of each rename.
+  The API still redirects members who use a previous workspace address to the current one.
+
+  **Operators:** Stop every role and verify the database backup before the migration. Start all roles on the new release.
+
+- Teams and Workspace activity leave hidden teams and their subteams out for members. Members see a secret GitHub team only when they are in it.
+- You can create a workspace without a Git account. When GitHub or GitLab does not control membership, workspace admins can invite people with a link.
+
+  **API clients:** The workspace list and workspace details omit `accountLogin` for workspaces without Git. Check for the field before you use it.
+
+  **Operators:** Stop every role before the upgrade. Earlier versions expect each workspace to have a Git account.
+
+- Instance admins can now appoint an owner of a closed workspace, and of a workspace whose only owner has a blocked account. Operators get the `HephaestusWorkspaceWithoutOwner` alert when a workspace that is not closed has had no owner with an active account for an hour. The Workspaces page also marks a closed one. An owner can no longer leave a workspace while the only other owners cannot sign in. If you are the only owner of a workspace, the dialog that deletes your account now names it. For an active workspace, it links to the members, so you can hand it over first.
+- You see the Mentoring Plans that are for you on the **Plans** tab of **Goal and plans**, with your next milestone and the person to ask. You can mark a milestone as done, leave it out, or move it some days later, and take each change back. Only you see these changes. They are in your data export. Workspace admins choose the person to ask on the page of a plan, and that person can take their name off.
+- Publish your own accessibility statement at `/accessibility`. Add `accessibility.md` to the folder or ConfigMap that holds your imprint and privacy notice. Without the file, the page still says what the project's last audit found. The privacy and imprint pages now show the date of your text below the title, and a link in your text can lead to one of its headings. See [Publish the legal pages](https://docs.hephaestus.build/admin/legal-pages).
+
+### Patch Changes
+
+- If a workspace is paused or disconnected while Hephaestus handles the change of one organization member, the change adds no member and raises no role. A workspace keeps the organization that it is linked to until that link ends.
+- You can write in a conversation with Hephaestus if your account is active or not claimed yet, and has a connected sign-in account. For another account, Hephaestus stores nothing and names the account as the reason.
+- While a review runs, a finished practice moves out of the group "Running" to the group "Finished", as the count in the head of the review says. The page and the MCP tools then say only that its result follows, until the review accepts the result. A client of the API or of the MCP tools reads the new practice status `RESULT_PENDING`.
+- An open review and its trace stay on the page when the connection or the server fails, with a note that they show the last known state. They still go away at once when you may no longer read them.
+- The list "Practice reviews" looks for new reviews every minute while it is open. Before, a review that started did not appear until you loaded the page again, unless the list already showed an active review.
+- When an incorrect mark is removed while Hephaestus posts feedback on the work, the new send waits until the running send has ended.
+- A report from **Send feedback** no longer becomes two GitHub issues when GitHub does not confirm the first one. Hephaestus then only looks for the issue. If it does not find it, the report waits in **Needs action**, and **Retry** looks once more before it files again.
+
+  The same holds for `/publish`: a new `/publish` looks once more before it creates the public issue again. **Make private** first looks for the moved issue, and sends the move again when it is not there.
+
+  A `/publish` that GitHub refuses now stops after one attempt, and a maintainer can comment `/publish` again. If GitHub accepts the public issue but refuses the comment or the close on the private one, the report still shows its public issue.
+
+- A person's erasure that you resume can now stop for new answers that Slack never confirmed.
+  The request lists them. Check the listed copies, and then resume again.
+- A review that starts at the moment when an admin pauses its workspace goes back to the queue and spends no retry. Before, that review ended.
+
+  A queued review whose every practice is about a person whom an admin hid now ends before it starts, so it uses no model.
+
+  Each model call of a review now asks once more whether the call may go, immediately before it leaves. If the review, its workspace or a person whom it is about changes at that moment, the call waits and asks again.
+
+  If a person chooses No AI after their review has results, but before it starts to write feedback, the review now records why it gives no feedback. Before, that review failed.
+
+  The new metric `agent_review_permission_seconds` and the new alert `HephaestusReviewAnswersBusy` show when reviews wait a long time for such a change.
+
+- When answers are cut off at the model's output limit, the review of that practice now goes on until the budget of the practice ends it. Before, the second such answer ended the review of that practice.
+  When the same result is sent again and again, the sixth time now ends the review of that practice. Before, the third time ended it.
+  The limit of 24 attempts to record a result is gone: the budget of the practice ends such a session.
+- If a webhook of a pull request is lost, the next sync now records what happened: new commits, ready for review, a close or a merge on GitHub, and a close without a merge on GitLab.
+  A practice that reviews on that event then reviews the pull request, if the event is not older than 6 hours.
+  On GitLab, a close is recorded only if no other webhook of the merge request arrives between the close and the sync.
+  A webhook that arrives later adds no second event and no second review.
+- After a restore, the check of a waiting change to a comment thread ends when a newer change replaced it or its comment is gone.
+- A review takes the model purposes of a practice from its workflow package.
+  A practice whose package needs no model gets no model call for its review.
+  A practice that needs a kind of model that your version does not know is withheld with the reason `MODEL_PURPOSE_UNKNOWN`, and the other practices of the review continue.
+- A connection with a GitHub token that is older than this version now stores the ID of its organization at the next sync of the members. If the organization gets a new name later, **Reconnect GitHub** finds it by that ID.
+
+  The export and the erasure of a person now find their personal workspace by the ID of the GitHub account that a connection with a token stores, also after the account got a new name. They leave out a workspace with the same name if its connection stores the ID of another account. Without a stored ID, the name still decides. When a personal workspace is purged after its person was erased, Hephaestus now also removes the name and the account ID from connections that came after the request.
+
+- The pages for the terms, an MCP client, an editor connection and the passkey check work with the keyboard alone and on a 320-pixel-wide screen. Focus stays on the page after an answer, a retry or a rate limit. Long client, workspace, account and organization names wrap instead of widening the page.
+- Account settings no longer recognize the old names `preferences`, `appearance` and `danger-zone`.
+  A link with a setting name in place of a section now opens Settings at the start.
+  For a direct link, use the section and the current setting name, such as `/settings/general#theme`.
+- You can jump to a section in your user, workspace, or instance settings. On a phone, the section menu stays in reach as you scroll.
+
+  Passkey settings distinguish a failed status check from a failed change. If the status check fails during a temporary outage, you can still copy recovery codes that you just created.
+
+- The upgrade adds a database view for repository access checks. The server still locks the connection for repository observations that use a workspace credential and for complete lists of readers.
+- The search for the first date of Activity, which "All time" and "History since" use, no longer gets slower as the stored activity grows.
+  On the public activity page, both dates now also count merged pull requests. Before, "All time" could start after the first merge and leave that merge out.
+
+  The update replaces one index of the activity table with a larger one. No operator action is necessary.
+
+- Workspace activity, a person's activity, the timeline and the public activity page load faster in large workspaces. On our test workspace, the database needed ten seconds for the list of people for the last 90 days, and now needs less than one.
+- The repair of the activity after a sync no longer runs for many minutes in a large repository.
+  Before, one database statement could run so long that the sync of the workspace did not finish before the next restart, and then started again.
+- The page of a person in Activity no longer opens for others when Hephaestus stores only activity of them that no page shows, such as commits.
+  The "History since" date no longer starts at such an activity.
+  Hephaestus no longer records activity that no page shows, such as commits, labels and edits, so a data export gets no new entries of those kinds. Entries that are already stored stay in the export.
+- The privacy journal now records when an instance admin replaces the login of a purged workspace or deletes a login provider. An erasure recovery applies both again: it turns off a deleted login provider and ends the sessions of people who have no other way to sign in. A recovery manifest can now contain the kinds `NAMESPACE_ERASED` and `LOGIN_PROVIDER_DELETED`, as [Reapply erasures after a restore](https://docs.hephaestus.build/admin/erasure-recovery) says. The upgrade needs no action. [Back up and restore](https://docs.hephaestus.build/admin/backup-restore) now also says how to turn off again the AI connections and login providers that an admin turned off after the backup.
+- After an admin disconnects a GitHub connection, only a person can connect it again. A server restart or a repeated installation event no longer links a disconnected workspace to its GitHub organization again, or ends the current connection of the workspace. If GitHub suspends a disconnected installation or renames its account, the workspace no longer changes. One installation that Hephaestus cannot connect no longer stops the check of the other installations at the server start.
+- If the member list fails to refresh while you appoint a workspace owner, you cannot submit the appointment until the list loads again.
+
+  If Hephaestus cannot verify your access to a list of connected MCP clients, it hides the previous results. If the service is temporarily unavailable, you can still see the last list and retry the request.
+
+- The list of all workspaces in the instance administration loads faster on a server with many workspaces.
+  Before, Hephaestus made several database reads for each workspace. Now the number of reads does not grow with the number of workspaces.
+- The alerts for waiting agent work now name the kind of work that waits. A long backlog of one kind no longer hides another kind. The overview dashboard shows the oldest waiting run beside the wait before each claim.
+- If you choose less AI, for example **No AI**, your choice still counts after an admin restores Hephaestus from an earlier backup.
+  After a restore, Hephaestus asks you again before your AI choice covers personal conversations.
+  The erasure recovery guide has the new fact `AI_CHOICE_NARROWED` for the recovery manifest.
+- Your AI choice now keeps the version of the wording that you saw when you made it. Your account export shows the version. For an earlier choice, the export has no version, because Hephaestus did not record it.
+  API clients can send the version as the optional `wordingVersion` when they save an AI choice.
+- The email about a problem with a connection now names the tool, the workspace and the problem in its subject, also when the alert closes. Its link opens the page where you can fix the problem. Before, it always opened the workspace settings, which have no control for a token. Hephaestus also checks an alert again before it sends the email. It skips the alert if an admin disconnected the connection in the meantime, and it skips an alert about a removed Slack app if another Slack team is connected.
+- The alert `HephaestusReviewStageSlow` no longer has a part that could not fire. It waited for the stage `sandbox` of `agent_job_stage_duration_seconds`, which the server had stopped recording. The metric no longer has the stage `sandbox` and the outcome `partial`. The alert still fires for a stage that takes more than 10 minutes three times in six hours.
+- A GitHub sync now also reads the commit lists of pull requests that changed. So Hephaestus also gets the commits of a pull request that was closed without a merge, came from a fork, or lost its branch. Older pull requests that an event sent to a review get their missing commits in the same way. A pull request that a stopped sync leaves out gets them in a later sync or when it changes again. GitHub lists at most 250 commits of a pull request, so a longer one stays without its list. No review starts because of it.
+- An instance admin needs an active account to resolve or reopen a report from **Send feedback**, or to change the GitHub destinations of these reports.
+- A person's erasure looks once more after its last step, and erases what was stored about the person while it ran.
+  If new data keeps arriving, the erasure stops after three rounds in one uninterrupted pass. The server log then names each store that has rows left in `person_data.left`.
+- Some results and feedback of other people only name a person, for example as the person who merged the work. A person export or erasure selects such a result or feedback when one of its stored texts repeats a name of that person.
+- A search of the repository that Hephaestus cannot prove in time no longer costs a practice its result.
+  Hephaestus keeps the result without the record of that search. Before, the practice could end without a result.
+- When you are stuck, Hephaestus now aims to give you one useful step before it asks a follow-up question. You can say "Just tell me" to ask for a direct explanation. Hephaestus can explain how to write a description or code while leaving the submission to you.
+
+  If you show why a review was wrong, Hephaestus should leave that point out of later advice unless it finds separate evidence on other work. For requests outside your work, it offers to return to the work.
+
+  In a long conversation turn, Hephaestus now answers from what it has already read instead of stopping without an answer. It also stops trying again to show feedback that it may not show.
+
+- In the app, Hephaestus can now link any problem whose result you may still read. Before, it could not link a problem from a result older than 90 days, or one with 90 newer results.
+- **What Hephaestus used** counts what an answer really drew on. A search leaves the list when you delete a message that it quoted. A file that Hephaestus opened under two spellings of its path counts once. **Cited** no longer shows for a link that the answer does not show.
+- Open **Ask Hephaestus** from the sidebar. A dot beside the link marks a new answer.
+  To ask about the page you are reading, open **Search** and select **Ask about this page**.
+- The hourly account check now also clears the audit records of erased accounts. The AI model settings keep the administrator who saved them last, also while another administrator is erased.
+- See why a review of past work or a recurring check skipped work, including when no active practice matches or the work is outside your review scope.
+- An instance admin can block an account or remove its admin role while a research dataset release reads both accounts.
+  The two operations no longer cause a deadlock on these rows.
+- A review that cannot be closed no longer keeps other reviews open. Before, 100 such reviews stopped the end of every later review on the instance, in all workspaces. The new alert `HephaestusReviewSettlementFailing` fires when the server repeatedly fails to close reviews for 15 minutes. The production operations runbook gives the response.
+- A model call is now checked against the budget that pays for it. A conversation turn whose price cannot be read is paid from the shared-model budget, even on the workspace's own provider. Before, such a call was checked against the own-provider budget and could start after the shared-model budget was used up. A refused call now names the budget that refused it.
+- Reviews of pull requests put less load on the database. While Hephaestus collects the evidence, it no longer reads the pull request and its people again for two of the kinds of evidence.
+- When you add a practice or group from the catalog, the preview tag covers the inherited feedback mode, its source and the choice to show a copy on the work.
+- On a wide screen, you can use the arrow keys to switch between catalog updates. When you move a practice to another group with the menu, focus follows the practice. If the save fails, focus follows it back unless you have moved on.
+- Workspace admins can compare a catalog update with their practice and see which workflow files would change or disappear.
+  They can keep local changes, open a declined offer again, or reset the practice after a preview.
+  An MCP client needs `practices:publish` to add catalog practices or groups, accept or decline an offer, or reset a practice.
+  A connected client loses access to `adopt_catalog_practice`, `adopt_catalog_group` and `reset_practice`.
+  A workspace admin must connect the client again and allow publishing.
+- A review now keeps each issue reference with the place where you wrote it.
+  It distinguishes a withdrawn approval from a dismissal that could also cover a request for changes.
+  A commit with one parent stays in the review even if its subject starts with “Merge”.
+- When a question fails and Hephaestus had to erase what the question stored, because something that it had read was deleted, the recorded cause now says so. Before, the cause could name another failure, such as an unavailable provider.
+- The server decides on the consent of a Slack channel in the transaction that stores a message. A pause or a revocation of the channel waits for that transaction or goes first. For a deleted channel message, the inbox keeps only which message it was.
+
+  The webhook answer `503` with the detail `gate-unavailable` no longer occurs. If the database cannot answer, the detail is `store-failed`. A Slack channel message without consent gets `202` with `status: ok` and adds no event. `webhook.publish` counts it with `outcome=success`, as it counts a duplicate.
+
+- Removing a Slack channel while its workspace is being deleted no longer ends in a database deadlock. The request that comes second waits for a short time, and answers with a conflict if the first one takes longer. If the deletion finishes in that time, the removal answers that the channel was not found. If the database still stops the deletion to resolve a deadlock, Hephaestus repeats it by itself, up to three times.
+- The record that feedback was shown in a conversation can no longer hold the words themselves.
+  A record that an upgrade brought from 0.x still holds its words, because it has no answer that shows them.
+  The upgrade clears the words that an earlier release candidate left in the other records.
+  A ready data export of each affected person expires, and the person can request a new one.
+  After an erasure removes an answer, the administrator's export of that person's data no longer repeats its words.
+- After a restore, the check of a send completes if a later send posted a comment that a mark now holds back.
+- When a person signs in for the first time and takes over the record that a sync had made for them, the feedback that was queued or started for that record is kept. A waiting comment is still sent. A comment that may already be on the pull or merge request is checked first, also after a database restore and when a second record of the same person joins later, so it does not appear a second time. Before, the server deleted these actions with the old record.
+- An accepted webhook waits for a server that can handle its event type.
+
+  **Operators:** On the first upgrade, stop the old webhook workers before a new server receives events. Older workers can still mark an event complete without handling it.
+
+- When you release the last entry on a page of **Provider resource cleanup**, the list now goes back to the last page that has entries.
+- The Mentor uses dated counts for your recent work. It can tell you when a work list is unavailable.
+- The page that tells you about a failed load or an update is shorter, and its button says what it does.
+- Some reviews showed the wrong practice status.
+  If Hephaestus refused an observation that a practice proposed, the practice now shows Done, also while its review runs.
+  If a practice proposed no observation before its review ended, it now shows Withheld with its reason.
+  A trial whose practice now shows Withheld no longer counts as finished.
+  The upgrade applies these corrections automatically.
+- When a problem returns after Hephaestus resolves its review thread, Hephaestus leaves the thread closed and can raise the problem in a new note.
+
+  **Operators:** Stop every role before this upgrade. The migration cancels requests to reopen review threads.
+
+- When a closed workspace reaches its erasure date, Hephaestus now first cancels every review that is still queued or running there. A later daily run erases the workspace when its reviews have ended. The upgrade needs no action.
+- A workspace owner can now have a closed workspace erased in 30 days. The settings of the closed workspace show the date to every admin, and an owner can keep the workspace until then. On or soon after that date, Hephaestus erases the workspace after GitHub confirms that the app is gone. Operators get the `HephaestusClosedWorkspaceErasureOverdue` alert when an erasure waits more than three days past its date.
+- Workspace owners now get an email when an uninstall of the GitHub App closed their workspace, and again every 30 days while the workspace is closed and has no erasure date. The email says how to reopen the workspace and how to remove its data. Operators get the new `HephaestusClosedWorkspaceOwnersUnreachable` alert when a closed workspace has no owner with a verified email address.
+- If GitHub or GitLab does not confirm an answer to a review command, Hephaestus only looks for that answer and does not post it a second time. So an answer that somebody deleted does not come back by itself. An answer that never arrived stays missing. After a restore of the database, an answer that is not found can be posted again.
+- GitHub sync retries a commit when a later page of contributors or pull requests fails.
+  It no longer requests the same lists after a complete read without contributors.
+- An erasure of a person's commits stays correct when GitHub or GitLab corrects a commit's author at the same time. The other person keeps the commit with its message and its file list. They also keep its event in Activity if the answer of GitHub or GitLab came before the erasure removed it. If the provider names no account for an email, Hephaestus also deletes the name and email that it still kept in an erased author or committer entry. While an erasure is running, the first local Git capture of another person's commit now stores its complete message.
+- A host that follows commits now stops its servers before a commit with a new **Stop every role** entry, then applies the commit. Before, the old server ran beside the new one and could write data that the new version could not read. Hephaestus is not available on such a host during that upgrade. The installed deployment tooling decides this, so a host does it from the first update after the one that brings this change. See [Settings for the chart](https://docs.hephaestus.build/admin/pull-based-deployment#settings-for-the-chart).
+- The record of a pull request's commits that a review reads keeps the names in lines such as `Co-authored-by` and `Signed-off-by`, without their email addresses.
+- Hephaestus no longer asks GitHub who signed a commit.
+- You can now review commit subjects on their own.
+  Previously, the review could end without a result if no other practice requested the diff.
+- The upgrade marks each older commit that has no message and no file list, so a later sync or local Git capture stores neither for it. An earlier erasure leaves such a commit when the person was a co-author. A commit whose author wrote no message can look the same, and it gets the mark too. Hephaestus can then hide a review result about its pull request, if the result does not record who made the change.
+
+  **Operators:** You cannot undo this step. To go back, restore the backup that you took before the upgrade.
+
+- You can compare versions of a practice on a phone without scrolling sideways. When you review a catalog update, you can see how many fields still need a decision.
+
+  If another update appears while a decision is saving, the new update no longer shows the previous decision in progress.
+
+- On a desktop, press Enter to send a message to Hephaestus. Command+Enter on a Mac and Control+Enter on other computers no longer send it. Shift+Enter still starts a new line. On a touch screen with a hardware keyboard, Enter starts a new line: press Command+Enter to send on an iPad, or Control+Enter on other tablets. The keyboard shortcuts list now shows Enter for a message to Hephaestus, and Command+Enter or Control+Enter for a touch screen and for feedback.
+- When you confirm an action such as signing out another device, the dialog closes and focus returns to the page. You can continue with the keyboard while the request runs.
+- Hephaestus asks you to confirm access before you save a workspace token or an Outline API key if your sign-in is too old.
+  After you sign in again, enter the token or key and submit the form again.
+- Connecting a tool through its sign-in page no longer fails when the tool's ID for the connection is longer than 21 characters. No GitHub or Slack ID that we know is that long.
+- After you connect Slack, its page announces the connection when the workspace stores it. If a connection fails, the page shows a reason that Hephaestus writes for you. When another workspace already holds the connection, the reason does not name that workspace, and it says what you can do.
+- A sync of a GitHub or GitLab repository no longer treats old pull requests and issues as if they were opened, closed or merged at the time of the sync. The first sync, the import of older work and each later sync now start no review of work that is older than 6 hours, with one exception on GitLab. A sync still reviews recent work whose webhook was missed. The time of a push or an edit is the last update of the work, so an older missed push on a pull request that was updated today can still get a review. Work that the provider gives no time for, such as an approval of an open GitLab merge request, counts as old. The exception is a new or removed sub-issue link on GitLab. GitLab reports it only through a sync and gives no time for it, so it can still start a review of the parent issue, also for an old link that the first sync or an import finds. The limit is the one for late webhooks, `hephaestus.connections.inbox.retry.transient-window`. To review older work, use **Review past work**.
+- The API specification names the errors of the operations that connect GitHub, GitLab, Slack and Outline, choose Slack channels and Outline collections, and replay failed events.
+  It also says that adding a Slack channel answers 201 when the channel is new.
+- If a workspace is deleted while Hephaestus finishes a connection to it, the page now says that the workspace no longer exists. Before, it said that another request had replaced the connection.
+- Hephaestus checks the role of the person who connects Slack or GitHub when the provider answers. If that person is not a workspace admin, the page asks them to have a workspace admin connect the integration. If the workspace is busy for too long, the page says that nothing was connected and that they can start again.
+- If a GitHub or GitLab connection ends while an admin's request still uses it, Hephaestus now says that the connection changed and asks the admin to reload the page. Before, the request failed with a server error. An Outline connection already gave this answer.
+- The database now checks the server address, the provider IDs and the webhooks of each connection. Before, a wrong value there could stay unnoticed. The upgrade moves the stored webhooks without a loss.
+
+  **Operators:** Stop every role for the upgrade. Run the migration before starting the new release. A server of the previous release cannot change a connection after the migration, because the database refuses the old form. If the migration stops because of a stored connection, the migration guide tells you how to find and correct it. An active GitHub App connection without an App ID gets the ID of the configured App at a start of the server. GitHub must list the installation for that App.
+
+- When an admin reconnects Slack while Slack is still connected, the warning about the old token now ends, and removals that waited for a working token are tried again. The history of a connection now names the admin who replaced its token or API key. For a reconnected Slack, a new Outline API key and a new GitHub or GitLab token, the entry has the event `CREDENTIAL_REPLACED`.
+- If the server stops or an error occurs after you disconnect a tool, Hephaestus keeps the deletions that each module committed.
+  It retries the remaining work automatically.
+- You can now press Enter to connect Outline, to add a repository, and to confirm the removal of a Slack channel.
+- The history of a connection no longer decides what happens to it. The current state of the connection decides. A late or repeated report from GitHub cannot end a later connection, or close a workspace again that you reopened.
+- The database now refuses to delete a connection while it still has sync activity, a pause for a rate limit, or a Slack grant for personal context. Before, a manual deletion of a connection in the database also removed these rows without a message. Hephaestus itself never deletes a connection, so nothing else changes.
+- Hephaestus now stores each problem of a connection in one new column of the database. The upgrade moves the problems that are already stored.
+
+  **Operators:** Stop every role for the upgrade. Run the migration before you start the new release. A server of the previous release cannot read or write connections after it.
+
+- When the server writes a request, an answer or a setting of a connected tool as text, the text contains no token, secret or one-time code.
+  Of the headers of a webhook request, it contains only the names.
+- If you release a provider removal that is already gone, the server now says that it could not find it. Before, you got a general server error.
+- The workspace API gives admins repair instructions in the connection catalog, the connection list, and connection details.
+  Open notices include instructions while the repair is available.
+- Hephaestus reads the role of an admin in the same step that makes the change.
+  This applies when the admin connects or disconnects a tool, replaces its token, or adopts a GitHub App installation.
+  It also applies to a new workspace, if only instance admins can create one.
+  Without the role, nothing changes.
+- When GitHub ends the suspension of an installation, the sync of its workspace now also adds the repositories that the installation got during the suspension. The sync now also runs if the suspension ended while the server was stopped and `SYNC_RUN_ON_STARTUP` is `false`.
+- The API specification names the errors that the Connections operations answer, such as 403 for a caller who is not an admin of the workspace.
+  It also gives the correct success status, 204, for the release of a provider resource.
+  A refused request to start or cancel a sync no longer carries fields that the specification does not name. Its `detail` still says what stands in the way.
+- The upgrade updates the saved deliveries about connections to the new names of their server classes. Pending cleanups at a provider resume when every role runs the new release. Nothing changes in the app.
+
+  **Operators:** Stop every role for the upgrade. Run the migration before starting the new release. A server of the previous release that still runs after the migration saves deliveries under names that the new release cannot read. The cleanup after a disconnected or changed connection can then stay pending. Some logger names change too.
+
+- Workspace settings now read the connection state and token warning together. The catalog can still identify a disconnected integration when an administrator needs to finish a repair.
+
+  The overview offers Sync only after it can confirm the active connection. If access is refused, the page clears the previous sync status.
+
+  You can reconnect a disconnected GitLab group from Integrations when your instance supports GitLab. The connection still requires access to the same group.
+
+  Hephaestus offers a new GitHub App connection only when the instance has the App ID, the installation link, the private key and both sign-in values. An existing connection does not change.
+
+- When GitHub does not answer for the list of contributors or for a name, the About page asks again after one minute. Before, the list or the names could be missing for one hour. Until then, the page keeps the last complete list. If it has no list at all, it says that it could not load the list. The property `hephaestus.cache.contributors.evict-rate` is gone.
+- The page with the people who build Hephaestus now needs at most about 30 seconds when GitHub does not answer.
+  Then it shows the people whose name it could not read with their GitHub login.
+- The server now checks that workspace controllers delegate database reads to services. The workspace passkey policy uses the same access checks as before.
+- Long button labels wrap on narrow screens. In a table they stay on one line, and the table scrolls. Long selections leave the arrow in view. Buttons, switches and selection controls tell assistive technology when a change is in progress.
+
+  The main action and keyboard focus now use ember in both themes. Menus open from their buttons and close immediately with Escape. You can retry an image import with the same file. The editor for a practice script has the same clear border as the other fields.
+
+  Errors and delete buttons now use a clearer red. Warnings use amber and successful results use green. Gold chart lines are easier to see on light backgrounds.
+
+  On wide screens, select a visible part of an earlier panel to go back to it. On a phone, each detail panel fills the screen. The close button stays in view as you scroll through audit events and channel consent changes.
+
+  Cards now have a single border. On narrow screens, long actions move below the text in a list. Audit details and practice settings show each label above its value when space is limited.
+
+  When you copy a review ID or a code sample, a hint shows the result beside the button. The button keeps focus if the browser blocks the copy, so you can try again.
+
+  Dialog fields keep their focus outline in view. Pulling a drawer past its open position no longer exposes a gap at the edge of the screen.
+
+- A conversation that loads while it is hidden now opens at your newest question when it appears, not at its oldest message.
+- In new versions of Chrome, a conversation with Hephaestus no longer moves up by a line when its last message grows after you open it.
+- Hephaestus no longer stores a summary of a conversation that it writes in the middle of an answer. Such a summary can quote the files or command output that Hephaestus just read, and a conversation stores only a note of those. The next question can take longer: when the conversation is long, Hephaestus summarizes it before it answers.
+- In a conversation, Hephaestus now asks its model for temperature 0, so the words vary less. The reply to a person who may hurt themselves comes in the wrong language or without a crisis line less often. A model that refuses a temperature still answers. [AI providers](https://docs.hephaestus.build/admin/ai-providers#temperature-in-conversations) says what that means for your choice of a model.
+- A conversation uses prepared feedback only when it may be shown.
+- Changing your rating of one of Hephaestus's answers twice in quick succession now keeps your last choice. Before, a late answer to the first click could bring the old rating back.
+- **Copy on the work** says when Hephaestus changes a posted copy. It also says when Hephaestus could not confirm the change on every comment. If a change by the same review reached no comment, it says nothing about it.
+
+  An edit of feedback that uses up its attempts during a provider's limit no longer raises `HephaestusOutboxUncertain` if the result of each write is known. The comments that keep the earlier words count as failed, and an admin can retry them.
+
+- An edit that does not change how a practice is reviewed, such as a new picture or different line notes, now keeps its results and the feedback that waits. This also applies to the first edit of a practice from Hephaestus, and to a reset and an accepted update. A change to the name, "Why it matters", the criteria, the questions or what the review reads still makes earlier results old.
+- When you create a workspace over the API, the provider of the request decides which choices it has. A provider that cannot start a workspace, or a complete choice of projects that the provider does not have, still gives a 400. The rules on who may create a workspace now answer first. The reason is now in `detail`, with the name of the provider, and no longer in `errors`. The API description no longer lists the values that `kind` can have here.
+- When you replace a refused or expiring personal access token, Hephaestus clears the old warning and lets sync try again. It no longer announces that the provider accepted the token just because you saved it.
+- You can show a token or key to check it before you save a connection. Hide it again with the same button.
+- A change of a member's role, the removal of a member and the deletion of a workspace use the role that the acting person has at the time of the change.
+- The audit lists and the activity lists refuse a `cursor` with a time that no entry can have, with 400, as they refuse every other cursor that is not valid.
+- The database role setup keeps the rights of the application role on each table and function that `hephaestus_owner` owns, and only a migration changes them. If you use an external PostgreSQL, use `files/database-roles.sh` from this release for the next role setup, because the file of an earlier release grants the earlier rights again. Restore a logical archive with its owners and access rights, without `--no-owner` or `--no-acl`.
+- The `HephaestusInboxFailedEvent` alert now reads the time of the newest failed event from the database, through the new gauge `integration_inbox_newest_failed_timestamp_seconds`. Thus, a server restart does not hide a failed event. The alert fires until 6 hours after the newest failed event and ends a few minutes after you replay the recent ones. Its label is `provider` instead of `kind`.
+
+  The alert also fires for an event that ends because its lease expired, for example when the servers that handle it stop. The log record `integration.event.captured` reports that event with the reason `lease-expired`. Before, that failed event raised no alert and had no log record.
+
+- The alert **HephaestusDatabaseDeadRowsHigh** no longer fires for a healthy table after PostgreSQL lost its counters, for example in a crash of the host. Before, it compared the dead rows with the few rows written since then, and could keep firing while no cleanup was due.
+- The user guide shows what Hephaestus can do with GitHub, GitLab, Slack, Outline and Figma, and why an action is missing.
+- When Hephaestus learns that a comment was deleted on GitHub or GitLab, your Practice profile no longer links to it. If other comments remain, the card links to them. When the last comment is gone, the browser extension no longer lists that feedback. On GitLab, the change can take until the next nightly check.
+- A comment that somebody deleted on GitHub or GitLab now stays deleted in Hephaestus, and so does a deleted issue or merge request. Before, a late or repeated delivery could bring it back. The new record of a deletion has only an ID, no text and no author. A comment that was deleted before this update has no such record.
+- **Feedback that is deleted while Hephaestus records how it was shown no longer causes a failed attempt.** Nothing is left to record then, so the background work ends without a retry.
+- After an admin deletes a practice group, the keyboard focus goes to the heading of the page. Before, no control had the focus.
+- A workspace can stop monitoring a repository before someone deletes it in GitHub. If GitHub tells the workspace about that deletion, Hephaestus now also erases the evidence of the repository's work. This works only for repositories that the workspace stops after this upgrade. For earlier ones, the evidence still ends after its usual 30 days.
+- A `/hephaestus review` comment on a GitHub pull request no longer starts a review when GitHub delivers the new comment after its deletion, or after an edit that removed the command. If GitHub delivers the same comment twice, the second delivery no longer gets the answer that Hephaestus did not start a review, once the review of the first is saved. On GitHub, Hephaestus now ignores a review command from a person whose data was erased, as it already does on GitLab.
+- When you delete a workspace, Hephaestus no longer says that the deletion could not finish yet only because a removal at a connected tool ended at the same moment.
+- If someone deletes a Slack message or channel while the workspace is suspended, Hephaestus now erases its copy at once. Before, the copy stayed until its retention period ended or a later sync found the deletion. If someone deletes a direct message while Hephaestus is storing it, Hephaestus now erases it too. A webhook event that waits for the resume of its workspace is now deleted after 30 days.
+- **Operators:** Stop every role before this upgrade. The migration stops the upgrade if it finds an open comment edit or readback. Let those actions finish on the previous release before you upgrade. Live actions that skipped a restore check because of their stored form will be checked, or repeated where that is safe.
+- If a host cannot read its deployment record, its metrics now report a failed reconciliation. The alert for a failing reconciler fires when this continues for 15 minutes.
+
+  The chart, the key script and the pull-based deployment no longer carry rules for hosts and Secrets from before `1.0.0-rc.9`. The metric `hephaestus_deploy_tooling_pending` and the alert `HephaestusDeployToolingPending` are gone: the alert fired only for a host whose deployment record did not name the source commit. The upgrade needs no action. If your own dashboard shows the metric, remove it there.
+
+- On a phone, a short question now opens at the bottom of the screen and a form takes the whole screen. Buttons have a larger touch area, and text fields no longer make the page zoom on a tablet. With forced colors, you can see the focused control, the chosen option and the edge of a menu.
+- If you disconnect GitHub, GitLab, Slack or Outline, or remove a Slack channel, the reviews of that work that still run now end and store no result. The copies that these reviews kept go with the other data. If you remove an Outline collection, Hephaestus now also erases the practice results about its documents. A result about other work that quotes a document stays. While Hephaestus erases data, a new review can ask you to try again in a minute.
+- When Hephaestus erases a GitHub, GitLab or Outline connection's data, it clears the content of queued, leased and failed events.
+- Fixed: when GitLab, Slack or Outline changed while you disconnected it, a second try could fail in the same way until you reloaded the page. The page now reads the connection again after a failed disconnect, so the next try works. If the connection has already ended, the page shows it as not connected.
+- Fixed: when a sync started while an admin disconnected GitHub or GitLab, one of the two could fail with an error. The disconnect now stops the sync, or the sync does not start.
+- The server log says why a read of a discussion on GitHub or GitLab failed: the field that was not readable, the type and path of the provider's errors, or the exception type.
+- A screen reader now identifies the same answer for **Copy message** and **What Hephaestus used**.
+  You can tell two answers apart even if both contain only the same link.
+- A done practice whose observation Hephaestus refused now says why, in a review's list of practices, in its trace and over MCP.
+  It no longer reads as a practice that found nothing. In a personal review, Hephaestus keeps the reason private.
+- Hephaestus no longer stores the login of the person who signed a commit. The upgrade deletes the logins that an earlier release stored.
+- The upgrade marks the commits that it recognizes as emptied by an earlier erasure, so a later sync, push or local Git capture does not write the removed data again. It also removes the person's part from commits that still name an erased person. If the commit is linked to the person as author or co-author, their part includes the file list. Every other commit keeps its file list. If an earlier release wrote the message body of a marked commit back, the upgrade removes it again. The upgrade does not find commit data that an earlier release wrote back without a link to the person.
+
+  **Operators:** You cannot undo this step. To go back, restore the backup that you took before the upgrade. See _Keep the backup from before the erased commits are marked_ in the migration guide.
+
+- The request for private feedback no longer shows the ids of earlier results. Feedback can rest only on results of its own review, and Hephaestus refuses a text that names an earlier one.
+- A review no longer reads the results and feedback of the reviews from before this upgrade. Their records can name people whose words no review copied, such as everyone who ever committed to the repository. Each later review that read them named those people again, so a data request or an erasure of one of them reached feedback that has nothing to do with them. Nothing is deleted: developers still see their earlier feedback, Hephaestus still replaces, withdraws and resolves it, and an erasure of a person still reaches the feedback whose record names them.
+
+  After the upgrade, a review cannot correct a comment from before the upgrade in place, so it can post a new comment beside it once. It still corrects the comments of reviews that started after the upgrade in place. A practice page card about a recurring pattern counts only reviews from after the upgrade, so such a card can come later than before. Private feedback can repeat a point from before the upgrade once. On a new installation, nothing of this changes.
+
+  Hephaestus writes new private feedback from the notes of earlier private feedback, and no longer from the words of the answer that showed it. An answer can repeat the words of another person, whom the record of that feedback does not name.
+
+- Feedback that Hephaestus edited is now deleted with all its versions together. Before, the retention job or a data erasure could delete the first version and keep a later one. If an admin had withdrawn the first version, the later one could then appear again, also in a new data export. The retention job now waits until the newest version passes the retention period, so an earlier version can stay up to twice that long. A data erasure removes all versions at once.
+- An edit of posted feedback waits when GitHub or GitLab limits calls. Before the first change, the wait does not use up an attempt. After a limit in the middle of an edit, Hephaestus changes the other comments when the limit ends.
+- Emails use the same ember, text and background colors as the light theme of the web app.
+- An upgrade ends open item reviews and trials that have no job left.
+- The commits of a person who is erased from this release on stay erased. A later sync, push or local Git capture no longer writes the removed message, file list, author or committer again while Hephaestus keeps the commit. If the person was a co-author, the message and the file list of the whole commit go, also for its other authors. If a repository is removed and added again, its commits come back without this protection. If GitHub names an erased person when Hephaestus asks for the details of a commit, Hephaestus also removes that person's part of it. On a commit whose message was erased, Hephaestus no longer stores a co-author without a linked profile, because that can be the erased person.
+
+  **Operators:** This upgrade is a stopped upgrade. Stop every role, run the migration, then start all roles on the new release. A server of the previous release can write the file list of an erased person's commit again. See _Stop every role before commits stay erased_ in the migration guide.
+
+- If an erased person was both the author and the committer of a commit, a later sync no longer stores their email again in the role that had no link to them. An author or committer who is linked to another person stays until GitHub or GitLab names the erased person beside that email. Hephaestus also no longer asks GitHub again on each sync and each push about commits whose author an erasure removed.
+- The erasure of a person no longer deletes a developer's results and feedback only because that person merged the work, was assigned to it, or committed it for its author. It still deletes them when the review read words or changes of the person. It also deletes them when their text holds the person's login, display name or name on a linked commit. This applies to reviews after the upgrade.
+- Erasing a person also removes their email from commits that were not linked to them. When GitHub or GitLab names the erased account beside a commit email, Hephaestus removes the email from the author, the committer and the contributors of every commit of that provider. It also removes the message and the file list of each commit where the email is that of the author or of a stored co-author. An email in any other message stays.
+- A person who was erased now also stays off commits that Hephaestus reads later if GitHub or GitLab no longer names an account for their email. For this, an erasure keeps a keyed hash of each email that only this person had on their profile or beside a linked commit. It never keeps the email itself. An erasure from an earlier version kept no such hash. The admin guide names the other limits.
+
+  One commit can be the only one that shows the email of both its author and its committer. A GitHub sync now looks up both of them. Earlier it could look up the same one each time, and the other got no link to their profile.
+
+- An erasure covers the settings history about a person's role and about whether their activity counts as automation.
+- If Slack does not let Hephaestus delete one of its replies, the erasure of a person waits at most 24 hours after it asked for the delete. Before, the 24 hours started at the first attempt.
+
+  **Operators:** Stop every role for the upgrade. The migration removes the waiting deletes of Slack replies from the table `agent_action`, and one column from `person_data_reply_deletion`. A server of the previous release cannot erase a person after the migration. An erasure that waits for Slack asks for its deletes again on the new release.
+
+- An instance admin can block an account or remove an admin role while the deletion of a person starts.
+  The two operations no longer cause a deadlock on the account rows.
+- When a data erasure waits for a comment whose delivery is uncertain, Hephaestus now checks the work itself, also in a suspended workspace. GitHub or GitLab can give no answer. The request then shows the pull or merge request, and an administrator can finish the erasure. If the administrator could not confirm that the comment is gone, the record says so. A workspace is no longer disconnected when its deletion stops for such a comment.
+- A person's data erasure no longer stops because somebody connects a new Outline server while the erasure runs. Before, this could happen when an older conversation had read the person's Outline team, and an instance admin had to resume the erasure.
+- A person's erasure now also deletes Hephaestus's answers in that person's own Slack direct messages. Hephaestus sends the person no new answer once the erasure is admitted, and the erasure waits up to 24 hours for an answer that is already on its way. If Slack does not let Hephaestus delete an answer, or never confirmed that it has it, the erasure stops and lists it for an administrator. This also applies when a person deletes their own account.
+- An erasure that was open during an upgrade now finds the person's data again if the new release stores personal data in a new place.
+  It no longer stops with `SELECTION_INCOMPLETE` for that reason.
+  If you made a preview before such an upgrade, create a new preview.
+- An erasure no longer stops if the instance admin who approved it loses the role, is blocked or deletes their account.
+- After a restore from a backup, erasure now also cleans up a public issue that a report got after the backup. It reads the public repository that is set when the erasure runs. If the reporter made that issue private, the cleanup finds it in the private repository. If Hephaestus cannot reach a repository that the cleanup must read, the cleanup waits. After 30 days, it appears in **Needs action** with the repository and a marker to find the issue.
+- The erasure of a person now takes only the answers from Hephaestus that could have used the work of this person, and the answers built on them. The other answers of the people in the workspace stay. For this, Hephaestus now records with each new answer what it could use: people on issues and pull requests, repositories, Slack threads, results and feedback. An erasure still takes these answers as before: answers from before this update, and answers that could have used commits by an author whom Hephaestus cannot link to an account.
+- The erasure of a report that was published more than once also removes its text from the earlier private issues that Hephaestus finds on GitHub.
+- An export or an erasure of a person's data no longer reads every sign-in provider of the instance for each kind of data. It reads the providers of that person.
+- After a database restore, a production server starts with the erasure recovery profile and reapplies later erasures.
+  Since `v1.0.0-rc.9`, it stopped at startup with a message about background work, and nothing was reapplied.
+  To restore a backup of `v1.0.0-rc.9` to `v1.0.0-rc.31`, upgrade the restored database to this release with every server stopped. A backup from before `v1.0.0-rc.31` first needs the upgrades that the upgrade path names. Then run the recovery on this release.
+- An erasure also removes the emails of the person's profile and linked commits from the stored commits of that provider where no link is beside the email. It leaves an email that another person has too. When GitHub names an erased person in the commits of a pull request, Hephaestus removes that email from every stored commit of the provider.
+- A person's erasure and its preview need less database work in an instance with many reviews. PostgreSQL no longer has to find the person's reviews again for each stored model answer.
+- A person erasure now waits for the database writes that were open when it started, and then finds the person's data again. So data that a provider sync was saving at that moment is erased and counted by the same request. Until the second search, the restricted-identity sweep leaves the person's memberships, item links and item text to the erasure, also while it is stopped. The wait normally takes less than a second. If a write is still open after 24 hours, the erasure stops with `OPEN_WRITES_NOT_ENDED`, and an administrator can resume it. The erasure now also stops before its next step if it finds a copy outside Hephaestus that the administrator did not confirm, such as feedback that was posted after the confirmation. Until that second search, **Resume erasure…** refuses such a copy once, and the next Resume can confirm it. A copy whose Slack answer another erasure deleted no longer blocks an erasure or its Resume. An erasure that started before the upgrade can ask once more about a copy that was already confirmed. The upgrade adds three columns to the erasure requests.
+- Deleting a long conversation takes less time when PostgreSQL statistics are missing or out of date.
+- **Remove and erase…** for a Slack channel, a Slack disconnect and the erasure of a person now also erase older answers that could have used the erased data. Before, answers stayed when the Slack message retention had already erased what Hephaestus read for them. Everyone in the workspace can lose such answers, up to 400 days back with the default retention. The questions that other people asked in the app stay. After a channel removal or a disconnect, answers from before Hephaestus first read a channel now stay, unless they used a direct message in Slack that a disconnect erases. The dialogs say who loses answers before you confirm. The upgrade itself erases nothing, and an erasure that ran before the upgrade does not run again.
+- One press of Escape closes a detail panel, also when the focus is on a copy button in it.
+- The estimates that you see before you start reviews no longer include practice trials. A trial does not count in the number of recent reviews, and its cost does not change the estimated AI spend for past work or recurring checks.
+- If you suspend a workspace just as an event from GitHub, GitLab, Slack or Outline arrives, Hephaestus now keeps that event and handles it after you resume the workspace. Before, it could still store the change while the workspace was suspended. The removal of the Slack app is still handled at once.
+- GitHub and GitLab events are no longer set aside as failed when the provider limits requests for a long time or answers too slowly. The same holds for Outline events when Outline is down or too slow.
+- Practice setup offers Reset to catalog only when the catalog still offers that practice.
+- In the Chrome extension, a workspace name, a team name, a practice name or a file name that holds a direction mark now keeps its place.
+  An end mark, a line break or a tab in the name no longer lets a later mark change the order of the words around it.
+- In the Chrome extension, a team name, a practice name, a file name, a repository name or a sign-in provider name can no longer reverse or reorder the words around it. Before, a name with a direction mark or right-to-left text could make a line such as "We could not ask … about this work" or a comment's line numbers read as something else.
+- The browser extension shows whether a review you requested is waiting, running, or finished, even before the first observation. You can reload the page without losing the status.
+- Each multi-choice filter, such as Group or Repository, now has its Clear button beside it, where the keyboard reaches it. Screen readers announce the filter by its name and read the chosen options as its value.
+- When your note about feedback does not save, it now stays in its field so that you can send it again. Before, the note was lost. A note that you started under one piece of feedback also stays when you open a note under another.
+- Workspaces take turns during webhook bursts. With at least two handlers, one slot stays free for another connected provider, even when it has no events waiting.
+- Open a review to see whether Hephaestus posted feedback on the work. On your Practice profile you can also see what happened to your own feedback. If the review finished but Hephaestus could not write the feedback, the review says so. Its observations still stand.
+- The buttons that rate or answer feedback are now one Tab stop for each row. Use the arrow keys to move between them. While your choice saves, its button keeps its name, and a screen reader hears it as pressed.
+- Hephaestus no longer checks the numbers in a feedback text.
+- The review history now says when Hephaestus could not confirm that a result still applied.
+  To find these older records, select "Result out of date" in the filter. They used to appear under "The work moved on".
+- Feedback now arrives as it was written: Hephaestus no longer removes a sentence because of a word in it, such as "rollup".
+- A link in feedback opens the right work when two repositories have work with the same number. If the text does not say which one is meant, the number stays plain text.
+- On GitLab, feedback can now name merge requests such as !12.
+- A review on GitHub can now get feedback when Hephaestus knew the pull request only from a comment. If the comment is newer than the review, the review can still get no feedback.
+- Feedback that Hephaestus prepares after a review does not contain an access key of a known form, such as a GitHub, GitLab or Slack token. This applies to feedback on the work, feedback on the practice page and feedback prepared for a conversation. Feedback about a committed key names the kind of key, the file and the line instead. The server log masks the same known forms, and a report of product feedback leaves them out.
+- If the Hephaestus database does not answer for a short time before feedback is written on the work, the send tries again, within its limit of attempts. The log record `action.attempt.failed` also names the innermost error class in `error.root_type`.
+- The timeline under a piece of feedback does not move while you are on one of its pieces and the window changes size. In right-to-left text it now stays at its newest work, which is at the left.
+- The timeline under a piece of feedback stays at its newest work when the window becomes narrower after the page has opened, for example when you turn your phone.
+- When a change stops feedback, the review history now says whether the work, the practice or both changed.
+  If Hephaestus cannot verify the version, it does not guess what changed.
+- New feedback on a pull or merge request no longer fails when GitHub or GitLab limits the requests before the first write. It waits until the provider accepts requests again. Feedback that a review sends on its own is still withheld after two hours.
+- Goals, Mentoring Plans, the feedback example and saved work no longer repeat who cannot see something.
+- A FigJam note over a table that belongs to no cell no longer makes a cell look empty. Such a note sits on the line between two cells, or on a table that the Figma plugin cannot read cell by cell. The preview counts these notes. A line beside the observation then says that the table cells of some notes were not read.
+- The Figma plugin shows the same panel to everyone.
+  The "For instructors" section is gone.
+  After Hephaestus starts a review of a section, a frame or a table, that section, frame or table gets a **Review with Hephaestus** button in Figma.
+  Select it and choose the button to open the plugin on it.
+  Select work that has the button and choose **Remove the review button from the selected work** to take the button off.
+  The panel says that **Get feedback** sends the preview.
+- In the Figma plugin, a workspace name that holds a direction mark no longer changes the order of the words around it.
+  A sentence about the workspace now always reads as Hephaestus wrote it.
+- If you open the Figma plugin in a Figma Design file, it now says at once that it reads only FigJam boards. You see this before you connect.
+- If you select a cell of a FigJam table, the Figma plugin now reads the whole table instead of sending nothing, and the preview says so. The selection line names a table with its real size, for example "Table, 3 rows × 3 columns".
+- A monitored GitHub repository outside `hephaestus.sync.filters.allowed-organizations` or `hephaestus.sync.filters.allowed-repositories` keeps its stored work. Hephaestus does not synchronize it until the lists allow it again.
+
+  A shorter list no longer removes a repository. To remove it from the workspace, remove it from the GitHub App installation before you take it or its organization off the lists.
+
+- When you ask Hephaestus about something that you talked about long ago, its search now also finds what you said later in that talk. Before, it found only single messages that contained every search word.
+- A person who starts to connect GitHub or Slack and does not finish now leaves no unfinished connection in the Hephaestus workspace. The connection appears when the provider confirms it. A GitHub App installation or Slack workspace that the Hephaestus workspace disconnected earlier gets its old connection back, also when the Hephaestus workspace disconnected another one after it.
+- A sign-in with GitHub or GitLab now gets a stored account only if the provider account is at most 5 minutes newer than the stored identity. This applies to first and later sign-ins, and when a person connects an account. If the provider states no creation date, a stored account goes only to the person who signed in to it before. If the check fails, Hephaestus changes nothing in the stored account, and tells the person to write to the privacy contact of the instance.
+
+  If you rebuilt GitLab at the same address, Hephaestus can already store the user ID of a newer provider account. That person cannot sign in there: follow **After you rebuild a provider** in the admin guide.
+
+  The server also no longer keeps provider tokens in memory after a sign-in.
+
+- On the About page, the Hephaestus flame follows your pointer. Tap it or hold and release it to see a small flame rise.
+  You can pause the animation. If you prefer reduced motion, you see a still picture.
+  The app icons and link previews show the same flame.
+  The start page shows how to practice a difficult conversation with Hephaestus and links to questions you can try.
+- When you dismiss the public activity notice with the keyboard, focus moves to the page heading. If the notice closes while you work elsewhere on the page, you keep your place.
+- Keyboard focus no longer falls back to the start of the page after you press Reset in the filters of the activity pages, the practice observations, the practices of a review, the audit logs and the workspace usage table. When an admin hides a person from Workspace activity, focus moves to the page heading. If the admin moved focus to another name in the list meanwhile, it stays there.
+- If Get started cannot load whether a workspace still needs its setup, an admin keeps the other steps and can try again. The Get started page now also shows an admin that the workspace still needs its setup.
+- If the check after a restore finds a comment, and the developer asks to remove it before Hephaestus edits it, Hephaestus takes the comment back. If the result behind it is marked incorrect instead, Hephaestus takes it back only if the comment is from the same feedback. A comment that Hephaestus has recorded for other feedback on the same work stays.
+- A waiting review starts as soon as the sandbox before it is gone. Before, it could wait up to 25 seconds more when every sandbox was in use. The same applies to questions to Hephaestus.
+
+  A review sandbox now has 20 seconds to stop, and no longer 30. If it ignores the stop, its place becomes free sooner.
+
+- The connection page now also shows a refused token when only Git met the refusal. Before, the connection stayed green and only the commits were missing.
+  When a sync cannot fetch a repository, the error at that repository now says why: GitHub or GitLab refused the credential, the connection has no access to the repository, or the connection can use the API but not Git. The last error names the permission to check.
+  When GitHub ends the token of an App installation early, or an admin replaces a token during a fetch, Hephaestus fetches once more with the new token.
+  On a server without a configured GitHub App, a practice review of a public GitHub repository now reads the repository without a sign-in.
+- A GitHub repository that an admin adds by hand now also gets its first sync if another sync of the workspace runs. It waits until that one ends. If Hephaestus still has a copy of a deleted or renamed repository under the same name, the repository that has the name now takes it. This also applies to the repositories that the GitHub App lists. If a workspace still has the old one under that name, an admin removes it before they add the new one by hand. In another workspace that has the old one, the old one then shows its GitHub or GitLab ID at the end of its name, such as `acme/api~12345`. The next sync gives a renamed repository its present name. A deleted one keeps the name with the ID until it is removed from the workspace.
+- When a person connects GitHub or replaces its token, Hephaestus now asks up to three times when GitHub does not answer a read.
+  Then it reports the failure.
+  If GitHub limits the token, the answer says how long to wait.
+  The reads and writes of the GitHub App itself now wait when GitHub limits the App.
+  If GitHub limits the App while Hephaestus removes an installation, Hephaestus tries again later and no instance admin has to confirm the removal.
+- A new GitHub App for Hephaestus asks for six fewer permissions. No feature uses Actions, Deployments, Merge queues, Dependabot alerts, Secret scanning alerts or Code scanning alerts, so the setup guide no longer requests them. If your App has these permissions, set each one to **No access** under **Permissions & events** in the App settings. Then select **Save changes**. The change applies at once to every installation, and no account owner has to approve it. To add one again later, each account owner must approve it. If the description of your App names deployment, merge-queue and security-alert signals, change it under **General**.
+- A GitHub sync now waits for an answer as long as you configure.
+  Before, a call to GitHub ended when GitHub sent nothing for 135 seconds, also if `GITHUB_SYNC_GRAPHQL_TIMEOUT`, `GITHUB_SYNC_EXTENDED_GRAPHQL_TIMEOUT` or `GITHUB_SYNC_BACKFILL_GRAPHQL_TIMEOUT` was longer.
+- If Hephaestus cannot store the combined result of GitHub checks, it tries again.
+  A single successful check no longer shows that all checks passed.
+- A GitLab workspace that changes to GitHub keeps its choice of all or selected projects for a return to GitLab. Before, the setting of the GitHub App replaced that choice.
+- When GitHub refuses a personal access token, the workspace settings now show the warning beside the replacement form as soon as you open the page.
+- If someone deletes an issue, a comment or a repository in GitHub, Hephaestus erases its copy at once. It does this also while an admin has the workspace suspended. The scheduled reconciliation also erases an issue, with its comments, if GitHub or GitLab itself says that the issue no longer exists. For GitLab, the token needs the role Planner or higher and the `api` scope.
+- Workspace admins can now disconnect GitHub under **Administration → Integrations**, as they can GitLab, Slack and Outline. The dialog says what Hephaestus erases, what stays, and what you still do yourself. The workspace stays, and the same page connects GitHub again: install the app again, or enter a new token if the workspace uses one. The page names the account. If you connect or reconnect with a token from this version on, a later reconnect also finds the account under a new name.
+
+  In a workspace that uses a token, an admin can add a repository that Hephaestus does not know yet. If the token shows only the public members of the GitHub organization, the other members stay in the workspace.
+
+- A review of a GitHub issue or pull request misses comments less often when a sync of the same work runs at the same time.
+  Before, the read of the comments and the sync could each wait for the other, and the database then stopped one of them.
+- Practices that need the discussion of a pull request or an issue on GitHub get a result again.
+- The correction of commit links now accepts the answer of GitHub that no account owns an email, and clears the wrong links.
+  Before, such an email ended as `UNANSWERED` after 5 attempts and kept its links.
+- Hephaestus now sends feedback to GitHub until GitHub itself says to wait. Before, it held feedback back when few calls were left.
+  All workspaces with the same access to GitHub share one wait.
+
+  The connection page shows how many calls are left and until when GitHub makes Hephaestus wait, as GitHub said it last.
+  After a restart of the server, the page shows this from the first answer of GitHub on.
+  If somebody renews the token of a connection between two pages of issues or pull requests, the sync now goes on with the new token.
+  The metrics whose names begin with `github_graphql_ratelimit_` are gone. The connection page shows the calls that are left.
+
+- GitHub backfill retries incomplete reads of pull request reviews and comments before it marks the history as complete. Scheduled backfill also checks repositories that it marked as complete before this change. A scan can finish with a partial discussion if GitHub refuses the request, cannot find the pull request or the read ends with a warning. The server logs the pull request number.
+- GitHub sync keeps existing labels and milestones when it skips an item or cannot confirm that a list is complete.
+- Connecting GitHub to a workspace no longer fails because the new installation of the GitHub App got a workspace of its own first. While someone connects GitHub, a new installation waits. If that person does not finish, Hephaestus creates the workspace about 17 minutes after they started. The setup page and **GitHub installations** say that the installation waits and does not need an approval. A new connection always runs its full first sync, also when `SYNC_RUN_ON_STARTUP` is `false`.
+- At the server start, Hephaestus now checks every installation of the GitHub App. Before, it checked only the first 30.
+- When a GitHub repository moves, the sync now checks the repository ID before it updates blockers and sub-issues.
+- The teams of a GitHub organization sync also when one team has more than 100 members or repositories.
+- The new metric `github_limits_received_total` counts each limit that GitHub sends, once.
+  It replaces the category `rate_limited` of `github_sync_errors_total`, which left out most REST calls and each GraphQL call that waited and then succeeded.
+  A call that waits for an earlier limit does not count.
+- When Hephaestus syncs the labels, milestones, teams, organization members and issue types of GitHub, it removes a stored one only after a complete list that omits it. It checks by GitHub ID that the list belongs to the same repository or organization, also when the list has more than one page. A page that does not say whether more pages follow does not count as the end of the list.
+- A new GitHub connection now starts one first sync. Before, some ways to connect started two syncs. An installation of the GitHub App that was suspended when it was created now gets its workspace when GitHub ends the suspension.
+- When GitHub does not answer, Hephaestus now asks at most three times for the same page. Then it ends this read, and the next sync goes on.
+  Before, one page could cause many more calls while GitHub was down.
+  The metric `github_sync_errors_total` counts such a read in the new category `unavailable`. Before, it was in `retryable`.
+- A workspace no longer stays suspended by GitHub after its GitHub connection ended. A workspace that an admin suspended stays suspended.
+- A workspace that was connected to GitHub before accepts the GitHub App only on the same organization or account. Hephaestus finds it by its ID, also after it got a new name. If no ID is stored, the name must be the same. Otherwise, Hephaestus says that it cannot confirm the account, and changes nothing.
+- A workspace admin who disconnected GitHub can connect a new installation of the same GitHub account to the same workspace, also when GitHub's own notice of it arrives first. Before, that notice could create a second workspace, and the admin saw an error. After a disconnect on this release, the installation now waits until an admin of the workspace connects it or an instance admin adopts it. An earlier disconnect left no record of the GitHub account, so its notice can still create a second workspace. Connecting GitHub again now also starts the sync at once, without a wait for the next server start.
+- After a long outage, Hephaestus now asks GitHub to redeliver failed webhooks from a backlog of up to 30,000 deliveries, not 10,000. A slow delivery list no longer takes the time that a run has for the redeliveries.
+- Hephaestus now waits for GitHub's limits also when it reads members, repository names and the repositories of the GitHub App, and all workspaces with the same access to GitHub share the wait.
+  If GitHub ends the access token of the App early, Hephaestus gets a new one and goes on.
+  If GitHub refuses a personal access token in one of these reads, the connection now shows it.
+- When you delete the first comment in a GitHub review thread, Hephaestus keeps the replies in one thread. Reviews no longer count empty threads as open.
+- If GitHub suspends or removes an installation of the GitHub App while someone connects it, Hephaestus now records the suspension or closes the workspace at once. Before, it could miss that until the next server start.
+- When GitHub ends the suspension of an installation, each Hephaestus server can use the installation again within a minute.
+- The nightly check for items deleted on GitHub no longer marks work as deleted when another repository now has the old name of a monitored repository.
+- The GitHub sync error counter no longer includes errors that a retry corrects.
+- Each sync of a workspace that uses the GitHub App now first reads which repositories the App can access. If the App lost or gained a repository on GitHub and the event about it was missed, the next sync corrects the workspace. Until now, only a server start, a new connection, or the end of a suspension did that. If GitHub names no repository at all, the workspace keeps its repositories, and the sync shows a warning.
+- A read of GitHub's REST API now ends in its time when GitHub gives no token for the installation. Before, each token could add 15 seconds.
+- When someone uninstalls the Hephaestus GitHub App, its workspace now closes instead of being deleted. A closed workspace is suspended and keeps its data. If the workspace belongs to a GitHub organization, install the app again on that organization to reopen it. Delete the workspace to remove its data.
+- GitLab sync now keeps approvals separate when large merge request or user IDs cause a conflict. Previously, sync could skip an approval or fail.
+- When someone makes a GitLab issue confidential, the daily sync now hides the copy that Hephaestus stored while the issue was public. A newer public version makes the issue visible again.
+- After GitLab limits the requests of a token, GraphQL calls and REST calls with this token wait together until the time that GitLab named. The connection page then shows this time.
+  Feedback now waits only if GitLab has fewer requests left than the feedback needs.
+  When Hephaestus renews a GitLab token during a sync, the sync continues with the new token.
+  The metrics whose names begin with `gitlab_graphql_ratelimit_` are gone. The connection page shows the calls that are left, and `gitlab_limits_received_total` counts the limits.
+- A workspace of a GitLab group is now always stored as an organization. Before, a request to the API could store it as a personal workspace. The erasure of a person with the same name could then rename it. The upgrade corrects the workspaces that were stored wrongly, except one whose name an erasure already replaced.
+- A new GitLab workspace follows the group that you select, also when that group is renamed before you create the workspace. **Reconnect GitLab** finds the group of the workspace after a rename too, and Hephaestus then uses the group's present path. For API clients: `POST /workspaces` takes an optional `accountId`, the ID of the GitLab group. With it, the ID decides which group the workspace follows.
+- Hephaestus now takes the milestones, the issue types and the members of subgroups from GitLab only when the answer is for the connected group or for a subgroup of it.
+- A GitLab project's milestone and a group's milestone with the same number no longer mix. Each issue and merge request shows its own milestone. After the upgrade, each GitLab project that has a milestone reads all its issues and merge requests once more, so its first syncs take longer.
+- When a connected GitLab group gets a new path, the workspace now follows it. Hephaestus reads the group by its ID during each sync, and when an event names a project under another path. The teams of the group follow at the same time. Its webhooks stay as they are.
+- Hephaestus now checks the complete address of a GitLab group webhook from a 1.0 release candidate before it records the webhook as its own. It no longer deletes such a webhook if the address is different, for example because an operator changed it. It registers a new webhook and lists the old one for an instance admin to check. If the address contains a key that this server does not know, Hephaestus changes nothing, as before.
+- Hephaestus now confirms a person who reads a private GitLab project only through an invited group. At each sync, it asks GitLab who can read each private project, also through invited groups. These projects can then show in Activity, and the mentor can use other people's work from them in its answers.
+
+  For a private repository, GitHub and GitLab both use the workspace's own list of readers. Internal repositories still use the list of collaborators. On GitHub, a listing that stops now hides a private repository at once, until the next complete list.
+
+  After the upgrade, the mentor does not name other people's work of a private GitLab project until the first sync has listed its readers. With the default schedule, this takes about one hour. Activity hides these projects for the same time. No action is necessary.
+
+- A review of a GitLab issue no longer misses comments when a sync of the same issue runs at the same time.
+  Before, the database sometimes stopped the read of the comments or the sync.
+- A GitLab synchronization now stores the milestone of an issue or merge request also when no list of milestones gave it before.
+  Before, the issue or merge request stayed without its milestone until it changed in GitLab.
+  An item that an earlier version stored without its milestone gets it when the item changes in GitLab.
+- If the rate limit of GitLab stops the removal of a webhook, Hephaestus tries again later. No instance admin has to confirm that removal.
+- The new metric `gitlab_limits_received_total` counts each limit that GitLab sends once.
+  It replaces the category `rate_limited` of `gitlab_sync_errors_total`, which left out all REST calls and most GraphQL calls.
+  A call that waits for an earlier limit does not count.
+- On GitLab, a practice that reviews on **Review submitted** can now give feedback on a comment that starts a discussion on a line of the diff. Before, no GitLab review got feedback. An approval still gets none, because GitLab does not say which commit the person approved.
+- Hephaestus now accepts the projects, teams and members of a GitLab group only when GitLab answers for the group that is connected.
+- If someone deletes a merge request in GitLab, the scheduled reconciliation erases its copy, with its comments, reviews and diff comments. It does this only if GitLab itself says that the merge request no longer exists. The token needs the role Reporter or higher and the `api` scope.
+- In a conversation, Hephaestus knows an open merge request of a GitLab project as `!12`, not as `#12`, which is an issue.
+- On GitLab, Hephaestus now also asks who wrote the commits that arrived after the correction of commit links was set up. A commit whose email Hephaestus cannot match is then linked to its author when GitLab names an account. `commit_identity_pending` rises after the upgrade and after a push with a new author email that Hephaestus cannot match, and falls as GitLab answers. If you set `config.commitIdentityResolutionEnabled: false`, these commits stay without a link.
+- When GitLab gives the number of a deleted issue or merge request to a new one, the nightly check no longer removes the comments of the original. It now confirms that the number still belongs to the same item before it removes a comment. The check also covers items with very long comments, which it skipped before. For these items, it can now remove comments that people deleted in GitLab earlier.
+- When GitLab reuses a number, a comment for the new issue or merge request no longer appears on the original one.
+  A review command in that comment can no longer start a review of the original merge request.
+- When Hephaestus cannot confirm the webhook of one GitLab project, the title of the notice now says **New work in 1 project shows only after a sync**. For more projects, the title still says **some projects**.
+- While GitLab is down, a sync no longer tries every remaining issue, note list and team. It stops early, and the next sync tries again.
+- Two GitLab issues, merge requests or teams that always fail no longer keep Hephaestus from the ones behind them. Each sync reads issue links, notes and team members in another order.
+- Hephaestus now asks GitLab for the group and the project by their IDs before it stops monitoring a project that was moved to another group. If GitLab does not list a project, the workspace shows it as unavailable, as it does after a sync. A deleted project is still removed.
+- After GitLab limits the requests of a token, a sync sends no further REST reads with this token until the time that GitLab named. The commit sync also sends the start time and the name of the default branch in the correct form. Thus, it reads a branch whose name contains a slash.
+- A workspace admin can now reconnect a disconnected GitLab group also when an earlier version of Hephaestus made the connection. Before, the admin saw that the workspace has no disconnected GitLab connection. If a workspace has more than one disconnected group on the GitLab server, Hephaestus reconnects the group of the workspace.
+- You can connect GitLab again with a new token after a disconnect, also if Hephaestus used webhooks of single projects. Before, the hooks that still waited for their removal blocked the new connection for up to a day.
+- Hephaestus cannot remove a webhook on a private GitLab host that the operator took off the list. The log and the metric now name this reason. The metric has the outcome `address_refused`.
+- GitLab API requests for sync and feedback use the server address and the token of the workspace's active GitLab connection, read together. Without an active GitLab connection, sync and feedback send no request to GitLab.
+- The database no longer stops a GitLab sync or a webhook when both write the person who resolved a discussion in the same merge request.
+  Before, Hephaestus sometimes had to do that work again.
+- When GitLab answers with a server error or a timeout, the event now waits for GitLab to recover.
+  For every provider, an event that keeps failing because the provider or the database is unavailable now becomes a failed event 6 hours after its first such failure, instead of retrying forever.
+  The `HephaestusInboxFailedEvent` alert fires. After the provider recovers, replay the event from the list of failed events.
+- While GitLab limits a token, Hephaestus sends no more requests with it when you create a GitLab workspace or replace a GitLab token. The page says when to try again. If GitLab fails for a moment, Hephaestus asks again before it reports the failure.
+- When a GitLab project moves, the nightly check now uses its project ID to verify issues, merge requests and notes, even if another project takes its old path.
+- If a GitLab sync cannot store an issue or merge request, the next sync can read it again even if it has not changed. The sync job shows a warning.
+
+  Each server runs at most two GitLab jobs at a time. This limit includes manual syncs and backfills.
+
+- If a server stops while it rotates a GitLab token, or GitLab does not answer in time, the next check waits two minutes, because GitLab can still work on the rotation. It then asks GitLab whether the stored token still works. If GitLab refuses it, the workspace shows that it needs a new token. The time of the next try for a GitLab or Outline webhook also stays after a restart.
+- You can remove `GITLAB_TOKEN_CACHE_DURATION` from your environment. GitLab workspace setup and token renewal already make their own checks. Neither used the cache that this setting controlled.
+- While GitLab limits a token, Hephaestus does not run its regular check and does not renew it. It also does not change webhooks with this token. If a limit stops the renewal of a token, the change log of the connection does not say that the result is uncertain.
+- Hephaestus now checks the token of a GitLab workspace every 6 hours. Before, it checked once a day, and when the workspace connected or the server started. It also asks about a refused token every 5 minutes. Thus, the problem ends soon after GitLab accepts the token again, and the next sync runs.
+- When you connect a GitLab workspace, the access token field hides a shown token again as soon as you validate it or leave the page. **Validate token** now also works with an empty field: it says that the token is missing and takes you to the field.
+- Hephaestus no longer accepts a new GitLab token without the api scope. Before, a token that only reads replaced the stored one, and the first comment on GitLab failed. The page now asks for a token with the api scope.
+- **Replace token** for GitLab now also checks the projects. If your workspace monitors projects, access to the group is no longer enough. The new token must read at least one private project that the workspace monitors, or all of them if none is private. If it cannot, the page says so and the stored token stays.
+- The server now refuses to start when the URL of the GitLab instance has a path, such as `https://example.com/gitlab`, and names the setting. Before, it started and every request to GitLab failed. Set `config.gitlab.oauthBaseUrl` to the origin of the instance.
+- A person who signs in with GitLab can now get email from Hephaestus, such as security notices and role changes. Hephaestus saves the primary email address as verified when GitLab reports it as confirmed. An existing account gets its address at the next sign-in. A verified address replaces an unverified address of the same account. An unverified address in one account no longer blocks the person who verified it. A self-managed GitLab can report an address as confirmed without asking its owner. [Connect GitLab](https://docs.hephaestus.build/admin/connect-gitlab#email-addresses) describes the setting.
+- Hephaestus now registers the GitLab webhook as soon as a workspace connects, also when the first list of projects is not complete. On a GitLab without group webhooks, a project gets or loses its webhook within about 5 minutes after Hephaestus starts or stops to monitor it. Before, the first waited for a complete list, and the second for a sync. A sync no longer warns about the webhook. If GitLab refuses every webhook, the GitLab page of the workspace says so, now also when GitLab rejects only the creation. If the group has no webhook and GitLab refuses the webhooks of only some projects, the page now says how many, names up to three of these projects, and says what to do. Workspace admins also get an email about it. If a list of projects is not complete, a sync now monitors the projects that it found.
+- Hephaestus now updates the labels and milestones of a GitLab project only from a complete answer for that project.
+- When you choose the icon and color of a practice group, the arrow keys now move through the choices in all four directions, and the name of each color and icon shows as you move. The search ranks the icons and puts the best match first, and Enter chooses it. A browser assistant can no longer save a group's icon or color for you in Practice setup.
+- Hephaestus now deletes the content of a webhook event when it has handled the event. Before, the content stayed for 3 more days. There is one exception: a Slack direct message to the mentor still keeps its text for 3 days if the mentor opened a request for it. Events that wait or failed keep their content, so a retry or a replay still works. For troubleshooting, an operator can thus see the content of a waiting or failed event, but not of a handled event, apart from this exception. Events that were handled before the upgrade lose their content after at most 3 days. No action is necessary.
+- If an incorrect mark is removed while Hephaestus checks a post after a restore, the comments that the mark held back are sent after the hold. A held-back comment that the check confirms on the work is not posted again.
+- If an admin hides a contributor who was never a member of the workspace, Hephaestus no longer lists this person as a former member. A role change does not apply to them. They can join by a link or through a connected tool, such as GitHub, GitLab, Slack or Outline. Before, Slack, Outline and the teams of GitLab could not add them. The upgrade corrects the existing records that it can recognize. The list **Hidden people** in **Workspace settings** does not change.
+- Hephaestus now leaves a stored GitLab webhook or Outline subscription alone if it posts to another public address and no instance admin confirmed a move. The GitLab page of a workspace says when a webhook sends its events to another address. If you move Hephaestus to a new address, confirm the move on **Instance settings** first. The next check then replaces the webhooks and the subscriptions. Without a move, delete a webhook that no other installation uses, and the next check registers a new one. Until then, new work shows only after a sync.
+- A practice whose result check failed or timed out on the host now stops as unavailable, and the review tries it again up to its retry limit. Before, it stopped as wrong format, which blamed the model's answer for a failure of the host.
+- The API now tells clients which providers support sign-in and which can only connect an account.
+- The migration check no longer permits the one-time replacement of the starting schema.
+  This change leaves installed databases and the upgrade from 1.0.0-rc.31 unchanged.
+- If the database connection stalls before the server records the result of a webhook, the server no longer holds the event until a restart. Its hold on the event can now expire.
+- A database lock can no longer make Hephaestus retry a webhook forever. If the lock still blocks a retry after the 6-hour window, the event becomes a failed event. An administrator can replay it.
+- When a practice asks for your own words, someone else's words no longer count as yours.
+  The practice decides which other sources count.
+  The same work can therefore get a different result than before.
+
+  For practice results, Hephaestus asks the model to explain what your work shows, where and why it matters.
+
+- Someone can install the GitHub App on an erased person's own account while the erasure is stopped or after it is complete. The purge of the workspace that this installation gets now removes the person's login too. Before, the login could stay in the name of the purged workspace. For a workspace that exists already, this works only if GitHub reports its installation again before the purge, for example when the server starts. If a purged workspace still holds the login of an erased person, follow "A purged workspace still holds an erased person's login" in the admin guide for personal data requests.
+- If someone installs the GitHub App again on an organization while its workspace is being deleted, the deletion no longer takes the new installation with it. The installation gets a new workspace, at the latest soon after the deletion has ended, or waits for an instance admin if new workspaces need approval. If a person returns from GitHub, or from another tool that asks them to approve the connection, while the workspace is being deleted, Hephaestus refuses the connection.
+- **GitHub installations** and the setup page of an installation now say what a new installation of the GitHub App waits for. An installation that reopens its workspace without an approval no longer shows **Waiting for approval**, and the list shows that its GitHub account already has a workspace. An installation on an organization whose workspace is being deleted shows **Waiting for a deletion**.
+- The instance overview shows when a workspace membership total excludes small workspaces. If the workspace list or delivery status fails to load, you can retry it from the overview.
+
+  When you edit or delete a sign-in provider or an AI connection, its switch stays disabled. The switch shows progress only when you turn the provider or connection on or off.
+
+- Integrations checks sync status once a minute when idle and every 5 seconds during a sync. When a check sees a newly finished sync, the page refreshes its results.
+
+  **Operators:** The alert `HephaestusSyncNotificationsFailing` is gone, because the server no longer sends sync notifications. The metrics `integration_sync_push_messages_total`, `integration_sync_sse_events_total`, `integration_sync_sse_subscribers` and `integration_sync_sse_subscriptions_total` are gone too. Remove them from your own dashboards and alert rules.
+
+- Hephaestus handles an event again after a suspended workspace resumes or its GitHub token changes.
+- A failing GitHub, GitLab, or Outline server no longer blocks requests to other servers. Each connection still observes its provider's rate limits.
+  Commit link correction also keeps an email in its queue while the provider cannot be reached, and asks again later.
+- The updated practices no longer count a link such as `team/docs#12` as issue 12 of the repository under review. A full issue URL for the same repository now counts as a local reference.
+
+  Four practices now distinguish an unread issue from a missing link, plan, outcome or acceptance criterion. When you accept the updated criteria, Hephaestus checks these practices again.
+
+  For script authors, `issueReferences(text, work.item)` now returns links to other repositories in `elsewhere`. The one-argument call `issueReferences(text)` still returns the same issue numbers.
+
+- An erased person's issue, pull request, milestone, comment and review text stays erased when GitHub or GitLab sends the item again. Before, a refresh could write that text back. An item that an erased person writes after the erasure keeps no text either, also when Hephaestus never stored that person: it then stores an empty record with their GitHub or GitLab user ID, to recognize their work. Hephaestus does not review an erased person's issue, pull request or review. Other people lose the feedback about their part in that work: if a colleague reviewed the person's pull request, the erasure deletes the feedback about that review, as before. If a result about that work has no record of the person, it stays stored, but Hephaestus no longer shows its text or counts it in a practice profile. A new GitHub milestone of an erased person keeps its text until the next milestone sync reads its creator. GitLab milestones keep their text, because Hephaestus does not know who created them.
+
+  The upgrade marks erased items and erases the text of items that still name an erased person. It cannot find text that an earlier release wrote back without an author: that text stays readable. An earlier release linked a GitLab merge request, note or diff note to the sender of its event. If that sender is erased, their edit of another person's text is erased too. Hephaestus then does not review that merge request again, and no longer shows the feedback about it.
+
+  **Operators:** This upgrade is a stopped upgrade. Stop every role, run the migration, then start all roles on the new release. A server of the previous release can write erased text back beside the new schema. See _Stop every role before item text stays erased_ in the migration guide.
+
+- Feedback delivery waits when GitLab limits several reads at once.
+- GitLab webhooks and Outline change notifications stay in place until their replacement is registered. Before, a failed replacement could remove the old one, and new activity did not reach Hephaestus until a later check. If GitLab refuses the new webhook of a project that already has one, that project keeps its old webhook. If a group webhook must change to project webhooks, it stays until GitLab accepts a webhook on every monitored project.
+- A review can keep a problem that the changed lines show even if it has to remove an unsupported claim about the rest of the repository.
+- When a review starts during cleanup, Hephaestus can still delete other old events. It keeps each event that a review uses.
+- When you filter Outline collections, you can see how many selected collections are outside the search results.
+  In a Mentoring Plan, select a date or time error to edit the first part of the field.
+
+  You can search for a time zone with spaces or underscores in the city name. If a form has errors, select an error to open the section and go to the field.
+
+  Tab moves past information buttons without opening them. Press Enter or Space to read the explanation. Press Escape to return to the button.
+
+  When a list cannot load the next page, you can still read the rows that have loaded. Use Retry to request the next page again.
+
+- The key script of the k3s installer stops when `openssl` fails while it prints a key. Before, it could store the part that was already printed as the key.
+- A comment that reached GitHub or GitLab no longer blocks later comments on the same pull request or merge request when Hephaestus stops after it recorded the comment. Before, Hephaestus knew that the comment was there and still waited for proof, and **Check delivery** was not available. A comment already in that state before this update stays there, and the runbook row of `HephaestusWorkCopyLaneBlocked` says what to do.
+- Labels and notices now say what happens. Preparing a Mentoring Plan says that Hephaestus does not write at its moments yet. AI model settings speak of a provider throughout. An admin gets a link to AI models when conversations cannot answer. Silent mode says whether you or another instance admin turned it on. A workspace that keeps its source control links to creating another workspace.
+- Large reviews use less server memory when they save results.
+  Agents wait longer between requests when the server is busy.
+- Two instance admins who disable or delete the last two login providers at the same moment no longer lock everyone out: the second change is refused. The dialog that deletes a login provider now says that the next start of the server can add the provider again if the server configuration still sets it.
+- Hephaestus now deletes its copy of a repository, with the issues, pull requests and commits, in two more cases:
+
+  - The last workspaces that use the repository stop using it at the same time.
+  - The GitLab project moves out of the connected group of the last workspace that monitors it, or GitLab no longer reports it.
+
+  Before, the copy could stay in the database although no workspace used it.
+
+- A repository stays in the workspace when GitHub reports late that it was removed from an installation that is no longer connected. Before, such a report could remove a repository that the workspace reads through its current installation.
+- A comment of Hephaestus on a line in GitHub or GitLab now says that its feedback is AI-generated and can be inaccurate, as the summary comment does. Before, it said only that the feedback is AI-generated. A comment that is already posted gets the new sentence only when Hephaestus corrects or restores it.
+- An issue, pull request or merge request that Hephaestus hid by mistake now comes back with the next daily sync that finds it at GitHub or GitLab. Before, it stayed hidden until somebody edited it. A confidential GitLab issue stays hidden.
+- The Chrome extension shows the slug of the practice when your comment rests on an old practice version without a name.
+- Lists and tables line up. Times, buttons and link icons stand in one column. A long badge on a catalog practice takes a second line instead of being cut.
+
+  The time zone menu shows how far each zone is from UTC, such as "America/New York (GMT-5)". You can search for that too.
+
+  In a date filter, **Clear dates** removes the range.
+
+- A conversation no longer stops updating just after you open it.
+- Kubernetes now restarts a server that fails its health check only after about two minutes. Before, a stall of the node's disk of about 45 seconds could restart the server, and the running reviews lost an attempt. A server that hangs also restarts later than before. A server that does not answer still goes out of service within seconds.
+- Screen readers can announce what is loading while you wait for a page, a list, or a form.
+- The address of a saved login provider now stays fixed. You can still update its credentials. For another address, add a login provider with a new registration ID.
+- In Safari, a long name without spaces wraps in a confirmation dialog, so the dialog no longer scrolls sideways.
+- A long name in a list of choices, such as a repository or a practice, now ends in "…" and no longer runs under its check mark.
+- The count of lost GitHub events (`github.webhook.unrecovered`) no longer says 0 when it is not known. It has no value after a check that did not read all webhook deliveries and found no lost event, and after 30 minutes without a successful check. The operations guide now lists what the scheduled sync brings back after a lost event.
+- When Hephaestus refuses a practice change, the web API and an MCP client now get a problem type for four conflicts: a changed version, a slug in use, recorded review history, and a practice that is not a draft.
+- The body of a request to a workspace MCP endpoint now has a limit of 2 MiB. Hephaestus answers a larger one with 413 and names the limit.
+- A workspace purge no longer fails with a database deadlock when a personal review finishes at the same time.
+  When another operation updates the workspace, Hephaestus waits for it to finish before it saves the review result.
+  A suspended workspace now stops its pending personal reviews.
+- If nothing changed since the last review that you requested with `/hephaestus review`, the answer says that the observations still stand. It no longer says that the earlier feedback still applies.
+
+  The upgrade routes pending replies to the mentor. To roll back, restore the database backup from before the upgrade. The new event cannot identify which of the two earlier listeners a reply needs.
+
+- A model call that could not connect to its provider no longer counts against the monthly AI budget.
+  The counter `mentor_request_provider_unavailable_total` counts failed provider calls for a board.
+  The alert `HephaestusMentorProviderUnavailable` warns after three such calls in 45 minutes.
+- Workspace admins now type the time of a Mentoring Plan moment one part at a time, on the 24-hour clock that the plan preview uses.
+- When you copy a message, the copy button shows whether the copy succeeded. If it failed, you can try again in the same place.
+- In a conversation, earlier messages now load when you scroll to the very top, not when the oldest message comes into view.
+  The messages you are reading keep their place while the earlier ones arrive above them.
+- On a large pull or merge request, a practice now reads the files and parts of the change that it concerns, and a Met needs all of them read. Before, a Met needed the whole change read, so large changes often ended without a result.
+  Every practice keeps its full model call limit.
+  When even that part is too large to read, the review closes as Partial and says “The work’s evidence was larger than a review can read.”
+- Hephaestus now checks each day whether GitHub still has the App installations that its workspaces use. The check needs the App ID on the connection. The server start adds a missing App ID for each installation that GitHub lists. If someone uninstalled the App and the message of GitHub never arrived, the workspace now closes instead of looking active. Operators get the new `HephaestusGitHubUninstallCheckIncomplete` alert when the daily check cannot finish.
+- On small screens, you can read work item numbers even when the repository name is long. Review details stack so you can read them without scrolling sideways.
+- Hephaestus now also stores when each call to an AI model ended, not only when it began. A call from before this update has no end time. A person's data export includes the new time.
+- The chart's monitoring stack now runs VictoriaMetrics and vmalert v1.159.0, which include upstream security fixes.
+  VictoriaMetrics now accepts requests that create a snapshot or delete series only with `POST`.
+  If you roll back to an earlier release, queries do not find the metrics that were collected after the upgrade.
+- If a workspace admin replaces a token or API key that no longer worked, Hephaestus now starts a sync by itself. Before, the page of the integration showed **Failed** until the next scheduled sync or **Sync now**.
+- The review agent and the web tooling use newer releases of the libraries minimatch, brace-expansion and ws.
+- A synchronization now stores an answer about a repository, a member, a team or a permission only while its connection and token stay the same.
+  If the workspace disconnects or replaces the token while Hephaestus reads GitHub or GitLab, Hephaestus does not store the answer.
+  After a disconnect, the synchronization stops. After a new token, a GitHub synchronization repeats the step that ran, with the new token.
+  The import of older GitHub history waits for its next run instead.
+
+  A GitLab synchronization goes on with the new token. What it read at the moment of the change can wait for the next synchronization.
+  A repair of the history can then end with a warning. Start it again.
+
+  If a workspace leaves a repository that another workspace also uses, Hephaestus no longer indexes the repository again for the workspace that left.
+  If a project moves and another workspace already uses the new path, a workspace that leaves the project no longer erases it for both.
+  If a workspace leaves a repository while Hephaestus repairs its activity, Hephaestus no longer adds activity of that repository to the workspace.
+  If Hephaestus erases the data of a GitHub or GitLab connection that ended, it also erases the monitored repositories that it did not index yet.
+
+  If the token of a GitLab connection is replaced while Hephaestus reads GitLab for an event, Hephaestus handles the event again with the new token.
+
+- The settings no longer ask for consent to use your personal context in Slack direct messages, because Hephaestus does not use it there yet. If you gave the consent earlier, you can still turn it off.
+- Your Practice profile now says **No review recorded yet** when a review stops before it records an observation about your work.
+- The agent image runs Node.js 26.15.1, and Hephaestus builds with it. Node.js 26 is the current long-term support release. A custom program of a practice can no longer open a network connection.
+
+  **Operators:** Deploy the server and agent images of this release together: the agent image's runtime contract is now 21. If you build your own agent image, rebuild it from this release. If you run tools from a checkout of this release (the managed-cluster preflight, the sandbox isolation gate, or `vp` commands), install the Node.js version that its `package.json` names first.
+
+- The Slack and Outline cards and pages no longer say "Healthy" while the integration is not enabled on the instance.
+- Only GitHub and Slack use an OAuth callback to connect a workspace. The database now rejects a pending connection request for any other provider. The upgrade removes such requests and keeps those for GitHub and Slack.
+- Hephaestus checks that each module supplies its part of a personal data export before it makes the file available.
+  Neither download is available while Hephaestus removes your data or after it has removed it.
+  The file formats stay the same.
+- A change to a workspace now waits up to 10 seconds for another change to the same workspace. Before, many of these changes gave up after 5 seconds.
+- The sync and the feedback now decide in one way why a call to GitHub or GitLab failed. An answer that reports a timeout (HTTP 408) is no longer a refusal.
+- New feedback for the conversation now replaces the older waiting feedback about the same practice. Before, an older piece could stay when a person had more than 30 newer pieces of private feedback, so Hephaestus could raise the same practice twice.
+- A review result with several wrong citations is no longer lost after the AI model corrects only the first one.
+  Hephaestus now names every wrong citation at once, so the model can correct them together.
+- If a workspace admin assigns an AI model that the instance does not share with the workspace, Hephaestus now answers as for an unknown model.
+- Removes the setting `PRACTICE_REVIEW_SETUP_SCHEDULE_ENABLED` (`hephaestus.practice-review.setup-schedule.enabled`). It started nothing. Hephaestus ignores the setting where it is still set. Recurring checks of pull requests, issues and repositories run as before.
+- Before Hephaestus sends a Slack notice again, it looks for the earlier one. If it finds that notice, it does not send a second one.
+
+  **Operators:** Stop every role for the upgrade. The migration adds three columns to the table `agent_action`, which holds all messages that Hephaestus sends, and fills them for each stored message. A server of the previous release cannot send messages after the migration. The migration sends nothing and deletes nothing. A message that the previous release had started to send is looked up at the provider before it is sent again, and an email is not sent again.
+
+- Menus, selection lists and the search palette now have rows of one height. On a touch screen the rows are taller, so they are easier to press.
+- Hephaestus now checks a token the same way when you connect a tool and when you replace a token. If Outline refuses the key of a new connection, the answer says what is wrong with the key, as it already did for a replacement. Before, it was a server error without a reason.
+
+  A GitHub token that replaces another one must now name the account that it belongs to. If it names none, the answer asks for a personal access token. If GitHub does not answer or takes too long before Hephaestus knows whether the token reads a repository of the workspace, the stored token stays, and the answer does not blame the new one.
+
+  If GitLab refuses a new token because of its rights, the answer now says for a replacement too that the token needs the api scope. If GitHub, GitLab or Outline limits the requests while Hephaestus checks a token, the answer has the status 503 and says how long to wait. For a replacement it had the status 502 without a time.
+
+- Refused GitLab and Outline webhook deliveries now count in `webhook.rejected` with the reason `unverified`, as those of GitHub and Slack do. The alert `HephaestusWebhookSignatureRefused` now also covers GitLab and Outline, and its runbook row says what to check. It leaves out the GitLab webhooks of an earlier version, which Hephaestus replaces after the update: they count with the reason `earlier-version`. The webhook addresses stay the same.
+- One GitLab token now belongs to one workspace.
+  Hephaestus rotates the token, and GitLab then ends the old one for everyone who uses it.
+  Hephaestus refuses a token that another workspace already uses, and asks for a separate one.
+  If two workspaces share a token when you upgrade, both continue to sync, and Hephaestus rotates neither token.
+  Both workspaces show the problem until one of them has its own token.
+  Replace the token of one workspace before the shared token expires.
+- When Hephaestus finds one of its comments on a pull request or merge request, it edits that comment only if the comment does not belong to other feedback there.
+- For API clients: the API description now gives the answers that the server already sends. `DELETE /workspaces/{workspaceSlug}/mcp-grants/{grantId}` answers 204, `GET /mcp/oauth/authorize` answers 302 with a `Location` header, and the downloads of a data export and of delivered records are JSON files. The server's answers do not change.
+- Hephaestus now checks practices when a GitHub or GitLab issue, pull request or merge request opens even if the first comment arrives before the opening event.
+- When GitHub does not answer or limits the GitHub App while Hephaestus asks for an access token, the sync no longer fails as if the workspace had no GitHub access.
+  The next sync tries again.
+  An answer of a provider that breaks off now counts as an outage too, so Hephaestus tries such an event again for up to six hours.
+- When GitHub or GitLab limits calls before Hephaestus wrote anything, the answer to a review command waits until the limit ends and does not use up an attempt.
+- The reason for feedback that is out of date now names both causes: "The work or the practice changed before this feedback could be posted." Before, it named only the work, also when an admin had changed the practice.
+- Outline sync, webhook work and collection changes now stop when the workspace's Outline connection or key changes while they run. Before, work that started with an earlier connection could still change the mirrored documents.
+- When you add Outline collections to a workspace, the dialog now says who can get their content. Any member of the workspace can get it in an answer, even if they cannot open the collection in Outline. On a phone, the dialog now fits the screen. The Outline page says that Hephaestus uses the mirrored documents in its answers. In the settings, **Use your channel messages** now says how Hephaestus uses your messages in monitored Slack channels. It reviews them and uses them in its answers to you. It also uses them in its reviews and answers for other people who wrote in the same thread.
+- If the API connects an Outline workspace that is already connected at the same address, Hephaestus now replaces only the key. Before, it also forgot its webhook in Outline, and that webhook stayed there.
+- If someone deletes an Outline document or collection while the workspace is suspended, Hephaestus now erases the text and authors that its copy had. Before, it did not take the event. The text of a document could stay until a full sync after the resume, and the text of a deleted collection could stay for longer. For a document, the event must contain the time of the last change (`payload.model.updatedAt`). Without it, Hephaestus must ask Outline, so a suspended workspace still does not take the event.
+
+  A deletion now also empties the waiting webhook events that name the document or the collection, but not another deletion. This does not apply to events that arrived before this version. They stay until Hephaestus handles them or their retention period ends.
+
+  Of the deletion itself, Hephaestus stores only the IDs and the times. Outline sends the whole document with it.
+
+- When you disconnect Outline, Hephaestus now deletes the answers that it wrote from the documents in a separate step, before the documents.
+  If the server then stops, or the deletion of the documents fails, the answers stay deleted. Hephaestus deletes the documents later.
+- An Outline sync now tries a collection again at its end if a document could not be stored, because the document, the workspace or its connection changed at that moment. Before, the document waited for a later sync.
+- Hephaestus no longer stores the complete Outline document that arrives with a change notice. Outline sends such a notice for each collection, also for collections that nobody selected in Hephaestus. Until now, Hephaestus stored each notice as it arrived, with the title, the text and the people of the document. A handled notice stayed for 3 days, and a failed notice for 30 days.
+
+  Hephaestus now stores only the event, the times, and the IDs of the notice, the document and its collection. For a document of a selected collection, it reads the title, the author and the text from Outline, as the regular sync does.
+
+  Notices that Hephaestus stored before this update go by themselves after the same 3 or 30 days. To remove the failed ones earlier, an operator can shorten `hephaestus.connections.inbox.failed-event-retention`. This setting applies to the failed events of all integrations, and a failed event can be replayed only while it is stored.
+
+  If somebody restores a deleted document before Outline sends the notice of the deletion, this notice no longer erases the stored text.
+
+- When Outline refuses a workspace's API key or limits its requests, other workspaces can still sync their documents.
+- When Outline is unreachable or limits requests, workspace settings now say that the key could not be verified. Before, they said that Outline no longer accepts the key.
+- If the webhook route has already changed when Hephaestus checks an Outline event, the event leaves the last activity time unchanged.
+  This also applies to deletions. The scheduled sync checks for changes that the webhook missed.
+- When Outline limits its calls, Hephaestus waits until the time that Outline names and then continues.
+  A sync waits up to one minute for a limit, at most twice for each read, and then continues. A longer limit ends the run.
+  A change that Outline sends stays in the inbox until the limit ends, if that is less than 6 hours away. The wait does not use up its attempts.
+  A late answer to an earlier call does not hide that Outline refused the key since then.
+  The metric `outline.api.ratelimit.throttles` is now a counter and counts the refusals by `route`. Prometheus shows it as `outline_api_ratelimit_throttles_total`.
+  The metrics `outline.api.ratelimit.limit`, `outline.api.ratelimit.remaining` and `outline.api.ratelimit.seconds_until_reset` no longer exist, because Outline sends these numbers only when it refuses a call.
+- A sync of a large Outline collection now finishes when Outline limits the requests in the middle of a list. The sync waits and continues at the same page. Before, it started the list again.
+- If your Outline server moves to a new address, disconnect Outline and connect it again at the new address. Before, Hephaestus refused the new address with a general error, also after a disconnect. While Outline is still connected, Hephaestus now asks you to disconnect it first. After the disconnect, the new address can be refused for up to an hour, until Hephaestus has tried to remove its webhook from the old address.
+- The **Outline** page now says how to connect again when your Outline has a new address.
+- If an Outline workspace has more than one server address, for example after a move, Hephaestus now treats the same Outline user of that team as one person when it erases a person or applies No AI. Before, an erasure reached only the address that the account links, and a later sync could list the person again. An account that somebody signed in to at another address stays until its own erasure. For every provider, a delivery of a person's data no longer contains the counts of the preview, because they can include rows at another address. A restriction from an earlier release reaches another address when a workspace next connects Outline there. It does not erase what that address already holds: request an erasure for the identity at that address.
+- Hephaestus stores only published Outline documents.
+- Erasure recovery can purge a restored workspace that still holds mirrored Outline documents. The purge failed before, and the server did not start.
+- Hephaestus registers its Outline webhook subscription with the server and key of one connection. If the connection or key changes during the registration, it stops. A later check tries again with the current one.
+- Hephaestus now checks its webhook in Outline every 6 hours, independent of the schedule of the document sync. If someone deleted the webhook, or Outline disabled it, that check registers a new one. A sync, also **Sync now**, no longer does this.
+- Your activity lists your open pull requests, review requests, and assigned issues for you.
+- When a workspace deletion fails after the integrations are disconnected, or the server stops, Hephaestus now finishes the deletion by itself and tells the owner so. Before, the workspace stayed active without its integrations until the owner deleted it again. While the deletion runs, the workspace is suspended, its settings say that it is being deleted, and nobody can resume or keep it. After a database restore, the erasure recovery also erases a workspace whose deletion had not ended. The alert `HephaestusClosedWorkspaceErasureOverdue` also reports a deletion that does not end in three days.
+- On a detail page, Back returns to the page you came from. If you open an integration from a direct link, you can go to the list of integrations for that workspace. Page titles and actions wrap on small screens.
+
+  Headings now use the system font. Only the Hephaestus logo uses Funnel Display.
+
+- When Hephaestus writes a card for the practice page or reads an earlier observation in a conversation, the earlier work is named by its number and link, or by its kind when it has no number.
+- With `PAGE_TOOLS` on, a browser assistant no longer takes a control behind a closed tab for a field from another page.
+- With `PAGE_TOOLS` on, a browser assistant now reads only the page that is open. It no longer gets the last text of a field on a page that you left, or in another workspace.
+- The web app takes parse5 8.1.1, which fixes CVE-2026-133245, so an image scan no longer reports it for the server image. Hephaestus never ran this parser on feedback or legal pages, because it shows HTML tags in Markdown as text. Operators need no step: the server image changes with the release.
+- If a GitHub token shows only the public members of the organization, a member who left GitHub and came back now also returns to the workspace. So does a person whom an admin removed and whom GitHub still lists, as with a complete list. A former member whom GitHub omits stays out. The configuration audit records each person that such a list adds. It also records each person that a GitLab team sync adds.
+- Some GitHub events describe a pull request only in part. Hephaestus now keeps that the pull request was merged, and how many commits, lines and files it changes. After a new push, these numbers can be unknown until Hephaestus reads the pull request again. A review leaves out a number that is not known, and no longer reads it as zero. A review of an event that an earlier version stored can still read such a zero. So can a review of a GitLab merge request that an earlier version stored with only a part of its numbers, until a sync reads that merge request again, for example after a change to it. The next GitHub syncs correct pull requests that were stored in part, and show their merges in the workspace activity. No action is necessary.
+- When a review finishes without a result for some practices, the feedback page no longer says the review stopped early.
+- A time that lies in the past, such as the last webhook event of an integration, no longer reads as "in less than a minute" when it is newer than the last update of the page.
+- When Hephaestus pauses calls to a failing AI provider, a review that met only this pause no longer uses up a retry. The paused call costs nothing and shows as one call at $0 in AI usage. When Hephaestus itself stops a model call because the call lost its place in the model call pool, the recorded failure is now `capacity_lease_ended` and no longer names the provider. A review that loses its place after an answer started, but before its first text or tool call, now uses up a retry if it gets no other answer.
+- When a workspace is paused, Hephaestus keeps working on feedback in other workspaces.
+- Activity and team responses identify people by name, provider login, avatar, and profile link.
+  The hidden contributors API keeps its optional `email` field, which is always empty.
+- Under **Questions outside a workspace**, a model that another admin deleted while you edited now shows as **Model no longer available**, and **Save settings** waits until you select another model. After you save, the form always shows the settings that you saved. When you cannot delete an AI model, the message now says whether a workspace or **Questions outside a workspace** uses it.
+- A person's own question to the AI Mentor can now reach the instance's personal model. Before each call, the server checks that the conversation still holds its turn, waits for room at the model, and holds the call's cost against the personal caps. A refused check sends nothing and spends nothing. A server without agent jobs shows personal AI as not set up. Nothing changes until personal AI conversations are turned on.
+- A closed workspace of a personal GitHub account reopens when you install the Hephaestus GitHub App again on that account, as a workspace of an organization does. If you left the workspace, a new installation does not reopen it.
+- **?** and **G**, then a letter, now wait while a side panel is open, as they already did over a dialog. Close the panel, or use **Search**, to go to another page. Another key between **G** and the letter no longer cancels **G**.
+- The one-host k3s platform now runs cert-manager v1.22.0. The certificates of the platform keep their RSA keys and their key usages, so no certificate is issued again. The installer of this release updates cert-manager, and its pods restart once.
+- The one-host k3s platform now runs agent sandboxes on gVisor release 20261214.0. It fixes a Sentry crash when a file is created at the same moment as a synthetic file, and it sizes the default tmpfs limit of a sandbox from the sandbox's memory instead of the host's memory. The installer of this release replaces `runsc` and restarts k3s once.
+- The upgrade of the bundled PostgreSQL 18 to 19 now continues when its container restarts within 2 seconds of a kill. Before, it could take the lock file of the killed server for the new one. It then refused with `did not stop cleanly` and left PostgreSQL 18 unchanged, and only a later try continued.
+- The upgrade of the bundled PostgreSQL 18 to 19 now reserves 256 MiB of disk for each database that the installation added, not counting `postgres`, `template0` and `template1`. Before, it reserved 256 MiB in total, so a cluster with several such databases could take more space than the space check had counted. Nothing changes for a cluster with one such database. If you give the sizes to `hephaestus-postgres-upgrade-space.sh` yourself, `--sizes` now takes that count as a ninth number, at least 1.
+- Practice admins can compare merge conditions, question keys and read contracts. Saving a practice keeps its current group unless you choose another group or select Unassigned. You can decide whether to keep your draft when the catalog changes.
+
+  Each workspace opens with its own practice selections. Quick changes to review settings use the latest saved version. In the instance catalog, you can clear all filters or go directly to the changes that need review.
+
+- Deleting a practice now says what happens. A practice that was reviewed or tried cannot be deleted, and Hephaestus tells you to stop it instead.
+- When you review a new practice draft, the page shows a practice script only if the draft has one.
+
+  You can import a practice folder in Practice setup to create a draft. The folder name becomes its identifier. The draft stays out of reviews until you publish it and put it in use.
+
+  Practice reviews now identifies a practice test and shows its result when you can read it.
+
+- If you change a field of a practice and then change it back, the practice form now gives back the saved value. Before, a review limit that you typed and restored was saved as a new limit, and earlier results became old.
+- Each version of a practice now stores a key that says which versions expect the same. The upgrade adds the key to the versions that exist. Every earlier result stays as current or as old as it was.
+- A card on your practice page can now show how problems with the same practice differ across pieces of work.
+  It suggests one step for your next change.
+  You get a card only if you can still read an earlier result for that practice on other work.
+- The practice form now says that the review also reads **Why it matters**. The description of the feedback mode **Off** says that reviews still run.
+- You can describe a practice picture or write the guide while its file uploads. Your text and the picture both stay. If you change the picture's own markup or remove the picture or the guide in that time, your change stays and the file is dropped.
+- The review overview now reads one review count per practice from the database. The same rules still hide small counts.
+- The workflow of a practice can now read a board that a member sent, a document, or a Slack thread and cite the text it checked.
+- Each workspace now has its own record of practice settings in the database. The first value in it is the time when the workspace got its copy of the practice catalog. Nothing changes on the pages.
+
+  **Operators:** Stop every role for the upgrade. The migration adds the table `practice_settings`, moves the time of the catalog copy into it for each workspace, and removes the column `practice_catalog_installed_at` of the table `workspace`. A server of the previous release cannot read a workspace after the migration.
+
+- Hephaestus now also stores when each practice of a review started, not only how long it ran. A practice that was cut off before it ended has no start, and neither has a practice of a review from before this update.
+- In a review's list of practices, a practice whose run produced a result that Hephaestus then refused now reads as done.
+  A practice that a rule or a failure stopped before it produced a result reads as withheld, with its reason.
+- As a workspace admin, you now get the full result of a practice trial in your MCP client, also on another person’s work. It has the outcome, the problems, the reasons and the cited lines. Before, the client gave the problems and lines on one person’s work only to that person. A trial is still visible only to you, is not feedback for that person, and records no observation. Your client sends the result to its own model provider, so check first that your organization allows this.
+- The upgrade adds a table for workflow packages: versioned files that check one or more practices.
+- The shipped workflows of the practices "Document public API and behaviour changes" and "Include tests with the change" are shorter: they no longer tell the review to write the words that it searched for into its result.
+- Before you reset a practice or accept a catalog update, you can see which workflow package the practice will lose and which files it contains. An MCP client can also show these changes before a reset. Use `export_practice` to keep a copy of the files. No MCP tool can restore the package after a reset. The version history lists the files that each change added, changed or removed. You can also reset a practice when only its package differs from the catalog.
+- The backup guide now warns that a restore can bring back erased data when the privacy journal has no copy outside the database. Set a journal bucket, or turn on chart backups, before you need a restore.
+- When a review checks practices for several people, you can now get feedback on your practice page and in conversation. You can also get feedback in conversation when a practice is about you and someone else wrote the work. Your feedback uses only the results about you.
+- Search engines are now asked not to list the pages of an instance, except the start page. The public activity page of a workspace keeps its own **Allow search engines** setting. The request does not restrict who can open a page.
+- The private repository of product feedback now stays out of workspaces by its ID at GitHub, not by its name. A GitLab project with the same path no longer disappears from a workspace whose GitLab connection is disconnected, and the private repository stays out after you rename it. If its name later leads to a different repository, Hephaestus files no report there, shows **Different repository** in the product feedback settings, and fires the new alert `HephaestusPrivateRepositoryNameTaken`. It uses that repository only after an admin accepts it there. After the upgrade, Hephaestus asks GitHub for the ID every 15 minutes until it has it. Until then, `HephaestusPrivateRepositoryNotWithdrawn` fires and nothing leaves a workspace.
+- A server with a private repository for product feedback puts less load on its database.
+  After each save of these settings and every 15 minutes, Hephaestus looks for workspaces that monitor this repository. Before, this search made one database read for each workspace on the server. Now the search makes one read. Hephaestus still checks each workspace that it finds before it removes the repository there.
+- Product feedback now waits when GitHub limits the GitHub App, also when another part of Hephaestus met the limit.
+  A wait before Hephaestus starts to write uses up none of the attempts for the report.
+  Hephaestus tries again when a read of an issue or a repository fails because GitHub is not available for a moment, and when GitHub ends the access token of the App early.
+  If a maintainer moved the issue of an erased report to another repository, Hephaestus now removes the text there, if the App can reach that repository.
+- On **Product feedback**, a page that exists again after its last report was resolved now opens when you select it.
+- A maintainer's `/publish` now looks for an earlier public issue of the report before it creates one. If it finds one, it links that issue and creates no second one in the public repository. If the reporter has since made that issue private, the report stays private. It still creates a new public issue for a report that its reporter made private and then allowed public again. Each public issue now carries its own marker, so erasure scrubs the current public issue of a report, and **Make private** moves it, also after a second publication. Before, a retry could take the report's closed private issue or an earlier publication instead. An issue that `/publish` created before this release is still found in the public repository, also by a `/publish` or an erasure that waited at the upgrade. If such an issue was moved to the private repository and Hephaestus must find it again, a maintainer finishes the cleanup. If Hephaestus cannot find the private repository, `/publish` tries again and then comments that the report cannot be published now. After a restore, Hephaestus can check product-feedback issues on GitHub before it files, moves, publishes or scrubs them again.
+- A product report sent while silent mode is on now waits and reaches GitHub after you turn silent mode off. Before, it stopped after a few minutes with "destination unavailable" and needed **Retry**. The report says that silent mode holds it, for its reporter and for you. A waiting `/publish` command and a move to the private repository also finish after silent mode ends. Reports that already stopped still need **Retry**.
+- A production server that fails its configuration check at startup now names each setting to correct and links to its documentation. Before, it gave only the identifiers of the failed checks.
+- Your Practice profile now shows when a review of your work ends without an observation. Your standing stays the same. Get started keeps the first review step open when you can try again.
+- On your practice profile, open All practice groups to find practices that have no group under Unassigned.
+- When GitHub or GitLab gives a retry time, Hephaestus waits up to 24 hours for that time. A restart or a second server keeps the wait.
+
+  If the wait reaches the end of the 6-hour retry window, the event becomes a failed event at once. A replay keeps the wait. The API for failed events shows the earliest retry time in `earliestRetryAt`.
+
+- The web app, the messages of the server and the docs now use the words of each provider. Outline has an **API key**, GitLab has an **access token**, and Slack and Outline have a workspace. A connection that ended now shows as disconnected. Before, the page said that the app was removed, also for GitLab and Outline.
+- Hephaestus sends each comment, reply and thread change to GitHub or GitLab at most once.
+  After a server error or a lost connection, it first looks for the text at the provider before it writes again.
+  It does not write an answer to a review command again after such an error.
+  After a restore, an answer to a review command that an earlier account of the connection posted ends as unconfirmed. It does not hold up what Hephaestus sends next.
+- Public Activity opens faster on an instance with many accounts. Who appears there does not change.
+- An instance admin can save the public activity setting while another admin saves a different instance setting. Before, the second save was refused, and the admin had to check the setting and try again.
+
+  **Operators:** Plan a short off-peak stop. Stop every role and verify the database backup before the migration. Start all roles on the new release.
+
+- An instance admin can confirm the public address while another admin changes silent mode. The two settings have separate revisions.
+
+  **Operators:** Stop every role and verify the backup before the migration. Start all roles on the new release.
+
+- A comment of Hephaestus on a pull or merge request no longer depends on private feedback. If a private result is the only result of a practice, the comment is written as if that result did not exist. A link that only a private result quotes no longer appears in the comment. If Hephaestus cannot read a developer's earlier private feedback, it still posts the comment. Before, the comment was not written.
+- The API description now uses `withheldReason`, the name the server sends, instead of `withholdingReason`. It also lists `keepUntil`, `versionsShortened` and `versionsEndedNow` for a shorter retention period.
+
+  If you generate a client, its public error type no longer includes `by`, `connectionId`, `field`, `jobId`, `state`, `workspaceByteBudget` or `workspaceBytes`. The public API did not send these fields.
+
+- Removing a workspace no longer fails when an instance admin who belongs to it authorized the erasure of a person's data that runs at the same time. The erasure now waits for the removal, and continues by itself when it has ended. A removal that starts later waits for the erasure's current step for up to 10 seconds. If the step takes longer, the removal stops, and you can start it again.
+- The server log now shows which check stopped workspace erasure.
+  You can distinguish an unresolved feedback copy from a review, a sync or an open research dataset.
+  For an unresolved copy, the API now returns the title `Workspace lifecycle violation` instead of `Conflict`.
+  The status stays 409 and the web app shows the same reason.
+- When Hephaestus cannot remove a workspace, it now blames the database only if the database failed. After you restore a backup, a connection to a tool that this version cannot connect ends again instead of staying connected.
+- A push that arrives after a sync no longer replaces the message, the dates and the file count of a commit that Hephaestus already knows. If Hephaestus already read the files from Git, a GitLab push no longer adds the same files again. A GitLab push also no longer names the author of a commit as its committer. The committer stays empty unless a later sync reads it. A committer that an earlier release stored from a push stays.
+- Hephaestus reads the server address and the token of a GitHub or GitLab connection together when it fetches a repository. When it cannot get a token for an active GitHub connection, it stores the commits that a push to the default branch lists.
+- You put a practice in use the same way in the web app and with an MCP client. Neither needs a trial first, and both say when no trial gave an answer. The button in **Review drafts** is now always **Put in use**. It replaces **Make current** and **Restore this definition**.
+- For some kinds of database read, the server now builds the SQL once, keeps it and uses it again. Before, the check that hides draft practices prevented this. For other kinds, such as a read with a list of values, the server still builds the SQL each time. What people see does not change.
+- An open conversation in the app stays connected when somebody else leaves the workspace or loses a role. Before, it closed for each person with an open conversation there, and the app had to connect again.
+- Remove the weekly incorrect-result alert. The metrics still show how often people mark results incorrect.
+- The metric `monitored_repository_readers_waiting_seconds` and its alert `HephaestusRepositoryReadersWaiting` leave out a repository that `hephaestus.sync.filters.*` keeps out of the synchronization. The alert now reports only a repository whose sync did not prove or renew who can see it.
+- If feedback is not sent because its workspace is inactive, a comment whose incorrect mark was removed during the send shows that reason too.
+- A review now records when a pull request names an issue of another repository. A practice that needs that issue can end as not checked, without a Problem or another attempt.
+- When you start to change your answer to feedback and then select the answer that you already gave, Hephaestus keeps that answer. Before, it deleted the answer and its note.
+- When the server writes a sign-in request, an AI model connection or one of its settings as text, the text leaves out the key, the token or the secret.
+- Hephaestus recovers recent `/hephaestus review` requests that GitHub or GitLab could not deliver during an outage.
+- An erasure of conversation history is faster, mostly on an instance where most of the stored history is already erased. It erases the same messages as before.
+- Some requests that Hephaestus refused got the answer 500, and the server log showed an error. They now get 403.
+- When you post a copy on the work from your practice profile and the work was merged, closed or updated first, the open "Copy on the work" section says why nothing was posted. Before, the section disappeared and took the reason with it.
+- A repository or project stays available when GitHub or GitLab refuses every request of the connection.
+  That happens when a token is no longer valid, when the owner of the GitLab token is deactivated, or when the GitHub App installation is suspended.
+  The sync reports a failure, and the next sync that GitHub or GitLab answers reads the repositories again.
+  A repository that the provider does not let a good token read shows as unavailable.
+  When you enter a GitHub token that may not read the organization, the message says so and names what to check.
+  When GitHub limits the GitHub App, Hephaestus waits.
+- When an admin adds a repository and GitHub refuses the token of the connection, the connection page now shows that the token was refused.
+- If another server takes over a GitLab push event, the first server now stops its work on that event at once. Before, it could continue to read merge requests from GitLab. If Hephaestus cannot store one commit of a GitLab push, it now still reads the other commits from Git. If the database fails during a read of GitHub check runs, Hephaestus now tries the event again. Before, it ignored the failure.
+- An author's **No AI** no longer stops practice reviews of a whole Slack thread.
+  Hephaestus leaves out only that person's messages, puts a neutral note in their place, and reviews what the other authors wrote.
+  When someone who took part in the thread asks Hephaestus about it, Hephaestus reads the thread without those messages.
+- A commenter's **No AI** no longer stops practice reviews of a teammate's issue or pull request on GitHub and GitLab.
+  Hephaestus leaves out only that person's comments and reviews, puts a neutral note in their place, and reviews the rest.
+  When the author of a pull request chose **No AI**, that no longer stops every practice for a review that you wrote on it.
+  Only the practices that read the code of the pull request still stop.
+  A comment by a blocked account no longer stops the review of a teammate's work on GitHub and GitLab.
+- If the server stops after you connect GitHub, GitLab or Outline and before the first sync starts, it now remembers to start that sync.
+
+  When GitLab, Outline or Slack accepts the same token again, Hephaestus now also fetches what it missed in the meantime.
+
+- A send of feedback uses one database connection fewer while it checks for a running erasure.
+- The email about a removed Slack app names an erasure date, and says how to keep the data, only while the data still waits for that date when the email is sent. After **Erase now**, or when the date has passed, the email says that Hephaestus deletes the data. The upgrade needs no action.
+- An error inside Hephaestus while it removes a webhook, an app installation or a bot token no longer looks like a provider that did not answer. If nothing was sent to the provider, Hephaestus tries the removal again, and no admin has to confirm it. The new alert `HephaestusProviderResourceCleanupFailing` reports an error that repeats. A removal whose token GitLab or Outline refuses now waits for authorization, and it continues as soon as the connection gets a new token.
+- You can ask again to remove a comment if its edit was still waiting and the provider did not confirm the removal.
+- If you ask Hephaestus to remove a comment that one of your feedback cards already shows, it also removes the comment while an edit of it waits.
+- As a workspace admin, you now read what really happens when you remove an incorrect mark in **Practice reviews**. Hephaestus checks the feedback that the mark stopped. Withdrawn comments can get their original words back, and feedback that was never sent can go out. The dialog used to say that nothing is sent again. What Hephaestus does with the feedback has not changed.
+- If a developer asks to remove a comment after a restore and before the check of its send, Hephaestus removes the comment that the check finds on the work.
+- After an upgrade, stored work that the new release cannot read no longer takes the places of other work. The server logs `event.publication.unreadable`, tries the work again after its backoff, and counts it in `event_publications_exhausted` after ten attempts. The operations runbook says what to do with it, and how to free the places that an earlier release left taken.
+- A review now ends when the issue, the repository or other work that it reviews is deleted while it runs. Before, such a review stayed open. The output of its run stayed past its retention period, and deleting the workspace waited for it.
+- When someone removes the mark that a result is incorrect, all of its feedback comes back. Before, a line comment that was marked and unmarked before its first post stayed off the pull or merge request. The same happened when the mark was removed while Hephaestus posted the other comments. Now Hephaestus posts only the missing comment, after the same checks as for a first post. A removed mark no longer puts older feedback in the place of newer feedback that waits.
+
+  Feedback on the practice page and in conversation also comes back. The order in which the marks and another reason end does not matter. An example is No AI. Feedback that another reason withheld before the mark stays withheld. The upgrade needs no action.
+
+- When a workspace removes the work that it kept of a repository, or an admin disconnects an integration that was paused, Hephaestus no longer finishes an answer that it was writing from that content. It drops what it had written and answers again from what the workspace still has. An answer about a removed repository that you already have stays in your conversation for its usual time, or until you delete it.
+- The web app moves to UI SDK 0.1.0-beta.26, which corrects keyboard focus in menus and radio groups and the closing of drawers and dialogs.
+- If an update could not convert a practice script, Practice setup shows why the practice stopped. Choose **Change** to save instructions or import a practice folder with a workflow.
+- An admin can now replace a GitHub token also while Hephaestus holds back its other requests to GitHub after repeated errors. Before, the old token could cause those errors and so block its own replacement for a while.
+
+  If the workspace is suspended or deleted during the check of a new token, the answer now names the workspace, not the connection. The address of an Outline connection now has at most 512 characters.
+
+- Hephaestus now checks a new GitHub or GitLab token before it replaces the stored one. If the provider refuses the token, or the token does not reach the group or the repositories of the workspace, the old token stays and the page says why. The token form now also says to use a token of the same account, because Hephaestus may be unable to change or remove comments that another account posted.
+- An answer to a command stays the only one when an admin replaces the GitHub or GitLab token with the token of another account.
+- A resolved report keeps the admin who resolved it last.
+  The setting for the GitHub destinations of reports keeps the admin who changed it last.
+- **Send feedback** and the choice about public issues need an active account. A report from a workspace also needs an active workspace.
+- Hephaestus now stores with each proof of who can see a repository the connection that gave it. A proof stops counting as soon as that connection ends, gets a new credential or cannot sync, and it never counts again. The pages and the settings stay the same.
+
+  **Operators:** stop every role for this upgrade.
+
+- Personal data exports and erasures also cover review commands that still wait.
+- Research audit entries no longer state how many participants they concern. A count can describe fewer than five people, and the audit log is visible to staff. New entries for recording a removal and for closing a dataset carry no count. The audit log view and its CSV export also leave out the counts that earlier research entries carry; the stored entries are unchanged.
+- A research dataset no longer shows that a participant disagreed with feedback, or that an answer or a personal setting held a review or feedback back. Other answers and the **Helpful** or **Not helpful** ratings stay. A dataset that you exported before this release can still show these facts. Delete every copy of it and close it under **Research datasets**. You cannot export those days again.
+- If consent changes before a research export, the page confirms that no dataset was exported. You only need to check open datasets if the download may have failed after the export.
+- After a restore loses a research export record, you can export other days in that workspace. The privacy journal now records the days of each export. Recovery can continue while the research team still has permission to use the file.
+
+  **Operators:** Check missing releases with the research steward. For older entries without dates, the server reserves every day through the day after release.
+
+- A research dataset lists only participants with results or feedback in the file. Reviews no longer list other people or label their participation. If someone without a key in the file withdraws consent, you owe no removal for that person from that file.
+- After a database restore, the restore barrier waits for sends already in progress. A send that the provider confirms is settled as delivered. Every other send that was in progress, including one that the barrier blocks, waits for the restore check. If the provider confirms that nothing arrived, the send can resume after the barrier lifts.
+- After an admin restores Hephaestus from a backup, your choice of less AI and a block still count if you connected an account, or signed in for the first time, after that backup. This does not apply to a first sign-in with Figma.
+  Your departure from a workspace also counts for a connected account that the backup already knew.
+  The erasure of a person who connected an account after the backup no longer stops the recovery. This holds if nobody signed in to the restored account and the fact lists all its identities.
+  The erasure recovery finds the person by their provider user IDs. The privacy journal now records these IDs, and when each one was linked, with these facts.
+  The `person_data.recovery.completed` record counts the identities that it could not reach as `identities.not_reached`. [Reapply erasures after a restore](https://docs.hephaestus.build/admin/erasure-recovery) says what to do then.
+  An account that nobody signed in to becomes unclaimed again when an instance admin unblocks it.
+  The upgrade needs no action. A choice, a block or a departure from an earlier release still replays, but reaches only the account that it names.
+- Feedback is stored as ready only while the results that it rests on still stand. If a result is marked incorrect or ends while Hephaestus writes the feedback, the text that rests on it is withheld with that reason.
+- A practice result now keeps a record of who made the change that its review read. When an author, a committer or a co-author of that change later chooses **No AI**, the result closes to AI if it could read the change. When the account of that person is blocked, such a result also closes to people. If the person allows AI again, the result opens again. A practice status that people see can change because of this. The upgrade deletes nothing. It fills no earlier record, so a result stored before this release does not have the record. If such a result could read the change, it also closes when an erasure from this release on removes the text of a stored commit of its pull request. After an earlier erasure, it closes only if the upgrade or a later sync marks that commit as erased. The erasure of a person can also remove such an older result of another developer, when the person is an author or a co-author of a stored commit of its pull request. The admin guide says which older results it does not find.
+- A review result does not show an access key of a known form, such as a GitHub, GitLab or Slack token. This applies to the words of a new result, and to the quotes of the work on the result pages, in a trial, in a scan report and its SARIF file, and in a conversation. The result still names the file and the line. A password without a known form is not recognized. The web API no longer returns the digest of a quote (`quoteSha256`). Results stored before the upgrade are not changed. Replace a key that was committed in any case.
+- **Retry** for a stopped private product feedback report now also works after its GitHub repository moved to another owner. Save the new name of the repository first.
+- When more than one card on **Instance settings** cannot load, a screen reader now says what each Retry button loads again.
+- An admin's retry of failed feedback posts a comment only when GitHub or GitLab never took it before. When Hephaestus started to post a comment and a later check of the work does not find it, the feedback stays Unconfirmed, and Hephaestus does not post the comment again, because a person can have removed it. The developer's card names an admin check only when there is still something to check. Feedback whose comment was not found does not keep the alert about stalled feedback on. Feedback that failed before this upgrade can no longer be retried if Hephaestus had started to post it.
+- A repository review that kept every earlier observation of a practice now shows that practice as Done.
+  Before, it showed the practice as Withheld and said that Hephaestus did not get to it, although nothing was left to review.
+  Reviews that ended before the upgrade keep the old status.
+- A practice review close to its limit now records the problems that it confirmed.
+  Before, a review of a large change could spend its last model calls on reading and end with no result.
+  Once Hephaestus asks for the result, the review can read again only to correct a result that was refused.
+  When a result is refused because of an unread file, the review can now read it and send the result again.
+  Before, the third identical result ended the review, also when the review had read more in between.
+  If the review confirmed no problem and what it did not read could change the outcome, it ends without a result and says that its budget was the reason.
+- When a review needed more than one attempt, its page shows the tokens and model calls of each attempt below the cost of that attempt, under **Technical**.
+- GitHub can report a comment on a pull request before Hephaestus knows the pull request itself. If a person then submits a review of that pull request, Hephaestus now stores the review. Before, the event of the review failed.
+- Hephaestus ends an item review before it removes the job and answers the comment that requested the review. A scan can continue with the next file.
+- When a review command on GitHub or GitLab produces no feedback, Hephaestus tries the answer again if it could not start to post it. Before it posts, it checks whether it already answered that comment.
+- On GitHub and GitLab, an answer from Hephaestus to `/hephaestus review` no longer stops a review or makes a current result look old.
+- A comment that contains only `/hephaestus review` no longer makes a pull request or merge request review stop because its discussion changed.
+- A comment with `/hephaestus review` now also gets an answer when Hephaestus reviewed the work and has nothing to post on it. The answer says only that Hephaestus has no comment to post. The link below each answer to such a comment now reads "Open this work in Hephaestus", because there is not always feedback to open. The comment still gets no answer when posting the feedback failed, when newer feedback replaced it, or when it can still follow, for example after a workspace admin removes an incorrect mark. If all feedback for the work was withheld, the review tells workspace admins in one line that nothing was posted. The line gives the reason if there is only one and Hephaestus shows it there.
+- The files of a review go at the next cleanup after an erasure.
+- A review job now stores the number of the attempt that last took it, in a new column of the database. A review accepts the work of an attempt only while the job runs under this number. After the job ended, it still keeps a late transcript of that attempt. Review lists, queue order, counts and costs stay the same.
+
+  **Operators:** Stop every role for the upgrade. Run the migration before you start the new release. A server of the previous release does not write the new column.
+
+- Hephaestus now stores why the job of a review ended, and how its measurement ended, in three new columns of the database. The upgrade moves the values that are already stored.
+
+  **Operators:** Stop every role for the upgrade. Run the migration before you start the new release. A server of the previous release does not read these columns.
+
+- Feedback on open and merged pull requests uses the changes from the pull request, even when the target branch has advanced.
+- Workspace admins can open the model assignment from review settings and the review overview when a review model is unavailable.
+- The technical details of a review show the model’s name. If the model was deleted or is no longer shared, the review shows its recorded name when available.
+- Reviews can again save results that quote the work.
+- A review that is requested while Hephaestus removes data from the workspace, such as the data of a deleted account, is now tried again a few times by itself when the removal takes longer than the request waits. Before, the request could end with a database conflict.
+- When you change how a practice delivers feedback, Hephaestus can reuse reviews of unchanged work and keep the history of the problems it found. Changing the review criteria or questions still requires a new review.
+- Hephaestus stops a review if it cannot identify the evidence copy for a saved result.
+- Reviews that read a large repository can finish preparing checkouts that previously timed out.
+- Open an observation to see how much of the work the workflow read. If the review recorded the names of files it missed, expand the count to see them.
+- The upgrade routes pending notifications about completed reviews to the new listener. Slack still marks a thread as reviewed only if its version matches the review.
+
+  **Operators:** Stop every role before the migration. Start all roles on the new release. An older server can save notifications under a name that the new release cannot read.
+
+- When the access to GitHub, GitLab, Slack or Outline ends, Hephaestus stops the running reviews of work from that tool and keeps no result that arrives later.
+- A problem whose example points to the same lines is now kept, without the example.
+- A review that already has the result of each practice now saves these results without a wait for a free place for AI model calls. If a model must still write the feedback, that step can wait as before.
+- The upgrade stops all changes to reviews for a short time while two of its steps change the review tables. During the second step, reviews also cannot be opened. Each step waits at most 5 seconds for each table that it locks. The first step locks three tables and the second step four, so together they wait at most 35 seconds. If a step cannot lock a table in that time, it stops and changes nothing. Earlier steps of the same upgrade stay.
+- A role change now applies only to an account that has a membership record in the workspace, current or ended. Any other account ID gets the same answer as an account that does not exist. This also holds for an instance admin who changes their own role. The **Members** page works as before, also **Add back to workspace**.
+- On a narrow screen, the buttons of a row in Practice reviews no longer cover the link that opens the row.
+- **Move to GitHub** on the **Product feedback** page sends the reports that its confirmation dialog counts.
+- One repository review that can neither list its files nor end no longer holds back the repository reviews behind it.
+  Before, it took the turn to list files each time, so no other new repository review on the server could start.
+- One repository review that cannot go on no longer stops the repository reviews of all other workspaces.
+  This happened when a workspace removed a repository while its review waited or ran.
+  Hephaestus now ends the review of a repository that stays removed. Usually it ends as cancelled.
+- A review whose results were already recorded now ends as complete when its run is lost at the last moment and no feedback on the work was due. Before, it ended as partial and said that Hephaestus could not confirm its feedback.
+- Search fields in lists and dialogs have the same clear button. Press Escape in a search field to clear it. In a dialog, press Escape again to close the dialog.
+- The time zone, team, Slack channel, AI service and model maker pickers now open with the current choice highlighted, so Enter keeps it. Screen readers announce each picker by its name and read the choice as its value. The team and Slack channel pickers are now named by their label, not by the chosen value.
+- The server uses newer releases of its libraries, with the fixes they carry. They include Spring Modulith 2.2.0, the MCP SDK 2.2.1, springdoc 3.3.0, AWS SDK 2.61.3 and Slack SDK 1.61.0.
+- The upgrade updates the saved deliveries between parts of the server to the new server packages. Pending deliveries, such as a review to start or an email to send, resume when every role runs the new release. Nothing changes in the app.
+
+  **Operators:** Stop every role for the upgrade. Run the migration before starting the new release. A server of the previous release that still runs after the migration saves deliveries under names that the new release cannot read. Reviews, notification emails and the cleanup after a disconnected provider can then stay pending.
+
+- Server logs now group messages by the part of the server that handles the work. If a log search or a log level setting uses a full Java package name, update it to the new package. The class name at the end of each logger name stays the same.
+- Review results, open problems and scan reports now use the same practice versions for each page and its counts.
+  If a check for current results covers more than 4,096 practice versions, the server returns HTTP 422.
+  Narrow the selection by practice or date when this happens.
+- The server can queue and run answers and feedback itself, under the same deadlines and access rechecks as sandbox work. This release still sends all new runs to sandboxes. `authority_refused_total` has a new `reason="account_authority_narrowed"` series: it counts personal work that stopped because the person's account access narrowed.
+- A SARIF export now stops with an error when it takes longer than five minutes to read the scan.
+- At startup, the server can prepare data erasure without waiting for services that read scan evidence.
+- Refusals, the Slack app's Home tab and the connection emails name the pages as the new sidebar does: **Settings**, **Practices**, **AI models → Usage and budget** and **Integrations**.
+- A changed review setting no longer stops reviews and feedback that it is not about. Of these settings, only the review scope stops a review, when it no longer covers the work or the person. Feedback stops for the same reason, or when a sending setting forbids it. After an admin turns sending back on, feedback of reviews from before the pause is still not sent.
+- New recovery codes appear when you return to **Security**, also if you left it while Hephaestus made them. The two choices about public GitHub issues stay locked until a change is saved. The imprint link in the feedback form opens in a new tab, so your unsent report stays. **Notifications** no longer names an email that Hephaestus does not send.
+- Every setting in your account now has the same shape: its name and one line of explanation on the left, its control on the right. On a phone, a wide control moves below the text and fills the line.
+- If you connect Slack and the instance is not set up for it, the page now says so and tells you to ask your instance operator. Before, it told you to reload the page, which could not help. The API answers the same way for GitHub.
+- When GitHub or GitLab names an erased person beside a commit email, a commit stays as it is if it links that email to another person who has it on their stored profile. If GitHub names the erased person as a co-author of that commit, its message and file list still go. The job that corrects commit links now takes its database locks in the same order as an erasure.
+- The new alert `HephaestusConnectionCredentialShared` tells operators when workspaces share one GitLab token for an hour.
+  The runbook shows how to find these workspaces.
+  If you keep your own alert rules, add this one.
+- A shared link to Hephaestus can show its preview picture. The page now gives the full address of the picture, which services that show link previews need.
+- A research export now names the folder of the shipped practices in the source code as their source.
+  Each shipped practice is a folder there with its full text. The practices, groups and texts in your workspaces do not change.
+- The AI choice says in fewer words who runs the model and what each option allows. In a workspace, each option says if only practice reviews or only questions are set up there.
+- ⌘B or Ctrl+B now waits while a dialog or a side panel is open, so it no longer folds the sidebar behind it. On a phone, the same keys still close the open navigation.
+- A failed daily maintenance of the authentication events no longer goes unnoticed. The server keeps these events in one partition for each month. If a month was created by hand in another time zone, PostgreSQL could not create the next one, and only its log showed that. New events were kept, but no expired month was deleted. The months now always start at midnight in Europe/Berlin, as the server already creates them. A run that fails counts in `privacy_job_completed_total` as the job `auth_event_retention`, and `HephaestusPrivacyJobFailing` fires after two failed days. The production operations runbook gives the repair.
+- If the server itself fails while it checks the signature of a webhook, it now answers `500`, not `401`. Hephaestus then asks GitHub to send a GitHub App event again. Before, it treated the event as refused on purpose, so the event was lost until the next sync. The failure now also counts as a server error in the metrics and alerts. A wrong or malformed signature still gets `401`.
+- If silent mode starts at the moment when feedback is on its way to GitHub or GitLab, Hephaestus now records the feedback as withheld by silent mode. Before, it could record a failed send. An edit of posted feedback is withheld in the same way, and the earlier words stay on the work. Before, such an edit stayed unconfirmed. A withdrawal of posted feedback, or a change to a review thread, waits until silent mode is off.
+- Instance admins can turn silent mode on when Hephaestus cannot read the instance settings, and the reason that they typed stays after a failed save. If Hephaestus asks for a passkey first, they must type the reason again. To turn silent mode off, an instance admin must have signed in recently. A script that turns it off with an older session gets the status 403.
+- An instance admin whose account needs a passkey can turn silent mode on with a passkey verification from the last 6 hours (`config.auth.passkeys.adminMaxAge`), so the emergency brake does not wait. Turning silent mode off still needs a verification from the last 5 minutes.
+- The announcement that Hephaestus posts in a monitored Slack channel now says that it also uses messages in its reviews and answers for other people who wrote in the same thread.
+
+  **Workspace admins:** Hephaestus posts no new announcement in a channel that is already monitored. In each channel that is already monitored, post this text yourself:
+
+  "Hephaestus is active in this channel. Besides the uses that its announcement names, it also uses your messages in its reviews and answers for other people who wrote in the same thread. If you do not want this, open the Home tab of the Hephaestus app in Slack and select _Stop using my messages_. This also deletes the messages already collected from you, and the observations and feedback about you that came from them."
+
+  If a channel shows **Activation failed** after the upgrade, select **Retry activation**. This can happen to a channel that showed **Activating** during the upgrade.
+
+- When a person deletes a question that they asked Hephaestus in Slack, Hephaestus now also deletes its answer from Slack. This applies to a delete in Slack and in the app, and to an answer that is less than 24 hours old. An older answer stays in Slack.
+- When you erase a person’s data, you can check where Slack may still have an earlier copy of an answer. Hephaestus lists the direct message while it keeps the record of the second post.
+- If you delete a question in Slack less than 24 hours after its answer, Hephaestus also looks for an answer that Slack did not confirm. If it finds the answer in the direct message, it deletes it.
+- Hephaestus can send a Slack answer a second time if Slack did not confirm the first post and the complete conversation history has no copy.
+  It stops after one retry. It also stops if Slack reports the deletion of the answer or if a restore check cannot find the message.
+- After a workspace connects another Slack app, every server recognizes the new bot at once.
+- A press of a button in Slack now arrives in the same way as every other webhook. Slack still gets its answer only after Hephaestus stored the choice of the person. A person can still withdraw their messages while the workspace is paused. The request URL in the Slack app does not change.
+
+  The metric `webhook.rejected` now also counts a press whose signature the server refuses, so the alert `HephaestusWebhookSignatureRefused` can fire for it.
+
+- A Slack history sync stays on the connection that it started with. If a workspace disconnects Slack and connects it again while a sync runs, that sync ends. It reads nothing through the new connection.
+- Hephaestus now takes the storage of a Slack message and the removal of its channel in turn.
+  A message that arrives while a channel is removed, or while Slack is disconnected, waits for the removal and is then not stored.
+- If a connection to Slack fails because of a short fault, you can now start it again. Before, Hephaestus refused that Slack workspace until an instance admin released it under **Provider removals**. The upgrade removes these entries from the list. A Slack app removal that is still in progress blocks the workspace as before.
+- If your Slack connection changes while your settings are open, Hephaestus no longer applies your choice to the new connection. It asks you to check the Slack workspace and choose again before it turns on channel messages. You can still turn the setting off.
+
+  If your own program turns on one of these settings through the API, it must now send the `bindingRevision` that `GET /user/slack/preferences` returns. Without it, the server answers 409.
+
+- A Slack disconnect deletes the stored Slack events that wait, that failed or that a handler holds.
+- After you edit a direct message to Hephaestus in Slack, recovery from an older backup removes the earlier text and expires any ready export that contains it.
+- You can reconnect Slack safely while an older removal notice from Slack is still on its way. Before Hephaestus disconnects Slack, it now asks Slack if the stored token still works. Without a clear answer, it changes nothing. When Slack confirms that someone removed the Hephaestus app, the workspace admins who receive integration alerts now get one email that says which data Hephaestus will delete. If Slack never gives a clear answer, the notice becomes a failed event and the data stays. The runbook row `HephaestusInboxFailedEvent` gives the operator the steps and the deadline.
+- When Slack limits a message or a channel join, Hephaestus waits and sends it later, also when Slack reports the limit in an HTTP 200 answer. When Slack refuses a write for good, the log record `slack.write.refused` names Slack's error code.
+- A direct message in Slack is now stored with the connection that it arrived on. If the workspace gets a new Slack token at that moment, Hephaestus handles the message again with the new token, and stores it once. If someone disconnects Slack and connects it again, a direct message from before the disconnect is not stored.
+
+  A GitLab event that arrives during a token change no longer counts as a failed attempt. If someone suspends the workspace while Hephaestus handles a GitLab event, the event now waits until the workspace is active again. Before, it was lost until the next sync.
+
+  The upgrade needs no action.
+
+- The server log now says when Hephaestus does not answer a Slack message that was written before the current Slack connection became active. The check allows for clocks that differ by up to 5 seconds. Look for the event `slack.message_not_answered`.
+- In Slack, the notices about monitored channels and the Home tab of Hephaestus now say what an opt-out deletes: the messages already collected from you, and the observations and feedback about you that came from them. The Home tab and the notice for a person who joins a monitored channel also say that Hephaestus uses your messages in its reviews and answers for other people who wrote in the same thread. No channel gets a second announcement because of this change. For admins, the Slack settings now name what the removal of a channel erases: the messages collected from it, and the observations and feedback that came from them.
+- Slack events that arrive late no longer act on a newer setup. Hephaestus does not answer a direct message that you wrote before Slack was connected again, and an old notice that a channel was archived or left no longer pauses a channel that an admin has resumed since. If you delete or edit a message just before the Slack app is removed, the change still applies to the data that Hephaestus keeps until the erasure date.
+- Hephaestus checks the opt-out before it stores a Slack message.
+- An open Slack page no longer asks an admin to reconnect Slack after another admin already did it. The page now reads the permissions of the new token again.
+- The **Slack** page of a workspace shows the erasure date and **Erase now** also when the workspace had connected another Slack workspace in between. If the workspace has no active connection to a tool, the page shows the one whose data still waits for its erasure. The upgrade needs no action.
+- Hephaestus stops reading a Slack thread for a review if the workspace pauses or a different connection takes over the same Slack team. Before it reads a new channel message, reviews a thread or uses a person's messages, it also checks that the channel belongs to the Slack team that is connected now.
+- A Slack note that only you can see no longer appears twice when the connection to Slack breaks after Hephaestus sent it.
+- Hephaestus disconnects Slack when Slack says that the token has ended. If Slack only refuses the token, for example because the Slack app does not allow the IP address of the server, Hephaestus stops using the Slack data and emails the workspace admins who receive integration alerts. The refusal alone erases nothing; messages are still deleted when their retention period ends. Hephaestus asks Slack again every 10 minutes: it uses the data again when Slack accepts the token, and disconnects Slack when the token has ended.
+
+  A review of a Slack thread waits meanwhile, for up to 7 days, and the wait spends none of its attempts. If an attempt runs when the refusal starts, that attempt can fail and counts.
+
+  If someone removed the app, a workspace admin selects **Disconnect Slack** to erase the data. The upgrade needs no action. [Connect Slack](https://docs.hephaestus.build/admin/connect-slack#undo) describes each case.
+
+- If someone removes the Slack app and Slack gives an answer that Hephaestus does not know, workspace admins now see the problem. Those who receive integration alerts also get an email. Until Slack accepts the token again, Hephaestus does not use the Slack data of the workspace. This alone erases nothing, and messages are still deleted when their retention period ends. The Slack page and the email now say that Slack did not confirm the token, and what an admin can do. The upgrade needs no action.
+- Hephaestus now also handles a removal of the app in Slack while the workspace is suspended: it closes access and erases the workspace's Slack data later. Before, it ignored that notice and kept the data. If several Hephaestus workspaces use the same Slack workspace, it checks and disconnects each of them on its own. Every other Slack event of a suspended workspace still waits or is dropped, as before.
+
+  When Hephaestus erases a workspace's Slack data, it now also deletes the Slack events that still wait to be handled. This applies to a removal in Slack and to a disconnect by an admin.
+
+- When Slack confirms that it deleted a reply in the current direct message, erasure can continue.
+  An administrator no longer needs to check the same reply in the previous direct message.
+- The fixed Slack reply to direct messages about self-harm now includes the support text you set for the instance.
+  Hephaestus also sends this reply when someone edits a message to mention self-harm.
+  Slack guests and non-members can receive this text.
+- If Hephaestus cannot read the support text you set for the instance, it sends the fixed Slack reply about self-harm without it.
+- When a Slack thread reaches its retention limit, Hephaestus stops any open review of the thread.
+  Answers in a conversation keep their own retention period.
+- As a workspace admin, you now read correct words in a trace in Practice reviews:
+
+  - The trace of work with several reviews no longer describes the first review as if it were the only one. It asks you to open one.
+  - When a trace lists no review, it also says that you cannot trace a trial that another admin started.
+
+- The error of a practice script no longer shows on a personal review. To read the error, try the practice: a trial shows it.
+
+  If you use the API, the `error` of a script in a personal review is `null`.
+
+- When you turn off the Statistics page, the link and figures stay hidden even if a refresh fails.
+- A review that kept some results and then ran out of time now names the deadline as its stop reason. Before, it only said that it did not finish.
+
+  **Operators:** Stop every role before this upgrade. The migration adds stop reasons that the previous server cannot read.
+
+- **Operators:** Stop every role for the upgrade. The migration lets the table `agent_action` hold a new value, for a message that Hephaestus stops before it is sent. A server of the previous release cannot read that value. The migration changes no row.
+- In **Practice reviews → Past work**, a review that you stopped now also says how many items could not be read, as a finished review does.
+- If the GitHub App installation is missing or GitHub refuses it a token, the sync now stops for that connection.
+  The failed job tells you whether to install the app again or check the installation on GitHub.
+  For automatic historical backfill, the server log gives the reason and the workspace ID.
+- When an admin stops a practice while its feedback on a pull or merge request is only partly posted, the rest is not sent, even after the practice is resumed.
+- After a database restore, erasure recovery now stops a GitLab project again when the workspace disconnected GitLab later.
+  Before, recovery lost the stop and still reported success, and a new connection then followed the project again.
+  Recovery now also counts a project that it cannot stop because no GitLab connection names its server.
+- Hephaestus now stores the stopped GitLab projects with the workspace, not in the settings of its GitLab connection. Nothing changes in the app. Each stopped project stays stopped, and the workspace keeps its work.
+
+  **Operators:** Stop every role for the upgrade. Run the migration before starting the new release. A server of the previous release does not know the new place of the stopped projects.
+
+- If Slack reported the removal of the app before the update and the workspace is paused, Hephaestus now handles that report without waiting for the resume. The upgrade changes only stored Slack removal notices that are still open or that failed.
+- If a model stream stops after the provider's final usage report arrives, your budget counts the reported usage.
+  If the stream stops before that report arrives, the call counts at its upper bound.
+  For Chat Completions, the proxy accepts usage that arrives with or after a `finish_reason`.
+- A workspace that an admin suspended follows its GitHub App installation. If you rename the GitHub account, or add or remove repositories, Hephaestus applies the change at once.
+
+  When an admin resumes a GitHub workspace, Hephaestus starts its sync. For a GitHub App installation, the sync first reads the repositories of the installation again. A GitLab workspace syncs too, unless its last successful sync finished within `SYNC_COOLDOWN_MINUTES`.
+
+- Feedback on GitHub and GitLab that is due while its workspace is suspended is withheld, as it is in Slack. A later resume does not send it. The removal of feedback, a resolved thread, and the setup of a Slack channel wait for the resume and then continue.
+- Workspace administrators can tap a sync error to read its details. They can also open the details with the keyboard.
+- A sync no longer interrupts the answers that Hephaestus is writing. Before, every GitHub or GitLab sync stopped the running answers of the workspace, also when its repositories had not changed. The answer then started again, or ended with "Hephaestus could not finish this reply". A sync now stops them only if the workspace gains or loses a repository, or if a repository is no longer public.
+- A person whose account came from a member sync can now get email from Hephaestus, such as security notices, role changes and product feedback updates. When they sign in with GitHub or OpenID Connect, Hephaestus saves the address that the provider verified, unless another account has it. An account that already signed in without an address gets it at its next such sign-in.
+- On a phone, the model and sign-in provider tables show each entry as a block with its name and actions on top, so you no longer scroll sideways to reach them.
+- When a GitHub team or GitLab group takes over a name or path that another one used before, each keeps its own members and repository access.
+- Team setup shows each team's own repository visibility settings.
+- A late notification about a mark no longer reopens a resolved discussion thread after you remove the mark.
+- Hephaestus now stores a team with the ID of its GitHub organization or GitLab group instead of the name. A team shows the name that the organization has now. After the upgrade, a team can be missing from its workspace until the next sync ends, and by default a sync starts every hour. Its settings stay. If no sync finds the team in the 30 days after the upgrade, Hephaestus deletes it. It waits longer when a workspace with settings for the team has not finished a team sync since the upgrade.
+
+  **Operators:** Stop every role for the upgrade. Run the migration before starting the new release. A server of the previous release cannot read or store teams after it. To go back, restore the database backup from before the upgrade.
+
+- Two practices in the bundled catalog now apply to changes that they skipped before.
+  "Keep the test suite honest" also reviews a change to Go, Rust, Ruby, C#, C, C++, Objective-C, PHP, Dart or Scala source outside a test folder, because checks can be there too.
+  "Change dependencies deliberately" also reviews a change to a CocoaPods `.podspec` file or a Bazel `MODULE.bazel` file.
+  A workspace that already uses one of these practices keeps its current version until an admin accepts the catalog update.
+  After that, the practice reviews more changes, so it makes more model calls.
+- Text that scrolls under a fixed bar or a title fades out instead of being cut in the middle of a line. This applies to the contents of the privacy notice, the sections of the settings pages, dialogs, side panels and the sidebar.
+- Text of one size now has the same line height on every page.
+- The page of a review keeps showing when the review first started, also after a later attempt starts. Before, the page then said that the first start was no longer recorded.
+- The web app saves your theme for one year, and each visit renews that time.
+  A browser can remove the cookie sooner.
+  The web app and documentation site leave older shared theme cookies in place until they expire.
+  If the wrong theme appears, clear the old theme cookie and choose your theme again.
+- On narrow screens, a thread you open while the previous thread closes now stays open.
+- Hephaestus now uses the token of a connection only for the tool of that connection, also after a workspace changes between GitHub and GitLab.
+- On the review lists, "Show turned-off practices" now sits after the filters instead of inside the Practice list, so you can reach it from the keyboard without opening the list.
+- Two people can now delete their accounts at the same time. The second request waits up to 30 seconds for the erasure that is already running. Before, Hephaestus refused it after 2 seconds.
+- The upgrade puts each email that the correction left as `UNANSWERED` back into the queue. With the default settings, the correction asks about up to 50 emails of one repository every 5 minutes, so `commit_identity_pending` rises after the upgrade and then falls. Some of these emails can end unanswered again, so the alert `HephaestusCommitIdentityResolutionUnanswered` can fire once more. GitLab emails wait until their connection has a working token. You do not have to queue these emails again yourself. If you set `config.commitIdentityResolutionEnabled: false`, the emails wait until you turn the correction on again. To undo the change to the queue, restore the backup that you took before the upgrade.
+- If GitLab or Outline refuses or does not answer when Hephaestus registers its webhook, the page of the integration now says so until the webhook works. Workspace admins get an email if GitLab or Outline refuses, or if it does not answer for an hour. Hephaestus tries again after 5 minutes, and then at least once an hour. If you enter a new token or API key, it tries at once. Before, it could wait up to 6 hours, and the page showed no problem in that time. When the webhook works again, Hephaestus starts a sync by itself to read what it missed.
+- When you remove the last incorrect mark, the observation counts again and private feedback can show again. A comment that Hephaestus took back stays off the work. The next review decides what to say on the work.
+
+  A post queued before the upgrade can still go out. This release removes the `practice_feedback_mark_restore_waiting` metric.
+
+- When a connection that was never active ends, the data of the workspace's other connections now stays.
+- Disconnecting GitHub from a workspace no longer removes the whole workspace. The workspace also stays when GitHub reports the end of an installation that it no longer uses, for example after you installed the GitHub App again or moved to GitLab.
+- If a review loses a model call twice, Hephaestus shows that it could not check the affected practice.
+  The results of completed practices stay available.
+
+  Two new alerts, `HephaestusReviewStepsFailing` and `HephaestusReviewStepsRepeated`, tell you when many steps of reviews fail or run again.
+
+- An erasure, feedback retention and the removal of a workspace no longer wait for good when GitHub or GitLab never confirmed an edit of an earlier comment. The erasure now lists that comment for you to delete. Deleting feedback also ends the hold that its unconfirmed comment had on later comments on the same work.
+- A stored Figma connection that this server cannot read, for example after a downgrade, no longer stops work on the other connections. Before, one such row could stop the hourly deletion of expired credentials and the replacement of the encryption key in every workspace, the list of workspaces of its members, and in its own workspace the integrations pages, the setup steps, Ask Hephaestus, the Slack sync, the erasure of an ended connection and the deletion of the workspace. The integrations pages do not show such a connection. The replacement of the encryption key includes its credential. The deletion of its workspace erases that credential, so Hephaestus cannot remove what the connection installed at the provider: remove it there yourself.
+- Removes the metric `practice_copy_guardrail_checks_total` and its alert `HephaestusCopyGuardrailRefusing`. The checks behind them never ran, so feedback does not change. Remove the metric from your own dashboards and alert rules if you use it.
+- The agent image and the build tools move to current releases of their dependencies.
+- If a message to GitHub, GitLab or Slack can have arrived, Hephaestus looks for it before it sends it again. It now also does this after the message waited for a rate limit or for Silent Mode. Before this change, such a wait could cause a second copy of the message.
+- The correction of commit links no longer gives up on an email while no connection can ask about it. A refused token, a rate limit, a paused installation or a missing connection spends no attempt, and the other connections continue. An outage can spend attempts, but never the last one. The email waits and is asked again when the connection works. The new gauge `commit_identity_waiting_for_connection` counts these emails, and `commit_identity_pending` now counts only the emails that a connection can ask about.
+- If a provider refuses the token or key of a connection, Hephaestus now keeps the webhook events that it cannot handle without it. It handles them after an admin replaces the token or key. Before, these events failed after ten attempts, and an admin had to replay each one. Hephaestus deletes an event that still waits after 30 days.
+
+  Hephaestus starts no answer from an event that is more than 6 hours old, and no review except of a Slack thread. The fixed reply about self-harm is the exception: Hephaestus sends it also after a longer wait. A Slack direct message that was edited while it waited gets one answer, to its newest text.
+
+- While Slack refuses Hephaestus access, reviews of its threads wait without a sandbox and leave their place to the next review. For one hour after the server finds such a refusal, the metric `agent_run_runs` counts the review with `hold_reason="source"`. The upgrade needs no action.
+- Operators can now see verified provider deliveries whose body is not valid JSON. The receiver still answers them with `400`, and now logs `Refused webhook body` and counts them in `webhook_rejected_total` with `reason="invalid-json"`. The guide for the Slack signing secret now also says how to notice that two people rotate the secret at the same time.
+- Each GitLab webhook that Hephaestus registers now has its own identity, and Hephaestus stores each webhook separately. After the update, Hephaestus replaces the existing GitLab webhooks by itself, within about one minute after the server starts. Until then it refuses their deliveries, and GitLab does not send them again. When the new webhooks exist, Hephaestus starts a sync by itself to read the current work in GitLab. A GitLab event that waited in the inbox during the update stays there as a failed event instead of being handled. You do not have to change anything in GitLab.
+- Hephaestus replaces a GitLab group webhook when, for example, the routing secret changed. If GitLab does not answer, Hephaestus now tries again after 5 minutes, and then at least once an hour. Before, it tried again after 6 hours. The old webhook stays in use until the new one exists.
+- The database now records when each version of a practice came into use. The upgrade fills the record for the practices in use from their saved versions and, for a practice that began as a draft, from the audit entry of its start.
+- When Hephaestus must take back a comment on work that it can no longer reach, it now records the failure and stops. Before, it queued the same change again without end.
+- Withdrawn feedback no longer shows as removed while its comment is still on the work. This could happen after a workspace changed its GitHub or GitLab token to another account, or after GitHub or GitLab did not answer when the feedback was posted again. If another GitHub or GitLab account than the current one wrote a comment, the feedback now says so and tells you how to remove the comment. **Retry removal** stays available and works once the workspace uses the earlier account again.
+- Logs now name the reason code of each practice that ends without an admitted result, on the server and in the review sandbox.
+  The code says whether Hephaestus refused the result or the review stopped first, and the logs never hold the text of a result.
+  When the review model leaves out the type of a problem's basis, the corrected argument example now names the type whose fields it sent, such as `duty`, instead of always `introduced`.
+- When you show Hephaestus a message that you wrote for somebody else, it takes it less often as a question to itself. It also offers less often to read code when you have no repository that it can load.
+- When somebody leaves a workspace, the running questions and reviews of the other people go on.
+  Only work for the person who left stops. If they join again, Hephaestus does not finish what they asked for before they left. This applies to people who leave after the upgrade. They can ask again.
+  A running review also stops when an admin turns practice reviews off in the workspace, and it says so. The results that it has stored stay.
+  Once practice reviews are on again, the next event on the work or the next request reviews it.
+- Before Hephaestus requests credentials for a checkout, it checks that the connected Git server is still the one for which it permitted the repository. If the server changed, the checkout stops.
+- Workspace setup now recognizes a monitored Slack channel, a synced Outline collection or permission to submit a FigJam board. For GitHub and GitLab, setup waits for the first sync of a repository or project in review scope.
+- When you start a sync, Hephaestus checks the latest connection state and clears expired jobs only for that connection in your workspace.
+- The upgrade renames five foreign keys for workspace activity and team settings.
+  The keys keep the same rules for deletion.
+- Practice reviews check who asked a question and look for quotes in issue discussions and decision records.
+  SwiftUI reviews find new views once across authors.
+  Merge reviews skip gates that clearly came after the merge.
+- A workflow can check captured work with code and use a prompt from its package.
+  It can also change the result of a review, and run another file of its package as a child workflow.
+  The review checks the evidence for each result.
+- Model calls that start at the same moment no longer pass a workspace's AI budget together: each call starts only when its upper bound fits under what the budget has left. A capped budget now also refuses a call at once when a call of the month has an unknown cost, or when the call has no upper bound, such as a call of a model without a price.
+- If the practices of a new workspace cannot be added, no workspace is created, and you can create it again under the same URL. Before, the workspace stayed behind without practices and kept its URL.
+- Log records of a refused workspace request and of the live update streams now carry `workspace.id`, so you can find them by workspace.
+- If you resume a workspace just before the upgrade, Hephaestus keeps the requests to start a sync and check workspace notices.
+
+  **Operators:** Stop every role before the migration. Start all roles on the new release. An older server can save an update under a name that the new release cannot read.
+
+- A workspace model must use a connection from the same workspace.
+- When an admin suspends a workspace, it stays suspended across server restarts and changes to the GitHub App installation. After upgrading, resume any previously suspended workspace yourself when you want work to start again.
+- The workspace menu marks your current workspace. Recent search results distinguish workspace and instance admin pages. In Instance administration, look for **Sign-in providers** and **Product feedback**.
+- Adding your workspace's own AI provider, or saving a change to it, now needs a recent sign-in, as in the instance console. If your sign-in is not recent, Hephaestus asks you to confirm access first. The instance audit log records each refused attempt as **Workspace AI provider change**.
+- Removing a workspace now also deletes its pending OAuth requests, connection and sync history, Slack channel consent history, work items and their events, feedback copy counters, MCP client grants and pending or completed actions. Disconnecting an integration keeps its history. The change applies to removals after the upgrade.
+- Workspace members can see monitored repositories and team repository labels when Hephaestus confirms that every current member can read the repository.
+  Workspace admins can see all monitored repositories.
+- When two admins change the same workspace feature or the passkey rule at the same moment, the later choice is saved. Before, Hephaestus could report it as saved and keep the other one. If GitLab reports a group path of more than 120 characters while the workspace is created, Hephaestus now names the path as the reason. Before, it said that the workspace slug was taken.
+- Workspace settings no longer ask for support resources, because no page showed them to members. If your workspace already saved a text, its settings still show it, and an admin can remove it. Members still read the help text of the server under **Settings → Privacy → This server**.
+- Hephaestus now stores the repository selection of a workspace and the times of its last syncs in a table of their own. The pages and the settings stay the same.
+
+  **Operators:** stop every role for this upgrade.
+
+- Hephaestus now checks a permission in the same step that starts the write. A report becomes a public GitHub issue only while its reporter allows that. The answer to a review command goes out only while the workspace monitors the repository through the same connection. Emails and Slack channel setup follow the same rule.
+
 ## 1.0.0-rc.31
 
 ### Minor Changes
