@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequestRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataScopeResolver;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.platform.privacy.PublicationPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.AdministratorWorkspaceHold;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
@@ -1806,7 +1807,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     private PersonDataContributor publications() {
-        return beans.getBean(CorePrivacyPersonDataCatalog.class).contributors().stream()
+        return beans.getBean(PublicationPersonDataCatalog.class).contributors().stream()
                 .filter(contributor -> contributor.store().equals("event_publication"))
                 .findFirst()
                 .orElseThrow();

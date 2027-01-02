@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.event.RoleChangedEvent;
-import de.tum.cit.aet.hephaestus.accounts.privacy.CorePrivacyPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.signin.auth.AccountService;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionResult;
@@ -21,6 +20,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRo
 import de.tum.cit.aet.hephaestus.organizations.workspaces.ProviderMembers;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.ProviderSyncLocks;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.platform.privacy.PublicationPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -87,7 +87,7 @@ class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private ActionPersonDataCatalog actionErasure;
 
     @Autowired
-    private CorePrivacyPersonDataCatalog corePrivacy;
+    private PublicationPersonDataCatalog storedEvents;
 
     @Autowired
     private ObjectMapper mapper;
@@ -565,7 +565,7 @@ class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var scope = new PersonScope(accountId, List.of(), List.of());
         new TransactionTemplate(transactions).executeWithoutResult(tx -> {
             actionErasure.eraseAccount(accountId);
-            var publications = corePrivacy.contributors().stream()
+            var publications = storedEvents.contributors().stream()
                     .filter(store -> store.store().equals("event_publication"))
                     .findFirst()
                     .orElseThrow();

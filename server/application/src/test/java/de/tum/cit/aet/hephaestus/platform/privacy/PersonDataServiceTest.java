@@ -127,7 +127,9 @@ class PersonDataServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> service.admitAccountErasure(1L))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("409");
-        Mockito.verifyNoInteractions(registry, requests, suppression);
+        Mockito.verify(requests).lockActive(1L);
+        Mockito.verifyNoMoreInteractions(requests);
+        Mockito.verifyNoInteractions(registry, suppression);
     }
 
     @Test

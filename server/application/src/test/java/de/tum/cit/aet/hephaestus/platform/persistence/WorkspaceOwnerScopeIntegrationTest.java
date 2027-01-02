@@ -122,7 +122,7 @@ class WorkspaceOwnerScopeIntegrationTest extends BaseIntegrationTest {
                                 "SELECT count(*) FROM emergency_access WHERE workspace_id > 0", Long.class))))
                 .hasStackTraceContaining("no workspace is bound");
         new OrganizationContext(second, "visits.example.test", false)
-                .bind()
+                .fromFirstHost()
                 .call(() -> transaction.execute(status -> {
                     var visited = new ArrayList<Long>();
                     places.inOrganizations(visited::add);
