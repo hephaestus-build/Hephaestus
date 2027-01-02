@@ -93,7 +93,20 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                 credentials);
         connection = connections.saveAndFlush(connection);
         long person = Objects.requireNonNull(persistAccount("Source admin").getId());
-        long contributor = persistUser("contributor").getId();
+        long contributor = nextId++;
+        insert(
+                "provider_user",
+                Map.of(
+                        "id",
+                        contributor,
+                        "server_id",
+                        Objects.requireNonNull(provider.getId()),
+                        "provider_user_key",
+                        Long.toString(contributor),
+                        "login",
+                        "contributor",
+                        "type",
+                        "USER"));
         long own = github ? seedGitHub(workspace, provider, contributor) : seedGitLab(workspace, provider, contributor);
         String change = github ? "github.pull_request" : "gitlab.merge_request";
         check.seedReview(workspace, person, change, own, connection.getId());
