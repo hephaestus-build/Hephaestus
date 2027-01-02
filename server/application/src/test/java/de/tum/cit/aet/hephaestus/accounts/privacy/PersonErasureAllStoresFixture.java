@@ -35,10 +35,8 @@ final class PersonErasureAllStoresFixture {
     static final String CANARY = "person-all-stores-canary";
     private static final String TEAM_DOCUMENT = "team-document-words";
     static final String OTHER_AUTHORS_MESSAGE = "A message that another author wrote";
-    private static final Set<String> OWNER_READ = Set.of(
+    private static final Set<String> OWNER_WRITE = Set.of(
             "agreed_moment",
-            "mentoring_plan_person",
-            "mentoring_plan_person_milestone",
             "artifact",
             "artifact_dependency",
             "review_target",
@@ -1862,7 +1860,7 @@ final class PersonErasureAllStoresFixture {
                         owner.queryForList(ReadyExportFence.LOCK, values.get("account_id"));
                         new SchemaRowSeeder(owner).insert(table, values);
                     });
-        } else if (OWNER_READ.contains(table)) {
+        } else if (OWNER_WRITE.contains(table)) {
             new SchemaRowSeeder(owner).insert(table, values);
         } else {
             rows.insert(table, values);
@@ -2005,10 +2003,8 @@ final class PersonErasureAllStoresFixture {
     }
 
     private List<String> read(SeededRow row) {
-        // The unbound application role cannot see protected rows.
-        boolean hidden = OWNER_READ.contains(row.table());
-        JdbcTemplate reader = hidden ? owner : jdbc;
-        return reader.query(
+        // The unbound application role cannot see protected rows, and the check must see what an erasure left.
+        return owner.query(
                 "SELECT to_jsonb(t)::text FROM \"" + row.table().replace(".", "\".\"") + "\" t WHERE "
                         + whereKeys(row.keys()),
                 (result, index) -> Objects.requireNonNull(result.getString(1)),
