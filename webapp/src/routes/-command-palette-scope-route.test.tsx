@@ -13,6 +13,7 @@ import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { focusedChanges } from "@/stories/practice-detail-story-mock-data";
+import { deferred } from "@/test/async";
 import { directoryHandlers } from "@/test/confirm-sweep-fixtures";
 import { ConversationFake } from "@/test/conversation-server";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
@@ -444,8 +445,9 @@ describe("Ask Hephaestus in the search without an AI choice that answers", () =>
 	);
 });
 
-it("opens a matching personal review over the current workspace page", async () => {
-	mockWorkspace({ practicesEnabled: true });
+it("reads the personal reviews again each time, and opens one over the current workspace page", async () => {
+	// Without the question row, a search that nothing matches says that it still reads.
+	mockWorkspace({ practicesEnabled: true, onboarding: NO_AI });
 	const reviewId = "6c2a1585-8d81-46d4-b8f4-224736b680d7";
 	const reference = exampleReference({
 		provider: "GITHUB",
@@ -454,11 +456,13 @@ it("opens a matching personal review over the current workspace page", async () 
 		title: "Retry a timed out payment",
 		path: "acme/api",
 	});
+	let answer = Promise.resolve();
 	server.use(
 		http.get("*/workspaces/acme/practices/reviewed", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/practice-groups/standings", () => HttpResponse.json([])),
-		http.get("*/workspaces/acme/my-reviews", () =>
-			HttpResponse.json({
+		http.get("*/workspaces/acme/my-reviews", async () => {
+			await answer;
+			return HttpResponse.json({
 				content: [
 					{
 						reviewId,
@@ -468,8 +472,8 @@ it("opens a matching personal review over the current workspace page", async () 
 						status: "COMPLETE",
 					},
 				],
-			}),
-		),
+			});
+		}),
 		http.get("*/workspaces/acme/teams", () => new HttpResponse(null, { status: 503 })),
 		http.get("*/workspaces/acme/my-reviews/:id", () => new HttpResponse(null, { status: 404 })),
 		http.get("*/workspaces/acme/practice-profile/*", () => new HttpResponse(null, { status: 404 })),
@@ -478,6 +482,16 @@ it("opens a matching personal review over the current workspace page", async () 
 	const { router } = renderRouteAtWithRouter("/w/acme/people");
 	await screen.findByRole("link", { name: /Mentoring/u }, ROUTE_RENDER_WAIT);
 	await user.type(await openPalette(), "payment");
+	await screen.findByRole("group", { name: "My reviews" }, ROUTE_RENDER_WAIT);
+
+	// The person can lose the work in between, so the earlier answer never shows while it reads again.
+	const held = deferred();
+	answer = held.promise;
+	await user.keyboard("{Escape}{Escape}");
+	await waitFor(() => expect(screen.queryByRole("combobox")).toBeNull());
+	await user.type(await openPalette(), "payment");
+	await screen.findByText("Searching…");
+	held.resolve();
 	const matches = await screen.findByRole("group", { name: "My reviews" }, ROUTE_RENDER_WAIT);
 	await user.click(within(matches).getByRole("option", { name: /payment/iu }));
 	await waitFor(() =>

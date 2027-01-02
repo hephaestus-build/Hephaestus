@@ -21,6 +21,6 @@ export function useLatestReviews(workspaceSlug: string, { enabled }: { enabled: 
 			isAvailableReference(reference) ? [{ reviewId, reference, createdAt }] : [],
 		),
 		failed: query.isError,
-		loading: query.isLoading,
+		loading: query.isFetching,
 	};
 }
