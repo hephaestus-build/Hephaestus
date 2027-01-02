@@ -12,11 +12,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJournalTestConfiguratio
 import de.tum.cit.aet.hephaestus.accounts.privacy.auth.AccountPurger;
 import de.tum.cit.aet.hephaestus.accounts.signin.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.accounts.signin.jwt.IssuedJwtRepository;
-import de.tum.cit.aet.hephaestus.context.queries.ItemImports;
 import de.tum.cit.aet.hephaestus.learning.practice.ReviewPracticeFilterConfiguration;
 import de.tum.cit.aet.hephaestus.platform.privacy.AccountErasure;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.InPlaceActorPlaces;
+import de.tum.cit.aet.hephaestus.testconfig.MockContextWriters;
 import de.tum.cit.aet.hephaestus.testconfig.NativeOrganization;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
@@ -62,6 +62,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @ActiveProfiles("test")
 @Tag("database")
+@MockContextWriters
 class ClientSessionDatabaseTest {
 
     private static final TestDatabase DATABASE =
@@ -317,11 +318,6 @@ class ClientSessionDatabaseTest {
 
     @TestConfiguration
     static class ClockConfiguration {
-
-        @Bean
-        ItemImports itemImports() {
-            return mock(ItemImports.class);
-        }
 
         @Bean
         AccountErasure accountErasure() {
