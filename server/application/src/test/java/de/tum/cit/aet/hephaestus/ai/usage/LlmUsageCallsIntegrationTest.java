@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetService;
+import de.tum.cit.aet.hephaestus.ai.budgets.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.ai.budgets.WorkspaceBudgets;
 import de.tum.cit.aet.hephaestus.ai.models.LlmConnection;
 import de.tum.cit.aet.hephaestus.ai.models.LlmConnectionRepository;
@@ -12,9 +13,11 @@ import de.tum.cit.aet.hephaestus.ai.models.LlmModel;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelRepository;
+import de.tum.cit.aet.hephaestus.ai.models.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.ai.models.PricingMode;
+import de.tum.cit.aet.hephaestus.ai.models.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.ai.models.spi.ModelKind;
-import de.tum.cit.aet.hephaestus.ai.usage.spi.UsagePricingState;
+import de.tum.cit.aet.hephaestus.ai.models.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -91,8 +94,8 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         transactions.executeWithoutResult(tx -> recorder.complete(call, workspaceId, null, first));
         Instant firstTime = failedAt(call);
 
-        transactions.executeWithoutResult(tx -> recorder.complete(
-                call, workspaceId, LlmUsageRecorder.CallUsage.NONE, new ModelCallFailure("later", 503)));
+        transactions.executeWithoutResult(tx ->
+                recorder.complete(call, workspaceId, LlmUsageEvent.CallUsage.NONE, new ModelCallFailure("later", 503)));
         assertThat(failedAt(call))
                 .as("a repeated completion cannot move a call's failure")
                 .isEqualTo(firstTime);
@@ -114,7 +117,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         transactions.executeWithoutResult(tx -> recorder.complete(
                 call,
                 workspaceId,
-                new LlmUsageRecorder.CallUsage(10, 2, 0, 0, 0, 0),
+                new LlmUsageEvent.CallUsage(10, 2, 0, 0, 0, 0),
                 new ModelCallFailure("upstream_status", 600)));
 
         assertThat(row(call))
@@ -132,14 +135,14 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldKeepMeasuredUsageWhenTheFirstFailureArrivesAfterCompletion() {
         long workspaceId = workspace("calls-failure-after-usage");
         UUID call = open(workspaceId, PRICED);
-        complete(workspaceId, call, new LlmUsageRecorder.CallUsage(10, 2, 0, 0, 0, 0));
+        complete(workspaceId, call, new LlmUsageEvent.CallUsage(10, 2, 0, 0, 0, 0));
         var measured = row(call);
         var failure = new ModelCallFailure("stream_failed", 200);
 
         transactions.executeWithoutResult(tx -> recorder.complete(call, workspaceId, null, failure));
         Instant failed = failedAt(call);
-        transactions.executeWithoutResult(tx -> recorder.complete(
-                call, workspaceId, LlmUsageRecorder.CallUsage.NONE, new ModelCallFailure("later", 503)));
+        transactions.executeWithoutResult(tx ->
+                recorder.complete(call, workspaceId, LlmUsageEvent.CallUsage.NONE, new ModelCallFailure("later", 503)));
 
         assertThat(row(call)).containsAllEntriesOf(measured);
         assertThat(failure(call)).isEqualTo(failure);
@@ -163,7 +166,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .as("a repeated end of a settled call cannot move the first")
                 .isEqualTo(ended);
 
-        complete(workspaceId, call, new LlmUsageRecorder.CallUsage(10, 2, 0, 0, 0, 0));
+        complete(workspaceId, call, new LlmUsageEvent.CallUsage(10, 2, 0, 0, 0, 0));
         assertThat(endedAt(call)).as("late usage cannot move the end").isEqualTo(ended);
 
         assertThat(row(call))
@@ -186,11 +189,11 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .containsEntry("measurement_verification", "UNKNOWN");
         assertThat(endedAt(call)).as("an open call has no end").isNull();
 
-        complete(workspaceId, call, new LlmUsageRecorder.CallUsage(1_000_000, 100_000, 0, 0, 0, 0));
+        complete(workspaceId, call, new LlmUsageEvent.CallUsage(1_000_000, 100_000, 0, 0, 0, 0));
 
         Instant ended = endedAt(call);
         assertThat(ended).isAfter(occurredAt(call));
-        complete(workspaceId, call, new LlmUsageRecorder.CallUsage(1, 1, 0, 0, 0, 0));
+        complete(workspaceId, call, new LlmUsageEvent.CallUsage(1, 1, 0, 0, 0, 0));
         assertThat(endedAt(call))
                 .as("a repeated completion cannot move the end")
                 .isEqualTo(ended);
@@ -228,7 +231,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long workspaceId = workspace("calls-settle");
         UUID open = open(workspaceId, PRICED);
         UUID measured = open(workspaceId, PRICED);
-        complete(workspaceId, measured, new LlmUsageRecorder.CallUsage(10, 0, 0, 0, 0, 0));
+        complete(workspaceId, measured, new LlmUsageEvent.CallUsage(10, 0, 0, 0, 0, 0));
 
         abandon(open, measured);
 
@@ -252,7 +255,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Instant dated = occurredAt(call);
         assertThat(row(call)).containsEntry("measurement_verification", "UNVERIFIABLE");
 
-        complete(workspaceId, call, new LlmUsageRecorder.CallUsage(500, 50, 0, 0, 0, 0));
+        complete(workspaceId, call, new LlmUsageEvent.CallUsage(500, 50, 0, 0, 0, 0));
 
         // The measurement replaces the settlement at the price frozen before the call left.
         assertThat(row(call))
@@ -266,7 +269,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(occurredAt(call)).as("the call keeps its date").isEqualTo(dated);
 
         // A second answer of the same call changes nothing.
-        complete(workspaceId, call, new LlmUsageRecorder.CallUsage(9_999, 0, 0, 0, 0, 0));
+        complete(workspaceId, call, new LlmUsageEvent.CallUsage(9_999, 0, 0, 0, 0, 0));
         assertThat(row(call)).containsEntry("input_tokens", 500L);
     }
 
@@ -288,8 +291,8 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         UUID call = open(workspaceId, price, new BigDecimal("3.00"));
         UUID error = open(workspaceId, price, new BigDecimal("3.00"));
         abandon(call, error);
-        complete(workspaceId, call, new LlmUsageRecorder.CallUsage(1_000_000, 100_000, 0, 0, 0, 0));
-        complete(workspaceId, error, LlmUsageRecorder.CallUsage.NONE);
+        complete(workspaceId, call, new LlmUsageEvent.CallUsage(1_000_000, 100_000, 0, 0, 0, 0));
+        complete(workspaceId, error, LlmUsageEvent.CallUsage.NONE);
         assertThat(row(call)).containsEntry("pricing_state", state.name());
         assertThat((BigDecimal) row(call).get("cost_usd"))
                 .isEqualByComparingTo(state == UsagePricingState.PRICED ? "2.80" : "0");
@@ -301,7 +304,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldRefuseAReopenedOrResettledMeasuredCallAndAnEditedInitialPrice() {
         long workspaceId = workspace("calls-transition-guard");
         UUID call = open(workspaceId, PRICED);
-        complete(workspaceId, call, LlmUsageRecorder.CallUsage.NONE);
+        complete(workspaceId, call, LlmUsageEvent.CallUsage.NONE);
         for (String state : new String[] {"OPEN", "SETTLED"})
             assertThatThrownBy(() ->
                             fixtureRows.update("UPDATE llm_usage_event SET call_state = ? WHERE id = ?", state, call))
@@ -325,8 +328,8 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 UsageFundingSource.INSTANCE, UsagePricingState.UNPRICED, price.getId(), null, null, null, null, null);
         UUID call = open(workspaceId, unpriced);
         var failure = new ModelCallFailure("stream_failed", 200);
-        transactions.executeWithoutResult(tx -> recorder.complete(
-                call, workspaceId, new LlmUsageRecorder.CallUsage(1_000_000, 0, 0, 0, 0, 0), failure));
+        transactions.executeWithoutResult(tx ->
+                recorder.complete(call, workspaceId, new LlmUsageEvent.CallUsage(1_000_000, 0, 0, 0, 0, 0), failure));
         Instant failed = failedAt(call);
         Instant threeMonthsAgo = Instant.now().minus(92, ChronoUnit.DAYS);
         fixtureRows.update(
@@ -377,7 +380,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         UUID call = open(workspaceId, PRICED, new BigDecimal("0.500000"));
 
         // The frozen price has no cache-read rate, so neither the cost nor the bound is known.
-        complete(workspaceId, call, new LlmUsageRecorder.CallUsage(10, 10, 10, 0, 0, 0));
+        complete(workspaceId, call, new LlmUsageEvent.CallUsage(10, 10, 10, 0, 0, 0));
 
         assertThat(row(call))
                 .containsEntry("measurement_verification", "VERIFIED")
@@ -397,7 +400,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         UUID unmeasured = open(workspaceId, PRICED, new BigDecimal("0.400000"));
         complete(workspaceId, unmeasured, null);
         UUID measured = open(workspaceId, PRICED, new BigDecimal("0.900000"));
-        complete(workspaceId, measured, new LlmUsageRecorder.CallUsage(100_000, 0, 0, 0, 0, 0));
+        complete(workspaceId, measured, new LlmUsageEvent.CallUsage(100_000, 0, 0, 0, 0, 0));
 
         assertThat(budgets.read(workspaceId).instance().spent())
                 .as("the unmeasured call at its bound, the measured one at its cost")
@@ -424,7 +427,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         "UPDATE llm_budget SET monthly_usd = 1.00, origin = NULL WHERE workspace_id = ? AND purse = 'INSTANCE'",
                         workspaceId));
         // Every call of a Mentor has a bound. A call of a session in the runtime can have none.
-        UUID call = Objects.requireNonNull(transactions.execute(tx -> recorder.open(new LlmUsageRecorder.OpenCall(
+        UUID call = Objects.requireNonNull(transactions.execute(tx -> recorder.open(new LlmUsageEvent.OpenCall(
                 workspaceId,
                 "RUNTIME_SESSION",
                 UsageSourceType.CONVERSATION_TURN,
@@ -501,7 +504,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Boolean unmeasured = transactions.execute(tx -> recorder.complete(expired, workspaceId, null, firstFailure));
         assertThat(unmeasured).isFalse();
         Instant firstTime = failedAt(expired);
-        var lateUsage = new LlmUsageRecorder.CallUsage(1_000_000, 100_000, 0, 0, 0, 0);
+        var lateUsage = new LlmUsageEvent.CallUsage(1_000_000, 100_000, 0, 0, 0, 0);
         var laterFailure = new ModelCallFailure("upstream_status", 503);
         Boolean measured = transactions.execute(tx -> recorder.complete(expired, workspaceId, lateUsage, laterFailure));
         Boolean duplicate =
@@ -543,7 +546,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 PRICED.per1mOutputUsd(),
                 null,
                 null);
-        return Objects.requireNonNull(transactions.execute(tx -> recorder.open(new LlmUsageRecorder.OpenCall(
+        return Objects.requireNonNull(transactions.execute(tx -> recorder.open(new LlmUsageEvent.OpenCall(
                 workspaceId,
                 UsageSourceType.MENTOR_ATTEMPT.name(),
                 UsageSourceType.MENTOR_ATTEMPT,
@@ -577,7 +580,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldCostVerifiedZeroUnitsWithoutAPriceButKeepMissingUsageUnknown() {
         UUID zero = openUnpricedProbe();
         UUID missing = openUnpricedProbe();
-        transactions.executeWithoutResult(tx -> recorder.complete(zero, null, LlmUsageRecorder.CallUsage.NONE));
+        transactions.executeWithoutResult(tx -> recorder.complete(zero, null, LlmUsageEvent.CallUsage.NONE));
         transactions.executeWithoutResult(tx -> recorder.complete(missing, null, null));
         assertThat(row(zero))
                 .containsEntry("pricing_state", "NO_CHARGE")
@@ -590,7 +593,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private UUID openUnpricedProbe() {
-        return Objects.requireNonNull(transactions.execute(tx -> recorder.open(new LlmUsageRecorder.OpenCall(
+        return Objects.requireNonNull(transactions.execute(tx -> recorder.open(new LlmUsageEvent.OpenCall(
                 null,
                 "MODEL_CAPABILITY_PROBE",
                 UsageSourceType.PROBE,
@@ -615,7 +618,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 PRICED.per1mOutputUsd(),
                 null,
                 null);
-        return Objects.requireNonNull(transactions.execute(tx -> recorder.open(new LlmUsageRecorder.OpenCall(
+        return Objects.requireNonNull(transactions.execute(tx -> recorder.open(new LlmUsageEvent.OpenCall(
                 workspaceId,
                 "MODEL_CAPABILITY_PROBE",
                 UsageSourceType.PROBE,
@@ -647,7 +650,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private UUID open(long workspaceId, LlmPriceSnapshot price, BigDecimal bound) {
-        return Objects.requireNonNull(transactions.execute(tx -> recorder.open(new LlmUsageRecorder.OpenCall(
+        return Objects.requireNonNull(transactions.execute(tx -> recorder.open(new LlmUsageEvent.OpenCall(
                 workspaceId,
                 UsageSourceType.MENTOR_ATTEMPT.name(),
                 UsageSourceType.MENTOR_ATTEMPT,
@@ -662,7 +665,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 Instant.now().plusSeconds(300)))));
     }
 
-    private void complete(long workspaceId, UUID call, LlmUsageRecorder.@Nullable CallUsage usage) {
+    private void complete(long workspaceId, UUID call, LlmUsageEvent.@Nullable CallUsage usage) {
         transactions.executeWithoutResult(tx -> recorder.complete(call, workspaceId, usage));
     }
 

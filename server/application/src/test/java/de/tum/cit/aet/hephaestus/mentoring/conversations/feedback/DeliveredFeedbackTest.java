@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans.Delivery;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Place;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalSessionOperations;
+import de.tum.cit.aet.hephaestus.mentoring.sessions.SessionAnswers;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.checks.EvidenceRepository;
@@ -75,7 +76,15 @@ class DeliveredFeedbackTest extends BaseUnitTest {
     private final CommentRemovals removals = mock(CommentRemovals.class);
     private final ItemDescriptorRegistry descriptors = mock(ItemDescriptorRegistry.class);
     private final DeliveredFeedback feedback = new DeliveredFeedback(
-            developer, plans, Optional.of(sessions), comments, items, checks, visibility, json, removals, descriptors);
+            developer,
+            plans,
+            new SessionAnswers(Optional.of(sessions), json),
+            comments,
+            items,
+            checks,
+            visibility,
+            removals,
+            descriptors);
 
     @Test
     void shouldNeverReadAnotherPersonsTranscript() {

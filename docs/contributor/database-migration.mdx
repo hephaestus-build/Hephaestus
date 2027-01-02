@@ -107,7 +107,7 @@ The test records each one in `MIXED_SCOPE_TABLES`, with its reason, and requires
 
 A table belongs to the module of its entity or association.
 A table without either gets its owner in `TableOwners.NATIVE_TABLES`.
-A foreign key to another module's table points to a lower module in the order of `target-modules.tsv` ([System design § Module borders](./system-design#module-borders)).
+A foreign key to another module's table points to a direct dependency in `architecture/modules.tsv` ([System design § Module borders](./system-design#module-borders)).
 It references a plain id column with no JPA association, so name it `sfk_<table>_<column>` (`server/AGENTS.md` § Schema changes).
 
 A reference to a higher module is a plain id with no foreign key.

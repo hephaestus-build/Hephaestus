@@ -59,14 +59,15 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
             // it.
             Map.entry("de.tum.cit.aet.hephaestus.ai.models.LlmConnectionAdminController", RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.ai.models.LlmConnectionService", RuntimeRole.SERVER_PROPERTY),
-            Map.entry("de.tum.cit.aet.hephaestus.ai.models.LlmModelAdminController", RuntimeRole.SERVER_PROPERTY),
+            Map.entry("de.tum.cit.aet.hephaestus.ai.budgets.LlmModelAdminController", RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.ai.models.LlmModelService", RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.ai.models.InstanceLlmSettingsController", RuntimeRole.SERVER_PROPERTY),
             // NOT listed: InstanceLlmSettingsService. It is deliberately ungated — the workspace-scoped
             // read of the instance policy goes through it too, and the gate belongs on the admin surface.
-            Map.entry("de.tum.cit.aet.hephaestus.ai.usage.LlmUsageAdminController", RuntimeRole.SERVER_PROPERTY),
+            Map.entry("de.tum.cit.aet.hephaestus.ai.budgets.LlmUsageAdminController", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.ai.usage.OrganizationLlmBudgetController", RuntimeRole.SERVER_PROPERTY),
+                    "de.tum.cit.aet.hephaestus.ai.budgets.OrganizationLlmBudgetController",
+                    RuntimeRole.SERVER_PROPERTY),
             // This fetcher is the only egress the display-currency feature has.
             Map.entry("de.tum.cit.aet.hephaestus.ai.usage.fx.FxRateFetchScheduler", RuntimeRole.SERVER_PROPERTY),
             // Email leaves the instance from the server role only: the adapter, the listeners that feed the outbox,

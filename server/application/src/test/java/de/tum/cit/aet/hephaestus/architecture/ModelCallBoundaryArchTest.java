@@ -25,7 +25,7 @@ import reactor.netty.http.client.HttpClient;
  * for its metadata lookups ({@code LlmConnectionProbeService}), which call no model.
  */
 class ModelCallBoundaryArchTest extends HephaestusArchitectureTest {
-    private static final String PROXY = "de.tum.cit.aet.hephaestus.ai.providers.probe..";
+    private static final String PROXY = "de.tum.cit.aet.hephaestus.ai.budgets.probe..";
 
     /** A call and a method reference both count: either hands the key to the caller. */
     static final ArchRule ONLY_THE_PROXY_READS_A_MODEL_KEY = noClasses()

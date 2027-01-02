@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.ai.budgets;
 
 import de.tum.cit.aet.hephaestus.ai.budgets.run.model.RunModelBudgets;
+import de.tum.cit.aet.hephaestus.ai.models.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.ai.models.run.model.ModelRoute;
-import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageRecorder;
+import de.tum.cit.aet.hephaestus.ai.models.spi.UsagePricingState;
+import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEvent;
 import de.tum.cit.aet.hephaestus.ai.usage.ModelCharges;
-import de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.ai.usage.UsageSourceType;
-import de.tum.cit.aet.hephaestus.ai.usage.spi.UsagePricingState;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.time.Instant;
@@ -127,7 +127,7 @@ public class LlmBudgetService implements RunModelBudgets {
 
     /** The caller holds the installation row and dates the call by the same clock as this spend read. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean fitsInstallation(LlmBudget.Choice choice, LlmUsageRecorder.OpenCall call, Instant at) {
+    public boolean fitsInstallation(LlmBudget.Choice choice, LlmUsageEvent.OpenCall call, Instant at) {
         return call.price().pricingState() == UsagePricingState.NO_CHARGE
                 || checkInstallationHold(choice, call.costBoundUsd(), at) == LlmBudgetHold.FITS;
     }

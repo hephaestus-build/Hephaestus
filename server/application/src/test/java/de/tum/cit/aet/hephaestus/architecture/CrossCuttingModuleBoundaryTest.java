@@ -79,6 +79,7 @@ class CrossCuttingModuleBoundaryTest extends HephaestusArchitectureTest {
                             "..activity..",
                             "..conversation..",
                             "..mentoring.conversations..",
+                            "..mentoring.sessions.web..",
                             "..context.entities.items.scm.sync..")
                     .because("Validation should be pure logic without external service dependencies");
             rule.check(classes);

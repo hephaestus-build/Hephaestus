@@ -7,6 +7,7 @@ import static org.assertj.core.api.SoftAssertions.assertSoftly;
 import de.tum.cit.aet.hephaestus.accounts.account.auth.AccountDirectoryService;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
+import de.tum.cit.aet.hephaestus.ai.budgets.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.ai.privacy.adapter.AgentPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.ai.usage.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
@@ -176,8 +177,8 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
         transactions.executeWithoutResult(tx -> ledger.settleAbandonedInstanceCalls());
         assertThat(column(abandoned, "call_state")).isEqualTo("SETTLED");
 
-        Boolean measured = transactions.execute(tx ->
-                recorder.complete(abandoned, null, new LlmUsageRecorder.CallUsage(1_000_000, 100_000, 0, 0, 0, 0)));
+        Boolean measured = transactions.execute(
+                tx -> recorder.complete(abandoned, null, new LlmUsageEvent.CallUsage(1_000_000, 100_000, 0, 0, 0, 0)));
 
         assertThat(measured).isTrue();
         assertThat(column(abandoned, "call_state")).isEqualTo("ENDED");

@@ -5,9 +5,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.ai.models.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.ai.usage.run.model.ReviewCallUsage;
 import de.tum.cit.aet.hephaestus.ai.usage.run.model.RunModelUsage;
-import de.tum.cit.aet.hephaestus.ai.usage.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewUsageAttempt;
 import de.tum.cit.aet.hephaestus.reviews.runs.RunStatistics;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewTimingFactsQuery;

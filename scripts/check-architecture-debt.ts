@@ -10,6 +10,7 @@ import {
 } from "./lib/architecture-baselines.ts";
 import { debtBase } from "./lib/debt-ratchet.ts";
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
+import { changedJava, javaRenames, MODULE_MAP } from "./lib/java-imports.ts";
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
 
 export { BASELINE_DIRECTORY, DEBT_MARKER, isDebt } from "./lib/architecture-baselines.ts";
@@ -19,70 +20,19 @@ interface Entry {
 	readonly line: number;
 }
 
-// These callers still use the same Git types after the repository and commit packages move.
-const moves = new Map<string, string>();
-for (const [caller, type, from, to] of [
-	["GitChanges", "GitCloneUrl", "workdir", "sync"],
-	["GitChanges", "GitCredentials", "workdir", "sync"],
-	["GitChanges", "GitRepositoryManager", "workdir", "sync"],
-	["GitChanges", "RepositoryDiff", "workdir", "sync"],
-	["GitCommitAuthors", "CommitDetails", "commit", "entities"],
-	["GitCommits", "CommitDetails", "commit", "entities"],
-	["GitCommits", "GitRepositoryManager", "workdir", "sync"],
-	["GitFiles", "GitRepositoryManager", "workdir", "sync"],
-] as const) {
-	const prefix = `context.entities.items.integrations.scm.git.${caller} -> context.integrations.git.`;
-	moves.set(`${prefix}${to}.${type}`, `${prefix}${from}.${type}`);
-}
-
-// Each of these dependencies changed its package. Both ends of the edge must still match.
-for (const [after, before] of [
-	[
-		"mentoring.integrations.slack.adapter.PersonalMessageData -> mentoring.privacy.export.ConversationAccountErasure",
-		"mentoring.integrations.slack.adapter.PersonalMessageData -> mentoring.export.ConversationAccountErasure",
-	],
-	[
-		"mentoring.integrations.slack.adapter.PersonalMessageData -> mentoring.privacy.export.ConversationContent",
-		"mentoring.integrations.slack.adapter.PersonalMessageData -> mentoring.export.ConversationContent",
-	],
-	[
-		"mentoring.integrations.slack.adapter.SlackDirectMessageErasureAdapter -> mentoring.privacy.export.ConversationAccountErasure",
-		"mentoring.integrations.slack.adapter.SlackDirectMessageErasureAdapter -> mentoring.export.ConversationAccountErasure",
-	],
-	[
-		"mentoring.integrations.slack.adapter.SlackDirectMessageErasureAdapter -> mentoring.privacy.export.ConversationContent",
-		"mentoring.integrations.slack.adapter.SlackDirectMessageErasureAdapter -> mentoring.export.ConversationContent",
-	],
-	[
-		"reviews.mcp.GetReviewCallTool -> reviews.runs.ReviewSummaryQueryService",
-		"reviews.mcp.GetReviewCallTool -> reviews.review.ReviewSummaryQueryService",
-	],
-	[
-		"reviews.mcp.GetReviewCallTool -> reviews.runs.WorkReadAccess",
-		"reviews.mcp.GetReviewCallTool -> reviews.review.WorkReadAccess",
-	],
-	[
-		"reviews.mcp.GetReviewCallTool -> reviews.runs.model.Review",
-		"reviews.mcp.GetReviewCallTool -> reviews.review.model.Review",
-	],
-	[
-		"reviews.mcp.GetReviewCallTool -> reviews.checks.spi.ReviewOrigin",
-		"reviews.mcp.GetReviewCallTool -> reviews.spi.ReviewOrigin",
-	],
-	[
-		"reviews.mcp.ListReviewCallsTool -> reviews.runs.dto.ReviewContentState",
-		"reviews.mcp.ListReviewCallsTool -> reviews.review.dto.ReviewContentState",
-	],
-] as const) {
-	moves.set(after, before);
-}
-
-function wasListed(name: string, key: string, version: ReadonlyMap<string, Entry>) {
-	if (version.has(key)) {
-		return true;
-	}
-	const previous = name === "server-parts.txt" ? moves.get(key) : undefined;
-	return previous !== undefined && version.has(previous);
+// A move changes the spelling of a caller or target. Both ends must still identify the same use.
+function previousKey(key: string, moves: ReadonlyMap<string, string>) {
+	const prefix = "de.tum.cit.aet.hephaestus.";
+	return key
+		.split(" -> ")
+		.map((type) => {
+			if (type.startsWith(prefix)) {
+				const name = type.slice(prefix.length);
+				return prefix + (moves.get(name) ?? name);
+			}
+			return moves.get(type) ?? type;
+		})
+		.join(" -> ");
 }
 
 function entries(name: string, source: string): Map<string, Entry> {
@@ -130,7 +80,12 @@ function hasDebtList(name: string, source: string, base?: string) {
 	return true;
 }
 
-export function baselineCount(name: string, source: string, base?: string): DebtCount[] {
+export function baselineCount(
+	name: string,
+	source: string,
+	base?: string,
+	moves: ReadonlyMap<string, string> = new Map(),
+): DebtCount[] {
 	if (!hasDebtList(name, source, base)) {
 		return [];
 	}
@@ -139,6 +94,7 @@ export function baselineCount(name: string, source: string, base?: string): Debt
 		base !== undefined &&
 		[
 			"moved-mentoring-packages.txt",
+			"foreign-uses.txt",
 			"server-parts.txt",
 			"review-cases.txt",
 			"learning-workflows.txt",
@@ -164,13 +120,17 @@ export function baselineCount(name: string, source: string, base?: string): Debt
 			problems.push(`${name}:${String(entry.line)}: add the owner of ${key} after " | ".`);
 			continue;
 		}
-		// A rename changes a name in foreign-uses.txt, so only the number of its lines is compared.
-		const oldKey = name === "server-parts.txt" ? moves.get(key) : undefined;
-		if (oldKey !== undefined && current.has(oldKey)) {
+		const oldKey = previousKey(key, moves);
+		const prior = previous.get(oldKey);
+		if (frozen && prior !== undefined && prior.reason !== "" && prior.reason !== entry.reason) {
+			problems.push(`${name}:${String(entry.line)}: keep the owner and reason of ${key}.`);
+			continue;
+		}
+		if (oldKey !== key && current.has(oldKey)) {
 			problems.push(`${name}:${String(entry.line)}: remove the previous name of ${key}.`);
 			continue;
 		}
-		if (wasListed(name, key, previous) || name === "foreign-uses.txt") {
+		if (prior !== undefined) {
 			continue;
 		}
 
@@ -187,6 +147,44 @@ export function baselineCount(name: string, source: string, base?: string): Debt
 	return [{ baseline: name.replace(/\.txt$/u, ""), total: current.size, problems }];
 }
 
+// Read the first-parent history once for the map and all lists, oldest version first.
+function versions(cwd: string, revision: string) {
+	const history = git(
+		[
+			"log",
+			"--first-parent",
+			"--reverse",
+			"--format=@%H",
+			"--name-status",
+			"--diff-filter=AM",
+			`${revision}..HEAD`,
+			"--",
+			MODULE_MAP,
+			BASELINE_DIRECTORY,
+		],
+		cwd,
+	);
+	const changes = new Map<string, string[]>();
+	let commit = "";
+	for (const line of history.split("\n")) {
+		if (line.startsWith("@")) {
+			commit = line.slice(1);
+			continue;
+		}
+		const [status, file] = line.split("\t");
+		if (file !== undefined && (file !== MODULE_MAP || status === "A")) {
+			const commits = changes.get(file) ?? [];
+			commits.push(commit);
+			changes.set(file, commits);
+		}
+	}
+	return changes;
+}
+
+function hasNewKey(version: ReadonlyMap<string, Entry>, kept: ReadonlyMap<string, Entry>) {
+	return [...version.keys()].some((key) => !kept.has(key));
+}
+
 export function measure(cwd: string, revision: string | undefined): DebtCount[] {
 	const listed =
 		revision === undefined
@@ -196,10 +194,18 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 						.split("\n")
 						.filter((name) => name !== ""),
 				);
-	const before = (name: string, base: string): string | undefined => {
+	const changes = revision === undefined ? new Map<string, string[]>() : versions(cwd, revision);
+	const start =
+		revision !== undefined &&
+		existsSync(path.join(cwd, MODULE_MAP)) &&
+		git(["ls-tree", "--name-only", revision, "--", MODULE_MAP], cwd).trim() === ""
+			? (changes.get(MODULE_MAP)?.[0] ?? "HEAD")
+			: revision;
+	const before = (name: string, base: string) => {
 		const file = `${BASELINE_DIRECTORY}/${name}`;
 		if (listed.has(name)) {
-			return git(["show", `${base}:${file}`], cwd);
+			const commit = name === "foreign-uses.txt" ? (start ?? base) : base;
+			return { commit, source: git(["show", `${commit}:${file}`], cwd) };
 		}
 		if (
 			![
@@ -217,20 +223,33 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 
 		// This list must shrink while the pull request that introduced it is still open.
 		// A key that disappeared in any earlier version cannot come back.
-		const commits = git(
-			["log", "--first-parent", "--format=%H", "--diff-filter=AM", `${base}..HEAD`, "--", file],
-			cwd,
-		).trim();
-		if (!commits) {
+		const [first, ...later] = changes.get(file) ?? [];
+		if (first === undefined) {
 			return;
 		}
-		const versions = commits
-			.split("\n")
-			.map((commit) => entries(name, git(["show", `${commit}:${file}`], cwd)));
-		const kept = [...(versions[0]?.keys() ?? [])].filter((key) =>
-			versions.every((version) => wasListed(name, key, version)),
-		);
-		return [DEBT_MARKER, ...kept].join("\n");
+		const read = (commit: string) => entries(name, git(["show", `${commit}:${file}`], cwd));
+		let commit = first;
+		let kept = read(first);
+		for (const next of later) {
+			const version = read(next);
+			const moved =
+				name === "server-parts.txt" && hasNewKey(version, kept)
+					? javaRenames(cwd, commit, next)
+					: new Map<string, string>();
+			for (const key of version.keys()) {
+				const prior = previousKey(key, moved);
+				if (!kept.has(prior) || (prior !== key && version.has(prior))) {
+					version.delete(key);
+				}
+			}
+			kept = version;
+			commit = next;
+		}
+		const source = [
+			DEBT_MARKER,
+			...[...kept].map(([key, entry]) => `${key} | ${entry.reason}`),
+		].join("\n");
+		return { commit, source };
 	};
 	const directory = path.join(cwd, BASELINE_DIRECTORY);
 	const current = revision !== undefined && !existsSync(directory) ? [] : readdirSync(directory);
@@ -238,19 +257,36 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 		const file = path.join(cwd, BASELINE_DIRECTORY, name);
 		return existsSync(file) ? readFileSync(file, "utf8") : "";
 	};
+	if (start !== undefined) {
+		const problems = changedJava(
+			cwd,
+			start,
+			new Set(entries("server-parts.txt", now("server-parts.txt")).keys()),
+		);
+		if (problems.length > 0) {
+			throw new Error(problems.join("\n"));
+		}
+	}
 	return current
 		.filter((name) => name.endsWith(".txt"))
 		.toSorted()
 		.flatMap((name) => {
 			const source = now(name);
-			const base = revision === undefined ? source : before(name, revision);
-			const counts = baselineCount(name, source, base);
+			const previous = revision === undefined ? undefined : before(name, revision);
+			const base = revision === undefined ? source : previous?.source;
+			const moves =
+				previous !== undefined &&
+				(name === "server-parts.txt" || name === "foreign-uses.txt") &&
+				hasNewKey(entries(name, source), entries(name, previous.source))
+					? javaRenames(cwd, previous.commit)
+					: undefined;
+			const counts = baselineCount(name, source, base, moves);
 			const count = counts[0];
 			if (
 				base !== undefined &&
 				isDebt(base) &&
 				count !== undefined &&
-				count.problems.length === 0
+				(count.problems.length === 0 || name === "foreign-uses.txt")
 			) {
 				const allowed = baselineCount(name, base, base)[0]?.total ?? 0;
 				if (count.total > allowed) {

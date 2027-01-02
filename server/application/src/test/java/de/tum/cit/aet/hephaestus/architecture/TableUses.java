@@ -9,6 +9,8 @@ import de.tum.cit.aet.hephaestus.architecture.ServerParts.Use;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
 import jakarta.persistence.Entity;
 import java.io.IOException;
+import java.lang.classfile.ClassFile;
+import java.lang.classfile.constantpool.StringEntry;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -37,10 +39,9 @@ import org.springframework.modulith.core.ApplicationModules;
  * <p>It does not see:
  *
  * <ul>
- *   <li>a table name in a constant or an argument, and a store of {@link PersonDataStores} that has another name than its
+ *   <li>a table name assembled at run time, and a store of {@link PersonDataStores} that has another name than its
  *       table
  *   <li>a table after a subquery or a function in a comma list, or in a join in parentheses
- *   <li>SQL without a keyword in capitals, outside a query annotation
  *   <li>SQL that a function builds as text, a view, and a function that only a constraint, a policy or a default calls
  *   <li>a function that {@link #SHARED_ERASURE} calls
  *   <li>a path in JPQL that joins without the name of the entity
@@ -175,9 +176,13 @@ final class TableUses {
             Pattern.compile("\\b(?:for|no key|do|before|after|or|on) $", Pattern.CASE_INSENSITIVE);
 
     private static final Pattern DISTINCT = Pattern.compile("\\bdistinct $", Pattern.CASE_INSENSITIVE);
-    /** The code writes the keywords of SQL in capitals, which tells a query apart from a log message. */
-    private static final Pattern SQL =
-            Pattern.compile("\\b(?:SELECT|INSERT|UPDATE|DELETE|WITH|FROM|JOIN|INTO|LOCK|MERGE|TRUNCATE)\\b");
+    private static final Pattern SQL = Pattern.compile(
+            "\\b(?:SELECT|INSERT|UPDATE|DELETE|WITH|FROM|JOIN|INTO|LOCK|MERGE|TRUNCATE|TABLE)\\b",
+            Pattern.CASE_INSENSITIVE);
+
+    // A phrase such as "from workspace" in prose is not a statement. A fragment may start with FROM.
+    static final Pattern STATEMENT = Pattern.compile(
+            "(?i:\\b(?:select|insert|delete|with|merge|truncate)\\b|^[ (]*(?:from|join|update|lock|into|table)\\b)|\\b(?:FROM|JOIN|UPDATE|LOCK|INTO)\\b");
 
     private static final Pattern CALL = Pattern.compile("\\b([a-z_][a-z0-9_]*)\\s*\\(");
 
@@ -306,7 +311,7 @@ final class TableUses {
      * names a table counts as a write to it, because its contributor builds the SQL from an argument.
      */
     static Map<String, List<String>> statements(Iterable<JavaClass> classes) throws IOException {
-        return statements(classes, source -> true, SQL);
+        return statements(classes, source -> true, STATEMENT);
     }
 
     private static Map<String, List<String>> statements(
@@ -333,6 +338,7 @@ final class TableUses {
         for (JavaClass type : classes) {
             var sql = statements.get(type.getName().replaceAll("\\$.*", ""));
             if (sql == null) continue;
+            sql.addAll(compiledStatements(type, keyword));
             type.getMethods().forEach(method -> sql.addAll(SourceSql.annotationSql(method, false)));
             if (type.isAnnotatedWith(PersonDataStores.class))
                 for (String store :
@@ -342,12 +348,24 @@ final class TableUses {
         return statements;
     }
 
+    /** javac joins constant expressions before it writes them into the caller's class file. */
+    static List<String> compiledStatements(JavaClass type, Pattern keyword) throws IOException {
+        var statements = new ArrayList<String>();
+        try (var bytes = type.getSource().orElseThrow().getUri().toURL().openStream()) {
+            for (var entry : ClassFile.of().parse(bytes.readAllBytes()).constantPool()) {
+                if (entry instanceof StringEntry text
+                        && SQL.matcher(text.stringValue()).find()) {
+                    String normalized = SourceSql.normalized(text.stringValue());
+                    if (keyword.matcher(normalized).find()) statements.add(normalized);
+                }
+            }
+        }
+        return statements;
+    }
+
     /** A tool must not read or change credentials, even when the module that stores them is open. */
     static Set<Use> toolCredentialUses(Iterable<JavaClass> classes) throws IOException {
-        var queries = statements(
-                classes,
-                path -> !ProviderAdapters.tool(path).isEmpty(),
-                Pattern.compile(SQL.pattern(), Pattern.CASE_INSENSITIVE));
+        var queries = statements(classes, path -> !ProviderAdapters.tool(path).isEmpty(), SQL);
         var refused = new HashSet<Use>();
         queries.forEach((type, statements) -> {
             for (String text : statements) {

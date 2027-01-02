@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.ai.usage;
 
+import de.tum.cit.aet.hephaestus.ai.models.LlmPriceSnapshot;
+import de.tum.cit.aet.hephaestus.ai.models.UsageFundingSource;
+import de.tum.cit.aet.hephaestus.ai.models.run.call.PracticeSession;
 import de.tum.cit.aet.hephaestus.ai.models.spi.ModelKind;
-import de.tum.cit.aet.hephaestus.ai.usage.spi.UsagePricingState;
+import de.tum.cit.aet.hephaestus.ai.models.spi.UsagePricingState;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -26,7 +29,7 @@ import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
 /**
- * One model call of a review, session or synthetic probe, for spending totals and budget caps ({@link LlmUsageRecorder}). The proxy writes the
+ * One model call of a review, session or synthetic probe, for spending totals and budget caps. The proxy writes the
  * row {@link UsageCallState#OPEN} before the call leaves, and the call's end measures it. Source identity, model,
  * funding source, rates and date stay frozen; an operator can price an unpriced row. Rows written before calls had
  * rows of their own hold one job attempt, practice script model kind or turn attempt each, and keep
@@ -293,4 +296,129 @@ public class LlmUsageEvent {
     @Enumerated(EnumType.STRING)
     @Column(name = "measurement_verification", nullable = false, length = 16)
     private MeasurementVerification measurementVerification = MeasurementVerification.UNKNOWN;
+
+    /**
+     * A model call that its review, session or instance action makes now.
+     *
+     * @param workspaceId the workspace, or null for instance model probes
+     * @param sourceAttempt the attempt of the source that makes the call
+     * @param session the verified practices of a review session; {@code null} for every other call
+     * @param model the upstream model id that the call's configuration froze; {@code null} when none is readable
+     * @param costBoundUsd the most that the call can cost at {@code price} ({@link LlmPriceSnapshot#upperBound});
+     *     {@code null} when no bound is known
+     */
+    public record OpenCall(
+            @Nullable Long workspaceId,
+            String jobType,
+            UsageSourceType sourceType,
+            UUID sourceId,
+            int sourceAttempt,
+            @Nullable UUID reviewId,
+            ModelKind modelKind,
+            @Nullable PracticeSession session,
+            @Nullable String model,
+            LlmPriceSnapshot price,
+            @Nullable BigDecimal costBoundUsd,
+            @Nullable Instant settleAfter,
+            @Nullable Long appliedInstanceModelId) {
+        public OpenCall(
+                @Nullable Long workspaceId,
+                String jobType,
+                UsageSourceType sourceType,
+                UUID sourceId,
+                int sourceAttempt,
+                @Nullable UUID reviewId,
+                ModelKind modelKind,
+                @Nullable PracticeSession session,
+                @Nullable String model,
+                LlmPriceSnapshot price,
+                @Nullable BigDecimal costBoundUsd,
+                @Nullable Instant settleAfter) {
+            this(
+                    workspaceId,
+                    jobType,
+                    sourceType,
+                    sourceId,
+                    sourceAttempt,
+                    reviewId,
+                    modelKind,
+                    session,
+                    model,
+                    price,
+                    costBoundUsd,
+                    settleAfter,
+                    null);
+        }
+
+        public OpenCall(
+                @Nullable Long workspaceId,
+                String jobType,
+                UsageSourceType sourceType,
+                UUID sourceId,
+                int sourceAttempt,
+                @Nullable UUID reviewId,
+                ModelKind modelKind,
+                @Nullable PracticeSession session,
+                @Nullable String model,
+                LlmPriceSnapshot price,
+                @Nullable BigDecimal costBoundUsd) {
+            this(
+                    workspaceId,
+                    jobType,
+                    sourceType,
+                    sourceId,
+                    sourceAttempt,
+                    reviewId,
+                    modelKind,
+                    session,
+                    model,
+                    price,
+                    costBoundUsd,
+                    null);
+        }
+    }
+
+    /**
+     * What a provider reported for one call.
+     *
+     * @param inputTokens the prompt tokens that were neither cache reads nor cache writes
+     * @param searchUnits what Cohere reranking calls bill instead of tokens; 0 for every other call
+     */
+    public record CallUsage(
+            long inputTokens,
+            long outputTokens,
+            long cacheReadTokens,
+            long cacheWriteTokens,
+            long reasoningTokens,
+            long searchUnits) {
+        /** A call that its provider answered with an error: the provider bills nothing for it. */
+        public static final CallUsage NONE = new CallUsage(0, 0, 0, 0, 0, 0);
+    }
+
+    /** The measurement that ends one call, including whether its original cost bound still holds. */
+    public record Measurement(
+            CallUsage usage,
+            MeasurementVerification verification,
+            UsagePricingState pricingState,
+            @Nullable BigDecimal costUsd,
+            boolean keepBound) {}
+
+    /**
+     * One model call of a personal attempt, as its dispatch grant opens it.
+     *
+     * @param model the upstream model id that the call is sent to
+     * @param price the route's frozen price, which the call is billed at
+     * @param at the grant's clock, which dates the row and starts its deadline
+     */
+    public record PersonalOpenCall(
+            UUID id,
+            long payerAccountId,
+            UUID attemptId,
+            int leaseEpoch,
+            long modelId,
+            String model,
+            LlmPriceSnapshot price,
+            BigDecimal costBoundUsd,
+            Instant settleAfter,
+            Instant at) {}
 }

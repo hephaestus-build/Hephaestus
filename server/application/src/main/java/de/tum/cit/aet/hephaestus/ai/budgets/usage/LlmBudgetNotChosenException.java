@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.ai.budgets.usage;
 
-import de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource;
+import de.tum.cit.aet.hephaestus.ai.models.UsageFundingSource;
 import java.io.Serial;
 
 /**

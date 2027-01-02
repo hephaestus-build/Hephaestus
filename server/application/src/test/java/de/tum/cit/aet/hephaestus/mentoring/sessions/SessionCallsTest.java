@@ -13,7 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.ai.models.run.model.ModelRoute;
-import de.tum.cit.aet.hephaestus.ai.providers.runtime.SessionCallbacks.Binding;
+import de.tum.cit.aet.hephaestus.ai.models.runtime.SessionCallbacks.Binding;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Told;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkReads;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkTools;

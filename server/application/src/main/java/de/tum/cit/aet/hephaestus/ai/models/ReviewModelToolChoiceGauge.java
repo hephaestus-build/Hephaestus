@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.ai.models;
 
 import de.tum.cit.aet.hephaestus.ai.models.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.ai.models.config.WorkspaceModelAssignmentRepository;
-import de.tum.cit.aet.hephaestus.ai.usage.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -14,13 +13,14 @@ import org.springframework.stereotype.Component;
 
 /**
  * The enabled models that practice reviews and the mentor run on and that reviews cannot require to call their tool
- * ({@link AgentMetrics#LLM_REVIEW_MODELS_UNFORCED_TOOL_CHOICE}). Such a review lets the model decide when to call its
+ * ({@link #METRIC}). Such a review lets the model decide when to call its
  * tool, which is less reliable. A model that stays untested for an hour fires HephaestusReviewModelsUntested. A model on
  * the Messages API always lets the model decide, so it is not counted. A failed pass keeps the last values.
  */
 @Component
 @ConditionalOnServerRole
 public class ReviewModelToolChoiceGauge {
+    private static final String METRIC = "llm.review.models.unforced.tool.choice";
 
     private final WorkspaceModelAssignmentRepository assignments;
     private final Workspaces activeWorkspaces;
@@ -32,11 +32,11 @@ public class ReviewModelToolChoiceGauge {
             WorkspaceModelAssignmentRepository assignments, Workspaces activeWorkspaces, StoredGauges gauges) {
         this.assignments = assignments;
         this.activeWorkspaces = activeWorkspaces;
-        var models = gauges.rows(AgentMetrics.LLM_REVIEW_MODELS_UNFORCED_TOOL_CHOICE, this::unforced);
+        var models = gauges.rows(METRIC, this::unforced);
         for (boolean instance : new boolean[] {true, false}) {
             for (boolean unknown : new boolean[] {true, false}) {
                 models.gauge(
-                        AgentMetrics.LLM_REVIEW_MODELS_UNFORCED_TOOL_CHOICE,
+                        METRIC,
                         "Enabled review models that reviews cannot require to call their tool",
                         Tags.of(
                                 "scope",
@@ -64,7 +64,7 @@ public class ReviewModelToolChoiceGauge {
     private static Stream<UnforcedModel> unforced(
             boolean instance, List<WorkspaceModelAssignmentRepository.UnforcedModel> models) {
         return models.stream()
-                .filter(model -> LlmModelToolChoiceTests.applies(model.getApiProtocol()))
+                .filter(model -> model.getApiProtocol().requiresToolChoiceTest())
                 .map(model -> new UnforcedModel(instance, model.getForcedToolChoice() == null));
     }
 }

@@ -38,6 +38,10 @@ class ServerPartsArchTest extends HephaestusArchitectureTest {
     @Test
     void shouldRefuseHigherPartsPeersAndOtherTools() throws IOException {
         var parts = ServerParts.read();
+        assertThat(parts.refuses(use("profile.ProfileChanges", "profile.reflections.OwnNote")))
+                .isTrue();
+        assertThat(parts.refuses(use("profile.ProfileChanges", "profile.goals.LearningGoal")))
+                .isFalse();
         assertThat(parts.refuses(use("reviews.checks.A", "reviews.runs.B"))).isTrue();
         assertThat(parts.refuses(use("reviews.runs.A", "reviews.checks.B"))).isFalse();
         assertThat(parts.refuses(use("operations.releases.A", "operations.health.B")))
@@ -79,14 +83,37 @@ class ServerPartsArchTest extends HephaestusArchitectureTest {
     }
 
     @Test
+    void shouldRejectInvalidRowsAndRequireDirectDependencies() {
+        var root = "first\t-\tFirst";
+        for (var row : List.of(
+                root,
+                "# comment",
+                "bad\tfirst\t",
+                "bad\tfirst\tBad\textra",
+                "second\tunknown\tSecond",
+                "second\tsecond\tSecond",
+                "first/part\t-\tBad",
+                "second\tfirst  first\tBad")) {
+            assertThatThrownBy(() -> ServerParts.parse(List.of(root, row))).isInstanceOf(IllegalStateException.class);
+        }
+        var modules = ServerParts.parse(List.of(root, "second\tfirst\tSecond", "third\tsecond\tThird"));
+        assertThat(modules.isBelow("first", "third")).isFalse();
+        assertThat(modules.isBelow("second", "third")).isTrue();
+    }
+
+    @Test
     void shouldRequirePartsAndNamedModuleEntries() {
-        var parts =
-                ServerParts.parse(List.of("# server\tprofile\tgoals preferences\t-", "# entry\tprofile/Profiles.java"));
+        var parts = ServerParts.parse(List.of(
+                "profile\t-\tProfile", "profile/goals\tprofile\tGoals", "profile/Profiles.java\tprofile\tEntry"));
         var entry = Path.of("profile/Profiles.java");
         assertThat(parts.misplaced(List.of(entry, Path.of("profile/goals/Goal.java"))))
                 .isEmpty();
         assertThat(parts.misplaced(List.of(entry, Path.of("profile/adapter/a/Writer.java"))))
                 .containsExactly("folder profile/adapter");
+        for (String folder : List.of("util", "goals/util", "goals/model/utils")) {
+            assertThatThrownBy(() -> parts.misplaced(List.of(entry, Path.of("profile", folder, "Extra.java"))))
+                    .hasMessageContaining("Folder by implementation type");
+        }
         assertThatThrownBy(() -> parts.misplaced(List.of(entry, Path.of("profile/Other.java"))))
                 .hasMessageContaining("Class at module root");
         assertThatThrownBy(() -> parts.misplaced(List.of())).hasMessageContaining("Remove missing module entries");

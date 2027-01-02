@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.ai.budgets;
 
-import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;

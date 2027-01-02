@@ -6,6 +6,31 @@ import { test } from "node:test";
 
 import { measure } from "./check-webapp-areas.ts";
 
+import { moduleGraph } from "./lib/module-graph.ts";
+import { upwardImport } from "./web-modules.ts";
+
+void test("module paths need a purpose and direct, previously declared dependencies", () => {
+	const root = "first\t-\tFirst";
+	for (const row of [
+		root,
+		"# comment",
+		"bad\tfirst\t",
+		"bad\tfirst\tBad\textra",
+		"second\tunknown\tSecond",
+		"second\tsecond\tSecond",
+		"first/part\t-\tBad",
+		"second\tfirst first\tBad",
+	]) {
+		assert.throws(() => moduleGraph(`${root}\n${row}`));
+	}
+	const graph = moduleGraph(`${root}\nsecond\tfirst\tSecond\nthird\tsecond\tThird\n`);
+	assert.deepEqual(graph.get("third"), new Set(["second"]));
+	assert.ok(upwardImport("notifications/subscriptions", "notifications/delivery"));
+	assert.ok(!upwardImport("notifications/delivery", "notifications/subscriptions"));
+	assert.ok(upwardImport("accounts", "context"));
+	assert.ok(!upwardImport("context", "accounts"));
+});
+
 const guide = "areas/learning/competencies/Guide.tsx";
 const profile = "areas/profile/preferences/Profile.tsx";
 const editor = "areas/learning/material/Editor.tsx";

@@ -7,6 +7,7 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.ai.budgets.LlmModelCapabilityProbe;
 import de.tum.cit.aet.hephaestus.ai.models.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.ai.models.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.ai.models.config.WorkspaceModelAssignmentRepository;

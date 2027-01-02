@@ -5,7 +5,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import org.jspecify.annotations.NonNull;
 
-/** One UTC day's slice of a month, inside {@link WorkspaceLlmUsageReportDTO}. */
+/** One UTC day's slice of a month, inside the workspace usage report. */
 @Schema(description = "Spend for one UTC day")
 public record LlmUsageByDayDTO(
         @NonNull LocalDate day,

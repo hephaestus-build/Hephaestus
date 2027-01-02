@@ -1,0 +1,149 @@
+platform	-	Services for all modules
+platform/tenancy	platform	Workspace boundaries
+platform/web	platform platform/tenancy	HTTP requests and responses
+platform/runtime	platform platform/tenancy platform/web	Runtime configuration
+platform/security	platform platform/tenancy platform/web platform/runtime	Request authentication
+platform/telemetry	platform platform/tenancy platform/web platform/runtime platform/security	Metrics and traces
+platform/audit	platform platform/tenancy platform/web platform/runtime platform/security platform/telemetry	Record changes
+platform/persistence	platform platform/tenancy platform/web platform/runtime platform/security platform/telemetry platform/audit	Database access
+platform/storage	platform platform/tenancy platform/web platform/runtime platform/security platform/telemetry platform/audit platform/persistence	Object storage
+platform/jobs	platform platform/tenancy platform/web platform/runtime platform/security platform/telemetry platform/audit platform/persistence platform/storage	Background jobs
+platform/testmode	platform platform/tenancy platform/web platform/runtime platform/security platform/telemetry platform/audit platform/persistence platform/storage platform/jobs	Test environment
+platform/backup	platform platform/tenancy platform/web platform/runtime platform/security platform/telemetry platform/audit platform/persistence platform/storage platform/jobs platform/testmode	Backup and restore
+platform/egress	platform platform/tenancy platform/web platform/runtime platform/security platform/telemetry platform/audit platform/persistence platform/storage platform/jobs platform/testmode platform/backup	Outbound requests
+platform/privacy	platform platform/tenancy platform/web platform/runtime platform/security platform/telemetry platform/audit platform/persistence platform/storage platform/jobs platform/testmode platform/backup platform/egress	Personal data export and erasure
+platform/navigation	platform	Application navigation
+accounts	platform	Accounts and sign-in
+accounts/account	accounts	Account settings
+accounts/identities	accounts accounts/account	Linked identities
+accounts/sessions	accounts accounts/account accounts/identities	Active sessions
+accounts/signin	accounts accounts/account accounts/identities accounts/sessions	Sign-in methods
+accounts/clients	accounts accounts/account accounts/identities accounts/sessions accounts/signin	Client access
+accounts/privacy	accounts accounts/account accounts/identities accounts/sessions accounts/signin accounts/clients	Personal data export and erasure
+organizations	platform accounts	Organizations and workspace membership
+organizations/organization	organizations	Organization settings
+organizations/workspaces	organizations organizations/organization	Workspace settings
+organizations/membership	organizations organizations/organization organizations/workspaces	Members and roles
+organizations/privacy	organizations organizations/organization organizations/workspaces organizations/membership	Personal data export and erasure
+ai	platform accounts organizations	Models and their cost
+ai/providers	ai	AI services
+ai/models	ai ai/providers	Model selection
+ai/usage	ai ai/providers ai/models	Model use
+ai/budgets	ai ai/providers ai/models ai/usage	Spending limits
+ai/privacy	ai ai/providers ai/models ai/usage ai/budgets	Personal data export and erasure
+context	platform accounts organizations	Work from connected tools
+context/connections	context	Connected tools
+context/entities	context context/connections	Work items and people
+context/sync	context context/connections context/entities	Import work
+context/access	context context/connections context/entities	Access to work
+context/evidence	context context/connections context/entities context/sync context/access	Evidence from work
+context/queries	context context/connections context/entities context/sync context/access context/evidence	Read work
+context/commands	context context/connections context/entities context/sync context/access context/evidence context/queries	Change work
+context/integrations	context context/connections context/entities context/sync context/access context/evidence context/queries context/commands	Tool adapters
+context/privacy	context context/connections context/entities context/sync context/access context/evidence context/queries context/commands context/integrations	Personal data export and erasure
+context/integrations/git	context/integrations	Shared Git data
+context/integrations/github	context/integrations context/integrations/git	Connect to GitHub
+context/integrations/gitlab	context/integrations context/integrations/git	Connect to GitLab
+context/integrations/figma	context/integrations	Connect to Figma
+context/integrations/slack	context/integrations	Connect to Slack
+context/integrations/outline	context/integrations	Connect to Outline
+notifications	platform accounts organizations context	Account notices
+notifications/subscriptions	notifications	Which notices a person wants
+notifications/delivery	notifications notifications/subscriptions	Send and retry notices
+notifications/privacy	notifications notifications/subscriptions notifications/delivery	Personal data export and erasure
+learning	platform accounts organizations context	Learning material and competencies
+learning/material	learning	Learning material
+learning/competencies	learning learning/material	What a person can learn
+learning/catalog	learning learning/material learning/competencies	Published material
+learning/privacy	learning learning/material learning/competencies learning/catalog	Personal data export and erasure
+reviews	platform accounts organizations ai context learning	Review of project work
+reviews/workflows	reviews	Review instructions
+reviews/checks	reviews reviews/workflows	What to check
+reviews/findings	reviews reviews/workflows reviews/checks	Results of checks
+reviews/disputes	reviews reviews/workflows reviews/checks reviews/findings	Objections to feedback
+reviews/runs	reviews reviews/workflows reviews/checks reviews/findings reviews/disputes	Execution and results
+reviews/triggers	reviews reviews/workflows reviews/checks reviews/findings reviews/disputes reviews/runs	Events that start reviews
+reviews/privacy	reviews reviews/workflows reviews/checks reviews/findings reviews/disputes reviews/runs reviews/triggers	Personal data export and erasure
+profile	platform accounts organizations learning	Personal preferences and reflections
+profile/goals	profile	Personal goals
+profile/preferences	profile	Feedback preferences
+profile/reflections	profile	Personal notes
+profile/insights	profile profile/goals profile/preferences profile/reflections	Practice history
+profile/privacy	profile profile/goals profile/preferences profile/reflections profile/insights	Personal data export and erasure
+plans	platform accounts organizations context learning	Personal learning plans
+plans/definitions	plans	Plan contents
+plans/participants	plans plans/definitions	People on a plan
+plans/privacy	plans plans/definitions plans/participants	Personal data export and erasure
+mentoring	platform accounts organizations ai context learning reviews profile plans	Conversations with Hephaestus
+mentoring/conversations	mentoring	Conversation history
+mentoring/sessions	mentoring mentoring/conversations	Active sessions
+mentoring/privacy	mentoring mentoring/conversations mentoring/sessions	Personal data export and erasure
+evaluation	platform accounts organizations ai context learning reviews mentoring	Evaluation of review results
+evaluation/traces	evaluation	Recorded calls
+evaluation/cases	evaluation	Evaluation examples
+evaluation/configurations	evaluation evaluation/traces evaluation/cases	Evaluation settings
+evaluation/runs	evaluation evaluation/traces evaluation/cases evaluation/configurations	Execution and results
+evaluation/judgments	evaluation evaluation/traces evaluation/cases evaluation/configurations evaluation/runs	Assessment of results
+evaluation/studies	evaluation evaluation/traces evaluation/cases evaluation/configurations evaluation/runs evaluation/judgments	Research studies
+evaluation/privacy	evaluation evaluation/traces evaluation/cases evaluation/configurations evaluation/runs evaluation/judgments evaluation/studies	Personal data export and erasure
+operations	platform accounts organizations ai context notifications learning reviews profile plans mentoring evaluation	Installation and maintenance
+operations/installation	operations	Instance setup
+operations/health	operations	Service status
+operations/recovery	operations	Restore access
+operations/contributors	operations	Project contributors
+operations/releases	operations operations/health	Available updates
+operations/privacy	operations operations/installation operations/health operations/recovery operations/contributors operations/releases	Personal data export and erasure
+profile/ProfileChanges.java	profile profile/goals	Profile entry point
+profile/ProfileController.java	profile	Profile entry point
+profile/ProfileDTO.java	profile profile/goals	Profile entry point
+profile/Profiles.java	profile profile/goals profile/preferences profile/reflections profile/privacy	Profile entry point
+areas/accounts/account	accounts	Web area
+areas/accounts/signin	accounts	Web area
+areas/accounts/sessions	accounts	Web area
+areas/accounts/clients	accounts	Web area
+areas/accounts/privacy	accounts	Web area
+areas/ai/models	ai	Web area
+areas/ai/budgets	ai	Web area
+areas/ai/usage	ai	Web area
+domain/ai	ai	Shared web code
+areas/context/items	context	Web area
+areas/context/people	context	Web area
+areas/context/connections	context	Web area
+domain/integrations	context	Shared web code
+domain/items	context	Shared web code
+domain/people	context	Shared web code
+domain/evidence	context	Shared web code
+areas/evaluation/traces	evaluation	Web area
+areas/evaluation/cases	evaluation	Web area
+areas/evaluation/runs	evaluation	Web area
+areas/evaluation/studies	evaluation	Web area
+areas/learning/competencies	learning	Web area
+areas/learning/material	learning	Web area
+areas/learning/catalog	learning	Web area
+domain/learning	learning	Shared web code
+areas/mentoring/conversations	mentoring	Web area
+areas/mentoring/plans	mentoring	Web area
+domain/feedback	mentoring	Shared web code
+areas/notifications/subscriptions	notifications	Web area
+areas/notifications/delivery	notifications	Web area
+areas/operations/installation	operations	Web area
+areas/operations/releases	operations	Web area
+areas/operations/health	operations	Web area
+areas/operations/recovery	operations	Web area
+areas/organizations/organization	organizations	Web area
+areas/organizations/workspaces	organizations	Web area
+areas/organizations/membership	organizations	Web area
+domain/workspaces	organizations	Shared web code
+areas/platform/audit	platform	Web area
+areas/platform/navigation	platform	Web area
+domain/navigation	platform	Shared web code
+areas/profile/overview	profile	Web area
+areas/profile/goals	profile	Web area
+areas/profile/reflections	profile	Web area
+areas/profile/preferences	profile	Web area
+areas/reviews/runs	reviews	Web area
+areas/reviews/checks	reviews	Web area
+areas/reviews/findings	reviews	Web area
+areas/reviews/disputes	reviews	Web area
+areas/reviews/workflows	reviews	Web area
+domain/reviews	reviews	Shared web code

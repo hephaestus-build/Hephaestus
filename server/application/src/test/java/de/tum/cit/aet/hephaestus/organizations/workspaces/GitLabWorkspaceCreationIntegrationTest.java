@@ -94,6 +94,7 @@ import org.springframework.context.ApplicationListener;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.event.ApplicationEventMulticaster;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -517,16 +518,19 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     @Test
-    void shouldRefuseWhenTheCallerHasTwoIdentitiesOnTheDefaultInstance() {
-        Consumer<HttpHeaders> linkedTwice =
-                gitLabCaller("twice", gitLabInstance(DEFAULT_INSTANCE), gitLabInstance("HTTPS://GitLab.LRZ.de:443"));
+    void shouldRefuseASecondGitLabIdentityBeforeTheCallerCanCreateAnAmbiguousWorkspace() {
+        var caller = gitLabCallerWithMirror("twice");
+        var same = gitLabInstance("HTTPS://GitLab.LRZ.de:443");
+        assertThat(same.getId()).isEqualTo(caller.scmUser().getServerId());
 
-        startWithGroup(linkedTwice, "gitlab-ambiguous", DEFAULT_INSTANCE)
-                .expectStatus()
-                .isEqualTo(409)
-                .expectBody(Void.class);
+        var second = new Identity();
+        second.setAccount(accountRepository.findById(caller.accountId()).orElseThrow());
+        second.setServerId(persistedId(same.getId()));
+        second.setProviderUserKey("70001");
 
-        assertThat(connectionsOf("gitlab-ambiguous")).isEmpty();
+        assertThatThrownBy(() -> identityRepository.saveAndFlush(second))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasStackTraceContaining("uk_identity_account_provider");
     }
 
     @Test

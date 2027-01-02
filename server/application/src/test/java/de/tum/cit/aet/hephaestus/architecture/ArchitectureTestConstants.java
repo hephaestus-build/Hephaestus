@@ -60,6 +60,7 @@ public final class ArchitectureTestConstants {
         BASE_PACKAGE + ".ai..",
         BASE_PACKAGE + ".mentoring.conversations",
         BASE_PACKAGE + ".mentoring.conversations.[adapter|spi|turn|web]..",
+        BASE_PACKAGE + ".mentoring.sessions.web..",
         BASE_PACKAGE + ".mentoring.[sessions|privacy].adapter..",
         BASE_PACKAGE + ".plans.privacy.."
     };

@@ -6,11 +6,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetHold;
 import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetService;
 import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetService.MonthWindow;
+import de.tum.cit.aet.hephaestus.ai.budgets.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.ai.budgets.WorkspaceBudgets;
 import de.tum.cit.aet.hephaestus.ai.models.LlmCallPool;
 import de.tum.cit.aet.hephaestus.ai.models.LlmCallPoolRepository;
+import de.tum.cit.aet.hephaestus.ai.models.LlmPriceSnapshot;
+import de.tum.cit.aet.hephaestus.ai.models.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.ai.models.spi.ModelKind;
-import de.tum.cit.aet.hephaestus.ai.usage.spi.UsagePricingState;
+import de.tum.cit.aet.hephaestus.ai.models.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
@@ -274,8 +277,8 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
         var completion = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
-                () -> assertThat(recorder.complete(
-                                first, workspace, new LlmUsageRecorder.CallUsage(50_000, 0, 0, 0, 0, 0)))
+                () -> assertThat(
+                                recorder.complete(first, workspace, new LlmUsageEvent.CallUsage(50_000, 0, 0, 0, 0, 0)))
                         .isTrue());
 
         var next = CompletableFuture.supplyAsync(
@@ -303,7 +306,7 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
         UUID id = Objects.requireNonNull(open(workspace, SHARED, DIME).call());
         transactions.executeWithoutResult(tx -> budgets.purge(workspace));
         transactions.executeWithoutResult(
-                tx -> recorder.complete(id, workspace, new LlmUsageRecorder.CallUsage(1, 0, 0, 0, 0, 0)));
+                tx -> recorder.complete(id, workspace, new LlmUsageEvent.CallUsage(1, 0, 0, 0, 0, 0)));
         assertThat(jdbc.queryForList("SELECT purse FROM public.llm_workspace_budgets(?, NULL)", workspace))
                 .isEmpty();
     }
@@ -343,14 +346,14 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         // 50,000 input tokens at $2.00 per million cost $0.10.
         transactions.executeWithoutResult(
-                tx -> recorder.complete(first, workspace, new LlmUsageRecorder.CallUsage(50_000, 0, 0, 0, 0, 0)));
+                tx -> recorder.complete(first, workspace, new LlmUsageEvent.CallUsage(50_000, 0, 0, 0, 0, 0)));
         assertThat((BigDecimal) row(first).get("cost_usd")).isEqualByComparingTo("0.10");
         var second = open(workspace, OWN_PROVIDER, new BigDecimal("0.30"));
         assertThat(second.verdict()).isEqualTo(LlmBudgetHold.FITS);
 
         // The proxy ends a call that it refused before the send at zero.
         transactions.executeWithoutResult(tx ->
-                recorder.complete(Objects.requireNonNull(second.call()), workspace, LlmUsageRecorder.CallUsage.NONE));
+                recorder.complete(Objects.requireNonNull(second.call()), workspace, LlmUsageEvent.CallUsage.NONE));
         assertThat(open(workspace, OWN_PROVIDER, new BigDecimal("0.90")).verdict())
                 .isEqualTo(LlmBudgetHold.FITS);
     }
@@ -370,7 +373,7 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
         UUID id = Objects.requireNonNull(
                 open(workspace, OWN_PROVIDER, BigDecimal.ONE).call());
         assertCurrentSpend(workspace);
-        var measured = new LlmUsageRecorder.CallUsage(300_000, 0, 0, 0, 0, 0);
+        var measured = new LlmUsageEvent.CallUsage(300_000, 0, 0, 0, 0, 0);
         transactions.executeWithoutResult(tx -> recorder.complete(id, workspace, measured));
         assertCurrentSpend(workspace);
         transactions.executeWithoutResult(tx -> recorder.complete(id, workspace, measured));
@@ -398,7 +401,7 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(open(workspace, OWN_PROVIDER, DIME).verdict()).isEqualTo(LlmBudgetHold.FITS);
         assertCurrentSpend(workspace);
         transactions.executeWithoutResult(
-                tx -> recorder.complete(id, workspace, new LlmUsageRecorder.CallUsage(300_000, 0, 0, 0, 0, 0)));
+                tx -> recorder.complete(id, workspace, new LlmUsageEvent.CallUsage(300_000, 0, 0, 0, 0, 0)));
         assertCurrentSpend(workspace);
         assertThat(open(workspace, OWN_PROVIDER, new BigDecimal("0.90")).verdict())
                 .isEqualTo(LlmBudgetHold.FITS);
@@ -425,7 +428,7 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
     void shouldRefuseEveryCallOfACappedPurseWhoseMonthHasACallOfUnknownCost() {
         long workspace = workspace("hold-unknown", null, "1.00");
         // A call of an unpriced model without a bound: nobody can say what it cost.
-        transactions.executeWithoutResult(tx -> recorder.open(new LlmUsageRecorder.OpenCall(
+        transactions.executeWithoutResult(tx -> recorder.open(new LlmUsageEvent.OpenCall(
                 workspace,
                 "MODEL_CAPABILITY_PROBE",
                 UsageSourceType.PROBE,
@@ -536,9 +539,9 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
         }));
     }
 
-    private static LlmUsageRecorder.OpenCall call(
+    private static LlmUsageEvent.OpenCall call(
             long workspace, LlmPriceSnapshot price, BigDecimal bound, Instant settleAfter) {
-        return new LlmUsageRecorder.OpenCall(
+        return new LlmUsageEvent.OpenCall(
                 workspace,
                 UsageSourceType.MENTOR_ATTEMPT.name(),
                 UsageSourceType.MENTOR_ATTEMPT,

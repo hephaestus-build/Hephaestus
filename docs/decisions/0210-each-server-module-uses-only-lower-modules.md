@@ -77,7 +77,7 @@ This table gives their order, from low to high. Every module can use the platfor
 - Each module declares the modules that it can use in its `package-info.java`.
   `ModulithVerificationTest` refuses a use that is not declared, a cycle, and a type outside the named interfaces.
   `foreign-uses.txt` lists the exceptions for types.
-- The `# server` rows of `target-modules.tsv` hold the order of the modules and of their parts.
+- The [module list](../../architecture/modules.tsv) gives each module and part its direct dependencies.
   `ModulithVerificationTest` refuses a declaration that this order forbids.
 - `ServerPartsArchTest.shouldOnlyUseLowerServerParts` refuses a new use of a higher part or of another tool, and a new folder that is no part.
   `server-parts.txt` lists the uses and folders that remain. `vp run gate:architecture-debt` refuses a longer list.

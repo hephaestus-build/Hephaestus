@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.ai.budgets.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetDecision;
 import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetService;
+import de.tum.cit.aet.hephaestus.ai.budgets.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.ai.budgets.WorkspaceBudgets;
 import de.tum.cit.aet.hephaestus.ai.models.CompleteLlmModelPriceRequestDTO;
 import de.tum.cit.aet.hephaestus.ai.models.LlmConnection;
@@ -16,9 +17,11 @@ import de.tum.cit.aet.hephaestus.ai.models.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelService;
+import de.tum.cit.aet.hephaestus.ai.models.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.ai.models.PricingMode;
+import de.tum.cit.aet.hephaestus.ai.models.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.ai.models.spi.ModelKind;
-import de.tum.cit.aet.hephaestus.ai.usage.spi.UsagePricingState;
+import de.tum.cit.aet.hephaestus.ai.models.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
@@ -199,8 +202,8 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         UUID review = sample.sourceType() == UsageSourceType.REVIEW_JOB
                 ? Objects.requireNonNullElseGet(sample.reviewId(), () -> review(workspaceId))
                 : null;
-        UUID call = Objects.requireNonNull(
-                transactionTemplate.execute(status -> recorder.open(new LlmUsageRecorder.OpenCall(
+        UUID call =
+                Objects.requireNonNull(transactionTemplate.execute(status -> recorder.open(new LlmUsageEvent.OpenCall(
                         workspaceId,
                         sample.jobType(),
                         sample.sourceType(),
@@ -217,7 +220,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 call,
                 workspaceId,
                 verified
-                        ? new LlmUsageRecorder.CallUsage(
+                        ? new LlmUsageEvent.CallUsage(
                                 sample.inputTokens(),
                                 sample.outputTokens(),
                                 sample.cacheReadTokens(),
@@ -510,7 +513,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Workspace workspace = setupWorkspace("ledger-cross-bound");
         BudgetFixtures.choose(fixtureRows, workspace.getId(), "INSTANCE", new BigDecimal("1.50"));
         LlmPriceSnapshot price = pricedInstance("1000.00", "0.00"); // $1.00 per 1000 input tokens
-        transactionTemplate.executeWithoutResult(status -> recorder.open(new LlmUsageRecorder.OpenCall(
+        transactionTemplate.executeWithoutResult(status -> recorder.open(new LlmUsageEvent.OpenCall(
                 workspace.getId(),
                 "RUNTIME_REVIEW",
                 UsageSourceType.REVIEW_JOB,

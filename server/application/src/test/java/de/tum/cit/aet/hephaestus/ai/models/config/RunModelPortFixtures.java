@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.ai.models.config;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.ai.budgets.LlmAdmissionService;
+import de.tum.cit.aet.hephaestus.ai.budgets.config.RunModelAdmissionAdapter;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.ai.models.run.model.FrozenRunModel;
 import de.tum.cit.aet.hephaestus.ai.models.run.model.ModelPin;

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.ai.privacy.runtime;
 
-import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageRecorder;
+import de.tum.cit.aet.hephaestus.ai.budgets.LlmUsageRecorder;
 import java.util.Collection;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;

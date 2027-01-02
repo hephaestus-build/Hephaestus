@@ -10,6 +10,7 @@ import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.ai.budgets.LlmModelCapabilityProbe;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.LlmConnectionPlatform;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;

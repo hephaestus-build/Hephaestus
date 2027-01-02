@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.account.spi.CommittedConsentQuery.Cons
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.ai.models.ModelLimits;
 import de.tum.cit.aet.hephaestus.ai.models.PricingMode;
+import de.tum.cit.aet.hephaestus.ai.models.config.PersonalModelSlot;
 import de.tum.cit.aet.hephaestus.ai.models.run.personal.PersonalAdmission;
 import de.tum.cit.aet.hephaestus.ai.models.run.personal.PersonalReadiness;
 import de.tum.cit.aet.hephaestus.ai.models.run.personal.PersonalResultAuthority;
@@ -63,7 +64,7 @@ class PersonalAdmissionPolicyTest extends BaseUnitTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("ineligibleSlots")
-    void shouldNotBeSetUpWhenNoAssignedModelIsEligible(String row, PersonalAdmissionPolicy.Slot slot) {
+    void shouldNotBeSetUpWhenNoAssignedModelIsEligible(String row, PersonalModelSlot slot) {
         assertThat(admit(consent(AiChoice.IN_HOUSE_ONLY, Instant.now()), CAP, CAP, slot))
                 .isEqualTo(notSetUp());
     }
@@ -110,23 +111,23 @@ class PersonalAdmissionPolicyTest extends BaseUnitTest {
 
     @Test
     void shouldBillEveryRateOnlyWithAllFourRatesOrNoCharge() {
-        assertThat(PersonalAdmissionPolicy.billsEveryRate(price(PricingMode.PRICED, "1")))
+        assertThat(PersonalModelSlot.billsEveryRate(price(PricingMode.PRICED, "1")))
                 .isTrue();
-        assertThat(PersonalAdmissionPolicy.billsEveryRate(price(PricingMode.PRICED, null)))
+        assertThat(PersonalModelSlot.billsEveryRate(price(PricingMode.PRICED, null)))
                 .as("no cache-write rate")
                 .isFalse();
-        assertThat(PersonalAdmissionPolicy.billsEveryRate(price(PricingMode.NO_CHARGE, null)))
+        assertThat(PersonalModelSlot.billsEveryRate(price(PricingMode.NO_CHARGE, null)))
                 .isTrue();
-        assertThat(PersonalAdmissionPolicy.billsEveryRate(price(PricingMode.UNPRICED, null)))
+        assertThat(PersonalModelSlot.billsEveryRate(price(PricingMode.UNPRICED, null)))
                 .isFalse();
-        assertThat(PersonalAdmissionPolicy.billsEveryRate(null)).isFalse();
+        assertThat(PersonalModelSlot.billsEveryRate(null)).isFalse();
     }
 
     private static PersonalAdmission admit(
             @Nullable Consent consent,
             @Nullable BigDecimal shared,
             @Nullable BigDecimal account,
-            PersonalAdmissionPolicy.Slot... slots) {
+            PersonalModelSlot... slots) {
         return PersonalAdmissionPolicy.admit(42L, consent, shared, account, List.of(slots));
     }
 
@@ -142,11 +143,11 @@ class PersonalAdmissionPolicyTest extends BaseUnitTest {
         return new Consent(Account.Status.ACTIVE, choice, scopeAt);
     }
 
-    private static PersonalAdmissionPolicy.Slot slot(DataHandlingTier tier) {
+    private static PersonalModelSlot slot(DataHandlingTier tier) {
         return slot(tier, tier, true, tier == CLOUD ? 8L : 7L, true, LIMITS);
     }
 
-    private static PersonalAdmissionPolicy.Slot slot(
+    private static PersonalModelSlot slot(
             DataHandlingTier tier,
             DataHandlingTier declared,
             boolean enabled,
@@ -154,8 +155,7 @@ class PersonalAdmissionPolicyTest extends BaseUnitTest {
             boolean billsEveryRate,
             ModelLimits limits) {
         long model = tier == CLOUD ? 2L : 1L;
-        return new PersonalAdmissionPolicy.Slot(
-                tier, model, model * 10, declared, enabled, priceId, billsEveryRate, limits);
+        return new PersonalModelSlot(tier, model, model * 10, declared, enabled, priceId, billsEveryRate, limits);
     }
 
     private static PersonalRoute route(DataHandlingTier tier) {

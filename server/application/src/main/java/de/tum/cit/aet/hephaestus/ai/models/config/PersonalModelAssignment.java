@@ -61,7 +61,7 @@ public class PersonalModelAssignment {
     @Column(name = "changed_at", nullable = false)
     private Instant changedAt;
 
-    PersonalModelAssignment(DataHandlingTier tier, LlmModel model, Instant now) {
+    public PersonalModelAssignment(DataHandlingTier tier, LlmModel model, Instant now) {
         if (tier == DataHandlingTier.UNDECLARED) {
             throw new IllegalArgumentException("A personal conversation never runs on an undeclared model");
         }

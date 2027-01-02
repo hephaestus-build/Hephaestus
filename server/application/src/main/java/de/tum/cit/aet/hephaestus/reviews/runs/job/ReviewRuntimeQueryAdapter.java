@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.runs.job;
 
+import de.tum.cit.aet.hephaestus.ai.models.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.ai.usage.run.model.ReviewCallUsage;
 import de.tum.cit.aet.hephaestus.ai.usage.run.model.RunModelUsage;
-import de.tum.cit.aet.hephaestus.ai.usage.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRuntimeQuery;

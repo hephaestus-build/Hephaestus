@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.testconfig;
 import static org.mockito.Mockito.RETURNS_DEFAULTS;
 import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.ai.budgets.LlmModelCapabilityProbe;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelCapabilitiesDTO;
-import de.tum.cit.aet.hephaestus.ai.models.LlmModelCapabilityProbe;
 import de.tum.cit.aet.hephaestus.ai.models.ToolChoiceTestError;
 import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelCalls;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations;

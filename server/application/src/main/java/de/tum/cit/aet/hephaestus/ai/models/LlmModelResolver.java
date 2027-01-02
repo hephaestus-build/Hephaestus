@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.ai.models;
 
-import de.tum.cit.aet.hephaestus.ai.models.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelNames;
-import de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import java.util.Objects;
