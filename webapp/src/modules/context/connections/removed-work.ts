@@ -5,7 +5,7 @@ import { type WorkspaceTools, workTypeOf } from "@/modules/context/connections/w
 
 /**
  * What a removal erases and keeps, for its dialog. The server names each type of work by its key, and
- * the words are the tools' own. A list that cannot be shown is a failure, never an empty list, so the
+ * the words are the tools' own. What Hephaestus made from the work goes with it, for every tool. A list that cannot be shown is a failure, never an empty list, so the
  * admin does not remove without having read it.
  */
 export function removalState(
@@ -30,5 +30,13 @@ export function removalState(
 			},
 		};
 	}
-	return { ...shown, removes: words };
+	return {
+		...shown,
+		removes: [
+			...words,
+			"practice results and feedback about this work",
+			"answers in people’s conversations that can repeat this work",
+		],
+		undo: "If you add it again later, the practice results, feedback and answers do not come back.",
+	};
 }

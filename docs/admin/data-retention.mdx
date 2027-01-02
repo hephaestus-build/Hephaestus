@@ -145,6 +145,19 @@ A person who loses access to a repository can still read the feedback and Checks
 Hephaestus hides the quotes from the repository.
 The text can still describe the code and name its files and lines.
 
+## Repositories and projects that an admin removes
+
+An admin can remove a GitHub repository, or the kept work of a GitLab project.
+Hephaestus then deletes the Checks, the feedback and the answers in conversations about that work in this workspace.
+Three things are different:
+
+- If another connection of the workspace still reads the work, all of it stays. Other workspaces keep their own data.
+- Comments that Hephaestus wrote on that work stay in the tool. Hephaestus cannot remove them later, also not for the erasure of a person.
+- Work can be deleted in the tool before the removal. Its Checks, feedback and answers stay until their usual retention ends.
+
+A repository that leaves the workspace without an admin's removal here is not such a removal. Examples are a change of the GitHub App installation or of the GitLab group.
+Its Checks, feedback and answers keep their usual retention.
+
 ## Lost access to a Slack channel
 
 Hephaestus hides the threads of the channel from a person who can no longer open it.

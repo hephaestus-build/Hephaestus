@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads.Item
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads.Snapshot;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartList;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.PullRequestChecksSource;
@@ -38,6 +39,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.plan
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.net.URI;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -138,7 +140,9 @@ class GitHubRead implements WorkRead<GitHubScope>, ItemParts<GitHubScope> {
     public Optional<Integration.State> current(ConnectionClient client, String item, Optional<String> thread) {
         try {
             return read(client, item, thread);
-        } catch (WebClientResponseException.NotFound | WebClientResponseException.Gone gone) {
+        } catch (WebClientResponseException refusal) {
+            if (!(ProviderReply.classify(ProviderReply.signalOf(refusal), Instant.now())
+                    instanceof ProviderReply.NotFound)) throw refusal;
             // GitHub deleted the item or hides it from this connection, and our copy does not know it yet.
             return Optional.empty();
         }

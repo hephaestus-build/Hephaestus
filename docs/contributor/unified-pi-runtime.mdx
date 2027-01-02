@@ -287,8 +287,8 @@ When the item changed, its instructions say to tell the person, and to use the p
 Slack keeps each message, and its admins can read it. Thus a turn that answers there knows less than a turn in the app:
 
 - Its transcript, its opening and `messages` have only the messages of that direct message. The app conversation is not in them.
-- It gets no profile, no notes and no inbox.
-- The model has the tools `reply`, `end`, `messages` and `practices` (`allowed` in `runtime/src/mentoring/sessions/personal/kind.ts`). A call to another tool does not run.
+- It gets how the person wants feedback, but no goals, no notes and no inbox.
+- The model has the same tools as in the app. Its instructions (`directText` in `runtime/src/mentoring/sessions/session/session.ts`) say never to write feedback in the chat, and to give the link to Hephaestus.
 
 A turn in the app reads both parts. It gets each message of the direct message once.
 `runtime/test/session-door.ts` tests both directions.
@@ -414,6 +414,9 @@ The end of the retention of a Check publishes nothing.
 `DocumentLooksErasure` publishes `ItemsErased` for documents that are deleted in Outline, for a removed collection and for the end of the connection.
 The time starts when the first document was stored.
 A document that is only too old ends nothing.
+
+`RemovedRepositoryErasure` calls `ToolDisconnects.forgetItems` with the repository and its work when an admin removes the repository.
+The privacy journal keeps the end of the time, and a restore repeats it.
 
 The erasure of a person publishes `PersonWorkErased`, in pages of at most 1,000 names.
 A name is an item, or the code and history of a repository, which a look at a change reaches too.

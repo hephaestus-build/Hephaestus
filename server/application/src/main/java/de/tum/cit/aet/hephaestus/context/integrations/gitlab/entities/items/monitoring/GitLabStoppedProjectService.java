@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mon
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.UnusedRepositories;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RemovedRepositoryWork;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.ActiveGitLabStops;
@@ -10,15 +11,18 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.work
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntry;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -29,8 +33,7 @@ import org.springframework.web.server.ResponseStatusException;
  * A GitLab Stop keeps the repository item and the work the workspace indexed under it. This service lists those
  * stopped projects and removes the kept work of one on request. A removal names the receipt of the Stop it answers
  * and is checked under the connection lock that Stop and Add take, so a request prepared before a later Add and Stop
- * refuses instead of acting on the newer Stop. Practice reviews, results and feedback about the work keep their own
- * retention.
+ * refuses instead of acting on the newer Stop. What Hephaestus made from the work goes with it.
  */
 @Service
 @RequiredArgsConstructor
@@ -45,6 +48,8 @@ public class GitLabStoppedProjectService {
     private final UnusedRepositories unusedRepositories;
     private final ApplicationEventPublisher eventPublisher;
     private final PrivacyJournal journal;
+    private final ConversationContextLocks context;
+    private final ObjectProvider<RemovedRepositoryWork> derived;
 
     /**
      * A stopped project whose work the workspace keeps.
@@ -85,31 +90,33 @@ public class GitLabStoppedProjectService {
                     "This project was added or stopped again after the list was loaded. Reload and try again.");
         }
         unusedRepositories.lockForRemoval(List.of(project.projectId()));
+        context.exclude(List.of(workspaceId));
         // The project stays stopped, and the receipt is spent.
         if (!stops.stop(workspaceId, connectionId, project.nativeId(), null)) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT, "The project connection changed. Reload and try again.");
         }
+        // The native ID and the connection let a recovery stop the project again when its backup lacks the repository
+        // row or when the connection ended later.
+        Map<String, Object> refs = new HashMap<>(Map.of(
+                "workspaceId",
+                workspaceId,
+                "repositoryId",
+                project.projectId(),
+                "itemId",
+                project.itemId(),
+                "nativeId",
+                project.nativeId(),
+                "connectionId",
+                stopped.connectionId()));
+        derived.getObject()
+                .erase(workspaceId, connectionId, List.of(project.projectId()))
+                .ifPresent(through -> refs.put("copiesErasedThrough", through));
         // The workspace no longer monitors the source, so this unindexes its repository item.
         eventPublisher.publishEvent(
                 new RepositoryMonitoringChangedEvent(workspaceId, connectionId, List.of(project.projectId())));
         unusedRepositories.deleteIfUnused(project.projectId());
-        journal.record(
-                stopReceipt,
-                PrivacyJournalKind.REPOSITORY_REMOVED,
-                // The native ID and the connection let a recovery stop the project again when its backup lacks the
-                // repository row or when the connection ended later.
-                Map.of(
-                        "workspaceId",
-                        workspaceId,
-                        "repositoryId",
-                        project.projectId(),
-                        "itemId",
-                        project.itemId(),
-                        "nativeId",
-                        project.nativeId(),
-                        "connectionId",
-                        stopped.connectionId()));
+        journal.record(stopReceipt, PrivacyJournalKind.REPOSITORY_REMOVED, refs);
         audit.record(ConfigAuditEntry.deleted(
                 ConfigAuditEntityType.STOPPED_PROJECT_WORK,
                 project.nativeId(),

@@ -23,11 +23,12 @@ class RecoveryWorkspaceStepsTest extends BaseUnitTest {
         var purges = mock(RestoredWorkspacePurges.class);
         var repositories = mock(RestoredRepositoryRemovals.class);
         var steps = new RecoveryWorkspaceSteps(purges, mock(), repositories, mock(), mock());
+        var through = Instant.parse("2026-01-03T00:05:00Z");
         var facts = new ArrayList<Replay>();
         var owners = new ArrayList<Long>();
         for (long workspace : List.of(17L, 19L)) {
             when(purges.holds(workspace)).thenReturn(true);
-            when(repositories.removeStoppedProjectAgain(workspace, 11L, 12L, 13L, 14L))
+            when(repositories.removeStoppedProjectAgain(workspace, 11L, 12L, 13L, 14L, through))
                     .thenAnswer(invocation -> {
                         owners.add(OrganizationJobs.currentWorkspace().orElseThrow());
                         return true;
@@ -45,7 +46,9 @@ class RecoveryWorkspaceStepsTest extends BaseUnitTest {
                             "nativeId",
                             13L,
                             "connectionId",
-                            14L),
+                            14L,
+                            "copiesErasedThrough",
+                            through),
                     null,
                     null));
         }

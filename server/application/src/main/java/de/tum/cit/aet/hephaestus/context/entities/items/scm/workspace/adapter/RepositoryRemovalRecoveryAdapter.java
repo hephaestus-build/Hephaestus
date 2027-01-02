@@ -8,11 +8,13 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemQ
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.ProjectStops;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.UnusedRepositories;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RemovedRepositoryWork;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredRepositoryRemovals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.time.Instant;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -37,12 +39,13 @@ class RepositoryRemovalRecoveryAdapter implements RestoredRepositoryRemovals {
     private final ProjectStops stops;
     private final RecordedConnections connections;
     private final IdentityProviderLookup providers;
+    private final RemovedRepositoryWork derived;
     private final ApplicationEventPublisher events;
 
     @Override
     @Transactional
-    public void removeMonitorAgain(long workspaceId, long monitorId) {
-        removeMonitor(workspaceId, monitorId);
+    public void removeMonitorAgain(long workspaceId, long monitorId, @Nullable Instant copiesErasedThrough) {
+        removeMonitor(workspaceId, monitorId, copiesErasedThrough);
     }
 
     @Override
@@ -58,7 +61,8 @@ class RepositoryRemovalRecoveryAdapter implements RestoredRepositoryRemovals {
             long repositoryId,
             long itemId,
             @Nullable Long recordedNativeId,
-            @Nullable Long recordedConnectionId) {
+            @Nullable Long recordedConnectionId,
+            @Nullable Instant copiesErasedThrough) {
         var repository = work.repository(repositoryId).orElse(null);
         Long nativeId = repository == null ? recordedNativeId : Long.valueOf(repository.nativeId());
         if (recordedNativeId != null && !recordedNativeId.equals(nativeId))
@@ -94,8 +98,9 @@ class RepositoryRemovalRecoveryAdapter implements RestoredRepositoryRemovals {
         long owner = candidates.getFirst().connectionId();
         if (!stops.stopAgain(workspaceId, owner, nativeId))
             throw new IllegalStateException("The restored connection could not stop the project");
-        monitors.find(workspaceId, owner, nativeId).ifPresent(monitor -> removeMonitor(workspaceId, monitor.id()));
-        unindexAndDeleteOrphans(workspaceId, owner, List.of(repositoryId));
+        monitors.find(workspaceId, owner, nativeId)
+                .ifPresent(monitor -> removeMonitor(workspaceId, monitor.id(), copiesErasedThrough));
+        unindexAndDeleteOrphans(workspaceId, owner, List.of(repositoryId), copiesErasedThrough);
         return true;
     }
 
@@ -114,21 +119,25 @@ class RepositoryRemovalRecoveryAdapter implements RestoredRepositoryRemovals {
     }
 
     /** The live removal's own write, events and orphan sweep. */
-    private void removeMonitor(long workspaceId, long monitorId) {
+    private void removeMonitor(long workspaceId, long monitorId, @Nullable Instant copiesErasedThrough) {
         var monitor = monitors.find(monitorId).orElse(null);
         if (monitor == null || monitor.workspaceId() != workspaceId) return;
         List<Long> repositoryIds = monitors.removalRepositoryIds(monitorId);
         monitors.remove(workspaceId, monitorId);
         // Only the workspace's own set drops a monitor: one of another workspace is still there, and keeps its index.
         if (monitors.find(monitorId).isPresent()) return;
-        unindexAndDeleteOrphans(workspaceId, monitor.connectionId(), repositoryIds);
+        unindexAndDeleteOrphans(workspaceId, monitor.connectionId(), repositoryIds, copiesErasedThrough);
     }
 
     /**
      * The live removal's events and orphan sweep. The event names every repository: its handler removes the index item
      * of this workspace alone, and only where this workspace no longer monitors it, so another workspace keeps its own.
      */
-    private void unindexAndDeleteOrphans(long workspaceId, long connectionId, List<Long> repositoryIds) {
+    private void unindexAndDeleteOrphans(
+            long workspaceId, long connectionId, List<Long> repositoryIds, @Nullable Instant copiesErasedThrough) {
+        // The unindexing takes the connection off the work, and this finds the work by it.
+        if (copiesErasedThrough != null)
+            derived.eraseAgain(workspaceId, connectionId, repositoryIds, copiesErasedThrough);
         if (!repositoryIds.isEmpty())
             events.publishEvent(new RepositoryMonitoringChangedEvent(workspaceId, connectionId, repositoryIds));
         repositoryIds.forEach(unusedRepositories::deleteIfUnused);

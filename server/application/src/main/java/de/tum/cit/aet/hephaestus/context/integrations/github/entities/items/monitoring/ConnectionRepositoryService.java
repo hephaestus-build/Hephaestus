@@ -110,7 +110,7 @@ public class ConnectionRepositoryService {
                         List.of("github.issue", "github.pull_request"),
                         List.of(
                                 "The work stays in GitHub.",
-                                "Practice results and feedback about this work stay until their own retention ends."));
+                                "Comments that Hephaestus already wrote stay in GitHub, and Hephaestus can’t remove them later."));
     }
 
     public AvailableRepositoriesDTO available(long workspaceId, long connectionId, String fullName) {

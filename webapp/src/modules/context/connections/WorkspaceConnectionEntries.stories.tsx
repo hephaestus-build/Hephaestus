@@ -35,9 +35,18 @@ const legacy = entry("acme/platform/legacy", {
 });
 
 const ENDING = {
-	removes: ["merge requests", "issues", "commits"],
-	keeps: ["Practice reviews and feedback about this work stay."],
-	undo: "To read it again, add the project. Hephaestus then imports its work again.",
+	removes: [
+		"merge requests",
+		"issues",
+		"practice results and feedback about this work",
+		"answers in people’s conversations that can repeat this work",
+	],
+	keeps: [
+		"The work stays in GitLab.",
+		"Comments that Hephaestus already wrote stay in GitLab, and Hephaestus can’t remove them later.",
+		"To delete nothing, leave the project paused.",
+	],
+	undo: "If you add it again later, the practice results, feedback and answers do not come back.",
 };
 
 /**

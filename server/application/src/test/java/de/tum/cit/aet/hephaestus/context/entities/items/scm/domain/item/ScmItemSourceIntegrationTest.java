@@ -1949,7 +1949,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRefuseSourceAndDeliveryOfAStoppedGitLabProjectAndKeepItsHistoryThroughRemove() {
+    void shouldRefuseSourceAndDeliveryOfAStoppedGitLabProjectAndEraseItsChecksOnlyOnRemove() {
         var fixture = fixture(IdentityProviderType.GITLAB);
         long workspaceId = fixture.workspace().getId();
         var issue = progressIssue(fixture, 72, null);
@@ -1986,6 +1986,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             assertThat(stopped)
                     .singleElement()
                     .satisfies(project -> assertThat(project.itemId()).isEqualTo(holder.itemId()));
+            assertThat(checks.findById(check.getId())).isPresent();
             OrganizationJobs.workspace(workspaceId)
                     .run(() -> stoppedProjects.removeStoppedProject(
                             workspaceId,
@@ -1997,7 +1998,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                     .hasValueSatisfying(
                             removed -> assertThat(removed.getRemovedAt()).isNotNull());
             assertThat(stored.repository(fixture.repository().id())).isEmpty();
-            assertThat(checks.findById(check.getId())).isPresent();
+            assertThat(checks.findById(check.getId())).isEmpty();
             assertThat(WorkFixtures.item(itemRows, workspaceId, item.itemId())).isPresent();
         });
     }

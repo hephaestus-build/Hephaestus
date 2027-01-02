@@ -95,6 +95,15 @@ class ConnectionProjectControllerIntegrationTest extends AbstractWorkspaceIntegr
                     .jsonPath("$.can")
                     .isEqualTo(List.of("resume", "end"));
         expectConflict(end(workspace, read));
+        request(HttpMethod.GET, workspace, connectionId, "/" + NATIVE_ID)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.ending.keeps")
+                .isEqualTo(List.of(
+                        "The work stays in GitLab.",
+                        "Comments that Hephaestus already wrote stay in GitLab, and Hephaestus can’t remove them later.",
+                        "To delete nothing, leave the project paused."));
 
         String paused = version();
         end(workspace, paused).expectStatus().isNoContent().expectBody(Void.class);

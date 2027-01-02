@@ -71,6 +71,25 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
             """)
     List<Selection> roots(long workspaceId, @Nullable Long connectionId, Long[] ids);
 
+    record HeldItem(long itemId, String kind) {}
+
+    /** These repositories and the work in them, without what another connection of the workspace reads too. */
+    @NativeQuery("""
+            WITH RECURSIVE held(item_id) AS (
+                SELECT root.id\s""" + ROOTS + """
+                WHERE root.workspace_id=:workspaceId AND c.connection_id=:connectionId
+                  AND place.id=ANY(CAST(:ids AS bigint[]))
+                UNION
+                SELECT c.item_id FROM item_connection c JOIN held h ON c.parent_item_id=h.item_id
+                WHERE c.workspace_id=:workspaceId AND c.connection_id=:connectionId
+            )
+            SELECT i.id,i.kind FROM item i JOIN held h ON h.item_id=i.id
+            WHERE i.workspace_id=:workspaceId AND NOT EXISTS (SELECT FROM item_connection other
+                WHERE other.workspace_id=:workspaceId AND other.item_id=i.id AND other.connection_id<>:connectionId)
+            ORDER BY i.id
+            """)
+    List<HeldItem> onlyOf(long workspaceId, long connectionId, Long[] ids);
+
     /** Each item that lies in no other item: a repository, and work such as a project of an organization. */
     @NativeQuery("""
             SELECT i.workspace_id,c.connection_id,i.id,i.kind FROM item i

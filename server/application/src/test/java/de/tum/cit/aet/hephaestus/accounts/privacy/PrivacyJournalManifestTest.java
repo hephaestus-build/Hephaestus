@@ -48,7 +48,7 @@ class PrivacyJournalManifestTest {
     }
 
     @Test
-    void shouldAcceptTheCopyCutoffOfAnErasedChannelInTheFutureButNotItsErasure() {
+    void shouldAcceptTheCopyCutoffOfAnErasureInTheFutureButNotTheErasure() {
         var now = Instant.parse("2026-12-19T13:00:00Z");
         var kind = PrivacyJournalKind.SLACK_CHANNEL_ERASED;
         assertThat(PrivacyJournalReferences.hasFutureEvent(
@@ -56,6 +56,11 @@ class PrivacyJournalManifestTest {
                 .isFalse();
         assertThat(PrivacyJournalReferences.hasFutureEvent(kind, Map.of("erasedAt", now.plusSeconds(1)), now))
                 .isTrue();
+        Map<String, Object> removal =
+                Map.of("workspaceId", 37L, "monitorId", 9L, "copiesErasedThrough", now.plusSeconds(300));
+        assertThat(readBack(PrivacyJournalKind.REPOSITORY_REMOVED, removal)).isEqualTo(removal);
+        assertThat(PrivacyJournalReferences.hasFutureEvent(PrivacyJournalKind.REPOSITORY_REMOVED, removal, now))
+                .isFalse();
     }
 
     @Test

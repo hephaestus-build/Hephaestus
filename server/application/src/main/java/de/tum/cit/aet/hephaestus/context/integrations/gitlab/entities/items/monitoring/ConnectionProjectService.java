@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceConte
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -129,15 +130,16 @@ public class ConnectionProjectService {
                         .find(workspaceId, other.getConnectionId())
                         .filter(found -> found.isAt(server))
                         .isPresent());
-        return readElsewhere
-                ? new ProjectEndingDTO(
-                        List.of(),
-                        List.of("Another connection still includes this project, so its work stays in Hephaestus."))
-                : new ProjectEndingDTO(
-                        List.of(ItemKind.GITLAB_WORK_ITEM, ItemKind.GITLAB_MERGE_REQUEST),
-                        List.of(
-                                "The work stays in GitLab.",
-                                "Practice results and feedback about this work stay until their own retention ends."));
+        if (readElsewhere)
+            return new ProjectEndingDTO(
+                    List.of(),
+                    List.of("Another connection still includes this project, so its work stays in Hephaestus."));
+        var keeps = new ArrayList<String>();
+        keeps.add("The work stays in GitLab.");
+        keeps.add("Comments that Hephaestus already wrote stay in GitLab, and Hephaestus can’t remove them later.");
+        if (project.can().contains(GitLabProjectAction.RESUME))
+            keeps.add("To delete nothing, leave the project paused.");
+        return new ProjectEndingDTO(List.of(ItemKind.GITLAB_WORK_ITEM, ItemKind.GITLAB_MERGE_REQUEST), keeps);
     }
 
     /** As {@link AvailableProjects#page}, without the projects that this connection includes. */

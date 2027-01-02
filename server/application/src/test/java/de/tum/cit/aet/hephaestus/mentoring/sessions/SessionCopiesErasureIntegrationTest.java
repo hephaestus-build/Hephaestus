@@ -309,6 +309,9 @@ class SessionCopiesErasureIntegrationTest extends BaseIntegrationTest {
         var outline = OutlineTestFixtures.connection(connections, scenario.workspace());
         var document = stored(OutlineTestFixtures.document(mirror, outline));
         everybodyRepeatsThem();
+        // A look at feedback about the document names the document, as a look at the document itself does.
+        stores.alsoSaidOf(workspace, colleague, OF_THIS_WORK, String.valueOf(document.getItemId()));
+        stores.alsoSaidOf(workspace, colleague, OF_OTHER_WORK, OTHER_ITEM);
 
         switch (end) {
             case DELETED_IN_OUTLINE ->
@@ -319,7 +322,9 @@ class SessionCopiesErasureIntegrationTest extends BaseIntegrationTest {
             case DISCONNECTED -> disconnect(outline);
         }
 
-        assertOnlyThisWorkspaceForgot();
+        assertThat(stores.of(workspace, developer)).containsExactly(UNRELATED);
+        assertThat(stores.of(workspace, colleague)).containsExactly(UNRELATED, OF_OTHER_WORK);
+        assertThat(stores.of(otherWorkspace, elsewhere)).containsExactly(REPEATED, UNRELATED);
     }
 
     @Test

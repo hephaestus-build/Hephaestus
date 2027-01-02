@@ -174,7 +174,9 @@ final class PrivacyJournalReferences {
                                     && identity.linkedAt().isAfter(now))) return true;
             if (!(entry.getValue() instanceof Instant time) || !time.isAfter(now)) continue;
             if (kind == PrivacyJournalKind.CONNECTION_REMOVED && entry.getKey().equals("eraseAfter")) continue;
-            if ((kind == PrivacyJournalKind.SLACK_CHANNEL_ERASED || kind == PrivacyJournalKind.SLACK_MESSAGE_CHANGED)
+            if ((kind == PrivacyJournalKind.SLACK_CHANNEL_ERASED
+                            || kind == PrivacyJournalKind.SLACK_MESSAGE_CHANGED
+                            || kind == PrivacyJournalKind.REPOSITORY_REMOVED)
                     && entry.getKey().equals("copiesErasedThrough")) continue;
             return true;
         }
@@ -232,7 +234,8 @@ final class PrivacyJournalReferences {
                 Set.of("keepTokenId", "keepSessionId", "sessionId", "browserSessionId", "tokenId", "grantId");
             // A fact that an earlier release recorded has no nativeId or no connectionId; recovery then stops only a
             // project that the restore names, on the server of its active connection.
-            case REPOSITORY_REMOVED -> Set.of("monitorId", "repositoryId", "itemId", "nativeId", "connectionId");
+            case REPOSITORY_REMOVED ->
+                Set.of("monitorId", "repositoryId", "itemId", "nativeId", "connectionId", "copiesErasedThrough");
             case MEMBERSHIP_ENDED -> Set.of("identities");
             case ACCOUNT_SUSPENDED -> Set.of("identities");
             // A person who chose before Hephaestus recorded the wording has none.
@@ -262,6 +265,9 @@ final class PrivacyJournalReferences {
         // The native ID and the connection of a stopped project come with its item: a removal of kept work or of a
         // monitor has neither.
         if ((refs.containsKey("nativeId") || refs.containsKey("connectionId")) && !refs.containsKey("itemId"))
+            return false;
+        // Only a removal by an admin erases copies, and it names the monitor or the item.
+        if (refs.containsKey("copiesErasedThrough") && !refs.containsKey("monitorId") && !refs.containsKey("itemId"))
             return false;
         if (refs.containsKey("repositoryId")) return !refs.containsKey("monitorId");
         return refs.containsKey("monitorId") && !refs.containsKey("itemId");

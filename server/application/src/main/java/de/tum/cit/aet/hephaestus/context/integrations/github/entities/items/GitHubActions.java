@@ -276,11 +276,11 @@ public class GitHubActions {
     private final class Send implements ActionHandler.Reversible<GitHubActions.Target> {
         private final Change<Write, Optional<Location>> operation;
 
-        private Conversation conversation(ReadClient client, GitHubActions.Target target) {
+        private Optional<Conversation> conversation(ReadClient client, GitHubActions.Target target) {
             var principal = client.principal();
-            var subject = subjects.find(principal.workspace(), principal.connection(), Long.parseLong(target.item()))
-                    .orElseThrow();
-            return new Conversation(subject.nameWithOwner(), subject.number(), target.review(), Optional.empty());
+            return subjects.find(principal.workspace(), principal.connection(), Long.parseLong(target.item()))
+                    .map(subject -> new Conversation(
+                            subject.nameWithOwner(), subject.number(), target.review(), Optional.empty()));
         }
 
         private boolean belongs(
@@ -298,7 +298,8 @@ public class GitHubActions {
         public PerformResult perform(Action<GitHubActions.Target, ActionClient> action) {
             var target = action.target();
             var client = action.client();
-            var work = conversation(client, target);
+            var work = conversation(client, target).orElse(null);
+            if (work == null) return Failure.REFUSED;
             var id = operation == GitHubRequests.REPLY
                     ? target.parent()
                     : target.message().map(Location::object);
@@ -321,7 +322,7 @@ public class GitHubActions {
         public FindResult find(Action<GitHubActions.Target, ConnectionClient> action) {
             var target = action.target();
             var client = action.client();
-            var work = conversation(client, target);
+            var work = conversation(client, target).orElseThrow();
             boolean reacting = operation == GitHubRequests.REACT;
             var at = reacting
                     ? new Conversation(
@@ -368,7 +369,9 @@ public class GitHubActions {
         public UndoResult undo(PerformedAction<GitHubActions.Target, ActionClient> action) {
             var client = action.client();
             var location = action.locations().getFirst();
-            var work = conversation(client, action.original().target());
+            var work = conversation(client, action.original().target()).orElse(null);
+            // An admin can have removed the repository since.
+            if (work == null) return UndoResult.REFUSED;
             boolean reaction = operation == GitHubRequests.REACT;
             var thread = reaction ? Optional.of(location.place()) : Optional.<String>empty();
             var at = new Conversation(

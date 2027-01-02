@@ -117,7 +117,7 @@ Restrict access to the recovery log and keep it while the oldest retained backup
 | `SLACK_CHANNEL_ERASED` | `workspaceId`, `channelId`, and optionally `erasedAt`, `copiesErasedThrough`, `collected` | `slack.channel_erased` |
 | `SLACK_MESSAGE_CHANGED` | `workspaceId`, `change`, `messageId`, `slackTeamId`, `channelId` and `message` for a message in a channel. A fact of an earlier release has only `messageId` of the last four. For a direct message to Hephaestus: `slackTeamId`, `channelId`, `message` and `through` instead of `messageId`. For a deleted message in a thread that sessions could read, also `itemId`, `postedAt` and `copiesErasedThrough` | the fact's object in the journal bucket: the event `slack.message_changed` carries only `messageId` |
 | `SLACK_PARTICIPANT_WITHDRAWN` | `workspaceId`, `slackTeamId`, `slackUserIds`, `scope`, `decidedAt` | the journal event |
-| `REPOSITORY_REMOVED` | `workspaceId` and one of `monitorId`, `repositoryId`, or `repositoryId` with `itemId` and optionally `nativeId`, `connectionId` | the journal event |
+| `REPOSITORY_REMOVED` | `workspaceId` and one of `monitorId`, `repositoryId`, or `repositoryId` with `itemId` and optionally `nativeId`, `connectionId`. With `monitorId` or `itemId`, optionally also `copiesErasedThrough` | the journal event |
 | `PERSON_ERASED` | `identities`, `externalCopiesRemoved`, and optionally `accountId`, `externalCopiesUnconfirmed`, `copyDigests` | `account.deleted` for a self-deletion |
 | `ACCOUNT_ERASED` | `accountId` | the journal event |
 | `NAMESPACE_ERASED` | `workspaceId`, `connectionIds` | the fact's object in the journal bucket: the event does not carry `connectionIds` |
@@ -215,6 +215,9 @@ Rules for these kinds:
   With `monitorId`, the repository leaves the workspace's monitor list.
   With `repositoryId` and `itemId`, recovery stops the GitLab project and removes the work that the workspace kept.
   With `repositoryId` alone, the work that the workspace kept of the repository is removed.
+  With `copiesErasedThrough`, recovery also deletes the practice results, the feedback and the answers in conversations about that work.
+  It deletes only answers up to that time.
+  The fact has no such time if the tool withdrew the repository.
   `nativeId` identifies the GitLab project even if the backup lacks the repository.
   If an older fact omits `nativeId`, recovery uses the restored repository.
   `connectionId` identifies the GitLab connection, even after a disconnect.

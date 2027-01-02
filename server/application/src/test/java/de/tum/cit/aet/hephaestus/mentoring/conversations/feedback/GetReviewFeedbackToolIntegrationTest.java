@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.OwnChecks.Outcome;
 import de.tum.cit.aet.hephaestus.reviews.history.mcp.AdminReviewTools;
@@ -16,6 +17,9 @@ import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /** An admin's MCP client goes from a signal in {@code list_reviews} to the feedback and the answer of its person. */
@@ -72,6 +76,40 @@ class GetReviewFeedbackToolIntegrationTest extends AdminReviewTools {
         assertThat(check(LIST, ofReview).path("reviews")).isEmpty();
         assertThat(check(LIST, "{" + filter + "}").path("reviews")).isEmpty();
         assertThat(check(LIST, "{" + filter + ",\"daily\":true}").path("days")).isEmpty();
+    }
+
+    /** The access of the admin to the repository stays as it was. Only the repository leaves the workspace. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRefuseAnotherPersonsFeedbackWhenTheRepositoryLeaves(
+            boolean byAdmin, @Autowired WorkspaceRepositoryMonitorService repositories) {
+        var review = reviewed(readableWork(), Outcome.NOT_MET);
+        long ws = review.getWorkspaceId();
+        var shared = disputed(review, "This branch already handles the change.");
+        String piece = "{\"feedbackId\":\"%s\"}".formatted(shared);
+        String ofReview = "{\"reviewId\":\"%s\"}".formatted(review.getId());
+        assertThat(check(FEEDBACK, piece).toString()).contains("A recorded problem");
+        assertThat(check(ANSWERS, ofReview).toString()).contains("A recorded problem");
+        assertThat(check(LIST, ofReview).path("reviews")).isNotEmpty();
+        var connected = jdbc.sql("SELECT connection_id, server_id, native_id, name_with_owner"
+                        + " FROM github.connected_repository WHERE workspace_id = :ws")
+                .param("ws", ws)
+                .query()
+                .singleRow();
+        long connection = (Long) connected.get("connection_id");
+
+        var monitoring = fixtureSql.asWorkspaceCaller(repositories);
+        if (byAdmin)
+            monitoring.removeRepositoryFromMonitor(
+                    local.workspace().getWorkspaceSlug(), connection, (String) connected.get("name_with_owner"));
+        else
+            monitoring.removeDeletedRepository(
+                    ws, connection, (Long) connected.get("server_id"), (Long) connected.get("native_id"));
+
+        assertRefused(FEEDBACK, piece);
+        assertRefused(ANSWERS, ofReview);
+        assertRefused(COMPARISON, ofReview);
+        assertThat(check(LIST, ofReview).path("reviews")).isEmpty();
     }
 
     @Test

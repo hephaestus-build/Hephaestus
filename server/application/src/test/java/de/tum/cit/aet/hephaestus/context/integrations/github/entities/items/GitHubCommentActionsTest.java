@@ -214,6 +214,11 @@ class GitHubCommentActionsTest implements Requests.Transport, ActionsContract {
         assertThat(dispatcher.perform(correction, client, guards::add)).isEqualTo(posted);
         assertThat(messages.getLast().body()).startsWith("The check passed.");
         var remove = action("reply", "first", new ActionInput.Remove(thread, "first"));
+        when(subjects.find(1, 2, 4)).thenReturn(Optional.empty());
+        assertThat(dispatcher.undo(remove, client, guards::add))
+                .as("the workspace no longer has the repository, so the comment stays")
+                .isEqualTo(ActionHandler.UndoResult.REFUSED);
+        select();
         assertThat(dispatcher.undo(remove, client, guards::add)).isEqualTo(ActionHandler.UndoResult.UNDONE);
         assertThat(messages).hasSize(1);
         assertThat(dispatcher.undo(remove, client, guards::add))

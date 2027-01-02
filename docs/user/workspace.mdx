@@ -156,13 +156,22 @@ If **Include new projects** is off, people who had access only through that proj
 
 To remove the kept work of a paused GitLab project, select **Remove…** on it.
 This needs an active GitLab connection.
-Practice reviews, feedback, and conversations about that work keep their usual retention.
+
+When you remove a repository or a project, Hephaestus also deletes what it made from that work in this workspace:
+
+- the practice results and the feedback about it
+- the answers in people’s conversations that can repeat it
+
+They do not come back if you add the repository or project again.
+Comments that Hephaestus already wrote in that repository or project stay there, and Hephaestus can’t remove them later.
+It does remove a comment on other work if its conversation had read the removed work.
+Work can be deleted in GitHub or GitLab before the removal. What Hephaestus made from it then stays until the end of [its usual period](../admin/data-retention).
+To delete nothing of a GitLab project, leave it paused.
 
 :::caution
 
 **Remove** on a GitHub repository or a GitLab project removes it from this workspace.
 If no other workspace monitors or keeps the same repository, Hephaestus deletes its mirrored data.
-An answer about the repository that a member already has [stays in that member's conversation](./privacy.mdx#your-conversation).
 
 :::
 
@@ -387,7 +396,7 @@ The removal of feedback from your work waits, and continues after the resume.
 Its members cannot open it, and its data stays.
 Data still goes when its [retention period](/admin/data-retention) ends, or when a person deletes their own data.
 An admin's suspension does not keep a repository that someone removes from the GitHub App installation.
-It leaves the workspace at once, as with [removal by an admin](#stop-reading-a-repository-or-project).
+It leaves the workspace at once. The practice results, feedback and answers about its work keep their usual retention.
 
 If someone deletes a message in Slack, Hephaestus still erases the stored text of the message.
 If someone deletes a channel in Slack, it erases what it stored of the channel.

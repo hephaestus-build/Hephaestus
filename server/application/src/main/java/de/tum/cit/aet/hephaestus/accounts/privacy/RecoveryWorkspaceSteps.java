@@ -81,15 +81,17 @@ class RecoveryWorkspaceSteps {
      * @return {@code false} only for a stopped project that recovery cannot stop again
      */
     private boolean removeRepository(Replay fact, long workspaceId) {
+        Instant copiesErasedThrough = (Instant) fact.refs().get("copiesErasedThrough");
         if (fact.refs().containsKey("monitorId")) {
-            repositories.removeMonitorAgain(workspaceId, RecoveryOrder.id(fact, "monitorId"));
+            repositories.removeMonitorAgain(workspaceId, RecoveryOrder.id(fact, "monitorId"), copiesErasedThrough);
         } else if (fact.refs().containsKey("itemId")) {
             return repositories.removeStoppedProjectAgain(
                     workspaceId,
                     RecoveryOrder.id(fact, "repositoryId"),
                     RecoveryOrder.id(fact, "itemId"),
                     fact.refs().containsKey("nativeId") ? RecoveryOrder.id(fact, "nativeId") : null,
-                    fact.refs().containsKey("connectionId") ? RecoveryOrder.id(fact, "connectionId") : null);
+                    fact.refs().containsKey("connectionId") ? RecoveryOrder.id(fact, "connectionId") : null,
+                    copiesErasedThrough);
         } else {
             repositories.removeKeptWorkAgain(workspaceId, RecoveryOrder.id(fact, "repositoryId"));
         }

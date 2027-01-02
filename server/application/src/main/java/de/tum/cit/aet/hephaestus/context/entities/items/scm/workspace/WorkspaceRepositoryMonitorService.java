@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.InstallationConn
 import de.tum.cit.aet.hephaestus.context.connections.integrations.AuthMode;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.repository.events.RepositoryDeletedInToolEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.MonitoredRepositoriesConfirmedEvent;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RemovedRepositoryWork;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitors;
@@ -14,12 +15,14 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncSourceRequests;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLookup;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.telemetry.logging.LoggingUtils;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import io.micrometer.common.util.StringUtils;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -30,6 +33,7 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -60,6 +64,16 @@ public class WorkspaceRepositoryMonitorService {
     private final InstallationConnections installations;
     private final TransactionTemplate transactionTemplate;
     private final ManualRepositoryMonitorService manualAdds;
+    private final ConversationContextLocks context;
+    private final ObjectProvider<RemovedRepositoryWork> derived;
+
+    private enum End {
+        /** A GitLab Stop keeps the work that the workspace indexed, and what Hephaestus made from it. */
+        STOPPED,
+        REMOVED_BY_ADMIN,
+        /** The tool no longer gives it to the workspace, and can give it again. What Hephaestus made from it stays. */
+        GONE_AT_TOOL
+    }
 
     public void addRepositoryToMonitor(String slug, long connectionId, String nameWithOwner)
             throws RepositoryAlreadyMonitoredException, EntityNotFoundException {
@@ -130,13 +144,13 @@ public class WorkspaceRepositoryMonitorService {
 
             MonitorRemoval removal = removalOf(stopping);
             unusedRepositories.lockForRemoval(removal.repositoryIds());
-            if (retainIndex) {
-                if (!stops.stop(workspace.id(), connectionId, stopping.nativeId(), UUID.randomUUID())) {
-                    throw new RepositoryProviderNotConnectedException(slug);
-                }
+            if (!retainIndex) {
+                context.exclude(List.of(workspace.id()));
+            } else if (!stops.stop(workspace.id(), connectionId, stopping.nativeId(), UUID.randomUUID())) {
+                throw new RepositoryProviderNotConnectedException(slug);
             }
             // A Stop keeps the work the workspace indexed; Remove on the stopped project releases it.
-            deleteRepositoryMonitor(workspace.id(), removal, retainIndex);
+            deleteRepositoryMonitor(workspace.id(), removal, retainIndex ? End.STOPPED : End.REMOVED_BY_ADMIN);
             removal.repositoryIds().forEach(unusedRepositories::deleteIfUnused);
         });
     }
@@ -239,7 +253,7 @@ public class WorkspaceRepositoryMonitorService {
                 .flatMap(removal -> removal.repositoryIds().stream())
                 .toList());
         for (MonitorRemoval removal : removals) {
-            deleteRepositoryMonitor(workspaceId, removal, false);
+            deleteRepositoryMonitor(workspaceId, removal, End.GONE_AT_TOOL);
             removal.repositoryIds().forEach(unusedRepositories::deleteIfUnused);
         }
     }
@@ -258,7 +272,7 @@ public class WorkspaceRepositoryMonitorService {
                     if (deleteRepositories) {
                         removeMonitors(workspace.id(), removals);
                     } else {
-                        removals.forEach(removal -> deleteRepositoryMonitor(workspace.id(), removal, false));
+                        removals.forEach(removal -> deleteRepositoryMonitor(workspace.id(), removal, End.GONE_AT_TOOL));
                     }
                 }));
         return workspaceOpt;
@@ -296,15 +310,19 @@ public class WorkspaceRepositoryMonitorService {
         }
     }
 
-    private void deleteRepositoryMonitor(long workspaceId, MonitorRemoval removal, boolean retainIndex) {
+    private void deleteRepositoryMonitor(long workspaceId, MonitorRemoval removal, End end) {
         long monitorId = removal.monitorId();
         monitors.remove(workspaceId, monitorId);
-        if (!retainIndex) {
-            journal.record(
-                    PrivacyJournalKind.REPOSITORY_REMOVED, Map.of("workspaceId", workspaceId, "monitorId", monitorId));
+        if (end != End.STOPPED) {
+            Map<String, Object> refs = new HashMap<>(Map.of("workspaceId", workspaceId, "monitorId", monitorId));
+            if (end == End.REMOVED_BY_ADMIN)
+                derived.getObject()
+                        .erase(workspaceId, removal.connectionId(), removal.repositoryIds())
+                        .ifPresent(through -> refs.put("copiesErasedThrough", through));
+            journal.record(PrivacyJournalKind.REPOSITORY_REMOVED, refs);
         }
         eventPublisher.publishEvent(new RepositoryMonitoringChangedEvent(
-                workspaceId, removal.connectionId(), removal.repositoryIds(), retainIndex));
+                workspaceId, removal.connectionId(), removal.repositoryIds(), end == End.STOPPED));
     }
 
     /**

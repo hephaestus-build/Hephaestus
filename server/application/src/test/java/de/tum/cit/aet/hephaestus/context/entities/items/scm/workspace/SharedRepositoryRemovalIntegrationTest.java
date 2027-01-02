@@ -374,7 +374,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
                 OrganizationJobs.workspace(tenant.workspaceId()).run(() -> syncTargets.removeSyncTarget(moved.getId()));
             case RECOVERY ->
                 OrganizationJobs.workspace(tenant.workspaceId())
-                        .run(() -> recovery.removeMonitorAgain(tenant.workspaceId(), moved.getId()));
+                        .run(() -> recovery.removeMonitorAgain(tenant.workspaceId(), moved.getId(), null));
         }
 
         assertThat(monitors.findByWorkspaceId(tenant.workspaceId())).isEmpty();
