@@ -248,6 +248,26 @@ The inspector cannot verify parameter values and skips queries in `@WorkspaceAgn
 PostgreSQL applies the row policies of the transaction.
 Test the access decision at the HTTP endpoint with a second workspace.
 
+### Compare the database with a model
+
+Two tests run random steps against PostgreSQL and a small model in Java, and compare them.
+
+- `WorkspaceIsolationModelDatabaseTest` writes to each workspace table as the application role.
+  It first removes the keys, the checks and the triggers.
+  Then only the policies and the grants can keep the workspaces apart.
+  A new workspace table is in this test as soon as `TableScope` names it.
+- `ActorStoresIntegrationTest` writes the rows of two people in three workspaces.
+  It erases one person while a writer is still open.
+  Then it looks for the words of that person in each column of each table.
+
+A pull request runs a few fixed seeds. `model-nightly.yml` runs more, with new seeds.
+A failure names its seed. Run that seed again from `server/`:
+
+```bash
+./gradlew :application:databaseTest --tests '*WorkspaceIsolationModelDatabaseTest' \
+  -Phephaestus.model.seed=42 -Phephaestus.model.sequences=1
+```
+
 ## Provider queries and database transactions
 
 `NativeIdProviderBindingArchTest` checks direct native ID comparisons in repository queries,

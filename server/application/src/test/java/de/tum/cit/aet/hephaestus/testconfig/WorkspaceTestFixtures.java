@@ -486,7 +486,7 @@ public final class WorkspaceTestFixtures {
     }
 
     /** Reuse the transaction that saved a fixture. A separate owner connection cannot see an uncommitted grant. */
-    static JdbcTemplate monitorJdbc() {
+    public static JdbcTemplate monitorJdbc() {
         for (var resource : TransactionSynchronizationManager.getResourceMap().entrySet()) {
             // Application code can receive this client, so never the connection of FixtureSql, which nothing inspects.
             if (resource.getValue() instanceof ConnectionHolder holder

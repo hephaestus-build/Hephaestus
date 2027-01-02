@@ -14,26 +14,26 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * The wait of an admitted erasure for the transactions that were writing at its admission (#6793). Such a writer read
- * no restriction, so its rows can appear after the admission selected the person's data. The erasure waits until each
- * of them ended, and then selects again.
+ * The wait of an admitted erasure for the transactions that were open at its admission (#6793). Such a transaction can
+ * have read no restriction, so its rows can appear after the admission selected the person's data. The erasure waits
+ * until each of them ended, and then selects again.
  *
  * <p>The bound is the transaction id of the pass that records it, after the admission committed. A transaction that
  * wrote before then has a lower id. {@code pg_snapshot_xmax} would not do: it follows the last transaction that ended,
  * so an open writer can have a higher id.
  *
  * <p>Every open transaction with an id holds the wait, whatever it writes: also one in another database of the cluster,
- * and a prepared transaction. A transaction that only reads has no id and holds nothing, so a dump does not.
+ * and a prepared transaction.
  *
- * <p>A statement that read no restriction and whose transaction gets its id only after the bound is not covered. In a
- * {@code REPEATABLE READ} transaction that is every later statement too, because each of them reads the old snapshot.
- * The restricted-identity sweep removes the profile, the memberships, the item links and the item text that such a
- * transaction stores. It does not repair commit text or commit links, so those stay.
+ * <p>A transaction that has only read until now has no id, but it can read no restriction and write later. So each
+ * transaction of the server's own role that began before the wait also holds it. The start of the wait is after the
+ * admission committed, so a transaction that begins later reads the restriction. A dump has another role and holds
+ * nothing.
  */
 public final class PersonDataOpenWrites {
     private static final Logger log = LoggerFactory.getLogger(PersonDataOpenWrites.class);
 
-    /** A transaction that wrote at the admission was still open after {@link #LIMIT}. */
+    /** A transaction that was open at the admission was still open after {@link #LIMIT}. */
     public static final String NOT_ENDED = "OPEN_WRITES_NOT_ENDED";
 
     /**
@@ -52,10 +52,10 @@ public final class PersonDataOpenWrites {
 
     private PersonDataOpenWrites() {}
 
-    private record Bound(String transaction, boolean recordedNow) {}
+    private record Bound(String transaction, Instant start, boolean recordedNow) {}
 
     /**
-     * Whether the pass must end because a transaction that wrote at the admission is still open. The request then waits
+     * Whether the pass must end because a transaction of the admission's time is still open. The request then waits
      * for its next check, or it stopped at the limit. When another pass or a Resume moved the request on meanwhile, this
      * pass goes on to the copy fence, which lets one pass work at a time. Call it outside a transaction and before that
      * fence, so that a wait holds up no capture.
@@ -70,14 +70,18 @@ public final class PersonDataOpenWrites {
             var r = requests.lock(id).orElseThrow();
             if (needsNoWait(r)) return null;
             String recorded = r.getOpenWritesBound();
-            if (recorded != null && !ofAnotherCluster(recorded, jdbc)) return new Bound(recorded, false);
+            Instant start = r.getWaitingSince();
+            if (recorded != null && start != null && !ofAnotherCluster(recorded, jdbc))
+                return new Bound(recorded, start, false);
             String current =
                     Objects.requireNonNull(jdbc.queryForObject("SELECT pg_current_xact_id()::text", String.class));
             // A request that an earlier release admitted can carry the start of another wait.
             r.stopWaiting();
             r.setOpenWritesBound(current);
+            Instant now = databaseTime(jdbc);
+            r.waitFor(PersonDataRequest.WaitingFor.OPEN_WRITES, now, now.plus(PersonDataReplyDeletions.CHECK_AGAIN));
             requests.saveAndFlush(r);
-            return new Bound(current, true);
+            return new Bound(current, now, true);
         });
         if (bound == null || ended(bound, jdbc)) return false;
         Boolean stopped = tx.execute(status -> {
@@ -149,7 +153,8 @@ public final class PersonDataOpenWrites {
      */
     static boolean waits(PersonDataRequest r, JdbcTemplate jdbc) {
         String bound = r.getOpenWritesBound();
-        return bound == null || !passed(bound, jdbc);
+        Instant start = r.getWaitingSince();
+        return bound == null || start == null || !passed(bound, start, jdbc);
     }
 
     /** Whether the request needs no wait: another pass or a resume moved it on. */
@@ -169,7 +174,7 @@ public final class PersonDataOpenWrites {
     private static boolean ended(Bound bound, JdbcTemplate jdbc) {
         long deadline = System.nanoTime() + (bound.recordedNow() ? FIRST_LOOK.toNanos() : 0);
         while (true) {
-            if (passed(bound.transaction(), jdbc)) return true;
+            if (passed(bound.transaction(), bound.start(), jdbc)) return true;
             if (System.nanoTime() - deadline >= 0) return false;
             try {
                 Thread.sleep(POLL);
@@ -180,10 +185,15 @@ public final class PersonDataOpenWrites {
         }
     }
 
-    /** Whether every transaction up to the bound ended. */
-    private static boolean passed(String bound, JdbcTemplate jdbc) {
+    /** Whether every transaction up to the bound ended, and every one of the server that began before the start. */
+    private static boolean passed(String bound, Instant start, JdbcTemplate jdbc) {
+        boolean begunBefore = Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT FROM pg_stat_activity WHERE datname=current_database() AND usename=current_user
+                  AND pid<>pg_backend_pid() AND xact_start<?)
+                """, Boolean.class, Timestamp.from(start)));
         // The lowest open transaction id. A comparison of xid8 values does not wrap around.
-        return Boolean.TRUE.equals(
-                jdbc.queryForObject("SELECT pg_snapshot_xmin(pg_current_snapshot())>?::xid8", Boolean.class, bound));
+        return !begunBefore
+                && Boolean.TRUE.equals(jdbc.queryForObject(
+                        "SELECT pg_snapshot_xmin(pg_current_snapshot())>?::xid8", Boolean.class, bound));
     }
 }

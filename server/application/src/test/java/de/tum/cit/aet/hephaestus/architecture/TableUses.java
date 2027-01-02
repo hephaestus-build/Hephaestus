@@ -94,7 +94,14 @@ final class TableUses {
             Map.entry("app_signs_in_account", "accounts"),
             Map.entry("person_matches_identity", "accounts"),
             // Bulk deletion and account erasure must also remove the agreed moment that a quiet period owns.
-            Map.entry("delete_owned_moment", "reviews"));
+            Map.entry("remove_owned_moment", "reviews"),
+            Map.entry("board_accepts_feedback", "reviews"),
+            Map.entry("finding_remains", "reviews"),
+            Map.entry("finding_recorded_at", "reviews"),
+            Map.entry("moment_due_at", "reviews"),
+            Map.entry("person_moments", "reviews"),
+            Map.entry("erase_person_moments", "reviews"),
+            Map.entry("sweep_admitted", "accounts"));
 
     /**
      * A module can read platform tables. Only Platform writes them.
@@ -402,12 +409,13 @@ final class TableUses {
     static Set<String> wrongContracts(
             Map<String, String> contracts, Map<String, String> bodies, ServerParts modules, Schema schema) {
         var wrong = new TreeSet<String>();
+        var owners = functionTables(schema);
         contracts.forEach((function, owner) -> {
             String body = SourceSql.normalized(bodies.getOrDefault(function, ""));
             var called = calls(body, bodies.keySet());
-            var tables = tables(body, schema.tables().keySet());
+            var tables = tables(body, owners.keySet());
             boolean own = tables.stream()
-                    .allMatch(table -> modules.ownerOf(schema.tables().getOrDefault(table.table(), ""))
+                    .allMatch(table -> modules.ownerOf(owners.getOrDefault(table.table(), ""))
                             .filter(owner::equals)
                             .isPresent());
             if (tables.isEmpty()
@@ -428,14 +436,43 @@ final class TableUses {
                 && calls(sql, functions).isEmpty();
     }
 
-    record Erasure(Set<String> steps, Set<String> organizationWrites, Set<String> violations) {}
-
-    /** Only the two entry points may call a private step. Neither entry point may name a table. */
-    static Erasure erasure(Map<String, String> bodies, ServerParts modules, Schema schema) {
+    private static Map<String, String> functionTables(Schema schema) {
         var owners = new TreeMap<>(schema.tables());
         // OwnSchemas excludes the private admission key and the deferred export queue from the application catalog.
         owners.put("sweep_key", BASE_PACKAGE + ".accounts");
         owners.put("export_expiry_queue", BASE_PACKAGE + ".accounts");
+        return owners;
+    }
+
+    /** Count direct table access even when no Java query calls the function. Published views have their own border. */
+    static Set<String> acrossModules(
+            Map<String, String> bodies, Map<String, Set<String>> triggers, ServerParts modules, Schema schema) {
+        var owners = functionTables(schema);
+        owners.keySet().removeAll(VIEWS.keySet());
+        var wrong = new TreeSet<String>();
+        var users = new TreeMap<String, Set<String>>();
+        bodies.forEach((name, body) -> {
+            var used = new TreeSet<String>();
+            for (Named use : tables(SourceSql.normalized(body), owners.keySet()))
+                used.add(modules.ownerOf(owners.getOrDefault(use.table(), "")).orElseThrow());
+            if (used.size() > 1) wrong.add(name + " -> " + used);
+            users.put(name, used);
+        });
+        triggers.forEach((table, functions) -> {
+            String owner = modules.ownerOf(owners.getOrDefault(table, "")).orElseThrow();
+            for (String name : functions) {
+                var used = users.getOrDefault(name, Set.of());
+                if (!used.isEmpty() && !used.equals(Set.of(owner))) wrong.add(table + " -> " + name + " -> " + used);
+            }
+        });
+        return wrong;
+    }
+
+    record Erasure(Set<String> steps, Set<String> organizationWrites, Set<String> violations) {}
+
+    /** Only the two entry points may call a private step. Neither entry point may name a table. */
+    static Erasure erasure(Map<String, String> bodies, ServerParts modules, Schema schema) {
+        var owners = functionTables(schema);
         var steps = new TreeSet<String>();
         var writes = new TreeSet<String>();
         var wrong = new TreeSet<String>();
@@ -448,7 +485,8 @@ final class TableUses {
             for (String name : called) {
                 String step = SourceSql.normalized(bodies.getOrDefault(name, ""));
                 if (!name.startsWith("erasure_")) {
-                    if (!isLeaf(step, bodies.keySet())) wrong.add(name);
+                    // The shared admission check is a read of the private account key, checked by wrongContracts.
+                    if (!name.equals("sweep_admitted") && !isLeaf(step, bodies.keySet())) wrong.add(name);
                     continue;
                 }
                 steps.add(name);

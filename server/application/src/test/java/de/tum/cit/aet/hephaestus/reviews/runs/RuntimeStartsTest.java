@@ -239,7 +239,7 @@ class RuntimeStartsTest {
         var json = JsonMapper.builder().build();
         var starts = new RuntimeStarts(
                 runs,
-                mock(ReviewRepository.class),
+                mock(Workspaces.class),
                 authority,
                 tx,
                 mock(ReviewStart.class),
@@ -260,7 +260,8 @@ class RuntimeStartsTest {
                 .build();
         var run =
                 new ReviewRun(7, review.getId(), json.createObjectNode(), json.createArrayNode(), null, Instant.EPOCH);
-        var held = new RunAuthority.Locked(review, run, List.of(), Map.of(), Set.of(), _ -> false);
+        var held = new RunAuthority.Locked(
+                review, run, ITEM, Set.of(), List.of(), List.of(), Map.of(), Set.of(), _ -> false);
         when(tx.maintenanceBarrierLifted()).thenReturn(true);
         when(tx.writeOfWorkspace(eq(7L), any()))
                 .thenAnswer(i -> i.<Supplier<?>>getArgument(1).get());

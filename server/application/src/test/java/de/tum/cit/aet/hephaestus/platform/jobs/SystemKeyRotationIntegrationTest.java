@@ -68,9 +68,6 @@ class SystemKeyRotationIntegrationTest extends BaseIntegrationTest {
     @UnboundEntryPoint
     @Test
     void shouldSealEveryValueWithTheActiveKeyAndChangeNothingOnASecondPass() {
-        // The pass reads the apps of every organization, and the fixtures of other tests store apps without a sealed
-        // key.
-        databaseTestUtils.cleanDatabase();
         var connection = LlmCatalogTestFixtures.connection("rotation-" + UUID.randomUUID());
         connection.replaceApiKey("provider-key", priorKeyOnly);
         long connectionId = connections.saveAndFlush(connection).getId();

@@ -1354,6 +1354,15 @@ BEGIN
 END
 $$;
 
+CREATE FUNCTION public.board_accepts_feedback(p_workspace bigint, p_review uuid, silent boolean) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT EXISTS (SELECT FROM public.review r
+        WHERE r.id = p_review AND r.workspace_id = p_workspace AND r.audience = 'BOARD'
+          AND (r.admitted_at IS NOT NULL OR silent))
+$$;
+REVOKE ALL ON FUNCTION public.board_accepts_feedback(bigint, uuid, boolean) FROM PUBLIC, hephaestus_app;
+GRANT EXECUTE ON FUNCTION public.board_accepts_feedback(bigint, uuid, boolean) TO hephaestus_app;
+
 CREATE FUNCTION public.admit_review_feedback() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
@@ -1362,10 +1371,7 @@ BEGIN
         RAISE EXCEPTION 'the feedback record of a board that ended never changes' USING ERRCODE = '23514';
     END IF;
     IF NEW.audience = 'BOARD' THEN
-        PERFORM 1 FROM public.review r
-            WHERE r.id = NEW.review_id AND r.workspace_id = NEW.workspace_id AND r.audience = 'BOARD'
-            AND (r.admitted_at IS NOT NULL OR NEW.state = 'SILENT');
-        IF NOT FOUND THEN
+        IF NOT public.board_accepts_feedback(NEW.workspace_id, NEW.review_id, NEW.state = 'SILENT') THEN
             RAISE EXCEPTION 'a board has a feedback record only for its own review, and feedback only after a run answered' USING ERRCODE = '23514';
         END IF;
     END IF;
@@ -1514,6 +1520,20 @@ CREATE FUNCTION public.account_in_current_organization(p_account bigint, require
 $$;
 REVOKE ALL ON FUNCTION public.account_in_current_organization(bigint,boolean) FROM PUBLIC, hephaestus_app;
 
+CREATE FUNCTION public.sweep_admitted(rule text, subject_id bigint, other_id bigint) RETURNS boolean
+LANGUAGE sql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    -- Hash the supplied and expected MACs before comparing their bytes.
+    SELECT EXISTS (
+        SELECT FROM lifecycle_private.sweep_key k
+        WHERE sha256(convert_to(encode(sha256(k.outer_pad || sha256(k.inner_pad || convert_to(
+            concat_ws(':', 'person_row_sweep', rule, subject_id, COALESCE(other_id::text, '-'),
+                      pg_current_xact_id(), pg_backend_pid(), extract(epoch FROM transaction_timestamp())),
+            'UTF8'))), 'hex'), 'UTF8'))
+            = sha256(convert_to(current_setting('hephaestus.sweep_admission', true), 'UTF8'))
+    );
+$$;
+REVOKE ALL ON FUNCTION public.sweep_admitted(text, bigint, bigint) FROM PUBLIC, hephaestus_app;
+
 CREATE FUNCTION public.claim_person_plan_rows(p_unclaimed bigint, p_claimed bigint) RETURNS SETOF public.session_person
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -1535,12 +1555,7 @@ BEGIN
             RAISE EXCEPTION 'claim_person_plan_rows: the account is not claimed'
                 USING ERRCODE = 'object_not_in_prerequisite_state';
         END IF;
-    ELSIF NOT EXISTS (SELECT FROM lifecycle_private.sweep_key k
-        WHERE sha256(convert_to(encode(sha256(k.outer_pad || sha256(k.inner_pad || convert_to(
-            concat_ws(':', 'person_row_sweep', 'ACCOUNT_ABSORB', p_unclaimed, p_claimed,
-                      pg_current_xact_id(), pg_backend_pid(), extract(epoch FROM transaction_timestamp())),
-            'UTF8'))), 'hex'), 'UTF8'))
-            = sha256(convert_to(current_setting('hephaestus.sweep_admission', true), 'UTF8'))) THEN
+    ELSIF NOT public.sweep_admitted('ACCOUNT_ABSORB', p_unclaimed, p_claimed) THEN
         RAISE EXCEPTION 'claim_person_plan_rows: lifecycle admission required'
             USING ERRCODE = 'object_not_in_prerequisite_state';
     END IF;
@@ -1769,12 +1784,7 @@ BEGIN
     IF p_workspace <> public.current_owner_workspace() THEN
         RAISE EXCEPTION 'delete_workflows: another workspace is bound' USING ERRCODE = 'insufficient_privilege';
     END IF;
-    IF NOT EXISTS (SELECT FROM lifecycle_private.sweep_key k
-       WHERE sha256(convert_to(encode(sha256(k.outer_pad || sha256(k.inner_pad || convert_to(
-           concat_ws(':', 'person_row_sweep', 'WORKSPACE_PURGE', p_workspace, '-',
-                     pg_current_xact_id(), pg_backend_pid(), extract(epoch FROM transaction_timestamp())),
-           'UTF8'))), 'hex'), 'UTF8'))
-           = sha256(convert_to(current_setting('hephaestus.sweep_admission', true), 'UTF8'))) THEN
+    IF NOT public.sweep_admitted('WORKSPACE_PURGE', p_workspace, NULL) THEN
      RAISE EXCEPTION 'delete_workflows: lifecycle admission required'
       USING ERRCODE='object_not_in_prerequisite_state'; END IF;
     DELETE FROM public.workflow_head h WHERE h.workspace_id = p_workspace;
@@ -1870,6 +1880,13 @@ $$;
 
 ALTER FUNCTION public.erase_person_programs() OWNER TO hephaestus_owner;
 
+CREATE FUNCTION public.erase_person_moments(reader bigint, spaces bigint[]) RETURNS SETOF jsonb
+    LANGUAGE sql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    DELETE FROM public.agreed_moment t WHERE t.workspace_id=ANY(spaces) AND t.account_id=reader
+    RETURNING to_jsonb(t)
+$$;
+REVOKE ALL ON FUNCTION public.erase_person_moments(bigint, bigint[]) FROM PUBLIC, hephaestus_app;
+
 CREATE FUNCTION public.erase_person_plan_rows(p_table text) RETURNS SETOF jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -1889,24 +1906,24 @@ BEGIN
     END IF;
     CASE p_table
     WHEN 'agreed_moment' THEN
-        RETURN QUERY DELETE FROM public.agreed_moment t WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
-              AND t.account_id = reader RETURNING to_jsonb(t);
+        RETURN QUERY SELECT * FROM public.erase_person_moments(reader,
+            ARRAY(SELECT id FROM public.workspace_directory WHERE organization_id=public.current_organization()));
     WHEN 'feedback_plan' THEN
         RETURN QUERY SELECT r FROM public.person_plan_rows(p_table) r;
         -- A problem that only the person was to be told goes with its entries.
         DELETE FROM public.feedback_plan_problem p
-            WHERE p.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+            WHERE public.workspace_in_current_organization(p.workspace_id)
               AND EXISTS (SELECT FROM public.feedback_plan t
                     WHERE t.item_id = p.item_id AND t.problem_id = p.problem_id AND t.person = ANY(people))
                 AND NOT EXISTS (SELECT FROM public.feedback_plan t
                     WHERE t.item_id = p.item_id AND t.problem_id = p.problem_id AND t.person <> ALL(people));
-        DELETE FROM public.feedback_plan t WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+        DELETE FROM public.feedback_plan t WHERE public.workspace_in_current_organization(t.workspace_id)
               AND t.person = ANY(people);
     WHEN 'send_intent' THEN
         RETURN QUERY SELECT r FROM public.person_plan_rows(p_table) r;
         -- A send that only told the person goes. One that also told others keeps them.
         DELETE FROM public.send_intent t
-            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+            WHERE public.workspace_in_current_organization(t.workspace_id)
               AND (t.by_session = 'personal:' || t.workspace_id || '/' || reader
                 OR (cardinality(t.covers) > 0
                     AND NOT EXISTS (SELECT FROM unnest(t.covers) x WHERE NOT public.plan_text_names(x, people))));
@@ -1919,40 +1936,40 @@ BEGIN
                 depends_on = ARRAY(SELECT x FROM unnest(t.depends_on) WITH ORDINALITY one(x, place)
                     WHERE NOT public.plan_text_names(x, people) ORDER BY place),
                 settled_by = NULLIF(t.settled_by, reader)
-            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+            WHERE public.workspace_in_current_organization(t.workspace_id)
               AND (t.settled_by = reader
                 OR EXISTS (SELECT FROM unnest(t.covers || t.depends_on) x WHERE public.plan_text_names(x, people)));
     WHEN 'item_news' THEN
         RETURN QUERY SELECT r FROM public.person_plan_rows(p_table) r;
         -- News that is only about the person. Other news can name somebody else too, and keeps that.
         DELETE FROM public.item_news t
-            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+            WHERE public.workspace_in_current_organization(t.workspace_id)
               AND (t.by_session = 'personal:' || t.workspace_id || '/' || reader
                 OR t.news_id = 'ended:personal:' || t.workspace_id || '/' || reader
                 OR starts_with(t.what, reader || ' wants quiet ')
                 OR split_part(t.news_id, '|', 2) = ANY(people));
         UPDATE public.item_news t SET touches = ARRAY(SELECT x FROM unnest(t.touches) WITH ORDINALITY one(x, place)
                     WHERE NOT public.plan_text_names(x, people) ORDER BY place)
-            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+            WHERE public.workspace_in_current_organization(t.workspace_id)
               AND EXISTS (SELECT FROM unnest(t.touches) x WHERE public.plan_text_names(x, people));
     WHEN 'person_quiet' THEN
-        RETURN QUERY DELETE FROM public.person_quiet t WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+        RETURN QUERY DELETE FROM public.person_quiet t WHERE public.workspace_in_current_organization(t.workspace_id)
               AND t.account_id = reader RETURNING to_jsonb(t);
     WHEN 'send_pass' THEN
         RETURN QUERY DELETE FROM public.send_pass t
-            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+            WHERE public.workspace_in_current_organization(t.workspace_id)
               AND t.sender = 'personal:' || t.workspace_id || '/' || reader RETURNING to_jsonb(t);
     WHEN 'session_item_read' THEN
         RETURN QUERY DELETE FROM public.session_item_read t
-            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+            WHERE public.workspace_in_current_organization(t.workspace_id)
               AND t.session = 'personal:' || t.workspace_id || '/' || reader RETURNING to_jsonb(t);
     WHEN 'feedback_plan_ended_session' THEN
         RETURN QUERY DELETE FROM public.feedback_plan_ended_session t
-            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+            WHERE public.workspace_in_current_organization(t.workspace_id)
               AND t.session = 'personal:' || t.workspace_id || '/' || reader RETURNING to_jsonb(t);
     WHEN 'session_person' THEN
         RETURN QUERY DELETE FROM public.session_person t
-            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+            WHERE public.workspace_in_current_organization(t.workspace_id)
               AND (t.subject = ANY(people) OR t.session = 'personal:' || t.workspace_id || '/' || reader)
             RETURNING to_jsonb(t);
     ELSE
@@ -2492,7 +2509,7 @@ CREATE FUNCTION public.keep_board_feedback_of_review() RETURNS trigger
     AS $$
 BEGIN
     -- Where the review is being deleted, nothing is found.
-    PERFORM 1 FROM public.review r WHERE r.id = OLD.review_id AND r.workspace_id = OLD.workspace_id;
+    PERFORM 1 FROM public.review_subject r WHERE r.id = OLD.review_id AND r.workspace_id = OLD.workspace_id;
     IF FOUND THEN
         RAISE EXCEPTION 'the feedback record of a board goes only with its review' USING ERRCODE = '23514';
     END IF;
@@ -2988,6 +3005,24 @@ $$;
 
 ALTER FUNCTION public.person_programs() OWNER TO hephaestus_owner;
 
+CREATE FUNCTION public.person_moments(reader bigint, spaces bigint[]) RETURNS SETOF jsonb
+    LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT to_jsonb(t) FROM public.agreed_moment t WHERE t.workspace_id=ANY(spaces) AND t.account_id=reader
+$$;
+REVOKE ALL ON FUNCTION public.person_moments(bigint, bigint[]) FROM PUBLIC, hephaestus_app;
+
+CREATE FUNCTION public.moment_due_at(p_workspace bigint, p_moment uuid) RETURNS SETOF timestamptz
+    LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT due_at FROM public.agreed_moment WHERE workspace_id=p_workspace AND id=p_moment
+$$;
+REVOKE ALL ON FUNCTION public.moment_due_at(bigint, uuid) FROM PUBLIC, hephaestus_app;
+
+CREATE FUNCTION public.finding_recorded_at(p_workspace bigint, p_version uuid) RETURNS timestamptz
+    LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT recorded_at FROM reviews.finding_version WHERE workspace_id=p_workspace AND id=p_version
+$$;
+REVOKE ALL ON FUNCTION public.finding_recorded_at(bigint, uuid) FROM PUBLIC, hephaestus_app;
+
 CREATE FUNCTION public.person_plan_rows(p_table text) RETURNS SETOF jsonb
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -3001,13 +3036,12 @@ BEGIN
     END IF;
     CASE p_table
     WHEN 'agreed_moment' THEN
-        RETURN QUERY SELECT to_jsonb(t) FROM public.agreed_moment t WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
-              AND t.account_id = reader;
+        RETURN QUERY SELECT * FROM public.person_moments(reader,
+            ARRAY(SELECT id FROM public.workspace_directory WHERE organization_id=public.current_organization()));
     WHEN 'feedback_plan' THEN
         -- An answer says nothing about what Hephaestus found after it.
-        RETURN QUERY SELECT to_jsonb(t) || jsonb_build_object('found_at', (SELECT v.recorded_at
-                FROM reviews.finding_version v WHERE v.id = t.finding_version_id AND v.workspace_id = t.workspace_id))
-            FROM public.feedback_plan t WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+        RETURN QUERY SELECT to_jsonb(t) || jsonb_build_object('found_at', public.finding_recorded_at(t.workspace_id, t.finding_version_id))
+            FROM public.feedback_plan t WHERE public.workspace_in_current_organization(t.workspace_id)
               AND t.person = ANY(people);
     WHEN 'send_intent' THEN
         -- Who only said whether a text was sent is not a person whom the text is about. A removed comment has no place.
@@ -3019,11 +3053,11 @@ BEGIN
                 SELECT t.by_session = 'personal:' || t.workspace_id || '/' || reader
                     OR EXISTS (SELECT FROM unnest(t.covers || t.depends_on) x WHERE public.plan_text_names(x, people))
             ) about(person)
-            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+            WHERE public.workspace_in_current_organization(t.workspace_id)
               AND (about.person OR t.settled_by = reader);
     WHEN 'item_news' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.item_news t
-            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+            WHERE public.workspace_in_current_organization(t.workspace_id)
               AND (t.by_session = 'personal:' || t.workspace_id || '/' || reader
                 OR t.news_id = 'ended:personal:' || t.workspace_id || '/' || reader
                 OR starts_with(t.what, reader || ' wants quiet ')
@@ -3031,25 +3065,24 @@ BEGIN
                 OR EXISTS (SELECT FROM unnest(t.touches) x WHERE public.plan_text_names(x, people)));
     WHEN 'person_quiet' THEN
         RETURN QUERY SELECT to_jsonb(t) || jsonb_build_object('due_at', m.due_at)
-            FROM public.person_quiet t JOIN public.agreed_moment m
-              ON m.workspace_id = t.workspace_id AND m.id = t.moment_id
-            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+            FROM public.person_quiet t CROSS JOIN LATERAL public.moment_due_at(t.workspace_id, t.moment_id) m(due_at)
+            WHERE public.workspace_in_current_organization(t.workspace_id)
               AND t.account_id = reader;
     WHEN 'send_pass' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.send_pass t
-            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+            WHERE public.workspace_in_current_organization(t.workspace_id)
               AND t.sender = 'personal:' || t.workspace_id || '/' || reader;
     WHEN 'session_item_read' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.session_item_read t
-            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+            WHERE public.workspace_in_current_organization(t.workspace_id)
               AND t.session = 'personal:' || t.workspace_id || '/' || reader;
     WHEN 'feedback_plan_ended_session' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.feedback_plan_ended_session t
-            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+            WHERE public.workspace_in_current_organization(t.workspace_id)
               AND t.session = 'personal:' || t.workspace_id || '/' || reader;
     WHEN 'session_person' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.session_person t
-            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+            WHERE public.workspace_in_current_organization(t.workspace_id)
               AND (t.subject = ANY(people) OR t.session = 'personal:' || t.workspace_id || '/' || reader);
     ELSE
         RAISE EXCEPTION 'person_plan_rows: unknown table' USING ERRCODE = 'invalid_parameter_value';
@@ -3158,20 +3191,6 @@ ALTER FUNCTION public.person_review_feedback() OWNER TO hephaestus_owner;
 
 -- Only the guarded entry points call these functions. They pass the scope that they have checked and
 -- locked. Keep the calls in lock order, including when a module has work in more than one phase.
-CREATE FUNCTION public.erasure_accounts_admitted(rule text, subject_id bigint, other_id bigint) RETURNS boolean
-LANGUAGE sql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
-    -- Hash the supplied and expected MACs before comparing their bytes.
-    SELECT EXISTS (
-        SELECT FROM lifecycle_private.sweep_key k
-        WHERE sha256(convert_to(encode(sha256(k.outer_pad || sha256(k.inner_pad || convert_to(
-            concat_ws(':', 'person_row_sweep', rule, subject_id, COALESCE(other_id::text, '-'),
-                      pg_current_xact_id(), pg_backend_pid(), extract(epoch FROM transaction_timestamp())),
-            'UTF8'))), 'hex'), 'UTF8'))
-            = sha256(convert_to(current_setting('hephaestus.sweep_admission', true), 'UTF8'))
-    );
-$$;
-REVOKE ALL ON FUNCTION public.erasure_accounts_admitted(text, bigint, bigint) FROM PUBLIC, hephaestus_app;
-
 CREATE FUNCTION public.erasure_organizations_lock_workspace(target bigint, subject_id bigint) RETURNS void
 LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
@@ -3469,7 +3488,7 @@ DECLARE
     spaces bigint[];
 BEGIN
     IF rule IN ('WORKSPACE_PURGE', 'ACCOUNT_ABSORB') THEN
-        admitted := public.erasure_accounts_admitted(rule, subject_id, other_id);
+        admitted := public.sweep_admitted(rule, subject_id, other_id);
     END IF;
     IF rule = 'WORKSPACE_PURGE' THEN
         -- subject_id is the purged workspace. A soft purge keeps the workspace row, so no cascade fires.
@@ -3669,12 +3688,7 @@ CREATE FUNCTION public.reassign_review_people(claimed bigint, unclaimed bigint) 
     AS $$
 DECLARE moved integer;
 BEGIN
- IF NOT EXISTS (SELECT FROM lifecycle_private.sweep_key k
-    WHERE sha256(convert_to(encode(sha256(k.outer_pad || sha256(k.inner_pad || convert_to(
-        concat_ws(':', 'person_row_sweep', 'ACCOUNT_ABSORB', unclaimed, claimed,
-                  pg_current_xact_id(), pg_backend_pid(), extract(epoch FROM transaction_timestamp())),
-        'UTF8'))), 'hex'), 'UTF8'))
-        = sha256(convert_to(current_setting('hephaestus.sweep_admission', true), 'UTF8'))) THEN
+ IF NOT public.sweep_admitted('ACCOUNT_ABSORB', unclaimed, claimed) THEN
   RAISE EXCEPTION 'reassign_review_people: lifecycle admission required'
    USING ERRCODE='object_not_in_prerequisite_state'; END IF;
     IF NOT public.account_in_current_organization(claimed)
@@ -4066,12 +4080,7 @@ BEGIN
         OR (rule = 'ACCOUNT_ABSORB') <> (other_id IS NOT NULL) THEN
         RAISE EXCEPTION 'take_sessions: unknown request' USING ERRCODE = 'invalid_parameter_value';
     END IF;
-    IF NOT EXISTS (SELECT FROM lifecycle_private.sweep_key k
-        WHERE sha256(convert_to(encode(sha256(k.outer_pad || sha256(k.inner_pad || convert_to(
-            concat_ws(':', 'person_row_sweep', rule, subject_id, COALESCE(other_id::text, '-'),
-                      pg_current_xact_id(), pg_backend_pid(), extract(epoch FROM transaction_timestamp())),
-            'UTF8'))), 'hex'), 'UTF8'))
-            = sha256(convert_to(current_setting('hephaestus.sweep_admission', true), 'UTF8'))) THEN
+    IF NOT public.sweep_admitted(rule, subject_id, other_id) THEN
         RAISE EXCEPTION 'take_sessions: lifecycle admission required'
             USING ERRCODE = 'object_not_in_prerequisite_state';
     END IF;
@@ -12789,8 +12798,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
         AND u.provider_team_id=''
     JOIN gitlab.group_member m ON m.user_id=u.id
     JOIN gitlab."group" g ON g.id=m.group_id
-    JOIN public.workspace w ON w.id=g.workspace_id AND w.organization_id=public.current_organization()
-    WHERE public.current_owner_workspace() IS NULL AND public.current_owner_board() IS NULL
+    WHERE public.workspace_in_current_organization(g.workspace_id)
+      AND public.current_owner_workspace() IS NULL AND public.current_owner_board() IS NULL
       AND (b.person->>'account')::bigint IS NOT DISTINCT FROM public.current_owner_account()
 $$;
 REVOKE ALL ON FUNCTION public.person_gitlab_groups() FROM PUBLIC;
@@ -13793,9 +13802,16 @@ ALTER TABLE public.person_quiet ADD CONSTRAINT fk_person_quiet_moment FOREIGN KE
 ALTER TABLE public.review_schedule ADD CONSTRAINT fk_review_schedule_moment FOREIGN KEY (workspace_id, moment_id)
     REFERENCES public.agreed_moment(workspace_id, id) ON DELETE CASCADE;
 
+CREATE FUNCTION public.remove_owned_moment(p_workspace bigint, p_moment uuid) RETURNS void
+    LANGUAGE sql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    DELETE FROM public.agreed_moment WHERE workspace_id=p_workspace AND id=p_moment
+$$;
+REVOKE ALL ON FUNCTION public.remove_owned_moment(bigint, uuid) FROM PUBLIC, hephaestus_app;
+GRANT EXECUTE ON FUNCTION public.remove_owned_moment(bigint, uuid) TO hephaestus_app;
+
 CREATE FUNCTION public.delete_owned_moment() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-    DELETE FROM public.agreed_moment WHERE workspace_id=OLD.workspace_id AND id=OLD.moment_id;
+    PERFORM public.remove_owned_moment(OLD.workspace_id, OLD.moment_id);
     RETURN NULL;
 END $$;
 
@@ -15123,8 +15139,8 @@ CREATE FUNCTION public.workspaces_with_expired_recurring_feedback(cutoff timesta
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
     SELECT DISTINCT f.workspace_id FROM public.recurring_feedback f
-    JOIN public.workspace w ON w.id = f.workspace_id AND w.organization_id = public.current_organization()
-    WHERE f.prepared_at <= cutoff
+    WHERE public.workspace_in_current_organization(f.workspace_id)
+      AND f.prepared_at <= cutoff
 $$;
 ALTER FUNCTION public.workspaces_with_expired_recurring_feedback(timestamptz) OWNER TO hephaestus_owner;
 REVOKE ALL ON FUNCTION public.workspaces_with_expired_recurring_feedback(timestamptz) FROM PUBLIC;
@@ -15655,15 +15671,20 @@ ALTER VIEW public.finding_response OWNER TO hephaestus_owner;
 GRANT SELECT ON public.finding_response TO hephaestus_app;
 
 -- An answer to a comment can repeat what the comment explained, so it goes with the last Finding of the comment.
+CREATE FUNCTION public.finding_remains(p_workspace bigint, p_finding uuid, p_version uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT EXISTS (SELECT FROM public.finding f WHERE f.id=p_finding AND f.workspace_id=p_workspace)
+        OR EXISTS (SELECT FROM reviews.finding_version v WHERE v.id=p_version AND v.workspace_id=p_workspace)
+$$;
+REVOKE ALL ON FUNCTION public.finding_remains(bigint, uuid, uuid) FROM PUBLIC, hephaestus_app;
+
 CREATE FUNCTION public.delete_response_of_gone_findings() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 BEGIN
     -- A new plan for the same problem also clears the Finding, and then the Finding is still there.
-    IF EXISTS (SELECT 1 FROM public.finding f WHERE f.id = OLD.finding_id AND f.workspace_id = OLD.workspace_id)
-        OR EXISTS (SELECT 1 FROM reviews.finding_version v
-            WHERE v.id = OLD.finding_version_id AND v.workspace_id = OLD.workspace_id) THEN
+    IF public.finding_remains(OLD.workspace_id, OLD.finding_id, OLD.finding_version_id) THEN
         RETURN NULL;
     END IF;
     DELETE FROM public.feedback_response r USING public.send_intent s
@@ -15688,8 +15709,8 @@ CREATE FUNCTION public.workspaces_with_expired_comment_response(cutoff timestamp
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
     SELECT DISTINCT r.workspace_id FROM public.feedback_response r
-    JOIN public.workspace w ON w.id = r.workspace_id AND w.organization_id = public.current_organization()
-    WHERE r.comment_key IS NOT NULL AND r.created_at <= cutoff
+    WHERE public.workspace_in_current_organization(r.workspace_id)
+      AND r.comment_key IS NOT NULL AND r.created_at <= cutoff
       AND NOT EXISTS (SELECT 1 FROM public.finding_response f WHERE f.workspace_id = r.workspace_id AND f.id = r.id)
 $$;
 ALTER FUNCTION public.workspaces_with_expired_comment_response(timestamptz) OWNER TO hephaestus_owner;

@@ -205,7 +205,7 @@ public class PersonDataRequest extends OrganizationOwned implements PersonReques
     public enum WaitingFor {
         /** Slack has not answered every delete of Hephaestus's own replies yet. */
         SLACK_REPLY_DELETION,
-        /** A transaction that was writing when the erasure was admitted has not ended yet. */
+        /** A transaction that was open when the erasure was admitted has not ended yet. */
         OPEN_WRITES
     }
 
