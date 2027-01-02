@@ -185,6 +185,48 @@ class OptionsTest {
 	assert.doesNotMatch(result.output, /cannot use notifications\.delivery\.Email/u);
 });
 
+void test("a moved test helper keeps its test callers but cannot rename a production dependency", (t) => {
+	const root = javaRoot.replace("/main/", "/test/");
+	const before = "mentoring.conversations.together";
+	const after = "mentoring.feedback.plans";
+	const caller = `${root}/reviews/privacy/ErasureTest.java`;
+	const helper = `${root}/${before.replaceAll(".", "/")}/PlannedWords.java`;
+	const entry = `reviews -> de.tum.cit.aet.hephaestus.${before}.PlannedWords`;
+	const name = "foreign-uses.txt";
+	const { gate, git, write, list } = listGate(t, { [name]: entry });
+	write(
+		MODULE_MAP,
+		"reviews\t-\tReviews\nreviews/privacy\treviews\tErasure\nmentoring\treviews\tMentoring",
+	);
+	const source = `package de.tum.cit.aet.hephaestus.${before};
+public record PlannedWords(String text) {
+    public static PlannedWords example() {
+        return new PlannedWords("hello");
+    }
+}
+`;
+	const testSource = `import de.tum.cit.aet.hephaestus.${before}.PlannedWords;`;
+	write(helper, source);
+	write(caller, testSource);
+	git("add", "--all");
+	git("commit", "--quiet", "-m", "record test helper");
+	git("update-ref", "refs/remotes/origin/main", "HEAD");
+	git("rm", helper);
+	write(`${root}/${after.replaceAll(".", "/")}/PlannedWords.java`, source.replace(before, after));
+	write(caller, testSource.replace(before, after));
+	git("add", "--all");
+	const moved = gate();
+	assert.ok(moved.passed, moved.output);
+	list(name, entry.replace(before, after));
+	assert.match(gate().output, /cannot take/u);
+	list(name, entry);
+	write(`${root}/reviews/privacy/OtherTest.java`, testSource.replace(before, after));
+	assert.match(
+		gate().output,
+		/OtherTest\.java cannot use mentoring\.feedback\.plans\.PlannedWords/u,
+	);
+});
+
 void test("a hidden type can move only with the same caller and without its old entry", (t) => {
 	const name = "foreign-uses.txt";
 	const old = "mentoring -> de.tum.cit.aet.hephaestus.reviews.checks.Check";

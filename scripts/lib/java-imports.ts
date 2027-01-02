@@ -10,7 +10,8 @@ export const MODULE_MAP = "architecture/modules.tsv";
 const sources = "server/application/src";
 const base = "de/tum/cit/aet/hephaestus/";
 const main = `${sources}/main/java/${base}`;
-const roots = [main, `${sources}/test/java/${base}`];
+const tests = `${sources}/test/java/${base}`;
+const roots = [main, tests];
 
 // javac folds even an imported static constant into its caller. The class dependency is then
 // absent from ArchUnit. A qualified reference can spell the same use without an import.
@@ -139,14 +140,12 @@ function javaFiles(cwd: string, start: string, end?: string) {
 	});
 }
 
-function qualifiedName(file: string) {
-	return file.slice(main.length, -".java".length).replaceAll("/", ".");
-}
-
-function movedTypes(files: ReturnType<typeof javaFiles>) {
+function movedTypes(files: ReturnType<typeof javaFiles>, root: string) {
+	const qualifiedName = (file: string) =>
+		file.slice(root.length, -".java".length).replaceAll("/", ".");
 	const renamed = new Map<string, string>();
 	for (const { file, oldFile } of files) {
-		if (file.startsWith(main) && oldFile !== undefined && file !== oldFile) {
+		if (file.startsWith(root) && oldFile !== undefined && file !== oldFile) {
 			renamed.set(qualifiedName(file), qualifiedName(oldFile));
 		}
 	}
@@ -154,7 +153,7 @@ function movedTypes(files: ReturnType<typeof javaFiles>) {
 }
 
 export function javaRenames(cwd: string, start: string, end?: string) {
-	return movedTypes(javaFiles(cwd, start, end));
+	return movedTypes(javaFiles(cwd, start, end), main);
 }
 
 export function changedJava(cwd: string, start: string, folders: ReadonlySet<string>) {
@@ -170,7 +169,8 @@ export function changedJava(cwd: string, start: string, folders: ReadonlySet<str
 	}
 	const graph = moduleGraph(readFileSync(path.join(cwd, MODULE_MAP), "utf8"));
 	const files = javaFiles(cwd, start);
-	const renamed = movedTypes(files);
+	const productionMoves = movedTypes(files, main);
+	const testMoves = new Map([...productionMoves, ...movedTypes(files, tests)]);
 	const oldGraph = files.some(({ file, oldFile }) => oldFile !== undefined && file !== oldFile)
 		? moduleGraph(git("show", `${start}:${MODULE_MAP}`))
 		: graph;
@@ -199,7 +199,7 @@ export function changedJava(cwd: string, start: string, folders: ReadonlySet<str
 			oldFile === undefined ? undefined : original(oldFile),
 			folders,
 			oldFile,
-			renamed,
+			file.startsWith(tests) ? testMoves : productionMoves,
 			oldGraph,
 		),
 	);
