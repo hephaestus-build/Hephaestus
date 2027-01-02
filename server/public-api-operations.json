@@ -2671,7 +2671,11 @@
 	},
 	{
 		"operation": "PUT /admin/settings/mentoring",
-		"access": "internal"
+		"access": "public",
+		"callers": [
+			"webapp",
+			"automation"
+		]
 	},
 	{
 		"operation": "GET /admin/settings/reviews",
@@ -2679,7 +2683,11 @@
 	},
 	{
 		"operation": "PUT /admin/settings/reviews",
-		"access": "internal"
+		"access": "public",
+		"callers": [
+			"webapp",
+			"automation"
+		]
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/mentoring-settings",
