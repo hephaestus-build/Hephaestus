@@ -58,9 +58,15 @@ class PublishedViewsDatabaseTest {
         assertThat(column(second, subjects)).isEmpty();
         assertReadOnly(first, "review_subject");
 
+        var workspace = NativeOrganization.inWorkspace(first, 978001);
+        var otherWorkspace = NativeOrganization.inWorkspace(first, 978002);
+        var otherOrganization = NativeOrganization.inWorkspace(second, 978101);
         String items = "SELECT id FROM current_item";
-        assertThat(column(first, items)).containsExactly("978006");
+        assertThat(column(workspace, items)).containsExactly("978006");
+        assertThat(column(first, items)).isEmpty();
         assertThat(column(second, items)).isEmpty();
+        assertThat(column(otherWorkspace, items)).isEmpty();
+        assertThat(column(otherOrganization, items)).isEmpty();
         assertReadOnly(first, "current_item");
 
         execute(first, """
@@ -68,12 +74,15 @@ class PublishedViewsDatabaseTest {
                 VALUES (gen_random_uuid(),978001,978006,'github.pull_request.opened','v1',now(),'SYNC')
                 """);
         String events = "SELECT item_id FROM current_item_event";
-        assertThat(column(first, events)).containsExactly("978006");
+        assertThat(column(workspace, events)).containsExactly("978006");
+        assertThat(column(first, events)).isEmpty();
         assertThat(column(second, events)).isEmpty();
+        assertThat(column(otherWorkspace, events)).isEmpty();
+        assertThat(column(otherOrganization, events)).isEmpty();
         assertReadOnly(first, "current_item_event");
         execute(first, "UPDATE item SET removed_at=now() WHERE id=978006");
-        assertThat(column(first, items)).isEmpty();
-        assertThat(column(first, events)).isEmpty();
+        assertThat(column(workspace, items)).isEmpty();
+        assertThat(column(workspace, events)).isEmpty();
 
         execute(first, """
                 INSERT INTO llm_usage_event(id,workspace_id,job_type,source_type,source_id,model_kind,

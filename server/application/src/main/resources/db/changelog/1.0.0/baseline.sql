@@ -6859,7 +6859,9 @@ CREATE TABLE public.item_event (
 CREATE VIEW public.current_item WITH (security_invoker = true) AS
  SELECT i.workspace_id, i.id, a.connection_id, a.acting, i.kind FROM public.item i
  LEFT JOIN public.item_actor a ON a.workspace_id=i.workspace_id AND a.item_id=i.id
- WHERE i.removed_at IS NULL;
+ WHERE i.removed_at IS NULL
+   AND public.current_owner_workspace() IS NOT NULL
+   AND i.workspace_id = public.current_owner_workspace();
 
 REVOKE ALL ON public.current_item FROM hephaestus_app;
 GRANT SELECT ON public.current_item TO hephaestus_app;

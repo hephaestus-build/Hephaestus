@@ -61,6 +61,11 @@ public final class NativeOrganization {
                 new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
     }
 
+    public static TestDatabase inWorkspace(TestDatabase app, long workspace) {
+        return new TestDatabase(
+                app.jdbcUrl() + "%20-c%20hephaestus.owner_workspace=" + workspace, app.username(), app.password());
+    }
+
     public static TestDatabase otherApplication(TestDatabase owner) {
         jdbc(owner).update("INSERT INTO organization(id,name,host) VALUES (978100,'Other','other.example.test')");
         var app = PostgreSQLTestContainer.asApplication(owner);
