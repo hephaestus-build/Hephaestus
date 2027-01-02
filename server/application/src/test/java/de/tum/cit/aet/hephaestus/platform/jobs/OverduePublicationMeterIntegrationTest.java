@@ -1,8 +1,8 @@
-package de.tum.cit.aet.hephaestus.notifications.delivery;
+package de.tum.cit.aet.hephaestus.platform.jobs;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.reviews.triggers.events.BotCommandReceivedEvent;
+import de.tum.cit.aet.hephaestus.platform.jobs.RegistryProbeConfiguration.ProbeEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
@@ -46,7 +46,7 @@ class OverduePublicationMeterIntegrationTest extends BaseIntegrationTest {
         }
 
         Gauge gauge = meterRegistry
-                .get(NotificationMetrics.EVENT_PUBLICATIONS_OVERDUE)
+                .get(OverduePublicationMeter.EVENT_PUBLICATIONS_OVERDUE)
                 .tag("listener", type + ".on")
                 .gauge();
         assertThat(gauge.value()).isEqualTo(2.0);
@@ -59,23 +59,23 @@ class OverduePublicationMeterIntegrationTest extends BaseIntegrationTest {
         String listenerId = "de.example." + type + ".on(de.example.ProbeEvent)";
         Instant twoHoursAgo = Instant.now().minus(Duration.ofHours(2));
         try {
-            publication(listenerId, twoHoursAgo, "FAILED", NotificationRedeliveryJob.MAX_ATTEMPTS);
+            publication(listenerId, twoHoursAgo, "FAILED", PublicationRedeliveryJob.MAX_ATTEMPTS);
             // Exhausted at once, though younger than the overdue bound.
             publication(
                     listenerId,
                     Instant.now().minus(Duration.ofMinutes(10)),
                     "FAILED",
-                    NotificationRedeliveryJob.MAX_ATTEMPTS);
+                    PublicationRedeliveryJob.MAX_ATTEMPTS);
             // Exhausted too, though an upgrade removed its event type: the count reads no payload.
             publication(
                     listenerId,
                     Instant.now().minus(Duration.ofMinutes(10)),
                     "FAILED",
-                    NotificationRedeliveryJob.MAX_ATTEMPTS,
+                    PublicationRedeliveryJob.MAX_ATTEMPTS,
                     "de.example.RemovedEvent");
-            publication(listenerId, twoHoursAgo, "FAILED", NotificationRedeliveryJob.MAX_ATTEMPTS - 1);
+            publication(listenerId, twoHoursAgo, "FAILED", PublicationRedeliveryJob.MAX_ATTEMPTS - 1);
             // A last attempt that still runs can end: it is not exhausted yet.
-            publication(listenerId, twoHoursAgo, "PROCESSING", NotificationRedeliveryJob.MAX_ATTEMPTS);
+            publication(listenerId, twoHoursAgo, "PROCESSING", PublicationRedeliveryJob.MAX_ATTEMPTS);
 
             meter.measure();
         } finally {
@@ -83,13 +83,13 @@ class OverduePublicationMeterIntegrationTest extends BaseIntegrationTest {
         }
 
         assertThat(meterRegistry
-                        .get(NotificationMetrics.EVENT_PUBLICATIONS_EXHAUSTED)
+                        .get(OverduePublicationMeter.EVENT_PUBLICATIONS_EXHAUSTED)
                         .tag("listener", type + ".on")
                         .gauge()
                         .value())
                 .isEqualTo(3.0);
         assertThat(meterRegistry
-                        .get(NotificationMetrics.EVENT_PUBLICATIONS_OVERDUE)
+                        .get(OverduePublicationMeter.EVENT_PUBLICATIONS_OVERDUE)
                         .tag("listener", type + ".on")
                         .gauge()
                         .value())
@@ -103,7 +103,7 @@ class OverduePublicationMeterIntegrationTest extends BaseIntegrationTest {
 
     private void publication(String listenerId, Instant publishedAt, String status, int attempts) {
         // An existing type, never deserialized: the meter reads only the listener id.
-        publication(listenerId, publishedAt, status, attempts, BotCommandReceivedEvent.class.getName());
+        publication(listenerId, publishedAt, status, attempts, ProbeEvent.class.getName());
     }
 
     private void publication(String listenerId, Instant publishedAt, String status, int attempts, String eventType) {

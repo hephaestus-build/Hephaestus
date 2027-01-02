@@ -13,8 +13,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
-import de.tum.cit.aet.hephaestus.notifications.delivery.NotificationRedeliveryJob;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleService;
+import de.tum.cit.aet.hephaestus.platform.jobs.PublicationRedeliveryJob;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
@@ -240,7 +240,7 @@ class ReviewsOfAPurgedWorkspaceIntegrationTest extends AbstractCheckAdmissionInt
         DuePublications.age(owner, RuntimeControls.Command.class);
         publications.markStalePublicationsFailed(status -> Duration.ofMinutes(15));
         // The schedule runs the job once in each organization.
-        fixtureSql.first().bind().run(() -> new NotificationRedeliveryJob(failedPublications).resubmitFailed());
+        fixtureSql.first().bind().run(() -> new PublicationRedeliveryJob(failedPublications).resubmitFailed());
 
         eraseCommand(verify(engine, times(2)), review, run);
         assertThat(commands(run)).isEmpty();

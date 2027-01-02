@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.notifications.delivery;
+package de.tum.cit.aet.hephaestus.platform.jobs;
 
 import de.tum.cit.aet.hephaestus.platform.persistence.events.EventPublicationStore;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -28,16 +28,16 @@ import org.springframework.util.function.SingletonSupplier;
 
 /**
  * Modulith owns delivery. Only the selection of failed publications differs: least recently retried first, so no failing
- * batch takes every pass, and without the exhausted ones ({@link NotificationRedeliveryJob#MAX_ATTEMPTS}). A row whose
+ * batch takes every pass, and without the exhausted ones ({@link PublicationRedeliveryJob#MAX_ATTEMPTS}). A row whose
  * event this release cannot read, because an upgrade removed or changed its type, spends an attempt before Modulith
  * marks it as resubmitted: Modulith reads the event only after that mark, and its stale-row check skips an unknown type,
  * so the row would keep an in-flight place for ever. It spends one attempt and waits for its next retry.
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnServerRole
-public class NotificationPublicationConfiguration {
+public class PublicationConfiguration {
 
-    private static final Logger log = LoggerFactory.getLogger(NotificationPublicationConfiguration.class);
+    private static final Logger log = LoggerFactory.getLogger(PublicationConfiguration.class);
 
     @Bean
     static BeanPostProcessor fairNotificationRetries(
@@ -69,9 +69,9 @@ public class NotificationPublicationConfiguration {
         // publication, so servers that take turns would otherwise retry a row every few minutes.
         while (true) {
             var due = store.failedDueForRetry(
-                    NotificationRedeliveryJob.MAX_ATTEMPTS,
-                    NotificationRedeliveryJob.FIRST_BACKOFF,
-                    NotificationRedeliveryJob.MAX_BACKOFF,
+                    PublicationRedeliveryJob.MAX_ATTEMPTS,
+                    PublicationRedeliveryJob.FIRST_BACKOFF,
+                    PublicationRedeliveryJob.MAX_BACKOFF,
                     criteria.getPublicationDateReference(),
                     criteria.getMaxItemsToRead());
             var readable = new ArrayList<TargetEventPublication>();
@@ -118,8 +118,7 @@ public class NotificationPublicationConfiguration {
             target = PublicationTargetIdentifier.of(row.listenerId());
             event = SingletonSupplier.of(() -> serializer.deserialize(
                     row.serializedEvent(),
-                    ClassUtils.resolveClassName(
-                            row.eventType(), NotificationPublicationConfiguration.class.getClassLoader())));
+                    ClassUtils.resolveClassName(row.eventType(), PublicationConfiguration.class.getClassLoader())));
             lastResubmissionDate = row.lastResubmissionDate();
             completionAttempts = row.completionAttempts();
             completionDate = row.completionDate();

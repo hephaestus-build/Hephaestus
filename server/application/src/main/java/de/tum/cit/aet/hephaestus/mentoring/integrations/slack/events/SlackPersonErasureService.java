@@ -144,7 +144,7 @@ public class SlackPersonErasureService {
 
     /**
      * Erases the conversation results of an opt-out that found the context fence held. It waits for the fence, and a
-     * lock timeout fails the publication, which the registry retries ({@code NotificationRedeliveryJob}). The erasure
+     * lock timeout fails the publication, which the registry retries ({@code PublicationRedeliveryJob}). The erasure
      * selects the results again, so a retry erases what is there and an empty one does nothing.
      *
      * <p>It erases the results of the stored account first and only then reads the account that holds the Slack

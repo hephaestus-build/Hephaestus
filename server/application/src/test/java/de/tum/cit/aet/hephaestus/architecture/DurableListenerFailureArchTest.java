@@ -41,7 +41,7 @@ import org.springframework.modulith.events.ApplicationModuleListener;
 /**
  * A durable listener settles each domain failure that it can meet: it records the failure's stop reason and completes
  * its publication. A domain failure that escapes it repeats on every resubmission, so the publication uses all its
- * attempts and ends exhausted ({@code NotificationRedeliveryJob#MAX_ATTEMPTS}) instead of a recorded stop.
+ * attempts and ends exhausted ({@code PublicationRedeliveryJob#MAX_ATTEMPTS}) instead of a recorded stop.
  *
  * <p>For each {@code @ApplicationModuleListener}, the test collects the project's runtime exceptions that the code it
  * calls can construct, and leaves out those that a {@code catch} in the listener's own class encloses, and the

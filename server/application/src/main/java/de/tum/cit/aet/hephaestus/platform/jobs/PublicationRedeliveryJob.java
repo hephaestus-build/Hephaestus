@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.notifications.delivery;
+package de.tum.cit.aet.hephaestus.platform.jobs;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
@@ -16,13 +16,13 @@ import org.springframework.stereotype.Component;
  * account exports. A publication is retried after a backoff from its last attempt, and after {@link #MAX_ATTEMPTS}
  * attempts in all it is exhausted: it stays in the registry as the record of the failure, and no resubmission picks it
  * again. Both rules are part of the selection's SQL, before its batch limit, so neither a waiting nor an exhausted row
- * can starve later publications, and servers that take turns share one backoff (ADR 0044).
+ * can starve later publications, and servers that take turns share one backoff.
  */
 @Component
 @ConditionalOnServerRole
 @Profile("!specs & !cds-training")
 @WorkspaceAgnostic("Redelivery sweeps the instance-wide registry; every listener scopes its own work")
-public class NotificationRedeliveryJob {
+public class PublicationRedeliveryJob {
 
     static final Duration MIN_AGE = Duration.ofMinutes(5);
     static final int BATCH_SIZE = 50;
@@ -40,7 +40,7 @@ public class NotificationRedeliveryJob {
 
     private final FailedEventPublications failedPublications;
 
-    public NotificationRedeliveryJob(FailedEventPublications failedPublications) {
+    public PublicationRedeliveryJob(FailedEventPublications failedPublications) {
         this.failedPublications = failedPublications;
     }
 

@@ -1,9 +1,9 @@
-package de.tum.cit.aet.hephaestus.notifications.delivery;
+package de.tum.cit.aet.hephaestus.platform.jobs;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.notifications.RegistryProbeConfiguration.ProbeEvent;
-import de.tum.cit.aet.hephaestus.notifications.RegistryProbeConfiguration.ProbeListener;
+import de.tum.cit.aet.hephaestus.platform.jobs.RegistryProbeConfiguration.ProbeEvent;
+import de.tum.cit.aet.hephaestus.platform.jobs.RegistryProbeConfiguration.ProbeListener;
 import de.tum.cit.aet.hephaestus.platform.telemetry.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -35,12 +35,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * The redelivery sweep's fair order ({@link NotificationPublicationConfiguration}): a batch of failed publications
+ * The redelivery sweep's fair order ({@link PublicationConfiguration}): a batch of failed publications
  * that keeps failing, or that only expires, never starves a later one. Listeners run inline here.
  *
  * <p>The sweep visits each organization ({@code @OrganizationJob}). These tests run it in one.
  */
-class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest {
+class PublicationFairnessIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ProbeListener probe;
@@ -77,7 +77,7 @@ class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest
         UUID source = failedPublication(key);
         List<UUID> expiredIds = new ArrayList<>();
         try {
-            for (int i = 0; i < NotificationRedeliveryJob.BATCH_SIZE; i++) {
+            for (int i = 0; i < PublicationRedeliveryJob.BATCH_SIZE; i++) {
                 expiredIds.add(copy(
                         source,
                         new ProbeEvent("expired-" + UUID.randomUUID(), true),
@@ -118,7 +118,7 @@ class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest
                     Timestamp.from(Instant.now().minus(Duration.ofMinutes(10))),
                     Timestamp.from(Instant.now().minus(Duration.ofMinutes(10))),
                     newest);
-            for (int i = 0; i < NotificationRedeliveryJob.BATCH_SIZE; i++) {
+            for (int i = 0; i < PublicationRedeliveryJob.BATCH_SIZE; i++) {
                 older.add(copy(
                         newest,
                         new ProbeEvent("older-" + UUID.randomUUID(), false),
@@ -205,7 +205,7 @@ class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest
                     Timestamp.from(Instant.now().minus(Duration.ofMinutes(10))),
                     Timestamp.from(Instant.now().minus(Duration.ofMinutes(10))),
                     next);
-            for (int i = 0; i < NotificationRedeliveryJob.BATCH_SIZE; i++) {
+            for (int i = 0; i < PublicationRedeliveryJob.BATCH_SIZE; i++) {
                 UUID id = copy(
                         next,
                         new ProbeEvent("exhausted-" + UUID.randomUUID(), false),
@@ -213,7 +213,7 @@ class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest
                         "FAILED");
                 jdbc.update(
                         "UPDATE event_publication SET completion_attempts = ? WHERE id = ?",
-                        NotificationRedeliveryJob.MAX_ATTEMPTS,
+                        PublicationRedeliveryJob.MAX_ATTEMPTS,
                         id);
                 exhausted.add(id);
             }
@@ -230,7 +230,7 @@ class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest
                                 id))
                         .as("an exhausted publication stays as the record of its failure, never resubmitted")
                         .containsEntry("status", "FAILED")
-                        .containsEntry("completion_attempts", NotificationRedeliveryJob.MAX_ATTEMPTS)
+                        .containsEntry("completion_attempts", PublicationRedeliveryJob.MAX_ATTEMPTS)
                         .containsEntry("last_resubmission_date", null);
             }
         } finally {
@@ -252,7 +252,7 @@ class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest
                     Timestamp.from(Instant.now().minus(Duration.ofMinutes(10))),
                     Timestamp.from(Instant.now().minus(Duration.ofMinutes(10))),
                     next);
-            for (int i = 0; i < NotificationRedeliveryJob.BATCH_SIZE; i++) {
+            for (int i = 0; i < PublicationRedeliveryJob.BATCH_SIZE; i++) {
                 UUID id = copy(
                         next,
                         new ProbeEvent("unreadable-" + UUID.randomUUID(), false),
@@ -269,7 +269,7 @@ class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest
             }
             probe.failing(false);
 
-            try (var logs = new LogCapture(NotificationPublicationConfiguration.class)) {
+            try (var logs = new LogCapture(PublicationConfiguration.class)) {
                 job().resubmitFailed();
 
                 assertThat(logs.events("event.publication.unreadable"))
@@ -330,8 +330,8 @@ class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest
         }
     }
 
-    private NotificationRedeliveryJob job() {
-        return TwoOrganizations.visitedBy(new NotificationRedeliveryJob(failedPublications), fixtureSql.first());
+    private PublicationRedeliveryJob job() {
+        return TwoOrganizations.visitedBy(new PublicationRedeliveryJob(failedPublications), fixtureSql.first());
     }
 
     private List<TargetEventPublication> failed(FailedCriteria criteria) {
