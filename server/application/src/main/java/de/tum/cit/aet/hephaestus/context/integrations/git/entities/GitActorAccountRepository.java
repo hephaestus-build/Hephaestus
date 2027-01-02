@@ -13,6 +13,46 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 @Transactional(readOnly = true)
 public interface GitActorAccountRepository extends JpaRepository<GitActorAccount, Long> {
+    @WorkspaceAgnostic("The sync links a locked actor to an account on the server of its repository")
+    @Modifying
+    @Transactional
+    @Query(value = """
+        WITH candidate AS (
+            SELECT u.id FROM git.actor a JOIN git.repository r ON r.id=a.repository_id
+            JOIN provider_user u ON u.server_id=r.server_id
+            WHERE a.repository_id=:repository AND a.id=:actor AND NOT a.erased
+              AND u.id=:userId AND NOT public.scm_user_erased(u.id)
+        ), ended AS (
+            UPDATE git.actor_account l SET until=GREATEST(since, statement_timestamp())
+            FROM candidate c WHERE l.actor_id=:actor AND l.until IS NULL AND :host
+                AND (l.source='PROFILE' OR l.user_id IS DISTINCT FROM c.id)
+            RETURNING until
+        )
+        INSERT INTO git.actor_account(actor_id, user_id, source, since)
+        SELECT :actor, id, CASE WHEN :host THEN 'HOST' ELSE 'PROFILE' END,
+               COALESCE((SELECT until FROM ended), statement_timestamp()) FROM candidate
+        ON CONFLICT (actor_id) WHERE until IS NULL DO NOTHING
+        """, nativeQuery = true)
+    void link(
+            @Param("repository") long repository,
+            @Param("actor") long actor,
+            @Param("userId") long userId,
+            @Param("host") boolean host);
+
+    @WorkspaceAgnostic("The merge request identifies an account for one email in its repository")
+    @Modifying
+    @Transactional
+    @Query(value = """
+            INSERT INTO git.actor_account (actor_id, user_id, source, since)
+            SELECT a.id, u.id, 'HOST', statement_timestamp() FROM git.actor a
+            JOIN git.repository r ON r.id = a.repository_id
+            JOIN provider_user u ON u.server_id = r.server_id AND u.id = :userId
+            WHERE a.repository_id = :repository AND lower(a.email) = lower(:email) AND NOT public.scm_user_erased(u.id)
+            ORDER BY a.id
+            ON CONFLICT (actor_id) WHERE until IS NULL DO NOTHING
+            """, nativeQuery = true)
+    int backfill(@Param("repository") long repository, @Param("email") String email, @Param("userId") long userId);
+
     /** End each previous link before inserting its replacement, including an explicit no-account answer. */
     @WorkspaceAgnostic("The provider answered for one email within one repository")
     @Modifying

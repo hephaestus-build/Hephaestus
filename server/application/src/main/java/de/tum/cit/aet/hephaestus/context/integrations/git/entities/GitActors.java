@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class GitActors {
     private final JdbcClient jdbc;
     private final CommitPersonAddresses addresses;
+    private final GitActorAccountRepository accounts;
     private final CommitErasureRepository erasures;
 
     record Credit(String role, int ordinal, Actor actor) {}
@@ -93,7 +94,7 @@ public class GitActors {
                 && previous.name().equals(name)) {
             if (user != null
                     && (!Objects.equals(user, previous.user()) || (host && !"HOST".equals(previous.source())))) {
-                link(previous.id(), server, user, host);
+                accounts.link(repository, previous.id(), user, host);
             }
             return new Stored(previous.id(), false);
         }
@@ -104,7 +105,7 @@ public class GitActors {
             RETURNING id
             """).params(repository, name, email).query(Long.class).single();
         if (user != null) {
-            link(id, server, user, host);
+            accounts.link(repository, id, user, host);
         }
         return new Stored(id, false);
     }
@@ -117,24 +118,6 @@ public class GitActors {
             boolean captured,
             @Nullable Long user,
             @Nullable String source) {}
-
-    private void link(long actor, long server, long user, boolean host) {
-        jdbc.sql("""
-            WITH candidate AS (
-                SELECT id FROM provider_user WHERE id = ? AND server_id = ? AND NOT public.scm_user_erased(id)
-            ), ended AS (
-                UPDATE git.actor_account l SET until = GREATEST(since, statement_timestamp())
-                FROM candidate c WHERE l.actor_id = ? AND l.until IS NULL AND ?
-                    AND (l.source = 'PROFILE' OR l.user_id IS DISTINCT FROM c.id)
-                RETURNING until
-            )
-            INSERT INTO git.actor_account(actor_id, user_id, source, since)
-            SELECT ?, id, ?, COALESCE((SELECT until FROM ended), statement_timestamp()) FROM candidate
-            ON CONFLICT (actor_id) WHERE until IS NULL DO NOTHING
-            """)
-                .params(user, server, actor, host, actor, host ? "HOST" : "PROFILE")
-                .update();
-    }
 
     void credit(long repository, long commit, Map<Credit, Stored> credits) {
         var replaced = new LinkedHashSet<Long>();
@@ -204,14 +187,6 @@ public class GitActors {
     /** The GitLab merge request names an account for this email. A prior answer remains authoritative. */
     public int backfillUserIdByEmail(String email, Long repositoryId, @Nullable Long userId) {
         if (userId == null) return 0;
-        return jdbc.sql("""
-            INSERT INTO git.actor_account (actor_id, user_id, source, since)
-            SELECT a.id, u.id, 'HOST', statement_timestamp() FROM git.actor a
-            JOIN git.repository r ON r.id = a.repository_id
-            JOIN provider_user u ON u.server_id = r.server_id AND u.id = ?
-            WHERE a.repository_id = ? AND lower(a.email) = lower(?) AND NOT public.scm_user_erased(u.id)
-            ORDER BY a.id
-            ON CONFLICT (actor_id) WHERE until IS NULL DO NOTHING
-            """).params(userId, repositoryId, email).update();
+        return accounts.backfill(repositoryId, email, userId);
     }
 }
