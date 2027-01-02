@@ -9,6 +9,9 @@ import type {
 	WorkspaceOnboarding,
 	WorkspaceOnboardingLink,
 } from "@/api/types.gen";
+import type { MemberAiChoice } from "@/domain/accounts/member-ai-choice";
+import { WorkspaceModelList } from "@/domain/ai/WorkspaceModelList";
+import { setupLinks } from "@/domain/items/setup-links";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 import { expectGenuinelyDisabled } from "@/test/controls";
@@ -87,9 +90,18 @@ const welcome = {
 	links: [slack, outline],
 } satisfies WorkspaceOnboarding;
 
+/** The part of the ready state that the route makes from the server's answer. */
+function setup(data: WorkspaceOnboarding) {
+	return {
+		data,
+		links: setupLinks(data.links),
+		renderModels: (choice: MemberAiChoice) => <WorkspaceModelList setup={data} choice={choice} />,
+	};
+}
+
 const ready = {
 	status: "ready",
-	data: welcome,
+	...setup(welcome),
 	submission: { status: "idle" },
 	onSubmit: fn(),
 	onLink: fn(),
@@ -193,7 +205,7 @@ export const Default = meta.story({
 });
 
 export const RequiredChoice = meta.story({
-	args: { state: { ...ready, data: { ...welcome, links: [] }, onSubmit: fn() } },
+	args: { state: { ...ready, ...setup({ ...welcome, links: [] }), onSubmit: fn() } },
 	play: async ({ args, canvas, userEvent }) => {
 		const group = canvas.getByRole("radiogroup", {
 			name: "Which AI can answer your questions and review your work?",
@@ -233,7 +245,7 @@ export const FirstVisit = meta.story({
 });
 
 export const AnswerAndContinue = meta.story({
-	args: { state: { ...ready, data: { ...welcome, links: [] } } },
+	args: { state: { ...ready, ...setup({ ...welcome, links: [] }) } },
 	play: async ({ canvas, userEvent, args }) => {
 		await userEvent.click(canvas.getByRole("radio", { name: CLOUD }));
 		await expect(canvas.getByRole("radio", { name: CLOUD })).toBeChecked();
@@ -249,7 +261,7 @@ export const AnswerAndContinue = meta.story({
 });
 
 export const NoAi = meta.story({
-	args: { state: { ...ready, data: { ...welcome, links: [] } } },
+	args: { state: { ...ready, ...setup({ ...welcome, links: [] }) } },
 	play: async ({ canvas, userEvent, args }) => {
 		await expect(canvas.getByRole("radio", { name: NO_AI })).toHaveAccessibleName(
 			/No AI.*No answers and no reviews of your work/u,
@@ -258,64 +270,6 @@ export const NoAi = meta.story({
 		await userEvent.click(canvas.getByRole("radio", { name: NO_AI }));
 		await userEvent.click(canvas.getByRole("button", { name: "Save AI choice" }));
 		await expect(readyArgs(args).onSubmit).toHaveBeenCalledWith("NO_AI");
-	},
-});
-
-export const WorkspaceModels = meta.story({
-	args: {
-		state: {
-			...ready,
-			data: {
-				...welcome,
-				links: [],
-				aiChoice: "CLOUD",
-				aiOptions: [
-					{
-						choice: "IN_HOUSE_ONLY",
-						practiceReviewsReady: true,
-						conversationReady: true,
-						models: [
-							{
-								name: "Qwen3",
-								brand: "QWEN",
-								connectionPlatform: "LOGOS",
-								dataHandlingTier: "IN_HOUSE",
-							},
-						],
-					},
-					{
-						choice: "CLOUD",
-						practiceReviewsReady: true,
-						conversationReady: true,
-						models: [
-							{
-								name: "Qwen3",
-								brand: "QWEN",
-								connectionPlatform: "LOGOS",
-								dataHandlingTier: "IN_HOUSE",
-							},
-							{
-								name: "gpt-6-luna",
-								brand: "OPENAI",
-								connectionPlatform: "AZURE",
-								dataHandlingTier: "CLOUD",
-							},
-							{ name: "Team model", dataHandlingTier: "IN_HOUSE" },
-						],
-					},
-				],
-			},
-		},
-	},
-	play: async ({ canvas }) => {
-		const models = canvas.getByRole("region", { name: "Models in Engineering" });
-		await expect(models).toHaveTextContent("Qwen3");
-		await expect(models).toHaveTextContent("gpt-6-luna");
-		await expect(models).toHaveTextContent("OpenAI · through Microsoft Azure");
-		await expect(models).toHaveTextContent("Team model");
-		await expect(models.querySelectorAll("img")).toHaveLength(4);
-		await expect(within(models).getAllByRole("listitem")).toHaveLength(3);
-		await expect(canvas.getAllByText("gpt-6-luna")).toHaveLength(1);
 	},
 });
 
@@ -334,7 +288,7 @@ export const SameModelUnderBothAnswers = meta.story({
 	args: {
 		state: {
 			...ready,
-			data: {
+			...setup({
 				...welcome,
 				links: [],
 				aiOptions: [
@@ -351,7 +305,7 @@ export const SameModelUnderBothAnswers = meta.story({
 						models: [SHARED_IN_HOUSE_MODEL],
 					},
 				],
-			},
+			}),
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
@@ -371,49 +325,8 @@ export const SameModelUnderBothAnswers = meta.story({
 	},
 });
 
-export const ProviderOperatedLogos = meta.story({
-	args: {
-		state: {
-			...ready,
-			data: {
-				...welcome,
-				links: [],
-				aiChoice: "CLOUD",
-				aiOptions: [
-					{
-						choice: "IN_HOUSE_ONLY",
-						practiceReviewsReady: false,
-						conversationReady: false,
-						models: [],
-					},
-					{
-						choice: "CLOUD",
-						practiceReviewsReady: true,
-						conversationReady: true,
-						models: [
-							{
-								name: "Qwen3",
-								brand: "QWEN",
-								connectionPlatform: "LOGOS",
-								dataHandlingTier: "CLOUD",
-							},
-						],
-					},
-				],
-			},
-		},
-	},
-	play: async ({ canvas }) => {
-		const models = canvas.getByRole("region", { name: "Models in Engineering" });
-		await expect(models).toHaveTextContent("Qwen3");
-		await expect(models).toHaveTextContent("through Logos");
-		// Logos is where the requests go; the admin's declaration, not the mark, makes it cloud.
-		await expect(within(models).getByText("Cloud")).toBeVisible();
-	},
-});
-
 export const KeyboardOnly = meta.story({
-	args: { state: { ...ready, data: { ...welcome, links: [] } } },
+	args: { state: { ...ready, ...setup({ ...welcome, links: [] }) } },
 	play: async ({ canvas, userEvent, args }) => {
 		canvas.getByRole("radio", { name: IN_HOUSE }).focus();
 		await userEvent.keyboard("{ArrowRight}");
@@ -426,7 +339,7 @@ export const KeyboardOnly = meta.story({
 });
 
 export const RightToLeft = meta.story({
-	args: { state: { ...ready, data: { ...welcome, links: [] } } },
+	args: { state: { ...ready, ...setup({ ...welcome, links: [] }) } },
 	decorators: [
 		(Story) => (
 			<div dir="rtl">
@@ -457,7 +370,7 @@ export const RightToLeft = meta.story({
 });
 
 export const RequiredLinkOpen = meta.story({
-	args: { state: { ...ready, data: { ...welcome, aiChoice: "IN_HOUSE_ONLY" } } },
+	args: { state: { ...ready, ...setup({ ...welcome, aiChoice: "IN_HOUSE_ONLY" }) } },
 	play: async ({ canvas, userEvent, args }) => {
 		const submit = canvas.getByRole("button", { name: "Save AI choice" });
 		await expectGenuinelyDisabled(submit);
@@ -476,7 +389,7 @@ export const RequiredLinkBroken = meta.story({
 	args: {
 		state: {
 			...ready,
-			data: { ...welcome, aiChoice: "NO_AI", links: [{ ...slack, available: false }, outline] },
+			...setup({ ...welcome, aiChoice: "NO_AI", links: [{ ...slack, available: false }, outline] }),
 		},
 	},
 	play: async ({ canvas }) => {
@@ -494,11 +407,11 @@ export const OptionalLinksOnly = meta.story({
 	args: {
 		state: {
 			...ready,
-			data: {
+			...setup({
 				...welcome,
 				aiChoice: "IN_HOUSE_ONLY",
 				links: [{ ...slack, required: false }, outline],
-			},
+			}),
 		},
 	},
 	play: async ({ canvas }) => {
@@ -510,14 +423,14 @@ export const OptionalLinksOnly = meta.story({
 });
 
 export const NoLinks = meta.story({
-	args: { state: { ...ready, data: { ...welcome, links: [] } } },
+	args: { state: { ...ready, ...setup({ ...welcome, links: [] }) } },
 });
 
 export const OptionUncovered = meta.story({
 	args: {
 		state: {
 			...ready,
-			data: {
+			...setup({
 				...welcome,
 				aiOptions: [
 					{
@@ -529,7 +442,7 @@ export const OptionUncovered = meta.story({
 					{ choice: "CLOUD", practiceReviewsReady: true, conversationReady: true, models: [] },
 				],
 				links: [],
-			},
+			}),
 		},
 	},
 	play: async ({ canvas, userEvent, args }) => {
@@ -549,7 +462,7 @@ export const ConversationNotCovered = meta.story({
 	args: {
 		state: {
 			...ready,
-			data: {
+			...setup({
 				...welcome,
 				aiChoice: "IN_HOUSE_ONLY",
 				aiOptions: [
@@ -561,7 +474,7 @@ export const ConversationNotCovered = meta.story({
 					},
 					{ choice: "CLOUD", practiceReviewsReady: false, conversationReady: true, models: [] },
 				],
-			},
+			}),
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
@@ -579,11 +492,11 @@ export const PracticeReviewsOnly = meta.story({
 	args: {
 		state: {
 			...ready,
-			data: {
+			...setup({
 				...welcome,
 				links: [],
 				aiOptions: allCovered.map((option) => ({ ...option, conversationReady: false })),
-			},
+			}),
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
@@ -608,7 +521,7 @@ export const NothingSetUp = meta.story({
 	args: {
 		state: {
 			...ready,
-			data: {
+			...setup({
 				...welcome,
 				links: [],
 				aiOptions: allCovered.map((option) => ({
@@ -617,7 +530,7 @@ export const NothingSetUp = meta.story({
 					conversationReady: false,
 					models: [],
 				})),
-			},
+			}),
 		},
 	},
 	play: async ({ canvas }) => {
@@ -629,7 +542,7 @@ export const SavedChoiceUncovered = meta.story({
 	args: {
 		state: {
 			...ready,
-			data: {
+			...setup({
 				...welcome,
 				needsSetup: false,
 				aiChoice: "CLOUD",
@@ -643,7 +556,7 @@ export const SavedChoiceUncovered = meta.story({
 					{ choice: "CLOUD", practiceReviewsReady: false, conversationReady: false, models: [] },
 				],
 				links: [],
-			},
+			}),
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
@@ -658,12 +571,12 @@ export const ReturnVisit = meta.story({
 	args: {
 		state: {
 			...ready,
-			data: {
+			...setup({
 				...welcome,
 				needsSetup: false,
 				aiChoice: "IN_HOUSE_ONLY",
 				links: [{ ...slack, linked: true }, outline],
-			},
+			}),
 		},
 	},
 	play: async ({ canvas, userEvent, args }) => {
@@ -693,7 +606,7 @@ export const ReturnVisitRequiredLinkOpen = meta.story({
 	args: {
 		state: {
 			...ready,
-			data: { ...welcome, needsSetup: false, aiChoice: "IN_HOUSE_ONLY" },
+			...setup({ ...welcome, needsSetup: false, aiChoice: "IN_HOUSE_ONLY" }),
 		},
 	},
 	play: async ({ canvas, userEvent, args }) => {
@@ -717,7 +630,7 @@ export const ReturnVisitRequiredLinkOpen = meta.story({
 export const OAuthReturn = meta.story({
 	args: {
 		focus: "accounts",
-		state: { ...ready, data: { ...welcome, aiChoice: "IN_HOUSE_ONLY" } },
+		state: { ...ready, ...setup({ ...welcome, aiChoice: "IN_HOUSE_ONLY" }) },
 	},
 	play: async ({ canvas }) => {
 		await waitFor(async () =>
@@ -736,12 +649,12 @@ export const OAuthReturnDone = meta.story({
 		focus: "accounts",
 		state: {
 			...ready,
-			data: {
+			...setup({
 				...welcome,
 				needsSetup: false,
 				aiChoice: "IN_HOUSE_ONLY",
 				links: [{ ...slack, linked: true }, outline],
-			},
+			}),
 		},
 	},
 	play: async ({ canvas }) => {
@@ -757,7 +670,7 @@ export const OAuthReturnDone = meta.story({
  * and the workspace.
  */
 export const AnsweredElsewhere = meta.story({
-	args: { state: { ...ready, data: { ...welcome, aiChoice: "CLOUD", links: [slack] } } },
+	args: { state: { ...ready, ...setup({ ...welcome, aiChoice: "CLOUD", links: [slack] }) } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("radio", { name: CLOUD })).toBeChecked();
 		await expect(canvas.getByText("Connect Slack to finish setup.")).toBeVisible();
@@ -769,7 +682,7 @@ export const AnsweredElsewhere = meta.story({
 });
 
 export const Saving = meta.story({
-	args: { state: { ...ready, data: { ...welcome, links: [] } } },
+	args: { state: { ...ready, ...setup({ ...welcome, links: [] }) } },
 	render: (args) => <Harness {...args} afterSubmit={{ status: "saving", action: "save" }} />,
 	play: async ({ canvas, userEvent }) => {
 		const noAi = canvas.getByRole("radio", { name: NO_AI });
@@ -790,7 +703,7 @@ export const Saving = meta.story({
 });
 
 export const SaveFailed = meta.story({
-	args: { state: { ...ready, data: { ...welcome, links: [] } } },
+	args: { state: { ...ready, ...setup({ ...welcome, links: [] }) } },
 	render: (args) => (
 		<Harness
 			{...args}
@@ -837,7 +750,7 @@ export const RefreshFailed = meta.story({
 	args: {
 		state: {
 			...ready,
-			data: { ...welcome, aiChoice: "NO_AI" },
+			...setup({ ...welcome, aiChoice: "NO_AI" }),
 			refresh: { pending: false, status: "error", error: new Error("Unavailable"), onRetry: fn() },
 		},
 	},
@@ -885,7 +798,7 @@ export const Narrow = meta.story({
 	args: {
 		state: {
 			...ready,
-			data: {
+			...setup({
 				...welcome,
 				workspaceName: "International engineering collaboration",
 				links: [
@@ -902,7 +815,7 @@ export const Narrow = meta.story({
 					},
 					outline,
 				],
-			},
+			}),
 		},
 	},
 	parameters: { chromatic: { viewports: [320] } },
@@ -935,11 +848,11 @@ export const Dark = meta.story({
 	args: {
 		state: {
 			...ready,
-			data: {
+			...setup({
 				...welcome,
 				aiChoice: "IN_HOUSE_ONLY",
 				links: [{ ...slack, linked: true }, outline],
-			},
+			}),
 		},
 	},
 });
@@ -976,11 +889,11 @@ export const RemovedRequirement = meta.story({
 	args: {
 		state: {
 			...ready,
-			data: {
+			...setup({
 				...welcome,
 				aiChoice: "NO_AI",
 				links: [{ ...slack, available: false, reference: { availability: "UNAVAILABLE" } }],
-			},
+			}),
 		},
 	},
 	play: async ({ canvas }) => {

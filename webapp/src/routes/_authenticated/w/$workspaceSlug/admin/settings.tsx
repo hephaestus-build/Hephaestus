@@ -21,7 +21,6 @@ import { useResumeWorkspace } from "@/areas/organizations/workspaces/hooks/use-r
 import { useWorkspaceDangerZone } from "@/areas/organizations/workspaces/hooks/use-workspace-danger-zone";
 import { useWorkspaceMcpClientGrants } from "@/areas/organizations/workspaces/hooks/use-workspace-mcp-client-grants";
 import { useWorkspacePasskeySettings } from "@/areas/organizations/workspaces/hooks/use-workspace-passkey-settings";
-import { useWorkspaceSetup } from "@/areas/organizations/workspaces/hooks/use-workspace-setup";
 import { useWorkspaceSupportResources } from "@/areas/organizations/workspaces/hooks/use-workspace-support-resources";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -33,6 +32,7 @@ import { workspaceAdminHead } from "@/modules/platform/navigation/shared/page-ti
 import { NoWorkspaceContainer } from "@/routes/-NoWorkspaceContainer";
 
 import { MentoringSetup } from "./-MentoringSetup";
+import { useWorkspaceSetup } from "./-use-workspace-setup";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/settings")({
 	head: workspaceAdminHead(PAGE_LABELS["workspace-settings"]),

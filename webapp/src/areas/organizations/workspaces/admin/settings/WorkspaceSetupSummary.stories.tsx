@@ -3,6 +3,8 @@ import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { exampleReference } from "@/stories/integrations/test-data";
 
+import { feedbackModeSetupRow } from "@/domain/feedback/feedback-mode-setup";
+import { sourceSetupRows } from "@/domain/integrations/source-setup";
 import { withStandardPage } from "@/stories/decorators";
 
 import type { WorkspaceSetupFacts } from "./workspace-setup";
@@ -23,12 +25,11 @@ const source = {
 	failed: false,
 };
 const ready: WorkspaceSetupFacts = {
-	sources: [{ ...source, progress: { status: "synced", total: 12 } }],
+	sources: sourceSetupRows([{ ...source, progress: { status: "synced", total: 12 } }]),
 	practiceReviews: { status: "on", automatic: true, onRequest: true },
 	practices: { status: "known", chosen: 9 },
 	reviewModel: { status: "known", serves: true },
-	feedbackMode: {
-		status: "known",
+	feedbackMode: feedbackModeSetupRow({
 		onRequest: 0,
 		automatic: 9,
 		automaticWorkCopyOff: 0,
@@ -36,18 +37,17 @@ const ready: WorkspaceSetupFacts = {
 		defaultMode: "AUTOMATIC",
 		defaultModeChosen: true,
 		defaultWorkCopyEnabled: true,
-	},
+	}),
 	firstReview: { status: "done" },
 };
 
 const fresh: WorkspaceSetupFacts = {
-	sources: [],
+	sources: sourceSetupRows([]),
 
 	practiceReviews: { status: "off" },
 	practices: { status: "known", chosen: 0 },
 	reviewModel: { status: "known", serves: false },
-	feedbackMode: {
-		status: "known",
+	feedbackMode: feedbackModeSetupRow({
 		onRequest: 0,
 		automatic: 0,
 		automaticWorkCopyOff: 0,
@@ -55,7 +55,7 @@ const fresh: WorkspaceSetupFacts = {
 		defaultMode: "AUTOMATIC",
 		defaultModeChosen: true,
 		defaultWorkCopyEnabled: true,
-	},
+	}),
 	firstReview: { status: "none" },
 };
 
@@ -160,7 +160,7 @@ export const WaitingForFirstSync = meta.story({
 			status: "ready",
 			facts: {
 				...ready,
-				sources: [{ ...source, ready: false, progress: { status: "waiting" } }],
+				sources: sourceSetupRows([{ ...source, ready: false, progress: { status: "waiting" } }]),
 				firstReview: { status: "none" },
 			},
 		},
@@ -180,7 +180,9 @@ export const Syncing = meta.story({
 			status: "ready",
 			facts: {
 				...ready,
-				sources: [{ ...source, ready: false, progress: { status: "syncing", percent: 40 } }],
+				sources: sourceSetupRows([
+					{ ...source, ready: false, progress: { status: "syncing", percent: 40 } },
+				]),
 				firstReview: { status: "none" },
 			},
 		},
@@ -242,8 +244,7 @@ export const MixedFeedbackModes = meta.story({
 			status: "ready",
 			facts: {
 				...ready,
-				feedbackMode: {
-					status: "known",
+				feedbackMode: feedbackModeSetupRow({
 					onRequest: 6,
 					automatic: 2,
 					automaticWorkCopyOff: 0,
@@ -251,7 +252,7 @@ export const MixedFeedbackModes = meta.story({
 					defaultMode: "AUTOMATIC",
 					defaultModeChosen: true,
 					defaultWorkCopyEnabled: true,
-				},
+				}),
 			},
 		},
 	},
@@ -271,7 +272,9 @@ export const ConnectedWithoutRepositories = meta.story({
 			status: "ready",
 			facts: {
 				...ready,
-				sources: [{ ...source, ready: false, selected: false, progress: { status: "empty" } }],
+				sources: sourceSetupRows([
+					{ ...source, ready: false, selected: false, progress: { status: "empty" } },
+				]),
 			},
 		},
 	},
@@ -302,8 +305,7 @@ export const FeedbackOff = meta.story({
 			status: "ready",
 			facts: {
 				...ready,
-				feedbackMode: {
-					status: "known",
+				feedbackMode: feedbackModeSetupRow({
 					onRequest: 0,
 					automatic: 0,
 					automaticWorkCopyOff: 0,
@@ -311,7 +313,7 @@ export const FeedbackOff = meta.story({
 					defaultMode: "OFF",
 					defaultModeChosen: true,
 					defaultWorkCopyEnabled: true,
-				},
+				}),
 			},
 		},
 	},
@@ -328,8 +330,7 @@ export const FeedbackAutomatic = meta.story({
 			status: "ready",
 			facts: {
 				...ready,
-				feedbackMode: {
-					status: "known",
+				feedbackMode: feedbackModeSetupRow({
 					onRequest: 0,
 					automatic: 9,
 					automaticWorkCopyOff: 0,
@@ -337,7 +338,7 @@ export const FeedbackAutomatic = meta.story({
 					defaultMode: "AUTOMATIC",
 					defaultModeChosen: true,
 					defaultWorkCopyEnabled: true,
-				},
+				}),
 			},
 		},
 	},
@@ -358,8 +359,7 @@ export const FeedbackAutomaticWorkCopyOff = meta.story({
 			status: "ready",
 			facts: {
 				...ready,
-				feedbackMode: {
-					status: "known",
+				feedbackMode: feedbackModeSetupRow({
 					onRequest: 0,
 					automatic: 0,
 					automaticWorkCopyOff: 9,
@@ -367,7 +367,7 @@ export const FeedbackAutomaticWorkCopyOff = meta.story({
 					defaultMode: "AUTOMATIC",
 					defaultModeChosen: true,
 					defaultWorkCopyEnabled: false,
-				},
+				}),
 			},
 		},
 	},
@@ -432,7 +432,7 @@ export const DocumentsAndChannels = meta.story({
 			status: "ready",
 			facts: {
 				...ready,
-				sources: [
+				sources: sourceSetupRows([
 					{
 						reference: exampleReference({
 							provider: "OUTLINE",
@@ -459,7 +459,7 @@ export const DocumentsAndChannels = meta.story({
 						ready: false,
 						failed: true,
 					},
-				],
+				]),
 			},
 		},
 	},
@@ -476,7 +476,7 @@ export const SeparateProjects = meta.story({
 			status: "ready",
 			facts: {
 				...ready,
-				sources: [
+				sources: sourceSetupRows([
 					{
 						...source,
 						reference: exampleReference({
@@ -501,7 +501,7 @@ export const SeparateProjects = meta.story({
 						ready: false,
 					},
 					{ ...source, reference: { availability: "UNAVAILABLE" } },
-				],
+				]),
 			},
 		},
 	},

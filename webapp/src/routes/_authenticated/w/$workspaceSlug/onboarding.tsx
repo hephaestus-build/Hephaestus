@@ -19,9 +19,11 @@ import {
 	WorkspaceOnboardingPage,
 } from "@/areas/organizations/membership/onboarding/WorkspaceOnboardingPage";
 import { memberOnboardingQueryScope } from "@/areas/organizations/workspaces/hooks/use-member-onboarding";
-import { openRequiredLinks } from "@/areas/organizations/workspaces/lib/onboarding-links";
 import { workspaceReturnTo } from "@/areas/organizations/workspaces/lib/workspace-return-to";
 import { AI_CHOICE_WORDING_VERSION, type MemberAiChoice } from "@/domain/accounts/member-ai-choice";
+import { WorkspaceModelList } from "@/domain/ai/WorkspaceModelList";
+import { setupLinks } from "@/domain/items/setup-links";
+import { openRequiredLinks } from "@/domain/workspaces/setup-link";
 import { isProblemType, problemDetailOf } from "@/lib/problem-detail";
 import { pageHead } from "@/modules/platform/navigation/shared/page-title";
 import { useAuth } from "@/runtime/auth/AuthContext";
@@ -125,7 +127,7 @@ function OnboardingRoute() {
 	// Setup is done when nothing is owed, which the server reports as `needsSetup: false` right after
 	// the answer is saved; there is no completion to record, so Continue simply leaves.
 	const finish = (current: WorkspaceOnboarding) => {
-		if (openRequiredLinks(current.links).length > 0) {
+		if (openRequiredLinks(setupLinks(current.links)).length > 0) {
 			return;
 		}
 		leave();
@@ -165,6 +167,8 @@ function OnboardingRoute() {
 		state = {
 			status: "ready",
 			data,
+			links: setupLinks(data.links),
+			renderModels: (permitted) => <WorkspaceModelList setup={data} choice={permitted} />,
 			submission,
 			refresh: query.isError ? { status: "error", error: query.error, ...retry } : undefined,
 			onSubmit: (value) => submit(data, value),

@@ -13,6 +13,15 @@ export type PanelState<TReady> =
 	| { status: "error"; error: unknown; onRetry: () => void; pending: boolean }
 	| ({ status: "ready" } & TReady);
 
+/**
+ * The data a fact may read: none once the query's last read failed. TanStack Query keeps the last
+ * successful data through a failed refresh, and a fact built on it would claim what the server no
+ * longer confirms.
+ */
+export function confirmedData<TData>(query: UseQueryResult<TData, unknown>): TData | undefined {
+	return query.isError ? undefined : query.data;
+}
+
 /** One query's state, with `settled` shaping its data into the ready branch. */
 export function panelState<TData, TSettled>(
 	query: UseQueryResult<TData, unknown>,

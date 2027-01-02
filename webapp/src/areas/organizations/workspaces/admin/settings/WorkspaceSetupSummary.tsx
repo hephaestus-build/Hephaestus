@@ -1,10 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { type ReactElement, useId } from "react";
 import { Section } from "@/components/patterns/page/Section";
-import { isVisibleReference, refKey } from "@/domain/items/item-reference";
-import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
 
-import { WORKSPACE_SETUP_STATUS_DEFS } from "@/areas/organizations/workspaces/vocabulary/workspace-setup-status-defs";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import {
@@ -16,14 +13,12 @@ import {
 	ItemTitle,
 } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { WorkspaceSetupRow } from "@/domain/workspaces/workspace-setup-row";
+import { WORKSPACE_SETUP_STATUS_DEFS } from "@/domain/workspaces/workspace-setup-status-defs";
 import type { PanelState } from "@/lib/panel-state";
 
 import { SettingsRowLink } from "./SettingsRowLink";
-import {
-	type WorkspaceSetupFacts,
-	type WorkspaceSetupRow,
-	workspaceSetupRows,
-} from "./workspace-setup";
+import { type WorkspaceSetupFacts, workspaceSetupRows } from "./workspace-setup";
 
 export type WorkspaceSetupSummaryState = PanelState<{ facts: WorkspaceSetupFacts }>;
 
@@ -105,8 +100,6 @@ function rowDestination(
 /** Each setup step with the page that changes it. The server state determines which steps are complete. */
 export function WorkspaceSetupSummary({ workspaceSlug, state }: WorkspaceSetupSummaryProps) {
 	const id = useId();
-	const peers =
-		state.status === "ready" ? (state.facts.sources?.map((source) => source.reference) ?? []) : [];
 	return (
 		<Section size="lg" title="Setup summary" id={id}>
 			{state.status === "error" ? (
@@ -123,23 +116,17 @@ export function WorkspaceSetupSummary({ workspaceSlug, state }: WorkspaceSetupSu
 					aria-labelledby={`${id}-title`}
 					aria-busy={state.status === "loading"}
 				>
-					{state.status === "loading" ? (
-						Array.from({ length: SETUP_ROW_COUNT }, (_, index) => <SetupRowSkeleton key={index} />)
-					) : (
-						<ItemScope items={peers}>
-							{workspaceSetupRows(state.facts).map((setupRow, index) => (
+					{state.status === "loading"
+						? Array.from({ length: SETUP_ROW_COUNT }, (_, index) => (
+								<SetupRowSkeleton key={index} />
+							))
+						: workspaceSetupRows(state.facts).map((setupRow, index) => (
 								<SetupRow
-									key={
-										setupRow.reference && isVisibleReference(setupRow.reference)
-											? refKey(setupRow.reference)
-											: `${setupRow.id}-${index}`
-									}
+									key={setupRow.source ?? `${setupRow.id}-${index}`}
 									row={setupRow}
 									workspaceSlug={workspaceSlug}
 								/>
 							))}
-						</ItemScope>
-					)}
 				</ItemGroup>
 			)}
 		</Section>
@@ -154,14 +141,7 @@ function SetupRow({ row, workspaceSlug }: { row: WorkspaceSetupRow; workspaceSlu
 		<Item render={<li />} variant="row">
 			<ItemContent measure="sentence">
 				<ItemTitle>
-					<span className="inline-flex min-h-6 flex-wrap items-center">
-						{row.reference && (
-							<ItemReference to={row.reference} level="named" interactive={false} />
-						)}
-						{/* A flex container drops a bare space between its items. */}
-						{row.reference && row.title && <span className="whitespace-pre"> </span>}
-						{row.title}
-					</span>
+					<span className="inline-flex min-h-6 flex-wrap items-center">{row.title}</span>
 					<StatusBadge def={WORKSPACE_SETUP_STATUS_DEFS[row.status]} />
 				</ItemTitle>
 				<ItemDescription>{row.summary}</ItemDescription>

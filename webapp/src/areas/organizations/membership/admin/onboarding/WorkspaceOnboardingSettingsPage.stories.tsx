@@ -7,6 +7,7 @@ import { pending } from "@/test/async";
 
 import type { WorkspaceOnboardingLink, WorkspaceOnboardingSettings } from "@/api/types.gen";
 import { Button } from "@/components/ui/button";
+import { setupLinks } from "@/domain/items/setup-links";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 import { expectGenuinelyDisabled, expectUnavailable } from "@/test/controls";
@@ -208,7 +209,7 @@ export const LoadFailed = meta.story({
 	},
 });
 export const Configured = meta.story({
-	args: { state: { ...ready, settings: configured, links: [slack, outline] } },
+	args: { state: { ...ready, settings: configured, links: setupLinks([slack, outline]) } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("switch", { name: SWITCH })).toBeChecked();
 	},
@@ -311,10 +312,10 @@ export const UnavailableRequirement = meta.story({
 		state: {
 			...ready,
 			settings: { ...settings, requiredConnectionIds: [1] },
-			links: [
+			links: setupLinks([
 				{ ...slack, teamName: undefined, available: false },
 				{ ...outline, available: false },
-			],
+			]),
 		},
 	},
 	play: async ({ canvas }) => {
@@ -336,10 +337,10 @@ export const NarrowViewport = meta.story({
 		state: {
 			...ready,
 			settings: { ...configured, enabled: false },
-			links: [
+			links: setupLinks([
 				{ ...slack, teamName: "Platform engineering and developer experience guild, EMEA region" },
 				outline,
-			],
+			]),
 		},
 	},
 	globals: { viewport: { value: "reflow", isRotated: false } },
@@ -357,7 +358,9 @@ export const RemovedIntegration = meta.story({
 		state: {
 			...ready,
 			settings: { ...settings, requiredConnectionIds: [1] },
-			links: [{ ...slack, reference: { availability: "UNAVAILABLE" }, available: false }],
+			links: setupLinks([
+				{ ...slack, reference: { availability: "UNAVAILABLE" }, available: false },
+			]),
 		},
 	},
 	play: async ({ canvas, userEvent }) => {

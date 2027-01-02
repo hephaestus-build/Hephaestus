@@ -9,7 +9,7 @@ import { server } from "@/mocks/server";
 import { holdReadRetry } from "@/test/read-retry";
 import { testQueryClient } from "@/test/router-harness";
 
-import { useWorkspaceSetup } from "./use-workspace-setup";
+import { useWorkspaceSetup } from "./-use-workspace-setup";
 
 function unavailable() {
 	return HttpResponse.json({ status: 503 }, { status: 503 });

@@ -15,6 +15,7 @@ import {
 	type WorkspaceOnboardingSettingsPageProps,
 	WorkspaceOnboardingSettingsPage,
 } from "@/areas/organizations/membership/admin/onboarding/WorkspaceOnboardingSettingsPage";
+import { setupLinks } from "@/domain/items/setup-links";
 import { hasMinimumWorkspaceRole } from "@/domain/workspaces/workspace-roles";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { workspaceAdminHead } from "@/modules/platform/navigation/shared/page-title";
@@ -65,7 +66,7 @@ function OnboardingSettingsRoute() {
 		state = {
 			status: "ready",
 			settings: settings.data,
-			links: links.data,
+			links: setupLinks(links.data),
 			submission,
 			onSave: async (body) => save.mutateAsync({ path, body }),
 		};
