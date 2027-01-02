@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { SETTINGS } from "@/domain/navigation/settings-pages";
 import { hasText } from "@/lib/text";
 
-import { SettingsRow } from "./SettingsGroup";
+import { SettingsRow } from "@/modules/platform/navigation/shared/SettingsGroup";
 
 /** Where the reader's data export stands. `stalled`: the server still works on it after three minutes. */
 export type DataExportState = "idle" | "requesting" | "preparing" | "ready" | "stalled" | "failed";

@@ -1,19 +1,9 @@
-import { useMutation } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 
-import { unsubscribeEmailMutation } from "@/api/@tanstack/react-query.gen";
-import { createClient } from "@/api/client";
-import { EmailUnsubscribePage } from "@/areas/notifications/subscriptions/EmailUnsubscribePage";
 import { HOME_BACK_PARENT, PageBack } from "@/components/patterns/details/PageBack";
 import { pageTitle } from "@/domain/navigation/page-title";
-import environment from "@/environment";
-
-// This capability must work independently of stale sessions and CSRF cookies.
-const anonymousClient = createClient({
-	baseUrl: environment.serverUrl,
-	credentials: "omit",
-	referrerPolicy: "no-referrer",
-});
+import { EmailUnsubscribePage } from "./EmailUnsubscribePage";
+import { useUnsubscribe } from "./use-unsubscribe";
 
 export const Route = createFileRoute("/unsubscribe")({
 	staticData: { surface: "auth" },
@@ -38,7 +28,7 @@ function UnsubscribeRoute() {
 }
 
 function UnsubscribeConfirmation({ token }: { token: string }) {
-	const unsubscribe = useMutation(unsubscribeEmailMutation({ client: anonymousClient }));
+	const unsubscribe = useUnsubscribe(token);
 	if (unsubscribe.isSuccess) {
 		return <EmailUnsubscribePage back={HOME_BACK} state={{ status: "complete" }} />;
 	}
@@ -53,12 +43,7 @@ function UnsubscribeConfirmation({ token }: { token: string }) {
 			back={HOME_BACK}
 			state={{
 				status,
-				onConfirm: () => {
-					if (unsubscribe.isPending) {
-						return;
-					}
-					unsubscribe.mutate({ path: { token }, body: { "List-Unsubscribe": "One-Click" } });
-				},
+				onConfirm: unsubscribe.confirm,
 			}}
 		/>
 	);

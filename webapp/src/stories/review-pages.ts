@@ -218,7 +218,7 @@ export const reviewPages = [
 				"Statistics: the current totals of this server.",
 			],
 			[
-				"areas/notifications/subscriptions/EmailUnsubscribePage",
+				"modules/notifications/subscriptions/EmailUnsubscribePage",
 				"Where the unsubscribe link of an email leads.",
 			],
 			["site/PrivacyPage", "The privacy notice of the operator."],

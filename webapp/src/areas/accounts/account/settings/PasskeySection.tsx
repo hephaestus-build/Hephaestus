@@ -29,7 +29,7 @@ import {
 	type SettingsGroupProps,
 	SettingsRow,
 	SettingSwitch,
-} from "./SettingsGroup";
+} from "@/modules/platform/navigation/shared/SettingsGroup";
 
 export type PasskeyAction = "register" | "verify" | "protection" | "remove" | "codes" | "recover";
 

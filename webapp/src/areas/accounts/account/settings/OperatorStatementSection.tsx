@@ -4,7 +4,11 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { InlineLink } from "@/components/ui/inline-link";
 import { SETTINGS } from "@/domain/navigation/settings-pages";
 
-import { SettingSkeleton, SettingsGroup, SettingsRow } from "./SettingsGroup";
+import {
+	SettingSkeleton,
+	SettingsGroup,
+	SettingsRow,
+} from "@/modules/platform/navigation/shared/SettingsGroup";
 
 export type OperatorStatementState =
 	| { status: "loading" }

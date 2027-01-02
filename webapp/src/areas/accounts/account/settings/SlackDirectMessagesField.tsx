@@ -1,5 +1,5 @@
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { SettingSwitch } from "./SettingsGroup";
+import { SettingSwitch } from "@/modules/platform/navigation/shared/SettingsGroup";
 
 export interface SlackDirectMessagesFieldProps {
 	slackWorkspaceName: string;

@@ -4,7 +4,6 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { getNotificationPreferencesQueryKey } from "@/api/@tanstack/react-query.gen";
-import { WORDING_VERSION } from "@/areas/accounts/signin/consent-wording-version";
 import { PENDING_SPINNER_DELAY_MS, PENDING_SPINNER_MIN_MS } from "@/lib/use-pending-spinner";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
@@ -32,7 +31,7 @@ describe("account email choices", () => {
 			http.get("*/user/consent", () =>
 				HttpResponse.json({
 					completed: true,
-					noticeVersion: WORDING_VERSION,
+					noticeVersion: currentUser.consent.noticeVersion,
 					participateInResearch: false,
 					researchOrganization: "AET",
 				}),
@@ -65,7 +64,8 @@ describe("account email choices", () => {
 			{ name: "Connection alerts" },
 			ROUTE_RENDER_WAIT,
 		);
-		await user.click(alerts);
+		act(() => alerts.focus());
+		await user.keyboard(" ");
 		await waitFor(() => expect(etag).toBe('"0"'));
 		expect(body).toStrictEqual({
 			workspaceAlerts: true,
@@ -74,14 +74,18 @@ describe("account email choices", () => {
 		expect(alerts.getAttribute("aria-disabled")).toBe("true");
 
 		expect(screen.queryByText("Saving email choices…")).toBeNull();
-		await vi.advanceTimersByTimeAsync(PENDING_SPINNER_DELAY_MS);
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(PENDING_SPINNER_DELAY_MS);
+		});
 		const saving = await screen.findByText("Saving email choices…");
 		expect(saving.getAttribute("role")).toBe("status");
 		expect(saving.querySelector("svg")).not.toBeNull();
 
 		response.resolve();
 		await waitFor(() => expect(alerts.getAttribute("aria-checked")).toBe("true"));
-		await vi.advanceTimersByTimeAsync(PENDING_SPINNER_MIN_MS);
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(PENDING_SPINNER_MIN_MS);
+		});
 		await waitFor(() => expect(screen.queryByText("Saving email choices…")).toBeNull());
 		expect(alerts.getAttribute("aria-disabled")).not.toBe("true");
 	});

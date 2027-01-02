@@ -11,10 +11,14 @@ const SOURCE = "webapp/src";
 const architecture = path.resolve(import.meta.dirname, "..", BASELINE_DIRECTORY);
 const partsByArea = new Map<string, Set<string>>();
 const domains = new Set<string>();
+const allowedModules = new Map<string, Set<string>>();
 for (const line of readFileSync(path.join(architecture, "target-modules.tsv"), "utf8").split(
 	/\r?\n/u,
 )) {
 	const [kind, name, folders, shared] = line.split("\t");
+	if (kind === "# server" && name && shared) {
+		allowedModules.set(name, new Set(shared.split(" ")));
+	}
 	if (
 		kind !== "# web" ||
 		name === undefined ||
@@ -45,15 +49,40 @@ const level = new Map(
 		["components"],
 		["domain"],
 		["integrations"],
-		["areas", "site"],
+		["areas", "modules", "site"],
 		["app", "routes"],
 	].flatMap((layer, rank) => layer.map((tree) => [tree, rank] as const)),
 );
 const TREES = [...level.keys()];
 const exampleFile = /\.(?:test|stories|spec)\.tsx?$/u;
 
+const byKind = new Set([
+	"hooks",
+	"lib",
+	"vocabulary",
+	"admin",
+	"components",
+	"pages",
+	"tests",
+	"stories",
+	"api",
+]);
+const moduleRoute = /^modules\/.+\.route\.tsx?$/u;
+
 function placement(file: string) {
 	const [tree, owner = "", part = "", child] = file.split("/");
+	if (tree === "modules") {
+		if (part === "routes.ts" && !child && partsByArea.has(owner)) return null;
+		if (!child || !partsByArea.get(owner)?.has(part)) return `${file} has no module part`;
+		if (
+			file
+				.split("/")
+				.slice(3, -1)
+				.some((folder) => byKind.has(folder))
+		) {
+			return `${file} groups files by kind`;
+		}
+	}
 	if (tree === "areas" && (child === undefined || partsByArea.get(owner)?.has(part) !== true)) {
 		return `${file} has no area part`;
 	}
@@ -525,12 +554,45 @@ function cycles(graph: ReadonlyMap<string, Set<string>>) {
 	return found;
 }
 
+function routeRequests(from: string, parsed: ReturnType<typeof parseSync>, source: string) {
+	if (!moduleRoute.test(from)) return false;
+	const requests = specifiersOf(parsed, source).some((name) =>
+		/^(?:@\/api\/|@tanstack\/react-query$)/u.test(name),
+	);
+	if (requests) return true;
+	let fetches = false;
+	new Visitor({
+		CallExpression({ callee }) {
+			if (
+				(callee.type === "Identifier" && callee.name === "fetch") ||
+				(callee.type === "MemberExpression" && !callee.computed && callee.property.name === "fetch")
+			) {
+				fetches = true;
+			}
+		},
+	}).visit(parsed.program);
+	return fetches;
+}
+
+function crossesModule(from: string, to: string) {
+	const [tree, owner = "", , folder] = from.split("/");
+	const [target, other = "", , entry] = to.split("/");
+	if (tree === "modules" && (target === "areas" || target === "integrations")) return true;
+	if (target !== "modules") return false;
+	if (tree === "app" || tree === "routes" || moduleRoute.test(from)) return false;
+	if (tree !== "modules" && tree !== "areas") return true;
+	if (folder === "shared" && entry !== "shared") return true;
+	if (owner === other) return false;
+	return entry !== "shared" || !allowedModules.get(owner)?.has(other);
+}
+
 function forbidden(
 	from: string,
 	to: string,
 	importer: ReturnType<typeof ownerOf>,
 	imported: ReturnType<typeof ownerOf>,
 ) {
+	if (crossesModule(from, to)) return true;
 	if (imported.area !== "base" && !/^(?:routes|app)\//u.test(from)) {
 		return importer.area !== imported.area;
 	}
@@ -582,6 +644,7 @@ export function measure(root: string) {
 		if (parsed.errors.length > 0) {
 			throw new Error(`${from}: ${parsed.errors[0]?.message ?? "cannot be parsed"}`);
 		}
+		if (routeRequests(from, parsed, source)) violations.push(`${from} makes a request`);
 		if (shared) {
 			violations.push(...checkPresentation(from, source, parsed.program, tools));
 		}

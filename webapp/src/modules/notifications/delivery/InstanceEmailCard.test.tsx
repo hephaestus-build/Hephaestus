@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { InstanceEmailCard, type InstanceEmailState } from "./InstanceEmailCard";
@@ -16,6 +17,16 @@ const READY = {
 const spinner = (button: HTMLElement) => button.querySelector("[data-slot=spinner]");
 
 describe("test email loading feedback", () => {
+	it("lets an admin reach the recipient and submit once with the keyboard", async () => {
+		const user = userEvent.setup();
+		const onSendTest = vi.fn();
+		render(<InstanceEmailCard state={READY} pending={false} onSendTest={onSendTest} />);
+		await user.tab();
+		expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Recipient" }));
+		await user.keyboard("ops@example.org{Enter}");
+		expect(onSendTest).toHaveBeenCalledExactlyOnceWith("ops@example.org");
+	});
+
 	it("says Sending… and ignores a press at once, with no spinner for a fast request", async () => {
 		vi.useFakeTimers();
 		const onSendTest = vi.fn();

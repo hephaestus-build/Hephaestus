@@ -16,7 +16,11 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SETTINGS } from "@/domain/navigation/settings-pages";
 
-import { SettingsEmpty, SettingsGroup, SettingsRow } from "./SettingsGroup";
+import {
+	SettingsEmpty,
+	SettingsGroup,
+	SettingsRow,
+} from "@/modules/platform/navigation/shared/SettingsGroup";
 
 export interface LeavableWorkspace {
 	slug: string;

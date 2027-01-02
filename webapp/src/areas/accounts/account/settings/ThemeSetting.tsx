@@ -5,7 +5,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { SETTINGS } from "@/domain/navigation/settings-pages";
 import type { Theme } from "@/runtime/theme/theme-cookie";
 
-import { SettingsRow } from "./SettingsGroup";
+import { SettingsRow } from "@/modules/platform/navigation/shared/SettingsGroup";
 
 export interface ThemeSettingProps {
 	theme: Theme;

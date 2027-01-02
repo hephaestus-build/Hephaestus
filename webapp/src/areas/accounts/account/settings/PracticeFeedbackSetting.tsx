@@ -2,7 +2,7 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { SETTINGS } from "@/domain/navigation/settings-pages";
 import type { PanelState } from "@/lib/panel-state";
 
-import { SettingSkeleton, SettingSwitch } from "./SettingsGroup";
+import { SettingSkeleton, SettingSwitch } from "@/modules/platform/navigation/shared/SettingsGroup";
 
 export interface PracticeFeedbackSettingProps {
 	state: PanelState<{

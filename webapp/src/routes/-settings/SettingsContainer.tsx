@@ -3,7 +3,6 @@ import { useState } from "react";
 
 import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
 import { SettingsDialog } from "@/areas/accounts/account/settings/SettingsDialog";
-import { SettingsTargetContext } from "@/areas/accounts/account/settings/SettingsGroup";
 import {
 	FIRST_SETTINGS_SECTION,
 	settingOf,
@@ -16,12 +15,13 @@ import {
 	type SettingsView,
 } from "@/domain/navigation/settings-pages";
 import { useIsMobile } from "@/lib/hooks/use-mobile";
+import { SettingsTargetContext } from "@/modules/platform/navigation/shared/SettingsGroup";
 
 import { useAvailableSettings } from "@/areas/accounts/privacy/hooks/use-available-settings";
+import { EmailPreferencesContainer } from "@/modules/notifications/subscriptions/EmailPreferencesContainer";
 import { AccountSettings } from "./AccountSettings";
 import { AiSettings } from "./AiSettings";
 import { GeneralSettings } from "./GeneralSettings";
-import { NotificationSettings } from "./NotificationSettings";
 import { PrivacySettings } from "./PrivacySettings";
 import { SecuritySettings } from "./SecuritySettings";
 
@@ -142,7 +142,7 @@ export default function SettingsContainer({
 					{section === "account" && <AccountSettings returnTo={returnTo} />}
 					{section === "security" && <SecuritySettings returnTo={returnTo} />}
 					{section === "general" && <GeneralSettings />}
-					{section === "notifications" && <NotificationSettings />}
+					{section === "notifications" && <EmailPreferencesContainer />}
 					{section === "ai" && <AiSettings returnTo={returnTo} />}
 					{section === "privacy" && (
 						<PrivacySettings returnTo={returnTo} hasSlack={hasSlack} hasResearch={hasResearch} />

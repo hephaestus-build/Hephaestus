@@ -1,7 +1,7 @@
 import type { PersonalAiState } from "@/api/types.gen";
 import { Button } from "@/components/ui/button";
 
-import { SettingsRow } from "./SettingsGroup";
+import { SettingsRow } from "@/modules/platform/navigation/shared/SettingsGroup";
 
 export interface PersonalUseControlProps {
 	/** The person's AI readiness outside a workspace (`GET /user/personal-ai`). */

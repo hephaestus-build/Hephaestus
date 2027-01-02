@@ -12,7 +12,12 @@ import { providerGrammar } from "@/domain/items/grammar";
 import { SETTINGS } from "@/domain/navigation/settings-pages";
 import { hasText } from "@/lib/text";
 
-import { SettingSkeleton, SettingsGroup, SettingsRow, SettingSwitch } from "./SettingsGroup";
+import {
+	SettingSkeleton,
+	SettingsGroup,
+	SettingsRow,
+	SettingSwitch,
+} from "@/modules/platform/navigation/shared/SettingsGroup";
 import { SlackDirectMessagesField } from "./SlackDirectMessagesField";
 
 const SlackMark = providerGrammar({ kinds: [] }).source({ provider: "SLACK" }).mark;

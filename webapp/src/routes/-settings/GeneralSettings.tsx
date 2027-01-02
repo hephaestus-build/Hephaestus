@@ -1,9 +1,9 @@
-import { SettingsRows } from "@/areas/accounts/account/settings/SettingsGroup";
 import { ThemeSetting } from "@/areas/accounts/account/settings/ThemeSetting";
 import { TimeZoneSetting } from "@/areas/accounts/account/settings/TimeZoneSetting";
 import { browserTimeZone, TIME_ZONES } from "@/lib/dates";
 import { panelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
+import { SettingsRows } from "@/modules/platform/navigation/shared/SettingsGroup";
 import { useTheme } from "@/runtime/theme/ThemeContext";
 
 import { useUserSettings } from "@/areas/accounts/account/hooks/use-user-settings";

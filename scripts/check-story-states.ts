@@ -24,7 +24,8 @@ import { asRecord, asString, isRecord } from "./lib/json.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 const AREAS = "webapp/src/areas";
-const COMPONENT_TREES = ["webapp/src/components", "extension/src/components", AREAS];
+const MODULES = "webapp/src/modules";
+const COMPONENT_TREES = ["webapp/src/components", "extension/src/components", AREAS, MODULES];
 
 export const STATES = ["loading", "error", "empty"] as const;
 export type State = (typeof STATES)[number];
@@ -668,7 +669,7 @@ async function storyStates(storyFile: string, program: Program): Promise<Readonl
 
 async function componentFiles(root: string, tree: string): Promise<string[]> {
 	// The first area creates this tree. Every other tree must exist.
-	if (tree === AREAS && !existsSync(path.join(root, AREAS))) {
+	if ((tree === AREAS || tree === MODULES) && !existsSync(path.join(root, tree))) {
 		return [];
 	}
 	const entries = await readdir(path.join(root, tree), {

@@ -5,10 +5,10 @@ import {
 	updateNotificationPreferencesMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { UpdateNotificationPreferences } from "@/api/types.gen";
-import type { EmailPreferencesSectionProps } from "@/areas/accounts/account/settings/EmailPreferencesSection";
 import { readRetry } from "@/lib/panel-state";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
+import type { EmailPreferencesSectionProps } from "./EmailPreferencesSection";
 
 export function useEmailPreferences(): EmailPreferencesSectionProps {
 	const queryClient = useQueryClient();

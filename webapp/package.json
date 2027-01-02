@@ -5,6 +5,7 @@
 	"type": "module",
 	"imports": {
 		"#.storybook/preview": "./.storybook/preview.tsx",
+		"#routes/*": "./src/modules/*/routes.ts",
 		"#screenshot-story": "./e2e/screenshots/story.ts"
 	},
 	"scripts": {

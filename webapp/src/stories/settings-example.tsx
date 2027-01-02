@@ -5,7 +5,6 @@ import { fn } from "storybook/test";
 import { AccountProfile } from "@/areas/accounts/account/settings/AccountProfile";
 import { AiChoiceSection } from "@/areas/accounts/account/settings/AiChoiceSection";
 import { DeleteAccountSetting } from "@/areas/accounts/account/settings/DeleteAccountSetting";
-import { EmailPreferencesSection } from "@/areas/accounts/account/settings/EmailPreferencesSection";
 import { ExportDataSetting } from "@/areas/accounts/account/settings/ExportDataSetting";
 import { LeaveWorkspaceSection } from "@/areas/accounts/account/settings/LeaveWorkspaceSection";
 import { LinkedAccountsSection } from "@/areas/accounts/account/settings/LinkedAccountsSection";
@@ -17,11 +16,6 @@ import {
 	SettingsDialog,
 	type SettingsDialogProps,
 } from "@/areas/accounts/account/settings/SettingsDialog";
-import {
-	SettingsGroup,
-	SettingsRows,
-	SettingsTargetContext,
-} from "@/areas/accounts/account/settings/SettingsGroup";
 import { SlackPreferencesSection } from "@/areas/accounts/account/settings/SlackPreferencesSection";
 import { ThemeSetting } from "@/areas/accounts/account/settings/ThemeSetting";
 import { TimeZoneSetting } from "@/areas/accounts/account/settings/TimeZoneSetting";
@@ -37,6 +31,12 @@ import {
 	settingsViewOf,
 } from "@/domain/navigation/settings-pages";
 import { TIME_ZONES } from "@/lib/dates";
+import { EmailPreferencesSection } from "@/modules/notifications/subscriptions/EmailPreferencesSection";
+import {
+	SettingsGroup,
+	SettingsRows,
+	SettingsTargetContext,
+} from "@/modules/platform/navigation/shared/SettingsGroup";
 
 import { ada } from "./activity-story-data";
 import { storySessions } from "./sessions-story-mock-data";

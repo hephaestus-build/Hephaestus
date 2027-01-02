@@ -7,7 +7,7 @@ import { SETTINGS } from "@/domain/navigation/settings-pages";
 import { timeZoneLabel } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
 
-import { SettingField, SettingSkeleton } from "./SettingsGroup";
+import { SettingField, SettingSkeleton } from "@/modules/platform/navigation/shared/SettingsGroup";
 
 export interface TimeZoneSettingProps {
 	state: PanelState<{

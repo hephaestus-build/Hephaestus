@@ -310,3 +310,51 @@ void test("a new area folder and a new domain folder need an owner", () => {
 		],
 	);
 });
+
+void test("only a route or the app can import another module past shared", () => {
+	const page = "modules/notifications/subscriptions/Preferences.tsx";
+	const view = "modules/operations/installation/Settings.tsx";
+	const read = 'import "@/modules/notifications/subscriptions/Preferences";';
+	assert.deepEqual(violations({ [page]: "", [view]: read }), [`${view} imports ${page}`]);
+	assert.deepEqual(
+		violations({
+			[page]: "",
+			"modules/operations/installation/settings.route.tsx": read,
+			"app/settings.tsx": read,
+		}),
+		[],
+	);
+});
+
+void test("shared files use only shared files in the server module order", () => {
+	const lower = "modules/platform/navigation/shared/Group.tsx";
+	const higher = "modules/notifications/subscriptions/shared/Preferences.tsx";
+	const internal = "modules/notifications/subscriptions/Choice.ts";
+	assert.deepEqual(
+		violations({
+			[lower]: 'import "@/modules/notifications/subscriptions/shared/Preferences";',
+			[higher]: 'import "../Choice"; import "@/modules/platform/navigation/shared/Group";',
+			[internal]: "",
+		}),
+		[`${higher} imports ${internal}`, `${lower} imports ${higher}`],
+	);
+});
+
+void test("a module groups files by task instead of by kind", () => {
+	for (const kind of ["hooks", "lib", "admin", "components", "vocabulary"]) {
+		const file = `modules/notifications/delivery/${kind}/Email.ts`;
+		assert.deepEqual(violations({ [file]: "" }), [`${file} groups files by kind`]);
+	}
+});
+
+void test("a module route leaves requests to the part", () => {
+	const file = "modules/notifications/subscriptions/unsubscribe.route.tsx";
+	for (const call of [
+		'import { useMutation } from "@tanstack/react-query";',
+		'import "@/api/sdk.gen";',
+		'fetch("/email")',
+		'window.fetch("/email")',
+	]) {
+		assert.deepEqual(violations({ [file]: call }), [`${file} makes a request`]);
+	}
+});

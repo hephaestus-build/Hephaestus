@@ -8,9 +8,9 @@ import { DeleteAccountSetting } from "@/areas/accounts/account/settings/DeleteAc
 import { ExportDataSetting } from "@/areas/accounts/account/settings/ExportDataSetting";
 import { LeaveWorkspaceSection } from "@/areas/accounts/account/settings/LeaveWorkspaceSection";
 import { LinkedAccountsSection } from "@/areas/accounts/account/settings/LinkedAccountsSection";
-import { SettingsGroup } from "@/areas/accounts/account/settings/SettingsGroup";
 import { useDataExport } from "@/areas/accounts/privacy/hooks/use-data-export";
 import { settingsAddress } from "@/domain/navigation/settings-pages";
+import { SettingsGroup } from "@/modules/platform/navigation/shared/SettingsGroup";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { RecentSignInConfirmAccess } from "./RecentSignInConfirmAccess";
 import type { SettingsPaneProps } from "./settings-pane";

@@ -17,7 +17,11 @@ import type { LoadState } from "@/lib/panel-state";
 import { hasRegistrationId, isSignInProvider } from "@/lib/sign-in-providers";
 import { firstNonBlank } from "@/lib/text";
 
-import { SettingsGroup, type SettingsGroupProps, SettingsRow } from "./SettingsGroup";
+import {
+	SettingsGroup,
+	type SettingsGroupProps,
+	SettingsRow,
+} from "@/modules/platform/navigation/shared/SettingsGroup";
 
 export interface LinkedAccountsSectionProps {
 	identities: IdentityView[];

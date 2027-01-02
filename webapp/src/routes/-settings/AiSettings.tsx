@@ -4,11 +4,11 @@ import { useUserSettings } from "@/areas/accounts/account/hooks/use-user-setting
 import { AiChoiceSection } from "@/areas/accounts/account/settings/AiChoiceSection";
 import { BrowserAssistantSetting } from "@/areas/accounts/account/settings/BrowserAssistantSetting";
 import { PracticeFeedbackSetting } from "@/areas/accounts/account/settings/PracticeFeedbackSetting";
-import { SettingsGroup } from "@/areas/accounts/account/settings/SettingsGroup";
 import { useAiChoice } from "@/areas/accounts/privacy/hooks/use-ai-choice";
 import { practiceProfileOverviewQueryScope } from "@/areas/mentoring/conversations/feedback/practice-profile-overview-cache";
 import { memberOnboardingQueryScope } from "@/areas/organizations/workspaces/hooks/use-member-onboarding";
 import { panelState } from "@/lib/panel-state";
+import { SettingsGroup } from "@/modules/platform/navigation/shared/SettingsGroup";
 import { RecentSignInConfirmAccess } from "./RecentSignInConfirmAccess";
 import type { SettingsPaneProps } from "./settings-pane";
 

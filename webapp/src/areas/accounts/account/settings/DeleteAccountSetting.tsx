@@ -25,7 +25,7 @@ import { Label } from "@/components/ui/label";
 import { SETTINGS } from "@/domain/navigation/settings-pages";
 import type { PanelState } from "@/lib/panel-state";
 
-import { SettingsRow } from "./SettingsGroup";
+import { SettingsRow } from "@/modules/platform/navigation/shared/SettingsGroup";
 
 const DELETE_CONFIRM_PHRASE = "delete my account";
 

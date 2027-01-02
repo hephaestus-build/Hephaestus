@@ -1,6 +1,6 @@
 import { SETTINGS } from "@/domain/navigation/settings-pages";
 
-import { SettingSwitch } from "./SettingsGroup";
+import { SettingSwitch } from "@/modules/platform/navigation/shared/SettingsGroup";
 
 export interface BrowserAssistantSettingProps {
 	/** Whether the assistant built into this browser may use the page tools for this account. */

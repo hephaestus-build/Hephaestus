@@ -4,7 +4,11 @@ import { Spinner } from "@/components/ui/spinner";
 import { SETTINGS } from "@/domain/navigation/settings-pages";
 import { usePendingSpinner } from "@/lib/use-pending-spinner";
 
-import { SettingSkeleton, SettingsGroup, SettingSwitch } from "./SettingsGroup";
+import {
+	SettingSkeleton,
+	SettingsGroup,
+	SettingSwitch,
+} from "@/modules/platform/navigation/shared/SettingsGroup";
 
 type EmailPreferencesState =
 	| { status: "loading" }

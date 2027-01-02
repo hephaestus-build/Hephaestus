@@ -11,24 +11,26 @@ import { productAreas } from "@/stories/story-groups";
 
 import { componentIndex, indexedImports, reviewIndex, sharedStories } from "./shared-stories";
 
-const areas = path.resolve(import.meta.dirname, "../src/areas");
-const products = readdirSync(areas, { recursive: true, encoding: "utf8" })
-	.filter((file) => /\.stories\.tsx?$/u.test(file))
-	.map((file) => file.replaceAll("\\", "/"));
+const products = ["areas", "modules"].flatMap((tree) => {
+	const directory = path.resolve(import.meta.dirname, "../src", tree);
+	return readdirSync(directory, { recursive: true, encoding: "utf8" })
+		.filter((file) => /\.stories\.tsx?$/u.test(file))
+		.map((file) => ({ directory, file: file.replaceAll("\\", "/") }));
+});
 
 it("gives each product area one place in the guide", () => {
 	const names = productAreas.map((area) => area.id);
-	expect(new Set(names)).toStrictEqual(new Set(products.map((file) => file.split("/")[0])));
+	expect(new Set(names)).toStrictEqual(new Set(products.map(({ file }) => file.split("/")[0])));
 	expect(new Set(names).size).toBe(names.length);
 });
 
 function destinations() {
 	const docs = new Set([...sharedStories().titles.values()].map((title) => toId(title, "docs")));
 	const stories = new Set<string>();
-	for (const file of products) {
+	for (const { directory, file } of products) {
 		const title = `areas/${file.replace(/\.stories\.tsx?$/u, "")}`;
 		docs.add(toId(title, "docs"));
-		const source = readFileSync(path.join(areas, file), "utf8");
+		const source = readFileSync(path.join(directory, file), "utf8");
 		for (const statement of parseSync(file, source).module.staticExports) {
 			for (const { exportName } of statement.entries) {
 				if (exportName.name !== null) {

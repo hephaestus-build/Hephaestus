@@ -31,7 +31,8 @@ describe("anonymous email unsubscribe confirmation", () => {
 		const confirm = await screen.findByRole("button", { name: "Unsubscribe" }, ROUTE_RENDER_WAIT);
 		expect(requests).toHaveLength(0);
 		expect(screen.queryByText(token)).toBeNull();
-		await user.click(confirm);
+		confirm.focus();
+		await user.keyboard("{Enter}");
 		const outcome = await screen.findByRole("heading", { name: "Unsubscribe request processed" });
 		await waitFor(() => expect(document.activeElement).toBe(outcome));
 		expect(requests).toHaveLength(1);

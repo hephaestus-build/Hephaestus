@@ -20,7 +20,7 @@ import {
 	SettingsEmpty,
 	SettingsGroup,
 	SettingsRow,
-} from "@/areas/accounts/account/settings/SettingsGroup";
+} from "@/modules/platform/navigation/shared/SettingsGroup";
 
 const OS_TOKENS: readonly (readonly [RegExp, string])[] = [
 	[/Windows/u, "Windows"],

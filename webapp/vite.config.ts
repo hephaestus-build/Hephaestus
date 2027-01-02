@@ -7,6 +7,7 @@ import { playwright } from "vite-plus/test/browser-playwright";
 
 import uiSdk from "@ui-sdk/react/package.json" with { type: "json" };
 import pkg from "./package.json" with { type: "json" };
+import { routes } from "./src/app/routes.ts";
 import { bundleBudget } from "./tools/bundle-budget/bundle-budget-plugin.ts";
 import { BUNDLE_LICENSE_FILE, bundlePackages } from "./tools/bundle-packages.ts";
 import { checkoutMeta } from "./tools/checkout-meta.ts";
@@ -58,7 +59,12 @@ const viteConfig = defineConfig(({ command, mode }) => ({
 	root: import.meta.dirname,
 	lint,
 	plugins: [
-		tanstackRouter({ autoCodeSplitting: true }),
+		tanstackRouter({
+			autoCodeSplitting: true,
+			routesDirectory: "./src",
+			virtualRouteConfig: routes,
+			routeFileIgnorePattern: String.raw`^__root\.tsx$`,
+		}),
 		...appSourcePlugins(),
 		checkoutMeta(),
 		bundlePackages(),

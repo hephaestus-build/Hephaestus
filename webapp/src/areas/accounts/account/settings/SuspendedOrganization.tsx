@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
+import { SettingsGroup } from "@/modules/platform/navigation/shared/SettingsGroup";
 import { DeleteAccountSetting, type DeleteAccountSettingProps } from "./DeleteAccountSetting";
 import { ExportDataSetting, type ExportDataSettingProps } from "./ExportDataSetting";
-import { SettingsGroup } from "./SettingsGroup";
 
 interface SuspendedOrganizationProps {
 	dataExport: ExportDataSettingProps;

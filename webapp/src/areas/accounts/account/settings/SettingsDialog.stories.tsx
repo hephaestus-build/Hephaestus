@@ -6,8 +6,8 @@ import { settingsLink } from "@/domain/navigation/settings-pages";
 import { expectSettledVisible } from "@/stories/overlay";
 import { ALL_SETTINGS, SettingsExample } from "@/stories/settings-example";
 
+import { SettingSkeleton, SettingsRows } from "@/modules/platform/navigation/shared/SettingsGroup";
 import { SettingsDialog } from "./SettingsDialog";
-import { SettingSkeleton, SettingsRows } from "./SettingsGroup";
 import { ThemeSetting } from "./ThemeSetting";
 
 /** Each section has its own address. The links in these stories open it, as in the app. */

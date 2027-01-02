@@ -61,7 +61,7 @@ export const productAreas = [
 		id: "notifications",
 		name: "Notifications",
 		task: "Check email delivery.",
-		example: "delivery-admin-InstanceEmailCard",
+		example: "delivery-InstanceEmailCard",
 		link: "Email delivery",
 	},
 	{

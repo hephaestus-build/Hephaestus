@@ -3,8 +3,8 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { SETTINGS } from "@/domain/navigation/settings-pages";
 import type { LoadState } from "@/lib/panel-state";
 
+import { SettingsGroup, SettingSwitch } from "@/modules/platform/navigation/shared/SettingsGroup";
 import { LongText } from "./LongText";
-import { SettingsGroup, SettingSwitch } from "./SettingsGroup";
 
 export interface ResearchSettingProps {
 	/** The organization running the research, named beside the control so the reader knows whom the answer is for. */

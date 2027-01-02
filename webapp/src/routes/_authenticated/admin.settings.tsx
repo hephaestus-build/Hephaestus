@@ -44,11 +44,8 @@ import {
 	adminReleaseEmergencyStopMutation,
 	adminUpdateOperatorStatementMutation,
 	adminUpdateSilentModeMutation,
-	adminSendTestEmailMutation,
 	adminStopRestoreChecksMutation,
 	adminTurnOnEmergencyStopMutation,
-	getEmailStatusOptions,
-	getEmailStatusQueryKey,
 	getOperatorStatementQueryKey,
 	getPublicUsagePolicyQueryKey,
 	resetPublicUsagePolicyMutation,
@@ -65,7 +62,6 @@ import type {
 import { useConfirmAccess } from "@/app/access/use-confirm-access";
 import { PasskeySettings } from "@/areas/accounts/account/settings/PasskeySettings";
 import { OperatingModeCard } from "@/areas/context/items/commands/admin/OperatingModeCard";
-import { InstanceEmailCard } from "@/areas/notifications/delivery/admin/InstanceEmailCard";
 import {
 	publicUsagePolicyOptions,
 	publicUsageSaved,
@@ -96,7 +92,7 @@ import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { instanceAdminHead } from "@/domain/navigation/page-title";
 import { asDate } from "@/lib/dates";
-import { panelState, readRetry } from "@/lib/panel-state";
+import { readRetry } from "@/lib/panel-state";
 import {
 	problemIsRetryable,
 	problemDetailOf,
@@ -104,6 +100,7 @@ import {
 	type StepUpChallenge,
 	stepUpChallengeOf,
 } from "@/lib/problem-detail";
+import { InstanceEmailContainer } from "@/modules/notifications/delivery/InstanceEmailContainer";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";
@@ -230,23 +227,6 @@ function WorkspaceSettingsPage() {
 	};
 	const stopAllMutation = useMutation({ ...adminTurnOnEmergencyStopMutation(), ...stopChange });
 	const resumeMutation = useMutation({ ...adminReleaseEmergencyStopMutation(), ...stopChange });
-
-	const emailState = panelState(useQuery(getEmailStatusOptions()), (email) => ({
-		status: "ready" as const,
-		email,
-	}));
-
-	const testEmailMutation = useMutation({
-		...adminSendTestEmailMutation(),
-		// A test email is the newest email too.
-		onSettled: () => {
-			void queryClient.invalidateQueries({ queryKey: getEmailStatusQueryKey() });
-		},
-		// The card reports each outcome. Only a failed request gets a toast, so no outcome is reported twice.
-		onError: (error) => {
-			toast.error(problemDetailOf(error, "We could not send the test email. Try again."));
-		},
-	});
 
 	const statementOptions = adminGetOperatorStatementOptions();
 	const statementQuery = useQuery(statementOptions);
@@ -683,14 +663,7 @@ function WorkspaceSettingsPage() {
 						id: "email",
 						label: "Email",
 						icon: <Mail aria-hidden />,
-						content: (
-							<InstanceEmailCard
-								state={emailState}
-								pending={testEmailMutation.isPending}
-								result={testEmailMutation.data}
-								onSendTest={(to) => testEmailMutation.mutate({ body: { to } })}
-							/>
-						),
+						content: <InstanceEmailContainer />,
 					},
 					{
 						id: "passkeys",

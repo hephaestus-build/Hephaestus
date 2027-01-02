@@ -40,6 +40,7 @@ export default defineMain({
 		},
 		...shared.entries,
 		{ directory: "../src/areas", titlePrefix: "areas", files: "**/*.stories.@(ts|tsx)" },
+		{ directory: "../src/modules", titlePrefix: "areas", files: "**/*.stories.@(ts|tsx)" },
 		{
 			directory: "../src/components/figma",
 			titlePrefix: "integrations/Figma/Plugin",
