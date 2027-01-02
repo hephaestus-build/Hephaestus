@@ -16,7 +16,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -65,32 +64,44 @@ public class NotificationSubscriptionService implements RestoredNotificationPref
         return subscriptions
                 .findByAccountIdAndKind(accountId, kind)
                 .filter(NotificationSubscription::isEnabled)
-                .filter(row ->
-                        row.getEnabledSince() != null && !row.getEnabledSince().isAfter(requestedAt))
-                .map(row -> token(row.getId(), Objects.requireNonNull(row.getEnabledSince())));
+                .filter(row -> !row.getDecidedAt().isAfter(requestedAt))
+                .map(row -> token(row.getId(), row.getDecidedAt()));
     }
 
     @Transactional
     public boolean unsubscribe(String token) {
         var account = subscriptions.unsubscribe(token);
-        account.ifPresent(this::recordOptOut);
+        account.ifPresent(id -> {
+            owners.ofJob(id);
+            var row = subscriptions
+                    .findByAccountIdAndKind(id, NotificationSubscriptionKind.WORKSPACE_ALERTS)
+                    .orElseThrow();
+            recordChoice(row);
+        });
         return account.isPresent();
     }
 
-    private void recordOptOut(long accountId) {
-        journal.record(PrivacyJournalKind.CONNECTION_ALERTS_DISABLED, Map.of("accountId", accountId));
+    private void recordChoice(NotificationSubscription row) {
+        journal.record(
+                PrivacyJournalKind.CONNECTION_ALERTS_CHANGED,
+                Map.of("accountId", row.getAccountId(), "enabled", row.isEnabled(), "decidedAt", row.getDecidedAt()));
     }
 
     @Override
     @Transactional
-    public void disableConnectionAlertsAgain(long accountId) {
+    public void restoreConnectionAlerts(long accountId, boolean enabled, Instant decidedAt) {
         owners.ofJob(accountId);
         if (!contacts.lockForNotification(accountId, false)) return;
         var kind = NotificationSubscriptionKind.WORKSPACE_ALERTS;
         var row = subscriptions.findByAccountIdAndKind(accountId, kind).orElseGet(() -> initialChoice(accountId, kind));
-        if (!row.isEnabled()) return;
-        row.setEnabled(false, clock.instant());
+        if (!decidedAt.isAfter(row.getDecidedAt())) return;
+        applyChoice(row, enabled, decidedAt);
         subscriptions.saveAndFlush(row);
+    }
+
+    private void applyChoice(NotificationSubscription row, boolean enabled, Instant decidedAt) {
+        row.setEnabled(enabled, decidedAt);
+        if (enabled) row.setUnsubscribeTokenHash(CanonicalDigest.sha256Hex(token(row.getId(), row.getDecidedAt())));
     }
 
     private NotificationSubscription initialChoice(long accountId, NotificationSubscriptionKind kind) {
@@ -130,11 +141,9 @@ public class NotificationSubscriptionService implements RestoredNotificationPref
             row = initialChoice(accountId, kind);
             rows.add(row);
         }
-        if (row.isEnabled() && !update.workspaceAlerts()) recordOptOut(accountId);
-        row.setEnabled(update.workspaceAlerts(), clock.instant());
-        if (enablingEmail) {
-            row.setUnsubscribeTokenHash(
-                    CanonicalDigest.sha256Hex(token(row.getId(), Objects.requireNonNull(row.getEnabledSince()))));
+        if (row.isEnabled() != update.workspaceAlerts()) {
+            applyChoice(row, update.workspaceAlerts(), clock.instant());
+            recordChoice(row);
         }
         subscriptions.saveAllAndFlush(rows);
         return view(accountId, rows);

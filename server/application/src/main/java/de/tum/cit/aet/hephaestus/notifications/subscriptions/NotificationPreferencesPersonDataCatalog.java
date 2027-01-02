@@ -27,7 +27,7 @@ class NotificationPreferencesPersonDataCatalog implements PersonDataCatalog {
                 "notification_subscription",
                 "notification_subscription",
                 "t.account_id = :account",
-                "id,account_id,kind,enabled,enabled_since",
+                "id,account_id,kind,enabled,decided_at",
                 "id",
                 ""));
     }

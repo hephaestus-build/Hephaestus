@@ -51,7 +51,7 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
 
     private void assertOneOptOut(long account) {
         assertThat(fixtureRows.queryForObject(
-                        "SELECT count(*) FROM privacy_journal WHERE kind = 'CONNECTION_ALERTS_DISABLED' AND refs->>'accountId' = ?",
+                        "SELECT count(*) FROM privacy_journal WHERE kind = 'CONNECTION_ALERTS_CHANGED' AND refs->>'accountId' = ?",
                         Long.class,
                         Long.toString(account)))
                 .isEqualTo(1L);
@@ -328,6 +328,23 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void laterOptInSurvivesOlderAndRepeatedRecoveryFacts() {
+        long account = account();
+        Instant optedOut = Instant.now().minusSeconds(10);
+        Instant optedIn = optedOut.plusSeconds(5);
+        subscriptions.restoreConnectionAlerts(account, false, optedOut);
+        assertThat(subscriptions.get(account).workspaceAlerts()).isFalse();
+        subscriptions.restoreConnectionAlerts(account, true, optedIn);
+        var restored = subscriptions.get(account);
+        assertThat(restored.workspaceAlerts()).isTrue();
+        subscriptions.restoreConnectionAlerts(account, false, optedOut);
+        subscriptions.restoreConnectionAlerts(account, true, optedIn);
+        assertThat(subscriptions.get(account)).isEqualTo(restored);
+        assertThat(subscriptions.unsubscribeToken(account, NotificationSubscriptionKind.WORKSPACE_ALERTS, optedOut))
+                .isEmpty();
+    }
+
+    @Test
     void shouldKeepAStoredChoiceWhenAWorkspaceAlertIsPrepared() {
         long account = account();
         update(account, false);
@@ -346,6 +363,7 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
         long account = Objects.requireNonNull(erased.getId());
 
         assertThat(subscriptions.prepareWorkspaceAlerts(account)).isFalse();
+        subscriptions.restoreConnectionAlerts(account, false, Instant.now());
 
         assertThat(subscriptions.get(account).etag()).isEqualTo(EntityTagPrecondition.format("-1"));
     }
@@ -373,6 +391,11 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
                 .isNotEqualTo(token);
         subscriptions.unsubscribe(token);
         assertThat(subscriptions.get(account).workspaceAlerts()).isTrue();
+        assertThat(fixtureRows.queryForList("""
+                SELECT (refs->>'enabled')::boolean FROM privacy_journal
+                WHERE kind = 'CONNECTION_ALERTS_CHANGED' AND refs->>'accountId' = ? ORDER BY id
+                """, Boolean.class, Long.toString(account)))
+                .containsExactly(false, true);
     }
 
     @Test

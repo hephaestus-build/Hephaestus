@@ -3145,8 +3145,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     void shouldRestoreAnOptOutEvenWhenTheBackupHasNoSubscription(@Autowired PrivacyJournal journal) throws Exception {
         long mark = journalMark();
         var tx = new TransactionTemplate(transactions);
-        tx.executeWithoutResult(status ->
-                journal.record(PrivacyJournalKind.CONNECTION_ALERTS_DISABLED, Map.of("accountId", ownerAccount)));
+        tx.executeWithoutResult(status -> journal.record(
+                PrivacyJournalKind.CONNECTION_ALERTS_CHANGED,
+                Map.of("accountId", ownerAccount, "enabled", false, "decidedAt", Instant.now())));
         String manifest = manifestAfter(mark);
         recover(manifest);
         recover(manifest);

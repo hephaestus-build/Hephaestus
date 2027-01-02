@@ -141,8 +141,12 @@ class RecoverySteps {
     void reapplyAccountFacts(List<Replay> replays, Instant restorePoint, RecoveryPeople.Reach reach) {
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.ACCOUNT_SUSPENDED))
             for (long accountId : reach.accountsOrNew(fact)) accounts.blockAgain(accountId);
-        for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.CONNECTION_ALERTS_DISABLED))
-            for (long accountId : reach.accountsOrNew(fact)) notifications.disableConnectionAlertsAgain(accountId);
+        for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.CONNECTION_ALERTS_CHANGED))
+            for (long accountId : reach.accountsOrNew(fact))
+                notifications.restoreConnectionAlerts(
+                        accountId,
+                        Boolean.TRUE.equals(fact.refs().get("enabled")),
+                        RecoveryOrder.instant(fact, "decidedAt"));
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.SESSION_REVOKED)) {
             String target = (String) Objects.requireNonNull(fact.refs().get("target"));
             accounts.revokeAgain(

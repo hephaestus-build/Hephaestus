@@ -27,7 +27,7 @@ class NotificationSubscriptionDatabaseTest {
                     """);
             try (var insert = connection.prepareStatement("""
                     INSERT INTO notification_subscription
-                        (id, account_id, kind, enabled, enabled_since, unsubscribe_token_hash, version)
+                        (id, account_id, kind, enabled, decided_at, unsubscribe_token_hash, version)
                     VALUES (gen_random_uuid(), ?, 'WORKSPACE_ALERTS', true, now(), ?, 0)
                     """)) {
                 insert.setLong(1, 12);

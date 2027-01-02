@@ -31,7 +31,7 @@ interface NotificationSubscriptionRepository extends JpaRepository<NotificationS
     @Modifying
     @Query(value = """
             INSERT INTO notification_subscription
-                (id, account_id, kind, enabled, enabled_since, unsubscribe_token_hash, version)
+                (id, account_id, kind, enabled, decided_at, unsubscribe_token_hash, version)
             VALUES (:id, :accountId, :kind, true,
                     TIMESTAMPTZ 'epoch', :tokenHash, 0)
             ON CONFLICT (account_id, kind) DO NOTHING

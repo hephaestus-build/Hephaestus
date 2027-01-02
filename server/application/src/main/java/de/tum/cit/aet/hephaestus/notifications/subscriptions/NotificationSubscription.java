@@ -14,7 +14,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import org.jspecify.annotations.Nullable;
 
 @PersonOwned
 @Entity
@@ -45,8 +44,8 @@ class NotificationSubscription {
     @Column(nullable = false)
     private boolean enabled;
 
-    @Column(name = "enabled_since")
-    private @Nullable Instant enabledSince;
+    @Column(name = "decided_at", nullable = false)
+    private Instant decidedAt = Instant.EPOCH;
 
     @Version
     private long version;
@@ -56,7 +55,7 @@ class NotificationSubscription {
         this.unsubscribeTokenHash = tokenHash;
         this.accountId = accountId;
         this.kind = kind;
-        setEnabled(true, Instant.EPOCH);
+        this.enabled = true;
     }
 
     void setUnsubscribeTokenHash(String hash) {
@@ -64,13 +63,9 @@ class NotificationSubscription {
     }
 
     void setEnabled(boolean enabled, Instant now) {
-        if (enabled && !this.enabled) {
-            // PostgreSQL persists microseconds. A later opt-in must have its own link, even on a fixed clock.
-            Instant start = now.truncatedTo(ChronoUnit.MICROS);
-            this.enabledSince = enabledSince != null && !start.isAfter(enabledSince)
-                    ? enabledSince.plus(1, ChronoUnit.MICROS)
-                    : start;
-        }
+        // A later opt-in must have its own link, even when both choices fall in one PostgreSQL microsecond.
+        Instant decision = now.truncatedTo(ChronoUnit.MICROS);
+        this.decidedAt = decision.isAfter(decidedAt) ? decision : decidedAt.plus(1, ChronoUnit.MICROS);
         this.enabled = enabled;
     }
 }
