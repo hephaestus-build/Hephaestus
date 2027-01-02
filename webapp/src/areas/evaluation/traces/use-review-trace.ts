@@ -7,8 +7,7 @@ import type { ReviewDetail } from "@/api/types.gen";
 import { isActiveReview } from "@/domain/reviews/review-status-defs";
 import { useInvalidateOnSettle } from "@/lib/hooks/use-invalidate-on-settle";
 import { lastReadState } from "@/lib/panel-state";
-import { ACTIVE_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
-import { retryQuery } from "@/runtime/tanstack-query/query-defaults";
+import { ACTIVE_POLL_MS, retryQuery } from "@/runtime/tanstack-query/query-defaults";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 export function useReviewTrace(

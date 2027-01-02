@@ -18,7 +18,7 @@ import {
 import type { ReviewSelectionName } from "@/areas/reviews/runs/admin/ReviewSelectionBar";
 import { refText } from "@/domain/items/ladder";
 import { resultSummary } from "@/domain/reviews/check-words";
-import { type RecordRef } from "@/domain/reviews/review-runs";
+import type { RecordRef } from "@/domain/reviews/review-runs";
 import { formatDayTime } from "@/lib/dates";
 import { useNow } from "@/lib/hooks/use-now";
 import { panelState } from "@/lib/panel-state";

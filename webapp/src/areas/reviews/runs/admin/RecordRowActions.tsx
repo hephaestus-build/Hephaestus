@@ -16,7 +16,7 @@ import { ROW_CONTROL_FOCUS } from "@/components/ui/focus";
 import { useSearchState } from "@/lib/search-params";
 import { STARTS_REVIEW } from "@/modules/platform/navigation/shared/open-confirmation";
 
-import { type RecordRef } from "@/domain/reviews/review-runs";
+import type { RecordRef } from "@/domain/reviews/review-runs";
 import {
 	REQUEST_BLOCKED,
 	REQUESTING,

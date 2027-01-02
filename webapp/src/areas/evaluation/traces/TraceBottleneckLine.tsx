@@ -4,7 +4,7 @@ import { cn } from "cn";
 import { AgentIcon } from "@/components/icons/concept-icons";
 import { type BadgeVariant, statusToneClass } from "@/components/patterns/status/status-def";
 
-import { type TraceSpanKind } from "@/domain/reviews/review-runs";
+import type { TraceSpanKind } from "@/domain/reviews/review-runs";
 import { bottleneckText, type TraceBottleneck, type TraceSpan } from "./trace-bottleneck";
 
 export const SPAN_ICONS: Record<TraceSpanKind, LucideIcon> = {

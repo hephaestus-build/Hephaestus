@@ -1,8 +1,7 @@
 import type { Query } from "@tanstack/react-query";
 
 import { problemIsRetryable } from "@/lib/problem-detail";
-import { ACTIVE_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
-import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
+import { ACTIVE_POLL_MS, BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 
 /**
  * How often an open page reads its reviews again: often while one is active, then every `idle`. A refusal ends it,

@@ -1,8 +1,7 @@
 import { useState } from "react";
 import type { RunDetail, RunEvent, RunUnread } from "@/api/types.gen";
 import { Select, SelectTrigger, SelectValue, SelectContent } from "@/components/ui/select";
-import { blockedBy } from "@/domain/reviews/run-evidence";
-import { refusalReason, runReason } from "@/domain/reviews/run-evidence";
+import { blockedBy, refusalReason, runReason } from "@/domain/reviews/run-evidence";
 import { StepRecord } from "@/domain/reviews/StepRecord";
 import { durationText } from "@/lib/dates";
 import { formatCostUsd } from "@/lib/money";

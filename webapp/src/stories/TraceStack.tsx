@@ -2,8 +2,8 @@ import { useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import { fn } from "storybook/test";
 import { richReviewFixture } from "@/areas/evaluation/traces/lineage-state-fixtures";
-import { type TraceDisplay } from "@/areas/evaluation/traces/trace-display";
-import { type TraceFilter } from "@/areas/evaluation/traces/trace-filter";
+import type { TraceDisplay } from "@/areas/evaluation/traces/trace-display";
+import type { TraceFilter } from "@/areas/evaluation/traces/trace-filter";
 import { TraceLevel, type TraceLevelProps } from "@/areas/evaluation/traces/TraceLevel";
 import { CheckLevel } from "@/areas/reviews/runs/admin/CheckLevel";
 import { FeedbackLevel } from "@/areas/reviews/runs/admin/FeedbackLevel";
@@ -14,7 +14,7 @@ import { ReviewLevel } from "@/areas/reviews/runs/admin/ReviewLevel";
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
-import { type RecordRef } from "@/domain/reviews/review-runs";
+import type { RecordRef } from "@/domain/reviews/review-runs";
 import { eventLabel } from "@/mocks/fixtures/review-items";
 import {
 	feedbackDetail,

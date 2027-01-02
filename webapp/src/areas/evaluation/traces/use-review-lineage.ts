@@ -11,8 +11,7 @@ import {
 } from "@/lib/panel-state";
 import { problemStatusOf } from "@/lib/problem-detail";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
-import { ACTIVE_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
-import { retryQuery } from "@/runtime/tanstack-query/query-defaults";
+import { ACTIVE_POLL_MS, retryQuery } from "@/runtime/tanstack-query/query-defaults";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 export type ReviewLineageTarget = GetEvaluationTraceLineageData["query"];

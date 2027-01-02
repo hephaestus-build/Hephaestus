@@ -2,8 +2,15 @@ import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Collapsible, CollapsibleSummary, CollapsibleContent } from "@/components/ui/collapsible";
 import { OUTCOME_DEFS } from "./outcome-defs";
-import { questionText, sourceName, stepRecord, type Read } from "./run-evidence";
-import { outcome, refusalReason, runReason } from "./run-evidence";
+import {
+	questionText,
+	sourceName,
+	stepRecord,
+	type Read,
+	outcome,
+	refusalReason,
+	runReason,
+} from "./run-evidence";
 
 function FileName({ path }: { path: string }) {
 	const name = sourceName(path);

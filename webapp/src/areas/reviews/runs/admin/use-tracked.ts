@@ -1,6 +1,6 @@
 import { useSearch } from "@tanstack/react-router";
 
-import { type RecordRef } from "@/domain/reviews/review-runs";
+import type { RecordRef } from "@/domain/reviews/review-runs";
 import { recordSelection } from "./review-layers";
 import { isSameSelection, parseSelectionSearch, readSelection } from "./review-selection";
 

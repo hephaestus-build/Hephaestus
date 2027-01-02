@@ -33,16 +33,16 @@ export function useReviewCallDetail(
 		state = query;
 	} else if (call === undefined) {
 		state = { status: "loading" };
-	} else if (!link) {
+	} else if (link === undefined) {
 		state = { status: "ready", call };
-	} else if (step.status !== "ready") {
-		state = step;
-	} else {
+	} else if (step.status === "ready") {
 		state = {
 			status: "ready",
 			call,
 			record: step.data.state === "available" ? step.data.value : null,
 		};
+	} else {
+		state = step;
 	}
 	return { selected: callId, onSelect: select, state };
 }

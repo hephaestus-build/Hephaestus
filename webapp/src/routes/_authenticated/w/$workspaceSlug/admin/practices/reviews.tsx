@@ -32,7 +32,7 @@ import { detailStackKey } from "@/components/patterns/details/drawer/detail-stac
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FeedbackSendingStatus } from "@/domain/feedback/FeedbackSendingStatus";
-import { type RecordRef } from "@/domain/reviews/review-runs";
+import type { RecordRef } from "@/domain/reviews/review-runs";
 import { useSearchState } from "@/lib/search-params";
 
 import { PracticeReviewDrawer } from "./reviews/-PracticeReviewDrawer";

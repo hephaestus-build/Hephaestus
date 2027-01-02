@@ -10,8 +10,7 @@ import {
 import type { ItemEvent, ItemTrace, Practice, ReviewLineage } from "@/api/types.gen";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { ItemReference } from "@/domain/items/ItemReference";
-import { type RecordRef } from "@/domain/reviews/review-runs";
-import { REVIEW_RECORD_LABELS } from "@/domain/reviews/review-runs";
+import { type RecordRef, REVIEW_RECORD_LABELS } from "@/domain/reviews/review-runs";
 import { isActiveReview } from "@/domain/reviews/review-status-defs";
 import { combineReadFailures, keepsLastRead } from "@/lib/panel-state";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";

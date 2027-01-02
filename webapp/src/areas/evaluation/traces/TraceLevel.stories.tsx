@@ -14,6 +14,7 @@ import { lineageStateCase, richReviewFixture } from "./lineage-state-fixtures";
 import { DEFAULT_TRACE_DISPLAY, FULL_TRACE_DISPLAY } from "./trace-display";
 import { ALL_STEPS } from "./trace-filter";
 import { TraceLevel, type TraceLevelProps } from "./TraceLevel";
+
 const [untouchedEvent] = untouchedItemTrace.events;
 if (untouchedEvent === undefined) {
 	throw new Error("The untouched item carries its event");

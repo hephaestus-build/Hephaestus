@@ -21,8 +21,11 @@ import { useNow } from "@/lib/hooks/use-now";
 import { type PanelState, panelState } from "@/lib/panel-state";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { offsetPageParams, pageContents } from "@/runtime/tanstack-query/list-pages";
-import { ACTIVE_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
-import { BACKGROUND_POLL_MS, retryQuery } from "@/runtime/tanstack-query/query-defaults";
+import {
+	ACTIVE_POLL_MS,
+	BACKGROUND_POLL_MS,
+	retryQuery,
+} from "@/runtime/tanstack-query/query-defaults";
 
 const CLOSED_REVIEW_LIST = {
 	status: "ready",

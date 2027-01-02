@@ -26,8 +26,7 @@ import {
 	usePausedNextPage,
 } from "@/runtime/tanstack-query/infinite-list";
 import { loadedPages, offsetPageParams } from "@/runtime/tanstack-query/list-pages";
-import { ACTIVE_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
-import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
+import { ACTIVE_POLL_MS, BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 import { RequestOutcome } from "./-PracticeReviewDrawer";

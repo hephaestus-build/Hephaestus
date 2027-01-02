@@ -16,11 +16,10 @@ import {
 	reviews,
 } from "@/mocks/fixtures/review-records";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
-import { ACTIVE_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 
 import { ownMembership } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
-import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
+import { ACTIVE_POLL_MS, BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 import { deferred } from "@/test/async";
 import { precedes } from "@/test/dom";
 import { ObserverStub } from "@/test/observers";

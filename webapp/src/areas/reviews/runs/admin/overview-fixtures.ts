@@ -22,6 +22,7 @@ import { STORY_NOW } from "@/stories/story-clock";
 import type { DeliveredCounts } from "./delivery-breakdown";
 import type { OutcomeScope } from "./review-outcomes";
 import type { OverviewRegionState } from "./review-states";
+
 const outcomeCounts = (
 	met: number,
 	notMet: number,
