@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 
 /** The locks of each write to an admin's saved cases and comparisons, in their order. */
@@ -16,7 +17,7 @@ import org.springframework.stereotype.Component;
 @OwnerScope.StoredOwnerOperation
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@org.springframework.modulith.NamedInterface(name = "review", propagate = false)
+@NamedInterface(name = "review", propagate = false)
 public class CaseHold {
     private final PersonDataCopyFence fence;
     private final OwnerScope owners;
