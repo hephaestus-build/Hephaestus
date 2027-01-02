@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.reviews.requests.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.reviews.requests.UpdateReviewSettingsRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.requests.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -29,12 +30,14 @@ public final class ReviewSettingsFixtures {
 
     public static ReviewWorkspace replace(
             ReviewSettingsService settings, ReviewWorkspace workspace, WorkspaceReviewScope scope) {
-        var tag = settings.getSettings(workspace.context()).etag();
-        settings.update(
-                workspace.context(),
-                new UpdateReviewSettingsRequestDTO(PracticeReviewCoverageService.toWire(scope), null),
-                EntityTagPrecondition.parse(tag));
-        return workspace;
+        return WorkFixtures.inWorkspace(workspace.id(), () -> {
+            var tag = settings.getSettings(workspace.context()).etag();
+            settings.update(
+                    workspace.context(),
+                    new UpdateReviewSettingsRequestDTO(PracticeReviewCoverageService.toWire(scope), null),
+                    EntityTagPrecondition.parse(tag));
+            return workspace;
+        });
     }
 
     public static void select(long workspaceId, ReviewScopeMode repositories, ReviewScopeMode people) {

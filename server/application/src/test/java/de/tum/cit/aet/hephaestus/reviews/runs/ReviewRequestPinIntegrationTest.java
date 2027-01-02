@@ -487,18 +487,21 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
                 .build();
         when(models.modelsForRequester(eq(workspace), eq(requester), any()))
                 .thenReturn(List.of(new BoundModelSlot("review", ModelKind.CHAT, null)));
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            status.setRollbackOnly();
-            var locked = workspaceQueries.findByIdForUpdate(workspace).orElseThrow();
-            var planned = planner.plan(request, locked, ref, board, Map.of());
-            assertThat(Objects.requireNonNull(planned.methods().get(program)).models())
-                    .isEmpty();
-            jdbc.update("UPDATE account SET status='DELETING' WHERE id=?", requester);
-            assertThatThrownBy(() -> planner.plan(request, locked, ref, board, Map.of()))
-                    .isInstanceOfSatisfying(
-                            ReviewRequestRejected.class,
-                            e -> assertThat(e.reason()).isEqualTo(ReviewRequestRejected.Reason.MODEL_UNAVAILABLE));
-        });
+        OrganizationJobs.workspace(workspace)
+                .run(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                    status.setRollbackOnly();
+                    var locked = workspaceQueries.findByIdForUpdate(workspace).orElseThrow();
+                    var planned = planner.plan(request, locked, ref, board, Map.of());
+                    assertThat(Objects.requireNonNull(planned.methods().get(program))
+                                    .models())
+                            .isEmpty();
+                    jdbc.update("UPDATE account SET status='DELETING' WHERE id=?", requester);
+                    assertThatThrownBy(() -> planner.plan(request, locked, ref, board, Map.of()))
+                            .isInstanceOfSatisfying(
+                                    ReviewRequestRejected.class,
+                                    e -> assertThat(e.reason())
+                                            .isEqualTo(ReviewRequestRejected.Reason.MODEL_UNAVAILABLE));
+                }));
     }
 
     @Test
@@ -609,31 +612,33 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
     /** Plans and records the request, and reads its practices. The transaction rolls back, so nothing starts the review. */
     private List<Recorded> recorded(ReviewRequest request, ItemRef ref, ItemSnapshot item) {
         var transaction = new TransactionTemplate(transactions);
-        return Objects.requireNonNull(transaction.execute(status -> {
-            status.setRollbackOnly();
-            var workspace =
-                    workspaceQueries.findByIdForUpdate(request.workspaceId()).orElseThrow();
-            var plan = planner.plan(request, workspace, ref, item, Map.of());
-            var id = recorder.record(request, workspace, item, plan);
-            reviews.flush();
-            return jdbc.query(
-                    """
+        return OrganizationJobs.workspace(request.workspaceId())
+                .call(() -> Objects.requireNonNull(transaction.execute(status -> {
+                    status.setRollbackOnly();
+                    var workspace = workspaceQueries
+                            .findByIdForUpdate(request.workspaceId())
+                            .orElseThrow();
+                    var plan = planner.plan(request, workspace, ref, item, Map.of());
+                    var id = recorder.record(request, workspace, item, plan);
+                    reviews.flush();
+                    return jdbc.query(
+                            """
                     SELECT p.practice_id, p.status, p.reason, i.state, jsonb_array_length(p.method->'models') AS models,
                            p.method->>'modelDigest' AS digest
                     FROM review_practice p
                     LEFT JOIN review_item i ON i.review_id=p.review_id AND i.practice_id=p.practice_id
                     WHERE p.workspace_id=? AND p.review_id=?
                     """,
-                    (row, number) -> new Recorded(
-                            row.getLong("practice_id"),
-                            row.getString("status"),
-                            row.getString("reason"),
-                            row.getString("state"),
-                            row.getInt("models"),
-                            row.getString("digest")),
-                    request.workspaceId(),
-                    id);
-        }));
+                            (row, number) -> new Recorded(
+                                    row.getLong("practice_id"),
+                                    row.getString("status"),
+                                    row.getString("reason"),
+                                    row.getString("state"),
+                                    row.getInt("models"),
+                                    row.getString("digest")),
+                            request.workspaceId(),
+                            id);
+                })));
     }
 
     private record ItemReview(

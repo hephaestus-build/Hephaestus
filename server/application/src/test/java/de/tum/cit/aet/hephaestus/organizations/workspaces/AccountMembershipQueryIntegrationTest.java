@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewSettingsService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import jakarta.persistence.EntityManager;
@@ -207,14 +208,18 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
                 new WorkspaceReviewScope(ReviewScopeMode.ALL, ReviewScopeMode.ALL, List.of(), List.of()));
         assertThat(memberships.findSelectedAccountIds(workspace.getId())).isEmpty();
         assertThat(inScope(workspace, ids)).containsExactlyInAnyOrder(firstId, secondId);
-        assertThat(coverage.summary(all, 0).selectedPeople()).isEqualTo(2);
+        assertThat(WorkFixtures.inWorkspace(all.id(), () -> coverage.summary(all, 0))
+                        .selectedPeople())
+                .isEqualTo(2);
 
         var selected = ReviewSettingsFixtures.replace(
                 reviewSettings,
                 all,
                 new WorkspaceReviewScope(ReviewScopeMode.ALL, ReviewScopeMode.SELECTED, List.of(), List.of(secondId)));
         assertThat(inScope(workspace, ids)).containsExactly(secondId);
-        assertThat(coverage.summary(selected, 0).selectedPeople()).isEqualTo(1);
+        assertThat(WorkFixtures.inWorkspace(selected.id(), () -> coverage.summary(selected, 0))
+                        .selectedPeople())
+                .isEqualTo(1);
 
         // A selected member whom the scope can no longer hold is out of scope on both pages, though still selected.
         var hidden = memberships
@@ -224,7 +229,9 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
         memberships.flush();
         assertThat(memberships.findSelectedAccountIds(workspace.getId())).containsExactly(secondId);
         assertThat(inScope(workspace, ids)).isEmpty();
-        assertThat(coverage.summary(selected, 0).selectedPeople()).isZero();
+        assertThat(WorkFixtures.inWorkspace(selected.id(), () -> coverage.summary(selected, 0))
+                        .selectedPeople())
+                .isZero();
     }
 
     private Set<Long> inScope(Workspace workspace, List<Long> ids) {
@@ -243,7 +250,9 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
         selections.replaceSelection(member.getWorkspace().getId(), List.of(accountId));
         assertThat(member.isReviewSelected()).isTrue();
         assertThat(foreign.isReviewSelected()).isTrue();
-        assertThat(coverage.scope(WorkspacePortFixtures.reviewWorkspace(member.getWorkspace()))
+        assertThat(WorkFixtures.inWorkspace(
+                                member.getWorkspace().getId(),
+                                () -> coverage.scope(WorkspacePortFixtures.reviewWorkspace(member.getWorkspace())))
                         .accountIds())
                 .containsExactly(accountId);
         selections.replaceSelection(member.getWorkspace().getId(), List.of());
@@ -684,7 +693,9 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
                 reviewSettings,
                 WorkspacePortFixtures.reviewWorkspace(workspace),
                 new WorkspaceReviewScope(ReviewScopeMode.ALL, ReviewScopeMode.SELECTED, List.of(), List.of(accountId)));
-        assertThat(coverage.scope(WorkspacePortFixtures.reviewWorkspace(workspace))
+        assertThat(WorkFixtures.inWorkspace(
+                                workspace.getId(),
+                                () -> coverage.scope(WorkspacePortFixtures.reviewWorkspace(workspace)))
                         .accountIds())
                 .containsExactly(accountId);
         assertThat(member.isReviewSelected()).isTrue();
@@ -692,7 +703,9 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
                 reviewSettings,
                 WorkspacePortFixtures.reviewWorkspace(workspace),
                 new WorkspaceReviewScope(ReviewScopeMode.ALL, ReviewScopeMode.SELECTED, List.of(), List.of()));
-        assertThat(coverage.scope(WorkspacePortFixtures.reviewWorkspace(workspace))
+        assertThat(WorkFixtures.inWorkspace(
+                                workspace.getId(),
+                                () -> coverage.scope(WorkspacePortFixtures.reviewWorkspace(workspace)))
                         .accountIds())
                 .isEmpty();
         assertThat(member.isReviewSelected()).isFalse();

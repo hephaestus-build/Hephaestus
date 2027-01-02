@@ -647,8 +647,11 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
 
         changeSettings(settings, mapper.readTree(change));
 
-        var scope = coverage.scope(workspaceQueries.findById(workspace.getId()).orElseThrow());
-        assertThat(coverage.admitsWork(workspace.getId(), scope, itemId))
+        var scope = OrganizationJobs.workspace(workspace.getId())
+                .call(() -> coverage.scope(
+                        workspaceQueries.findById(workspace.getId()).orElseThrow()));
+        assertThat(OrganizationJobs.workspace(workspace.getId())
+                        .call(() -> coverage.admitsWork(workspace.getId(), scope, itemId)))
                 .as("a running review goes on")
                 .isEqualTo(reviewGoesOn);
         var refusal = gateDecision().reason();

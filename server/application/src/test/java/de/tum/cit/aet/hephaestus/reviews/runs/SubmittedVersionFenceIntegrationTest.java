@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -75,7 +76,8 @@ class SubmittedVersionFenceIntegrationTest extends AbstractCheckAdmissionIntegra
         workspace = Objects.requireNonNull(course.workspace().getId());
         developer = Objects.requireNonNull(course.account().getId());
         boardId = BoardRows.board(workspace);
-        var item = items.findById(boards.item(course.workspace(), boardId)).orElseThrow();
+        var item = WorkFixtures.item(items, workspace, boards.item(course.workspace(), boardId))
+                .orElseThrow();
         board = new Scenario(course.workspace(), course.account(), course.practice(), item);
     }
 
