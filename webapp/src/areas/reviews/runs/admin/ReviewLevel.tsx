@@ -1,7 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { Fragment, type ReactNode } from "react";
-import { feedbackSentence } from "@/areas/reviews/vocabulary/withholding-defs";
 import { isAvailableReference, isVisibleReference } from "@/domain/items/item-reference";
 
 import type {
@@ -91,8 +90,8 @@ export interface ReviewLevelProps {
 	/** Set when the latest read failed, so the sheet shows the last known state and says so. */
 	refreshFailure?: RefreshFailure;
 	eventLabel: (name: string) => string;
-	/** Why the review posted nothing on the work, where all of its feedback for the work was withheld. */
-	nothingPosted?: string;
+	/** What became of the feedback for the work, or why nothing was posted there. */
+	workFeedback?: string;
 	cancellation: ReviewActionsProps;
 	/** Asks for a new review of the same work; omitted where the work cannot be reviewed on demand. */
 	onRequestReview?: () => void;
@@ -165,7 +164,7 @@ export function ReviewLevel({
 	review: state,
 	refreshFailure,
 	eventLabel,
-	nothingPosted,
+	workFeedback,
 	cancellation,
 	onRequestReview,
 	requestingReview = false,
@@ -279,7 +278,7 @@ export function ReviewLevel({
 							workspaceSlug={workspaceSlug}
 							review={review}
 							eventLabel={eventLabel}
-							nothingPosted={nothingPosted}
+							workFeedback={workFeedback}
 						/>
 					</SheetSection>
 					<SheetSection part="state" foldKey={levelFoldKey("review", "state")}>
@@ -510,16 +509,15 @@ function ReviewWhat({
 	workspaceSlug,
 	review,
 	eventLabel,
-	nothingPosted,
+	workFeedback,
 }: {
 	workspaceSlug: string;
 	review: ReviewDetail;
 	eventLabel: (name: string) => string;
-	nothingPosted: string | undefined;
+	workFeedback: string | undefined;
 }) {
 	const origin = definitionFor(REVIEW_ORIGIN_DEFS, review.origin);
 	const event = review.startedBy;
-	const workFeedback = feedbackSentence(review.feedbackAfterReview, "work", nothingPosted);
 	return (
 		<DescriptionList variant="grid">
 			<DescriptionListRow label="Kind">{kindLabel(review)}</DescriptionListRow>

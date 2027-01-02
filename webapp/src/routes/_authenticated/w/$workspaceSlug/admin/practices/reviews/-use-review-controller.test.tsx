@@ -238,7 +238,7 @@ describe("a review with withheld feedback", () => {
 		const { result, unmount } = render(client);
 		try {
 			await waitFor(() =>
-				expect(result.current.nothingPosted).toBe(
+				expect(result.current.workFeedback).toBe(
 					"Nothing was posted on the work. Posting on the work is off here, so no copy went to the work.",
 				),
 			);
@@ -403,7 +403,7 @@ describe("a loaded review whose next read fails", () => {
 			);
 			expect(callStateOf(current())).toBeUndefined();
 			expect(current().trace).toBeUndefined();
-			expect(current().nothingPosted).toBeUndefined();
+			expect(current().workFeedback).toBeUndefined();
 		});
 	});
 });

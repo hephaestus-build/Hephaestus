@@ -14,17 +14,16 @@ import type { ItemTrace, ReviewRequestOutcome, WorkAction } from "@/api/types.ge
 import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
 import { ReviewCalls } from "@/areas/evaluation/traces/ReviewCalls";
 import { TraceLevelContainer } from "@/areas/evaluation/traces/TraceLevelContainer";
-import { useReviewCallDetail } from "@/areas/evaluation/traces/use-review-call-detail";
+import { useReviewCalls } from "@/areas/evaluation/traces/use-review-calls";
 import { WorkspacePracticeDefinitionPreview } from "@/areas/learning/catalog/adoption/admin/WorkspacePracticeDefinitionPreview";
 import { eventLabel } from "@/areas/learning/material/admin/review-events";
 import { useCheckController } from "@/areas/reviews/hooks/use-check-controller";
-import { useFeedbackController } from "@/areas/reviews/hooks/use-feedback-controller";
 import {
 	type AcceptedReviewRequest,
 	useRequestPracticeReview,
 } from "@/areas/reviews/hooks/use-request-practice-review";
 import { CheckLevel } from "@/areas/reviews/runs/admin/CheckLevel";
-import { FeedbackLevel } from "@/areas/reviews/runs/admin/FeedbackLevel";
+import { FeedbackLevelContainer } from "@/areas/reviews/runs/admin/FeedbackLevelContainer";
 import { levelFoldKey } from "@/areas/reviews/runs/admin/level-folds";
 import { PracticeLevel, type PracticeLevelProps } from "@/areas/reviews/runs/admin/PracticeLevel";
 import { ProblemLevel } from "@/areas/reviews/runs/admin/ProblemLevel";
@@ -103,7 +102,7 @@ export function PracticeReviewDrawer({
 						return <ProblemLevelRead {...shared} problemId={record.id} />;
 					}
 					case "feedback": {
-						return <FeedbackLevelRead {...shared} feedbackId={record.id} />;
+						return <FeedbackLevelContainer {...shared} feedbackId={record.id} />;
 					}
 					case "item": {
 						return <WorkReviewRead {...shared} itemId={record.id} />;
@@ -208,15 +207,7 @@ export function ReviewLevelRead({
 	// The sheet shows the work, so a refusal is said on it.
 	const request = useRequestPracticeReview(workspaceSlug, { showsInline: () => true });
 	const review = controller.review.status === "ready" ? controller.review.review : undefined;
-	const callDetail = useReviewCallDetail(
-		{ workspaceSlug, reviewId },
-		review?.contentState === "SHOWN" &&
-			review.audience !== "PERSONAL" &&
-			controller.calls.status === "ready" &&
-			controller.calls.journal.contentState === "SHOWN"
-			? controller.calls.journal.calls
-			: undefined,
-	);
+	const calls = useReviewCalls({ workspaceSlug, reviewId }, review, controller.calls);
 	const item = review?.item;
 	const readTrial =
 		review?.id === reviewId &&
@@ -249,22 +240,7 @@ export function ReviewLevelRead({
 			{...props}
 			{...controller}
 			calls={
-				review !== undefined && (
-					<ReviewCalls
-						state={controller.calls}
-						foldKey={levelFoldKey("review", "calls")}
-						detail={callDetail}
-						names={{
-							people: {},
-							practices: Object.fromEntries(
-								review.practices.map(({ practiceSlug, practiceName }) => [
-									practiceSlug,
-									practiceName,
-								]),
-							),
-						}}
-					/>
-				)
+				review !== undefined && <ReviewCalls {...calls} foldKey={levelFoldKey("review", "calls")} />
 			}
 			workspaceSlug={workspaceSlug}
 			eventLabel={labelEvent}
@@ -303,15 +279,6 @@ function ProblemLevelRead({
 			problem={read.status === "ready" ? { status: "ready", problem: read.data } : read}
 		/>
 	);
-}
-
-function FeedbackLevelRead({
-	feedbackId,
-	workspaceSlug,
-	...props
-}: LevelReadProps & { feedbackId: string }) {
-	const controller = useFeedbackController(workspaceSlug, feedbackId);
-	return <FeedbackLevel {...props} {...controller} />;
 }
 
 /** How many reviews the sheet of a piece of work lists; the Reviews tab has all of them. */

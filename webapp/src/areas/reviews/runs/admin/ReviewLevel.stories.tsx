@@ -4,7 +4,6 @@ import { DrawerBody, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 
 import type { ReviewDetail } from "@/api/types.gen";
 import { ReviewRequestedNotice } from "@/areas/reviews/runs/ReviewRequestedNotice";
-import { nothingPostedSentence } from "@/areas/reviews/vocabulary/withholding-defs";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import {
 	PERSONAL_OUTCOMES,
@@ -540,7 +539,8 @@ const onlyWithheld: ReviewDetail = {
 export const NothingPostedOnTheWork = meta.story({
 	args: {
 		review: ready(onlyWithheld),
-		nothingPosted: nothingPostedSentence([{ state: "WITHHELD", stopReason: "WORK_COPY_OFF" }]),
+		workFeedback:
+			"Nothing was posted on the work. Posting on the work is off here, so no copy went to the work.",
 	},
 	play: async () => {
 		const feedback = factValue(await settledDrawerPanel(), "Feedback");
@@ -1040,6 +1040,7 @@ export const FeedbackNotWritten = meta.story({
 			feedback: { ...onlyWithheld.feedback, withheld: 0 },
 			feedbackAfterReview: { work: "NOT_WRITTEN" },
 		}),
+		workFeedback: "Hephaestus could not write its comment on the work.",
 	},
 	play: async () => {
 		const panel = await settledDrawerPanel();
@@ -1057,6 +1058,7 @@ export const NoComment = meta.story({
 			feedback: { ...onlyWithheld.feedback, withheld: 0 },
 			feedbackAfterReview: { work: "NO_FEEDBACK" },
 		}),
+		workFeedback: "Hephaestus has no comment on the work to show here.",
 	},
 	play: async () => {
 		const feedback = factValue(await settledDrawerPanel(), "Feedback");
@@ -1065,11 +1067,17 @@ export const NoComment = meta.story({
 });
 
 export const CommentPosted = meta.story({
-	args: { review: ready({ ...reviewDetailCompleted, feedbackAfterReview: { work: "FEEDBACK" } }) },
+	args: {
+		review: ready({ ...reviewDetailCompleted, feedbackAfterReview: { work: "FEEDBACK" } }),
+		workFeedback: "Hephaestus posted feedback on the work.",
+	},
 });
 
 export const CommentPending = meta.story({
-	args: { review: ready({ ...reviewDetailCompleted, feedbackAfterReview: { work: "PENDING" } }) },
+	args: {
+		review: ready({ ...reviewDetailCompleted, feedbackAfterReview: { work: "PENDING" } }),
+		workFeedback: "Hephaestus has not confirmed a comment on the work yet.",
+	},
 });
 
 export const Standalone = meta.story({
