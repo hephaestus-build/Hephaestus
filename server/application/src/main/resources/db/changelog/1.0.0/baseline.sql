@@ -7253,10 +7253,27 @@ CREATE TABLE public.notification_subscription (
     enabled boolean NOT NULL,
     enabled_since timestamp(6) with time zone,
     kind character varying(32) NOT NULL,
-    unsubscribe_token uuid NOT NULL,
+    unsubscribe_token_hash character varying(64) NOT NULL,
     version bigint NOT NULL,
     CONSTRAINT ck_notification_subscription_kind CHECK (((kind)::text = ANY (ARRAY[('WORKSPACE_ALERTS'::character varying)::text])))
 );
+
+ALTER TABLE public.notification_subscription ENABLE ROW LEVEL SECURITY;
+CREATE POLICY notification_subscription_owner ON public.notification_subscription TO hephaestus_app
+    USING (account_id = public.current_owner_account())
+    WITH CHECK (account_id = public.current_owner_account());
+
+CREATE FUNCTION public.unsubscribe_email(p_token text) RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+    UPDATE public.notification_subscription
+       SET enabled = false, version = version + 1
+     WHERE enabled AND unsubscribe_token_hash = encode(sha256(convert_to(p_token, 'UTF8')), 'hex')
+    $$;
+
+REVOKE ALL ON FUNCTION public.unsubscribe_email(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.unsubscribe_email(text) TO hephaestus_app;
 
 CREATE TABLE public.oauth_state_nonce (
     nonce character varying(32) NOT NULL,
@@ -9769,7 +9786,7 @@ ALTER TABLE ONLY public.notification_subscription
     ADD CONSTRAINT uk_notification_subscription_account_kind UNIQUE (account_id, kind);
 
 ALTER TABLE ONLY public.notification_subscription
-    ADD CONSTRAINT uk_notification_subscription_token UNIQUE (unsubscribe_token);
+    ADD CONSTRAINT uk_notification_subscription_token UNIQUE (unsubscribe_token_hash);
 
 ALTER TABLE ONLY public.practice_group
     ADD CONSTRAINT uk_practice_group_workspace_id UNIQUE (id, workspace_id);
