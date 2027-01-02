@@ -26,8 +26,7 @@ public class CalibrationTrials {
     private final CaseHold hold;
     private final CaseEvidence evidence;
     private final ReviewRequestTransactions transactions;
-    private final AvailableCases cases;
-    private final CaseRows rows;
+    private final TrialCases cases;
     private final CaseCriteria criteria;
     private final ComparisonPlanner planner;
     private final ReviewRequestAdmission admission;
@@ -41,8 +40,8 @@ public class CalibrationTrials {
     public UUID start(long ws, long account, Start trial) {
         hold.trial(ws, account);
         var savedCase = cases.forTrial(ws, account, trial.caseId());
-        var material = rows.material(savedCase);
-        if (material.isEmpty()) throw AvailableCases.unknown();
+        var material = cases.material(savedCase);
+        if (material.isEmpty()) throw TrialCases.unknown();
         var replay = admission.replay(ws, trial.key(), trial.digest(), ReviewKind.TRIAL);
         if (replay.isPresent()) return replay.orElseThrow();
         var selection = planner.select(savedCase, List.of(trial.practice())).getFirst();
@@ -53,10 +52,10 @@ public class CalibrationTrials {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public JsonNode pin(long ws, long account, UUID id) {
         var c = cases.forTrial(ws, account, id);
-        var pin = rows.material(c).orElseThrow(AvailableCases::unknown).pin();
+        var pin = cases.material(c).orElseThrow(TrialCases::unknown).pin();
         return transactions.writeOfWorkspace(ws, () -> {
             var access = new PinnedSources.Access(ws, account, "case", id.toString(), 1, "OPERATIONAL");
-            if (!evidence.permitsCase(access, id, pin)) throw AvailableCases.unknown();
+            if (!evidence.permitsCase(access, id, pin)) throw TrialCases.unknown();
             return pin;
         });
     }
@@ -75,7 +74,7 @@ public class CalibrationTrials {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Optional<Criterion> expected(long ws, long account, UUID id, Instant at) {
         var c = cases.forTrial(ws, account, id);
-        var material = rows.material(c);
+        var material = cases.material(c);
         if (material.isEmpty()) return Optional.empty();
         return transactions.writeOfWorkspace(ws, () -> {
             var access = new PinnedSources.Access(ws, account, "case", id.toString(), 1, "OPERATIONAL");

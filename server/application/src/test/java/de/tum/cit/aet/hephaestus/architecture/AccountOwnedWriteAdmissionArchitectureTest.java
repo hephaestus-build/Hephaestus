@@ -110,10 +110,16 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         List.of("editNote", "delete"),
                         "TrialComparisonsService",
                         List.of("start", "cancelTrial"))
-                .forEach((type, writes) -> writes.forEach(write -> assertThat(
-                                classes.get("de.tum.cit.aet.hephaestus.reviews.runs." + type).getMethods().stream()
-                                        .filter(m -> m.getName().equals(write))
-                                        .flatMap(m -> m.getMethodCallsFromSelf().stream()))
+                .forEach((type, writes) -> writes.forEach(write -> assertThat(classes
+                                .get("de.tum.cit.aet.hephaestus."
+                                        + (type.equals("TrialComparisonsService")
+                                                ? "reviews.runs."
+                                                : "evaluation.cases.")
+                                        + type)
+                                .getMethods()
+                                .stream()
+                                .filter(m -> m.getName().equals(write))
+                                .flatMap(m -> m.getMethodCallsFromSelf().stream()))
                         .as("%s.%s", type, write)
                         .anyMatch(call -> call.getTargetOwner().equals(holds)
                                 && call.getName().equals(type.equals("TrialComparisonsService") ? "trial" : "hold"))));

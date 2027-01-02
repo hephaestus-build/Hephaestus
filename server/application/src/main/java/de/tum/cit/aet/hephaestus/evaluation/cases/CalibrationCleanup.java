@@ -1,15 +1,16 @@
-package de.tum.cit.aet.hephaestus.reviews.runs;
+package de.tum.cit.aet.hephaestus.evaluation.cases;
 
 import de.tum.cit.aet.hephaestus.context.evidence.CaseEvidence;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.reviews.runs.CalibrationPurge;
+import de.tum.cit.aet.hephaestus.reviews.runs.CalibrationSessions;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.modulith.NamedInterface;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -20,11 +21,10 @@ import tools.jackson.databind.node.JsonNodeFactory;
 
 /** Resolve addresses under each account's policy, then publish in the transaction that removes the rows. */
 @Component
-@NamedInterface(name = "review", propagate = false)
 @ConditionalOnServerRole
 @ConditionalOnProperty("hephaestus.runtime.url")
 @OwnerScope.StoredOwnerOperation
-public class CalibrationCleanup {
+public class CalibrationCleanup implements CalibrationPurge {
     private final OwnerScope owners;
     private final SavedCaseRepository cases;
     private final CalibrationSessions sessions;
@@ -76,6 +76,7 @@ public class CalibrationCleanup {
         evidence.removeCase(command.workspaceId(), command.caseId(), command.itemId());
     }
 
+    @Override
     public void workspace(long ws, boolean includeUnbound) {
         for (var owner : cases.findOwners()) {
             if (owner.workspaceId() == ws) collect(ws, owner.accountId(), includeUnbound);

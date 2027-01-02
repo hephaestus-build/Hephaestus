@@ -16,7 +16,8 @@ import org.springframework.stereotype.Component;
 @OwnerScope.StoredOwnerOperation
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class CaseHold {
+@org.springframework.modulith.NamedInterface(name = "review", propagate = false)
+public class CaseHold {
     private final PersonDataCopyFence fence;
     private final OwnerScope owners;
     private final WorkspaceQueries workspaces;
@@ -25,7 +26,7 @@ class CaseHold {
     private final ReviewRequestTransactions transactions;
 
     /** Returns the account of the act, which owns the transaction from here on. */
-    long hold(PersonAct act, long ws) {
+    public long hold(PersonAct act, long ws) {
         fence.holdForCapture();
         long owner = owners.fromPrincipal(act);
         holdWorkspace(ws, owner);
@@ -48,7 +49,7 @@ class CaseHold {
                     "The workspace is being updated. Try again in a minute.");
     }
 
-    static EntityNotFoundException unknown() {
+    public static EntityNotFoundException unknown() {
         return new EntityNotFoundException("We could not find that saved case.");
     }
 }

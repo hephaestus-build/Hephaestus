@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.privacy.adapter.PracticesPrivacyReposit
 import de.tum.cit.aet.hephaestus.reviews.privacy.adapter.PracticesPrivacyRepository.LockedReview;
 import de.tum.cit.aet.hephaestus.reviews.privacy.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.reviews.runs.CalibrationCleanup;
+import de.tum.cit.aet.hephaestus.reviews.runs.CalibrationPurge;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewTermination;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
 import java.util.List;
@@ -41,7 +41,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class DerivedCheckEraser {
     private final PracticesPrivacyRepository rows;
-    private final Optional<CalibrationCleanup> calibration;
+    private final Optional<CalibrationPurge> calibration;
     private final ReviewTermination termination;
     private final EndedVersionRepository reviews;
     private final FeedbackErasure erasure;

@@ -19,8 +19,7 @@ import tools.jackson.databind.JsonNode;
 class TrialComparisonsService implements TrialComparisons {
     private final OwnerScope owners;
     private final CaseHold hold;
-    private final AvailableCases cases;
-    private final CaseRows rows;
+    private final TrialCases cases;
     private final ComparisonPlanner planner;
     private final ReviewRequestAdmission admission;
     private final ReviewRecorder recorder;
@@ -49,7 +48,7 @@ class TrialComparisonsService implements TrialComparisons {
         if (admission.replay(ws, trialKey(id, 1), digest, ReviewKind.TRIAL).isPresent())
             return new ComparisonStartedDTO(id, reports.reviewIds(ws, owner, id));
         var savedCase = cases.forTrial(ws, owner, request.caseRef());
-        var material = rows.material(savedCase).orElseThrow(AvailableCases::unknown);
+        var material = cases.material(savedCase).orElseThrow(TrialCases::unknown);
         int position = 0;
         for (var selection : planner.select(savedCase, versions)) {
             recordTrial(ws, selection, trialKey(id, ++position), digest, savedCase, material, null);
@@ -75,8 +74,8 @@ class TrialComparisonsService implements TrialComparisons {
             ComparisonPlanner.Selection selection,
             UUID key,
             String digest,
-            CaseAccess.SavedCase savedCase,
-            CaseRows.Material material,
+            TrialCases.SavedCase savedCase,
+            TrialCases.Material material,
             @Nullable JsonNode experiment) {
         var trial = selection.request().toBuilder()
                 .requestKey(key)

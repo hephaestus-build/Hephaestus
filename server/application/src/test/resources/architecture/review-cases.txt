@@ -1,4 +1,1 @@
 # debt: shrink-only
-reviews/runs/CaseText.java | Evaluation. Move after removal of research datasets.
-reviews/runs/SavedCaseRepository.java | Evaluation. Move after removal of research datasets.
-reviews/runs/context/EvaluationCase.java | Evaluation. Move after removal of research datasets.

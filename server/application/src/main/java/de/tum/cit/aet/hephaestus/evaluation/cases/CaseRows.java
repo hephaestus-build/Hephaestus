@@ -1,15 +1,18 @@
-package de.tum.cit.aet.hephaestus.reviews.runs;
+package de.tum.cit.aet.hephaestus.evaluation.cases;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.context.evidence.Retention;
+import de.tum.cit.aet.hephaestus.evaluation.cases.CaseAccess.Dependencies;
+import de.tum.cit.aet.hephaestus.evaluation.cases.CaseAccess.SavedCase;
+import de.tum.cit.aet.hephaestus.evaluation.cases.SavedCaseRepository.CaseRow;
+import de.tum.cit.aet.hephaestus.evaluation.cases.SavedCaseRepository.Details;
+import de.tum.cit.aet.hephaestus.evaluation.cases.SavedCaseRepository.Owner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.web.TimeUuidCursor;
-import de.tum.cit.aet.hephaestus.reviews.runs.CaseAccess.Dependencies;
-import de.tum.cit.aet.hephaestus.reviews.runs.CaseAccess.SavedCase;
-import de.tum.cit.aet.hephaestus.reviews.runs.SavedCaseRepository.CaseRow;
-import de.tum.cit.aet.hephaestus.reviews.runs.SavedCaseRepository.Details;
-import de.tum.cit.aet.hephaestus.reviews.runs.SavedCaseRepository.Owner;
+import de.tum.cit.aet.hephaestus.reviews.runs.CaseHold;
+import de.tum.cit.aet.hephaestus.reviews.runs.SavedCaseDTO;
+import de.tum.cit.aet.hephaestus.reviews.runs.TrialCases;
+import de.tum.cit.aet.hephaestus.reviews.runs.TrialCases.Material;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -22,7 +25,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Saved cases with their recorded dependencies as values. The access of a case is decided by {@link CaseAccess}. */
@@ -51,15 +53,13 @@ class CaseRows {
                 text(note));
     }
 
-    record Material(ItemSnapshot snapshot, JsonNode pin) {}
-
     void attach(SavedCase c, Material data) {
         if (store.attach(c.workspace(), c.account(), c.id(), json.writeValueAsString(data)) != 1)
             throw CaseHold.unknown();
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
-    public Optional<Material> material(SavedCase c) {
+    public Optional<Material> material(TrialCases.SavedCase c) {
         owners.ofJob(c.account());
         return store.material(c.workspace(), c.account(), c.id()).map(raw -> json.readValue(raw, Material.class));
     }

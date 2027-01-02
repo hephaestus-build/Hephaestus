@@ -20,7 +20,7 @@ public record SavedCaseDTO(
         @Nullable String note,
         @Nullable Instant noteEditedAt) {
     /** For an admin who cannot open the work now: the case stays usable, without the title and link of the work. */
-    SavedCaseDTO withoutWork() {
+    public SavedCaseDTO withoutWork() {
         return new SavedCaseDTO(
                 caseRef,
                 itemId,

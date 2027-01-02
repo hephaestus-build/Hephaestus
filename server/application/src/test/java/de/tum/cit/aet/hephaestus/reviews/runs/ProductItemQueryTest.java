@@ -68,7 +68,7 @@ class ProductItemQueryTest extends BaseUnitTest {
         lenient()
                 .when(stored.reader(any(ItemRef.class)))
                 .thenAnswer(call -> Optional.of(integration).filter(read -> reader.supports(call.getArgument(0))));
-        return new ProductItemQuery(rows, stored, readers, descriptors, mock(ReviewWriters.class));
+        return new ProductItemQuery(rows, stored, readers, descriptors, mock(ReviewWriters.class), mock());
     }
 
     @Test

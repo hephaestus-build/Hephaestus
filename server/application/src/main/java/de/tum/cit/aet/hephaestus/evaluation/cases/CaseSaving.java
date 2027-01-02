@@ -1,16 +1,22 @@
-package de.tum.cit.aet.hephaestus.reviews.runs;
+package de.tum.cit.aet.hephaestus.evaluation.cases;
 
 import de.tum.cit.aet.hephaestus.context.evidence.CaseEvidence;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.context.evidence.Retention;
 import de.tum.cit.aet.hephaestus.context.evidence.capture.CapturedReferences;
+import de.tum.cit.aet.hephaestus.evaluation.cases.CaseAccess.Access;
+import de.tum.cit.aet.hephaestus.evaluation.cases.CaseAccess.Dependencies;
+import de.tum.cit.aet.hephaestus.evaluation.cases.CaseAccess.SavedCase;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.RoleHolder;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRefusal;
-import de.tum.cit.aet.hephaestus.reviews.runs.CaseAccess.Access;
-import de.tum.cit.aet.hephaestus.reviews.runs.CaseAccess.Dependencies;
-import de.tum.cit.aet.hephaestus.reviews.runs.CaseAccess.SavedCase;
+import de.tum.cit.aet.hephaestus.reviews.runs.CaseHold;
+import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRequestRejected;
+import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRequestTransactions;
+import de.tum.cit.aet.hephaestus.reviews.runs.SavedCaseDTO;
+import de.tum.cit.aet.hephaestus.reviews.runs.TrialCapture;
+import de.tum.cit.aet.hephaestus.reviews.runs.TrialCases;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewRequest;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
@@ -75,7 +81,7 @@ class CaseSaving {
                                 ReviewRequestRejected.Reason.VERSION_CHANGED,
                                 "The work or the practice changed. Save the case again.");
                     rows.insert(savedCase, note);
-                    rows.attach(savedCase, new CaseRows.Material(pinned, pin));
+                    rows.attach(savedCase, new TrialCases.Material(pinned, pin));
                     evidence.commitCase(ws, id);
                     return cases.saved(savedCase).orElseThrow(CaseHold::unknown);
                 });

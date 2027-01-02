@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.reviews.runs;
+package de.tum.cit.aet.hephaestus.evaluation.cases;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.StandingWorkspaceAccess;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
+import de.tum.cit.aet.hephaestus.reviews.runs.ProductItemQuery;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -32,7 +33,7 @@ class DocumentCaseAccessTest {
     void aLinkedWriterCanWithdrawPermissionWithoutBeingAnAuthorOfTheSavedItem() {
         var identities = mock(PersonIdentityResolver.class);
         var people = mock(People.class);
-        var consent = new CasePeople(mock(), mock(), mock(), identities, people, mock(), mock(), List.of());
+        var consent = new CasePeople(mock(), mock(), mock(), identities, people);
         var writer = new PersonIdentity(7, "U11", "T2");
         var deps = new CaseAccess.Dependencies(
                 1,

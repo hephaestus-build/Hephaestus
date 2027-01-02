@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.reviews.runs;
+package de.tum.cit.aet.hephaestus.evaluation.cases;
 
 import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -13,14 +13,18 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.evaluation.cases.CaseAccess.Access;
+import de.tum.cit.aet.hephaestus.evaluation.cases.CaseAccess.Dependencies;
+import de.tum.cit.aet.hephaestus.evaluation.cases.CaseAccess.SavedCase;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.privacy.adapter.WorkspaceFeedbackPurgeAdapter;
-import de.tum.cit.aet.hephaestus.reviews.runs.CaseAccess.Access;
-import de.tum.cit.aet.hephaestus.reviews.runs.CaseAccess.Dependencies;
-import de.tum.cit.aet.hephaestus.reviews.runs.CaseAccess.SavedCase;
+import de.tum.cit.aet.hephaestus.reviews.runs.MonitoredPullRequestData;
+import de.tum.cit.aet.hephaestus.reviews.runs.ProductItemQuery;
+import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -71,7 +75,7 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest implements ServiceWo
     private CaseAccess access;
 
     @Autowired
-    private CaseRetention retention;
+    private SavedCaseRetention retention;
 
     @Autowired
     private OwnerScope owners;
@@ -228,7 +232,7 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest implements ServiceWo
     void shouldTreatACommentWithNoWordsLeftAsRemoved() {
         fixtureRows.update("UPDATE github.comment SET body=? WHERE id=?", "  ", comment);
         assertThat(decision()).isEqualTo(Access.DISCUSSION_CHANGED);
-        ScheduledLocks.free(jdbc, CaseRetention.class, "purge");
+        ScheduledLocks.free(jdbc, SavedCaseRetention.class, "purge");
         retention.purge();
         assertRemoved();
     }
@@ -239,7 +243,7 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest implements ServiceWo
                 "UPDATE github.connected_repository SET public_observation_at=NULL,repository_visibility_confirmed_at=NULL WHERE workspace_id=?",
                 item.workspaceId());
         assertThat(decision()).isEqualTo(Access.PAUSED);
-        ScheduledLocks.free(jdbc, CaseRetention.class, "purge");
+        ScheduledLocks.free(jdbc, SavedCaseRetention.class, "purge");
         retention.purge();
         fixtureRows.update(
                 "UPDATE github.connected_repository SET public_observation_at=now(),repository_visibility_confirmed_at=now() WHERE workspace_id=?",
@@ -269,7 +273,7 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest implements ServiceWo
                 .isOne();
         assertThat(items.find(item.workspaceId(), item.itemId())).isPresent();
         assertThat(decision()).isEqualTo(Access.DISCUSSION_CHANGED);
-        ScheduledLocks.free(jdbc, CaseRetention.class, "purge");
+        ScheduledLocks.free(jdbc, SavedCaseRetention.class, "purge");
         retention.purge();
         assertRemoved();
     }
@@ -280,7 +284,7 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest implements ServiceWo
                         "DELETE FROM github.connected_repository WHERE workspace_id=?", item.workspaceId()))
                 .isOne();
         assertThat(decision()).isEqualTo(Access.ENDED);
-        ScheduledLocks.free(jdbc, CaseRetention.class, "purge");
+        ScheduledLocks.free(jdbc, SavedCaseRetention.class, "purge");
         retention.purge();
         assertRemoved();
     }

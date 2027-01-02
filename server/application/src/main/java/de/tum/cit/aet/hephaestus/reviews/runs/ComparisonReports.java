@@ -24,7 +24,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class ComparisonReports {
     private final OwnerScope owners;
-    private final AvailableCases cases;
+    private final TrialCases cases;
     private final ReviewRepository reviews;
     private final ReviewRuntimeQuery runtime;
     private final ReviewCosts costs;
@@ -49,7 +49,7 @@ class ComparisonReports {
         long owner = owners.fromPrincipal(act);
         var trials = trials(ws, owner, comparison);
         var first = trials.getFirst();
-        var savedCase = cases.require(ws, owner, Objects.requireNonNull(first.getSavedCaseId()));
+        var savedCase = cases.report(ws, owner, Objects.requireNonNull(first.getSavedCaseId()));
         var ids = ids(trials);
         Map<UUID, BigDecimal> measured = new HashMap<>();
         runtime.usageByReview(ws, Set.copyOf(ids)).forEach((id, usage) -> {
@@ -57,7 +57,7 @@ class ComparisonReports {
             if (cost != null && !usage.includesUpperBound()) measured.put(id, cost);
         });
         return new Report(
-                cases.saved(savedCase).orElseThrow(AvailableCases::unknown),
+                savedCase,
                 first.getCreatedAt(),
                 ids,
                 Map.copyOf(measured),
@@ -76,7 +76,7 @@ class ComparisonReports {
                 .filter(review -> review.getSavedCaseId() != null)
                 .sorted(Comparator.comparingInt(review -> keys.indexOf(review.getRequestKey())))
                 .toList();
-        if (trials.isEmpty()) throw AvailableCases.unknown();
+        if (trials.isEmpty()) throw TrialCases.unknown();
         return trials;
     }
 

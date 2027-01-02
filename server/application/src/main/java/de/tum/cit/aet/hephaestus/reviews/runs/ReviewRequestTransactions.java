@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @OwnerScope.StoredOwnerOperation
+@org.springframework.modulith.NamedInterface(name = "review", propagate = false)
 public class ReviewRequestTransactions {
     private final ConversationContextShare context;
 

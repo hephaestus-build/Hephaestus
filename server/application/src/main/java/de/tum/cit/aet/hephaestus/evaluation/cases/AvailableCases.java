@@ -1,8 +1,10 @@
-package de.tum.cit.aet.hephaestus.reviews.runs;
+package de.tum.cit.aet.hephaestus.evaluation.cases;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.reviews.runs.ProductReferenceQuery;
+import de.tum.cit.aet.hephaestus.reviews.runs.SavedCaseDTO;
+import de.tum.cit.aet.hephaestus.reviews.runs.TrialCases;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -15,7 +17,7 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class AvailableCases {
+class AvailableCases implements TrialCases {
     private final CaseRows cases;
     private final CaseAccess access;
     private final CaseRepositoryAccess references;
@@ -58,19 +60,52 @@ class AvailableCases {
         return visible;
     }
 
-    CaseAccess.SavedCase forTrial(long ws, long owner, UUID ref) {
-        return cases.findForTrial(ws, owner, ref)
-                .filter(c -> access.check(c, false) == CaseAccess.Access.AVAILABLE)
-                .orElseThrow(AvailableCases::unknown);
+    @Override
+    public Optional<Availability> availability(long ws, long owner, UUID id, long item, String version) {
+        return cases.findForTrial(ws, owner, id)
+                .filter(c -> c.item() == item && c.version().equals(version))
+                .flatMap(c -> switch (access.check(c, false)) {
+                    case AVAILABLE -> Optional.of(new Availability(c.expiresAt(), false));
+                    case PAUSED -> Optional.of(new Availability(c.expiresAt(), true));
+                    case ENDED, DISCUSSION_CHANGED -> Optional.empty();
+                });
     }
 
-    CaseAccess.SavedCase require(long ws, long owner, UUID ref) {
-        return cases.find(ws, owner, ref)
-                .filter(c -> access.check(c, false) == CaseAccess.Access.AVAILABLE)
-                .orElseThrow(AvailableCases::unknown);
+    @Override
+    public SavedCase forTrial(long ws, long owner, UUID id) {
+        return trial(admitted(cases.findForTrial(ws, owner, id)));
     }
 
-    static EntityNotFoundException unknown() {
-        return new EntityNotFoundException("We could not find this case or comparison.");
+    @Override
+    public SavedCase require(long ws, long owner, UUID id) {
+        return trial(admitted(cases.find(ws, owner, id)));
+    }
+
+    @Override
+    public SavedCaseDTO report(long ws, long owner, UUID id) {
+        return saved(admitted(cases.find(ws, owner, id))).orElseThrow(TrialCases::unknown);
+    }
+
+    @Override
+    public Optional<Material> material(SavedCase savedCase) {
+        return cases.material(savedCase);
+    }
+
+    private CaseAccess.SavedCase admitted(Optional<CaseAccess.SavedCase> row) {
+        return row.filter(c -> access.check(c, false) == CaseAccess.Access.AVAILABLE)
+                .orElseThrow(TrialCases::unknown);
+    }
+
+    private static SavedCase trial(CaseAccess.SavedCase c) {
+        var deps = c.dependencies();
+        return new SavedCase(
+                c.id(),
+                c.workspace(),
+                c.account(),
+                c.item(),
+                c.version(),
+                deps.practiceId(),
+                deps.kind(),
+                deps.limitations());
     }
 }

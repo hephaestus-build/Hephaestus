@@ -1,6 +1,5 @@
-package de.tum.cit.aet.hephaestus.reviews.runs;
+package de.tum.cit.aet.hephaestus.evaluation.cases;
 
-import de.tum.cit.aet.hephaestus.reviews.runs.context.EvaluationCase;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;

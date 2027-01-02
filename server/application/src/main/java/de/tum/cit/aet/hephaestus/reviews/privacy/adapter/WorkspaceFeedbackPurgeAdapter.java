@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspacePurgeContributor;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.privacy.spi.FeedbackErasure;
-import de.tum.cit.aet.hephaestus.reviews.runs.CalibrationCleanup;
+import de.tum.cit.aet.hephaestus.reviews.runs.CalibrationPurge;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class WorkspaceFeedbackPurgeAdapter implements WorkspacePurgeContributor {
     private final PracticesPrivacyRepository rows;
-    private final Optional<CalibrationCleanup> calibration;
+    private final Optional<CalibrationPurge> calibration;
     private final FeedbackErasure erasure;
     private final SubmittedVersions submitted;
 

@@ -20,7 +20,7 @@ import org.springframework.stereotype.Component;
 @NamedInterface(name = "review", propagate = false)
 @RequiredArgsConstructor
 public class OpenCases {
-    private final AvailableCases cases;
+    private final TrialCases cases;
     private final ReviewRequestTransactions transactions;
     private final OpenWork work;
 

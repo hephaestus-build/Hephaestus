@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.reviews.runs.context;
+package de.tum.cit.aet.hephaestus.evaluation.cases;
 
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonOwned;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.RawCheckAccess;

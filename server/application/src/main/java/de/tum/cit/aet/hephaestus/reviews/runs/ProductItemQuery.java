@@ -16,15 +16,18 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.RetainedOccasions;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkPins;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkRead;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.Currentness;
+import de.tum.cit.aet.hephaestus.reviews.runs.adapter.SuppressedPeople;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -53,6 +56,7 @@ public class ProductItemQuery {
     private final ItemReaders readers;
     private final ItemDescriptorRegistry descriptors;
     private final ReviewWriters writers;
+    private final SuppressedPeople suppressed;
 
     public Optional<ItemRef> find(long workspaceId, long itemId) {
         return rows.items(workspaceId, Set.of(itemId)).stream()
@@ -141,8 +145,12 @@ public class ProductItemQuery {
         return stored.reader(pinned.item()).flatMap(read -> read.hold(pinned, eventId));
     }
 
+    public boolean suppressed(List<PersonCopyIdentity> identities) {
+        return suppressed.isSuppressed(identities);
+    }
+
     /** {@link ReviewWriters#refusing}, for the source of the item. */
-    Set<Long> refusingWriters(ItemSnapshot pinned) {
+    public Set<Long> refusingWriters(ItemSnapshot pinned) {
         return writers.refusing(source(pinned.item()), pinned);
     }
 
