@@ -6,7 +6,7 @@ import { BrowserAssistantSetting } from "@/areas/accounts/account/settings/Brows
 import { PracticeFeedbackSetting } from "@/areas/accounts/account/settings/PracticeFeedbackSetting";
 import { SettingsGroup } from "@/areas/accounts/account/settings/SettingsGroup";
 import { useAiChoice } from "@/areas/accounts/privacy/hooks/use-ai-choice";
-import { practiceProfileOverviewQueryScope } from "@/areas/mentoring/hooks/practice-profile-overview-scope";
+import { practiceProfileOverviewQueryScope } from "@/areas/mentoring/conversations/feedback/practice-profile-overview-cache";
 import { memberOnboardingQueryScope } from "@/areas/organizations/workspaces/hooks/use-member-onboarding";
 import { panelState } from "@/lib/panel-state";
 import { RecentSignInConfirmAccess } from "./RecentSignInConfirmAccess";

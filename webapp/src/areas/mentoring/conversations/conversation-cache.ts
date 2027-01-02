@@ -27,14 +27,14 @@ import type {
 	ConversationTurn,
 	ProblemDetail,
 } from "@/api/types.gen";
-import { isRemovedEntry, turnRequestOf } from "@/areas/mentoring/lib/conversation-entry";
-import { isModelAnswer } from "@/areas/mentoring/lib/is-model-answer";
 import { isRecord } from "@/lib/is-record";
 import { queryOperationId } from "@/lib/query-operation-id";
 import {
 	invalidateWorkspaceReads,
 	resetWorkspaceReads,
 } from "@/runtime/tanstack-query/invalidate-workspace-reads";
+import { isRemovedEntry, turnRequestOf } from "./conversation-entry";
+import { isModelAnswer } from "./is-model-answer";
 
 /**
  * the conversation's cache. The REST reads fill it; the live stream, the app's own writes and

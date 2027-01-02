@@ -8,7 +8,7 @@ import {
 	WORK_STACK_KINDS,
 	type WorkStackKind,
 } from "@/areas/context/items/activity/activity-search";
-import { chooseSubject, subjectOf } from "@/areas/mentoring/lib/question-subject";
+import { chooseSubject, subjectOf } from "@/areas/mentoring/conversations/question-subject";
 import type { LevelStep } from "@/components/patterns/details/drawer/DetailDrawerHeader";
 import { LevelLoading } from "@/components/patterns/status/LevelStates";
 import { DrawerBody } from "@/components/ui/drawer";

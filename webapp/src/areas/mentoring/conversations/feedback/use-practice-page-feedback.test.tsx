@@ -5,14 +5,10 @@ import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 
 import type { FeedbackResponse, PracticePageFeedback } from "@/api/types.gen";
-import {
-	nextRating,
-	nextResolution,
-	usePracticePageFeedback,
-} from "@/areas/mentoring/hooks/use-practice-page-feedback";
 import type { Wire } from "@/lib/dates";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
+import { nextRating, nextResolution, usePracticePageFeedback } from "./use-practice-page-feedback";
 
 describe("nextRating", () => {
 	it("keeps the resolution and the comment when a rating replaces another", () => {

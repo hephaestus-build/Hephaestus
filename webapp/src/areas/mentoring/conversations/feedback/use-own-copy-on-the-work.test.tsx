@@ -9,8 +9,8 @@ import {
 	getFeedbackCardQueryKey,
 	getOwnPracticePageFeedbackOptions,
 } from "@/api/@tanstack/react-query.gen";
-import { useOwnCopyOnTheWork } from "@/areas/mentoring/hooks/use-own-copy-on-the-work";
 import { server } from "@/mocks/server";
+import { useOwnCopyOnTheWork } from "./use-own-copy-on-the-work";
 
 const item = {
 	id: "pr-42",

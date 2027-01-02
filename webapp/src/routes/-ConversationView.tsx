@@ -3,6 +3,11 @@ import type { InputController } from "@ui-sdk/core/input";
 import { useState } from "react";
 
 import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
+import {
+	mainConversationDraftKey,
+	useHasDraft,
+	writeDraft,
+} from "@/areas/mentoring/conversations/composer-drafts";
 import { ConversationComposer } from "@/areas/mentoring/conversations/ConversationComposer";
 import {
 	ConversationMessage,
@@ -15,6 +20,7 @@ import {
 } from "@/areas/mentoring/conversations/ConversationTimeline";
 import { ConversationTimelineSkeleton } from "@/areas/mentoring/conversations/ConversationTimelineSkeleton";
 import { Greeting } from "@/areas/mentoring/conversations/Greeting";
+import { type AskedSubject, chooseSubject } from "@/areas/mentoring/conversations/question-subject";
 import { ThreadGone } from "@/areas/mentoring/conversations/ThreadPanel";
 import { liveTurnOf } from "@/areas/mentoring/conversations/timeline-rows";
 import {
@@ -23,13 +29,7 @@ import {
 	useConversationThread,
 	useConversationTimeline,
 	useMarkConversationRead,
-} from "@/areas/mentoring/hooks/use-conversation";
-import {
-	mainConversationDraftKey,
-	useHasDraft,
-	writeDraft,
-} from "@/areas/mentoring/lib/composer-drafts";
-import { type AskedSubject, chooseSubject } from "@/areas/mentoring/lib/question-subject";
+} from "@/areas/mentoring/conversations/use-conversation";
 import { RemovableToken } from "@/components/patterns/results/RemovableToken";
 import { Marker, MarkerContent } from "@/components/ui/marker";
 import { firstNonBlank } from "@/lib/text";

@@ -6,10 +6,10 @@ import { detailSearch } from "@/components/patterns/details/drawer/detail-stack"
 import { getOwnCheckOptions } from "@/api/@tanstack/react-query.gen";
 import type { CheckDetail, CheckList } from "@/api/types.gen";
 import { useConversationAnswers } from "@/app/shell/use-conversation-in-navigation";
+import { prefillConversationDraft } from "@/areas/mentoring/conversations/composer-drafts";
 import { CheckFeedback } from "@/areas/mentoring/conversations/feedback/CheckFeedback";
-import type { PracticeGroupDetail } from "@/areas/mentoring/hooks/use-practice-group-detail";
-import { prefillConversationDraft } from "@/areas/mentoring/lib/composer-drafts";
-import { chooseSubject, subjectAt } from "@/areas/mentoring/lib/question-subject";
+import type { PracticeGroupDetail } from "@/areas/mentoring/conversations/feedback/use-practice-group-detail";
+import { chooseSubject, subjectAt } from "@/areas/mentoring/conversations/question-subject";
 import {
 	ProblemFollowUp,
 	type ProblemFollowUpProps,

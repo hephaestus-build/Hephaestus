@@ -4,7 +4,6 @@ import { ArrowUpIcon, SquareIcon } from "lucide-react";
 import { type ReactNode, type SubmitEvent, use, useLayoutEffect, useRef, useState } from "react";
 
 import { useMessageSubmitShortcut } from "@/app/shell/keyboard-shortcuts";
-import { useDraft, writeDraft } from "@/areas/mentoring/lib/composer-drafts";
 import {
 	InputGroup,
 	InputGroupAddon,
@@ -15,6 +14,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import { rendersContent } from "@/lib/react-node";
 import { hasText } from "@/lib/text";
+import { useDraft, writeDraft } from "./composer-drafts";
 
 import { ComposerDescription } from "./composer-description";
 

@@ -8,7 +8,7 @@ import {
 	NO_ITEM_FEEDBACK,
 } from "@/areas/mentoring/conversations/feedback/ItemFeedback";
 import { OwnFeedbackList } from "@/areas/mentoring/conversations/feedback/OwnFeedbackList";
-import { useFeedbackResponseWrite } from "@/areas/mentoring/hooks/use-feedback-response-write";
+import { useFeedbackResponseWrite } from "@/areas/mentoring/conversations/feedback/use-feedback-response-write";
 import { ReviewFeed } from "@/areas/reviews/checks/history/ReviewFeed";
 import { reviewFeedState } from "@/areas/reviews/checks/history/reviews";
 import { REVIEW_PAGE_SIZE } from "@/areas/reviews/hooks/use-practice-review-history";

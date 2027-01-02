@@ -1,8 +1,9 @@
 /**
  * Components under the webapp and extension `src/components/**`, and in the webapp's areas, are
  * presentational: they take data as props and never fetch. In a part of an area, a hook
- * (`use-*.ts`) and a container (`*Container.tsx`) read and write for that part (ADR 0209). A route
- * reads what joins several areas. Their stories carry the second half of the rule: no MSW, and no
+ * (`use-*.ts`) and a container (`*Container.tsx`) read and write for that part, and a cache module
+ * (`*-cache.ts`) holds the options, keys and patches that they share (ADR 0209). A route reads what
+ * joins several areas. Their stories carry the second half of the rule: no MSW, and no
  * import of a container or of a hook that reaches the network.
  *
  * Vitest cannot carry it: scanning the tree inside a worker starves the route tests sharing it.
@@ -33,9 +34,10 @@ const isAreaLogic = (file: string) =>
 	/^webapp\/src\/areas\/(?:[^/]+\/){1,2}(?:hooks|lib)\//u.test(file) ||
 	/^webapp\/src\/site\/(?:hooks|lib)\//u.test(file);
 const isHook = (file: string) => /\/use-[^/]+\.tsx?$/u.test(file);
-/** The name says which files of a part can reach the network: a hook and a container. */
+const isCache = (file: string) => /\/[^/]+-cache\.ts$/u.test(file);
+/** The name says which files of a part can reach the network: a hook, a container and a cache module. */
 const isPartReader = (file: string) =>
-	/^webapp\/src\/areas\/[^/]+\/[^/]+\/(?:.+\/)?(?:use-[^/]+\.tsx?|[^/]+Container\.tsx)$/u.test(
+	/^webapp\/src\/areas\/[^/]+\/[^/]+\/(?:.+\/)?(?:use-[^/]+\.tsx?|[^/]+-cache\.ts|[^/]+Container\.tsx)$/u.test(
 		file,
 	);
 
@@ -223,6 +225,13 @@ const logic = new Map<string, string>();
 for (const file of logicFiles) {
 	const source = await readSource(file);
 	logic.set(file, source);
+	if (isPartReader(file) && isCache(file) && !isHook(file)) {
+		const [called] = calledQueryHooks(source);
+		if (called !== undefined) {
+			readerFailures.push(`${file} — a cache module calls ${called}(). Put the read in a hook.`);
+		}
+		continue;
+	}
 	if (!isHook(file) || !file.endsWith(".tsx")) {
 		continue;
 	}
@@ -315,11 +324,11 @@ for (const file of allStories) {
 
 const reports: readonly (readonly [string, readonly string[]])[] = [
 	[
-		"Components take their data as props; fetching belongs in webapp routes, in a hook (use-*.ts) or a container (*Container.tsx) of a part, or in extension views/background.",
+		"Components take their data as props; fetching belongs in webapp routes, in a hook (use-*.ts), a container (*Container.tsx) or a cache module (*-cache.ts) of a part, or in extension views/background.",
 		fetchingFailures,
 	],
 	[
-		"A view and a story import no container and no hook that reaches the network; a route or a container gives the view what it read. A hook renders nothing.",
+		"A view and a story import no container, and no hook or cache module that reaches the network; a route or a container gives the view what it read. A hook renders nothing.",
 		readerFailures,
 	],
 	[

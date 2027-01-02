@@ -41,13 +41,13 @@ import {
 	firstRunApplies,
 	ProfileFirstRun,
 } from "@/areas/mentoring/conversations/feedback/ProfileFirstRun";
-import { useOwnCopyOnTheWork } from "@/areas/mentoring/hooks/use-own-copy-on-the-work";
+import { useOwnCopyOnTheWork } from "@/areas/mentoring/conversations/feedback/use-own-copy-on-the-work";
 import {
 	type PracticeGroupDetail,
 	usePracticeGroupDetail,
-} from "@/areas/mentoring/hooks/use-practice-group-detail";
-import { usePracticePageFeedback } from "@/areas/mentoring/hooks/use-practice-page-feedback";
-import { usePracticeProfileOverview } from "@/areas/mentoring/hooks/use-practice-profile-overview";
+} from "@/areas/mentoring/conversations/feedback/use-practice-group-detail";
+import { usePracticePageFeedback } from "@/areas/mentoring/conversations/feedback/use-practice-page-feedback";
+import { usePracticeProfileOverview } from "@/areas/mentoring/conversations/feedback/use-practice-profile-overview";
 import { isFocusSwitchStep } from "@/areas/reviews/checks/focus/practice-focus";
 import { ProfileFocusFooter } from "@/areas/reviews/checks/focus/profile-focus-footer";
 import { usePracticeFocusSwitch } from "@/areas/reviews/checks/focus/use-practice-focus-switch";

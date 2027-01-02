@@ -85,7 +85,7 @@ export const reviewPages = [
 				"The member's own Mentoring Plans, with their milestones and dates.",
 			],
 			[
-				"areas/mentoring/sessions/activity/HephaestusActivityPage",
+				"areas/mentoring/conversations/activity/HephaestusActivityPage",
 				"Hephaestus activity: what Hephaestus did for the member, with its conversations, notes and tools.",
 			],
 			[

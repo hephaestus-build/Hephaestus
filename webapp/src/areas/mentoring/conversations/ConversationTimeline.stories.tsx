@@ -4,9 +4,9 @@ import { expect, fn, screen, spyOn, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { ConversationEntry } from "@/api/types.gen";
-import type { PendingMessage } from "@/areas/mentoring/lib/conversation-entry";
 import { Button } from "@/components/ui/button";
 import { isRecord } from "@/lib/is-record";
+import type { PendingMessage } from "./conversation-entry";
 
 import { holdTimers } from "@/stories/held-timers";
 import { withMotionPreference } from "@/stories/motion-preference";

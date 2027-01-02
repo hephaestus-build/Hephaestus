@@ -11,7 +11,7 @@ import {
 	updateAiChoiceMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { WorkspaceOnboarding } from "@/api/types.gen";
-import { practiceProfileOverviewQueryScope } from "@/areas/mentoring/hooks/practice-profile-overview-scope";
+import { practiceProfileOverviewQueryScope } from "@/areas/mentoring/conversations/feedback/practice-profile-overview-cache";
 import {
 	type OnboardingAction,
 	type OnboardingSubmission,

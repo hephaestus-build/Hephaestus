@@ -4,7 +4,6 @@ import { conversationSource } from "@/domain/integrations/conversation";
 
 import type { ConversationEntry, ConversationTurn } from "@/api/types.gen";
 import { StreamAnnouncements } from "@/areas/mentoring/conversations/live/StreamAnnouncements";
-import type { PendingMessage } from "@/areas/mentoring/lib/conversation-entry";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -19,6 +18,7 @@ import {
 	useMessageScroller,
 } from "@/components/ui/message-scroller";
 import { hasText } from "@/lib/text";
+import type { PendingMessage } from "./conversation-entry";
 
 import { AskHephaestusDisclosure } from "./AskHephaestusDisclosure";
 import { ComposerDescription } from "./composer-description";

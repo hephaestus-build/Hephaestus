@@ -11,11 +11,14 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import { archiveOrReopen, openConversation, removeNote, saveNote } from "@/api/sdk.gen";
 import type { ConversationSummary, PersonalNote } from "@/api/types.gen";
-import { ActivityLog } from "@/areas/mentoring/sessions/activity/ActivityLog";
-import { ConnectedTools } from "@/areas/mentoring/sessions/activity/ConnectedTools";
-import { ConversationList } from "@/areas/mentoring/sessions/activity/ConversationList";
-import { HephaestusActivityPage } from "@/areas/mentoring/sessions/activity/HephaestusActivityPage";
-import { type NoteSave, PersonalNotes } from "@/areas/mentoring/sessions/activity/PersonalNotes";
+import { ActivityLog } from "@/areas/mentoring/conversations/activity/ActivityLog";
+import { ConnectedTools } from "@/areas/mentoring/conversations/activity/ConnectedTools";
+import { ConversationList } from "@/areas/mentoring/conversations/activity/ConversationList";
+import { HephaestusActivityPage } from "@/areas/mentoring/conversations/activity/HephaestusActivityPage";
+import {
+	type NoteSave,
+	PersonalNotes,
+} from "@/areas/mentoring/conversations/activity/PersonalNotes";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { pageHead } from "@/domain/navigation/page-title";
 import { OPENS_CONVERSATION } from "@/lib/agent-confirm";

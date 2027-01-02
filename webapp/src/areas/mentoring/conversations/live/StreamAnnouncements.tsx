@@ -1,7 +1,7 @@
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { useEffect, useState } from "react";
 
-import { conversationMessage } from "@/areas/mentoring/lib/conversation-copy";
+import { conversationMessage } from "@/areas/mentoring/conversations/conversation-copy";
 
 interface StreamAnswer {
 	turnId: string;

@@ -1,6 +1,10 @@
 import { hashKey, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
+import environment from "@/environment";
+import { openEventStream } from "@/lib/event-stream";
+import { usePageVisible } from "@/lib/hooks/use-page-visible";
+import { problemStatusOf } from "@/lib/problem-detail";
 import {
 	applyEntry,
 	applyRead,
@@ -10,12 +14,8 @@ import {
 	forgetConversation,
 	observeScopeEpoch,
 	rereadConversation,
-} from "@/areas/mentoring/hooks/conversation-cache";
-import { parseLiveEvent } from "@/areas/mentoring/lib/conversation-entry";
-import environment from "@/environment";
-import { openEventStream } from "@/lib/event-stream";
-import { usePageVisible } from "@/lib/hooks/use-page-visible";
-import { problemStatusOf } from "@/lib/problem-detail";
+} from "./conversation-cache";
+import { parseLiveEvent } from "./conversation-entry";
 
 /**
  * Keeps the conversation live while the page is visible. A hidden tab closes its

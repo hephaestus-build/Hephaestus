@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { HistoryIcon } from "lucide-react";
 
-import { conversationSearchSchema } from "@/areas/mentoring/lib/conversation-search";
+import { conversationSearchSchema } from "@/areas/mentoring/conversations/conversation-search";
 import { LoadMore } from "@/components/patterns/results/LoadMore";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";

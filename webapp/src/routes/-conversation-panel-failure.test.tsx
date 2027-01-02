@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { useState } from "react";
 import { beforeAll, assert, expect, it, onTestFinished, vi } from "vitest";
-import { openSubject } from "@/areas/mentoring/lib/question-subject";
+import { openSubject } from "@/areas/mentoring/conversations/question-subject";
 import { openConversationPanel } from "@/test/open-conversation-panel";
 import type { MainConversationProps } from "./-ConversationView";
 

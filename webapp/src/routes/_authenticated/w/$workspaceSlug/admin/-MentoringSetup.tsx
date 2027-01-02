@@ -3,7 +3,7 @@ import {
 	getMentoringSettingsOptions,
 	updateMentoringSettingsMutation,
 } from "@/api/@tanstack/react-query.gen";
-import { MentoringSettings } from "@/areas/mentoring/admin/settings/MentoringSettings";
+import { MentoringSettings } from "@/areas/mentoring/conversations/admin/MentoringSettings";
 import { panelState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";

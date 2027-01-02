@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 
 import type { ConversationTurn } from "@/api/types.gen";
-import { conversationLabel, conversationMessage } from "@/areas/mentoring/lib/conversation-copy";
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { Button } from "@/components/ui/button";
 import { Marker, MarkerContent, MarkerIcon } from "@/components/ui/marker";
 import { conversationSource } from "@/domain/integrations/conversation";
 import { hasText } from "@/lib/text";
 import { useSpinDelay } from "@/lib/use-spin-delay";
+import { conversationLabel, conversationMessage } from "./conversation-copy";
 
 import { ConversationMessage } from "./ConversationMessage";
 

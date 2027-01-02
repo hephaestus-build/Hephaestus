@@ -142,6 +142,20 @@ await test("a part reads through a hook or a container, and a view imports neith
 			/Sessions\.tsx — imports \.\/use-session-list/u,
 		);
 
+		const cache = path.join(part, "session-cache.ts");
+		await writeFile(
+			cache,
+			'import { listSessionsOptions } from "@/api/@tanstack/react-query.gen";\n',
+		);
+		await writeFile(view, "export function Sessions() { return null; }\n");
+		assert.equal(run().status, 0, "a cache module holds the options of a read");
+		await writeFile(view, 'import { sessionsOptions } from "./session-cache";\n');
+		refused("a view does not import a cache module", /Sessions\.tsx — imports \.\/session-cache/u);
+		await writeFile(view, "export function Sessions() { return null; }\n");
+		await writeFile(cache, `${fetches}const sessions = useQuery(options);\n`);
+		refused("a cache module calls no query hook", /session-cache\.ts — a cache module calls/u);
+		await rm(cache);
+
 		await writeFile(path.join(part, "use-open-row.ts"), 'import { useState } from "react";\n');
 		await writeFile(
 			view,

@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { entryLabel } from "@/domain/navigation/navigation-labels";
 
 import type { GroupRef, PracticeGroupStanding, PracticeStanding } from "@/api/types.gen";
-import type { PracticeGroupDetail } from "@/areas/mentoring/hooks/use-practice-group-detail";
 import type { DetailStackEntry } from "@/components/patterns/details/drawer/detail-stack";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
@@ -21,6 +20,7 @@ import {
 } from "@/domain/navigation/practice-profile-address";
 import type { LoadState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
+import type { PracticeGroupDetail } from "./use-practice-group-detail";
 
 import { AllPracticeGroupsLevel } from "./AllPracticeGroupsLevel";
 import type { PracticeTab } from "./feedback-search";

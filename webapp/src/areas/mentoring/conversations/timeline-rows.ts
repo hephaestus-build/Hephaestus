@@ -1,11 +1,11 @@
 import { differenceInCalendarDays, isSameDay } from "date-fns";
 
 import type { ConversationEntry, ConversationTurn } from "@/api/types.gen";
-import type { PendingMessage } from "@/areas/mentoring/lib/conversation-entry";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { incompleteDelivery } from "@/domain/integrations/conversation";
 import { formatWeekdayDay } from "@/lib/dates";
 import { hasText } from "@/lib/text";
+import type { PendingMessage } from "./conversation-entry";
 
 /** Messages from one author on one surface this close together read as one turn of speech. */
 const GROUP_WINDOW_MS = 5 * 60_000;

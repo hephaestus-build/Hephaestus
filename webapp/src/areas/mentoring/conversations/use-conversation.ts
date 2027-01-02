@@ -32,6 +32,7 @@ import type {
 	ConversationTimelineState,
 	TimelineActions,
 } from "@/areas/mentoring/conversations/ConversationTimeline";
+import { usePageVisible } from "@/lib/hooks/use-page-visible";
 import {
 	roomQuery,
 	applyRead,
@@ -51,21 +52,16 @@ import {
 	scopeEpochOf,
 	submitKey,
 	voteKey,
-} from "@/areas/mentoring/hooks/conversation-cache";
-import {
-	hasUnreadAnswer,
-	readKey,
-	usePendingRead,
-} from "@/areas/mentoring/hooks/use-conversation-unread";
-import { usePageVisible } from "@/lib/hooks/use-page-visible";
+} from "./conversation-cache";
+import { hasUnreadAnswer, readKey, usePendingRead } from "./use-conversation-unread";
 
+import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import {
 	type PendingMessage,
 	turnRequestOf,
 	type VoteCast,
 	voteCastOf,
-} from "@/areas/mentoring/lib/conversation-entry";
-import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
+} from "./conversation-entry";
 
 /** Attempts after the first for a read marker the server did not take. */
 const READ_RETRIES = 3;

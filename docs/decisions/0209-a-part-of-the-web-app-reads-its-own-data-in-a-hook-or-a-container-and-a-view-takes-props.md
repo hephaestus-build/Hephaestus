@@ -27,14 +27,16 @@ Two routes that show the same part each repeated its reads.
 
 ## Decision
 
-1. A part is a folder `src/areas/<module>/<part>/`. In a part, two kinds of file can reach the network: a hook and a container.
+1. A part is a folder `src/areas/<module>/<part>/`. In a part, three kinds of file can reach the network: a hook, a container and a cache module.
 2. A hook is a file `use-*.ts` or `use-*.tsx`. It renders nothing. A provider is the one element that it can return.
 3. A container is a file `*Container.tsx`. It has no story.
+   A cache module is a file `*-cache.ts`. It holds the options, the keys and the patches that several hooks or routes share.
+   It calls no query hook.
 4. Each other file in `areas`, `domain` and `components` is a view. A view takes its data as props.
    It does not import the generated client, a query hook, or the loader of a route.
-   It imports no container and no hook that reaches the network. It can import their types.
+   It imports no container, and no hook or cache module that reaches the network. It can import their types.
 5. A route or a container renders a container, or gives it to a view as a node.
-6. A story imports no container and no hook that reaches the network.
+6. A story imports no container, and no hook or cache module that reaches the network.
 7. A route owns the address, access, redirects, preloading, and a decision that joins several areas. It can call the hooks of areas.
 8. A part does not import the app shell. What it needs from the shell comes from the route as a prop.
 9. The folders `hooks` and `lib` directly in an area keep their exception until their last file has moved into a part. Put no new file there.
@@ -57,4 +59,4 @@ Rule 7 is `Not enforced.` Review of a route file catches a mutation or a read th
 ## Revisit trigger
 
 - A container that needs a story to be understood.
-- A third kind of file that must reach the network in a part.
+- A fourth kind of file that must reach the network in a part.

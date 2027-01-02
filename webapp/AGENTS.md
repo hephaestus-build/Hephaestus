@@ -82,15 +82,16 @@ Put feature code in `src/areas/<module>/<part>/`. The file name says what can re
 
 - **Routes** (`src/routes/**`): URL, access, redirects, preloads, and what joins areas.
   Let the route choose one loading or error state for the page. Put no mutation in a route.
-- **Hooks** (`use-*.ts`) and **containers** (`*Container.tsx`) of a part: reads, writes, cache rules and local state.
-  A hook renders nothing. No story imports either. Keep separate reads when access or retry rules differ.
+- **Hooks** (`use-*.ts`) and **containers** (`*Container.tsx`) of a part: reads, writes and local state.
+  What they share of the cache stands in `*-cache.ts`, without a hook.
+  A hook renders nothing. No story imports one of the three. Keep separate reads when access or retry rules differ.
 - **Views** (the rest): presentational, with no exception. They take data and callbacks as props.
   They import no query layer, container or reading hook. Use `ItemReference` for work.
   With one owner and two independent callers, a shared product view can live in `src/domain/<subject>/`.
 
 `scripts/check-presentational-components.ts` checks these rules in `vp run check`:
 
-- **Only a hook or a container of a part may import the query layer or call a query hook.**
+- **Only a hook, a container or a cache module of a part may import the query layer.** A cache module calls no query hook.
   Product views can use the types of `@/api/types.gen`. Shared controls and patterns have no API types.
 - **A story renders from props with no network, and installs no MSW handlers.**
   Docs examples share a worker, so one handler can affect the next example.

@@ -8,7 +8,7 @@ import {
 	withComment,
 	withDisagreement,
 	withoutDisagreement,
-} from "@/areas/mentoring/hooks/use-practice-page-feedback";
+} from "@/areas/mentoring/conversations/feedback/use-practice-page-feedback";
 import {
 	type FeedbackResponseControls,
 	isEmptyFeedbackResponse,

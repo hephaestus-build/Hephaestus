@@ -17,10 +17,10 @@ import {
 	listOwnReviewsInfiniteQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { FeedbackResponse } from "@/api/types.gen";
-import { useFeedbackResponseWrite } from "@/areas/mentoring/hooks/use-feedback-response-write";
 import { problemType } from "@/lib/problem-detail";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
+import { useFeedbackResponseWrite } from "./use-feedback-response-write";
 
 const workspaceSlug = "acme";
 const feedbackId = "00000000-0000-0000-0000-000000000103";

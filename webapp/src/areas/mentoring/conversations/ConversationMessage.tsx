@@ -7,8 +7,6 @@ import type {
 	ConversationLink,
 	ConversationShownSubject,
 } from "@/api/types.gen";
-import { isModelAnswer } from "@/areas/mentoring/lib/is-model-answer";
-import { partHash, partName } from "@/areas/mentoring/lib/question-subject";
 import {
 	MessageAttribution,
 	MessageText,
@@ -28,6 +26,8 @@ import { SourceLabel } from "@/domain/items/SourceLabel";
 import { practiceLevel } from "@/domain/navigation/practice-profile-address";
 import { rendersContent } from "@/lib/react-node";
 import { hasText } from "@/lib/text";
+import { isModelAnswer } from "./is-model-answer";
+import { partHash, partName } from "./question-subject";
 
 import { OPENS_PRACTICE_PROFILE } from "@/lib/agent-confirm";
 import { AnswerUse } from "./AnswerUse";

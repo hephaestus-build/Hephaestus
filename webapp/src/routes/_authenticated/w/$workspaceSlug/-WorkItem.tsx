@@ -12,7 +12,11 @@ import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
 import { useConversationAnswers } from "@/app/shell/use-conversation-in-navigation";
 import { WorkHistory } from "@/areas/context/items/activity/WorkHistory";
 import { WorkItemDetails, type WorkItemState } from "@/areas/context/items/items/WorkItemDetails";
-import { chooseSubject, openSubject, subjectAt } from "@/areas/mentoring/lib/question-subject";
+import {
+	chooseSubject,
+	openSubject,
+	subjectAt,
+} from "@/areas/mentoring/conversations/question-subject";
 import { ProblemList } from "@/areas/reviews/findings/ProblemList";
 import { PageBack } from "@/components/patterns/details/PageBack";
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";
