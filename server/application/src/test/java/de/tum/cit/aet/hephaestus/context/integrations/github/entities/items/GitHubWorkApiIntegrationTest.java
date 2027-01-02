@@ -8,13 +8,16 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.RepositoryWorkContract;
+import de.tum.cit.aet.hephaestus.context.evidence.pin.InMemoryEvidenceObjects;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubRequests;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubWorkRequests;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
+import org.springframework.context.annotation.Import;
 
+@Import(InMemoryEvidenceObjects.class)
 class GitHubWorkApiIntegrationTest extends RepositoryWorkContract {
     @Override
     protected IntegrationKind kind() {

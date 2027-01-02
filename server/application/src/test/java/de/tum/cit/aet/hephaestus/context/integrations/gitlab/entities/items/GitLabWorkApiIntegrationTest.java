@@ -8,13 +8,16 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.RepositoryWorkContract;
+import de.tum.cit.aet.hephaestus.context.evidence.pin.InMemoryEvidenceObjects;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabNotes;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabWorkRequests;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
+import org.springframework.context.annotation.Import;
 
+@Import(InMemoryEvidenceObjects.class)
 class GitLabWorkApiIntegrationTest extends RepositoryWorkContract {
     @Override
     protected IntegrationKind kind() {
