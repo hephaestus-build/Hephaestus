@@ -77,7 +77,7 @@ class GitHubGitCredentials implements GitCredentialSource {
                 .flatMap(stored -> stored.connection()
                         .config()
                         .sourceAccess()
-                        .filter(source -> source.isAt(cloneUrl))
+                        .filter(source -> source.allowsClone(cloneUrl))
                         .map(source -> access(
                                 workspaceId,
                                 stored.connection().fencingToken(),

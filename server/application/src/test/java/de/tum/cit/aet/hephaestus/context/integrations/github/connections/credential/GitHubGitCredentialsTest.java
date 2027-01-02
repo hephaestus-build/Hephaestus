@@ -71,6 +71,8 @@ class GitHubGitCredentialsTest extends BaseUnitTest {
         assertThat(sentToken(granted(source().find(1L, 10L, "https://github.example.test/owner/repo.git"))))
                 .isEqualTo("personal");
         assertThat(source().find(1L, 10L, CLONE_URL)).isEqualTo(new GitAccess.None());
+        assertThat(source().findForSync(1L, 10L, "https://github.example.test/owner%2frepo.git"))
+                .isEqualTo(new GitAccess.None());
     }
 
     @Test

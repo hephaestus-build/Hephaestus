@@ -46,8 +46,14 @@ class GitLabGitCredentialsTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"https://gitlab.moved.test/group/project.git", "http://gitlab.example.test/g/p.git", ""})
-    void shouldGiveNothingForACloneUrlOnAnotherServer(String cloneUrl) {
+    @ValueSource(
+            strings = {
+                "https://gitlab.moved.test/group/project.git",
+                "http://gitlab.example.test/g/p.git",
+                "https://gitlab.example.test/g/../p.git",
+                ""
+            })
+    void shouldGiveNothingForAnInvalidPathOrAnotherServer(String cloneUrl) {
         credentials.connect(1L, gitLab(5L, 41L, SERVER_URL), "glpat");
 
         assertThat(source().find(1L, 5L, cloneUrl)).isEqualTo(new GitAccess.None());

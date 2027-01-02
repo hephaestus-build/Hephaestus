@@ -115,6 +115,12 @@ public interface ConnectionConfig {
         public boolean isAt(@Nullable String url) {
             return ServerAddress.same(serverUrl, url);
         }
+
+        public boolean allowsClone(@Nullable String cloneUrl) {
+            return ServerAddress.parse(serverUrl)
+                    .filter(address -> address.contains(cloneUrl))
+                    .isPresent();
+        }
     }
 
     /** Where a person can link their own account, for a tool whose accounts Hephaestus links. */

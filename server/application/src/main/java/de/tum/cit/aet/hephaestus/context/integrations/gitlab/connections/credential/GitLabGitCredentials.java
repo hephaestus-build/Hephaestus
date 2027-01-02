@@ -42,7 +42,7 @@ class GitLabGitCredentials implements GitCredentialSource {
                 .filter(stored -> stored.connection()
                         .config()
                         .sourceAccess()
-                        .filter(source -> source.isAt(cloneUrl))
+                        .filter(source -> source.allowsClone(cloneUrl))
                         .isPresent())
                 .flatMap(stored -> Optional.ofNullable(stored.token())
                         .filter(bearer -> !bearer.token().isBlank())
