@@ -435,13 +435,6 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(listed.size()).isOne();
         assertThat(listed.path(0)).isEqualTo(selection);
         String sync = "/connections/" + connection.getId() + "/sync";
-        var resource = get(sync + "/resources", admin).path(0);
-        assertThat(resource.path("id").asString())
-                .isEqualTo(selection.path("id").asString());
-        assertThat(resource.path("type").asString()).isEqualTo("FOLDER");
-        assertThat(resource.at("/reference/title").asString()).isEqualTo("Payments");
-        assertThat(resource.path("itemCount").asInt()).isOne();
-        assertThat(resource.hasNonNull("lastSyncedAt")).isTrue();
         var status = get(sync, admin);
         assertThat(status.at("/resourceCounts/total").asInt()).isOne();
         assertThat(status.hasNonNull("nextScheduledSyncAt")).isTrue();

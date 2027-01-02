@@ -56,6 +56,7 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 @Component
 @ConditionalOnServerRole
@@ -135,6 +136,15 @@ class GitHubRead implements WorkRead<GitHubScope>, ItemParts<GitHubScope> {
 
     @Override
     public Optional<Integration.State> current(ConnectionClient client, String item, Optional<String> thread) {
+        try {
+            return read(client, item, thread);
+        } catch (WebClientResponseException.NotFound | WebClientResponseException.Gone gone) {
+            // GitHub deleted the item or hides it from this connection, and our copy does not know it yet.
+            return Optional.empty();
+        }
+    }
+
+    private Optional<Integration.State> read(ConnectionClient client, String item, Optional<String> thread) {
         var receiver = client.receiver();
         var subject = subjects.find(receiver.workspaceId(), receiver.connectionId(), Long.parseLong(item))
                 .orElse(null);

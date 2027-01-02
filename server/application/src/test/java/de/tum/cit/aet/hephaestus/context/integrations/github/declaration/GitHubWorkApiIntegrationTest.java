@@ -2,10 +2,14 @@ package de.tum.cit.aet.hephaestus.context.integrations.github.declaration;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.RepositoryWorkContract;
@@ -13,8 +17,11 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.evidence.pin.InMemoryEvidenceObjects;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubRequests;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubWorkRequests;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.GitHubDeliveries;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issuecomment.dto.GitHubIssueCommentEventDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.planning.GitHubPlanning;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.planning.GitHubPlanningViews;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreviewcomment.dto.GitHubPullRequestReviewCommentEventDTO;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.StoredBranches;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
@@ -25,13 +32,21 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.json.JsonMapper;
 
 @Import({InMemoryEvidenceObjects.class, StoredBranches.class})
 class GitHubWorkApiIntegrationTest extends RepositoryWorkContract {
+    /** The payloads of a test name only the fields that it needs. */
+    private static final JsonMapper PAYLOADS = JsonMapper.builder()
+            .disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
+            .build();
+
     @MockitoBean
     private GitHubPlanningViews views;
 
@@ -162,5 +177,39 @@ class GitHubWorkApiIntegrationTest extends RepositoryWorkContract {
         addresses.add(plan);
         addresses.add(plan.part(GitHubPlanning.VIEW, "1"));
         return new Whole(whole.work(), connection, addresses);
+    }
+
+    /** A delivery claims its event only after the stored work, the live comment and its pin were read. */
+    @Test
+    void shouldTakeANewCommentOnAnIssueAndOnALineOfAPullRequest(@Autowired GitHubDeliveries deliveries) {
+        var whole = whole();
+        long workspace = workspaceId(whole.work());
+        EventSteps onIssue = mock();
+        EventSteps onLine = mock();
+
+        inWorkspace(workspace, () -> {
+            deliveries.issue(
+                    event("repository.issue_comment", workspace, whole.connection()),
+                    PAYLOADS.readValue("""
+                            {"action": "created", "issue": {"number": 2}, "repository": {"full_name": "acme/api"},
+                             "comment": {"id": 5, "body": "Please keep the old retry here.", "user": {"id": 420002}}}
+                            """, GitHubIssueCommentEventDTO.class),
+                    onIssue);
+            deliveries.review(
+                    event("repository.pull_request_review_comment", workspace, whole.connection()),
+                    PAYLOADS.readValue("""
+                            {"action": "created", "pull_request": {"number": 1}, "repository": {"full_name": "acme/api"},
+                             "comment": {"id": 7, "body": "Say why once is enough.", "user": {"id": 420002}}}
+                            """, GitHubPullRequestReviewCommentEventDTO.class),
+                    onLine);
+            return null;
+        });
+
+        verify(onIssue).claimEvent();
+        verify(onLine).claimEvent();
+    }
+
+    private static Event event(String name, long workspace, long connection) {
+        return new Event("github", name, workspace, Instant.now(), "", null, connection);
     }
 }

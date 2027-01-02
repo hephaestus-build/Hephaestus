@@ -425,6 +425,14 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             Map.entry("outline.collection", "The description of a collection"),
             Map.entry("sync_job", "The error that a tool gave for a synchronization"));
 
+    /**
+     * Texts that a person wrote. An erasure takes the author off the row. It does not search the texts of others for the
+     * words of the erased person, so the text stays.
+     */
+    private static final Map<String, String> WORDS_OF_OTHERS = Map.of(
+            "learning_entry_version",
+            "What an admin wrote about an outcome, an activity or a resource, or took from the catalog");
+
     /** A store keeps its id across table renames so already frozen erasures can still call it. */
     @Test
     void everyStoreOfWordsParticipatesInTheSearchBeforeErasure() throws IOException {
@@ -466,9 +474,15 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
         assertThat(words)
                 .as("WORDS_WITHOUT_A_WRITER entries that hold no text, or that a store covers now")
                 .containsAll(WORDS_WITHOUT_A_WRITER.keySet());
-        assertThat(covered).doesNotContainAnyElementsOf(WORDS_WITHOUT_A_WRITER.keySet());
+        assertThat(words)
+                .as("WORDS_OF_OTHERS entries that hold no text, or that a store covers now")
+                .containsAll(WORDS_OF_OTHERS.keySet());
+        assertThat(covered)
+                .doesNotContainAnyElementsOf(WORDS_WITHOUT_A_WRITER.keySet())
+                .doesNotContainAnyElementsOf(WORDS_OF_OTHERS.keySet());
         words.removeAll(covered);
         words.removeAll(WORDS_WITHOUT_A_WRITER.keySet());
+        words.removeAll(WORDS_OF_OTHERS.keySet());
         assertThat(words)
                 .as("Supply TextErasure.Store for the original words and copies in these tables")
                 .isEmpty();

@@ -30,7 +30,9 @@ Synchronization and feedback delivery need these permissions.
 
 For an existing App, add read access to Discussions and organization Projects and subscribe to the events below.
 Each installation owner must approve the additional access on GitHub.
-Until then, the other syncs continue.
+Until then, the connection check lists the missing permissions of that installation.
+The installation keeps the access that it has.
+Discussions and Projects stay empty, and all other syncs, reviews and feedback continue.
 
 Hephaestus skips private Projects because the installation cannot prove which people can read them.
 The sync reports how many private Projects it skipped.
@@ -74,6 +76,20 @@ They are the required permissions without Checks, which GitHub does not offer to
 GitHub accepts a token without these permissions, and the sync that needs a missing permission stays empty.
 Without Checks, GitHub can refuse the check state of a private repository.
 Then only `check_suite` and `status` deliveries record it.
+
+## Classic token scopes
+
+A workspace that syncs with a classic personal access token needs these scopes.
+
+| Scope | Without it |
+| --- | --- |
+| `repo` | Hephaestus cannot read private repositories or write feedback in them. |
+| `read:org` | Organization membership and team sync stay empty. |
+| `read:project` | Organization Projects stay empty. All other syncs continue. |
+
+The scope `project` also gives read access to Projects, but it lets the token change them.
+GitHub names both scopes in [Using the API to manage Projects](https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-api-to-manage-projects#authentication).
+The connection check lists each missing scope, as it lists the missing permissions of an installation.
 
 ## Event subscriptions
 

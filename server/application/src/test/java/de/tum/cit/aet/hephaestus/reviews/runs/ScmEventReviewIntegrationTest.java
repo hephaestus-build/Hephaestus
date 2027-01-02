@@ -6648,7 +6648,10 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             assertThat(occasions(known, start, name)).hasSize(1);
             assertThat(reviewsOf(known)).isEqualTo(reviewsBefore);
 
-            webhook(known, "converted_to_draft", edited.draft(true, ago(Duration.ofMinutes(20))), null);
+            var drafted = edited.draft(true, ago(Duration.ofMinutes(20)));
+            sync(IdentityProviderType.GITHUB, known, drafted);
+            webhook(known, "converted_to_draft", edited.draft(true, ago(Duration.ofMinutes(25))), null);
+            assertThat(occasions(known, start, EventType.RETURNED_TO_DRAFT)).hasSize(1);
             webhook(
                     known,
                     "ready_for_review",
@@ -6697,6 +6700,8 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                     .hasSize(1);
             assertThat(applicationEvents.inRepository(ScmDomainEvent.PullRequestReopened.class, repository))
                     .hasSize(1);
+            assertThat(occasions(known, open, EventType.RETURNED_TO_DRAFT)).hasSize(1);
+            assertThat(occasions(known, closed, EventType.REOPENED)).hasSize(1);
             assertThat(reviewsOf(known)).isZero();
         }
 

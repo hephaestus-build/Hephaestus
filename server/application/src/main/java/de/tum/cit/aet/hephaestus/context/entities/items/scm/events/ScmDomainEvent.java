@@ -14,6 +14,7 @@ public final class ScmDomainEvent {
                     PullRequestDeleted,
                     CommentEvent,
                     ReviewSubmitted,
+                    ReviewDismissed,
                     ReviewCommentCreated,
                     ReviewCommentDeleted,
                     ReviewThreadEvent,
@@ -173,6 +174,10 @@ public final class ScmDomainEvent {
             EventContext context) implements CommentEvent {}
 
     public record ReviewSubmitted(ScmEventPayload.ReviewData review, EventContext context)
+            implements Event, ContextualEvent {}
+
+    /** A review no longer counts. The review keeps what it said. The event names who dismissed it, as far as known. */
+    public record ReviewDismissed(ScmEventPayload.ReviewData review, EventContext context)
             implements Event, ContextualEvent {}
 
     public record ReviewCommentCreated(

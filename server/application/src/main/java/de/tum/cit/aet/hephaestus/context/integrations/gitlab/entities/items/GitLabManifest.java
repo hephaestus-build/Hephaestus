@@ -42,13 +42,15 @@ public class GitLabManifest implements ScmManifest, SourceOperationManifest {
     private static final Map<EventType, EventUse> MERGE_REQUEST_EVENTS = Map.ofEntries(
             Map.entry(EventType.OPENED, EventUse.once("Opened")),
             Map.entry(EventType.READY_FOR_REVIEW, EventUse.once("Marked ready for review")),
+            Map.entry(EventType.RETURNED_TO_DRAFT, EventUse.repeats("Returned to draft")),
             Map.entry(EventType.NEW_VERSION, EventUse.once("New commits pushed")),
             Map.entry(EventType.UNKNOWN_CHANGE, EventUse.once("Version changed, fields unknown")),
             Map.entry(EventType.EDITED, EventUse.once("Title or description edited")),
             Map.entry(EventType.REVIEW_REQUESTED, EventUse.repeats("Review requested")),
             Map.entry(EventType.REQUEST_REMOVED, EventUse.repeats("Review request removed")),
             Map.entry(EventType.MERGED, EventUse.once("Merged")),
-            Map.entry(EventType.CLOSED, EventUse.once("Closed without merging")));
+            Map.entry(EventType.CLOSED, EventUse.once("Closed without merging")),
+            Map.entry(EventType.REOPENED, EventUse.repeats("Reopened")));
     private static final Map<EventType, EventUse> ISSUE_EVENTS = Map.of(
             EventType.OPENED, EventUse.once("Opened"),
             EventType.NEW_VERSION, EventUse.once("Details changed"),
@@ -122,7 +124,7 @@ public class GitLabManifest implements ScmManifest, SourceOperationManifest {
                                     "mentions",
                                     "Follow references in the title and description"),
                             MERGE_REQUEST_EVENTS,
-                            Set.of(EventType.REOPENED, EventType.COMMENT_ADDED, EventType.COMMENT_EDITED),
+                            Set.of(EventType.COMMENT_ADDED, EventType.COMMENT_EDITED),
                             CHANGE_ROLES,
                             ScmManifest.changeStates("Pipeline failed")),
             GITLAB_WORK_ITEM,

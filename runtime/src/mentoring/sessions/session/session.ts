@@ -45,7 +45,7 @@ import type {
 
 import { AwayError, waits } from "./away.ts";
 import { Conversations, rejected, self, type Turn } from "./conversations.ts";
-import { conversation, cx, openSession, sessionModels } from "./index.ts";
+import { conversation, cx, openSession, requested, sessionModels } from "./index.ts";
 import { comparison, Java, offers, parts, profile, recorded, refusals } from "./java.ts";
 import { lostText } from "./place.ts";
 import { activeQuestion, questions, type Waiting } from "./question.ts";
@@ -76,10 +76,6 @@ const model = z.strictObject({
 type Model = z.infer<typeof model> & {
 	actions: work.Offer[];
 };
-const requested = z.object({
-	tools: z.unknown().optional(),
-	messages: z.array(z.custom<object>((one) => typeof one === "object")),
-});
 const unreadFile =
 	"The message had a file. You cannot open it. Do not say or suggest that you read it.";
 const named = ({ item, part }: Subject) =>
@@ -1115,8 +1111,7 @@ export class Session extends Erasable<Env> {
 				["session", "question"],
 				async (request, call, modelId, context) => {
 					const { changes } = this;
-					const { messages, tools } = requested.parse(context);
-					const last = messages.at(-1) ?? {};
+					const { last, tools } = requested(context);
 					if (modelId === "question") {
 						const { cause, turn } = await this.answered(question.checked.get(last));
 						try {
@@ -1133,7 +1128,7 @@ export class Session extends Erasable<Env> {
 					// A request that sums up a conversation names no turn, so each open one counts it.
 					const allowed =
 						turn === undefined
-							? tools === undefined &&
+							? !tools &&
 								storage.transactionSync(() =>
 									desk.conversations
 										.pending()

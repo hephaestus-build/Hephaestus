@@ -27,6 +27,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -109,7 +111,14 @@ class GitHubConnectionCheckTest extends BaseUnitTest {
     void shouldReadTheScopesOfAClassicToken() {
         user.header("X-OAuth-Scopes", "admin:org, workflow");
         assertThat(check(new GitHubPatConfig(null)))
-                .isEqualTo(known(ConnectionCheckDTO.permitted(List.of("repo"), false)));
+                .isEqualTo(known(ConnectionCheckDTO.permitted(List.of("read:project", "repo"), false)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"read:project", "project"})
+    void shouldReportNothingMissingWhenAClassicTokenReadsProjects(String scope) {
+        user.header("X-OAuth-Scopes", "repo, read:org, " + scope);
+        assertThat(check(new GitHubPatConfig(null))).isEqualTo(known(ConnectionCheckDTO.permitted(List.of(), true)));
     }
 
     @Test

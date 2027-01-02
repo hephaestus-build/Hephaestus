@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.accounts.audit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventWriter;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AdminAction;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
+import de.tum.cit.aet.hephaestus.platform.web.TimeIdCursor;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -287,7 +288,7 @@ class AdminActionTest extends BaseUnitTest {
         assertThat(JSON.readTree(details)).isEqualTo(expected);
         var service = mock(AuthAuditService.class);
         var event = StoredAuthEvent.create(recorded, 1L, NOW, null, null);
-        when(service.list(any(), isNull(), anyInt()))
+        when(service.list(any(), eq(TimeIdCursor.newestFirst(null)), anyInt()))
                 .thenReturn(new AuthAuditService.AuditPage(List.of(event), Map.of()));
         var csv = new AuthAuditController(service)
                 .export(new AuthAuditController.AuditFilterParams(null, null, null, null, null, null))

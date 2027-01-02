@@ -45,8 +45,16 @@ class GitHubConnectionCheck implements ConnectionCheck {
             "discussions", "read",
             "organization_projects", "read");
 
-    private static final Map<String, Set<String>> CLASSIC_SCOPES =
-            Map.of("repo", Set.of("repo"), "read:org", Set.of("read:org", "write:org", "admin:org"));
+    /**
+     * Each scope that a classic token needs, with the scopes that give it. GitHub
+     * <a href="https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-api-to-manage-projects#authentication">names
+     * read:project or project</a> for queries of Projects.
+     */
+    private static final Map<String, Set<String>> CLASSIC_SCOPES = Map.of(
+            "repo", Set.of("repo"),
+            "read:org", Set.of("read:org", "write:org", "admin:org"),
+            "read:project", Set.of("read:project", "project"));
+
     private static final Duration LIMIT = Duration.ofSeconds(20);
 
     private final StoredCredentials credentials;

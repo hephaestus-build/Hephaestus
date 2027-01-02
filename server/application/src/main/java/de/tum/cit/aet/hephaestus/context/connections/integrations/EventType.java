@@ -23,6 +23,7 @@ public record EventType(@JsonValue String wire) implements Comparable<EventType>
     public static final EventType PUBLISHED = new EventType("published");
 
     public static final EventType READY_FOR_REVIEW = new EventType("ready_for_review");
+    public static final EventType RETURNED_TO_DRAFT = new EventType("returned_to_draft");
 
     /** Fields of the item, and not the content that its version names. */
     public static final EventType EDITED = new EventType("edited");
@@ -31,6 +32,7 @@ public record EventType(@JsonValue String wire) implements Comparable<EventType>
     public static final EventType REVIEW_REQUESTED = new EventType("review_requested");
     public static final EventType REQUEST_REMOVED = new EventType("request_removed");
     public static final EventType REVIEW_SUBMITTED = new EventType("review_submitted");
+    public static final EventType REVIEW_DISMISSED = new EventType("review_dismissed");
 
     /** Every CI job of the version ended. */
     public static final EventType CI_COMPLETED = new EventType("ci_completed");
@@ -69,11 +71,13 @@ public record EventType(@JsonValue String wire) implements Comparable<EventType>
             OPENED,
             PUBLISHED,
             READY_FOR_REVIEW,
+            RETURNED_TO_DRAFT,
             EDITED,
             NEW_VERSION,
             REVIEW_REQUESTED,
             REQUEST_REMOVED,
             REVIEW_SUBMITTED,
+            REVIEW_DISMISSED,
             CI_COMPLETED,
             SETTLED,
             MERGED,

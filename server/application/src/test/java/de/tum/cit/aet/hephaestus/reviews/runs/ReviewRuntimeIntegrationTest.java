@@ -63,17 +63,6 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
             The check settles a late read before it decides.
             A test covers a read that settles after the deadline.""";
 
-    private static final String CRITERIA = """
-            {"name":"Tests of a change","on":{"item":"pull_request","events":[]},
-             "reads":[{"partType":"text","required":true}],
-             "criteria":[{"key":"tested","question":"Does a test cover the change?","expectation":"A test covers it.",
-               "instructions":"Read the description.","basis":[{"kind":"PRACTICE","practice":"%s"}],
-               "responsible":{"scope":"ITEM","role":"author"},"form":"DECISION",
-               "options":[
-                 {"key":"not_met","label":"No test","description":"No test covers it.","interpretation":"NOT_MET"},
-                 {"key":"met","label":"Tested","description":"A test covers it.","interpretation":"MET"}]}]}
-            """;
-
     // A fixed answer about the stored description. No model reads it.
     private static final String ANSWERS = """
             import type { Method } from "@hephaestus/workflow";
@@ -199,7 +188,17 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
                 StoredWorkFixtures.mirrorId(jdbc, workspace, item));
         giveRepositoryAccess(workspace);
         fixtureRows.update("UPDATE account SET ai_choice='CLOUD', ai_choice_at=now() WHERE id=?", author);
-        String criteria = CRITERIA.formatted(scenario.practice().key());
+        String criteria = """
+                    {"name":"Tests of a change","on":{"item":"pull_request","events":[]},
+                     "reads":[{"partType":"text","required":true}],
+                     "criteria":[{"key":"tested","question":"Does a test cover the change?",
+                       "expectation":"A test covers it.",
+                       "instructions":"Read the description.","basis":[{"kind":"PRACTICE","practice":"%s"}],
+                       "responsible":{"scope":"ITEM","role":"author"},"form":"DECISION",
+                       "options":[
+                         {"key":"not_met","label":"No test","description":"No test covers it.","interpretation":"NOT_MET"},
+                         {"key":"met","label":"Tested","description":"A test covers it.","interpretation":"MET"}]}]}
+                    """.formatted(scenario.practice().key());
         publish(workspace, author, "answers", criteria, ANSWERS);
         publish(workspace, author, "stops", criteria, STOPS);
         when(budget.canRequest(workspace)).thenReturn(true);

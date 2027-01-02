@@ -36,8 +36,10 @@ import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -78,6 +80,7 @@ class GitHubObjectionTest {
         var parent = new GitHubRequests.Message(
                 7, new GitHubRequests.Author(5), "A finding", null, null, Instant.EPOCH, null);
         when(client.send(GitHubRequests.MESSAGES, conversation))
+                .thenThrow(WebClientResponseException.create(404, "Not Found", HttpHeaders.EMPTY, new byte[0], null))
                 .thenReturn(List.of(parent))
                 .thenReturn(List.of(parent, reply));
         var state = Optional.of(new Integration.State(new ProviderVersion("head"), "readers", "review:9", "open"));
@@ -107,7 +110,9 @@ class GitHubObjectionTest {
         when(steps.eventReceipt()).thenReturn(Instant.EPOCH);
         when(steps.eventId()).thenReturn(42L);
         when(steps.claimEvent()).thenReturn(true);
-        // The reply is missing from the first live read. The second matches, and the third has a different delivery ID.
+        // GitHub no longer shows the item at first. Then the reply is missing, then it matches twice, the second time
+        // with a different delivery ID.
+        TestEventAttempt.handleIn(1L, 2L, handler, payload, steps);
         TestEventAttempt.handleIn(1L, 2L, handler, payload, steps);
         verify(steps, never()).claimEvent();
         TestEventAttempt.handleIn(1L, 2L, handler, payload, steps);

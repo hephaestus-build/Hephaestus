@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.ToolSt
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmEventIdentity;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
@@ -285,6 +286,8 @@ public class ScmWorkItemIndex {
         EventType name = switch (event) {
             case ScmDomainEvent.PullRequestCreated ignored -> EventType.OPENED;
             case ScmDomainEvent.PullRequestReady ignored -> EventType.READY_FOR_REVIEW;
+            case ScmDomainEvent.PullRequestDrafted ignored -> EventType.RETURNED_TO_DRAFT;
+            case ScmDomainEvent.PullRequestReopened ignored -> EventType.REOPENED;
             case ScmDomainEvent.PullRequestSynchronized ignored -> EventType.NEW_VERSION;
             case ScmDomainEvent.PullRequestChecksCompleted ignored -> EventType.CI_COMPLETED;
             case ScmDomainEvent.PullRequestMerged ignored -> EventType.MERGED;
@@ -351,13 +354,25 @@ public class ScmWorkItemIndex {
         }
     }
 
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void onReview(ScmDomainEvent.ReviewSubmitted event) {
+        review(event.review(), EventType.REVIEW_SUBMITTED, event, event.review().submittedAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void onReviewDismissed(ScmDomainEvent.ReviewDismissed event) {
+        review(event.review(), EventType.REVIEW_DISMISSED, event, event.review().updatedAt());
+    }
+
     /**
      * A review is a part of its pull request. Two reviews of one commit are two events. A review by a bot starts
      * nothing, so Hephaestus does not answer itself.
      */
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void onReview(ScmDomainEvent.ReviewSubmitted event) {
-        var review = event.review();
+    private void review(
+            ScmEventPayload.ReviewData review,
+            EventType name,
+            ScmDomainEvent.ContextualEvent event,
+            @Nullable Instant actedAt) {
         if (review.submittedAt() == null
                 || review.state() == StoredReview.State.PENDING
                 || !review.humanAuthor()
@@ -366,9 +381,9 @@ public class ScmWorkItemIndex {
                 audience(review.repositoryId(), event.context()),
                 review.pullRequestId(),
                 CHANGES,
-                EventType.REVIEW_SUBMITTED,
+                name,
                 event,
-                review.submittedAt(),
+                actedAt,
                 _ -> List.of());
     }
 
@@ -421,7 +436,9 @@ public class ScmWorkItemIndex {
             String sourceKey = ScmEventIdentity.of(observed);
             var occurrence = observed instanceof ScmDomainEvent.PullRequestSynchronized ? EventType.NEW_VERSION : name;
             if ((observed instanceof ScmDomainEvent.PullRequestSynchronized
-                            || observed instanceof ScmDomainEvent.PullRequestReady)
+                            || observed instanceof ScmDomainEvent.PullRequestReady
+                            || observed instanceof ScmDomainEvent.PullRequestDrafted
+                            || observed instanceof ScmDomainEvent.PullRequestReopened)
                     && ScmEventIdentity.covers(
                             ledger.findNewestSourceKey(workspace, item.itemId(), occurrence.wire()), observed))
                 continue;
@@ -447,10 +464,12 @@ public class ScmWorkItemIndex {
     }
 
     private static @Nullable Part part(ScmDomainEvent.ContextualEvent event) {
-        return event instanceof ScmDomainEvent.ReviewSubmitted submitted
-                ? new Part(
-                        PartType.REVIEW.wire(), Long.toString(submitted.review().nativeId()))
-                : null;
+        var review = switch (event) {
+            case ScmDomainEvent.ReviewSubmitted submitted -> submitted.review();
+            case ScmDomainEvent.ReviewDismissed dismissed -> dismissed.review();
+            default -> null;
+        };
+        return review == null ? null : new Part(PartType.REVIEW.wire(), Long.toString(review.nativeId()));
     }
 
     /** Only this workspace's history can say what a snapshot without a diff changed for its reader. */

@@ -264,6 +264,12 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                 context -> new ScmDomainEvent.PullRequestReady(
                         payloads.change(asked.id()),
                         context.withSourceKey(ScmEventIdentity.transition(asked.id(), "ready", at))));
+        bothReport(
+                fixture,
+                type,
+                context -> new ScmDomainEvent.PullRequestDrafted(
+                        payloads.change(asked.id()),
+                        context.withSourceKey(ScmEventIdentity.transition(asked.id(), "draft", at))));
         change(fixtureRows, asked, Map.of("title", "Another title"));
         bothReport(
                 fixture,
@@ -311,24 +317,21 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                     INSERT INTO github.review(native_id, server_id, pull_request_id, state, is_dismissed, submitted_at)
                     VALUES (?, ?, ?, 'APPROVED', FALSE, ?) RETURNING id
                     """, Long.class, 420_005L, fixture.repository().serverId(), asked.id(), ended));
-            bothReport(
-                    fixture,
-                    type,
-                    context -> new ScmDomainEvent.ReviewSubmitted(
-                            new ScmEventPayload.ReviewData(
-                                    review,
-                                    420_005,
-                                    null,
-                                    StoredReview.State.APPROVED,
-                                    false,
-                                    null,
-                                    null,
-                                    true,
-                                    asked.id(),
-                                    at,
-                                    null,
-                                    fixture.repository().id()),
-                            context));
+            Function<Boolean, ScmEventPayload.ReviewData> told = dismissed -> new ScmEventPayload.ReviewData(
+                    review,
+                    420_005,
+                    null,
+                    StoredReview.State.APPROVED,
+                    dismissed,
+                    null,
+                    null,
+                    true,
+                    asked.id(),
+                    at,
+                    null,
+                    fixture.repository().id());
+            bothReport(fixture, type, context -> new ScmDomainEvent.ReviewSubmitted(told.apply(false), context));
+            bothReport(fixture, type, context -> new ScmDomainEvent.ReviewDismissed(told.apply(true), context));
         }
         change(
                 fixtureRows,
@@ -343,6 +346,14 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                 fixture,
                 type,
                 context -> new ScmDomainEvent.PullRequestClosed(payloads.change(closed.id()), false, context));
+        var reopened = at.plusSeconds(1);
+        change(fixtureRows, closed, Map.of("state", gitHub ? "OPEN" : "opened"));
+        bothReport(
+                fixture,
+                type,
+                context -> new ScmDomainEvent.PullRequestReopened(
+                        payloads.change(closed.id()),
+                        context.withSourceKey(ScmEventIdentity.transition(closed.id(), "reopened", reopened))));
 
         var issue = work(fixtureRows, fixture.repository(), false, 4, "Issue", null);
         bothReport(fixture, type, context -> new ScmDomainEvent.IssueCreated(payloads.issue(issue.id()), context));

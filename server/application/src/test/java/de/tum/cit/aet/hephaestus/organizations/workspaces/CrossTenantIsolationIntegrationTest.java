@@ -606,14 +606,18 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
                 assertThat(find(workspace, reader, "/counts?" + filter + CHANGES, "$.total.count"))
                         .isEqualTo(titles.length);
             }
-            assertThat(find(workspace, reader, "/github/repositories", "$[*].url"))
-                    .asInstanceOf(InstanceOfAssertFactories.list(String.class))
-                    .singleElement()
-                    .asString()
-                    .endsWith("/" + workspace.getWorkspaceSlug());
             var other = workspace.equals(workspaceA) ? workspaceB : workspaceA;
-            var item = "/items/" + find(workspace, reader, "/items?" + CHANGES, "$.content[0].id");
-            for (var path : List.of(item, item + "/history")) {
+            List<String> repositories = JsonPath.read(body(workspace, reader, "/github/repositories"), "$[*].id");
+            assertThat(repositories).hasSize(1);
+            String inRepository = "/items?" + CHANGES + "&repository=" + repositories.getFirst();
+            assertThat(find(workspace, reader, inRepository, "$.content[*].reference.title"))
+                    .asInstanceOf(InstanceOfAssertFactories.LIST)
+                    .containsExactlyInAnyOrder((Object[]) titles);
+            assertThat(find(other, reader, inRepository, "$.content[*].id"))
+                    .asInstanceOf(InstanceOfAssertFactories.LIST)
+                    .isEmpty();
+            var id = find(workspace, reader, "/items?" + CHANGES, "$.content[0].id");
+            for (var path : List.of("/items/" + id, "/items/" + id + "/history")) {
                 work(workspace, reader, path).isOk().expectBody(Void.class);
                 work(other, reader, path).isNotFound().expectBody(Void.class);
             }
@@ -634,13 +638,15 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         }
 
         private Object find(Workspace workspace, long reader, String read, String path) {
-            return JsonPath.read(
-                    Objects.requireNonNull(work(workspace, reader, read)
-                            .isOk()
-                            .expectBody(String.class)
-                            .returnResult()
-                            .getResponseBody()),
-                    path);
+            return JsonPath.read(body(workspace, reader, read), path);
+        }
+
+        private String body(Workspace workspace, long reader, String read) {
+            return Objects.requireNonNull(work(workspace, reader, read)
+                    .isOk()
+                    .expectBody(String.class)
+                    .returnResult()
+                    .getResponseBody());
         }
 
         private StatusAssertions work(Workspace workspace, long reader, String read) {

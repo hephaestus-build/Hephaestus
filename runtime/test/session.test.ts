@@ -3,9 +3,16 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { createRegistry, Harness } from "@earendil-works/pi-durable";
+import { createRegistry, defineExtension, defineTool, Harness } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
-import { conversation, cx, sessionModels } from "#src/mentoring/sessions/session/index.ts";
+import { obj } from "@earendil-works/pi-schema";
+import {
+	conversation,
+	cx,
+	requested,
+	sessionModels,
+} from "#src/mentoring/sessions/session/index.ts";
+import { character } from "#src/mentoring/sessions/session/tools.ts";
 import { address, envelope } from "#src/mentoring/sessions/session/wire.ts";
 
 await test("an address identifies one item or one account in its workspace", () => {
@@ -48,10 +55,23 @@ await test("a note can identify a message independently of its item revision", (
 	assert.deepEqual(envelope.parse(note), note);
 });
 
+await test("every conversation has the help lines in both languages, without a link that a shared answer may not send", () => {
+	const replies = character.match(/^To an? (?:English|German) message: ".+"$/gmu) ?? [];
+	assert.equal(replies.length, 2);
+	for (const reply of replies) {
+		for (const help of ["0800 111 0 111", "116 123", "findahelpline.com", "112"]) {
+			assert.ok(reply.includes(help), `${help} is missing: ${reply}`);
+		}
+		assert.doesNotMatch(reply, /https?:|www\./u);
+	}
+});
+
 await test("the session resumes the same room and meters each turn independently", async (t) => {
 	const calls: string[] = [];
-	const models = sessionModels("personal", async (request, call) => {
+	const tools: boolean[] = [];
+	const models = sessionModels("personal", async (request, call, _model, context) => {
 		calls.push(call);
+		tools.push(requested(context).tools);
 		assert.equal(request.method, "POST");
 		const chunk = {
 			choices: [{ index: 0, delta: { role: "assistant", content: "Done" }, finish_reason: "stop" }],
@@ -82,5 +102,15 @@ await test("the session resumes the same room and meters each turn independently
 	await ask(reopened, "two");
 	assert.equal(calls.length, 2);
 	assert.notEqual(calls[0], calls[1]);
+	const look = defineTool({
+		name: "look",
+		description: "Look.",
+		parameters: obj({}),
+		replay: "safe",
+		execute: async () => ({ output: [] }),
+	});
+	options.registry.install(defineExtension({ name: "looks", tools: [look] }));
+	await ask(reopened, "three");
+	assert.deepEqual(tools, [false, false, true]);
 	await second.close(cx);
 });

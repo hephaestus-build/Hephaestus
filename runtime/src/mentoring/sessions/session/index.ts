@@ -1,6 +1,7 @@
 import { BACKGROUND_CONTEXT as cx } from "@earendil-works/chord/context";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { createModels, createProvider } from "@earendil-works/pi-ai/models";
+import { getCurrentTools } from "@earendil-works/pi-ai/utils/transcript";
 import {
 	type ConversationId,
 	Harness,
@@ -9,6 +10,7 @@ import {
 	type ToolRegistration,
 } from "@earendil-works/pi-durable";
 import { openDurableObjectSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/cloudflare";
+import { z } from "zod";
 
 import { sha } from "#src/platform/runtime/transport.ts";
 
@@ -60,6 +62,18 @@ export async function conversation(
 		},
 		cx,
 	);
+}
+
+const transcript = z.object({
+	messages: z.array(
+		z.custom<{ role: string }>((one) => typeof one === "object" && one !== null && "role" in one),
+	),
+});
+// The last message of a request, and whether the model gets tools. Pi declares the tools in system messages.
+// Only a request that sums up a conversation has none.
+export function requested(context: unknown) {
+	const { messages } = transcript.parse(context);
+	return { last: messages.at(-1) ?? {}, tools: getCurrentTools(messages).length > 0 };
 }
 
 const usual = { contextWindow: 120_000, maxTokens: 8192 };

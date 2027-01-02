@@ -4,9 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionClients;
+import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ExpiredCredentialException;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
@@ -29,6 +32,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabN
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabNotes.Note;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabWorkRequests;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabWorkRequests.Revision;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.discussion.dto.GitLabNoteEventDTO;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.security.StoredSystemSecrets;
@@ -43,6 +47,9 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 import tools.jackson.databind.json.JsonMapper;
 
 class GitLabReadTest extends BaseUnitTest {
@@ -159,6 +166,48 @@ class GitLabReadTest extends BaseUnitTest {
         assertThat(current(Optional.empty())).isEmpty();
         assertThat(current(Optional.empty())).isEmpty();
         assertThat(current(Optional.empty()).orElseThrow().version().value()).isEqualTo("head");
+    }
+
+    @Test
+    void workThatTheProviderNoLongerShowsIsGoneAndAnyOtherFailureIsNot() {
+        when(transport.read(GitLabWorkRequests.REVISION, WORK.subject()))
+                .thenThrow(answer(HttpStatus.NOT_FOUND), answer(HttpStatus.GONE), answer(HttpStatus.BAD_GATEWAY))
+                .thenReturn(revision(44, false));
+        assertThat(current(Optional.empty())).isEmpty();
+        assertThat(current(Optional.empty())).isEmpty();
+        assertThatThrownBy(() -> current(Optional.empty())).isInstanceOf(WebClientResponseException.BadGateway.class);
+        when(transport.read(GitLabNotes.DISCUSSIONS, WORK.subject())).thenThrow(answer(HttpStatus.NOT_FOUND));
+        assertThat(current(Optional.of("thread"))).isEmpty();
+    }
+
+    @Test
+    void aCommentOnWorkThatGitLabDeletedEndsWithoutAFailure() {
+        var note = JsonMapper.shared().readValue("""
+                {"project":{"id":33},"merge_request":{"id":44,"iid":12,"target_project_id":33},
+                 "object_attributes":{"id":9,"note":"Still true?","noteable_type":"MergeRequest","action":"create",
+                  "system":false,"internal":false,"author_id":11,"noteable_id":44,"project_id":33}}
+                """, GitLabNoteEventDTO.class);
+        when(selection.parent(OWNER, 33, 44, ItemKind.GITLAB_MERGE_REQUEST, 9, 11))
+                .thenReturn(Optional.of(WORK));
+        when(transport.read(GitLabNotes.DISCUSSIONS, WORK.subject()))
+                .thenThrow(answer(HttpStatus.NOT_FOUND), answer(HttpStatus.BAD_GATEWAY));
+        var client = new Requests.ConnectionClient(OWNER, transport, Set.of(GitLabNotes.DISCUSSIONS));
+        ConnectionClients clients = mock();
+        when(clients.open(OWNER)).thenReturn(client);
+        var deliveries = new GitLabDeliveries(selection, mock(), mock(), mock(), clients, mock());
+        var event = new Event("gitlab", "note", 1L, Instant.EPOCH, "", null, 2L);
+        EventSteps steps = mock();
+
+        deliveries.note(event, note, steps);
+
+        verifyNoInteractions(steps);
+        assertThatThrownBy(() -> deliveries.note(event, note, steps))
+                .isInstanceOf(WebClientResponseException.BadGateway.class);
+    }
+
+    private static WebClientResponseException answer(HttpStatus status) {
+        return WebClientResponseException.create(
+                status.value(), status.getReasonPhrase(), HttpHeaders.EMPTY, new byte[0], null);
     }
 
     @Test

@@ -60,9 +60,6 @@ text can still carry personal data.
 2. Restrict read access to the operators who need it.
 3. Set the store's retention to the recorded period.
 
-A release before 1.0 could send error reports to Sentry. That recipient keeps what it received under
-its own retention. Removing the integration does not delete those reports.
-
 Optional trace export also needs an
 approved collector and retention. It can contain workspace and run identifiers. Private metrics
 must not be exposed through the public application route.

@@ -1309,7 +1309,10 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest impl
                     null // requestedTeams
                     );
 
-            PullRequest result = processor.processConvertedToDraft(draftDto, createContext());
+            PullRequest result = processor.processConvertedToDraft(
+                    draftDto,
+                    ProcessingContext.forWebhook(
+                            testWorkspace.getId(), testRepository, "converted_to_draft", IdentityProviderType.GITHUB));
             assertNotNull(result);
 
             assertThat(result.getDraft()).isTrue();

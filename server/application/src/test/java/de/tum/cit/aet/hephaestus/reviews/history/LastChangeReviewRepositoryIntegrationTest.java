@@ -80,12 +80,30 @@ class LastChangeReviewRepositoryIntegrationTest extends BaseIntegrationTest {
                 ws, item.itemId(), pushed, "second", at.plusSeconds(1), FoundBy.WEBHOOK, null, null));
         assertThat(last(ws, connection, reviews.providerKinds()).orElseThrow().event())
                 .isEqualTo(pushed.wire());
-        var asked = EventType.REVIEW_REQUESTED;
-        items.record(new ItemEventInput(
-                ws, item.itemId(), asked, "second", null, null, FoundBy.WEBHOOK, null, null, null, "asked", null));
-        assertThat(last(ws, connection, reviews.providerKinds()).orElseThrow().event())
-                .as("a request for a review is no change")
-                .isEqualTo(pushed.wire());
+        for (var other : List.of(
+                EventType.REVIEW_REQUESTED,
+                EventType.REVIEW_DISMISSED,
+                EventType.RETURNED_TO_DRAFT,
+                EventType.REOPENED)) {
+            items.record(new ItemEventInput(
+                    ws,
+                    item.itemId(),
+                    other,
+                    "second",
+                    null,
+                    null,
+                    FoundBy.WEBHOOK,
+                    null,
+                    null,
+                    null,
+                    other.wire(),
+                    null));
+            assertThat(last(ws, connection, reviews.providerKinds())
+                            .orElseThrow()
+                            .event())
+                    .as("%s changes no work", other.wire())
+                    .isEqualTo(pushed.wire());
+        }
         assertThat(last(data.scenario().workspace().getId(), connection, reviews.providerKinds()))
                 .isEmpty();
         WorkFixtures.withdraw(ws, connection, item.itemId());

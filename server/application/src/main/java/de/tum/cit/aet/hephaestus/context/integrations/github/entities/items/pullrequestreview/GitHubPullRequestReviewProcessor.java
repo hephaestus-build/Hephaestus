@@ -166,7 +166,7 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
                             && (review.getUpdatedAt() == null || dismissedAt.isAfter(review.getUpdatedAt()))) {
                         review.setUpdatedAt(dismissedAt);
                     }
-                    reviewRepository.save(review);
+                    dismissed(reviewRepository.save(review), context);
                     log.debug("Dismissed review: nativeId={}", reviewNativeId);
                 });
     }
@@ -182,6 +182,7 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
             log.debug("Skipped stale review update: reviewId={}", dto.id());
             return review;
         }
+        boolean wasDismissed = review.isDismissed();
         boolean wasSubmitted = review.getSubmittedAt() != null && review.getState() != PullRequestReview.State.PENDING;
         // Replaying the submission must not restore text edited since or undo a dismissal.
         if (wasSubmitted && "submitted".equals(context.webhookAction())) {
@@ -233,6 +234,7 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
                     .ifPresent(reviewData -> eventPublisher.publishEvent(
                             new ScmDomainEvent.ReviewSubmitted(reviewData, context.event())));
         }
+        if (!wasDismissed && saved.isDismissed()) dismissed(saved, context);
         log.debug("Updated review: reviewId={}", dto.id());
         return saved;
     }
@@ -285,8 +287,15 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
                     saved.getPullRequest() != null ? saved.getPullRequest().getId() : "null",
                     saved.getPullRequest() == null);
         }
+        if (saved.isDismissed()) dismissed(saved, context);
         log.debug("Created review: reviewId={}", dto.id());
         return saved;
+    }
+
+    private void dismissed(PullRequestReview review, ProcessingContext context) {
+        GitHubPayloads.reviewData(review)
+                .ifPresent(
+                        data -> eventPublisher.publishEvent(new ScmDomainEvent.ReviewDismissed(data, context.event())));
     }
 
     private PullRequestReview.State mapState(String state) {

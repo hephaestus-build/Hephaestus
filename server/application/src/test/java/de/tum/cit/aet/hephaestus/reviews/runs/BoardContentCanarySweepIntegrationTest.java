@@ -232,9 +232,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     "An integration connection; no review content."),
             Map.entry(W + "/connections/{connectionId}/sync", "An integration connection; no review content."),
             Map.entry(W + "/connections/{connectionId}/sync/jobs", "An integration connection; no review content."),
-            Map.entry(
-                    W + "/connections/{connectionId}/sync/resources", "An integration connection; no review content."),
-            Map.entry(W + "/connections/{connectionId}/actions", "The allowed kinds of action; no review content."),
             Map.entry(W + "/connections/{connectionId}/check", "An integration connection; no review content."),
             Map.entry(
                     W + "/connections/{connectionId}/unconfirmed-actions",

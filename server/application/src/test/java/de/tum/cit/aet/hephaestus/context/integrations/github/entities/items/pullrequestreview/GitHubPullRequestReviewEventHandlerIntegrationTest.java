@@ -326,6 +326,29 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
     }
 
     @Test
+    void shouldRecordADismissalOnceAsAPartOfThePullRequest() throws Exception {
+        storePullRequestThroughAComment("2025-10-28T21:36:00Z");
+        GitHubPullRequestReviewEventDTO submitted = loadPayload("pull_request_review.submitted");
+        handleIn(workspaceId, handler, submitted);
+        ObjectNode payload = json("pull_request_review.submitted");
+        payload.put("action", "dismissed");
+        ((ObjectNode) payload.get("review")).put("state", "dismissed").put("updated_at", "2025-10-29T08:00:00Z");
+        var dismissed = objectMapper.treeToValue(payload, GitHubPullRequestReviewEventDTO.class);
+
+        handleIn(workspaceId, handler, dismissed);
+        handleIn(workspaceId, handler, dismissed);
+
+        assertThat(submittedOccasions(submitted)).hasSize(1);
+        assertThat(occasions("review_dismissed", storedPullRequest().getId()))
+                .singleElement()
+                .satisfies(event -> assertThat(fixtureRows.queryForObject(
+                                "SELECT part_type || ':' || part_key FROM item_event WHERE id = ?",
+                                String.class,
+                                event.get("id")))
+                        .isEqualTo("review:" + submitted.review().id()));
+    }
+
+    @Test
     void shouldObserveAReviewOnceWhenAPublicCommentStoredItsPullRequestFirst() throws Exception {
         storePullRequestThroughAComment("2025-10-28T21:36:00Z");
         GitHubPullRequestReviewEventDTO submitted = loadPayload("pull_request_review.submitted");

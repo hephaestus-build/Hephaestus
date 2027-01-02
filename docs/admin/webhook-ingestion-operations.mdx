@@ -144,8 +144,8 @@ The scheduled sync reads the current work from GitHub, not the lost event.
 | A new or removed member of the organization | Not back. The scheduled sync does not read the members of the organization. |
 | An uninstall of the App | Not back by the sync. [A daily check](./github-integration#undo) finds it. |
 
-The sync also records what happened to a pull request that Hephaestus already knew:
-new commits, **Marked ready for review**, a close and a merge.
+The sync also records what happened to a pull request that Hephaestus already knew.
+It records new commits, **Marked ready for review**, **Returned to draft**, a close, a reopening and a merge.
 A practice that reviews on that event then reviews the pull request.
 If the webhook arrives later, it adds no second event.
 
@@ -155,7 +155,7 @@ The sync does not start every review that the lost event would have started:
   If it is already closed or merged, it also counts as that.
   A practice that reviews on **Opened** can review it.
 - An event of more than 6 hours ago starts no review.
-  GitHub gives the sync no time for new commits or for **Marked ready for review**.
+  GitHub gives the sync no time for new commits, **Marked ready for review**, **Returned to draft** or a reopening.
   Hephaestus uses the time of the last update of the pull request instead.
 - The sync sees only the result of all changes since the last sync.
   Several pushes count as one. A pull request that was closed and opened again between two syncs has no close.

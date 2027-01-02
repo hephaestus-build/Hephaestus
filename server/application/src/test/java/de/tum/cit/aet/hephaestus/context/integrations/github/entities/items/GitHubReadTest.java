@@ -48,6 +48,9 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 import tools.jackson.databind.json.JsonMapper;
 
 class GitHubReadTest extends BaseUnitTest {
@@ -142,6 +145,23 @@ class GitHubReadTest extends BaseUnitTest {
     void aReusedNumberCannotRedirectAPendingAction() {
         when(transport.read(GitHubWorkRequests.REVISION, PULL)).thenReturn(revision("other", "same-head"));
         assertThat(current(Optional.empty())).isEmpty();
+    }
+
+    @Test
+    void workThatTheProviderNoLongerShowsIsGoneAndAnyOtherFailureIsNot() {
+        when(transport.read(GitHubWorkRequests.REVISION, PULL))
+                .thenThrow(answer(HttpStatus.NOT_FOUND), answer(HttpStatus.GONE), answer(HttpStatus.BAD_GATEWAY))
+                .thenReturn(revision("node", "head"));
+        assertThat(current(Optional.empty())).isEmpty();
+        assertThat(current(Optional.empty())).isEmpty();
+        assertThatThrownBy(() -> current(Optional.empty())).isInstanceOf(WebClientResponseException.BadGateway.class);
+        when(transport.read(GitHubRequests.MESSAGES, PULL)).thenThrow(answer(HttpStatus.NOT_FOUND));
+        assertThat(current(Optional.of("5"))).isEmpty();
+    }
+
+    private static WebClientResponseException answer(HttpStatus status) {
+        return WebClientResponseException.create(
+                status.value(), status.getReasonPhrase(), HttpHeaders.EMPTY, new byte[0], null);
     }
 
     @Test

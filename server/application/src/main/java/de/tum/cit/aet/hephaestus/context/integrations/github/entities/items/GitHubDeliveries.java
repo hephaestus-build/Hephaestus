@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Recei
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubRequests;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubRequests.Conversation;
+import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubRequests.Message;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.GitHubObservations.Change;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issuecomment.dto.GitHubIssueCommentEventDTO;
@@ -20,6 +21,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pull
 import de.tum.cit.aet.hephaestus.context.sync.inbox.IntegrationEvents;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -27,6 +29,7 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 /** The native writer commits before any live read. The decision has its own inbox claim. */
 @Component
@@ -50,7 +53,7 @@ public class GitHubDeliveries {
             case SYNCHRONIZE -> EventType.NEW_VERSION;
             case CLOSED -> pull.isMerged() ? EventType.MERGED : EventType.CLOSED;
             case REOPENED -> EventType.REOPENED;
-            case CONVERTED_TO_DRAFT -> EventType.EDITED;
+            case CONVERTED_TO_DRAFT -> EventType.RETURNED_TO_DRAFT;
             default -> null;
         };
         if (type == null) return;
@@ -152,7 +155,13 @@ public class GitHubDeliveries {
         String replyTo = parent == null ? null : conversation.prefix() + parent;
         Address address = Address.SHARED;
         if (author == null || author.id() == null) return;
-        var messages = client.send(GitHubRequests.MESSAGES, conversation);
+        List<Message> messages;
+        try {
+            messages = client.send(GitHubRequests.MESSAGES, conversation);
+        } catch (WebClientResponseException.NotFound | WebClientResponseException.Gone gone) {
+            // GitHub deleted the item after this comment.
+            return;
+        }
         var verified = messages.stream()
                 .filter(m -> m.id() == id
                         && m.by(Long.toString(author.id()))

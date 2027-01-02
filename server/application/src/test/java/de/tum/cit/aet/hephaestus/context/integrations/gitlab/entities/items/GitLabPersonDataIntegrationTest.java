@@ -172,6 +172,30 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("suite-" + other);
     }
 
+    /** Each update returns what it stored, so the sweep of restricted people cannot have cleared the name. */
+    @Test
+    void shouldNotNameAnErasedPersonAgainAsWhoClosedOrMergedTheWorkOfAnother() {
+        jdbc.update("""
+                INSERT INTO identity_restriction(id, server_id, provider_user_key, provider_team_id, kind)
+                VALUES (?, ?, ?, '', 'ERASED')
+                """, UUID.randomUUID(), serverId, identityOf(person).subject());
+        String closeChange = "UPDATE gitlab.merge_request SET closed_by_id = ? WHERE id = ? RETURNING closed_by_id";
+        String mergeChange = "UPDATE gitlab.merge_request SET merge_user_id = ? WHERE id = ? RETURNING merge_user_id";
+        String closeIssue = """
+                UPDATE gitlab.issue SET closed_by_id = ?
+                WHERE project_id = (SELECT project_id FROM gitlab.merge_request WHERE id = ?) RETURNING closed_by_id
+                """;
+
+        for (String save : List.of(closeChange, mergeChange, closeIssue)) {
+            assertThat(jdbc.queryForObject(save, Long.class, person, otherChange))
+                    .as(save)
+                    .isNull();
+            assertThat(jdbc.queryForObject(save, Long.class, reviewer, otherChange))
+                    .as(save)
+                    .isEqualTo(reviewer);
+        }
+    }
+
     @Test
     void shouldShowAPersonOnlyTheGroupsThatHaveThemAsAMember(@Autowired TransactionTemplate transactions) {
         transactions.executeWithoutResult(status -> {

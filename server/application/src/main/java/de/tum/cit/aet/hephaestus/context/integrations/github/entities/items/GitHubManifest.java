@@ -42,6 +42,7 @@ public class GitHubManifest implements ScmManifest, SourceOperationManifest {
     private static final Map<EventType, EventUse> PULL_REQUEST_EVENTS = Map.ofEntries(
             Map.entry(EventType.OPENED, EventUse.once("Opened")),
             Map.entry(EventType.READY_FOR_REVIEW, EventUse.once("Marked ready for review")),
+            Map.entry(EventType.RETURNED_TO_DRAFT, EventUse.repeats("Returned to draft")),
             Map.entry(EventType.NEW_VERSION, EventUse.once("New commits pushed")),
             Map.entry(EventType.CI_COMPLETED, EventUse.repeats("Checks finished")),
             Map.entry(EventType.UNKNOWN_CHANGE, EventUse.once("Version changed, fields unknown")),
@@ -49,8 +50,10 @@ public class GitHubManifest implements ScmManifest, SourceOperationManifest {
             Map.entry(EventType.REVIEW_REQUESTED, EventUse.repeats("Review requested")),
             Map.entry(EventType.REQUEST_REMOVED, EventUse.repeats("Review request removed")),
             Map.entry(EventType.REVIEW_SUBMITTED, EventUse.repeats("Review submitted")),
+            Map.entry(EventType.REVIEW_DISMISSED, EventUse.repeats("Review dismissed")),
             Map.entry(EventType.MERGED, EventUse.once("Merged")),
-            Map.entry(EventType.CLOSED, EventUse.once("Closed without merging")));
+            Map.entry(EventType.CLOSED, EventUse.once("Closed without merging")),
+            Map.entry(EventType.REOPENED, EventUse.repeats("Reopened")));
     private static final Map<EventType, EventUse> ISSUE_EVENTS = Map.of(
             EventType.OPENED, EventUse.once("Opened"),
             EventType.NEW_VERSION, EventUse.once("Details changed"),
@@ -173,7 +176,7 @@ public class GitHubManifest implements ScmManifest, SourceOperationManifest {
                                     "planned_in",
                                     "Projects that include this work"),
                             PULL_REQUEST_EVENTS,
-                            Set.of(EventType.REOPENED, EventType.COMMENT_ADDED, EventType.COMMENT_EDITED),
+                            Set.of(EventType.COMMENT_ADDED, EventType.COMMENT_EDITED),
                             CHANGE_ROLES,
                             ScmManifest.changeStates("Checks failed")),
             GITHUB_ISSUE,

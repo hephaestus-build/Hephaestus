@@ -46,6 +46,7 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true")
@@ -110,6 +111,15 @@ class GitLabRead implements WorkRead<GitLabScope>, ItemParts<GitLabScope> {
 
     @Override
     public Optional<Integration.State> current(ConnectionClient client, String item, Optional<String> thread) {
+        try {
+            return read(client, item, thread);
+        } catch (WebClientResponseException.NotFound | WebClientResponseException.Gone gone) {
+            // GitLab deleted the item or hides it from this connection, and our copy does not know it yet.
+            return Optional.empty();
+        }
+    }
+
+    private Optional<Integration.State> read(ConnectionClient client, String item, Optional<String> thread) {
         if (!item.matches("[1-9][0-9]{0,18}")) return Optional.empty();
         var work = selection.current(client.receiver(), Long.parseLong(item)).orElse(null);
         if (work == null) return Optional.empty();

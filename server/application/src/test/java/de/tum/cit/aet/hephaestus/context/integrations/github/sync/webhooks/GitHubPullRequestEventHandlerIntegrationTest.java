@@ -595,6 +595,28 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
         }
 
         @Test
+        void shouldRecordEachReturnToDraftAndReopeningOnceInTheHistory() throws Exception {
+            var workspace = workspaceRepository.findById(workspaceId).orElseThrow();
+            WorkspaceTestFixtures.connectGitHubApp(connections, workspace, FIXTURE_ORG_ID);
+            StoredWorkFixtures.connectRepository(workspaceId, testRepository);
+            for (String payload : List.of(
+                    "opened",
+                    "converted_to_draft",
+                    "converted_to_draft",
+                    "ready_for_review",
+                    "closed",
+                    "reopened",
+                    "reopened")) handleIn(workspaceId, handler, loadPayload("pull_request." + payload));
+
+            assertThat(jdbc.queryForList("""
+                            SELECT e.name FROM item_event e
+                            WHERE e.workspace_id = ? AND e.name IN ('returned_to_draft', 'closed', 'reopened')
+                            ORDER BY e.recorded_at
+                            """, String.class, workspaceId))
+                    .containsExactly("returned_to_draft", "closed", "reopened");
+        }
+
+        @Test
         void shouldStoreThePersonButNotTheBotWhenBothAreAskedToReview() throws Exception {
             handleIn(workspaceId, handler, loadPayload("pull_request.review_requested.reviewer.derived"));
 
