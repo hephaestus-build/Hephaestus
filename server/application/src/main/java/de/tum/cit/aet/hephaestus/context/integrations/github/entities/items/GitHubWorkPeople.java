@@ -149,9 +149,10 @@ class GitHubWorkPeople implements ToolWorkPeople {
     public List<Long> changesWrittenBy(Collection<Long> userIds) {
         return ids("""
                 SELECT DISTINCT link.pull_request_id FROM provider_user u
-                JOIN git.actor_account l ON l.user_id=u.id AND l.until IS NULL
-                JOIN git.commit_actor ca ON ca.actor_id=l.actor_id AND ca.role<>'COMMITTER'
-                JOIN github.pull_request_commit link ON link.commit_id=ca.commit_id
+                JOIN (
+                """ + GitRecordedWork.WRITTEN_BY + """
+                ) written ON written.user_id=u.id
+                JOIN github.pull_request_commit link ON link.commit_id=written.commit_id
                 WHERE u.id=ANY(?)
                 """, userIds);
     }

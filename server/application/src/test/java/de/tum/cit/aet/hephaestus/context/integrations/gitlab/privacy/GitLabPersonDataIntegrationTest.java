@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserReposit
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.ProviderErasure;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkPeople;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActorRows;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnedStores;
@@ -90,8 +91,9 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
         long commit = id();
         jdbc.update("""
                 INSERT INTO git.commit (id,repository_id,sha,message,authored_at,committed_at,additions,deletions,
-                    changed_files,author_id) VALUES (?,?,?,'Patch',now(),now(),1,0,1,?)
-                """, commit, repository, "a".repeat(40), other);
+                    changed_files) VALUES (?,?,?,'Patch',now(),now(),1,0,1)
+                """, commit, repository, "a".repeat(40));
+        new GitActorRows(jdbc).add(commit, "AUTHOR", other, "Writer", "writer@example.org");
         jdbc.update(
                 "INSERT INTO gitlab.merge_request_commit (merge_request_id,commit_id) VALUES (?,?)",
                 authoredChange,
@@ -109,6 +111,9 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
                     .containsExactly(-1L);
             assertThat(recorded.commitRepositoriesOf(new PersonScope(null, List.of(), List.of(other))))
                     .containsExactly(repository);
+            new GitActorRows(jdbc).add(commit, "CO_AUTHOR", null, "Another writer", "another@example.org");
+            assertThat(recorded.withUnlinkedAuthors(List.of(authoredChange, otherChange))).containsExactly(authoredChange);
+            assertThat(recorded.repositoriesWithUnlinkedAuthors(List.of(repository))).containsExactly(repository);
         });
     }
 

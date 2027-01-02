@@ -104,6 +104,9 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
                     .containsExactly(-1L);
             assertThat(recorded.commitRepositoriesOf(new PersonScope(null, List.of(), List.of(other))))
                     .containsExactly(repository);
+            new GitActorRows(jdbc).add(commit, "CO_AUTHOR", null, "Another writer", "another@example.org");
+            assertThat(recorded.withUnlinkedAuthors(List.of(authoredChange, otherChange))).containsExactly(authoredChange);
+            assertThat(recorded.repositoriesWithUnlinkedAuthors(List.of(repository))).containsExactly(repository);
         });
     }
 

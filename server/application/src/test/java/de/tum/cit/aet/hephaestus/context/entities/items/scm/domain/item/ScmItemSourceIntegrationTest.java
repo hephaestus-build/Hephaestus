@@ -1725,12 +1725,12 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var coAuthor = person(fixture, "co-author");
         var committer = person(fixture, "committer");
         var author = person(fixture, "author");
-        var authorOnlyAsContributor = person(fixture, "contributor");
+        var secondCoAuthor = person(fixture, "contributor");
         var shared = commit(fixture, "a", author, committer);
         contributors.upsertContributor(shared.getId(), coAuthor.getId(), "CO_AUTHOR", "C", "c@example.com", 1);
-        contributors.upsertContributor(shared.getId(), committer.getId(), "COMMITTER", "D", "d@example.com", 2);
+        contributors.upsertContributor(shared.getId(), committer.getId(), "COMMITTER", "D", "d@example.com", 0);
         contributors.upsertContributor(
-                shared.getId(), authorOnlyAsContributor.getId(), "AUTHOR", "E", "e@example.com", 0);
+                shared.getId(), secondCoAuthor.getId(), "CO_AUTHOR", "E", "e@example.com", 2);
         contains(pullRef, shared.getId());
         var earlier = checkOn(fixture, pullRef, fixture.author());
         retainCustody(earlier, copy(fixture, fixture.author()));
@@ -1747,7 +1747,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         });
         var ofOthers = checkOn(fixture, recordedPullRequest(fixture, 42), person(fixture, "sixth"));
 
-        assertThat(List.of(coAuthor, author, authorOnlyAsContributor))
+        assertThat(List.of(coAuthor, author, secondCoAuthor))
                 .allSatisfy(writer -> assertThat(unattributed.of(scopeOf(fixture, writer)))
                         .containsExactlyInAnyOrder(
                                 earlier.getId(),
@@ -1789,9 +1789,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     private ReviewCheck committedBy(
             Fixture fixture, ItemRef pullRef, String digit, ProviderUser committer, String authorEmail) {
         var commit = commit(fixture, digit, null, committer);
-        var actors = new GitActorRows(jdbc);
-        actors.address(commit.getId(), "AUTHOR", authorEmail);
-        actors.address(commit.getId(), "COMMITTER", "person@example.com");
+        contributors.upsertContributor(commit.getId(), null, "AUTHOR", "Writer", authorEmail, 0);
+        contributors.upsertContributor(
+                commit.getId(), committer.getId(), "COMMITTER", committer.getLogin(), "person@example.com", 0);
         contains(pullRef, commit.getId());
         return checkOn(fixture, pullRef, person(fixture, "developer-" + digit));
     }
@@ -2808,7 +2808,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var committer = person(fixture, "committer");
         var coAuthor = person(fixture, "co-author");
         var rebased = commit(fixture, "a", author, committer);
-        contributors.upsertContributor(rebased.getId(), committer.getId(), "COMMITTER", "B", "b@example.com", 1);
+        contributors.upsertContributor(rebased.getId(), committer.getId(), "COMMITTER", "B", "b@example.com", 0);
         contributors.upsertContributor(rebased.getId(), coAuthor.getId(), "CO_AUTHOR", "C", "c@example.com", 2);
         var both = person(fixture, "both");
         var own = commit(fixture, "b", both, both);

@@ -15,12 +15,27 @@ import org.springframework.transaction.annotation.Transactional;
 public interface GitRecordedWork extends Repository<Item, Long>, CommitRecords {
     /** A missing primary author or an author without a current account prevents attribution. */
     String UNLINKED_COMMIT = """
-            (c.text_erased OR NOT EXISTS (
-                SELECT FROM git.commit_actor ca WHERE ca.commit_id=c.id AND ca.role='AUTHOR')
-            OR EXISTS (
+            NOT EXISTS (
                 SELECT FROM git.commit_actor ca
                 LEFT JOIN git.actor_account l ON l.actor_id=ca.actor_id AND l.until IS NULL
-                WHERE ca.commit_id=c.id AND ca.role<>'COMMITTER' AND l.user_id IS NULL))
+                WHERE ca.commit_id=c.id AND ca.role<>'COMMITTER' AND NOT c.text_erased
+                HAVING bool_or(ca.role='AUTHOR') AND bool_and(l.user_id IS NOT NULL))
+            """;
+
+    /** A committer can also be the primary author when only the committer has a link for the same address. */
+    String WRITTEN_BY = """
+            SELECT ca.commit_id,l.user_id FROM git.commit_actor ca
+            JOIN git.actor_account l ON l.actor_id=ca.actor_id AND l.until IS NULL
+            WHERE ca.role<>'COMMITTER'
+            UNION ALL
+            SELECT ca.commit_id,l.user_id FROM git.commit_actor ca
+            JOIN git.actor_account l ON l.actor_id=ca.actor_id AND l.until IS NULL
+            JOIN git.actor committer ON committer.id=ca.actor_id
+            JOIN git.commit_actor by_author ON by_author.commit_id=ca.commit_id AND by_author.role='AUTHOR'
+            JOIN git.actor author ON author.id=by_author.actor_id
+            WHERE ca.role='COMMITTER' AND author.email<>'' AND lower(author.email)=lower(committer.email)
+              AND NOT EXISTS (SELECT FROM git.actor_account current_link
+                  WHERE current_link.actor_id=author.id AND current_link.until IS NULL AND current_link.user_id IS NOT NULL)
             """;
 
     @Override
