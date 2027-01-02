@@ -13,7 +13,7 @@ import type {
 
 export const listMentoringPlanVersionsQueryKey = (
 	options: Options<ListMentoringPlanVersionsData>,
-) => createQueryKey("listMentoringPlanVersions", options, false, ["Mentoring plans"]);
+) => createQueryKey("listMentoringPlanVersions", options, false, ["Plans"]);
 
 /**
  * List the published versions of a Mentoring Plan

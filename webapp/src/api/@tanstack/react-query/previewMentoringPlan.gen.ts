@@ -12,7 +12,7 @@ import type {
 } from "../../types.gen";
 
 export const previewMentoringPlanQueryKey = (options: Options<PreviewMentoringPlanData>) =>
-	createQueryKey("previewMentoringPlan", options, false, ["Mentoring plans"]);
+	createQueryKey("previewMentoringPlan", options, false, ["Plans"]);
 
 /**
  * Preview what the draft of a Mentoring Plan would do

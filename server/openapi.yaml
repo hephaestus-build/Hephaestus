@@ -76,9 +76,6 @@ tags:
   name: MCP authorization
 - description: Where Hephaestus takes part in conversations
   name: Mentoring Settings
-- description: "What people work toward, and when Hephaestus may write first about\
-    \ it"
-  name: Mentoring plans
 - description: The model that serves each purpose in a workspace
   name: Model assignments
 - name: Notification preferences
@@ -98,6 +95,9 @@ tags:
   name: People
 - description: Instance-administrator access and erasure requests
   name: Person Data
+- description: "What people work toward, and when Hephaestus may write first about\
+    \ it"
+  name: Plans
 - description: Review catalog changes before they affect a workspace
   name: Practice Catalog
 - description: Adopt instance catalog practices into a workspace
@@ -8986,7 +8986,7 @@ paths:
           description: A problem. Its type names the kind.
       summary: List Mentoring Plans of the workspace
       tags:
-      - Mentoring plans
+      - Plans
     post:
       description: The draft can have problems. Only the admins of the workspace see
         it.
@@ -9035,7 +9035,7 @@ paths:
           description: A problem. Its type names the kind.
       summary: Create a Mentoring Plan as a draft
       tags:
-      - Mentoring plans
+      - Plans
   /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}:
     delete:
       description: "Deletes the draft, every version and every name for good. Withdraw\
@@ -9093,7 +9093,7 @@ paths:
           description: A problem. Its type names the kind.
       summary: Delete a Mentoring Plan
       tags:
-      - Mentoring plans
+      - Plans
     get:
       operationId: getMentoringPlan
       parameters:
@@ -9139,7 +9139,7 @@ paths:
           description: A problem. Its type names the kind.
       summary: Read a Mentoring Plan with its draft and its problems
       tags:
-      - Mentoring plans
+      - Plans
   /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/audience:
     put:
       description: "Belongs to the plan and not to the draft: a change counts at once,\
@@ -9211,7 +9211,7 @@ paths:
           description: A problem. Its type names the kind.
       summary: Choose who a Mentoring Plan is for
       tags:
-      - Mentoring plans
+      - Plans
   /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/contact:
     delete:
       description: "Counts at once, also while the plan is published. A plan without\
@@ -9273,7 +9273,7 @@ paths:
           description: A problem. Its type names the kind.
       summary: Take the contact off a Mentoring Plan
       tags:
-      - Mentoring plans
+      - Plans
     put:
       description: "Belongs to the plan and not to the draft: a change counts at once,\
         \ also while the plan is published. Everybody who sees the plan sees the name\
@@ -9343,7 +9343,7 @@ paths:
           description: A problem. Its type names the kind.
       summary: Choose whom people can ask about a Mentoring Plan
       tags:
-      - Mentoring plans
+      - Plans
   /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/draft:
     put:
       description: The draft can have problems. People keep the published version
@@ -9412,7 +9412,7 @@ paths:
           description: A problem. Its type names the kind.
       summary: Save the draft of a Mentoring Plan
       tags:
-      - Mentoring plans
+      - Plans
   /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/preview:
     get:
       description: "Shows when Hephaestus would write to four invented people, and\
@@ -9461,7 +9461,7 @@ paths:
           description: A problem. Its type names the kind.
       summary: Preview what the draft of a Mentoring Plan would do
       tags:
-      - Mentoring plans
+      - Plans
   /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/status:
     patch:
       description: "PUBLISHED makes the draft the version that people see. If the\
@@ -9532,7 +9532,7 @@ paths:
           description: A problem. Its type names the kind.
       summary: Publish or withdraw a Mentoring Plan
       tags:
-      - Mentoring plans
+      - Plans
   /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/versions:
     get:
       operationId: listMentoringPlanVersions
@@ -9581,7 +9581,7 @@ paths:
           description: A problem. Its type names the kind.
       summary: List the published versions of a Mentoring Plan
       tags:
-      - Mentoring plans
+      - Plans
   /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/versions/{number}:
     get:
       operationId: getMentoringPlanVersion
@@ -9634,7 +9634,7 @@ paths:
           description: A problem. Its type names the kind.
       summary: Read a published version of a Mentoring Plan
       tags:
-      - Mentoring plans
+      - Plans
   /workspaces/{workspaceSlug}/admin/review-settings:
     get:
       operationId: getReviewSettings
@@ -18650,7 +18650,7 @@ paths:
           description: A problem. Its type names the kind.
       summary: List Mentoring Plans that you see
       tags:
-      - Mentoring plans
+      - Plans
   /workspaces/{workspaceSlug}/mentoring-plans/{planId}:
     get:
       operationId: getOwnMentoringPlan
@@ -18697,7 +18697,7 @@ paths:
           description: A problem. Its type names the kind.
       summary: Read a Mentoring Plan with your own dates
       tags:
-      - Mentoring plans
+      - Plans
   /workspaces/{workspaceSlug}/mentoring-plans/{planId}/contact:
     delete:
       description: Nobody sees you as the person to ask any more. You keep seeing
@@ -18737,7 +18737,7 @@ paths:
           description: A problem. Its type names the kind.
       summary: Take your name off a Mentoring Plan
       tags:
-      - Mentoring plans
+      - Plans
   /workspaces/{workspaceSlug}/mentoring-plans/{planId}/milestones/{milestone}:
     put:
       description: "Marks the milestone as done, leaves it out or moves it some days\
@@ -18800,7 +18800,7 @@ paths:
           description: A problem. Its type names the kind.
       summary: Say how far you are with a milestone
       tags:
-      - Mentoring plans
+      - Plans
   /workspaces/{workspaceSlug}/mentoring-settings:
     get:
       operationId: getMentoringSettings

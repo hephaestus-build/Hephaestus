@@ -173,43 +173,6 @@ erDiagram
         TEXT revision "NOT NULL"
     }
 
-    MentoringPlan {
-        UUID id PK,FK,UK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        JSONB draft "NOT NULL"
-        BIGINT revision "NOT NULL"
-        VARCHAR(16) audience "NOT NULL"
-        INTEGER published_version FK
-        TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ updated_at "NOT NULL"
-    }
-
-    MentoringPlanPerson {
-        UUID plan_id PK,FK
-        VARCHAR(16) role PK
-        BIGINT account_id PK,FK
-        BIGINT workspace_id FK "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
-    }
-
-    MentoringPlanPersonMilestone {
-        BIGINT account_id PK,FK
-        UUID plan_id PK,FK
-        VARCHAR(64) milestone PK
-        BIGINT workspace_id FK "NOT NULL"
-        INTEGER days_later "NOT NULL"
-        BOOLEAN left_out "NOT NULL"
-        TIMESTAMPTZ done_at
-    }
-
-    MentoringPlanVersion {
-        UUID plan_id PK,FK
-        INTEGER number PK
-        BIGINT workspace_id FK "NOT NULL"
-        JSONB document "NOT NULL"
-        TIMESTAMPTZ published_at "NOT NULL"
-    }
-
     PersonQuiet {
         BIGINT workspace_id PK,FK
         BIGINT account_id PK,FK
@@ -333,7 +296,6 @@ erDiagram
     %% One-to-One relationships
     Review ||--|| BoardFeedback : has
     Item ||--|| ItemNewsHead : has
-    MentoringPlanVersion ||--|| MentoringPlan : has
 
     %% One-to-Many relationships
     CapturedWork ||--o{ BoardFeedback : references
@@ -362,12 +324,6 @@ erDiagram
     Finding ||--o{ FeedbackResponse : references
     Workspace ||--o{ FeedbackResponse : has
     ItemNewsHead ||--o{ ItemNew : has
-    Workspace ||--o{ MentoringPlan : has
-    Account ||--o{ MentoringPlanPerson : has
-    MentoringPlan ||--o{ MentoringPlanPerson : has
-    Account ||--o{ MentoringPlanPersonMilestone : has
-    MentoringPlan ||--o{ MentoringPlanPersonMilestone : has
-    MentoringPlan ||--o{ MentoringPlanVersion : has
     Account ||--o{ ReviewFeedback : reviewed
     Review ||--o{ ReviewFeedback : reviewed
     ItemNewsHead ||--o{ SendIntent : has

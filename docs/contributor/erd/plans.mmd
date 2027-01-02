@@ -1,0 +1,71 @@
+---
+config:
+    layout: elk
+---
+erDiagram
+    %% Generated automatically from PostgreSQL database schema
+    %% using scripts/generate-mermaid-erd.ts
+    %% To regenerate: vp run db:generate-erd-docs
+
+    direction LR
+
+    MentoringPlan {
+        UUID id PK,FK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        JSONB draft "NOT NULL"
+        BIGINT revision "NOT NULL"
+        VARCHAR(16) audience "NOT NULL"
+        INTEGER published_version FK
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ updated_at "NOT NULL"
+    }
+
+    MentoringPlanPerson {
+        UUID plan_id PK,FK
+        VARCHAR(16) role PK
+        BIGINT account_id PK,FK
+        BIGINT workspace_id FK "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+    }
+
+    MentoringPlanPersonMilestone {
+        BIGINT account_id PK,FK
+        UUID plan_id PK,FK
+        VARCHAR(64) milestone PK
+        BIGINT workspace_id FK "NOT NULL"
+        INTEGER days_later "NOT NULL"
+        BOOLEAN left_out "NOT NULL"
+        TIMESTAMPTZ done_at
+    }
+
+    MentoringPlanVersion {
+        UUID plan_id PK,FK
+        INTEGER number PK
+        BIGINT workspace_id FK "NOT NULL"
+        JSONB document "NOT NULL"
+        TIMESTAMPTZ published_at "NOT NULL"
+    }
+
+    Account["Account · Accounts"]
+    Workspace["Workspace · Organizations"]
+
+    %% Relationships
+    %% One-to-One relationships
+    MentoringPlanVersion ||--|| MentoringPlan : has
+
+    %% One-to-Many relationships
+    Workspace ||--o{ MentoringPlan : has
+    Account ||--o{ MentoringPlanPerson : has
+    MentoringPlan ||--o{ MentoringPlanPerson : has
+    Account ||--o{ MentoringPlanPersonMilestone : has
+    MentoringPlan ||--o{ MentoringPlanPersonMilestone : has
+    MentoringPlan ||--o{ MentoringPlanVersion : has
+
+    %% Styling
+    classDef primaryEntity stroke-width:2px
+    classDef associationEntity stroke-width:1px
+    classDef metadataEntity stroke-width:1px
+    classDef referenceEntity stroke-dasharray:5 5
+
+    class Account referenceEntity
+    class Workspace referenceEntity

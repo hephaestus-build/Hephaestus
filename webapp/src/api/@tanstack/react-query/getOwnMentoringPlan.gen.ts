@@ -12,7 +12,7 @@ import type {
 } from "../../types.gen";
 
 export const getOwnMentoringPlanQueryKey = (options: Options<GetOwnMentoringPlanData>) =>
-	createQueryKey("getOwnMentoringPlan", options, false, ["Mentoring plans"]);
+	createQueryKey("getOwnMentoringPlan", options, false, ["Plans"]);
 
 /**
  * Read a Mentoring Plan with your own dates

@@ -12,7 +12,7 @@ import type {
 } from "../../types.gen";
 
 export const listMentoringPlansQueryKey = (options: Options<ListMentoringPlansData>) =>
-	createQueryKey("listMentoringPlans", options, false, ["Mentoring plans"]);
+	createQueryKey("listMentoringPlans", options, false, ["Plans"]);
 
 /**
  * List Mentoring Plans of the workspace
