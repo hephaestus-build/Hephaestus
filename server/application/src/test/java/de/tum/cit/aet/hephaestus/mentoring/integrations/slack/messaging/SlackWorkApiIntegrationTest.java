@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -87,7 +88,7 @@ class SlackWorkApiIntegrationTest extends ToolWorkContract {
     @Override
     protected Work prepare() {
         var user = persistUser("testuser");
-        var other = persistUser("personal");
+        var other = persistUser("mentor");
         var workspace = createWorkspace("slack-contract", "Contract", "slack-contract", AccountType.ORG, user);
         ensureMembership(workspace, other, Membership.WorkspaceRole.MEMBER);
         long ws = workspace.getId();
@@ -123,6 +124,30 @@ class SlackWorkApiIntegrationTest extends ToolWorkContract {
         when(slack.standing(grant, "U2")).thenReturn(SlackMessageService.Standing.MEMBER);
         when(slack.memberPageOnce(grant, CHANNEL, null, 200))
                 .thenReturn(new SlackMessageService.MemberPage(List.of("U1"), null));
+
+        for (var member : List.of("U1", "U2"))
+            WorkspaceTestFixtures.inWorkspace(
+                    fixtureRows,
+                    ws,
+                    bound -> bound.update(
+                            "INSERT INTO slack.team_member(workspace_id,connection_id,slack_team_id,slack_user_id,guest) VALUES (?,?,?,?,false)",
+                            ws,
+                            source,
+                            TEAM,
+                            member));
+        WorkspaceTestFixtures.inWorkspace(
+                fixtureRows,
+                ws,
+                bound -> bound.update(
+                        "INSERT INTO slack.channel_member(workspace_id,connection_id,slack_team_id,slack_channel_id,slack_user_id) VALUES (?,?,?,?,'U1')",
+                        ws,
+                        source,
+                        TEAM,
+                        CHANNEL));
+        fixtureRows.update(
+                "UPDATE slack.channel SET team_members_complete=true,members_complete=true,readers_notice_at=now() WHERE workspace_id=? AND connection_id=?",
+                ws,
+                source);
 
         String root = Instant.now().minusSeconds(86_400).getEpochSecond() + ".000001";
         OrganizationJobs.workspace(ws).run(() -> {
