@@ -304,7 +304,7 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
     void shouldNotCreateAPurgedBudgetAgainWhenAProviderAnswersLate() {
         long workspace = workspace("hold-purge", "1.00", null);
         UUID id = Objects.requireNonNull(open(workspace, SHARED, DIME).call());
-        transactions.executeWithoutResult(tx -> budgets.purge(workspace));
+        transactions.executeWithoutResult(tx -> budgets.deleteWorkspaceData(workspace));
         transactions.executeWithoutResult(
                 tx -> recorder.complete(id, workspace, new LlmUsageEvent.CallUsage(1, 0, 0, 0, 0, 0)));
         assertThat(jdbc.queryForList("SELECT purse FROM public.llm_workspace_budgets(?, NULL)", workspace))

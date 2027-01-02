@@ -17,7 +17,7 @@
 # server	platform	tenancy web runtime security telemetry audit persistence storage jobs testmode backup egress privacy	-
 # server	accounts	account identities sessions signin clients privacy	platform
 # server	organizations	organization workspaces membership privacy	platform accounts
-# server	ai	providers models usage budgets privacy	platform accounts organizations
+# server	ai	providers models usage budgets	platform accounts organizations
 # server	context	connections entities sync,access evidence queries commands integrations privacy	platform accounts organizations
 # server	notifications	subscriptions delivery privacy	platform accounts organizations context
 # server	learning	material competencies catalog privacy	platform accounts organizations context

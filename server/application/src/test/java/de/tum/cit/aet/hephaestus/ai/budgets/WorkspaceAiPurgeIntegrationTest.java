@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.ai;
+package de.tum.cit.aet.hephaestus.ai.budgets;
 
 import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeFixture.purgeIdle;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -27,15 +27,21 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleServ
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
-class AgentWorkspacePurgeIntegrationTest extends BaseIntegrationTest {
+class WorkspaceAiPurgeIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate jdbc;
 
     @Autowired
     private SystemSecrets systemSecrets;
@@ -78,14 +84,16 @@ class AgentWorkspacePurgeIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldEraseWorkspaceAgentContentAndCredentialsButRetainAccounting() {
+    void shouldEraseWorkspaceModelsCredentialsAndBudgetsButRetainAccounting() {
         Workspace purgedWorkspace = workspaceRepository.save(TestEntities.activeWorkspace("agent-purge"));
         Workspace otherWorkspace = workspaceRepository.save(TestEntities.activeWorkspace("agent-keep"));
-        UUID purgedUsage = seedAgentData(purgedWorkspace, "purge");
-        UUID otherUsage = seedAgentData(otherWorkspace, "keep");
+        UUID purgedUsage = seedWorkspaceData(purgedWorkspace, "purge");
+        UUID otherUsage = seedWorkspaceData(otherWorkspace, "keep");
 
         purgeIdle(lifecycleService, purgedWorkspace.getWorkspaceSlug());
 
+        assertBudgetCount(purgedWorkspace, 0);
+        assertBudgetCount(otherWorkspace, 2);
         assertThat(bindingRepository.findByWorkspaceId(purgedWorkspace.getId())).isEmpty();
         assertThat(modelRepository.findByWorkspaceId(purgedWorkspace.getId())).isEmpty();
         assertThat(connectionRepository.findByWorkspaceId(purgedWorkspace.getId()))
@@ -105,7 +113,18 @@ class AgentWorkspacePurgeIntegrationTest extends BaseIntegrationTest {
         assertThat(instanceModelRepository.findById(sharedModel.getId())).isPresent();
     }
 
-    private UUID seedAgentData(Workspace workspace, String suffix) {
+    private void assertBudgetCount(Workspace workspace, int expected) {
+        WorkspaceTestFixtures.inWorkspace(
+                jdbc,
+                workspace.getId(),
+                bound -> assertThat(bound.queryForList(
+                                "SELECT purse FROM llm_budget WHERE workspace_id = ?", workspace.getId()))
+                        .hasSize(expected));
+    }
+
+    private UUID seedWorkspaceData(Workspace workspace, String suffix) {
+        WorkspaceTestFixtures.chooseTestBudgets(jdbc, workspace.getId());
+        assertBudgetCount(workspace, 2);
         WorkspaceLlmConnection connection = new WorkspaceLlmConnection();
         connection.setWorkspaceId(workspace.getId());
         connection.setSlug("connection-" + suffix);

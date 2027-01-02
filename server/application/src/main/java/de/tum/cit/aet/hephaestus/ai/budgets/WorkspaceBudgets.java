@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.ai.models.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.ai.providers.runtime.SessionWaits;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceCreatedEvent;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspacePurgeContributor;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
@@ -25,7 +26,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 @Service
 @OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
-public class WorkspaceBudgets {
+public class WorkspaceBudgets implements WorkspacePurgeContributor {
     private final ApplicationEventPublisher events;
     private final LlmBudgetRepository budgets;
     private final InstanceLlmSettingsService settings;
@@ -47,9 +48,16 @@ public class WorkspaceBudgets {
         budgets.choose(event.workspaceId(), "WORKSPACE", null, null);
     }
 
+    /** After the reviews settle their open calls and before the workspace loses its models. */
+    @Override
+    public int getOrder() {
+        return -52;
+    }
+
     /** A personal space is deleted under its account binding. The foreign key removes its budgets. */
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void purge(long workspaceId) {
+    public void deleteWorkspaceData(Long workspaceId) {
         if (workspaces
                 .find(workspaceId)
                 .filter(workspace -> !workspace.personal())
