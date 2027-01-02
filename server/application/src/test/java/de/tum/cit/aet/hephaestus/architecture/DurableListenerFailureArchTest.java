@@ -112,7 +112,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                             "The walk sees only catches in this class. SessionReviews turns each of these into an"
                                     + " answer, and the listener ends with it")),
             Map.entry(
-                    "mentoring.integrations.slack.events.SlackPersonErasureService.onOptOutCheckErasure(mentoring.integrations.slack.events.SlackPersonErasureService$OptOutCheckErasure)",
+                    "context.integrations.slack.entities.lifecycle.SlackPersonErasureService.onOptOutCheckErasure(context.integrations.slack.entities.lifecycle.SlackPersonErasureService$OptOutCheckErasure)",
                     new Escape(
                             Set.of(
                                     "platform.privacy.spi.PersonDataCopyUnresolved",
@@ -125,7 +125,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     + " ends. This erasure ends only item reviews of threads, and ProductItemQuery"
                                     + " reads no source for the version of a thread, but the walk cannot tell")),
             Map.entry(
-                    "mentoring.integrations.slack.interactivity.SlackInteractivityHandler.onOptOutConfirmation(mentoring.integrations.slack.interactivity.SlackInteractivityHandler$OptOutConfirmation)",
+                    "context.integrations.slack.commands.interactivity.SlackInteractivityHandler.onOptOutConfirmation(context.integrations.slack.commands.interactivity.SlackInteractivityHandler$OptOutConfirmation)",
                     new Escape(
                             Set.of(
                                     "mentoring.conversations.turn.exception.ConversationRefusedException",

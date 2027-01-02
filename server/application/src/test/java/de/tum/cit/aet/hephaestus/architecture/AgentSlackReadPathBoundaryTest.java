@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
-import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.ai.models.LlmModel;
@@ -25,8 +24,8 @@ import org.junit.jupiter.api.Test;
  *
  * <p>The {@code agent} module consumes settled Slack conversation threads only through the
  * {@code context.entities.items.chat.item} SPIs ({@code ThreadProjection} and
- * {@code ThreadCandidateSource}), which {@code mentoring.integrations.slack} implements. The agent never imports an {@code mentoring.integrations.slack} type
- * ({@link PracticeReviewModuleBoundaryTest} forbids it for the agent module). The agent must also:
+ * {@code ThreadCandidateSource}), which {@code context.integrations.slack} implements. The agent never imports a type of
+ * that package ({@link PracticeReviewModuleBoundaryTest} forbids it for the agent module). The agent must also:
  *
  * <ul>
  *   <li>never open a raw-SQL tunnel back into Slack's private schema through a raw SQL string naming a
@@ -44,11 +43,6 @@ class AgentSlackReadPathBoundaryTest extends HephaestusArchitectureTest {
      * so it also catches multi-line text-block SQL. */
     private static final Pattern SLACK_TABLE_IN_SQL =
             Pattern.compile("(?is)\\b(from|join|into|update)\\s+slack\\.(thread|message|channel)\\b");
-
-    private static final Path MENTOR = Path.of("src/main/java", (BASE_PACKAGE + ".mentoring").replace('.', '/'));
-
-    /** The owner of the tables. It lies inside the Mentor, whose other folders must use its ports. */
-    private static final Path SLACK = MENTOR.resolve("integrations/slack");
 
     @Test
     @DisplayName("the slack_* SQL detector matches real tunnels and ignores JSON-key / javadoc lookalikes")
@@ -87,13 +81,12 @@ class AgentSlackReadPathBoundaryTest extends HephaestusArchitectureTest {
     void agentSourcesDoNotNameSlackTablesInSql() throws IOException {
         var offenders = new ArrayList<Path>();
         for (Path source : agentSources()) {
-            if (source.startsWith(SLACK)) continue;
             if (SLACK_TABLE_IN_SQL.matcher(Files.readString(source)).find()) offenders.add(source);
         }
         assertThat(offenders)
                 .as("agent source files must not embed raw SQL against Slack's private tables "
                         + "(slack.thread/slack.message/slack.channel) — read them through the "
-                        + "context.entities.items.chat.item SPIs implemented by mentoring.integrations.slack")
+                        + "context.entities.items.chat.item SPIs implemented by context.integrations.slack")
                 .isEmpty();
     }
 

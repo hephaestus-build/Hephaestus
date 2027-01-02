@@ -82,10 +82,9 @@ final class TableOwners {
             Map.entry("outline.group", "context"),
             Map.entry("outline.group_membership", "context"),
             Map.entry("outline.revision", "context"),
-            // The Slack tables of channels and messages belong to Work, whose package this still is.
-            Map.entry("slack.channel_member", "mentoring.integrations.slack.domain"),
-            Map.entry("slack.team_member", "mentoring.integrations.slack.domain"),
-            Map.entry("slack.direct_message_grant", "mentoring"),
+            Map.entry("slack.channel_member", "context"),
+            Map.entry("slack.team_member", "context"),
+            Map.entry("slack.direct_message_grant", "context"),
             Map.entry("personal_message_delivery", "mentoring"),
             Map.entry("personal_message_place", "mentoring"));
 

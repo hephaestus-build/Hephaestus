@@ -54,7 +54,7 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                             "platform.audit.auth.AuthEventWriter.writeInCurrentTransaction",
                             false)),
             Map.entry(
-                    "mentoring.integrations.slack.sync.SlackChannelSyncRequest.onChannelConsentActivated",
+                    "context.integrations.slack.access.channel.SlackChannelSyncRequest.onChannelConsentActivated",
                     new Repair(
                             RepairKind.POLL,
                             "SyncRuns.tick asks the Slack runner which active channels still wait for their first read.",

@@ -57,6 +57,11 @@ class WorkspacesAdapter implements Workspaces {
     }
 
     @Override
+    public List<Long> idsOfOrganization() {
+        return workspaces.findIdsOfOrganization();
+    }
+
+    @Override
     public Optional<Long> personalId(long accountId) {
         return workspaces.findPersonalSpaceId(accountId);
     }

@@ -2,9 +2,9 @@
 # Each entry identifies one occurrence. Remove the entry when its comparison is bound or removed.
 # Locations point to the query method, SQL literal, or changelog predicate.
 
-# src/main/java/de/tum/cit/aet/hephaestus/mentoring/integrations/slack/adapter/IntegrationSlackPersonDataCatalog.java:159 i.subject=
+# src/main/java/de/tum/cit/aet/hephaestus/context/integrations/slack/privacy/adapter/IntegrationSlackPersonDataCatalog.java:159 i.subject=
 # The channel of the message has the same server as the identity.
-src/main/java/de/tum/cit/aet/hephaestus/mentoring/integrations/slack/adapter/IntegrationSlackPersonDataCatalog.java | i.subject= | 4cc0dc4d3098c9ef1673099b2139d7fc4b9fcb446934bb435569c59215c48c8d
+src/main/java/de/tum/cit/aet/hephaestus/context/integrations/slack/privacy/adapter/IntegrationSlackPersonDataCatalog.java | i.subject= | 4cc0dc4d3098c9ef1673099b2139d7fc4b9fcb446934bb435569c59215c48c8d
 
 # src/main/java/de/tum/cit/aet/hephaestus/context/integrations/github/entities/items/issuetype/IssueTypeRepository.java:14 OrganizationIdAndNativeId
 # The organization id is the key of our own row. That row has one provider, and (organization_id, native_id) is unique.

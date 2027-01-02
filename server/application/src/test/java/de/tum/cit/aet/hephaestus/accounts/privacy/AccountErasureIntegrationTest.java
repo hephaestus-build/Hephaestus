@@ -56,7 +56,13 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.connections.install
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.installation.InstallationData;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.installation.VerifiedInstallation;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.commands.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackMessage;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackMessageRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackThread;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.context.privacy.scm.ScmRestrictedIdentitySweep;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventStore;
@@ -71,12 +77,6 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackReposi
 import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.ConversationRefusal;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessage;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThread;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipRepository;

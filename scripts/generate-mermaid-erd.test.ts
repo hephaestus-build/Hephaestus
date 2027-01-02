@@ -137,7 +137,7 @@ await describe("readModuleOwnership", async () => {
 			"context/entities/items/Item.java": '@Table(name = "item")',
 			"context/connections/Connection.java": '@Table(name = "connection")',
 			"context/integrations/github/Commit.java": '@Table(schema = "github", name = "commit")',
-			"mentoring/integrations/slack/Reply.java": '@Table(schema = "slack", name = "reply")',
+			"context/integrations/slack/Reply.java": '@Table(schema = "slack", name = "reply")',
 			"plans/definitions/Plan.java": '@Table(name = "plan")',
 		};
 		for (const [file, source] of Object.entries(sources)) {
@@ -166,7 +166,7 @@ await describe("readModuleOwnership", async () => {
 			["context-connections.mmd", "Connection"],
 			["context-entities.mmd", "Item"],
 			["context-integrations.mmd", "GithubCommit"],
-			["mentoring-integrations.mmd", "SlackReply"],
+			["context-integrations.mmd", "SlackReply"],
 			["plans.mmd", "Plan"],
 			["without-entity.mmd", "Shedlock"],
 		]);

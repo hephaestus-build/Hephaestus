@@ -20,10 +20,10 @@ import de.tum.cit.aet.hephaestus.context.evidence.submission.adapter.CapturedWor
 import de.tum.cit.aet.hephaestus.context.evidence.submission.capture.CapturedVersionFacts;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.documentation.OutlineDocumentPermission;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.item.DocumentItemSource;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item.ThreadItemSource;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadProjector;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackMessageRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.queries.item.SlackThreadProjector;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.queries.item.ThreadItemSource;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import java.util.Optional;

@@ -40,11 +40,11 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackReq
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.credential.SlackGrants;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.credential.SlackTokenAnswer;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.credential.SlackTokenAnswers;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackAccess;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.queries.item.SlackReplies;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.sync.webhook.SlackMessageEvents;
 import de.tum.cit.aet.hephaestus.context.sync.MutableClock;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackAccess;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item.SlackReplies;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook.SlackMessageEvents;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;

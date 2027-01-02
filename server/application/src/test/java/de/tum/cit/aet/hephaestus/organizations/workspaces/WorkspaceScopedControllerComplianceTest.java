@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.organizations.workspaces;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.ConnectionChannelController;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.access.channel.ConnectionChannelController;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceScopedController;
 import de.tum.cit.aet.hephaestus.testconfig.ApplicationClasses;

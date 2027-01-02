@@ -35,7 +35,7 @@ class MentoringModulesTest extends HephaestusArchitectureTest {
         assertThat(COVERED_BEFORE).allMatch(name -> holds("mentoring." + name));
         assertThat(names(JavaClass::getPackageName).stream().filter(name -> !MentoringModules.holds(name)))
                 .isNotEmpty()
-                .allMatch(name -> Stream.of(ARRIVED, Set.of(MentoringModules.PRIVACY), MentoringModules.INTEGRATIONS)
+                .allMatch(name -> Stream.of(ARRIVED, Set.of(MentoringModules.PRIVACY))
                         .flatMap(Set::stream)
                         .map(skipped -> BASE_PACKAGE + "." + skipped)
                         .anyMatch(skipped -> name.equals(skipped) || name.startsWith(skipped + ".")));
@@ -47,9 +47,9 @@ class MentoringModulesTest extends HephaestusArchitectureTest {
         assertThat(holds("mentoring.conversations.settings")).isTrue();
         assertThat(holds("mentoring.unheard")).isTrue();
         assertThat(holds("mentoring.integrations.unheard")).isTrue();
-        assertThat(holds("mentoring.integrations.slackfeed")).isTrue();
+        assertThat(holds("mentoring.integrations.slack")).isTrue();
         assertThat(holds("mentoring.slack")).isTrue();
-        assertThat(holds("mentoring.integrations.slack.unheard")).isFalse();
+        assertThat(holds("context.integrations.slack.commands")).isFalse();
         assertThat(holds("mentoringfeed")).isFalse();
     }
 
@@ -73,10 +73,8 @@ class MentoringModulesTest extends HephaestusArchitectureTest {
     void shouldListOnlyPackagesAndClassesThatExist() {
         assertThat(MentoringModules.withoutCode(ARRIVED, names(JavaClass::getName)))
                 .isEmpty();
-        assertThat(MentoringModules.withoutCode(MentoringModules.INTEGRATIONS, names(JavaClass::getName)))
-                .isEmpty();
         assertThat(MentoringModules.withoutCode(
-                        Set.of("mentoring.integrations.slack", "mentoring.gone", "mentoring.conversations.review.Gone"),
+                        Set.of("mentoring.sessions", "mentoring.gone", "mentoring.conversations.review.Gone"),
                         names(JavaClass::getName)))
                 .containsExactly("mentoring.conversations.review.Gone", "mentoring.gone");
     }

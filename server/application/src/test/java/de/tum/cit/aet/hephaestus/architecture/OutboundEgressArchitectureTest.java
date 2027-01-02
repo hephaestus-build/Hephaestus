@@ -35,7 +35,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.connections.client.
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabCalls;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.credential.GitLabTokenRotationClient;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.webhooks.ingress.GitLabWebhookClient;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailAdapter;
 import jakarta.mail.Transport;
 import java.net.HttpURLConnection;
@@ -212,7 +212,8 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                         "..context.integrations.github.connections.credential..",
                         "..context.integrations.github.sync.webhooks.ingress..",
                         "..context.integrations.github.entities.items.app..",
-                        "..context.integrations.slack.connections..")
+                        "..context.integrations.slack.connections.client..",
+                        "..context.integrations.slack.connections.connection..")
                 .orShould()
                 .haveFullyQualifiedName(GitHubUserTokens.class.getName())
                 .orShould()

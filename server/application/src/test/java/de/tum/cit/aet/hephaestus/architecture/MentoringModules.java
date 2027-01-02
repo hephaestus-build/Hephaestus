@@ -31,18 +31,12 @@ final class MentoringModules {
      */
     static final String PRIVACY = "mentoring.privacy.adapter";
 
-    /**
-     * The tool folder that the rules for the Mentor's own code pass over, because it arrived with the moves. Do not add
-     * one: the rules cover a new tool folder from its first day.
-     */
-    static final Set<String> INTEGRATIONS = Set.of("mentoring.integrations.slack");
-
     static final DescribedPredicate<JavaClass> PERSON_DATA_ADAPTER =
             resideInAPackage(BASE_PACKAGE + "." + PRIVACY + "..");
 
     /**
      * The Mentor's own code: every package of the modules that did not arrive with the move, so also a new one, without
-     * the adapters of the privacy SPI and the tool folder of {@link #INTEGRATIONS}.
+     * the adapters of the privacy SPI.
      */
     static final DescribedPredicate<JavaClass> CODE =
             DescribedPredicate.describe("mentoring classes", type -> holds(type.getName()));
@@ -55,10 +49,7 @@ final class MentoringModules {
 
     /** Whether a package holds the Mentor's own code, or a class belongs to it. */
     static boolean holds(String name) {
-        return within(name, LAYERS)
-                && !within(name, ARRIVED)
-                && !within(name, Set.of(PRIVACY))
-                && !within(name, INTEGRATIONS);
+        return within(name, LAYERS) && !within(name, ARRIVED) && !within(name, Set.of(PRIVACY));
     }
 
     private static boolean within(String name, Collection<String> roots) {

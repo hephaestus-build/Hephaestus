@@ -11,9 +11,9 @@ import de.tum.cit.aet.hephaestus.context.commands.action.RestoreBarrierReport.Re
 import de.tum.cit.aet.hephaestus.context.commands.action.RestoreBarrierReport.State;
 import de.tum.cit.aet.hephaestus.context.commands.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackSendAction;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.access.channel.SlackChannelJoinActions;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.access.channel.SlackConsentAnnouncement;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery.FeedbackSendAdapter;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelJoinActions;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackConsentAnnouncement;
 import de.tum.cit.aet.hephaestus.operations.recovery.RestoreBarrierAdminController.RestoreChecksStoppedDTO;
 import de.tum.cit.aet.hephaestus.operations.recovery.RestoreBarrierAdminController.StopRestoreChecksRequestDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;

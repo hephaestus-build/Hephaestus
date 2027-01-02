@@ -19,12 +19,12 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.team
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.team.membership.TeamMembership;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.team.membership.TeamMembershipRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.commands.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.EntryKey;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.People;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Place;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.TogetherCalls;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalSessionOperations;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;

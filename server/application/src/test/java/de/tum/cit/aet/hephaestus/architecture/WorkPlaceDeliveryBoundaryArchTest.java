@@ -27,12 +27,12 @@ import de.tum.cit.aet.hephaestus.context.commands.spi.SummaryCommentWriter;
 import de.tum.cit.aet.hephaestus.context.commands.spi.SummaryReceipt;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabMergeRequestDescriptor;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.commands.conversation.SlackNotice;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.commands.conversation.SlackNoticeActions;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.board.BoardFeedbackStore;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.BoardFeedbackDoor;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackSendQueue;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackNotice;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackNoticeActions;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewCompleted;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.BoardFeedbackPort;
 import java.io.IOException;
@@ -69,7 +69,7 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
     private static final String CORE_ACTION = BASE_PACKAGE + ".context.commands.action.";
     private static final String DELIVERY = BASE_PACKAGE + ".mentoring.conversations.feedback.";
 
-    private static final String SLACK = BASE_PACKAGE + ".mentoring.integrations.slack.";
+    private static final String SLACK = BASE_PACKAGE + ".context.integrations.slack.";
     private static final String WORK_ITEMS = BASE_PACKAGE + ".context.entities.items.scm.domain.item.";
 
     /**
@@ -97,12 +97,12 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
                     Set.of("enqueue", "startMessage"),
                     Set.of(DELIVERY + "SessionComments")),
             new Door(
-                    SLACK + "conversation.SlackNoticeActions",
+                    SLACK + "commands.conversation.SlackNoticeActions",
                     Set.of("reply"),
                     // The answer of a person's personal session, in their direct message.
-                    Set.of(SLACK + "conversation.")),
+                    Set.of(SLACK + "commands.conversation.")),
             new Door(
-                    SLACK + "messaging.SlackInteractiveReplyAdapter",
+                    SLACK + "commands.messaging.SlackInteractiveReplyAdapter",
                     Set.of("sendEphemeralForWorkspace", "sendEphemeralForTeam"),
                     Set.of()));
 
@@ -123,16 +123,16 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
             "SLACK_NOTICE",
             Set.of(
                     CORE_ACTION + "SlackMessageAdapter",
-                    SLACK + "conversation.SlackNoticeActions",
-                    SLACK + "conversation.SlackMessageContent",
-                    SLACK + "conversation.SlackMessageConfiguration",
-                    SLACK + "retention.SlackDataEraser"),
+                    SLACK + "commands.conversation.SlackNoticeActions",
+                    SLACK + "commands.conversation.SlackMessageContent",
+                    SLACK + "commands.conversation.SlackMessageConfiguration",
+                    SLACK + "privacy.retention.SlackDataEraser"),
             "SLACK_REMOVE",
             Set.of(
                     CORE_ACTION + "SlackMessageAdapter",
-                    SLACK + "conversation.SlackMessageContent",
-                    SLACK + "conversation.SlackMessageConfiguration",
-                    SLACK + "conversation.SlackReplyRemovals"));
+                    SLACK + "commands.conversation.SlackMessageContent",
+                    SLACK + "commands.conversation.SlackMessageConfiguration",
+                    SLACK + "commands.conversation.SlackReplyRemovals"));
 
     /** A legacy path that may call a door until its checkpoint removes it. Nested classes of the caller count too. */
     record Exemption(String caller, String path, String checkpoint) {}
@@ -150,16 +150,16 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
 
     static final List<StatusText> STATUS_TEXT = List.of(
             new StatusText(
-                    SLACK + "events.SlackConversationService",
+                    SLACK + "commands.conversation.SlackConversationService",
                     Set.of("SlackInteractiveReplyAdapter.sendEphemeralForWorkspace", "SlackNoticeActions.reply"),
                     "the input guard's refusals and replies in a Slack direct message, the account-link notice and the"
                             + " membership notices"),
             new StatusText(
-                    SLACK + "events.SlackChannelJoinNoticeHandler",
+                    SLACK + "commands.events.SlackChannelJoinNoticeHandler",
                     Set.of("SlackInteractiveReplyAdapter.sendEphemeralForWorkspace"),
                     "the consent notice to a person who joins a read channel"),
             new StatusText(
-                    SLACK + "interactivity.SlackInteractivityHandler",
+                    SLACK + "commands.interactivity.SlackInteractivityHandler",
                     Set.of(
                             "SlackInteractiveReplyAdapter.sendEphemeralForTeam",
                             "SlackInteractiveReplyAdapter.sendEphemeralForWorkspace"),

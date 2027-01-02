@@ -47,10 +47,10 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     "de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventReceiver", RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.context.sync.inbox.InboxArrivals", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook.SlackMessageAdmission",
+                    "de.tum.cit.aet.hephaestus.context.integrations.slack.sync.webhook.SlackMessageAdmission",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.mentoring.integrations.slack.interactivity.SlackInteractivityHandler",
+                    "de.tum.cit.aet.hephaestus.context.integrations.slack.commands.interactivity.SlackInteractivityHandler",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.platform.runtime.ServerSchedulingConfig", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
@@ -129,13 +129,13 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     "de.tum.cit.aet.hephaestus.context.integrations.github.connections.installation.GitHubInstallationRecheck",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackDataEraser",
+                    "de.tum.cit.aet.hephaestus.context.integrations.slack.privacy.retention.SlackDataEraser",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackRetentionPurger",
+                    "de.tum.cit.aet.hephaestus.context.integrations.slack.privacy.retention.SlackRetentionPurger",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackPurgeContributor",
+                    "de.tum.cit.aet.hephaestus.context.integrations.slack.privacy.retention.SlackPurgeContributor",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.installation.GitHubInstallationTargetEventHandler",
@@ -161,7 +161,7 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
             Map.entry(
                     "de.tum.cit.aet.hephaestus.accounts.audit.AdminConfigAuditController", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.mentoring.integrations.slack.sync.status.SlackSync",
+                    "de.tum.cit.aet.hephaestus.context.integrations.slack.declaration.SlackSync",
                     RuntimeRole.SERVER_PROPERTY),
             // WorkspaceContextFilter lives outside accounts.auth, so allAuthStereotypeBeansAreServerGated()
             // doesn't cover it — pin it here. (The accounts.auth beans are covered by that structural test.)
@@ -200,10 +200,10 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     "de.tum.cit.aet.hephaestus.context.integrations.slack.connections.connection.SlackOAuthClient",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.ConnectionChannelController",
+                    "de.tum.cit.aet.hephaestus.context.integrations.slack.access.channel.ConnectionChannelController",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.ConnectionReadersNoticeController",
+                    "de.tum.cit.aet.hephaestus.context.integrations.slack.commands.channel.ConnectionReadersNoticeController",
                     RuntimeRole.SERVER_PROPERTY),
             // Outline admin/connect surface — server-only, mirroring the Slack entries above.
             Map.entry(

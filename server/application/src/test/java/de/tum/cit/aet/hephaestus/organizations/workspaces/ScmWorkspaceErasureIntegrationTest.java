@@ -38,14 +38,14 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repo
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.team.Team;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.team.TeamRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackThread;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJobStatus;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJobType;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThread;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;

@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection
 import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.context.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.context.connections.connection.StoredCredentials;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelConsentService;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.access.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;

@@ -246,7 +246,7 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeDependent.PRACTICE_CHECK,
                     Action.KEEP,
                     List.of(
-                            "mentoring.integrations.slack.events.SlackIngestServiceTest#"
+                            "context.integrations.slack.sync.events.SlackIngestServiceTest#"
                                     + "eraseChannel_revokesConsentErasesDerivedFeedbackAndDeletesStoredContentPromptly",
                             DERIVED_RESULTS + "shouldEraseOnlyTheRowsOfTheEndedWorkUnlessItsToolDeletedIt",
                             DERIVED_RESULTS + "shouldEraseOnlyTheRowsOfTheWorkThatTheEndedConnectionBrought"),

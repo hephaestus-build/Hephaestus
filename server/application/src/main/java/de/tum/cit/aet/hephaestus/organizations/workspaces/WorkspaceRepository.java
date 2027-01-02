@@ -150,6 +150,11 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     List<Long> findIds();
 
     @Query(
+            value = "SELECT id FROM workspace WHERE organization_id=current_organization() ORDER BY id",
+            nativeQuery = true)
+    List<Long> findIdsOfOrganization();
+
+    @Query(
             value =
                     "SELECT id FROM workspace WHERE organization_id=current_organization() AND status <> 'PURGED' ORDER BY id",
             nativeQuery = true)

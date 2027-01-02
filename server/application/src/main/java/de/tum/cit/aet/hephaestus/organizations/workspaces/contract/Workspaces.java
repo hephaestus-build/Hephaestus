@@ -18,5 +18,8 @@ public interface Workspaces {
     /** Includes suspended and purged workspaces that can still have data to erase. */
     List<Long> allIds();
 
+    /** Each workspace of the bound organization in every state, in the order of its ID. */
+    List<Long> idsOfOrganization();
+
     Optional<Long> personalId(long accountId);
 }

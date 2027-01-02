@@ -114,7 +114,6 @@ folder learning/files | Learning
 folder learning/practice | Learning
 folder learning/spi | Learning
 folder learning/version | Learning
-folder mentoring/integrations | Mentoring
 learning.catalog.BundledPracticeCatalog -> learning.practice.GroupDefinition | Learning
 learning.catalog.BundledPracticeCatalog -> learning.version.CatalogPracticeDocument | Learning
 learning.catalog.BundledPracticeCatalogLoader -> learning.files.ShippedPractices | Learning
@@ -640,13 +639,3 @@ learning.version.dto.VersionWorkflowDTO -> learning.contract.WorkflowContentDTO 
 learning.version.dto.WorkflowPackageDTO -> learning.contract.PinnedWorkflow | Learning
 learning.version.dto.WorkflowPackageDTO -> learning.contract.WorkflowContentDTO | Learning
 learning.version.dto.WorkflowPackageDTO -> learning.contract.WorkflowMetaDTO | Learning
-mentoring.integrations.slack.conversation.SlackConversationPosts -> context.integrations.slack.connections.SlackRequests | Mentoring
-mentoring.integrations.slack.events.SlackChannelErasure -> context.integrations.slack.connections.SlackEventResources | Mentoring
-mentoring.integrations.slack.events.SlackConversationWrites -> context.integrations.slack.connections.SlackEventResources | Mentoring
-mentoring.integrations.slack.item.SlackFiles -> context.integrations.slack.connections.SlackCalls | Mentoring
-mentoring.integrations.slack.item.SlackIntegration -> context.integrations.slack.connections.SlackRequests | Mentoring
-mentoring.integrations.slack.item.SlackReplies -> context.integrations.slack.connections.SlackRequests | Mentoring
-mentoring.integrations.slack.messaging.SlackBackoff -> context.integrations.slack.connections.SlackCalls | Mentoring
-mentoring.integrations.slack.messaging.SlackMessageService -> context.integrations.slack.connections.SlackCalls | Mentoring
-mentoring.integrations.slack.sync.status.SlackConnectionSyncStateProvider -> context.integrations.slack.connections.SlackCalls | Mentoring
-mentoring.integrations.slack.webhook.SlackMessageEvents -> context.integrations.slack.connections.SlackRequests | Mentoring

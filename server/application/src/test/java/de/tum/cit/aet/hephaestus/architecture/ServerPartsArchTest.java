@@ -68,13 +68,7 @@ class ServerPartsArchTest extends HephaestusArchitectureTest {
     void shouldRemoveFilesThatHaveLeftTheirOldPackages() {
         var root = Path.of("src/main/java", BASE_PACKAGE.replace('.', '/'));
 
-        Map.of(
-                        "review-cases",
-                        "reviews/",
-                        "learning-workflows",
-                        "learning/",
-                        "mentoring-slack",
-                        "mentoring/integrations/slack/")
+        Map.of("review-cases", "reviews/", "learning-workflows", "learning/")
                 .forEach((list, prefix) -> assertThat(LegacyBoundaryBaseline.listed(list))
                         .allSatisfy(name -> {
                             assertThat(name).startsWith(prefix).endsWith(".java");
@@ -151,14 +145,9 @@ class ServerPartsArchTest extends HephaestusArchitectureTest {
                 .filter(use -> use.used().equals(ItemReadRule.class.getName()))
                 .map(Use::user)
                 .collect(Collectors.toSet());
-        assertThat(users).isNotEmpty().allSatisfy(user -> {
-            if (user.equals(name("mentoring.integrations.slack.item.ThreadItemSource"))) {
-                assertThat(LegacyBoundaryBaseline.listed("mentoring-slack"))
-                        .contains("mentoring/integrations/slack/item/ThreadItemSource.java");
-            } else {
-                assertThat(modules.moduleOf(user)).as(user).contains("context");
-            }
-        });
+        assertThat(users)
+                .isNotEmpty()
+                .allSatisfy(user -> assertThat(modules.moduleOf(user)).as(user).contains("context"));
     }
 
     @Test

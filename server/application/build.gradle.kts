@@ -943,7 +943,7 @@ tasks.jacocoTestCoverageVerification {
             element = "PACKAGE"
             includes =
                 listOf(
-                    "de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook",
+                    "de.tum.cit.aet.hephaestus.context.integrations.slack.sync.webhook",
                     "de.tum.cit.aet.hephaestus.context.integrations.slack.sync.webhooks.ingress",
                     "de.tum.cit.aet.hephaestus.context.evidence",
                 )

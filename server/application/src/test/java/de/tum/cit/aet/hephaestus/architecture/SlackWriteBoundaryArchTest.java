@@ -15,8 +15,8 @@ import com.slack.api.util.http.SlackHttpClient;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.context.commands.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackInteractiveReplyAdapter;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.commands.messaging.SlackInteractiveReplyAdapter;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messaging.SlackMessageService;
 import org.junit.jupiter.api.Test;
 
 /** Enforces the effect boundary owned by {@code docs/contributor/outbox.mdx#effect-boundary}. */
@@ -72,13 +72,17 @@ class SlackWriteBoundaryArchTest extends HephaestusArchitectureTest {
     void shouldKeepTheSlackTokenInsideConnections() {
         noClasses()
                 .that()
-                .resideInAnyPackage("..hephaestus.mentoring..", "..hephaestus.profile..")
+                .resideInAnyPackage(
+                        "..hephaestus.mentoring..",
+                        "..hephaestus.profile..",
+                        "..context.integrations.slack.[access|commands|declaration|entities|privacy|queries|sync]..",
+                        "..context.integrations.slack.connections.messaging..")
                 .should()
                 .dependOnClassesThat(assignableTo(CredentialBundle.class)
                         .or(resideInAnyPackage(
                                 "..context.integrations.slack.connections.credential..",
                                 "..context.integrations.slack.connections.client..")))
-                .because("Mentor names a connection, and SlackCalls reads its token for each call")
+                .because("the caller names a connection, and SlackCalls reads its token for each call")
                 .check(classes);
     }
 

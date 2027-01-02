@@ -167,8 +167,7 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
                             BASE_PACKAGE + ".mentoring.sessions.web..",
                             BASE_PACKAGE + ".profile..",
                             BASE_PACKAGE + ".plans..",
-                            BASE_PACKAGE + ".mentoring.sessions.relationship..",
-                            BASE_PACKAGE + ".mentoring.integrations.slack..")
+                            BASE_PACKAGE + ".mentoring.sessions.relationship..")
                     .and(DescribedPredicate.describe(
                             "outside board feedback", type -> !BOARD_FEEDBACK.test(type.getBaseComponentType()))));
 

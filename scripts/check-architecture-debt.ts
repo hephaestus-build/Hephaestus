@@ -99,7 +99,6 @@ export function baselineCount(
 			"server-parts.txt",
 			"review-cases.txt",
 			"learning-workflows.txt",
-			"mentoring-slack.txt",
 			"server-tables.txt",
 			"server-database.txt",
 			"webapp-structure.txt",
@@ -112,7 +111,6 @@ export function baselineCount(
 				"server-parts.txt",
 				"review-cases.txt",
 				"learning-workflows.txt",
-				"mentoring-slack.txt",
 				"server-tables.txt",
 				"server-database.txt",
 			].includes(name) &&
@@ -153,7 +151,6 @@ const SHRINKS_FROM_ITS_FIRST_VERSION = new Set([
 	"server-parts.txt",
 	"review-cases.txt",
 	"learning-workflows.txt",
-	"mentoring-slack.txt",
 	"server-tables.txt",
 	"server-database.txt",
 	"webapp-structure.txt",
