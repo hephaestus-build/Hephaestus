@@ -2597,7 +2597,7 @@ DECLARE v public.review%ROWTYPE;
 BEGIN
  SELECT * INTO v FROM public.review WHERE id=NEW.review_id AND workspace_id=NEW.workspace_id;
  IF NOT FOUND THEN RAISE EXCEPTION 'result review is outside workspace' USING ERRCODE='23503'; END IF;
- IF v.kind='TRIAL' THEN RAISE EXCEPTION 'a trial review has no results' USING ERRCODE='23514'; END IF;
+ IF v.kind='TRIAL' THEN RAISE EXCEPTION 'a trial review has no checks' USING ERRCODE='23514'; END IF;
  IF NOT EXISTS(SELECT 1 FROM public.review_practice p WHERE p.review_id=NEW.review_id
       AND p.practice_id=NEW.practice_id AND p.workspace_id=NEW.workspace_id
       AND p.practice_version_id=NEW.practice_version_id) THEN
@@ -7547,12 +7547,14 @@ CREATE TABLE public.privacy_journal (
     entry_id uuid NOT NULL,
     kind character varying(32) NOT NULL,
     refs jsonb NOT NULL,
+    id_marks jsonb,
     shipped_at timestamp(6) with time zone,
     retention_observed_at timestamp(6) with time zone,
     requires_shipping boolean DEFAULT false NOT NULL,
     erasure_request_id uuid,
     shipping_attempted_at timestamp(6) with time zone,
     CONSTRAINT ck_privacy_journal_kind CHECK (((kind)::text = ANY ((ARRAY['ACCOUNT_ERASED'::character varying, 'PERSON_ERASED'::character varying, 'SLACK_REPLIES_SETTLED'::character varying, 'WORKSPACE_PURGED'::character varying, 'ORGANIZATION_ERASED'::character varying, 'WORKSPACE_DELETION_REQUESTED'::character varying, 'CONNECTION_REMOVED'::character varying, 'CONNECTION_KEPT'::character varying, 'CONNECTION_ERASED'::character varying, 'COLLECTION_ERASED'::character varying, 'NAMESPACE_ERASED'::character varying, 'CONVERSATION_DELETED'::character varying, 'SLACK_CHANNEL_ERASED'::character varying, 'SLACK_MESSAGE_CHANGED'::character varying, 'SLACK_PARTICIPANT_WITHDRAWN'::character varying, 'REPOSITORY_REMOVED'::character varying, 'RECORD_DELETED'::character varying, 'MEMBERSHIP_ENDED'::character varying, 'ACCOUNT_SUSPENDED'::character varying, 'SESSION_REVOKED'::character varying, 'CONSENT_WITHDRAWN'::character varying, 'LOGIN_PROVIDER_DELETED'::character varying, 'AI_CHOICE_NARROWED'::character varying, 'RESEARCH_DATASET_RELEASED'::character varying, 'RESEARCH_REMOVAL_OWED'::character varying, 'RESEARCH_REMOVAL_RECORDED'::character varying, 'RESEARCH_MAPPING_ERASED'::character varying])::text[]))),
+    CONSTRAINT ck_privacy_journal_id_marks CHECK (id_marks IS NULL OR jsonb_typeof(id_marks) = 'object'),
     CONSTRAINT ck_privacy_journal_refs CHECK ((jsonb_typeof(refs) = 'object'::text))
 );
 
@@ -10925,7 +10927,7 @@ ALTER TABLE github.pull_request ENABLE ALWAYS TRIGGER trg_pull_request_drops_rol
 REVOKE ALL ON FUNCTION github.pull_request_drops_rollup_contexts() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION github.pull_request_drops_rollup_contexts() TO hephaestus_app;
 
-CREATE TRIGGER trg_status_check_rollup_context_needs_rollup BEFORE INSERT OR UPDATE OF pull_request_id ON github.status_check_rollup_context
+CREATE TRIGGER trg_status_check_rollup_context_needs_rollup AFTER INSERT OR UPDATE OF pull_request_id ON github.status_check_rollup_context
     FOR EACH ROW EXECUTE FUNCTION github.status_check_rollup_context_needs_rollup();
 ALTER TABLE github.status_check_rollup_context ENABLE ALWAYS TRIGGER trg_status_check_rollup_context_needs_rollup;
 REVOKE ALL ON FUNCTION github.status_check_rollup_context_needs_rollup() FROM PUBLIC;
@@ -11048,10 +11050,10 @@ ALTER TABLE gitlab.merge_request ENABLE ALWAYS TRIGGER trg_merge_request_drops_p
 REVOKE ALL ON FUNCTION gitlab.merge_request_drops_pipeline_parts() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION gitlab.merge_request_drops_pipeline_parts() TO hephaestus_app;
 
-CREATE TRIGGER trg_pipeline_job_needs_pipeline BEFORE INSERT OR UPDATE OF merge_request_id ON gitlab.pipeline_job
+CREATE TRIGGER trg_pipeline_job_needs_pipeline AFTER INSERT OR UPDATE OF merge_request_id ON gitlab.pipeline_job
     FOR EACH ROW EXECUTE FUNCTION gitlab.pipeline_part_needs_pipeline();
 ALTER TABLE gitlab.pipeline_job ENABLE ALWAYS TRIGGER trg_pipeline_job_needs_pipeline;
-CREATE TRIGGER trg_pipeline_test_suite_needs_pipeline BEFORE INSERT OR UPDATE OF merge_request_id ON gitlab.pipeline_test_suite
+CREATE TRIGGER trg_pipeline_test_suite_needs_pipeline AFTER INSERT OR UPDATE OF merge_request_id ON gitlab.pipeline_test_suite
     FOR EACH ROW EXECUTE FUNCTION gitlab.pipeline_part_needs_pipeline();
 ALTER TABLE gitlab.pipeline_test_suite ENABLE ALWAYS TRIGGER trg_pipeline_test_suite_needs_pipeline;
 REVOKE ALL ON FUNCTION gitlab.pipeline_part_needs_pipeline() FROM PUBLIC;
@@ -14420,6 +14422,10 @@ $$;
 CREATE TRIGGER trg_item_event_change_skips_erased_user BEFORE INSERT OR UPDATE OF user_id ON public.item_event_change
     FOR EACH ROW EXECUTE FUNCTION public.item_event_change_skips_erased_user();
 ALTER TABLE public.item_event_change ENABLE ALWAYS TRIGGER trg_item_event_change_skips_erased_user;
+
+ALTER TABLE public.item_event ENABLE ROW LEVEL SECURITY;
+CREATE POLICY item_event_owner ON public.item_event TO hephaestus_app
+    USING (workspace_id = coalesce(public.current_owner_workspace(), workspace_id)) WITH CHECK (workspace_id = coalesce(public.current_owner_workspace(), workspace_id));
 
 ALTER TABLE public.item_event_change ENABLE ROW LEVEL SECURITY;
 CREATE POLICY item_event_change_owner ON public.item_event_change TO hephaestus_app

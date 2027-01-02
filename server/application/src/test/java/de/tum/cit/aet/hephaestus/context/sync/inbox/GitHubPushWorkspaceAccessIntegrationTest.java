@@ -222,15 +222,18 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
                 .satisfies(event -> assertThat(event.context().scopeId()).isEqualTo(personal.getId()));
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepAllThreeRolesErasedOnAPushWithoutACapture(@Autowired ErasedAddresses addresses) throws Exception {
-        appWorkspace();
-        tokenWorkspace(null);
-        long server = Objects.requireNonNull(
-                IdentityProviderFixtures.gitHub(providers).getId());
-        addresses.keep(server, "author@example.org");
-        addresses.keep(server, "committer@example.org");
-        addresses.keep(server, "coauthor@example.org");
+        fixtureSql.first().bind().run(() -> {
+            appWorkspace();
+            tokenWorkspace(null);
+            long server = Objects.requireNonNull(
+                    IdentityProviderFixtures.gitHub(providers).getId());
+            addresses.keep(server, "author@example.org");
+            addresses.keep(server, "committer@example.org");
+            addresses.keep(server, "coauthor@example.org");
+        });
         var payload = (ObjectNode)
                 mapper.readTree(new ClassPathResource("integrations/github/push.json").getContentAsByteArray());
         var commit = (ObjectNode) payload.path("commits").path(0);
@@ -240,12 +243,12 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
 
         receivePush(payload);
 
-        assertThat(jdbc.queryForList("""
+        assertThat(fixtureSql.first().bind().call(() -> jdbc.queryForList("""
                 SELECT ca.role FROM git.commit c JOIN git.commit_actor ca ON ca.commit_id=c.id
                 JOIN git.actor a ON a.id=ca.actor_id
                 WHERE c.repository_id=? AND c.sha=? AND c.text_erased AND c.message='' AND c.message_body IS NULL
                   AND a.erased AND a.name IS NULL AND a.email IS NULL
-                """, String.class, repositoryId, SHA))
+                """, String.class, repositoryId, SHA)))
                 .containsExactlyInAnyOrder("AUTHOR", "COMMITTER", "CO_AUTHOR");
     }
 

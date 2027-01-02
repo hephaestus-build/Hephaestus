@@ -35,7 +35,7 @@ class PrivacyJournalShippingTest {
         var mapper = new ObjectMapper();
         var id = UUID.randomUUID();
         var entry = new PrivacyJournalObject(
-                id, 11L, PrivacyJournalKind.RECORD_DELETED, mapper.createObjectNode(), Instant.EPOCH);
+                id, 11L, PrivacyJournalKind.RECORD_DELETED, mapper.createObjectNode(), Instant.EPOCH, null);
         when(jdbc.query(anyString(), ArgumentMatchers.<RowMapper<PrivacyJournalObject>>any(), eq(id)))
                 .thenReturn(List.of(entry));
         when(bucket.store(eq(entry.relativeKey()), any())).thenReturn(true);

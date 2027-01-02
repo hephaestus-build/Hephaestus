@@ -72,10 +72,11 @@ class RecoveryOrderTest {
     }
 
     private static Replay connectionFact(PrivacyJournalKind kind, long connectionId, @Nullable Instant recordedAt) {
-        return new Replay(UUID.randomUUID(), kind, Map.of("workspaceId", 3L, "connectionId", connectionId), recordedAt);
+        return new Replay(
+                UUID.randomUUID(), kind, Map.of("workspaceId", 3L, "connectionId", connectionId), recordedAt, null);
     }
 
     private static Replay replay(String entryId, PrivacyJournalKind kind, @Nullable Instant recordedAt) {
-        return new Replay(UUID.fromString(entryId), kind, Map.of(), recordedAt);
+        return new Replay(UUID.fromString(entryId), kind, Map.of(), recordedAt, null);
     }
 }

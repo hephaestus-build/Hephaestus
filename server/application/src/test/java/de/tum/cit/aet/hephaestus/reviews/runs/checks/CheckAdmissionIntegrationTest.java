@@ -322,15 +322,15 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var stores = TestDataOwner.contributors(catalogs).stream()
                 .filter(s ->
                         Set.of("review_person", "review_check", "review_item").contains(s.store()))
+                .map(personDataSteps::of)
                 .toList();
         assertThat(stores)
                 .extracting(PersonDataContributor::store)
                 .containsExactlyInAnyOrder("review_person", "review_check", "review_item");
         new TransactionTemplate(transactions).executeWithoutResult(tx -> {
-            owners.ofJob(bob);
             var frozen = stores.stream().map(s -> s.select(scope)).toList();
             for (int i = 0; i < stores.size(); i++) {
-                var contributor = (PersonDataCatalog.Store) stores.get(i);
+                var contributor = stores.get(i);
                 var selection = frozen.get(i);
                 var rows = contributor.export(selection, scope);
                 if (contributor.store().equals("review_person")) {
@@ -1587,31 +1587,24 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .isEqualTo(Map.of(current.getId(), NoLongerHolds.NEWER_CHECK));
     }
 
-    /** The stored end is history: the work as it is now decides, and work that cannot be read proves nothing. */
+    /** The work as it is now decides, and work that cannot be read proves nothing. */
     @Test
-    void shouldJudgeAResultThatAnEarlierReleaseEndedByTheWorkAsItIsNow() {
+    void shouldJudgeACheckByTheWorkAsItIsNow() {
         var input = eventInput();
         long workspace = input.workspaceId();
-        var ended = data.check(
+        var check = data.check(
                 scenario,
                 CheckOutcome.NOT_MET,
                 Objects.requireNonNull(input.occurredAt()).minusSeconds(30));
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            jdbcTemplate.execute("SET LOCAL session_replication_role = replica");
-            jdbcTemplate.update(
-                    "UPDATE review_check SET ended_at = now(), end_reason = 'WORK_CHANGED' WHERE workspace_id = ? AND id = ?",
-                    workspace,
-                    ended.getId());
-        });
         var source = productItems.require(workspace, input.itemId());
 
         doReturn(Currentness.STALE).when(productItems).compareRevision(eq(source), any());
-        assertThat(freshness.states(workspace, List.of(ended))).isEqualTo(Map.of(ended.getId(), Currentness.STALE));
-        assertThat(now.lapsed(workspace, List.of(ended))).isEqualTo(Map.of(ended.getId(), NoLongerHolds.WORK_CHANGED));
+        assertThat(freshness.states(workspace, List.of(check))).isEqualTo(Map.of(check.getId(), Currentness.STALE));
+        assertThat(now.lapsed(workspace, List.of(check))).isEqualTo(Map.of(check.getId(), NoLongerHolds.WORK_CHANGED));
 
         doReturn(Currentness.UNVERIFIABLE).when(productItems).compareRevision(eq(source), any());
-        assertThat(freshness.states(workspace, List.of(ended)))
-                .isEqualTo(Map.of(ended.getId(), Currentness.UNVERIFIABLE));
+        assertThat(freshness.states(workspace, List.of(check)))
+                .isEqualTo(Map.of(check.getId(), Currentness.UNVERIFIABLE));
     }
 
     @Test
