@@ -4,7 +4,6 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { listPracticesOptions } from "@/api/@tanstack/react-query.gen";
 import { useReviewReadiness } from "@/areas/learning/hooks/use-review-readiness";
 import {
-	useDeliveryBreakdown,
 	usePracticeReviewOverview,
 	usePracticeReviewQueue,
 	usePracticeReviewTiming,
@@ -18,6 +17,7 @@ import { practiceReviewsHead } from "@/areas/reviews/runs/admin/review-levels";
 import { rangeScope } from "@/areas/reviews/runs/admin/review-outcomes";
 import { ALL_TIME, reviewRangeStart } from "@/areas/reviews/runs/admin/review-range";
 import { overviewSearchSchema } from "@/areas/reviews/runs/admin/review-search";
+import { useDeliveryBreakdown } from "@/areas/reviews/runs/admin/use-delivery-breakdown";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { reviewReadinessTone } from "@/domain/reviews/review-readiness";
 import { ReviewReadinessBanner } from "@/domain/reviews/ReviewReadinessBanner";

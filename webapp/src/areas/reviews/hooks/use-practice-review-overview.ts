@@ -1,20 +1,12 @@
-import { type UseQueryResult, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 
 import {
-	countReviewFeedbackByLocationOptions,
-	countReviewFeedbackByReasonOptions,
 	getReviewOverviewOptions,
 	getReviewQueueOptions,
 	getReviewTimingOptions,
 } from "@/api/@tanstack/react-query.gen";
-import type { ReasonCount, ReviewOverview } from "@/api/types.gen";
-import { DELIVERED_STATES } from "@/areas/reviews/runs/admin/delivery-breakdown";
-import type {
-	DeliveredByLocationState,
-	WithheldByReasonState,
-} from "@/areas/reviews/runs/admin/DeliveryBreakdownCard";
-import type { OutcomeScope } from "@/areas/reviews/runs/admin/review-outcomes";
+import type { ReviewOverview } from "@/api/types.gen";
 import { QUEUE_POLL_MS, queueActive } from "@/areas/reviews/runs/admin/review-queue";
 import {
 	REVIEW_RANGE_DEFS,
@@ -27,8 +19,7 @@ import type {
 } from "@/areas/reviews/runs/admin/review-states";
 import type { ReviewQueueState } from "@/areas/reviews/runs/admin/ReviewQueueNow";
 import type { ReviewTimingState } from "@/areas/reviews/runs/admin/ReviewTimeCard";
-import { utcDayWindow } from "@/lib/date-range-search";
-import { combinePanelStates, panelState, queryLoadState } from "@/lib/panel-state";
+import { panelState } from "@/lib/panel-state";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 import { keepSameSubject } from "@/runtime/tanstack-query/keep-same-subject";
 import { ACTIVE_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
@@ -136,74 +127,6 @@ export function usePreviousReviewPeriod(
 	}));
 }
 
-export interface DeliveryBreakdownReads {
-	delivered: DeliveredByLocationState;
-	withheld: WithheldByReasonState;
-}
-
-export function useDeliveryBreakdown(
-	workspaceSlug: string,
-	scope: OutcomeScope,
-	overview: ReviewOverviewState,
-): DeliveryBreakdownReads {
-	const path = { workspaceSlug };
-	// The same UTC days as the tiles count.
-	const days = utcDayWindow(scope);
-	const live = {
-		placeholderData: keepSameSubject({ workspaceSlug }),
-		refetchInterval:
-			overview.status === "ready" && reviewsActive(overview.overview) ? ACTIVE_POLL_MS : false,
-	} as const;
-	const deliveredQuery = useQuery({
-		...countReviewFeedbackByLocationOptions({
-			path,
-			query: { ...days, state: [...DELIVERED_STATES] },
-		}),
-		...live,
-	});
-	const partlyDeliveredQuery = useQuery({
-		...countReviewFeedbackByLocationOptions({
-			path,
-			query: { ...days, partlyDelivered: true },
-		}),
-		...live,
-	});
-	const withheldQuery = useQuery({
-		...countReviewFeedbackByReasonOptions({
-			path,
-			query: { ...days, state: ["WITHHELD"] },
-		}),
-		...live,
-	});
-	return {
-		delivered: deliveredState(deliveredQuery, partlyDeliveredQuery),
-		withheld: panelState(withheldQuery, (counts) => ({
-			status: "ready" as const,
-			counts,
-			stale: withheldQuery.isPlaceholderData,
-		})),
-	};
-}
-
-/** The delivered feedback by location and the partly delivered count, as one state. */
-function deliveredState(
-	delivered: UseQueryResult<ReasonCount[], unknown>,
-	partlyDelivered: UseQueryResult<ReasonCount[], unknown>,
-): DeliveredByLocationState {
-	if (!delivered.isSuccess || !partlyDelivered.isSuccess) {
-		const state = combinePanelStates([queryLoadState(delivered), queryLoadState(partlyDelivered)]);
-		return state.status === "error" ? state : { status: "loading" };
-	}
-	return {
-		status: "ready",
-		counts: {
-			byLocation: delivered.data,
-			partlyDelivered: partlyDelivered.data.reduce((sum, entry) => sum + entry.count, 0),
-		},
-		stale: delivered.isPlaceholderData || partlyDelivered.isPlaceholderData,
-	};
-}
-
 /**
  * The overview, the review time and the queue each re-read while a review is
  * active, on the overview's word. When the overview says the last one finished, the others may hold
@@ -233,6 +156,6 @@ const SETTLING_READS: ReadonlySet<string> = new Set([
 ]);
 
 /** Keep refreshing while reviews in the range are queued or running. */
-function reviewsActive({ reviews }: ReviewOverview): boolean {
+export function reviewsActive({ reviews }: ReviewOverview): boolean {
 	return reviews.queued !== 0 || reviews.running !== 0;
 }

@@ -1,0 +1,85 @@
+import { type UseQueryResult, useQuery } from "@tanstack/react-query";
+
+import {
+	countReviewFeedbackByLocationOptions,
+	countReviewFeedbackByReasonOptions,
+} from "@/api/@tanstack/react-query.gen";
+import type { ReasonCount } from "@/api/types.gen";
+import { reviewsActive } from "@/areas/reviews/hooks/use-practice-review-overview";
+import { utcDayWindow } from "@/lib/date-range-search";
+import { combinePanelStates, panelState, queryLoadState } from "@/lib/panel-state";
+import { keepSameSubject } from "@/runtime/tanstack-query/keep-same-subject";
+import { ACTIVE_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
+
+import { DELIVERED_STATES } from "./delivery-breakdown";
+import type { DeliveredByLocationState, WithheldByReasonState } from "./DeliveryBreakdownCard";
+import type { OutcomeScope } from "./review-outcomes";
+import type { ReviewOverviewState } from "./review-states";
+
+export interface DeliveryBreakdownReads {
+	delivered: DeliveredByLocationState;
+	withheld: WithheldByReasonState;
+}
+
+export function useDeliveryBreakdown(
+	workspaceSlug: string,
+	scope: OutcomeScope,
+	overview: ReviewOverviewState,
+): DeliveryBreakdownReads {
+	const path = { workspaceSlug };
+	// The same UTC days as the tiles count.
+	const days = utcDayWindow(scope);
+	const live = {
+		placeholderData: keepSameSubject({ workspaceSlug }),
+		refetchInterval:
+			overview.status === "ready" && reviewsActive(overview.overview) ? ACTIVE_POLL_MS : false,
+	} as const;
+	const deliveredQuery = useQuery({
+		...countReviewFeedbackByLocationOptions({
+			path,
+			query: { ...days, state: [...DELIVERED_STATES] },
+		}),
+		...live,
+	});
+	const partlyDeliveredQuery = useQuery({
+		...countReviewFeedbackByLocationOptions({
+			path,
+			query: { ...days, partlyDelivered: true },
+		}),
+		...live,
+	});
+	const withheldQuery = useQuery({
+		...countReviewFeedbackByReasonOptions({
+			path,
+			query: { ...days, state: ["WITHHELD"] },
+		}),
+		...live,
+	});
+	return {
+		delivered: deliveredState(deliveredQuery, partlyDeliveredQuery),
+		withheld: panelState(withheldQuery, (counts) => ({
+			status: "ready" as const,
+			counts,
+			stale: withheldQuery.isPlaceholderData,
+		})),
+	};
+}
+
+/** The delivered feedback by location and the partly delivered count, as one state. */
+function deliveredState(
+	delivered: UseQueryResult<ReasonCount[], unknown>,
+	partlyDelivered: UseQueryResult<ReasonCount[], unknown>,
+): DeliveredByLocationState {
+	if (!delivered.isSuccess || !partlyDelivered.isSuccess) {
+		const state = combinePanelStates([queryLoadState(delivered), queryLoadState(partlyDelivered)]);
+		return state.status === "error" ? state : { status: "loading" };
+	}
+	return {
+		status: "ready",
+		counts: {
+			byLocation: delivered.data,
+			partlyDelivered: partlyDelivered.data.reduce((sum, entry) => sum + entry.count, 0),
+		},
+		stale: delivered.isPlaceholderData || partlyDelivered.isPlaceholderData,
+	};
+}
