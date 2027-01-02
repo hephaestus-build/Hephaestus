@@ -741,9 +741,7 @@ function listedOf({ result, receipt }: PinnedRead): Listed[] {
 function pagesByKey(reads: readonly PinnedRead[]) {
 	const pages = new Map<string, Page[]>();
 	for (const page of reads.flatMap((read) => read.pages)) {
-		if (page.partKey !== undefined) {
-			pages.set(page.partKey, [...(pages.get(page.partKey) ?? []), page]);
-		}
+		pages.set(page.partKey, [...(pages.get(page.partKey) ?? []), page]);
 	}
 	return pages;
 }

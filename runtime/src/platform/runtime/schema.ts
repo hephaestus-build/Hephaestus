@@ -489,8 +489,8 @@ const receipt = z.strictObject({
 });
 const complete = receipt.extend({ status: z.literal("complete"), omitted: z.tuple([]) });
 const validFacts = compile(partFacts);
-const fact = <K extends keyof PartFacts>(name: K) =>
-	z.custom<NonNullable<PartFacts[K]>>((raw) => validFacts.check({ [name]: raw })).optional();
+const fact = <K extends keyof PartFacts>(wanted: K) =>
+	z.custom<NonNullable<PartFacts[K]>>((raw) => validFacts.check({ [wanted]: raw })).optional();
 const page = span.extend({
 	id,
 	path: z.string().max(4096),
