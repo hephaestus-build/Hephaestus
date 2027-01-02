@@ -625,3 +625,33 @@ void test("the direction check includes the login registrations discovered by th
 		rmSync(root, { recursive: true, force: true });
 	}
 });
+
+void test("a mapped method gives the SDK its name unless the controller declares a different ID", () => {
+	const file = "api/sdk/preferences.gen.ts";
+	const source = 'import { preferences } from "@/api/sdk/preferences.gen";';
+	const caller = { [choice]: source, [file]: "" };
+	const controller = "notifications/subscriptions/PreferencesController.java";
+	const handler =
+		'@GetMapping("/me") @Operation(summary = "Preferences") public ResponseEntity<List<Preference>> preferences() {}';
+	assert.deepEqual(violations(caller, { [controller]: handler }), []);
+	const refused = [`${choice} imports ${file}`];
+	for (const [location, java] of [
+		["notifications/delivery/EmailController.java", handler],
+		["notifications/NotificationsController.java", handler],
+		[controller, handler.replace("summary", "operationId")],
+		[
+			controller,
+			'@RequestMapping("/me") public class PreferencesController { public void preferences() {} }',
+		],
+	] as const) {
+		assert.deepEqual(violations(caller, { [location]: java }), refused);
+	}
+	assert.throws(
+		() =>
+			violations(caller, {
+				[controller]: handler,
+				"notifications/delivery/EmailController.java": handler,
+			}),
+		/explicit operationId/u,
+	);
+});
