@@ -46,8 +46,7 @@ export const EMAIL_TEST_OUTCOME_DEFS: StatusDefs<EmailTestOutcome> = {
 		label: "No recipient",
 		icon: UserRoundXIcon,
 		badgeVariant: "secondary",
-		description:
-			"Your account has no provider-verified email address. Enter a recipient to test with.",
+		description: "Your account has no verified email address. Enter a recipient to test with.",
 	},
 	INVALID_ADDRESS: {
 		label: "Address not valid",
