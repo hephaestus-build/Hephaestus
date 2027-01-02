@@ -52,9 +52,6 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
             null);
 
     @Autowired
-    private LlmUsageAdminService admin;
-
-    @Autowired
     private LlmUsageRecorder recorder;
 
     @Autowired
