@@ -1,8 +1,8 @@
 import { definitionFor } from "@/components/patterns/status/status-def";
 
-import type { AvailableLlmModel } from "@/api/types.gen";
-import { PURSE_DEFS } from "@/areas/ai/budgets/purse-defs";
+import type { AvailableLlmModel, LlmModelScope } from "@/api/types.gen";
 import { priceLabel } from "@/areas/ai/models/forms/llm-pricing";
+import { MODEL_SCOPE_LABELS } from "@/areas/ai/models/model-scope-labels";
 import { DataHandlingMark } from "@/areas/ai/vocabulary/DataHandlingMark";
 import { AiMark } from "@/components/icons/AiMark";
 import {
@@ -22,7 +22,7 @@ import {
 } from "@/domain/learning/data-handling-defs";
 
 export interface ModelSelection {
-	scope: "SHARED" | "WORKSPACE";
+	scope: LlmModelScope;
 	id: number;
 }
 
@@ -168,13 +168,13 @@ export function ModelPicker({
 			<SelectContent aria-labelledby={ariaLabelledBy}>
 				{shared.length > 0 && (
 					<SelectGroup>
-						<SelectLabel>{PURSE_DEFS.SHARED.label}</SelectLabel>
+						<SelectLabel>{MODEL_SCOPE_LABELS.SHARED}</SelectLabel>
 						<ModelOptions models={shared} />
 					</SelectGroup>
 				)}
 				{own.length > 0 && (
 					<SelectGroup>
-						<SelectLabel>{PURSE_DEFS.OWN_PROVIDER.label}</SelectLabel>
+						<SelectLabel>{MODEL_SCOPE_LABELS.WORKSPACE}</SelectLabel>
 						<ModelOptions models={own} />
 					</SelectGroup>
 				)}

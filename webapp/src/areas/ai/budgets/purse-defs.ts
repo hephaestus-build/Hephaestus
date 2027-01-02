@@ -1,5 +1,6 @@
 import { KeyRoundIcon, type LucideIcon } from "lucide-react";
 
+import { MODEL_SCOPE_LABELS } from "@/areas/ai/models/model-scope-labels";
 import { InstanceIcon } from "@/components/icons/concept-icons";
 import { statusValues } from "@/components/patterns/status/status-def";
 
@@ -13,12 +14,12 @@ interface PurseDef {
 
 export const PURSE_DEFS = {
 	SHARED: {
-		label: "Shared models",
+		label: MODEL_SCOPE_LABELS.SHARED,
 		icon: InstanceIcon,
 		description: "Set by an organization admin",
 	},
 	OWN_PROVIDER: {
-		label: "Own provider",
+		label: MODEL_SCOPE_LABELS.WORKSPACE,
 		icon: KeyRoundIcon,
 		description: "Billed to you by your provider",
 	},
