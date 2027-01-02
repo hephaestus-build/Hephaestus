@@ -32,7 +32,7 @@ import org.jspecify.annotations.Nullable;
 @NoArgsConstructor
 class NotificationSubscription {
     @Id
-    private UUID id = UUID.randomUUID();
+    private UUID id;
 
     @Column(name = "account_id", nullable = false)
     private long accountId;
@@ -53,7 +53,9 @@ class NotificationSubscription {
     @Version
     private long version;
 
-    NotificationSubscription(long accountId, NotificationSubscriptionKind kind) {
+    NotificationSubscription(UUID id, long accountId, NotificationSubscriptionKind kind, String tokenHash) {
+        this.id = id;
+        this.unsubscribeTokenHash = tokenHash;
         this.accountId = accountId;
         this.kind = kind;
         setEnabled(true, Instant.EPOCH);

@@ -99,12 +99,16 @@ public class NotificationSubscriptionService {
         NotificationSubscription row =
                 rows.stream().filter(s -> s.getKind() == kind).findFirst().orElse(null);
         if (row == null) {
-            row = new NotificationSubscription(accountId, kind);
+            UUID id = UUID.randomUUID();
+            row = new NotificationSubscription(
+                    id, accountId, kind, CanonicalDigest.sha256Hex(token(id, Instant.EPOCH)));
             rows.add(row);
         }
         row.setEnabled(update.workspaceAlerts(), clock.instant());
-        row.setUnsubscribeTokenHash(
-                CanonicalDigest.sha256Hex(token(row.getId(), Objects.requireNonNull(row.getEnabledSince()))));
+        if (enablingEmail) {
+            row.setUnsubscribeTokenHash(
+                    CanonicalDigest.sha256Hex(token(row.getId(), Objects.requireNonNull(row.getEnabledSince()))));
+        }
         subscriptions.saveAllAndFlush(rows);
         return view(accountId, rows);
     }
