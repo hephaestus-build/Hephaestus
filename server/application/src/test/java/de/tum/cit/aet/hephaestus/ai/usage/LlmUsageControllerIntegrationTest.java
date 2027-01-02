@@ -49,6 +49,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 @Tag("integration")
 class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
@@ -94,6 +95,10 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     private void seedEvent(Workspace workspace, String type, String cost, YearMonth month, int day) {
+        usageRepository.save(pricedEvent(workspace, type, cost, month, day));
+    }
+
+    private LlmUsageEvent pricedEvent(Workspace workspace, String type, String cost, YearMonth month, int day) {
         LlmUsageEvent event = new LlmUsageEvent();
         event.setId(UUID.randomUUID());
         event.setWorkspaceId(workspace.getId());
@@ -113,6 +118,13 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         event.setOccurredAt(
                 month.atDay(day).atStartOfDay(ZoneOffset.UTC).toInstant().plusSeconds(3600));
         event.setStartedAt(event.getOccurredAt());
+        return event;
+    }
+
+    private void session(Workspace workspace, String role, String cost) {
+        var event = pricedEvent(workspace, "RUNTIME_SESSION", cost, PREVIOUS, 5);
+        event.setSourceType(UsageSourceType.CONVERSATION_TURN);
+        event.setRuntimeAttempt(JsonNodeFactory.instance.objectNode().put("role", role));
         usageRepository.save(event);
     }
 
@@ -311,6 +323,28 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(day.ownProviderTotalCostUsd()).isEqualByComparingTo("50.00");
         assertThat(day.unpricedEventCount()).isEqualTo(1);
         assertThat(day.events()).isEqualTo(3);
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldShowOnlyWorkspaceTotalsForMentoringAndCalibration() {
+        var workspace = setupWorkspaceWithAdmin("session-usage");
+        session(workspace, "personal", "1.25");
+        session(workspace, "personal", "0.75");
+        session(workspace, "calibration", "3.00");
+        session(workspace, "shared", "0.25");
+        session(workspace, "unrecognized-role", "0.50");
+        session(setupWorkspaceWithAdmin("other-session-usage"), "personal", "10.00");
+
+        var report = reportFor(workspace, PREVIOUS);
+        assertThat(report.byJobType())
+                .extracting(LlmUsageByJobTypeDTO::jobType)
+                .containsExactly("CALIBRATION", "MENTORING", "RUNTIME_SESSION");
+        assertThat(report.byJobType().getFirst().instanceTotalCostUsd()).isEqualByComparingTo("3.00");
+        assertThat(report.byJobType().get(1).instanceTotalCostUsd()).isEqualByComparingTo("2.00");
+        assertThat(report.byJobType().get(1).events()).isEqualTo(2);
+        assertThat(report.byJobType().getLast().instanceTotalCostUsd()).isEqualByComparingTo("0.75");
+        assertThat(report.instanceTotalCostUsd()).isEqualByComparingTo("5.75");
     }
 
     @Test
