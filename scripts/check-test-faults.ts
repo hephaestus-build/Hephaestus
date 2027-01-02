@@ -12,6 +12,7 @@ import path from "node:path";
 
 import { debtBase } from "./lib/debt-ratchet.ts";
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
+import { readObjects } from "./lib/git-objects.ts";
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
@@ -364,11 +365,10 @@ export function addedComponentTests(
 	);
 }
 
-function git(cwd: string, args: readonly string[], input?: string) {
+function git(cwd: string, args: readonly string[]) {
 	return execFileSync("git", args, {
 		cwd,
 		env: environmentWithoutGitRepository(),
-		input,
 		maxBuffer: CAPTURE_LIMIT_BYTES,
 	});
 }
@@ -388,25 +388,12 @@ function isTest(file: string) {
 	return file.startsWith(TESTS) || file.endsWith(".test.tsx");
 }
 
-/** The files at the revision. One process reads all of them, because a package move changes thousands. */
 function readRevision(cwd: string, revision: string, files: readonly string[]) {
-	const output = git(
+	const sources = readObjects(
 		cwd,
-		["cat-file", "--batch"],
-		files.map((file) => `${revision}:${file}\n`).join(""),
+		files.map((file) => `${revision}:${file}`),
 	);
-	const sources = new Map<string, string>();
-	let at = 0;
-	for (const file of files) {
-		const end = output.indexOf("\n", at);
-		const size = /^\w+ blob (?<size>\d+)$/u.exec(output.toString("utf8", at, end))?.groups?.size;
-		at = end + 1;
-		if (size !== undefined) {
-			sources.set(file, output.toString("utf8", at, at + Number(size)));
-			at += Number(size) + 1;
-		}
-	}
-	return sources;
+	return new Map([...sources].map(([name, source]) => [name.slice(revision.length + 1), source]));
 }
 
 function readTree(cwd: string, files: readonly string[]) {

@@ -327,3 +327,15 @@ for (const name of [
 		assert.match(gate().output, /cannot take second/u);
 	});
 }
+
+void test("a new list that replaces a similar one freezes its keys too", (t) => {
+	const entry = "existing | owner";
+	const { gate, list, removeList, git } = listGate(t, { "foreign-uses.txt": entry });
+
+	removeList("foreign-uses.txt");
+	list("server-tables.txt", entry);
+	git("add", "--all");
+	git("commit", "--quiet", "-m", "replace the list");
+	list("server-tables.txt", entry, "added | owner");
+	assert.match(gate().output, /cannot take added/u);
+});

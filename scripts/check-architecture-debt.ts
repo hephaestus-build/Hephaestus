@@ -10,6 +10,7 @@ import {
 } from "./lib/architecture-baselines.ts";
 import { debtBase } from "./lib/debt-ratchet.ts";
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
+import { readObjects } from "./lib/git-objects.ts";
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
 
 export { BASELINE_DIRECTORY, DEBT_MARKER, isDebt } from "./lib/architecture-baselines.ts";
@@ -187,6 +188,48 @@ export function baselineCount(name: string, source: string, base?: string): Debt
 	return [{ baseline: name.replace(/\.txt$/u, ""), total: current.size, problems }];
 }
 
+/** These lists must shrink while the pull request that introduced them is still open. */
+const SHRINKS_FROM_ITS_FIRST_VERSION = new Set([
+	"server-parts.txt",
+	"review-cases.txt",
+	"learning-workflows.txt",
+	"mentoring-slack.txt",
+	"server-tables.txt",
+	"server-database.txt",
+	"webapp-structure.txt",
+]);
+
+/** The commits after the base that added or changed each list, the newest first. */
+function changesOfLists(cwd: string, base: string): Map<string, string[]> {
+	const changes = new Map<string, string[]>();
+	let commit = "";
+	// Without `--no-renames`, a list that replaces a similar one is a rename, which the filter leaves out.
+	for (const line of git(
+		[
+			"log",
+			"--first-parent",
+			"--no-renames",
+			"--diff-filter=AM",
+			"--name-only",
+			"--format=commit %H",
+			`${base}..HEAD`,
+			"--",
+			BASELINE_DIRECTORY,
+		],
+		cwd,
+	).split("\n")) {
+		if (line.startsWith("commit ")) {
+			commit = line.slice("commit ".length);
+		} else if (line !== "") {
+			const name = path.posix.relative(BASELINE_DIRECTORY, line);
+			changes.set(name, [...(changes.get(name) ?? []), commit]);
+		}
+	}
+	return changes;
+}
+
+const object = (commit: string, name: string) => `${commit}:${BASELINE_DIRECTORY}/${name}`;
+
 export function measure(cwd: string, revision: string | undefined): DebtCount[] {
 	const listed =
 		revision === undefined
@@ -196,37 +239,33 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 						.split("\n")
 						.filter((name) => name !== ""),
 				);
+	const introduced = new Map(
+		revision === undefined
+			? []
+			: [...changesOfLists(cwd, revision)].filter(
+					([name]) => !listed.has(name) && SHRINKS_FROM_ITS_FIRST_VERSION.has(name),
+				),
+	);
+	const lists = readObjects(cwd, [
+		...(revision === undefined ? [] : [...listed].map((name) => object(revision, name))),
+		...[...introduced].flatMap(([name, commits]) => commits.map((commit) => object(commit, name))),
+	]);
+	const source = (commit: string, name: string) => {
+		const found = lists.get(object(commit, name));
+		if (found === undefined) {
+			throw new Error(`${name}: Git cannot read it at ${commit}.`);
+		}
+		return found;
+	};
 	const before = (name: string, base: string): string | undefined => {
-		const file = `${BASELINE_DIRECTORY}/${name}`;
 		if (listed.has(name)) {
-			return git(["show", `${base}:${file}`], cwd);
+			return source(base, name);
 		}
-		if (
-			![
-				"server-parts.txt",
-				"review-cases.txt",
-				"learning-workflows.txt",
-				"mentoring-slack.txt",
-				"server-tables.txt",
-				"server-database.txt",
-				"webapp-structure.txt",
-			].includes(name)
-		) {
+		const versions = introduced.get(name)?.map((commit) => entries(name, source(commit, name)));
+		if (versions === undefined) {
 			return;
 		}
-
-		// This list must shrink while the pull request that introduced it is still open.
 		// A key that disappeared in any earlier version cannot come back.
-		const commits = git(
-			["log", "--first-parent", "--format=%H", "--diff-filter=AM", `${base}..HEAD`, "--", file],
-			cwd,
-		).trim();
-		if (!commits) {
-			return;
-		}
-		const versions = commits
-			.split("\n")
-			.map((commit) => entries(name, git(["show", `${commit}:${file}`], cwd)));
 		const kept = [...(versions[0]?.keys() ?? [])].filter((key) =>
 			versions.every((version) => wasListed(name, key, version)),
 		);
@@ -242,9 +281,9 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 		.filter((name) => name.endsWith(".txt"))
 		.toSorted()
 		.flatMap((name) => {
-			const source = now(name);
-			const base = revision === undefined ? source : before(name, revision);
-			const counts = baselineCount(name, source, base);
+			const text = now(name);
+			const base = revision === undefined ? text : before(name, revision);
+			const counts = baselineCount(name, text, base);
 			const count = counts[0];
 			if (
 				base !== undefined &&
