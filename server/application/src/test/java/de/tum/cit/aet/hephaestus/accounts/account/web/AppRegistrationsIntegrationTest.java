@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.account.web;
 
+import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeFixture.purgeIdle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
@@ -225,7 +226,7 @@ class AppRegistrationsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                                                 "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE ? = ANY (pg_blocking_pids(pid)))",
                                                 Boolean.class,
                                                 holder)));
-                        lifecycle.purgeWorkspace(slug);
+                        purgeIdle(lifecycle, slug);
                         return request;
                     })));
             assertThat(removal.get(30, TimeUnit.SECONDS)).isEqualTo(404);

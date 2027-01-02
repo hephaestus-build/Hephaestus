@@ -590,7 +590,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         var portable = mapper.readTree(freshAccountExport(erased));
         assertThat(portable.path("schemaVersion").asString()).isEqualTo("3.0");
         assertThat(portable.toString()).contains("OIDC").doesNotContain("Same subject at another issuer");
-        PersonDataParity.sameFile(portable, asJob(erased, () -> exportRunner.render(new Current(erased), null)));
+        var direct = Objects.requireNonNull(transactions.execute(status -> {
+            ownerScope.ofJob(erased);
+            return exportRunner.render(new Current(erased), null);
+        }));
+        PersonDataParity.sameFile(portable, direct);
 
         var preview = personData.preview(administratorId, erased, List.of());
         personData.requestErasure(preview.request().getId(), administratorId, true, false);
