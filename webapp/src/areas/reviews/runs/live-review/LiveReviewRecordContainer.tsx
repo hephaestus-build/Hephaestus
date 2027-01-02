@@ -25,7 +25,7 @@ import { FEEDBACK_DESTINATION_DEFS } from "@/domain/feedback/feedback-destinatio
 import { practiceLevel } from "@/domain/navigation/practice-profile-address";
 import { useEvidenceRead } from "@/runtime/tanstack-query/use-evidence-read";
 import type { Check, Selection } from "./live-review";
-import type { RunFeed } from "./live-review-data";
+import type { RunFeed } from "./run-trace";
 import type { LiveReviewAddress } from "./use-live-review";
 
 type Address = Pick<LiveReviewAddress, "workspaceSlug" | "reviewId" | "own">;
@@ -37,8 +37,6 @@ interface LiveReviewRecordContainerProps extends Address {
 	/** The run of the open check or step, the target of a check, and the journal events that name its records. */
 	current: { run: string; target?: string; events: RunEvent[] };
 	check?: Check;
-	/** The result that the open check recorded. */
-	checkId?: string;
 }
 
 /**
@@ -53,17 +51,16 @@ export function LiveReviewRecordContainer({
 	selected,
 	current,
 	check,
-	checkId,
 }: LiveReviewRecordContainerProps) {
 	return (
 		<>
-			{checkId !== undefined && check && (
+			{check?.checkId !== undefined && (
 				<Delivery
-					key={checkId}
+					key={check.checkId}
 					workspaceSlug={workspaceSlug}
 					reviewId={reviewId}
 					own={own}
-					checkId={checkId}
+					checkId={check.checkId}
 				/>
 			)}
 			{!own && check && current.target !== undefined && (

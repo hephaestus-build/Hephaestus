@@ -86,26 +86,8 @@ export interface Check {
 	problems: readonly Problem[];
 	/** The step of the run that holds the check. */
 	step?: string;
-}
-
-/** `unconfirmed`: Hephaestus sent it, and nobody could confirm that it is on the work. */
-export type CommentState = "waiting" | "sending" | "sent" | "unconfirmed" | "leftOut" | "removed";
-
-/** What the author of the work can do about a comment, or what became of their request. */
-export type CommentRemoval = "available" | "asked" | "held" | "failed";
-
-/** What Hephaestus planned to say or said on the work itself. */
-export interface WorkComment {
-	id: string;
-	state: CommentState;
-	/** The problems that it tells, each in one sentence. Empty where this review does not have them. */
-	problems: readonly string[];
-	/** The last answer of a person to whether an unconfirmed comment is on the work. */
-	answered?: { by?: string; at?: Date };
-	/** Absent when Hephaestus cannot remove it, or this reader may not ask. */
-	removal?: CommentRemoval;
-	/** Names the comment in a request to remove it. Only the author of the work has it. */
-	removalKey?: string;
+	/** The result that the check recorded. */
+	checkId?: string;
 }
 
 export interface LiveReviewData {

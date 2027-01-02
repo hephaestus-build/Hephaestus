@@ -1,10 +1,11 @@
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import { StepRecord } from "@/areas/reviews/workflows/admin/StepRecord";
+import { Button } from "@/components/ui/button";
 import { withWidePage } from "@/stories/decorators";
 import { expectNoOverflowingElement } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 import { deferred } from "@/test/async";
+import type { Selection } from "./live-review";
 import { exampleReview } from "./live-review-fixtures";
 import { LiveReview, type LiveReviewState } from "./LiveReview";
 import { questionFormLoader } from "./question-form-loader";
@@ -13,6 +14,27 @@ const ready = (review: ReturnType<typeof exampleReview>): LiveReviewState => ({
 	status: "ready",
 	review,
 });
+
+/** Stands in for the section that the page supplies. `ReviewDetail` has its own stories. */
+function OpenDetail({
+	review,
+	selected,
+	onClose,
+}: {
+	review: ReturnType<typeof exampleReview>;
+	selected: Selection;
+	onClose: () => void;
+}) {
+	const check = review.checks.find(({ id }) => id === selected.id);
+	return (
+		<div className="flex items-start justify-between gap-3">
+			<h2 className="text-base font-semibold">{check?.practiceName ?? selected.id}</h2>
+			<Button size="sm" variant="ghost" onClick={onClose}>
+				Close details
+			</Button>
+		</div>
+	);
+}
 
 const action = () => ({ pending: false, run: fn() });
 
@@ -61,16 +83,29 @@ const meta = preview.meta({
 	},
 	render: (args) => (
 		<Stateful initial={args.selected}>
-			{(selected, setSelected) => (
-				<LiveReview
-					{...args}
-					selected={selected}
-					onSelect={(next) => {
-						args.onSelect(next);
-						setSelected(next);
-					}}
-				/>
-			)}
+			{(selected, setSelected) => {
+				const select = (next?: Selection) => {
+					args.onSelect(next);
+					setSelected(next);
+				};
+				return (
+					<LiveReview
+						{...args}
+						selected={selected}
+						onSelect={select}
+						detail={
+							selected &&
+							args.state.status === "ready" && (
+								<OpenDetail
+									review={args.state.review}
+									selected={selected}
+									onClose={() => select()}
+								/>
+							)
+						}
+					/>
+				);
+			}}
 		</Stateful>
 	),
 });
@@ -173,48 +208,16 @@ export const Queued = meta.story({
 	},
 });
 
-/** The review ended with two problems. The open problem shows its evidence and its stored record. */
+/** The review ended with two problems. The open problem stands beside the lists. */
 export const FinishedWithProblems = meta.story({
 	args: {
 		state: ready(exampleReview()),
 		selected: { kind: "check", id: "default/missing" },
-		record: (
-			<StepRecord
-				value={JSON.stringify({
-					kind: "agent",
-					prompt: "Check that the change handles missing values.",
-					input: { evidence: [] },
-					output: {
-						kind: "check",
-						judgment: {
-							summary: "A trip with no arrival time counts as an overnight trip.",
-							outcome: "NOT_MET",
-							evidence: [
-								{
-									quotes: [
-										{
-											source: "diff",
-											revision: "c86e439",
-											from: 43,
-											to: 43,
-											quote: "return arrival <= departure;",
-										},
-									],
-								},
-							],
-						},
-					},
-				})}
-			/>
-		),
 	},
 	play: async ({ canvas }) => {
 		const details = within(canvas.getByRole("region", { name: "Details" }));
-		await expect(
-			details.getByText(
-				"Return false when the arrival is missing, and add that case to the tests.",
-			),
-		).toBeVisible();
+		await expect(details.getByRole("heading", { name: "Handle missing values" })).toBeVisible();
+		await expect(canvas.getByRole("table", { name: "Review checks" })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Run again" })).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Cancel review" })).toBeNull();
 	},
@@ -300,7 +303,7 @@ export const AllMet = meta.story({
  */
 export const StepFailed = meta.story({
 	args: { state: ready(exampleReview({ failed: "default/personal/judge" })) },
-	play: async ({ canvas, userEvent }) => {
+	play: async ({ canvas }) => {
 		const summary = within(canvas.getByRole("region", { name: "Summary" }));
 		// The review ran to its end, but it is not complete: one practice has no result.
 		await expect(summary.getByText("Partial")).toBeVisible();
@@ -330,12 +333,6 @@ export const StepFailed = meta.story({
 		await expect(
 			steps.getByRole("rowheader", { name: /Write the feedback/u }),
 		).not.toHaveTextContent("Skipped");
-
-		await userEvent.click(
-			checks.getByRole("button", { name: "Protect personal data · Default · Not reviewed" }),
-		);
-		const details = within(canvas.getByRole("region", { name: "Details" }));
-		await expect(details.getByText("The time limit was reached.")).toBeVisible();
 	},
 });
 
@@ -356,23 +353,6 @@ export const LongestWait = meta.story({
 			run: "tests",
 			id: "pipeline",
 		});
-	},
-});
-
-/** An open workflow run lists its steps, and a step opens from the list. */
-export const RunDetails = meta.story({
-	args: {
-		state: ready(exampleReview({ failed: "default/personal/judge" })),
-		selected: { kind: "run", id: "default" },
-	},
-	play: async ({ args, canvas, userEvent }) => {
-		const details = within(canvas.getByRole("region", { name: "Details" }));
-		await expect(details.getByText("Workflow run")).toBeVisible();
-		await expect(details.getByText("Duration")).toBeVisible();
-		await userEvent.click(details.getByRole("button", { name: "Write the feedback" }));
-		await expect(args.onSelect).toHaveBeenLastCalledWith(
-			expect.objectContaining({ kind: "step", run: "default" }),
-		);
 	},
 });
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
 	feedbackSentence,
+	feedbackSentences,
 	feedbackSentenceAfterEarlyEnd,
 	nothingPostedSentence,
 	reasonsInFamilies,
@@ -119,4 +120,14 @@ it("says a shared reason once and keeps two distinct failures", () => {
 	expect(feedbackSentence({ work: "NOT_WRITTEN", personal: "NOT_WRITTEN" }, "personal")).toBe(
 		"Hephaestus could not write your private feedback.",
 	);
+});
+
+it("tells only the person of a review where their personal feedback went", () => {
+	const feedback = { work: "FEEDBACK", personal: "NOT_WRITTEN" } as const;
+	expect(feedbackSentences(feedback, false)).toStrictEqual([feedbackSentence(feedback, "work")]);
+	expect(feedbackSentences(feedback, true)).toStrictEqual([
+		feedbackSentence(feedback, "work"),
+		feedbackSentence(feedback, "personal"),
+	]);
+	expect(feedbackSentences(undefined, true)).toStrictEqual([]);
 });

@@ -2,18 +2,51 @@ import type { ComponentProps } from "react";
 
 import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
 import { ReviewAnswersContainer } from "@/areas/reviews/checks/ReviewAnswersContainer";
+import { CommentsOnWorkContainer } from "@/areas/reviews/runs/live-review/CommentsOnWorkContainer";
 import { LiveReviewContainer } from "@/areas/reviews/runs/live-review/LiveReviewContainer";
+import { RunDetailContainer } from "@/areas/reviews/runs/live-review/RunDetailContainer";
+import {
+	useLiveReview,
+	type LiveReviewAddress,
+} from "@/areas/reviews/runs/live-review/use-live-review";
+import { useRunTraces } from "@/areas/reviews/runs/live-review/use-run-traces";
+import { feedbackSentences } from "@/areas/reviews/vocabulary/withholding-defs";
 import { RecentSignInConfirmAccess } from "@/routes/-settings/RecentSignInConfirmAccess";
 
-/** The run of a review with the answers that it recorded, for each page and drawer that shows one. */
-export function LiveReviewContent(
-	props: Omit<ComponentProps<typeof LiveReviewContainer>, "answers" | "confirmAccess">,
-) {
-	const { workspaceSlug, reviewId } = props;
+/**
+ * The run of a review for each page and drawer that shows one: the review, the traces of its runs, the
+ * comments on the work and the recorded answers, each from the part that owns it.
+ */
+export function LiveReviewContent({
+	fallback,
+	place,
+	onPlaceChange,
+	...address
+}: LiveReviewAddress &
+	Pick<ComponentProps<typeof LiveReviewContainer>, "fallback" | "place" | "onPlaceChange">) {
+	const { workspaceSlug, reviewId, own } = address;
 	const { isAdmin } = useWorkspaceAccess();
+	const live = useLiveReview(address);
+	const traces = useRunTraces(address, live);
+	const itemId = live.review?.item.id;
 	return (
 		<LiveReviewContainer
-			{...props}
+			{...address}
+			live={live}
+			traces={traces}
+			feedback={feedbackSentences(live.feedbackAfterReview, own)}
+			comments={({ work, checks }) =>
+				itemId !== undefined && (
+					<CommentsOnWorkContainer
+						workspaceSlug={workspaceSlug}
+						itemId={itemId}
+						work={work}
+						checks={checks}
+						confirmAccess={(refused) => <RecentSignInConfirmAccess {...refused} />}
+					/>
+				)
+			}
+			detail={(open) => <RunDetailContainer {...address} {...open} traces={traces} />}
 			answers={
 				<ReviewAnswersContainer
 					workspaceSlug={workspaceSlug}
@@ -21,7 +54,9 @@ export function LiveReviewContent(
 					isAdmin={isAdmin}
 				/>
 			}
-			confirmAccess={(refused) => <RecentSignInConfirmAccess {...refused} />}
+			fallback={fallback}
+			place={place}
+			onPlaceChange={onPlaceChange}
 		/>
 	);
 }

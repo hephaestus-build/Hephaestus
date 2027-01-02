@@ -6,37 +6,16 @@ import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/lib/hooks/use-now";
 import type { PanelState } from "@/lib/panel-state";
-import {
-	CommentsOnWork,
-	type CommentsFailure,
-	type RemoveAction,
-	type SettleAction,
-} from "./CommentsOnWork";
-import {
-	axisOf,
-	type Check,
-	type LiveReviewData,
-	type Selection,
-	type WorkComment,
-	type WorkflowRun,
-} from "./live-review";
+import { axisOf, type LiveReviewData, type Selection, type WorkflowRun } from "./live-review";
+import type { RunsFailure } from "./live-review-data";
 import { ReviewChecks } from "./ReviewChecks";
 import { ReviewControls, type RepeatAction, type ReviewAction } from "./ReviewControls";
-import { ReviewDetail } from "./ReviewDetail";
 import { ReviewGlance } from "./ReviewGlance";
 import { WorkflowRuns } from "./WorkflowRuns";
 
-/** The review was read, and the history of one of its runs was not. */
-export interface RunsFailure {
-	/** Every run was read before, so the page shows the last state of each one. */
-	read: boolean;
-	error: unknown;
-	pending: boolean;
-	onRetry: () => void;
-}
-
 export type LiveReviewState = PanelState<{
 	review: LiveReviewData;
+	/** The review was read, and the history of one of its runs was not. */
 	runsFailure?: RunsFailure;
 	/** How many runs have a history that the reader cannot open: it expired, was deleted, or is refused. */
 	unavailableRuns?: number;
@@ -47,20 +26,14 @@ export interface LiveReviewProps {
 	/** The open run, check or step. The route keeps it in the address. */
 	selected?: Selection;
 	onSelect: (selection?: Selection) => void;
-	/** The stored record of the open step or check. */
-	record?: ReactNode;
+	/** The open run, check or step with its record. */
+	detail?: ReactNode;
 	/** The live connection dropped. The page shows the last state it read. */
 	reconnecting?: boolean;
 	cancel?: ReviewAction;
 	repeat?: RepeatAction;
-	/** What Hephaestus says on the work itself. Absent for a reader who may not read it. */
-	comments?: readonly WorkComment[];
-	commentsFailure?: CommentsFailure;
-	/** Present for a reader who may say whether an unconfirmed comment is on the work. */
-	settle?: SettleAction;
-	/** Present for a reader who may have a comment removed. Only a comment with a `removalKey` offers it. */
-	remove?: RemoveAction;
-	checkActions?: (check: Check) => ReactNode;
+	/** What Hephaestus says on the work itself. */
+	comments?: ReactNode;
 	workflowLink?: (run: WorkflowRun, name: ReactNode) => ReactNode;
 }
 
@@ -73,15 +46,11 @@ export function LiveReview({
 	state,
 	selected,
 	onSelect,
-	record,
+	detail,
 	reconnecting = false,
 	cancel,
 	repeat,
 	comments,
-	commentsFailure,
-	settle,
-	remove,
-	checkActions,
 	workflowLink,
 }: LiveReviewProps) {
 	const now = useNow();
@@ -121,13 +90,7 @@ export function LiveReview({
 					)
 				}
 			/>
-			<CommentsOnWork
-				work={review.work}
-				comments={comments}
-				failure={commentsFailure}
-				settle={settle}
-				remove={remove}
-			/>
+			{comments}
 			{reconnecting && (
 				<p role="status" className="text-sm text-muted-foreground">
 					Reconnecting…
@@ -179,14 +142,7 @@ export function LiveReview({
 							className="min-w-0 rounded-lg border bg-card p-4"
 							data-agent-hidden=""
 						>
-							<ReviewDetail
-								review={review}
-								selected={selected}
-								now={now}
-								onSelect={onSelect}
-								record={record}
-								checkActions={checkActions}
-							/>
+							{detail}
 						</section>
 					)}
 				</div>

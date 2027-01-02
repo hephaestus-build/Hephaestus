@@ -3,8 +3,8 @@ import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { minutesBefore } from "@/stories/story-clock";
 import { CommentsOnWork, type CommentsOnWorkProps } from "./CommentsOnWork";
-import type { WorkComment } from "./live-review";
 import { exampleReview } from "./live-review-fixtures";
+import type { WorkComment } from "./work-comments";
 
 const PROBLEM = "A trip with no arrival time counts as an overnight trip.";
 const comment = (state: WorkComment["state"]): WorkComment => ({

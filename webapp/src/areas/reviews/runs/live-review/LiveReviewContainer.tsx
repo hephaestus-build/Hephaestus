@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { lazyRouteComponent, Link, useNavigate } from "@tanstack/react-router";
-import { Fragment, Suspense, useState, type ReactElement, type ReactNode } from "react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { Fragment, useState, type ReactElement, type ReactNode } from "react";
 import {
 	cancelReviewMutation,
 	getMyReviewQueryKey,
@@ -11,21 +11,30 @@ import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-prac
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
-import type { StepUpChallenge } from "@/lib/problem-detail";
-import type { Check, Selection } from "./live-review";
-import { selectedEvents, selectionAddress, selectionAt } from "./live-review-data";
-import { LiveReview } from "./LiveReview";
+import type { Check, LiveReviewData, Selection } from "./live-review";
+import { liveReview, selectionAddress, selectionAt, type ReviewRuns } from "./live-review-data";
+import { LiveReview, type LiveReviewState } from "./LiveReview";
 import type { ReviewPlace } from "./review-place";
-import { useLiveReview, type LiveReviewAddress } from "./use-live-review";
-import { useWorkComments } from "./use-work-comments";
+import type { LiveReviewAddress, LiveReviewRead } from "./use-live-review";
 
-/** A review opens without the record of a check or step: the reader loads it by opening one. */
-const LiveReviewRecordContainer = lazyRouteComponent(
-	async () => import("./LiveReviewRecordContainer"),
-	"LiveReviewRecordContainer",
-);
+/** The open run, check or step, for the section that shows it. */
+interface OpenSelection {
+	review: LiveReviewData;
+	selected: Selection;
+	onSelect: (selection?: Selection) => void;
+	/** Actions on the open check, such as Run again. */
+	checkActions?: (check: Check) => ReactNode;
+}
 
-interface LiveReviewContainerProps extends LiveReviewAddress {
+export interface LiveReviewContainerProps extends LiveReviewAddress {
+	live: LiveReviewRead;
+	/** The workflow runs of the review with their steps. */
+	traces: ReviewRuns;
+	/** Where the feedback of the review went, one sentence for each destination that has one. */
+	feedback: readonly string[];
+	/** What Hephaestus says on the reviewed work. */
+	comments: (review: LiveReviewData) => ReactNode;
+	detail: (open: OpenSelection) => ReactNode;
 	/** Shown for a review without a workflow run that the reader may see. */
 	fallback: ReactElement;
 	/** The place that the address names. Without it the page keeps the place itself. */
@@ -33,25 +42,54 @@ interface LiveReviewContainerProps extends LiveReviewAddress {
 	onPlaceChange?: (place: ReviewPlace) => void;
 	/** The answers that the review recorded. They mount again when the review changes its state. */
 	answers: ReactNode;
-	/** The dialog that asks for a recent sign-in, when the server refused a change without one. */
-	confirmAccess: (refused: {
-		challenge: StepUpChallenge | undefined;
-		onClose: () => void;
-	}) => ReactNode;
 }
 
+function liveState(
+	{ query, review, runs, checks }: LiveReviewRead,
+	traces: ReviewRuns,
+	feedback: readonly string[],
+): LiveReviewState {
+	if (query.isError) {
+		return {
+			status: "error",
+			error: query.error,
+			pending: query.isFetching,
+			onRetry: () => {
+				void query.refetch();
+			},
+		};
+	}
+	if (review === undefined || runs.length === 0) {
+		return { status: "loading" };
+	}
+	return {
+		status: "ready",
+		review: liveReview({ review, runs: traces.runs, checks, feedback }),
+		unavailableRuns: traces.unavailable,
+		runsFailure: traces.failure,
+	};
+}
+
+/**
+ * One Hephaestus review with its workflow runs, read live. The route supplies the sections that other
+ * parts own: the traces of the runs, the open detail, and what was said on the work.
+ */
 export function LiveReviewContainer({
+	live,
+	traces,
+	feedback,
+	comments,
+	detail,
 	fallback,
 	place,
 	onPlaceChange,
 	answers,
-	confirmAccess,
-	...address
+	workspaceSlug,
+	reviewId,
+	own,
 }: LiveReviewContainerProps) {
-	const { workspaceSlug, reviewId, own } = address;
 	const navigate = useNavigate();
 	const client = useQueryClient();
-	const live = useLiveReview(address);
 	const [kept, keep] = useState<ReviewPlace>({});
 	const path = { workspaceSlug, reviewId };
 	const refresh = async () =>
@@ -67,18 +105,11 @@ export function LiveReviewContainer({
 	const cancel = useMutation({ ...cancelReviewMutation(), onSuccess: refresh });
 	const request = useRequestPracticeReview(workspaceSlug);
 	const itemId = live.review?.item.id;
-	const work = useWorkComments(
-		workspaceSlug,
-		live.absent ? undefined : itemId,
-		live.state.status === "ready" ? live.state.review : undefined,
-	);
+	const state = liveState(live, traces, feedback);
+	const review = state.status === "ready" ? state.review : undefined;
 
 	// The answers are complete when the review ends, so they are read again then.
-	const answersNow = (
-		<Fragment key={live.state.status === "ready" ? live.state.review.state : undefined}>
-			{answers}
-		</Fragment>
-	);
+	const answersNow = <Fragment key={review?.state}>{answers}</Fragment>;
 	if (live.absent) {
 		return (
 			<>
@@ -87,25 +118,15 @@ export function LiveReviewContainer({
 			</>
 		);
 	}
-	const { state, review, stoppable } = live;
-	const selected = state.status === "ready" ? selectionAt(state.review, place ?? kept) : undefined;
+	const selected = review && selectionAt(review, place ?? kept);
 	const select = (next?: Selection) => {
 		const target = { step: undefined, ...selectionAddress(next) };
 		(onPlaceChange ?? keep)(target);
 	};
-	const check =
-		state.status === "ready" && selected?.kind === "check"
-			? state.review.checks.find((item) => item.id === selected.id)
-			: undefined;
-	const current =
-		state.status === "ready" ? selectedEvents(live.histories, state.review, selected) : undefined;
-	const feed = live.feeds.find((item) => item.summary.run === current?.run);
-	const target = review?.outcomes.find(
-		(item) => item.run === current?.run && item.target === current.target,
-	);
 
 	let cancelAction: Parameters<typeof LiveReview>[0]["cancel"];
-	const stopping = state.status === "ready" && state.review.state === "stopping";
+	const { stoppable } = traces;
+	const stopping = review?.state === "stopping";
 	// No run can stop twice, but the button that has the focus stays until the review has stopped.
 	if (own && (stoppable !== undefined || stopping)) {
 		cancelAction = {
@@ -131,12 +152,9 @@ export function LiveReviewContainer({
 				state={state}
 				selected={selected}
 				onSelect={select}
-				reconnecting={live.reconnecting}
+				reconnecting={traces.reconnecting}
 				cancel={cancelAction}
-				comments={work.comments}
-				commentsFailure={work.failure}
-				settle={work.settle}
-				remove={work.remove}
+				comments={review && comments(review)}
 				repeat={
 					itemId === undefined
 						? undefined
@@ -155,16 +173,11 @@ export function LiveReviewContainer({
 								},
 							}
 				}
-				checkActions={
-					own
-						? (item) => <Repeat workspaceSlug={workspaceSlug} review={reviewId} check={item} />
-						: undefined
-				}
 				workflowLink={
 					own
 						? undefined
 						: (run, name): ReactNode => {
-								const summary = live.feeds.find((item) => item.summary.run === run.id)?.summary;
+								const summary = live.runs.find((item) => item.run === run.id);
 								return summary?.workflow !== undefined && summary.version !== undefined ? (
 									<InlineLink
 										render={
@@ -182,26 +195,20 @@ export function LiveReviewContainer({
 								);
 							}
 				}
-				record={
-					current &&
-					feed && (
-						<Suspense fallback={<p role="status">Loading record…</p>}>
-							<LiveReviewRecordContainer
-								workspaceSlug={workspaceSlug}
-								reviewId={reviewId}
-								own={own}
-								feed={feed}
-								selected={selected}
-								current={current}
-								check={check}
-								checkId={target?.checkId}
-							/>
-						</Suspense>
-					)
+				detail={
+					review &&
+					selected &&
+					detail({
+						review,
+						selected,
+						onSelect: select,
+						checkActions: own
+							? (item) => <Repeat workspaceSlug={workspaceSlug} review={reviewId} check={item} />
+							: undefined,
+					})
 				}
 			/>
 			{answersNow}
-			{confirmAccess({ challenge: work.challenge, onClose: work.dismissChallenge })}
 		</>
 	);
 }

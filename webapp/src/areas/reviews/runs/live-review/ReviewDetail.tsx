@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { LazyEvidenceExcerpt } from "@/domain/evidence/evidence-scope";
 import { exactDurationText } from "@/lib/dates";
+import { useNow } from "@/lib/hooks/use-now";
 import { formatNumber } from "@/lib/numbers";
 import {
 	findStep,
@@ -130,7 +131,6 @@ function Heading({
 export interface ReviewDetailProps {
 	review: LiveReviewData;
 	selected: Selection;
-	now: number;
 	onSelect: (selection?: Selection) => void;
 	/** The stored record of the open step or check: reads, answers and instructions. */
 	record?: ReactNode;
@@ -138,8 +138,9 @@ export interface ReviewDetailProps {
 	checkActions?: (check: Check) => ReactNode;
 }
 
-interface OpenProps extends Pick<ReviewDetailProps, "review" | "now" | "onSelect"> {
+interface OpenProps extends Pick<ReviewDetailProps, "review" | "onSelect"> {
 	id: string;
+	now: number;
 	close: () => void;
 }
 
@@ -183,11 +184,11 @@ function RunDetail({ review, id, now, onSelect, close }: OpenProps) {
 export function ReviewDetail({
 	review,
 	selected,
-	now,
 	onSelect,
 	record,
 	checkActions,
 }: ReviewDetailProps) {
+	const now = useNow();
 	const close = () => onSelect();
 	if (selected.kind === "run") {
 		return (

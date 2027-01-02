@@ -278,6 +278,17 @@ export function feedbackSentence(
 	return destination === "work" ? `${NOTHING_POSTED} ${words}` : words;
 }
 
+/** One sentence for each destination that has one. Only the person of a review reads about the personal one. */
+export function feedbackSentences(
+	feedback: FeedbackAfterReview | null | undefined,
+	personal: boolean,
+): string[] {
+	return [
+		feedbackSentence(feedback, "work"),
+		personal ? feedbackSentence(feedback, "personal") : undefined,
+	].filter((sentence) => sentence !== undefined);
+}
+
 /** A review that ended early has no result, and "nothing to show" would read like one. */
 export function feedbackSentenceAfterEarlyEnd(
 	feedback: FeedbackAfterReview | null | undefined,

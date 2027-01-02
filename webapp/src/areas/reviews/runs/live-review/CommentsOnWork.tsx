@@ -13,8 +13,7 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { isVisibleReference, type ProviderReference } from "@/domain/items/item-reference";
 import { address } from "@/lib/external-address";
 import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
-import type { CommentRemoval, WorkComment } from "./live-review";
-import { COMMENT_STATE_DEFS } from "./live-review-defs";
+import { COMMENT_STATE_DEFS, type CommentRemoval, type WorkComment } from "./work-comments";
 
 interface CommentAction {
 	/** The comment whose request is on its way. */

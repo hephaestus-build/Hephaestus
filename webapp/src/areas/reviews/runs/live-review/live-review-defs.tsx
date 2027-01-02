@@ -12,8 +12,6 @@ import {
 	MessageCircleQuestionIcon,
 	RecycleIcon,
 	RouteIcon,
-	SendIcon,
-	Trash2Icon,
 	SparklesIcon,
 	SplitIcon,
 	TriangleAlertIcon,
@@ -30,7 +28,7 @@ import {
 	type KnownReviewStatus,
 } from "@/domain/reviews/review-status-defs";
 import { formatCostUsd } from "@/lib/money";
-import type { CommentState, ReviewState, StepKind, StepState } from "./live-review";
+import type { ReviewState, StepKind, StepState } from "./live-review";
 
 export const STEP_STATE_DEFS: StatusDefs<StepState> = {
 	queued: {
@@ -121,45 +119,6 @@ export const STEP_KIND_DEFS: Record<StepKind, { label: string; icon: typeof Book
 	parallel: { label: "Runs its steps side by side", icon: SplitIcon },
 	wait: { label: "Asks a person", icon: MessageCircleQuestionIcon },
 	step: { label: "Runs code", icon: RouteIcon },
-};
-
-export const COMMENT_STATE_DEFS: StatusDefs<CommentState> = {
-	waiting: {
-		label: "Waiting",
-		icon: ClockIcon,
-		badgeVariant: "outline",
-		description: "Hephaestus has not sent it yet.",
-	},
-	sending: {
-		label: "Being sent",
-		icon: SendIcon,
-		badgeVariant: "secondary",
-		description: "Hephaestus is sending it now.",
-	},
-	sent: {
-		label: "Sent",
-		icon: CircleCheckIcon,
-		badgeVariant: "success",
-		description: "It was posted on the work.",
-	},
-	unconfirmed: {
-		label: "Not confirmed",
-		icon: MessageCircleQuestionIcon,
-		badgeVariant: "warning",
-		description: "Hephaestus sent it, and nobody could confirm that it is on the work.",
-	},
-	leftOut: {
-		label: "Left out",
-		icon: CircleSlashIcon,
-		badgeVariant: "outline",
-		description: "Hephaestus decided not to post it on the work.",
-	},
-	removed: {
-		label: "Removed",
-		icon: Trash2Icon,
-		badgeVariant: "outline",
-		description: "Hephaestus removed it from the work.",
-	},
 };
 
 /** A cost in words. Null: a call has no recorded price. Zero: every call has a price, and the model costs nothing. */

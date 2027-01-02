@@ -16,8 +16,7 @@ import {
 	type StepUpChallenge,
 	stepUpChallengeOf,
 } from "@/lib/problem-detail";
-import type { LiveReviewData } from "./live-review";
-import { workComments } from "./live-review-data";
+import { workComments, type CheckedProblems } from "./work-comments";
 
 /**
  * What Hephaestus says on a piece of work. Only its author and the workspace admins may read it, so a
@@ -25,14 +24,13 @@ import { workComments } from "./live-review-data";
  */
 export function useWorkComments(
 	workspaceSlug: string,
-	itemId: string | undefined,
-	review: LiveReviewData | undefined,
+	itemId: string,
+	checks: readonly CheckedProblems[],
 ) {
 	const client = useQueryClient();
-	const path = { workspaceSlug, itemId: itemId ?? "" };
+	const path = { workspaceSlug, itemId };
 	const query = useQuery({
 		...getFeedbackPlanOptions({ path }),
-		enabled: itemId !== undefined,
 		// The Work session decides after the review, so the plan has no end that this page could wait for.
 		refetchInterval: ({ state }) => (state.status === "error" ? false : ACTIVE_REVIEW_POLL_MS),
 	});
@@ -53,7 +51,7 @@ export function useWorkComments(
 	});
 	const plan = query.isError && !problemKeepsLastRead(query.error) ? undefined : query.data;
 	return {
-		comments: plan && review ? workComments(plan, review.checks) : [],
+		comments: plan ? workComments(plan, checks) : [],
 		failure:
 			query.isError && problemIsRetryable(query.error)
 				? { error: query.error, ...readRetry(query) }
