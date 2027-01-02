@@ -19,11 +19,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class GitCommitAuthors
-        implements de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.git.GitCommitAuthors {
+public class GitCommitAuthors {
     private final JdbcClient jdbc;
 
-    @Override
+    public record Authors(PersonIdentity primary, Set<PersonIdentity> all) {}
+
     @Transactional(readOnly = true)
     public Map<String, Authors> authors(RepositoryKey key, List<CommitDetails> commits) {
         return bySha(key, commits.stream().map(CommitDetails::sha).toList());

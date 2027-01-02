@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.git;
+package de.tum.cit.aet.hephaestus.context.integrations.git.queries;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -8,7 +8,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryKey;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitDetails;
-import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitCommitAuthors;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.sql.Connection;
 import java.sql.PreparedStatement;

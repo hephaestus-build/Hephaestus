@@ -15,11 +15,11 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Ac
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartList;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
-import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.git.GitChanges;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PublicRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.context.evidence.capture.CapturedReferences;
+import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitChanges;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabWorkRequests.Subject;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;

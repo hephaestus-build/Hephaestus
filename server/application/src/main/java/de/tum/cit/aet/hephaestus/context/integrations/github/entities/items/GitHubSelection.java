@@ -14,11 +14,11 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads.Item
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartList;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
-import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.git.GitChanges;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.evidence.capture.CapturedReferences;
+import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitChanges;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;

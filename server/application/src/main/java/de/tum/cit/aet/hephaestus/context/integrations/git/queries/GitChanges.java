@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.git;
+package de.tum.cit.aet.hephaestus.context.integrations.git.queries;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections;

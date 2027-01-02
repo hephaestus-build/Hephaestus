@@ -19,14 +19,6 @@ context.entities.items.integrations.scm.ChangeEvidence -> context.evidence.Citat
 context.entities.items.integrations.scm.CommentErasure -> context.evidence.SourceDependencies | Context
 context.entities.items.integrations.scm.CommentErasure -> context.evidence.SourceErased | Context
 context.entities.items.integrations.scm.ReviewedDiff -> context.evidence.CitationSide | Context
-context.entities.items.integrations.scm.git.GitChanges -> context.integrations.git.sync.GitCloneUrl | Context
-context.entities.items.integrations.scm.git.GitChanges -> context.integrations.git.sync.GitCredentials | Context
-context.entities.items.integrations.scm.git.GitChanges -> context.integrations.git.sync.GitRepositoryManager | Context
-context.entities.items.integrations.scm.git.GitChanges -> context.integrations.git.sync.RepositoryDiff | Context
-context.entities.items.integrations.scm.git.GitCommitAuthors -> context.integrations.git.entities.CommitDetails | Context
-context.entities.items.integrations.scm.git.GitCommits -> context.integrations.git.entities.CommitDetails | Context
-context.entities.items.integrations.scm.git.GitCommits -> context.integrations.git.sync.GitRepositoryManager | Context
-context.entities.items.integrations.scm.git.GitFiles -> context.integrations.git.sync.GitRepositoryManager | Context
 context.entities.items.registry.StoredWorkReads -> context.access.spi.ItemSourceAccess | Context
 context.entities.items.scm.common.ScmReadTarget -> context.sync.SyncRunFence | Context
 context.entities.items.scm.common.ScmReadTarget -> context.sync.WorkReadTarget | Context

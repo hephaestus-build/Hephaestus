@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.git;
+package de.tum.cit.aet.hephaestus.context.integrations.git.queries;
 
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;

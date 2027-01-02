@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.git;
+package de.tum.cit.aet.hephaestus.context.integrations.git.queries;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
