@@ -15288,7 +15288,7 @@ export const listFigmaFiles = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Open pages, a frame, comments or versions from Figma
+ * Open the nodes, one node, the comments or the saved versions of a Figma file
  */
 export const getFigmaFile = <ThrowOnError extends boolean = false>(
 	options: Options<GetFigmaFileData, ThrowOnError>,

@@ -1928,6 +1928,16 @@ export const zFigmaSelection = z.object({
 	workspaceVisible: z.boolean().optional(),
 });
 
+/**
+ * One saved version of the file. <code>name</code> is the name that a person gave it, <code>savedBy</code> who saved it.
+ */
+export const zFigmaVersion = z.object({
+	id: z.string(),
+	name: z.string().optional(),
+	savedBy: z.string().optional(),
+	time: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+});
+
 export const zFileNote = z.object({
 	body: z.string(),
 	kind: z.enum(["FILE_NOTE"]),
@@ -2700,20 +2710,15 @@ export const zIntroducedBasis = zClaimBasis.and(
 
 export const zIssueState = z.enum(["OPEN", "CLOSED", "MERGED"]);
 
-export const zItemContentKind = z.enum([
-	"TEXT",
-	"CODE",
-	"TABLE",
-	"IMAGE",
-	"FILE",
-	"FRAME",
-	"UNREADABLE",
-]);
+export const zItemContentFormat = z.enum(["TEXT", "CODE", "TABLE", "IMAGE", "FILE", "UNREADABLE"]);
 
 export const zFigmaPart = z.object({
 	content: z.string(),
-	kind: zItemContentKind,
-	place: z.string(),
+	fields: z.record(z.string(), z.string()),
+	format: zItemContentFormat,
+	parent: z.string().optional(),
+	partKey: z.string(),
+	partType: z.string(),
 });
 
 export const zItemEventOption = z.object({
@@ -10660,8 +10665,8 @@ export const zWorkCounts = z.object({
 export const zWorkLinkTarget = z.object({
 	itemId: z.string(),
 	kind: z.string(),
-	part: z.string(),
-	place: z.string().optional(),
+	partKey: z.string().optional(),
+	partType: z.string().optional(),
 	version: z.string().optional(),
 });
 
@@ -10957,6 +10962,7 @@ export const zFigmaFilePage = z.object({
 	gap: zItemPartsGap.optional(),
 	image: zFigmaImage.optional(),
 	parts: z.array(zFigmaPart),
+	versions: z.array(zFigmaVersion).optional(),
 	work: zWorkItemPage,
 });
 

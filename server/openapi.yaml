@@ -27936,14 +27936,14 @@ paths:
           maxLength: 19
           pattern: "^[1-9][0-9]*$"
       - in: query
-        name: part
+        name: partType
         required: false
         schema:
           type: string
-          default: pages
-          pattern: pages|frame|comments|versions
+          default: node
+          pattern: node|comment
       - in: query
-        name: member
+        name: partKey
         required: false
         schema:
           type: string
@@ -27954,6 +27954,12 @@ paths:
         schema:
           type: string
           pattern: "[A-Za-z0-9_-]{1,128}"
+      - in: query
+        name: versions
+        required: false
+        schema:
+          type: boolean
+          default: false
       responses:
         "200":
           content:
@@ -27991,7 +27997,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: "Open pages, a frame, comments or versions from Figma"
+      summary: "Open the nodes, one node, the comments or the saved versions of a\
+        \ Figma file"
       tags:
       - figma-file
   /workspaces/{workspaceSlug}/work/figma/insights:
@@ -30398,7 +30405,7 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/WorkLinkTarget"
-          description: The accessible item and place
+          description: The accessible item or the part of it that the link names
         "400":
           content:
             application/problem+json:
@@ -39193,6 +39200,12 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/FigmaPart"
+        versions:
+          type: array
+          description: the saved versions from the newest. Absent when the request
+            did not ask for them
+          items:
+            $ref: "#/components/schemas/FigmaVersion"
         work:
           $ref: "#/components/schemas/WorkItemPage"
       required:
@@ -39216,14 +39229,27 @@ components:
       properties:
         content:
           type: string
-        kind:
-          $ref: "#/components/schemas/ItemContentKind"
-        place:
+        fields:
+          type: object
+          additionalProperties:
+            type: string
+          description: "what Figma says about the part besides its words, such as\
+            \ the type of a node"
+        format:
+          $ref: "#/components/schemas/ItemContentFormat"
+        parent:
+          type: string
+          description: the key of the part that this part is inside
+        partKey:
+          type: string
+        partType:
           type: string
       required:
       - content
-      - kind
-      - place
+      - fields
+      - format
+      - partKey
+      - partType
     FigmaReturn:
       type: object
       properties:
@@ -39257,6 +39283,22 @@ components:
       - id
       - name
       - scope
+    FigmaVersion:
+      type: object
+      description: "One saved version of the file. <code>name</code> is the name that\
+        \ a person gave it, <code>savedBy</code> who saved it."
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        savedBy:
+          type: string
+        time:
+          type: string
+          format: date-time
+      required:
+      - id
     FileNote:
       type: object
       properties:
@@ -41455,7 +41497,7 @@ components:
       - OPEN
       - CLOSED
       - MERGED
-    ItemContentKind:
+    ItemContentFormat:
       type: string
       enum:
       - TEXT
@@ -41463,7 +41505,6 @@ components:
       - TABLE
       - IMAGE
       - FILE
-      - FRAME
       - UNREADABLE
     ItemEvent:
       type: object
@@ -56647,16 +56688,15 @@ components:
           type: string
         kind:
           type: string
-        part:
+        partKey:
           type: string
-        place:
+        partType:
           type: string
         version:
           type: string
       required:
       - itemId
       - kind
-      - part
     WorkMessage:
       type: object
       properties:
