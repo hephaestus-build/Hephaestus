@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { LearningEntryManageContainer } from "@/areas/learning/material/manage/LearningEntryManageContainer";
-import { workspaceAdminHead } from "@/domain/navigation/page-title";
+import { workspaceAdminHead } from "@/modules/platform/navigation/shared/page-title";
 
 export const Route = createFileRoute(
 	"/_authenticated/w/$workspaceSlug/admin/learning/entries/$key",

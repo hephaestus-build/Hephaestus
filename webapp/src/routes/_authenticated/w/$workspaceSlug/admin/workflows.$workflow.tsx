@@ -24,9 +24,9 @@ import {
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { workspaceAdminHead } from "@/domain/navigation/page-title";
 import { formatDate } from "@/lib/dates";
 import { problemDetailOf } from "@/lib/problem-detail";
+import { workspaceAdminHead } from "@/modules/platform/navigation/shared/page-title";
 
 import { useWorkflowTests } from "./-use-workflow-tests";
 

@@ -4,8 +4,8 @@ import { useLevelActionFocus } from "@/components/patterns/details/drawer/use-le
 import { ConfirmDialogContent } from "@/components/patterns/forms/ConfirmDialog";
 import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { STARTS_REVIEW } from "@/lib/agent-confirm";
 import { lazyComponent, useLazyComponent } from "@/lib/lazy-component";
+import { STARTS_REVIEW } from "@/modules/platform/navigation/shared/open-confirmation";
 import { hasEnded, type LiveReviewData } from "./live-review";
 import type { RepeatQuestionDialogProps } from "./RepeatQuestionDialog";
 

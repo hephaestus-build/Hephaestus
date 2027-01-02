@@ -9,8 +9,8 @@ import { ConfigAuditPanel } from "@/areas/platform/audit/admin/ConfigAuditPanel"
 import { useWorkspaceConfigAuditRead } from "@/areas/platform/audit/hooks/use-config-audit-read";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { workspaceAdminHead } from "@/domain/navigation/page-title";
 import { useSearchState } from "@/lib/search-params";
+import { workspaceAdminHead } from "@/modules/platform/navigation/shared/page-title";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/audit")({
 	head: workspaceAdminHead(PAGE_LABELS["workspace-audit-log"]),

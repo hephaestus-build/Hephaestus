@@ -26,10 +26,10 @@ import {
 import { PlanVersionDialog } from "@/areas/mentoring/plans/admin/PlanVersionDialog";
 import { LoadOnOpen } from "@/components/patterns/content/LoadOnOpen";
 import { PageBack } from "@/components/patterns/details/PageBack";
-import { workspaceAdminHead } from "@/domain/navigation/page-title";
 import { panelState } from "@/lib/panel-state";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
+import { workspaceAdminHead } from "@/modules/platform/navigation/shared/page-title";
 
 import { usePlanMembers, usePlanPreview } from "./-plan-reads";
 

@@ -12,12 +12,12 @@ import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { PageSectionContext } from "@/components/patterns/page/page-section";
 import { InlineLink } from "@/components/ui/inline-link";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
-import { pageHead } from "@/domain/navigation/page-title";
 import { isActiveReview } from "@/domain/reviews/review-status-defs";
 import { useInvalidateOnSettle } from "@/lib/hooks/use-invalidate-on-settle";
 import { panelState } from "@/lib/panel-state";
 import { problemIsRetryable } from "@/lib/problem-detail";
 import { useSearchPatch } from "@/lib/search-params";
+import { pageHead } from "@/modules/platform/navigation/shared/page-title";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 const searchSchema = z.object({

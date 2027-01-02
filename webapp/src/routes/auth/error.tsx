@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useConfirmAccess } from "@/app/access/use-confirm-access";
 import { AuthErrorPage } from "@/areas/accounts/signin/AuthErrorPage";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
-import { pageHead } from "@/domain/navigation/page-title";
+import { pageHead } from "@/modules/platform/navigation/shared/page-title";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { safeReturnTo } from "@/runtime/auth/return-to";
 

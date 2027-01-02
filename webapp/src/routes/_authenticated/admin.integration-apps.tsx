@@ -7,9 +7,9 @@ import { InstallationAppsCard } from "@/areas/context/connections/admin/integrat
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
-import { organizationAdminHead } from "@/domain/navigation/page-title";
 import { panelState } from "@/lib/panel-state";
 import { problemDetailOf, stepUpChallengeOf } from "@/lib/problem-detail";
+import { organizationAdminHead } from "@/modules/platform/navigation/shared/page-title";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 import { IntegrationApps } from "./-IntegrationApps";
 

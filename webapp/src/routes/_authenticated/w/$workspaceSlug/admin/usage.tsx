@@ -10,8 +10,8 @@ import { WorkspaceLlmUsagePage } from "@/areas/ai/usage/admin/WorkspaceLlmUsageP
 import { WorkspaceSetOwnProviderBudgetDialog } from "@/areas/ai/usage/admin/WorkspaceSetOwnProviderBudgetDialog";
 import { useWorkspaceUsage } from "@/areas/ai/usage/hooks/use-workspace-usage";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
-import { workspaceAdminHead } from "@/domain/navigation/page-title";
 import { useNow } from "@/lib/hooks/use-now";
+import { workspaceAdminHead } from "@/modules/platform/navigation/shared/page-title";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/usage")({
 	head: workspaceAdminHead(PAGE_LABELS["workspace-ai-usage"]),

@@ -6,7 +6,7 @@ import { useWorkspaceFailedEvents } from "@/areas/context/connections/hooks/use-
 import { PageBack, workspaceIntegrationsBackParent } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { workspaceAdminHead } from "@/domain/navigation/page-title";
+import { workspaceAdminHead } from "@/modules/platform/navigation/shared/page-title";
 
 export const Route = createFileRoute(
 	"/_authenticated/w/$workspaceSlug/admin/integrations/failed-events",

@@ -1,6 +1,6 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
-import { OPENS_PRACTICE_PROFILE } from "@/lib/agent-confirm";
+import { OPENS_PRACTICE_PROFILE } from "@/modules/platform/navigation/shared/open-confirmation";
 import { bundledGuidance, bundledPractice } from "@/stories/practice-guidance-story-mock-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { PracticeDetail } from "./PracticeDetail";

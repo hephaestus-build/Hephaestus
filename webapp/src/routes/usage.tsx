@@ -8,8 +8,8 @@ import {
 	type PublicUsagePageState,
 } from "@/areas/operations/installation/public-usage/PublicUsagePage";
 import { HOME_BACK_PARENT, PageBack } from "@/components/patterns/details/PageBack";
-import { pageHead } from "@/domain/navigation/page-title";
 import { problemStatusOf } from "@/lib/problem-detail";
+import { pageHead } from "@/modules/platform/navigation/shared/page-title";
 
 export const Route = createFileRoute("/usage")({
 	head: pageHead("Statistics"),

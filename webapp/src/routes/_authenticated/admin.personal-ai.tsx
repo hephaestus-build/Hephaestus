@@ -4,7 +4,7 @@ import { usePersonalAiSettings } from "@/areas/ai/models/hooks/use-personal-ai-s
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
-import { organizationAdminHead } from "@/domain/navigation/page-title";
+import { organizationAdminHead } from "@/modules/platform/navigation/shared/page-title";
 
 export const Route = createFileRoute("/_authenticated/admin/personal-ai")({
 	head: organizationAdminHead(PAGE_LABELS["organization-personal-ai"]),

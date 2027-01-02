@@ -2,7 +2,7 @@ import { createFileRoute, notFound } from "@tanstack/react-router";
 import { PageBack } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { pageHead } from "@/domain/navigation/page-title";
+import { pageHead } from "@/modules/platform/navigation/shared/page-title";
 import { validPracticeSlug } from "./-detail-address";
 import { PracticeRead } from "./-PracticeDetail";
 

@@ -27,8 +27,8 @@ import {
 	routeOf,
 } from "@/domain/navigation/navigation-entry";
 import { entryLabel, type PageId, PAGE_LABELS } from "@/domain/navigation/navigation-labels";
-import { rememberPageView } from "@/domain/navigation/page-view";
 import { hasMinimumWorkspaceRole } from "@/domain/workspaces/workspace-roles";
+import { rememberPageView } from "@/modules/platform/navigation/shared/page-view";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
 /**

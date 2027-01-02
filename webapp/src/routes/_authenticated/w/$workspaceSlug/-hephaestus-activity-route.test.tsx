@@ -4,9 +4,9 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeAll, beforeEach, expect, it } from "vitest";
 
-import { OPENS_CONVERSATION } from "@/lib/agent-confirm";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { OPENS_CONVERSATION } from "@/modules/platform/navigation/shared/open-confirmation";
 import { loadRouteCode, renderRouteAt, ROUTE_RENDER_WAIT } from "@/test/router-harness";
 
 const path = "/w/acme/activity";

@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import type { PageId } from "@/domain/navigation/navigation-labels";
 
-import type { PageView } from "./navigation-entry";
+import type { PageView } from "@/domain/navigation/navigation-entry";
 
 const STORAGE_PREFIX = "hephaestus:page-view:";
 
@@ -18,7 +18,7 @@ export function rememberPageView(workspaceSlug: string, entry: PageId, view: Pag
 	}
 }
 
-export function rememberedPageView(workspaceSlug: string, entry: PageId): PageView | undefined {
+function rememberedPageView(workspaceSlug: string, entry: PageId): PageView | undefined {
 	try {
 		const stored = window.localStorage.getItem(keyOf(workspaceSlug, entry));
 		return stored === "yours" || stored === "workspace" ? stored : undefined;

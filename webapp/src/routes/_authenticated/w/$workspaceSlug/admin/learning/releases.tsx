@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 
 import { LearningReleasesContainer } from "@/areas/learning/material/manage/LearningReleasesContainer";
-import { workspaceAdminHead } from "@/domain/navigation/page-title";
+import { workspaceAdminHead } from "@/modules/platform/navigation/shared/page-title";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/learning/releases")({
 	validateSearch: z.object({ entry: z.string().optional().catch(undefined) }),

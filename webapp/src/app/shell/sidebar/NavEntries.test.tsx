@@ -16,8 +16,12 @@ import {
 import { memberEntries } from "@/app/shell/commands/member-pages";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import type { NavigationEntry } from "@/domain/navigation/navigation-entry";
-import { OPENS_CONVERSATION, OPENS_FEEDBACK, OPENS_PRACTICE_PROFILE } from "@/lib/agent-confirm";
 import { ROUTER_SEARCH } from "@/lib/router-search";
+import {
+	OPENS_CONVERSATION,
+	OPENS_FEEDBACK,
+	OPENS_PRACTICE_PROFILE,
+} from "@/modules/platform/navigation/shared/open-confirmation";
 
 import { type EntryMark, NavEntries } from "./NavEntries";
 

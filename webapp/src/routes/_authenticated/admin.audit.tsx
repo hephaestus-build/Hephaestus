@@ -14,8 +14,11 @@ import { useAdminConfigAuditRead } from "@/areas/platform/audit/hooks/use-config
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { instanceAdminHead, organizationAdminHead } from "@/domain/navigation/page-title";
 import { useSearchState } from "@/lib/search-params";
+import {
+	instanceAdminHead,
+	organizationAdminHead,
+} from "@/modules/platform/navigation/shared/page-title";
 
 export const Route = createFileRoute("/_authenticated/admin/audit")({
 	head: ({ match }) =>

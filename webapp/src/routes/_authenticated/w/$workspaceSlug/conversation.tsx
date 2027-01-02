@@ -15,9 +15,9 @@ import { pixelsPerRem, ThreadPanel } from "@/areas/mentoring/conversations/Threa
 import { useDeleteConversation } from "@/areas/mentoring/conversations/use-conversation";
 import { useConversationLive } from "@/areas/mentoring/conversations/use-conversation-live";
 import { WorkspaceConversationNotice } from "@/areas/organizations/membership/onboarding/WorkspaceConversationNotice";
-import { pageHead } from "@/domain/navigation/page-title";
 import { conversationNotice } from "@/lib/conversation-availability";
 import { useSearchState } from "@/lib/search-params";
+import { pageHead } from "@/modules/platform/navigation/shared/page-title";
 
 import { MainConversationContainer } from "@/areas/mentoring/conversations/MainConversationContainer";
 import { ThreadConversationContainer } from "@/areas/mentoring/conversations/ThreadConversationContainer";

@@ -19,7 +19,7 @@ import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
-import { instanceAdminHead } from "@/domain/navigation/page-title";
+import { instanceAdminHead } from "@/modules/platform/navigation/shared/page-title";
 
 const AdminLlmModelCacheRatesDialog = lazy(async () => {
 	const { AdminLlmModelCacheRatesDialog: Dialog } =

@@ -6,7 +6,7 @@ import {
 	type DetailStackEntry,
 	detailSearch,
 } from "@/components/patterns/details/drawer/detail-stack";
-import { OPENS_PRACTICE_PROFILE } from "@/lib/agent-confirm";
+import { OPENS_PRACTICE_PROFILE } from "@/modules/platform/navigation/shared/open-confirmation";
 
 /**
  * The headings of the pages that workspace data names, in this order, after the command list's own.

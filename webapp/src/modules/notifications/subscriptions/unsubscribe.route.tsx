@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { HOME_BACK_PARENT, PageBack } from "@/components/patterns/details/PageBack";
-import { pageTitle } from "@/domain/navigation/page-title";
+import { pageTitle } from "@/modules/platform/navigation/shared/page-title";
 import { EmailUnsubscribePage } from "./EmailUnsubscribePage";
 import { useUnsubscribe } from "./use-unsubscribe";
 

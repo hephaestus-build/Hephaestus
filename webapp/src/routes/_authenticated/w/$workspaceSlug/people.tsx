@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { chosenIn, peopleSearch } from "@/areas/organizations/membership/people/people-address";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
-import { pageHead } from "@/domain/navigation/page-title";
+import { pageHead } from "@/modules/platform/navigation/shared/page-title";
 
 import { preloadPeople } from "./-people-read";
 import { PeopleScreen } from "./-PeopleScreen";

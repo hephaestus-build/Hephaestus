@@ -90,7 +90,6 @@ import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessD
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { instanceAdminHead } from "@/domain/navigation/page-title";
 import { asDate } from "@/lib/dates";
 import { readRetry } from "@/lib/panel-state";
 import {
@@ -101,6 +100,7 @@ import {
 	stepUpChallengeOf,
 } from "@/lib/problem-detail";
 import { InstanceEmailContainer } from "@/modules/notifications/delivery/InstanceEmailContainer";
+import { instanceAdminHead } from "@/modules/platform/navigation/shared/page-title";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";

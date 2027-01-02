@@ -28,8 +28,8 @@ import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
-import { workspaceAdminHead } from "@/domain/navigation/page-title";
 import { hasText } from "@/lib/text";
+import { workspaceAdminHead } from "@/modules/platform/navigation/shared/page-title";
 import { NoWorkspaceContainer } from "@/routes/-NoWorkspaceContainer";
 
 import { MentoringSetup } from "./-MentoringSetup";

@@ -9,8 +9,8 @@ import { GroupPill } from "@/domain/learning/GroupPill";
 import { PracticeDefinitionSkeleton } from "@/domain/learning/PracticeDefinitionSkeleton";
 import { practiceLevel } from "@/domain/navigation/practice-profile-address";
 import { practiceSetupLevel } from "@/domain/navigation/practice-setup-address";
-import { OPENS_PRACTICE_PROFILE } from "@/lib/agent-confirm";
 import type { PanelState } from "@/lib/panel-state";
+import { OPENS_PRACTICE_PROFILE } from "@/modules/platform/navigation/shared/open-confirmation";
 import { PracticeGuidance } from "./PracticeGuidance";
 
 export interface PracticeDetailProps {

@@ -11,11 +11,11 @@ import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
 import { MentoringPlansPage } from "@/areas/mentoring/plans/admin/MentoringPlansPage";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { entryLabel, PAGE_LABELS } from "@/domain/navigation/navigation-labels";
-import { workspaceAdminHead } from "@/domain/navigation/page-title";
 import { browserTimeZone, TIME_ZONES } from "@/lib/dates";
 import { panelState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
+import { workspaceAdminHead } from "@/modules/platform/navigation/shared/page-title";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/mentoring-plans/")({
 	head: workspaceAdminHead(PAGE_LABELS["mentoring-plans"]),

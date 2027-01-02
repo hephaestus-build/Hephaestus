@@ -1,7 +1,7 @@
 import { useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 
-import { pageOf } from "@/domain/navigation/page-view";
+import { pageOf } from "@/modules/platform/navigation/shared/page-view";
 
 /**
  * A single-page app swaps the page without a page load, so a screen reader says nothing when a link

@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 
 import { listNotesQueryKey } from "@/api/@tanstack/react-query.gen";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
-import { OPENS_CONVERSATION } from "@/lib/agent-confirm";
+import { OPENS_CONVERSATION } from "@/modules/platform/navigation/shared/open-confirmation";
 
 import { ActivityLogContainer } from "./ActivityLogContainer";
 import { ConnectedToolsContainer } from "./ConnectedToolsContainer";

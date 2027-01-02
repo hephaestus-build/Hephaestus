@@ -39,8 +39,8 @@ import {
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { instanceAdminHead } from "@/domain/navigation/page-title";
 import { saveBlobFile } from "@/lib/download";
+import { instanceAdminHead } from "@/modules/platform/navigation/shared/page-title";
 
 export const Route = createFileRoute("/_authenticated/admin/research")({
 	head: instanceAdminHead(PAGE_LABELS["research-datasets"]),

@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { HephaestusActivityContainer } from "@/areas/mentoring/conversations/activity/HephaestusActivityContainer";
-import { pageHead } from "@/domain/navigation/page-title";
+import { pageHead } from "@/modules/platform/navigation/shared/page-title";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/activity")({
 	head: pageHead("Hephaestus activity"),

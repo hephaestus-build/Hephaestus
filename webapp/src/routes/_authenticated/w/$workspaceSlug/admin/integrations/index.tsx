@@ -8,8 +8,8 @@ import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
-import { workspaceAdminHead } from "@/domain/navigation/page-title";
 import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
+import { workspaceAdminHead } from "@/modules/platform/navigation/shared/page-title";
 
 import { Integrations } from "./-Integrations";
 import { integrationsSearch } from "./-integrations-search";

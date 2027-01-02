@@ -35,7 +35,6 @@ import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { SearchInput } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
-import { organizationAdminHead } from "@/domain/navigation/page-title";
 import {
 	problemIsRetryable,
 	problemDetailOf,
@@ -43,6 +42,7 @@ import {
 	stepUpChallengeOf,
 } from "@/lib/problem-detail";
 import { firstNonBlank } from "@/lib/text";
+import { organizationAdminHead } from "@/modules/platform/navigation/shared/page-title";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { offsetPageParams } from "@/runtime/tanstack-query/list-pages";

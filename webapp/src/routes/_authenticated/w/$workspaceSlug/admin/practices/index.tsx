@@ -104,7 +104,6 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { DrawerBody } from "@/components/ui/drawer";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PracticeDefinitionSkeleton } from "@/domain/learning/PracticeDefinitionSkeleton";
-import { workspaceAdminHead } from "@/domain/navigation/page-title";
 import {
 	PRACTICE_SETUP_LEVEL_KINDS,
 	type PracticeSetupLevelKind,
@@ -114,6 +113,7 @@ import { combineReadFailures, panelState } from "@/lib/panel-state";
 import { problemIsRetryable, problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { queryOperationId } from "@/lib/query-operation-id";
 import { useSearchState } from "@/lib/search-params";
+import { workspaceAdminHead } from "@/modules/platform/navigation/shared/page-title";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 const HEADING_ID = "practice-setup-heading";

@@ -14,10 +14,10 @@ import {
 import { useAskAboutItem } from "@/areas/mentoring/conversations/question-subject";
 import type { PageView } from "@/domain/navigation/navigation-entry";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
-import { pageTitle } from "@/domain/navigation/page-title";
-import { resolvePageView } from "@/domain/navigation/page-view";
 import { useLazyComponent } from "@/lib/lazy-component";
 import { carriedSearchParams } from "@/lib/search-params";
+import { pageTitle } from "@/modules/platform/navigation/shared/page-title";
+import { resolvePageView } from "@/modules/platform/navigation/shared/page-view";
 import { workspaceListGateOptions } from "@/runtime/auth/guard";
 
 import { workTabs } from "./-work-tabs";

@@ -6,9 +6,9 @@ import type { ReviewPlace } from "@/areas/reviews/runs/live-review/review-place"
 import { PageBack } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { pageHead } from "@/domain/navigation/page-title";
 import { hasMinimumWorkspaceRole } from "@/domain/workspaces/workspace-roles";
 import { useSearchPatch } from "@/lib/search-params";
+import { pageHead } from "@/modules/platform/navigation/shared/page-title";
 import { resolveWorkspaceMembership } from "@/runtime/auth/guard";
 import { ReviewDetailContent } from "./-review-detail";
 import { reviewPageSearch } from "./-review-search";

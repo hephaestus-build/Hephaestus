@@ -6,7 +6,7 @@ import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { InlineLink } from "@/components/ui/inline-link";
 import { entryLabel } from "@/domain/navigation/navigation-labels";
-import { workspaceAdminHead } from "@/domain/navigation/page-title";
+import { workspaceAdminHead } from "@/modules/platform/navigation/shared/page-title";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/workflows/")({
 	head: workspaceAdminHead(entryLabel("workflows")),

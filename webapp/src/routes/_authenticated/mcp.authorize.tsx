@@ -15,10 +15,10 @@ import {
 	type McpConsentPasskey,
 	type McpConsentState,
 } from "@/areas/accounts/signin/McpConsentPage";
-import { pageTitle } from "@/domain/navigation/page-title";
 import environment from "@/environment";
 import { problemDetailOf, problemStatusOf, stepUpChallengeOf } from "@/lib/problem-detail";
 import { multiValue, nonEmpty } from "@/lib/search-params";
+import { pageTitle } from "@/modules/platform/navigation/shared/page-title";
 
 const AUTHORIZATION_ERRORS: readonly McpAuthorizationError[] = [
 	"INVALID_CLIENT",

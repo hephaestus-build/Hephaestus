@@ -13,8 +13,8 @@ import { MODEL_PURPOSES } from "@/areas/ai/vocabulary/model-purpose-defs";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
-import { workspaceAdminHead } from "@/domain/navigation/page-title";
 import { useSearchState } from "@/lib/search-params";
+import { workspaceAdminHead } from "@/modules/platform/navigation/shared/page-title";
 
 const modelsSearchSchema = z.object({
 	purpose: z.enum(MODEL_PURPOSES).optional().catch(undefined),

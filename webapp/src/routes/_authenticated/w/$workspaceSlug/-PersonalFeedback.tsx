@@ -16,7 +16,7 @@ import { exposedFeedback } from "@/domain/feedback/own-delivery-state-defs";
 
 import { useWorkspaceFeatures } from "@/app/access/use-workspace-features";
 
-import { OPENS_PRACTICE_PROFILE } from "@/lib/agent-confirm";
+import { OPENS_PRACTICE_PROFILE } from "@/modules/platform/navigation/shared/open-confirmation";
 import { usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { offsetPageParams } from "@/runtime/tanstack-query/list-pages";
 

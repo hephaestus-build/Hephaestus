@@ -15,10 +15,10 @@ import type {
 import { WorkspaceCatalogUpdatesPage } from "@/areas/learning/catalog/adoption/admin/WorkspaceCatalogUpdatesPage";
 import type { WorkspaceReleaseActions } from "@/areas/learning/catalog/adoption/admin/WorkspaceReleaseDecision";
 import { practiceCatalogStructureScope } from "@/areas/learning/hooks/practice-catalog-cache";
-import { workspaceAdminHead } from "@/domain/navigation/page-title";
 import { panelState } from "@/lib/panel-state";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
+import { workspaceAdminHead } from "@/modules/platform/navigation/shared/page-title";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 import { useRefreshPractices } from "./-refresh-practices";
 

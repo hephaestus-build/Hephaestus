@@ -26,8 +26,8 @@ import {
 import { RecentAuthActivityCard } from "@/areas/platform/audit/admin/RecentAuthActivityCard";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { instanceAdminHead } from "@/domain/navigation/page-title";
 import { problemIsRetryable } from "@/lib/problem-detail";
+import { instanceAdminHead } from "@/modules/platform/navigation/shared/page-title";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";

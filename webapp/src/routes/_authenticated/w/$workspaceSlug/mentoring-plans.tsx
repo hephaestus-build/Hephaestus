@@ -23,11 +23,11 @@ import {
 	type OwnMentoringPlansPageProps,
 	type OwnMilestoneChange,
 } from "@/areas/mentoring/plans/OwnMentoringPlansPage";
-import { pageHead } from "@/domain/navigation/page-title";
 import { filedUnder } from "@/lib/hooks/use-pending-mutation-ids";
 import { panelState } from "@/lib/panel-state";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
+import { pageHead } from "@/modules/platform/navigation/shared/page-title";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/mentoring-plans")({
 	head: pageHead(PAGE_LABELS["your-mentoring-plans"]),

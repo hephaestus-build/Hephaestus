@@ -1,7 +1,7 @@
 import type { AnyRouter } from "@tanstack/react-router";
 
 import type { PageView } from "@/domain/navigation/navigation-entry";
-import { viewOf } from "@/domain/navigation/page-view";
+import { viewOf } from "@/modules/platform/navigation/shared/page-view";
 
 declare module "@tanstack/react-router" {
 	interface StaticDataRouteOption {

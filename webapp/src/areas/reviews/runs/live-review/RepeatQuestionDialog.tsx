@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
-import { STARTS_REVIEW } from "@/lib/agent-confirm";
+import { STARTS_REVIEW } from "@/modules/platform/navigation/shared/open-confirmation";
 
 /** The longest question that the server takes. */
 const QUESTION_LIMIT = 4000;

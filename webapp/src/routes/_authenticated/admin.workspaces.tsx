@@ -24,7 +24,6 @@ import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { SearchInput } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
-import { organizationAdminHead } from "@/domain/navigation/page-title";
 import { accountName } from "@/domain/people/account-name";
 import { workspaceRoleLabel } from "@/domain/workspaces/workspace-roles";
 import {
@@ -35,6 +34,7 @@ import {
 } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 import { toast } from "@/lib/toast";
+import { organizationAdminHead } from "@/modules/platform/navigation/shared/page-title";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 const AppointOwnerDialog = lazy(async () => {

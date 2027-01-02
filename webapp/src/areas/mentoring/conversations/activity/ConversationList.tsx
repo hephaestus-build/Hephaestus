@@ -14,10 +14,10 @@ import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from "@/componen
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
 import { conversationSource } from "@/domain/integrations/conversation";
-import { OPENS_CONVERSATION } from "@/lib/agent-confirm";
 import { formatDateTime } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
+import { OPENS_CONVERSATION } from "@/modules/platform/navigation/shared/open-confirmation";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
 
 /** The server's limit for the words of a search. */

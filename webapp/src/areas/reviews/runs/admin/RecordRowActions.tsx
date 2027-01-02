@@ -13,8 +13,8 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ROW_CONTROL_FOCUS } from "@/components/ui/focus";
-import { STARTS_REVIEW } from "@/lib/agent-confirm";
 import { useSearchState } from "@/lib/search-params";
+import { STARTS_REVIEW } from "@/modules/platform/navigation/shared/open-confirmation";
 
 import {
 	REQUEST_BLOCKED,

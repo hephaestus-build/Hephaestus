@@ -7,7 +7,7 @@ import {
 	detailStackSchema,
 	parseDetailStack,
 } from "@/components/patterns/details/drawer/detail-stack";
-import { workspaceAdminHead } from "@/domain/navigation/page-title";
+import { workspaceAdminHead } from "@/modules/platform/navigation/shared/page-title";
 
 const LEVEL_KINDS = [
 	"review",

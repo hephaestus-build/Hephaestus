@@ -14,7 +14,7 @@ import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
-import { instanceAdminHead } from "@/domain/navigation/page-title";
+import { instanceAdminHead } from "@/modules/platform/navigation/shared/page-title";
 
 export const Route = createFileRoute("/_authenticated/admin/usage")({
 	head: instanceAdminHead(PAGE_LABELS["instance-ai-usage"]),

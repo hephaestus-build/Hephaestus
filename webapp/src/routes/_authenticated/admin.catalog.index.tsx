@@ -44,7 +44,6 @@ import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { instanceAdminHead } from "@/domain/navigation/page-title";
 import {
 	filedUnder,
 	pathString,
@@ -52,6 +51,7 @@ import {
 } from "@/lib/hooks/use-pending-mutation-ids";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
+import { instanceAdminHead } from "@/modules/platform/navigation/shared/page-title";
 
 import { CatalogGroupCreateLevel } from "./-CatalogGroupCreateLevel";
 import { CatalogGroupEditLevel } from "./-CatalogGroupEditLevel";

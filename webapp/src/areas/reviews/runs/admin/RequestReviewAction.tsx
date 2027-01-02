@@ -2,7 +2,7 @@ import { PlayIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { STARTS_REVIEW } from "@/lib/agent-confirm";
+import { STARTS_REVIEW } from "@/modules/platform/navigation/shared/open-confirmation";
 
 /** Request review's icon, in the footer of a sheet and in the menu of a row. */
 export const RequestReviewIcon = PlayIcon;

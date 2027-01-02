@@ -9,7 +9,7 @@ import {
 	getConsentStatusQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import { ConsentPage, type ConsentSubmission } from "@/areas/accounts/signin/ConsentPage";
-import { pageHead } from "@/domain/navigation/page-title";
+import { pageHead } from "@/modules/platform/navigation/shared/page-title";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { rememberConsent, resolveCurrentUser } from "@/runtime/auth/guard";
 import { safeReturnTo } from "@/runtime/auth/return-to";

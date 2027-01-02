@@ -23,8 +23,8 @@ import {
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { organizationAdminHead } from "@/domain/navigation/page-title";
 import { type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
+import { organizationAdminHead } from "@/modules/platform/navigation/shared/page-title";
 
 /** The body that records the administrator's resolution of the listed external copies. A resolution is one of two. */
 const ERASURE_REQUESTS = {

@@ -2,8 +2,8 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 
 import { SigningInPage } from "@/areas/accounts/signin/SigningInPage";
-import { pageHead } from "@/domain/navigation/page-title";
 import { useSpinDelay } from "@/lib/use-spin-delay";
+import { pageHead } from "@/modules/platform/navigation/shared/page-title";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { safeReturnTo } from "@/runtime/auth/return-to";
 

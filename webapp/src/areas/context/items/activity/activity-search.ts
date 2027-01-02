@@ -7,8 +7,8 @@ import { choices, ids } from "@/areas/context/items/work-address";
 import { detailStackSchema } from "@/components/patterns/details/drawer/detail-stack";
 import type { Arrival } from "@/domain/items/ArrivalTarget";
 import { itemOfLevel, parseWorkLevels, type WorkLevel } from "@/domain/items/levels/level-kinds";
-import { pageViewSchema } from "@/domain/navigation/page-view";
 import { toDayParam } from "@/lib/date-range-search";
+import { pageViewSchema } from "@/modules/platform/navigation/shared/page-view";
 
 import { ACTIVITY_PRESETS, DEFAULT_ACTIVITY_PRESET, EARLIEST_CUSTOM_DAY } from "./activity-period";
 

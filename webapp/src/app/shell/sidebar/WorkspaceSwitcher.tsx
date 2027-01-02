@@ -18,8 +18,8 @@ import {
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isAvailableReference } from "@/domain/items/item-reference";
-import { OPENS_WORKSPACE } from "@/lib/agent-confirm";
 import { firstNonBlank } from "@/lib/text";
+import { OPENS_WORKSPACE } from "@/modules/platform/navigation/shared/open-confirmation";
 
 export type WorkspaceAccount = ComponentType<{
 	name: string;

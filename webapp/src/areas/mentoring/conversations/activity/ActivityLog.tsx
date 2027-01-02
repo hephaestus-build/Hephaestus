@@ -16,9 +16,9 @@ import {
 } from "@/components/ui/item";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
-import { OPENS_CONVERSATION } from "@/lib/agent-confirm";
 import { formatDateTime } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
+import { OPENS_CONVERSATION } from "@/modules/platform/navigation/shared/open-confirmation";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
 
 export interface ActivityEntry {

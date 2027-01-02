@@ -11,9 +11,9 @@ import { workspaceMemberRows } from "@/areas/organizations/membership/admin/memb
 import { WorkspaceMembersPage } from "@/areas/organizations/membership/admin/members/WorkspaceMembersPage";
 import type { WorkspaceMembersTableView } from "@/areas/organizations/membership/admin/members/WorkspaceMembersTable";
 import { useWorkspaceInvitation } from "@/areas/organizations/membership/hooks/use-workspace-invitation";
-import { workspaceAdminHead } from "@/domain/navigation/page-title";
 import { pageParam, useSearchState } from "@/lib/search-params";
 import { hasText } from "@/lib/text";
+import { workspaceAdminHead } from "@/modules/platform/navigation/shared/page-title";
 import { NoWorkspaceContainer } from "@/routes/-NoWorkspaceContainer";
 import { keepSameSubject } from "@/runtime/tanstack-query/keep-same-subject";
 import { prefetchPageRead } from "@/runtime/tanstack-query/prefetch-page-read";

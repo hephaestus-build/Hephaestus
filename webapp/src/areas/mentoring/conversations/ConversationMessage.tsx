@@ -29,7 +29,7 @@ import { hasText } from "@/lib/text";
 import { isModelAnswer } from "./is-model-answer";
 import { partHash, partName } from "./question-subject";
 
-import { OPENS_PRACTICE_PROFILE } from "@/lib/agent-confirm";
+import { OPENS_PRACTICE_PROFILE } from "@/modules/platform/navigation/shared/open-confirmation";
 import { AnswerUse } from "./AnswerUse";
 
 /** The developer the conversation belongs to, as their messages are signed. */

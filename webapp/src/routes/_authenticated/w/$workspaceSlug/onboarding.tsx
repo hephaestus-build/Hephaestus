@@ -25,8 +25,8 @@ import {
 	AI_CHOICE_WORDING_VERSION,
 	type MemberAiChoice,
 } from "@/domain/learning/data-handling-defs";
-import { pageHead } from "@/domain/navigation/page-title";
 import { isProblemType, problemDetailOf } from "@/lib/problem-detail";
+import { pageHead } from "@/modules/platform/navigation/shared/page-title";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { memberOnboardingGateOptions } from "@/runtime/auth/guard";
 

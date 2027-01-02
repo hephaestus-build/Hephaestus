@@ -18,9 +18,9 @@ import { useOrganizationUsage } from "@/areas/ai/usage/hooks/use-organization-us
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
-import { organizationAdminHead } from "@/domain/navigation/page-title";
 import { useNow } from "@/lib/hooks/use-now";
 import { useSearchState } from "@/lib/search-params";
+import { organizationAdminHead } from "@/modules/platform/navigation/shared/page-title";
 
 const budgetSearchSchema = usageSearchSchema.extend({
 	q: z.string().max(ORGANIZATION_USAGE_SEARCH_MAX_LENGTH).optional().catch(undefined),

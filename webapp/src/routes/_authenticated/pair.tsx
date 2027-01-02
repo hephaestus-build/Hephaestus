@@ -21,9 +21,9 @@ import {
 	type PairingApprovalState,
 } from "@/areas/accounts/signin/PairingApprovalPage";
 import { loginProvider } from "@/domain/integrations/login";
-import { pageTitle } from "@/domain/navigation/page-title";
 import { isRecord } from "@/lib/is-record";
 import { isProblemType, problemIsRetryable } from "@/lib/problem-detail";
+import { pageTitle } from "@/modules/platform/navigation/shared/page-title";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { currentUserQueryOptions } from "@/runtime/auth/guard";
 import { redirectToLogin } from "@/runtime/auth/session-expiry";

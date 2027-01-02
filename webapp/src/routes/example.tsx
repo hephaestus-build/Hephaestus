@@ -4,7 +4,7 @@ import { useState } from "react";
 import { feedbackExample } from "@/areas/organizations/membership/onboarding/feedback-example";
 import { FeedbackExamplePage } from "@/areas/organizations/membership/onboarding/FeedbackExamplePage";
 import { ReviewCheckRow } from "@/areas/reviews/checks/history/ReviewCheckRow";
-import { pageHead } from "@/domain/navigation/page-title";
+import { pageHead } from "@/modules/platform/navigation/shared/page-title";
 
 export const Route = createFileRoute("/example")({
 	head: pageHead("Example of feedback"),

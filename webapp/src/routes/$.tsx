@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { PageError } from "@/components/patterns/status/PageError";
-import { pageHead } from "@/domain/navigation/page-title";
+import { pageHead } from "@/modules/platform/navigation/shared/page-title";
 
 // Any address no other route matches. A route, rather than the root's `notFoundComponent`, because
 // only a route can set the page title.
