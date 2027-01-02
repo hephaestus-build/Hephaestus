@@ -24,7 +24,6 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.privacy.checks.CheckRetentionService;
@@ -507,8 +506,7 @@ class WorkflowTestControllerIntegrationTest extends BaseIntegrationTest {
 
     private void assertClientOutcome(UUID trial, DetailWithheldReason reason) {
         asTheToolsCaller(requester());
-        var result = OrganizationJobs.workspace(scenario.workspace().getId())
-                .call(() -> call("get_workflow_test", Map.of("testId", trial.toString())));
+        var result = call("get_workflow_test", Map.of("testId", trial.toString()));
         assertThat(result.get("outcome").asString()).isEqualTo("NOT_MET");
         assertThat(result.get("detailWithheld").asBoolean()).isTrue();
         assertThat(result.get("detailWithheldReason").asString()).isEqualTo(reason.name());
@@ -857,12 +855,12 @@ class WorkflowTestControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     private JsonNode call(String name, Map<String, Object> arguments) {
-        return OrganizationJobs.workspace(scenario.workspace().getId())
-                .call(() -> new TrialToolCalls(tools, mapper).call(name, arguments));
+        return new TrialToolCalls(tools, mapper).call(name, arguments);
     }
 
     private List<String> listed(Map<String, Object> arguments) {
-        return new TrialToolCalls(tools, mapper).listed(arguments);
+        return OrganizationJobs.workspace(scenario.workspace().getId())
+                .call(() -> new TrialToolCalls(tools, mapper).listed(arguments));
     }
 
     private String reviews() {

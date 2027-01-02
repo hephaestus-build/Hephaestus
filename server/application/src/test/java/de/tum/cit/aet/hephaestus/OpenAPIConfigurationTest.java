@@ -142,7 +142,7 @@ class OpenAPIConfigurationTest {
                 new Components()
                         .addSchemas("PracticeGuidance", authored)
                         .addSchemas("PracticeGuidanceDTO", response)
-                        .addSchemas("PracticeDefinition", definition)
+                        .addSchemas("WorkspaceReviewScope", definition)
                         .addSchemas("ProviderOrigin", objectWithFields("provider")),
                 operation);
 

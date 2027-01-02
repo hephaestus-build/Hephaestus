@@ -3224,13 +3224,10 @@ CREATE FUNCTION public.erasure_context_captures(spaces bigint[]) RETURNS integer
 LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
     changed integer;
-    counted integer;
 BEGIN
-    DELETE FROM public.captured_version WHERE workspace_id = ANY(spaces);
-    GET DIAGNOSTICS changed = ROW_COUNT;
+    -- Its versions go with each work.
     DELETE FROM public.captured_work WHERE workspace_id = ANY(spaces);
-    GET DIAGNOSTICS counted = ROW_COUNT;
-    changed := changed + counted;
+    GET DIAGNOSTICS changed = ROW_COUNT;
     RETURN changed;
 END
 $$;

@@ -7,7 +7,7 @@ import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
-import { deferred, nextFrame } from "@/test/async";
+import { deferred } from "@/test/async";
 
 import type { EntryConflict } from "./entry-conflict";
 import type { EntryKindText } from "./entry-text";
@@ -176,7 +176,7 @@ export const UnfinishedDraft = meta.story({
 		await userEvent.clear(canvas.getByRole("textbox", { name: "Page" }));
 		await expect(
 			canvas.getByText(
-				"To publish, it still needs a summary, a page and a place in the page for split-order.svg.",
+				"To publish, it still needs a summary, a page, a place in the page for split-order.svg and a place in the page for visual.svg.",
 			),
 		).toBeVisible();
 
@@ -188,7 +188,7 @@ export const UnfinishedDraft = meta.story({
 		});
 
 		await userEvent.click(canvas.getByRole("button", { name: "Publish" }));
-		await expect(canvas.getByRole("heading", { name: "There are 3 problems" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "There are 4 problems" })).toBeVisible();
 		await expect(summary).toHaveAccessibleDescription(expect.stringContaining("Enter a summary."));
 		await expect(summary).toHaveFocus();
 		await expect(
@@ -218,7 +218,11 @@ export const PictureWithoutDescription = meta.story({
 		state: {
 			status: "ready",
 			entry: withDraft,
-			content: { ...practiceText, page: "![Describe the picture](split-order.svg)" },
+			content: {
+				...practiceText,
+				page: "![Describe the picture](split-order.svg)",
+				pictures: practiceText.pictures.slice(0, 1),
+			},
 		},
 	},
 	play: async ({ args, canvas }) => {
@@ -464,22 +468,27 @@ export const SaveMineOverTheirs = meta.story({
 	},
 });
 
+let firstSaveAnswer = deferred();
+
 /** The fields wait while a save runs. The focus then is where it was: in the field, or on the button. */
 export const SaveKeepsTheFocus = meta.story({
 	render: (args) => (
 		<DraftHost
 			{...args}
 			firstSave={async ({ content }) => {
-				await nextFrame();
-				await nextFrame();
+				await firstSaveAnswer.promise;
 				return { saved: content };
 			}}
 		/>
 	),
+	beforeEach: () => {
+		firstSaveAnswer = deferred();
+	},
 	play: async ({ args, canvas }) => {
 		const name = canvas.getByRole("textbox", { name: "Name" });
 		await userEvent.type(name, " again{Enter}");
 		await waitFor(async () => expect(name).toBeDisabled());
+		firstSaveAnswer.resolve();
 		await waitFor(async () => expect(name).toHaveFocus());
 
 		await userEvent.type(canvas.getByRole("textbox", { name: "Summary" }), " More.");

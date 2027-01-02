@@ -7,7 +7,7 @@ import { PageSectionContext } from "@/components/patterns/page/page-section";
 import type { NavigationEntry } from "@/domain/navigation/navigation-entry";
 import { entryLabel } from "@/domain/navigation/navigation-labels";
 
-/** Mentoring as a member has it: Conversation, Feedback, Goals and Programs. */
+/** Mentoring as a member has it: Conversation, Feedback and Programs. */
 export const MENTORING = mentoringEntry({
 	workspaceSlug: "acme",
 	practicesEnabled: true,

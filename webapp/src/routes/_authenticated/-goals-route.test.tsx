@@ -38,7 +38,7 @@ function refuses(status: number, body: object = {}) {
 
 async function openPage() {
 	const user = userEvent.setup();
-	renderRouteAt("/our-work");
+	renderRouteAt("/goals");
 	await screen.findByRole("heading", { name: "About you" }, ROUTE_RENDER_WAIT);
 	return user;
 }
@@ -50,7 +50,7 @@ async function writeIn(user: ReturnType<typeof userEvent.setup>, words: string) 
 	await user.click(dialog.getByRole("button", { name: "Save" }));
 }
 
-beforeAll(async () => loadRouteCode("/our-work"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(async () => loadRouteCode("/goals"), ROUTE_RENDER_WAIT.timeout);
 beforeEach(() => {
 	held = EMPTY;
 	sent = [];

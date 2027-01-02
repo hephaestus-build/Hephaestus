@@ -26,6 +26,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.ConnectionHolder;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.jdbc.datasource.TransactionAwareDataSourceProxy;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -489,8 +490,10 @@ public final class WorkspaceTestFixtures {
     static JdbcTemplate monitorJdbc() {
         for (var resource : TransactionSynchronizationManager.getResourceMap().entrySet()) {
             // Application code can receive this client, so never the connection of FixtureSql, which nothing inspects.
+            // An owner statement in a transaction leaves its own connection here, and the map has no order.
             if (resource.getValue() instanceof ConnectionHolder holder
-                    && !(resource.getKey() instanceof TransactionAwareDataSourceProxy)) {
+                    && !(resource.getKey() instanceof TransactionAwareDataSourceProxy)
+                    && !(resource.getKey() instanceof DriverManagerDataSource)) {
                 return new JdbcTemplate(new SingleConnectionDataSource(holder.getConnection(), true));
             }
         }

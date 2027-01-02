@@ -27,7 +27,7 @@
 
 You can return to the same conversation in [Ask Hephaestus](https://docs.hephaestus.build/next/user/ask-hephaestus).
 Hephaestus can draw on your earlier messages, recent work, and feedback.
-You choose whether it uses [your personal goal](https://docs.hephaestus.build/next/user/our-work#your-goal) in private answers.
+You choose whether it uses [your personal goal](https://docs.hephaestus.build/next/user/goals-and-preferences#your-goal) in private answers.
 
 Hephaestus reviews your work against the practices your team has agreed on.
 For example, it can check whether you included a test with a bug fix.

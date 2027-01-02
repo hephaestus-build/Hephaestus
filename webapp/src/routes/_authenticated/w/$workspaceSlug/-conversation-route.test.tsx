@@ -2498,7 +2498,7 @@ it("keeps unavailable sources out of the links and separates failed reads from o
 	);
 	const sources = within(await screen.findByRole("region", { name: "Sources" }));
 	expect(sources.getAllByRole("link").map((link) => link.getAttribute("href"))).toStrictEqual([
-		"/our-work",
+		"/goals",
 	]);
 	expect(sources.getAllByRole("listitem").map((row) => row.textContent)).toStrictEqual([
 		"Your goal",

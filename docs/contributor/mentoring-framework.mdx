@@ -84,7 +84,7 @@ This figure answers which parts of the mentoring design a person can use now. Lo
 | One private conversation in each workspace, in the web app and in a Slack direct message, with threads | Exists ([Ask Hephaestus](/user/ask-hephaestus)) |
 | Feedback on a board review (ADR 0160) | Hephaestus writes feedback for everyone on the board. |
 | Lasting advice on the Profile (ADR 0160) | Not built. |
-| Goals, feedback preferences and one own note (ADR 0157) | Exists. A person writes them on [Goals and preferences](/user/our-work). Hephaestus reads the preferences and the note in each workspace. It reads a goal in the workspace where the goal was written, or in each workspace if the person lets it count everywhere. It can write a goal or a preference after the person agrees. The session of a work item reads only the feedback preferences of the people to whom it writes. No review or digest reads them. |
+| Goals, feedback preferences and one own note (ADR 0157) | Exists. A person writes them on [Goals and preferences](/user/goals-and-preferences). Hephaestus reads the preferences and the note in each workspace. It reads a goal in the workspace where the goal was written, or in each workspace if the person lets it count everywhere. It can write a goal or a preference after the person agrees. The session of a work item reads only the feedback preferences of the people to whom it writes. No review or digest reads them. |
 | Check-ins, the weekly reflection and the choice of a rhythm | Planned |
 | The **Full** Slack detail level (ADR 0123) | Not built. Proposed ADR 0161 would replace it. |
 | Board reviews | Each current member who opens the plugin on a board can read the results of its reviews. |
@@ -753,7 +753,7 @@ The research on Hephaestus stays in software engineering. It measures later work
 
 | Part | Status | Evidence |
 | --- | --- | --- |
-| Goal | Exists | `GoalController` at `/user/plans/goals`, `WorkspaceGoalController` at `/workspaces/{workspaceSlug}/plans/goals` and the route `our-work.tsx` |
+| Goal | Exists | `GoalController` at `/user/plans/goals`, `WorkspaceGoalController` at `/workspaces/{workspaceSlug}/plans/goals` and the route `goals.tsx` |
 | Check outcomes and **Not reviewed** | Exists | `CheckOutcome`, `ReviewItemState` |
 | Board reviews | Each member on the board reads its feedback. | ADR 0165 |
 | Help before review, later work, Could not check, out of view and the goal match | Not built | ADR 0173 |

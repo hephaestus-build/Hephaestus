@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.checks.CriterionChecks;
+import de.tum.cit.aet.hephaestus.reviews.checks.FindingAnnouncements;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Answer;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Claim;
@@ -53,6 +54,7 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -82,6 +84,9 @@ class RecurringFeedbackPageIntegrationTest extends BaseIntegrationTest implement
 
     @Autowired
     private ReviewAdmission reviewAdmission;
+
+    @Autowired
+    private FindingAnnouncements announcements;
 
     @Autowired
     private CriterionAnswers answers;
@@ -329,82 +334,100 @@ class RecurringFeedbackPageIntegrationTest extends BaseIntegrationTest implement
         assertThat(cards(token)).isEmpty();
     }
 
-    @Test
-    @UnboundEntryPoint
-    void shouldKeepTheAnswersOfAPersonWithoutAiOnTheirPageAndAwayFromTheirSession() {
-        work("no");
-        work("no");
-        write("The reason is missing");
-        openSession();
-        assertThat(session("checks", LIST).path("items")).hasSize(2);
+    /** The session calls with no workspace of the test around it. */
+    @Nested
+    class TheSessionOfThePerson {
+        @Test
+        @UnboundEntryPoint
+        void shouldKeepTheAnswersOfAPersonWithoutAiOnTheirPageAndAwayFromTheirSession() {
+            prepared(() -> {
+                work("no");
+                work("no");
+                write("The reason is missing");
+            });
+            openSession();
+            assertThat(session("checks", LIST).path("items")).hasSize(2);
 
-        choose(account, "NO_AI");
+            choose(account, "NO_AI");
 
-        assertThat(onlyCard(token).path("evidence")).hasSize(2);
-        for (var op : List.of("recurring", "checks"))
-            assertThatThrownBy(() -> session(op, LIST)).as(op).isInstanceOf(SecurityException.class);
-    }
+            assertThat(onlyCard(token).path("evidence")).hasSize(2);
+            for (var op : List.of("recurring", "checks"))
+                assertThatThrownBy(() -> session(op, LIST)).as(op).isInstanceOf(SecurityException.class);
+        }
 
-    /** The answers are about the person, but they say something about the work of somebody else. */
-    @Test
-    @UnboundEntryPoint
-    void shouldKeepTheWorkOfAContributorWithoutAiAwayFromTheSessionOfAnotherPerson() {
-        work("no");
-        work("no");
-        long contributor = giveTheNewestWorkToAnotherMember();
-        openSession();
-        var about = checkOn(scenario.item().getId());
-        var due = session("recurring", "{}").path("due");
-        assertThat(due.path("work")).hasSize(2);
-        assertThat(session("checks", one(about)).path("found").asBoolean()).isTrue();
+        /** The answers are about the person, but they say something about the work of somebody else. */
+        @Test
+        @UnboundEntryPoint
+        void shouldKeepTheWorkOfAContributorWithoutAiAwayFromTheSessionOfAnotherPerson() {
+            prepared(() -> {
+                work("no");
+                work("no");
+            });
+            long contributor = asCaller(() -> giveTheNewestWorkToAnotherMember());
+            openSession();
+            var about = asCaller(() -> checkOn(scenario.item().getId()));
+            var due = session("recurring", "{}").path("due");
+            assertThat(due.path("work")).hasSize(2);
+            assertThat(session("checks", one(about)).path("found").asBoolean()).isTrue();
 
-        choose(contributor, "NO_AI");
+            choose(contributor, "NO_AI");
 
-        assertThat(session("recurring", "{}").has("due")).isFalse();
-        var text = new Text("The reason is missing", "Two pull requests give no reason.", "Start with the reason.");
-        assertThat(this.due.save(
-                        workspace, account, UUID.fromString(due.path("id").asString()), text, Set.of()))
-                .hasValueSatisfying(refused -> assertThat(refused).contains("no longer due"));
-        var listed = session("checks", LIST);
-        assertThat(listed.path("items")).hasSize(1);
-        assertThat(listed.path("items").get(0).asString())
-                .isNotEqualTo(scenario.item().getId().toString());
-        assertThat(listed.path("text").asString()).doesNotContain(about.toString());
-        assertThat(session("checks", one(about)).path("found").asBoolean()).isFalse();
+            assertThat(session("recurring", "{}").has("due")).isFalse();
+            var text = new Text("The reason is missing", "Two pull requests give no reason.", "Start with the reason.");
+            assertThat(asCaller(() -> RecurringFeedbackPageIntegrationTest.this.due.save(
+                            workspace, account, UUID.fromString(due.path("id").asString()), text, Set.of())))
+                    .hasValueSatisfying(refused -> assertThat(refused).contains("no longer due"));
+            var listed = session("checks", LIST);
+            assertThat(listed.path("items")).hasSize(1);
+            assertThat(listed.path("items").get(0).asString())
+                    .isNotEqualTo(scenario.item().getId().toString());
+            assertThat(listed.path("text").asString()).doesNotContain(about.toString());
+            assertThat(session("checks", one(about)).path("found").asBoolean()).isFalse();
 
-        // The person may still read what the same answer says, and so may the session when the choice changes back.
-        choose(contributor, "CLOUD");
-        write("The reason is missing");
-        choose(contributor, "NO_AI");
-        assertThat(onlyCard(token).path("evidence").findValuesAsString("checkId"))
-                .hasSize(2)
-                .contains(about.toString());
-    }
+            // The person may still read what the same answer says, and so may the session when the choice changes back.
+            choose(contributor, "CLOUD");
+            prepared(() -> write("The reason is missing"));
+            choose(contributor, "NO_AI");
+            assertThat(onlyCard(token).path("evidence").findValuesAsString("checkId"))
+                    .hasSize(2)
+                    .contains(about.toString());
+        }
 
-    @Test
-    @UnboundEntryPoint
-    void shouldGiveTheSessionTheSameAnswersThatThePersonReads() {
-        work("yes");
-        work("no");
-        work("no");
-        openSession();
-        var due = session("recurring", "{}").path("due").path("work");
-        write("The reason is missing");
+        @Test
+        @UnboundEntryPoint
+        void shouldGiveTheSessionTheSameAnswersThatThePersonReads() {
+            prepared(() -> {
+                work("yes");
+                work("no");
+                work("no");
+            });
+            openSession();
+            var due = session("recurring", "{}").path("due").path("work");
+            prepared(() -> write("The reason is missing"));
 
-        var evidence = onlyCard(token).path("evidence");
-        assertThat(evidence).hasSize(2);
-        assertThat(due.valueStream()
-                        .map(work -> tuple(
-                                at(work, "at"), work.path("statements").get(0).asString())))
-                .containsExactlyElementsOf(evidence.valueStream()
-                        .map(one ->
-                                tuple(at(one, "recordedAt"), one.path("summary").asString()))
-                        .toList());
-        var listed = session("checks", LIST).path("text").asString();
-        assertThat(evidence.findValuesAsString("checkId"))
-                .allSatisfy(check ->
-                        assertThat(listed).contains(check + ": \"Does the description give the reason?\" NOT_MET"));
-        assertThat(listed.lines().filter(line -> line.contains(" MET ("))).hasSize(1);
+            var evidence = onlyCard(token).path("evidence");
+            assertThat(evidence).hasSize(2);
+            assertThat(due.valueStream()
+                            .map(work -> tuple(
+                                    at(work, "at"),
+                                    work.path("statements").get(0).asString())))
+                    .containsExactlyElementsOf(evidence.valueStream()
+                            .map(one -> tuple(
+                                    at(one, "recordedAt"), one.path("summary").asString()))
+                            .toList());
+            var listed = session("checks", LIST).path("text").asString();
+            assertThat(evidence.findValuesAsString("checkId"))
+                    .allSatisfy(check ->
+                            assertThat(listed).contains(check + ": \"Does the description give the reason?\" NOT_MET"));
+            assertThat(listed.lines().filter(line -> line.contains(" MET ("))).hasSize(1);
+        }
+
+        private void prepared(Runnable work) {
+            asCaller(() -> {
+                work.run();
+                return true;
+            });
+        }
     }
 
     /** An admin turned the Workflow off after the review, so its words reach nobody who was not told yet. */
@@ -476,12 +499,19 @@ class RecurringFeedbackPageIntegrationTest extends BaseIntegrationTest implement
     private JsonNode session(String op, String body) {
         var binding = new SessionCallbacks.Binding(
                 workspace, "session:" + Sessions.personal(workspace, account), account, 1, "PERSONAL");
-        return OrganizationJobs.workspace(workspace)
-                .call(() -> sessions.stream()
-                        .filter(owner -> owner.kind().equals("personal"))
-                        .findFirst()
-                        .orElseThrow()
-                        .invoke(binding, op, json.readTree(body)));
+        return asCaller(() -> sessions.stream()
+                .filter(owner -> owner.kind().equals("personal"))
+                .findFirst()
+                .orElseThrow()
+                .invoke(binding, op, json.readTree(body)));
+    }
+
+    /** As the controller of the runtime does, in the organization and the workspace of the session. */
+    private <T> T asCaller(Supplier<T> call) {
+        return fixtureSql
+                .first()
+                .bind()
+                .call(() -> OrganizationJobs.workspace(workspace).call(call::get));
     }
 
     private void choose(long who, String choice) {
@@ -697,19 +727,19 @@ class RecurringFeedbackPageIntegrationTest extends BaseIntegrationTest implement
                     data.activeReview(scenario, account, ReviewStatus.RUNNING, start.plus(1, ChronoUnit.HOURS), null);
             var run = data.run(workspace, review.getId(), at, at, null);
             items.lock(workspace, item);
-            return reviewAdmission.admit(
-                    new CriterionChecks.By(
-                            workspace,
-                            review.getId(),
-                            run,
-                            "descriptions",
-                            workflow.version(),
-                            item,
-                            Objects.requireNonNull(review.getItemVersion()),
-                            review.getOrderedAt(),
-                            Set.of()),
-                    said,
-                    at);
+            var by = new CriterionChecks.By(
+                    workspace,
+                    review.getId(),
+                    run,
+                    "descriptions",
+                    workflow.version(),
+                    item,
+                    Objects.requireNonNull(review.getItemVersion()),
+                    review.getOrderedAt(),
+                    Set.of());
+            boolean askAgain = reviewAdmission.admit(by, said, at);
+            announcements.admitted(by, at);
+            return askAgain;
         });
     }
 

@@ -171,9 +171,10 @@ export const NativeWorkFilter = meta.story({
 		const { scope } = layoutOf(canvas);
 		await expect(
 			within(scope).getByRole("button", {
-				name: "Clear kind filter (Pull requests)",
+				name: "Clear kind from the scope (Pull requests)",
 			}),
 		).toBeVisible();
+		await expect(within(scope).getByText("Not applied on this list")).toBeVisible();
 		await expectNoPageOverflow();
 	},
 });

@@ -86,7 +86,11 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
 
         operational(data.onOtherWork(scenario), Outcome.MET, to);
 
-        var bucket = overview.overview(workspaceId, range).buckets().getFirst();
+        var bucket = fixtureSql
+                .asWorkspaceCaller(overview)
+                .overview(workspaceId, range)
+                .buckets()
+                .getFirst();
         assertThat(bucket.reviews()).isZero();
         assertThat(bucket.checks()).isNull();
         assertThat(bucket.feedback()).isNull();
@@ -94,7 +98,7 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
         // A personal review cannot make the shared group large enough to show.
         var personal = data.answered(scenario, from.minusSeconds(60), ReviewAudience.PERSONAL);
         data.commentAt(personal, from);
-        var report = overview.overview(workspaceId, range);
+        var report = fixtureSql.asWorkspaceCaller(overview).overview(workspaceId, range);
         assertThat(report.buckets().getFirst().feedback()).isNull();
         assertThat(report.practices())
                 .singleElement()
@@ -117,7 +121,7 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
         }
 
         // All four reviews started yesterday. Even the zero for reviews started today is withheld.
-        var four = overview.overview(workspaceId, range);
+        var four = fixtureSql.asWorkspaceCaller(overview).overview(workspaceId, range);
         assertThat(four.buckets().getFirst().reviews()).isNull();
         assertThat(four.practices().getFirst().feedback()).isNull();
 
@@ -131,12 +135,12 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
                         Outcome.NOT_MET,
                         List.of(local.practice())),
                 from);
-        var stillFour = overview.overview(workspaceId, range);
+        var stillFour = fixtureSql.asWorkspaceCaller(overview).overview(workspaceId, range);
         assertThat(stillFour.buckets().getFirst().reviews()).isNull();
         assertThat(stillFour.practices().getFirst().feedback()).isNull();
 
         data.commentAt(operational(data.onOtherWork(local), Outcome.NOT_MET, from.minusSeconds(1), from), from);
-        var shown = overview.overview(workspaceId, range);
+        var shown = fixtureSql.asWorkspaceCaller(overview).overview(workspaceId, range);
         assertThat(shown.buckets().getFirst().checks()).isEqualTo(5);
         assertThat(shown.buckets().getFirst().feedback()).isEqualTo(5);
         assertThat(shown.practices())
@@ -155,7 +159,7 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
         assertThat(counts.overview(workspaceId, range.from(), range.to(), new Long[] {from.getEpochSecond()})
                         .reviewsByPractice())
                 .isEqualTo(Map.of(local.practice().key(), 25));
-        var larger = reads.measure(() -> overview.overview(workspaceId, range));
+        var larger = reads.measure(() -> fixtureSql.asWorkspaceCaller(overview).overview(workspaceId, range));
         assertThat(larger.sql())
                 .filteredOn(sql -> sql.contains("criterion_learning"))
                 .isNotEmpty()
@@ -175,7 +179,8 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
         var figures = counts.overview(workspaceId, from, to, new Long[] {from.getEpochSecond()});
         assertThat(figures.reviewsByPractice()).isEqualTo(Map.of(first.key(), 1, second.key(), 1));
         assertThat(figures.states()).contains(new ReviewFeedbackCounts.StateCount(null, null, 0, 0));
-        assertThat(overview.checkReviews(workspaceId, from, to)).isOne();
+        assertThat(fixtureSql.asWorkspaceCaller(overview).checkReviews(workspaceId, from, to))
+                .isOne();
     }
 
     @Test
@@ -205,12 +210,12 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
         var reader = (ReviewOverviewService) beans.initializeBean(
                 new ReviewOverviewService(repository, feedback, practices, Clock.systemUTC()), "overviewWithWriter");
 
-        var first = reader.overview(workspaceId, range);
+        var first = fixtureSql.asWorkspaceCaller(reader).overview(workspaceId, range);
         assertThat(first.feedback()).isNull();
         assertThat(first.practices().getFirst().feedback()).isNull();
         assertThat(first.buckets().getFirst().feedback()).isNull();
 
-        var next = overview.overview(workspaceId, range);
+        var next = fixtureSql.asWorkspaceCaller(overview).overview(workspaceId, range);
         assertThat(next.checks()).isNull();
         assertThat(next.feedback())
                 .isNotNull()

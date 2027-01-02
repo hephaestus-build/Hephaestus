@@ -120,7 +120,7 @@ export const Default = meta.story({
 			"data-agent-confirm",
 			"Opens your feedback and records that you have seen it.",
 		);
-		await expect(screen.getByRole("option", { name: /^Mentoring: Goals/u })).not.toHaveAttribute(
+		await expect(screen.getByRole("option", { name: /^Profile: Goals/u })).not.toHaveAttribute(
 			"data-agent-confirm",
 		);
 	},
@@ -173,7 +173,7 @@ export const NoWorkspace = meta.story({
 			);
 		await expect(names).toStrictEqual([
 			"Settings",
-			"Mentoring: Goals",
+			"Profile: Goals and preferences",
 			"Your AI choice",
 			"Toggle sidebar",
 			"Keyboard shortcuts",
@@ -343,16 +343,12 @@ export const PracticesByName = meta.story({
 		await userEvent.type(field, "clear desc");
 		const practices = await screen.findByRole("group", { name: "Practices" });
 		const settings = screen.getByRole("group", { name: "Learning resources" });
-		// The reader's own practice opens the practice profile, which records a read. The page that edits it does not.
-		await expect(
-			within(practices).getByRole("option", { name: "Clear pull request descriptions" }),
-		).toHaveAttribute(
-			"data-agent-confirm",
-			"Opens your profile and records that you have seen your feedback.",
-		);
-		await expect(
-			within(settings).getByRole("option", { name: "Clear pull request descriptions" }),
-		).not.toHaveAttribute("data-agent-confirm");
+		// Neither page of a practice shows feedback, so neither records a read.
+		for (const group of [practices, settings]) {
+			await expect(
+				within(group).getByRole("option", { name: "Clear pull request descriptions" }),
+			).not.toHaveAttribute("data-agent-confirm");
+		}
 		await expect(
 			within(screen.getByRole("group", { name: "Members" })).getByRole("option", {
 				name: "Search members for “clear desc”",

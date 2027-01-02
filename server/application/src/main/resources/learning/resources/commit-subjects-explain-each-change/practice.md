@@ -48,7 +48,7 @@ With the second, you already know which one to open.
 
 Use it for every commit that will stay in the history.
 Short is fine: “Update the changelog” says enough.
-A prefix such as “feat:” is a habit of some teams. It doesn’t replace the words after it.
+Some teams start with a prefix such as “feat:”. It doesn’t replace the words after it.
 
 If your team squashes a change into one commit at the merge, the title of the pull request or merge request is what stays.
 Then put your care there.

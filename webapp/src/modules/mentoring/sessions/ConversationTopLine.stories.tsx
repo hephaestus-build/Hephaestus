@@ -31,7 +31,6 @@ export const Default = meta.story({
 		await expect(tabs.getAllByRole("link").map((tab) => tab.textContent)).toStrictEqual([
 			"Conversation",
 			"Feedback",
-			"Goals",
 			"Programs",
 		]);
 		await expect(canvas.queryByRole("link", { name: /Back/u })).toBeNull();
@@ -39,7 +38,7 @@ export const Default = meta.story({
 	},
 });
 
-/** The title, the two actions and the four tabs fit a phone. */
+/** The title, the two actions and the three tabs fit a phone. */
 export const Phone = meta.story({
 	globals: { viewport: { value: "phone390" } },
 	play: async ({ canvas }) => {

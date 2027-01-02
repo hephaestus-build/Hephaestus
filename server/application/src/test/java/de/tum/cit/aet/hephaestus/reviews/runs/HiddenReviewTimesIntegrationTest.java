@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
-import io.modelcontextprotocol.spec.McpSchema;
+import de.tum.cit.aet.hephaestus.testconfig.McpToolCalls;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -394,13 +394,7 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
 
     /** The structured check of the workspace's MCP tool {@code name}, called as the MCP endpoint calls it. */
     private JsonNode call(String name, Map<String, Object> arguments) {
-        McpSchema.CallToolResult check = tools.stream()
-                .filter(tool -> tool.definition().name().equals(name))
-                .findFirst()
-                .orElseThrow()
-                .call(arguments);
-        assertThat(check.isError()).as("the tool's error").isNotEqualTo(true);
-        return McpTools.withNulls(json).valueToTree(check.structuredContent());
+        return McpTools.withNulls(json).valueToTree(McpToolCalls.call(tools, name, arguments));
     }
 
     private static @Nullable Instant day(@Nullable Instant at) {

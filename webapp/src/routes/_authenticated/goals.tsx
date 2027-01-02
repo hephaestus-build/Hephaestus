@@ -11,7 +11,7 @@ import { pageHead } from "@/modules/platform/navigation/shared/page-title";
 import { ProfileSettingsContainer } from "@/modules/profile/preferences/ProfileSettingsContainer";
 import type { Route as RootRoute } from "@/routes/__root";
 
-export const Route = createFileRoute("/_authenticated/our-work")({
+export const Route = createFileRoute("/_authenticated/goals")({
 	search: {
 		middlewares: [retainSearchParams<typeof RootRoute.types.fullSearchSchema>(["chromeWorkspace"])],
 	},

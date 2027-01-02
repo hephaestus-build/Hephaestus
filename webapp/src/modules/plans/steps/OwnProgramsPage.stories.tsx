@@ -61,7 +61,7 @@ export const ProgramsOfMentoring = meta.story({
 			"aria-current",
 			"page",
 		);
-		await expect(canvas.getByText(/A workspace admin publishes a program/u)).toBeVisible();
+		await expect(canvas.getByText(/Programs that a workspace admin published/u)).toBeVisible();
 	},
 });
 

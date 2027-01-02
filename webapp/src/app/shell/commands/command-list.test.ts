@@ -59,9 +59,9 @@ describe("commandList", () => {
 		expect(idsIn(commands, "Workspace")).toStrictEqual([
 			"ask-hephaestus",
 			"your-feedback",
-			"personal-goal",
 			"your-programs",
 			"profile",
+			"personal-goal",
 			"activity",
 			"workspace-activity",
 			"my-reviews",
@@ -72,7 +72,7 @@ describe("commandList", () => {
 		]);
 		expect(idsIn(commands, "Admin")).toStrictEqual([]);
 		expect(idsIn(commands, "Instance administration")).toStrictEqual([]);
-		// In a workspace, the goals and the plans are tabs of Mentoring.
+		// In a workspace, the goals are a tab of Profile.
 		expect(idsIn(commands, "Your account")).toStrictEqual(["user-settings", "ai-choice"]);
 		expect([...idsIn(commands, "Actions"), ...idsIn(commands, "Change theme")]).toStrictEqual(
 			EVERYONE,
@@ -197,9 +197,9 @@ describe("commandList", () => {
 			showConversation: false,
 		});
 		expect(idsIn(commands, "Workspace")).toStrictEqual([
-			"personal-goal",
 			"your-programs",
 			"profile",
+			"personal-goal",
 			"activity",
 			"workspace-activity",
 			"my-reviews",

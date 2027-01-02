@@ -361,15 +361,7 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
     }
 
     private void dispute(Review review, long developer) {
-        fixtureRows
-                .sql("""
-                INSERT INTO reviews.dispute(id,workspace_id,check_id,about,created_by_id)
-                VALUES (gen_random_uuid(),:ws,:answer,'ANSWER',:developer)
-                """)
-                .param("ws", review.getWorkspaceId())
-                .param("answer", BoardAnswerRows.answerOf(review.getId()))
-                .param("developer", developer)
-                .update();
+        data.disputeAnswer(review.getWorkspaceId(), BoardAnswerRows.answerOf(review.getId()), developer);
     }
 
     /** A completed review whose one run waited thirty seconds and then started. */

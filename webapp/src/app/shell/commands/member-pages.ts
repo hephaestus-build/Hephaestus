@@ -99,8 +99,8 @@ export function memberEntries({
 }
 
 /**
- * What Hephaestus and the person do together: the conversation, the feedback on their work, their goals
- * and the plans that an admin gave them. The entry opens the first of them that the person can open.
+ * What Hephaestus and the person do together: the conversation, the feedback on their work and the
+ * programs that an admin gave them. The entry opens the first of them that the person can open.
  * A member who chose No AI gets no answer in the conversation, so for them it opens Feedback, as the
  * workspace address does.
  */
@@ -126,25 +126,24 @@ export function mentoringEntry({
 		keywords: ["your feedback", "feedback cards", "recurring feedback"],
 		loadWrites: OPENS_FEEDBACK,
 	} satisfies NavigationPage;
-	const goals = goalsPage(workspaceSlug);
+	const programs = {
+		id: "your-programs",
+		tab: "Programs",
+		link: linkOptions({ to: "/w/$workspaceSlug/plans/programs", params }),
+		keywords: ["programs", "steps", "due dates"],
+	} satisfies NavigationPage;
 	const pages: NavigationPage[] = [
 		...(showConversation ? [conversation] : []),
 		...(practicesEnabled ? [feedback] : []),
-		goals,
-		{
-			id: "your-programs",
-			tab: "Programs",
-			link: linkOptions({ to: "/w/$workspaceSlug/plans/programs", params }),
-			keywords: ["programs", "steps", "due dates"],
-		},
+		programs,
 		...(isAdmin ? [manageProgramsPage(workspaceSlug)] : []),
 	];
-	const [first = goals] = pages;
+	const [first = programs] = pages;
 	const opens = choseNoAi && practicesEnabled ? feedback : first;
 	return { id: opens.id, link: opens.link, pages };
 }
 
-/** What the person works on, and what reviews say about their work. Every member has one. */
+/** What the person works on, what reviews say about their work, and their goals. Every member has one. */
 function profileEntry(workspaceSlug: string): NavigationEntry {
 	const link = linkOptions({ to: "/w/$workspaceSlug/profile", params: { workspaceSlug } });
 	return {
@@ -153,6 +152,7 @@ function profileEntry(workspaceSlug: string): NavigationEntry {
 		pages: [
 			{
 				id: "profile",
+				tab: "Overview",
 				link,
 				keywords: [
 					"your profile",
@@ -164,6 +164,7 @@ function profileEntry(workspaceSlug: string): NavigationEntry {
 				],
 				loadWrites: OPENS_PROFILE,
 			},
+			goalsPage(workspaceSlug),
 		],
 	};
 }
@@ -256,9 +257,9 @@ function manageProgramsPage(workspaceSlug: string) {
 function goalsPage(workspaceSlug?: string) {
 	return {
 		id: "personal-goal",
-		tab: "Goals",
-		link: linkOptions({ to: "/our-work", search: { chromeWorkspace: workspaceSlug } }),
-		keywords: ["our work", "personal goal", "preferences", "about me"],
+		tab: "Goals and preferences",
+		link: linkOptions({ to: "/goals", search: { chromeWorkspace: workspaceSlug } }),
+		keywords: ["personal goal", "preferences", "about me"],
 	} satisfies NavigationPage;
 }
 

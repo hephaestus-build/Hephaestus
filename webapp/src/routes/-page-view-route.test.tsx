@@ -26,6 +26,8 @@ beforeAll(
 			"/w/acme/admin/members",
 			"/w/acme/admin/plans/programs",
 			"/w/acme/plans/programs",
+			"/goals",
+			"/w/acme/feedback",
 			"/w/acme/admin/models",
 			"/w/acme/admin/usage",
 		),
@@ -167,18 +169,21 @@ describe("switching views", () => {
 		);
 	});
 
-	it("show the goals and the programs as tabs of Mentoring", async () => {
-		const { router } = openAs("MEMBER", "/w/acme/plans/programs");
-		const links = await tabsOf("Mentoring");
-		expect(textOf(links)).toStrictEqual(["Conversation", "Feedback", "Goals", "Programs"]);
-		fireEvent.click(screen.getByRole("link", { name: "Goals" }));
-		await waitFor(() => expect(router.state.location.pathname).toBe("/our-work"));
+	it("show the programs as a tab of Mentoring", async () => {
+		openAs("MEMBER", "/w/acme/plans/programs");
 		expect(textOf(await tabsOf("Mentoring"))).toStrictEqual([
 			"Conversation",
 			"Feedback",
-			"Goals",
 			"Programs",
 		]);
+	});
+
+	it("show the goals as a tab of Profile, which keeps the workspace", async () => {
+		openAs("MEMBER", "/goals?chromeWorkspace=acme");
+		const tabs = await tabsOf("Profile");
+		expect(textOf(tabs)).toStrictEqual(["Overview", "Goals and preferences"]);
+		expect(tabs.map((tab) => tab.getAttribute("aria-current"))).toStrictEqual([null, "page"]);
+		expect(tabs[0]?.getAttribute("href")).toBe("/w/acme/profile");
 		expect(screen.queryByRole("navigation", { name: "View or manage" })).toBeNull();
 	});
 
@@ -187,8 +192,8 @@ describe("switching views", () => {
 		const [view, manage] = await switchLinks();
 		expect(view?.getAttribute("aria-current")).toBe("page");
 		expect(manage?.getAttribute("href")).toBe("/w/acme/admin/plans/programs");
-		fireEvent.click(screen.getByRole("link", { name: "Goals" }));
-		await waitFor(() => expect(router.state.location.pathname).toBe("/our-work"));
+		fireEvent.click(await screen.findByRole("link", { name: "Feedback" }));
+		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/feedback"));
 		await tabsOf("Mentoring");
 		expect(screen.queryByRole("navigation", { name: "View or manage" })).toBeNull();
 	});

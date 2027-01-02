@@ -43,6 +43,8 @@ import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -139,13 +141,15 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
     @Autowired
     private SourceOperations sources;
 
-    @Test
-    void shouldRefuseACallbackWhenTheWorkerCredentialIsMissing(@Value("${hephaestus.runtime.port}") int callback) {
+    @ParameterizedTest
+    @ValueSource(strings = {"record", "dispatch"})
+    void shouldRefuseACallbackWhenTheWorkerCredentialIsMissing(
+            String operation, @Value("${hephaestus.runtime.port}") int callback) {
         WebTestClient.bindToServer()
                 .baseUrl("http://127.0.0.1:" + callback)
                 .build()
                 .post()
-                .uri("/internal/runtime/record")
+                .uri("/internal/runtime/" + operation)
                 .bodyValue(Map.of())
                 .exchange()
                 .expectStatus()

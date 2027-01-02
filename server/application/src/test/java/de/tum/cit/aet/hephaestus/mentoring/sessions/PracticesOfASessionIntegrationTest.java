@@ -16,7 +16,6 @@ import java.util.Objects;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /** What a session reads about the practices of its workspace, through the row policies of the database. */
@@ -43,8 +42,9 @@ class PracticesOfASessionIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Test
     void shouldReadThePracticesInUseOfItsOwnWorkspaceOnly() {
         var fixtures = fixtureSql.asCaller(data);
-        var scenario = monitored.of(fixtures.scenario());
-        long workspace = scenario.workspace().getId();
+        var seed = fixtures.scenario();
+        long workspace = seed.workspace().getId();
+        var scenario = called(workspace, () -> monitored.of(seed));
         long other = fixtures.scenario().workspace().getId();
         long person = Objects.requireNonNull(scenario.account().getId());
         var words = fixtureSql.asCaller(published);
@@ -90,7 +90,7 @@ class PracticesOfASessionIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     /** As the controller of the runtime does, in the organization and the workspace of the session. */
-    private JsonNode called(long workspace, Supplier<JsonNode> call) {
+    private <T> T called(long workspace, Supplier<T> call) {
         return fixtureSql
                 .first()
                 .bind()

@@ -2128,7 +2128,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(toldOfAnEditedIssue(second.getId())).isEmpty();
     }
 
-    private List<Long> toldOfAnEditedIssue(long workspace) {
+    private List<@Nullable Long> toldOfAnEditedIssue(long workspace) {
         return PostgreSQLTestContainer.ownerJdbc()
                 .queryForList(
                         "SELECT item_id FROM item_event WHERE workspace_id=? AND name=?",

@@ -19,7 +19,7 @@ const SETTINGS = "/w/acme/admin/settings";
 const ORIGIN = "/about?source=standalone#top";
 
 // The conversation is a tab of Mentoring, also when a link names one of its messages.
-const destinations = [PROFILE, CONVERSATION, LINKED_MESSAGE, "/our-work"];
+const destinations = [PROFILE, CONVERSATION, LINKED_MESSAGE, "/goals"];
 const adminDestinations = [
 	SETTINGS,
 	"/w/acme/admin/audit",

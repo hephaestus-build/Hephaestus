@@ -26,6 +26,17 @@ const tokenCountSchema = z
 		`Enter ${formatNumber(MAX_TOKEN_COUNT)} tokens or fewer.`,
 	);
 
+/** The server refuses a larger image, because no request can hold it. */
+const MAX_IMAGE_TOKENS = 512_000;
+
+const imageTokensSchema = tokenCountSchema.refine(
+	(value) =>
+		value === "" ||
+		!/^\d+$/u.test(value) ||
+		(Number(value) >= 1 && Number(value) <= MAX_IMAGE_TOKENS),
+	`Enter 1 to ${formatNumber(MAX_IMAGE_TOKENS)} tokens, or leave it blank.`,
+);
+
 const rateSchema = z
 	.number()
 	.refine(Number.isFinite, "Enter an amount in USD.")
@@ -36,6 +47,7 @@ const LLM_MODEL_FORM_FIELDS = [
 	"upstreamModelId",
 	"contextWindow",
 	"maxOutputTokens",
+	"imageTokens",
 	"pricingMode",
 	"per1mInputUsd",
 	"per1mOutputUsd",
@@ -53,6 +65,7 @@ export interface LlmModelFormValue {
 	upstreamModelId?: string;
 	contextWindow: string;
 	maxOutputTokens: string;
+	imageTokens: string;
 	pricingMode: PricingMode;
 	per1mInputUsd?: number;
 	per1mOutputUsd?: number;
@@ -74,6 +87,7 @@ const llmModelFormSchema = z
 			.optional(),
 		contextWindow: tokenCountSchema,
 		maxOutputTokens: tokenCountSchema,
+		imageTokens: imageTokensSchema,
 		pricingMode: z.enum(["PRICED", "NO_CHARGE", "UNPRICED"]),
 		per1mInputUsd: rateSchema.optional(),
 		per1mOutputUsd: rateSchema.optional(),

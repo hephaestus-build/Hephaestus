@@ -35,7 +35,7 @@ export const ACCOUNT_ROUTES = {
 		mustReach: ["Personal admin protection"],
 	},
 	"/_authenticated/figma/access": { url: "/figma/access", heading: "Mentoring" },
-	"/_authenticated/our-work": { url: "/our-work", heading: "Goals and preferences" },
+	"/_authenticated/goals": { url: "/goals", heading: "Goals and preferences" },
 	"/_authenticated/integrations": {
 		url: "/integrations",
 		heading: "Open an integration from workspace administration",

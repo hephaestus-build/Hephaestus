@@ -241,7 +241,7 @@ it("keeps Hephaestus out of the navigation for a reader who is not a member", as
 	renderRouteAtWithRouter("/w/acme/people");
 	await screen.findByRole("heading", { name: "People" }, ROUTE_RENDER_WAIT);
 	await waitFor(() => expect(membershipAnswered).toBe(true), ROUTE_RENDER_WAIT);
-	expect(mentoringAddress()).toBe("/our-work?chromeWorkspace=acme");
+	expect(mentoringAddress()).toBe("/w/acme/plans/programs");
 });
 
 // The server names one reason only, and the stop comes before the choice.
@@ -313,5 +313,5 @@ it("keeps Hephaestus out of the navigation of a workspace where only practice re
 			),
 		ROUTE_RENDER_WAIT,
 	);
-	expect(mentoringAddress()).toBe("/our-work?chromeWorkspace=other");
+	expect(mentoringAddress()).toBe("/w/other/plans/programs");
 });

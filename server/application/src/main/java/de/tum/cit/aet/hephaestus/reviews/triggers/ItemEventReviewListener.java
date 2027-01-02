@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.triggers;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.requests.ReviewStarts;
@@ -31,7 +32,7 @@ public class ItemEventReviewListener {
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void on(ItemEventRecorded recorded) {
-        closedIssues.startClosingWork(recorded);
+        startClosingWork(recorded);
         if (!store(recorded)) return;
         try {
             claim(recorded);
@@ -42,8 +43,18 @@ public class ItemEventReviewListener {
     }
 
     void recover(ItemEventRecorded recorded) {
-        closedIssues.startClosingWork(recorded);
+        startClosingWork(recorded);
         if (store(recorded)) claim(recorded);
+    }
+
+    private void startClosingWork(ItemEventRecorded edit) {
+        for (long item : closedIssues.closing(edit)) {
+            try {
+                closedIssues.record(edit, item);
+            } catch (ItemCaptureException unavailable) {
+                // Nobody can read this pull request now, so no review of it can start. The others still start.
+            }
+        }
     }
 
     private boolean store(ItemEventRecorded recorded) {

@@ -46,9 +46,12 @@ function stepIn(
 }
 
 /** What holds for a step after a change, for the toast. */
-function outcomeText(step: PersonalStep): string {
+function outcomeText(before: PersonalStep | undefined, step: PersonalStep): string {
 	return {
-		OPEN: `“${step.name}” is due ${dateText(step.dueOn)}`,
+		OPEN:
+			before?.leftOut === true
+				? `“${step.name}” is back`
+				: `“${step.name}” is due ${dateText(step.dueOn)}`,
 		DONE: `“${step.name}” is done`,
 		LEFT_OUT: `“${step.name}” is left out`,
 	}[stateOf(step)];
@@ -100,7 +103,7 @@ export function useOwnPrograms(workspaceSlug: string): {
 			if (undoToast.current !== undefined) {
 				toast.dismiss(undoToast.current);
 			}
-			undoToast.current = toast.success(outcomeText(after), {
+			undoToast.current = toast.success(outcomeText(before, after), {
 				// The day of a step that was done is gone, and Undo would put today in its place.
 				action:
 					before && (before.status === after.status || before.status !== "DONE")

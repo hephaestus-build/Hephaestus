@@ -11,7 +11,7 @@ import {
 	toProgramForm,
 	withoutStep,
 } from "./program-form";
-import { placeProblems } from "./program-problems";
+import { listProblems, placeProblems } from "./program-problems";
 
 const saved = toProgramForm(FINAL_PROJECT);
 
@@ -112,6 +112,12 @@ describe("the problems of a saved draft", () => {
 			["moments.start-of-the-week.help", "Say what Hephaestus should help with."],
 		]);
 		expect(other).toStrictEqual(["This version of the program needs one more thing."]);
+		expect(listProblems(fields, broken).map(({ message }) => message)).toStrictEqual([
+			"Step 1: The step must be between the start and the end of the program.",
+			"Moment 1: Choose the step.",
+			"Moment 2: Choose a day of the week.",
+			"Moment 2: Say what Hephaestus should help with.",
+		]);
 	});
 
 	it("stay with their row after an earlier row went, and go with a field that changed", () => {

@@ -14,7 +14,7 @@ import { Greeting } from "./Greeting";
 const meta = preview.meta({
 	component: Greeting,
 	parameters: { layout: "centered" },
-	args: { onAsk: fn(), goalsLink: <Link to="/our-work" />, practiceReviews: true },
+	args: { onAsk: fn(), goalsLink: <Link to="/goals" />, practiceReviews: true },
 });
 
 /**
@@ -28,7 +28,7 @@ export const Default = meta.story({
 		).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Set a goal" })).toHaveAttribute(
 			"href",
-			"/our-work",
+			"/goals",
 		);
 		const examples = canvas.getByRole("list", { name: "Example questions" });
 		await expect(examples).toBeVisible();

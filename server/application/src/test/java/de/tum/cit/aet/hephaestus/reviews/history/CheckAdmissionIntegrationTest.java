@@ -1032,8 +1032,10 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
     /** The reason that the review's list of practices shows for its one practice. */
     private @Nullable String shownReason(long ws, UUID review) {
-        return summaries
-                .summary(reviews.findByIdAndWorkspaceId(review, ws).orElseThrow(), Map.of())
+        return WorkFixtures.inWorkspace(
+                        ws,
+                        () -> summaries.summary(
+                                reviews.findByIdAndWorkspaceId(review, ws).orElseThrow(), Map.of()))
                 .practices()
                 .getFirst()
                 .reason();

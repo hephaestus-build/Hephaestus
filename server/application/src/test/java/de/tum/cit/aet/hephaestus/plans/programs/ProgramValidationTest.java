@@ -144,8 +144,30 @@ class ProgramValidationTest {
         var justInTime = new Step("just-in-time", "Just in time", null, BigDecimal.valueOf(41));
 
         assertThat(problems(program(List.of(neither, both, outside, lastDay, never, justInTime), List.of())))
+                .containsExactly(
+                        new Problem("steps[0]", "Give the step a due date or a number of days."),
+                        new Problem("steps[1]", "Give the step a due date or a number of days, not both."),
+                        new Problem(
+                                "steps[2].dueOn", "The due date must be between the start and the end of the program."),
+                        new Problem("steps[4].dueAfterDays", "The program ends before this step is due."));
+    }
+
+    /** An admin corrects everything in one round, and nothing is compared with a field that is missing. */
+    @Test
+    void shouldNameWhatIsWrongBetweenFieldsBesideTheFieldsThatAreMissing() {
+        var program = json.readValue("""
+                {"name": "Name", "purpose": "Goal", "startsOn": "2027-01-04", "timeZone": "Europe/Berlin",
+                 "steps": [
+                   {"key": "first", "name": "First"},
+                   {"key": "second", "name": "Second", "dueOn": "2040-01-01"},
+                   {"key": "merged", "dueOn": "2027-01-15"}],
+                 "moments": [
+                   {"type": "AROUND_STEP", "key": "before", "step": "gone", "days": -1, "time": "09:00", "help": "Help."}]}
+                """, ProgramDocument.class);
+
+        assertThat(validation.problems(program, Map.of("merged", MERGED.name())))
                 .extracting(Problem::field)
-                .containsExactly("steps[0]", "steps[1]", "steps[2].dueOn", "steps[4].dueAfterDays");
+                .containsExactly("endsOn", "steps[2].name", "steps[0]", "moments[0].step");
     }
 
     @Test

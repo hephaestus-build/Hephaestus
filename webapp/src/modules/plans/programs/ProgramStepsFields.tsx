@@ -2,7 +2,6 @@ import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { DateInput } from "@/components/ui/date-input";
 import {
 	Field,
 	FieldDescription,
@@ -24,6 +23,7 @@ import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 
 import { type StepRow, newStep } from "./program-form";
 import type { PlacedProblems } from "./program-problems";
+import { ProgramDayField } from "./ProgramDayField";
 import { ProgramFieldProblem } from "./ProgramFieldProblem";
 
 const WHEN_OPTIONS = [
@@ -159,15 +159,13 @@ function StepFields({
 						</Select>
 					</Field>
 					{step.when === "DATE" ? (
-						<Field invalid={whenProblem !== undefined}>
-							<FieldLabel>Due date</FieldLabel>
-							<DateInput
-								firstSegmentId={`${id}.when`}
-								value={step.dueOn || null}
-								onValueChange={(dueOn) => onChange({ ...step, dueOn: dueOn ?? "" })}
-							/>
-							<ProgramFieldProblem>{whenProblem}</ProgramFieldProblem>
-						</Field>
+						<ProgramDayField
+							id={`${id}.when`}
+							label="Due date"
+							value={step.dueOn}
+							problem={whenProblem}
+							onChange={(dueOn) => onChange({ ...step, dueOn })}
+						/>
 					) : (
 						<Field invalid={whenProblem !== undefined}>
 							<FieldLabel>Days after the start</FieldLabel>

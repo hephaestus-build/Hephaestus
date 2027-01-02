@@ -72,6 +72,8 @@ export interface LlmModelFieldsValue {
 	upstreamModelId: string;
 	contextWindow: string;
 	maxOutputTokens: string;
+	/** What one image can cost in input tokens; empty for a model that gets no images. */
+	imageTokens: string;
 	reasoningEffort: ReasoningEffortChoice;
 	/** Absent while the admin has not declared the model, as the wire carries it. */
 	operatedBy?: OperatedBy;
@@ -86,6 +88,7 @@ interface EditedModel {
 	upstreamModelId: string;
 	contextWindow?: number;
 	maxOutputTokens?: number;
+	imageTokens?: number;
 	reasoningEffort?: ReasoningEffort;
 	operatedBy?: OperatedBy;
 	brand?: AiModelBrand;
@@ -102,6 +105,7 @@ export function modelFieldsValueOf(
 		upstreamModelId: model?.upstreamModelId ?? "",
 		contextWindow: model?.contextWindow == null ? "" : String(model.contextWindow),
 		maxOutputTokens: model?.maxOutputTokens == null ? "" : String(model.maxOutputTokens),
+		imageTokens: model?.imageTokens == null ? "" : String(model.imageTokens),
 		reasoningEffort: model?.reasoningEffort ?? PROVIDER_DEFAULT_EFFORT,
 		operatedBy: model?.operatedBy,
 		brand: model?.brand,
@@ -121,6 +125,7 @@ export function validateModelFields(
 		upstreamModelId: isEdit ? undefined : value.upstreamModelId,
 		contextWindow: value.contextWindow,
 		maxOutputTokens: value.maxOutputTokens,
+		imageTokens: value.imageTokens,
 		operatedBy: value.operatedBy,
 		dataHandlingNote: value.dataHandlingNote,
 		...value.price,
@@ -215,11 +220,10 @@ function FactChoice<TValue extends string>({
 	);
 }
 
+type LimitSource = LlmModelLimits["contextWindowSource"];
+
 /** Where a limit's value comes from, and what the field does to it. */
-function limitHint(
-	value: number | undefined,
-	source: LlmModelLimits["contextWindowSource"],
-): string {
+function limitHint(value: number | undefined, source: LimitSource): string {
 	if (value === undefined || source === undefined) {
 		return "Unknown. Test the connection to read it from the provider, or enter it.";
 	}
@@ -239,20 +243,32 @@ function limitHint(
 	}
 }
 
-interface TokenLimitFieldProps {
+/** What a saved model's field says about the limit that the model runs with. */
+function savedLimit(value: number | undefined, source: LimitSource) {
+	return {
+		description: limitHint(value, source),
+		placeholder: source && source !== "ADMIN" && value !== undefined ? String(value) : undefined,
+	};
+}
+
+interface TokenCountFieldProps {
 	label: string;
 	value: string;
 	onChange: (value: string) => void;
 	error?: string;
-	/** The value the model runs with. */
-	limit?: number;
-	/** Its source; `null` while the model is created, when there is nothing to describe yet. */
-	source: LlmModelLimits["contextWindowSource"] | null;
+	description?: string;
+	placeholder?: string;
 }
 
-/** One token limit: the admin's override, with the value the model runs with and where it comes from. */
-function TokenLimitField({ label, value, onChange, error, limit, source }: TokenLimitFieldProps) {
-	const described = source !== null;
+/** One optional number of tokens. */
+function TokenCountField({
+	label,
+	value,
+	onChange,
+	error,
+	description,
+	placeholder,
+}: TokenCountFieldProps) {
 	return (
 		<Field invalid={Boolean(error)}>
 			<FieldLabel>
@@ -263,14 +279,9 @@ function TokenLimitField({ label, value, onChange, error, limit, source }: Token
 				value={value === "" ? null : Number(value)}
 				onValueChange={(next) => onChange(next === null ? "" : String(next))}
 			>
-				<NumberInputControl
-					inputMode="numeric"
-					placeholder={
-						source && source !== "ADMIN" && limit !== undefined ? String(limit) : undefined
-					}
-				/>
+				<NumberInputControl inputMode="numeric" placeholder={placeholder} />
 			</NumberInput>
-			{described && <FieldDescription>{limitHint(limit, source)}</FieldDescription>}
+			{hasText(description) && <FieldDescription>{description}</FieldDescription>}
 			{hasText(error) && <FieldError match>{error}</FieldError>}
 		</Field>
 	);
@@ -320,7 +331,9 @@ export function LlmModelFields({
 	// A field the admin cannot see cannot be corrected, so an error inside keeps the disclosure open.
 	const [showAdvanced, setShowAdvanced] = useState(false);
 	const advancedHasError =
-		errors.contextWindow !== undefined || errors.maxOutputTokens !== undefined;
+		errors.contextWindow !== undefined ||
+		errors.maxOutputTokens !== undefined ||
+		errors.imageTokens !== undefined;
 	// A model that cannot run shows why, and the two fields that fix it.
 	const unbounded = limits !== undefined && !limits.bounded;
 
@@ -558,23 +571,28 @@ export function LlmModelFields({
 				<CollapsibleContent>
 					<FieldGroup className="pt-4">
 						<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-							<TokenLimitField
+							<TokenCountField
 								label="Context window"
 								value={value.contextWindow}
 								onChange={(contextWindow) => update({ contextWindow })}
 								error={errors.contextWindow}
-								limit={limits?.contextWindow}
-								source={limits === undefined ? null : limits.contextWindowSource}
+								{...(limits && savedLimit(limits.contextWindow, limits.contextWindowSource))}
 							/>
-							<TokenLimitField
+							<TokenCountField
 								label="Max output tokens"
 								value={value.maxOutputTokens}
 								onChange={(maxOutputTokens) => update({ maxOutputTokens })}
 								error={errors.maxOutputTokens}
-								limit={limits?.maxOutputTokens}
-								source={limits === undefined ? null : limits.maxOutputTokensSource}
+								{...(limits && savedLimit(limits.maxOutputTokens, limits.maxOutputTokensSource))}
 							/>
 						</div>
+						<TokenCountField
+							label="Input tokens per image"
+							value={value.imageTokens}
+							onChange={(imageTokens) => update({ imageTokens })}
+							error={errors.imageTokens}
+							description="The most that the provider charges for one image. Leave it blank if the model can’t read images. Hephaestus then sends it text only."
+						/>
 
 						<Field>
 							<FieldLabel id={`${idPrefix}-reasoning-effort-label`}>Reasoning effort</FieldLabel>

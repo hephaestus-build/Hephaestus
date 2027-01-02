@@ -20,7 +20,7 @@ import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
-import { type PlacedProblems, placeProblems } from "./program-problems";
+import { listProblems, type PlacedProblems, placeProblems } from "./program-problems";
 import { PROGRAM_STATUS_DEFS, PROGRAM_WITHOUT_NAME } from "./program-words";
 import { ProgramDraftForm } from "./ProgramDraftForm";
 import { ProgramTimelines, type ProgramTimelinesState } from "./ProgramTimelines";
@@ -173,7 +173,7 @@ function ProgramEditor({
 			<PublishSection
 				id={id}
 				program={program}
-				problems={problems}
+				problems={{ ...problems, fields: listProblems(problems.fields, draft.form) }}
 				changed={draft.changed}
 				pendingWrite={pendingWrite}
 				onPublish={onPublish}
@@ -280,7 +280,7 @@ function PublishSection({
 }: {
 	id: string;
 	program: Program;
-	problems: PlacedProblems;
+	problems: { fields: ReturnType<typeof listProblems>; other: PlacedProblems["other"] };
 	changed: boolean;
 	pendingWrite: ProgramWrite | undefined;
 	onPublish: () => void;
@@ -305,7 +305,7 @@ function PublishSection({
 			title={published ? "Publish or withdraw" : "Publish"}
 		>
 			<FormErrorSummary
-				errors={[...problems.fields].map(([field, message]) => ({
+				errors={problems.fields.map(({ field, message }) => ({
 					fieldId: `${id}-${field}`,
 					message,
 				}))}

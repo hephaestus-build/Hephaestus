@@ -13,11 +13,11 @@ import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequestRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -62,6 +62,9 @@ class CommitQuoteErasureIntegrationTest extends BaseIntegrationTest {
     @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
+    /** Only the admin who saved a case can read or write it through the application role. */
+    private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
+
     /** No step names this commit, so its message must stay until every quote of it was found. */
     @Test
     void shouldRemoveAQuoteOfACommitThatOnlyTheAddressLinksToThePerson() {
@@ -102,8 +105,8 @@ class CommitQuoteErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject(
                         "SELECT text_erased AND message='' FROM git.commit WHERE id=?", Boolean.class, commit))
                 .isTrue();
-        assertThat(explanation(scenario, quote)).isEqualTo("[erased]");
-        assertThat(explanation(scenario, other)).isEqualTo("The second cache never expires here.");
+        assertThat(explanation(quote)).isEqualTo("[erased]");
+        assertThat(explanation(other)).isEqualTo("The second cache never expires here.");
     }
 
     private long commit(long repository, String message) {
@@ -126,14 +129,8 @@ class CommitQuoteErasureIntegrationTest extends BaseIntegrationTest {
 
     /** What an admin writes about the work of somebody in a saved case. */
     private UUID expectation(Scenario scenario, String why) {
-        return OrganizationJobs.workspace(
-                        Objects.requireNonNull(scenario.workspace().getId()))
-                .call(() -> savedExpectation(scenario, why));
-    }
-
-    private UUID savedExpectation(Scenario scenario, String why) {
         UUID saved = UUID.randomUUID();
-        jdbc.update(
+        owner.update(
                 """
                 INSERT INTO evaluation_case(id,workspace_id,account_id,item_id,item_version,captured_at,dependencies)
                 VALUES(?,?,?,?,'version',now(),
@@ -146,7 +143,7 @@ class CommitQuoteErasureIntegrationTest extends BaseIntegrationTest {
                 scenario.item().getId(),
                 scenario.practice().id());
         UUID id = UUID.randomUUID();
-        jdbc.update("""
+        owner.update("""
                 INSERT INTO case_expectation(id,workspace_id,case_id,practice_id,decided_at_version_id,expected,why,
                   proven_by,revision,changed_at)
                 SELECT ?,workspace_id,?,id,current_version_id,'MET',?,'work',1,now() FROM learning_entry WHERE id=?
@@ -154,11 +151,9 @@ class CommitQuoteErasureIntegrationTest extends BaseIntegrationTest {
         return id;
     }
 
-    private String explanation(Scenario scenario, UUID expectation) {
-        return Objects.requireNonNull(OrganizationJobs.workspace(
-                        Objects.requireNonNull(scenario.workspace().getId()))
-                .call(() ->
-                        jdbc.queryForObject("SELECT why FROM case_expectation WHERE id=?", String.class, expectation)));
+    private String explanation(UUID expectation) {
+        return Objects.requireNonNull(
+                owner.queryForObject("SELECT why FROM case_expectation WHERE id=?", String.class, expectation));
     }
 
     private static long nativeId() {

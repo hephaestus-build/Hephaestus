@@ -9,7 +9,7 @@ import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-
 import type { FeedbackTab } from "@/domain/feedback/feedback-card-model";
 import type { OpenRow } from "@/domain/learning/CompetencyList";
 import type { EntryRef } from "@/domain/learning/learning-entry";
-import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { entryLabel } from "@/domain/navigation/navigation-labels";
 import { combinePanelStates } from "@/lib/panel-state";
 import { useLearningOutcomes } from "@/modules/learning/outcomes/use-learning-outcomes";
 import { InFocusContainer } from "@/modules/plans/goals/InFocusContainer";
@@ -64,7 +64,7 @@ export function Profile({ workspaceSlug, tab, detail }: ProfileProps) {
 	const state = combinePanelStates([learning, reviews]);
 	const reader = { workspace: workspaceSlug, account: getUserId() ?? "" };
 	const pathAt = levelPathAt(stack, {
-		pageLabel: PAGE_LABELS.profile,
+		pageLabel: entryLabel("profile"),
 		labelOf: ({ kind, id }) =>
 			kind === "questions"
 				? "Other questions"
@@ -82,7 +82,7 @@ export function Profile({ workspaceSlug, tab, detail }: ProfileProps) {
 						learning={learning}
 						questions={questions}
 						entryLink={entryLink}
-						goalsLink={<Link to="/our-work" search={{ chromeWorkspace: workspaceSlug }} />}
+						goalsLink={<Link to="/goals" search={{ chromeWorkspace: workspaceSlug }} />}
 						tryNext={nextToTry(outcomes)}
 					/>
 				)}

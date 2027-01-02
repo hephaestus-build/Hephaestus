@@ -56,7 +56,7 @@ class CalibrationCallbacks implements SessionCallbacks {
 
     @Override
     @OrganizationJob(OrganizationJob.Scope.CURRENT)
-    public JsonNode pay(Binding b, String op, Function<ModelRoute, JsonNode> charge) {
+    public <T> T pay(Binding b, String op, Function<ModelRoute, T> charge) {
         return conversations.held(b.workspace(), b.account(), conversation(b), false, row -> {
             var answer = members.mayServeHeld(new Members.Work(
                     b.workspace(),

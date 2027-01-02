@@ -35,7 +35,7 @@ const WORKSPACE_DESTINATIONS: Destination[] = [
 	["/w/acme/conversation?thread=11111111-1111-4111-8111-111111111111", "Mentoring"],
 	["/w/acme/feedback", "Mentoring"],
 	["/w/acme/plans/programs", "Mentoring"],
-	["/our-work?chromeWorkspace=acme", "Mentoring"],
+	["/goals?chromeWorkspace=acme", "Profile"],
 	["/w/acme/work", "Work"],
 	["/w/acme/work?view=workspace", "Work"],
 	["/w/acme/profile?detail=practice:split-your-next-change", "Profile"],

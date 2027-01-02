@@ -13,7 +13,7 @@ import { accountRow, expect, loginAsDevAdmin, test } from "./fixtures";
 import { E2E_API_URL, E2E_BASE_URL } from "./urls.ts";
 
 /** A page that needs a sign-in and no workspace, with the sidebar in reach. */
-const ACCOUNT_PAGE = "/our-work";
+const ACCOUNT_PAGE = "/goals";
 
 const userSchema = z.looseObject({ accessTokenExpiresAt: z.number() });
 

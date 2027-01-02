@@ -22,8 +22,8 @@ import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as modulesNotificationsSubscriptionsUnsubscribeDotrouteRouteImport } from './modules/notifications/subscriptions/unsubscribe.route'
 import { Route as UsageRouteImport } from './routes/usage'
 import { Route as routesAuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
+import { Route as AuthenticatedGoalsRouteImport } from './routes/_authenticated/goals'
 import { Route as AuthenticatedIntegrationsRouteImport } from './routes/_authenticated/integrations'
-import { Route as AuthenticatedOurWorkRouteImport } from './routes/_authenticated/our-work'
 import { Route as modulesOrganizationsWorkspacesPairingPairDotrouteRouteImport } from './modules/organizations/workspaces/pairing/pair.route'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
 import { Route as modulesAccountsSigninVerifyPasskeyDotrouteRouteImport } from './modules/accounts/signin/verify-passkey.route'
@@ -181,17 +181,17 @@ const routesAuthenticatedAdminRoute =
     path: '/admin',
     getParentRoute: () => routesAuthenticatedRoute,
   } as any)
+const AuthenticatedGoalsRoute = AuthenticatedGoalsRouteImport.update({
+  id: '/goals',
+  path: '/goals',
+  getParentRoute: () => routesAuthenticatedRoute,
+} as any)
 const AuthenticatedIntegrationsRoute =
   AuthenticatedIntegrationsRouteImport.update({
     id: '/integrations',
     path: '/integrations',
     getParentRoute: () => routesAuthenticatedRoute,
   } as any)
-const AuthenticatedOurWorkRoute = AuthenticatedOurWorkRouteImport.update({
-  id: '/our-work',
-  path: '/our-work',
-  getParentRoute: () => routesAuthenticatedRoute,
-} as any)
 const modulesOrganizationsWorkspacesPairingPairDotrouteRoute =
   modulesOrganizationsWorkspacesPairingPairDotrouteRouteImport.update({
     id: '/pair',
@@ -740,8 +740,8 @@ export interface FileRoutesByFullPath {
   '/auth/error': typeof modulesAccountsSigninAuthErrorDotrouteRoute
   '/join/$workspaceSlug': typeof modulesOrganizationsWorkspacesJoinJoinDotrouteRoute
   '/admin': typeof routesAuthenticatedAdminRouteWithChildren
+  '/goals': typeof AuthenticatedGoalsRoute
   '/integrations': typeof AuthenticatedIntegrationsRoute
-  '/our-work': typeof AuthenticatedOurWorkRoute
   '/settings': typeof AuthenticatedSettingsRouteWithChildren
   '/admin/login-providers': typeof modulesAccountsSigninLoginProvidersDotrouteRoute
   '/mcp/authorize': typeof modulesAccountsClientsMcpAuthorizeDotrouteRoute
@@ -843,8 +843,8 @@ export interface FileRoutesByTo {
   '/auth/callback': typeof modulesAccountsSigninCallbackDotrouteRoute
   '/auth/error': typeof modulesAccountsSigninAuthErrorDotrouteRoute
   '/join/$workspaceSlug': typeof modulesOrganizationsWorkspacesJoinJoinDotrouteRoute
+  '/goals': typeof AuthenticatedGoalsRoute
   '/integrations': typeof AuthenticatedIntegrationsRoute
-  '/our-work': typeof AuthenticatedOurWorkRoute
   '/admin/login-providers': typeof modulesAccountsSigninLoginProvidersDotrouteRoute
   '/mcp/authorize': typeof modulesAccountsClientsMcpAuthorizeDotrouteRoute
   '/w/$workspaceSlug/login': typeof modulesAccountsSigninWorkspaceLoginDotrouteRoute
@@ -943,8 +943,8 @@ export interface FileRoutesById {
   '/auth/error': typeof modulesAccountsSigninAuthErrorDotrouteRoute
   '/join/$workspaceSlug': typeof modulesOrganizationsWorkspacesJoinJoinDotrouteRoute
   '/_authenticated/admin': typeof routesAuthenticatedAdminRouteWithChildren
+  '/_authenticated/goals': typeof AuthenticatedGoalsRoute
   '/_authenticated/integrations': typeof AuthenticatedIntegrationsRoute
-  '/_authenticated/our-work': typeof AuthenticatedOurWorkRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRouteWithChildren
   '/_authenticated/admin/login-providers': typeof modulesAccountsSigninLoginProvidersDotrouteRoute
   '/_authenticated/mcp/authorize': typeof modulesAccountsClientsMcpAuthorizeDotrouteRoute
@@ -1049,8 +1049,8 @@ export interface FileRouteTypes {
     | '/auth/error'
     | '/join/$workspaceSlug'
     | '/admin'
+    | '/goals'
     | '/integrations'
-    | '/our-work'
     | '/settings'
     | '/admin/login-providers'
     | '/mcp/authorize'
@@ -1152,8 +1152,8 @@ export interface FileRouteTypes {
     | '/auth/callback'
     | '/auth/error'
     | '/join/$workspaceSlug'
+    | '/goals'
     | '/integrations'
-    | '/our-work'
     | '/admin/login-providers'
     | '/mcp/authorize'
     | '/w/$workspaceSlug/login'
@@ -1251,8 +1251,8 @@ export interface FileRouteTypes {
     | '/auth/error'
     | '/join/$workspaceSlug'
     | '/_authenticated/admin'
+    | '/_authenticated/goals'
     | '/_authenticated/integrations'
-    | '/_authenticated/our-work'
     | '/_authenticated/settings'
     | '/_authenticated/admin/login-providers'
     | '/_authenticated/mcp/authorize'
@@ -1451,18 +1451,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof routesAuthenticatedAdminRouteImport
       parentRoute: typeof routesAuthenticatedRoute
     }
+    '/_authenticated/goals': {
+      id: '/_authenticated/goals'
+      path: '/goals'
+      fullPath: '/goals'
+      preLoaderRoute: typeof AuthenticatedGoalsRouteImport
+      parentRoute: typeof routesAuthenticatedRoute
+    }
     '/_authenticated/integrations': {
       id: '/_authenticated/integrations'
       path: '/integrations'
       fullPath: '/integrations'
       preLoaderRoute: typeof AuthenticatedIntegrationsRouteImport
-      parentRoute: typeof routesAuthenticatedRoute
-    }
-    '/_authenticated/our-work': {
-      id: '/_authenticated/our-work'
-      path: '/our-work'
-      fullPath: '/our-work'
-      preLoaderRoute: typeof AuthenticatedOurWorkRouteImport
       parentRoute: typeof routesAuthenticatedRoute
     }
     '/_authenticated/pair': {
@@ -2382,8 +2382,8 @@ interface routesAuthenticatedRouteChildren {
   modulesOrganizationsWorkspacesPairingPairDotrouteRoute: typeof modulesOrganizationsWorkspacesPairingPairDotrouteRoute
   modulesAccountsSigninVerifyPasskeyDotrouteRoute: typeof modulesAccountsSigninVerifyPasskeyDotrouteRoute
   routesAuthenticatedAdminRoute: typeof routesAuthenticatedAdminRouteWithChildren
+  AuthenticatedGoalsRoute: typeof AuthenticatedGoalsRoute
   AuthenticatedIntegrationsRoute: typeof AuthenticatedIntegrationsRoute
-  AuthenticatedOurWorkRoute: typeof AuthenticatedOurWorkRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRouteWithChildren
   modulesAccountsClientsMcpAuthorizeDotrouteRoute: typeof modulesAccountsClientsMcpAuthorizeDotrouteRoute
   routesAuthenticatedWWorkspaceSlugRouteRoute: typeof routesAuthenticatedWWorkspaceSlugRouteRouteWithChildren
@@ -2398,8 +2398,8 @@ const routesAuthenticatedRouteChildren: routesAuthenticatedRouteChildren = {
   modulesAccountsSigninVerifyPasskeyDotrouteRoute:
     modulesAccountsSigninVerifyPasskeyDotrouteRoute,
   routesAuthenticatedAdminRoute: routesAuthenticatedAdminRouteWithChildren,
+  AuthenticatedGoalsRoute: AuthenticatedGoalsRoute,
   AuthenticatedIntegrationsRoute: AuthenticatedIntegrationsRoute,
-  AuthenticatedOurWorkRoute: AuthenticatedOurWorkRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRouteWithChildren,
   modulesAccountsClientsMcpAuthorizeDotrouteRoute:
     modulesAccountsClientsMcpAuthorizeDotrouteRoute,

@@ -303,7 +303,7 @@ test.describe("passkey check", () => {
 		await page.route(`${E2E_API_URL}/user/passkeys`, async (route) =>
 			fails && route.request().method() === "GET" ? problem(route, 400) : route.fallback(),
 		);
-		await page.goto("/verify-passkey?returnTo=%2Four-work");
+		await page.goto("/verify-passkey?returnTo=%2Fgoals");
 		await test.step("a failed read", async () => {
 			const retry = main.getByRole("button", { name: "Retry" });
 			await expect(retry).toBeVisible();
@@ -348,7 +348,7 @@ test.describe("passkey check", () => {
 		await test.step("the check passes and focuses the page it was asked for", async () => {
 			await device.failVerification(false);
 			await page.keyboard.press("Enter");
-			await expect(page).toHaveURL((url) => url.pathname === "/our-work");
+			await expect(page).toHaveURL((url) => url.pathname === "/goals");
 			await expect(main).toBeFocused();
 		});
 	});

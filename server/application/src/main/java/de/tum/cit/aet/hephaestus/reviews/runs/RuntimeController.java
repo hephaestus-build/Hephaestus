@@ -5,6 +5,8 @@ import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.object;
 import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.require;
 import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.text;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import de.tum.cit.aet.hephaestus.ai.budgets.runtime.ModelPermission;
 import de.tum.cit.aet.hephaestus.ai.models.runtime.SessionCallbacks.Binding;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Hidden;
@@ -14,8 +16,11 @@ import java.time.format.DateTimeParseException;
 import java.util.Collections;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiFunction;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -59,8 +64,43 @@ class RuntimeController {
     private final SessionOperations sessions;
     private final RuntimeOrganizations organizations;
 
+    /** What {@link #dispatch} answers. Its text hides the key of the provider, also from the logs of Spring. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record Dispatched(
+            boolean ok,
+            @Nullable ModelPermission value,
+            @Nullable String reason) {}
+
+    @PostMapping(value = "/internal/runtime/dispatch", consumes = MediaType.APPLICATION_JSON_VALUE)
+    Dispatched dispatch(HttpServletRequest request) throws IOException {
+        return answer(
+                "dispatch",
+                request,
+                sessions::dispatch,
+                operations::dispatch,
+                permission -> new Dispatched(true, permission, null),
+                reason -> new Dispatched(false, null, reason));
+    }
+
     @PostMapping(value = "/internal/runtime/{op}", consumes = MediaType.APPLICATION_JSON_VALUE)
     JsonNode invoke(@PathVariable String op, HttpServletRequest request) throws IOException {
+        return answer(
+                op,
+                request,
+                (binding, body) -> sessions.invoke(binding, op, body),
+                (binding, body) -> operations.invoke(binding, op, body),
+                value -> object().put("ok", true).set("value", value),
+                reason -> object().put("ok", false).put("reason", reason));
+    }
+
+    private <T, R> R answer(
+            String op,
+            HttpServletRequest request,
+            BiFunction<Binding, JsonNode, T> ofSession,
+            BiFunction<RuntimeBinding, JsonNode, T> ofRun,
+            Function<T, R> accepted,
+            Function<String, R> refused)
+            throws IOException {
         try {
             var bytes = request.getInputStream().readNBytes(LIMIT + 1);
             require(bytes.length > 0 && bytes.length <= LIMIT, "invalid");
@@ -91,31 +131,30 @@ class RuntimeController {
                         "denied");
                 long account = person ? Long.parseLong(principal.substring(8)) : 0;
                 var session = new Binding(ws, owner, account, epoch, audience);
-                return organizations.inWorkspace(
-                        ws, () -> object().put("ok", true).set("value", sessions.invoke(session, op, body)));
+                return accepted.apply(organizations.inWorkspace(ws, () -> ofSession.apply(session, body)));
             }
             var binding = new RuntimeBinding(ws, UUID.fromString(owner.substring(4)), principal, epoch, audience);
             require(owner.equals(binding.owner()), "denied");
             sameRun(op, body, binding.run().toString());
-            return organizations.inWorkspace(
-                    ws, () -> object().put("ok", true).set("value", operations.invoke(binding, op, body)));
+            return accepted.apply(organizations.inWorkspace(ws, () -> ofRun.apply(binding, body)));
         } catch (SecurityException denied) {
-            return refused(op, "denied", denied);
+            return refused.apply(traced(op, "denied", denied));
         } catch (IllegalArgumentException | DateTimeParseException | JacksonException invalid) {
             String message = invalid.getMessage();
-            return refused(op, message != null && REFUSALS.contains(message) ? message : "invalid", invalid);
+            return refused.apply(
+                    traced(op, message != null && REFUSALS.contains(message) ? message : "invalid", invalid));
         }
     }
 
     /** The engine takes a refusal as an answer, so this line is its only trace here. */
-    private static JsonNode refused(String op, String reason, RuntimeException cause) {
+    private static String traced(String op, String reason, RuntimeException cause) {
         log.atInfo()
                 .addKeyValue("event.name", "runtime.call.refused")
                 .addKeyValue("runtime.operation", op)
                 .addKeyValue("runtime.refusal", reason)
                 .addKeyValue("runtime.rule", rule(cause))
                 .log("Refused a call of the engine");
-        return object().put("ok", false).put("reason", reason);
+        return reason;
     }
 
     /** The place in this package that refused. The message of a parser can quote the call, so it is not in the log. */

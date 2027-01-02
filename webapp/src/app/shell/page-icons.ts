@@ -24,9 +24,9 @@ import type { PageId } from "@/domain/navigation/navigation-labels";
 export const pageIcons: Partial<Record<PageId, LucideIcon>> = {
 	"ask-hephaestus": MentoringIcon,
 	"your-feedback": MentoringIcon,
-	"personal-goal": MentoringIcon,
 	"your-programs": MentoringIcon,
 	profile: CircleUserRound,
+	"personal-goal": CircleUserRound,
 	activity: WorkIcon,
 	"workspace-activity": WorkIcon,
 	"my-reviews": WorkIcon,
