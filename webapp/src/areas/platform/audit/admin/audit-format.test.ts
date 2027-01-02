@@ -10,9 +10,6 @@ describe("audit events", () => {
 		["ORGANIZATION_CREATED", "Organization created"],
 		["FIRST_ADMIN_ASSIGNED", "First administrator assigned"],
 		["CONNECTION_CONVERSATIONS", "Conversations of a connection, change refused"],
-		["RESEARCH_DATASET_RELEASED", "Research dataset released"],
-		["RESEARCH_REMOVAL_RECORDED", "Research removal recorded"],
-		["RESEARCH_RESERVED_DAYS_CHANGED", "Reserved research days changed"],
 		["ACCOUNT_STATUS_CHANGED", "Account blocked or unblocked"],
 	] as const)("names %s in words", (eventType, label) => {
 		expect(EVENT_TYPE_LABELS[eventType]).toBe(label);
@@ -20,9 +17,6 @@ describe("audit events", () => {
 	});
 
 	it.each([
-		"RESEARCH_DATASET_RELEASED",
-		"RESEARCH_REMOVAL_RECORDED",
-		"RESEARCH_RESERVED_DAYS_CHANGED",
 		"ACCOUNT_STATUS_CHANGED",
 		"FIRST_ADMIN_ASSIGNED",
 		"INTEGRATION_APP_CHANGED",

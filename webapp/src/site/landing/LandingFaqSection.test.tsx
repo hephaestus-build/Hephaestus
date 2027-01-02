@@ -33,7 +33,7 @@ describe("LandingFaqSection", () => {
 		await user.click(screen.getByRole("button", { name: "Who sees my feedback?" }));
 		const answer = await screen.findByText(/without scores, grades or ranks/u);
 		expect(answer.textContent).toContain(
-			"Instance admins can export the security log of sign-ins and, if you allowed research use, a research dataset under a code instead of your name.",
+			"Instance admins can export the security log of sign-ins.",
 		);
 		expect(answer.textContent).not.toContain("cannot download your data");
 		expect(answer.textContent).not.toContain("audited export");

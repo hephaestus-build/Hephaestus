@@ -133,11 +133,6 @@ class AccountSecurityEmailIntegrationTest extends BaseIntegrationTest {
         return fixtureRows.queryForList("SELECT id FROM account WHERE id = ? FOR UPDATE SKIP LOCKED", Long.class, id);
     }
 
-    @BeforeEach
-    void allowDelivery() {
-        fixtureRows.update("DELETE FROM emergency_stop WHERE id = 1");
-        SilentModeRows.turnOff(fixtureSql);
-    }
 
     @Test
     void shouldNotifyOnceForACommittedChangeEvenWhenItIsPublishedTwice() throws MessagingException {

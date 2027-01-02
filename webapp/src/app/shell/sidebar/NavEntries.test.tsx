@@ -69,7 +69,6 @@ const INSTANCE_DESTINATIONS: Destination[] = [
 	["/admin/usage", "AI models"],
 	["/admin/settings", "Settings"],
 	["/admin/provider-resource-cleanup", "Settings"],
-	["/admin/research", "Research"],
 ];
 
 const ORGANIZATION_DESTINATIONS: Destination[] = [

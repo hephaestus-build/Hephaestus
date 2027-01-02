@@ -13,7 +13,6 @@ import {
 	ConversationEntryKindSchema,
 	ReleaseCheckFailureSchema,
 	ReleaseCheckStatusSchema,
-	ResearchDisclosureSubjectRemovalReasonSchema,
 	ReviewKindSchema,
 	ReviewOriginSchema,
 	ReviewRequestReasonSchema,
@@ -21,7 +20,6 @@ import {
 	ReviewStopReasonSchema,
 	WorkspaceStatusSchema,
 } from "@/api/schemas.gen";
-import { REMOVAL_REASON_LABELS } from "@/areas/evaluation/studies/admin/research-labels";
 import { ASSESSED_NOTHING } from "@/areas/evaluation/traces/lineage-story";
 import { READY_FOR } from "@/areas/evaluation/traces/trace-verdict";
 import { AUTHORS } from "@/areas/mentoring/conversations/timeline-rows";
@@ -77,11 +75,6 @@ const REGISTRIES: [
 	["integration kind", adapters.map(({ provider }) => provider), IntegrationKindSchema],
 	["release check failure", Object.keys(RELEASE_CHECK_FAILURE_LABELS), ReleaseCheckFailureSchema],
 	["release check status", Object.keys(RELEASE_CHECK_STATUS_DEFS), ReleaseCheckStatusSchema],
-	[
-		"removal reason",
-		Object.keys(REMOVAL_REASON_LABELS),
-		ResearchDisclosureSubjectRemovalReasonSchema,
-	],
 	["review kind", Object.keys(PARTIAL_REVIEW_SCOPE), ReviewKindSchema],
 	["review origin", Object.keys(REVIEW_ORIGIN_DEFS), ReviewOriginSchema],
 	["review request reason", Object.keys(ITEM_EVENT_REASON_SENTENCES), ReviewRequestReasonSchema],

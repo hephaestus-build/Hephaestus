@@ -106,7 +106,6 @@ export const INSTANCE_ROUTES = {
 		url: "/admin/provider-resource-cleanup",
 		heading: "Settings",
 	},
-	"/_authenticated/admin/research": { url: "/admin/research", heading: "Research" },
 	"/_authenticated/admin/settings": {
 		url: "/admin/settings",
 		heading: "Settings",

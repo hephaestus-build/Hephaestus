@@ -185,10 +185,6 @@ export const reviewPages = [
 				"areas/accounts/privacy/admin/InstancePersonDataPage",
 				"Data requests: preview what Hephaestus holds about a person, then deliver or erase it.",
 			],
-			[
-				"areas/evaluation/studies/admin/InstanceResearchPage",
-				"Research: export a dataset for the research organization, then the open datasets and the reserved days.",
-			],
 		],
 	},
 	{

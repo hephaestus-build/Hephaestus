@@ -100,8 +100,6 @@ export const WITHOUT_A_ROW: Reasons = {
 		"operator_statement",
 		"passkey_credential",
 		"passkey_recovery_code",
-		"research_disclosure",
-		"research_disclosure_subject",
 		"result_mark",
 		"workflow_decision",
 		"workspace_onboarding_settings",

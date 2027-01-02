@@ -60,7 +60,6 @@ export const PAGE_LABELS = {
 	"login-providers": `${settings}: Sign-in`,
 	"instance-audit-log": `${settings}: ${audit}`,
 	"provider-resource-cleanup": `${settings}: Cleanup`,
-	"research-datasets": "Research",
 	"user-settings": settings,
 	"ai-choice": "Your AI choice",
 	"workspace-ai-choice": "Your AI choice in this workspace",

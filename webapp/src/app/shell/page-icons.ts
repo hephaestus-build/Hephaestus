@@ -46,7 +46,6 @@ export const pageIcons: Partial<Record<PageId, LucideIcon>> = {
 	"practice-catalog": LibraryBig,
 	"instance-ai-models": AiIcon,
 	"instance-settings": SettingsIcon,
-	"research-datasets": FlaskConical,
 	"user-settings": SettingsIcon,
 	"ai-choice": AiIcon,
 	"workspace-ai-choice": AiIcon,

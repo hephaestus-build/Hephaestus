@@ -40,7 +40,6 @@ import { Route as AuthenticatedAdminDotmodelsRouteImport } from './routes/_authe
 import { Route as AuthenticatedAdminDotpersonDataRouteImport } from './routes/_authenticated/admin.person-data'
 import { Route as AuthenticatedAdminDotpersonalAiRouteImport } from './routes/_authenticated/admin.personal-ai'
 import { Route as AuthenticatedAdminDotproviderResourceCleanupRouteImport } from './routes/_authenticated/admin.provider-resource-cleanup'
-import { Route as AuthenticatedAdminDotresearchRouteImport } from './routes/_authenticated/admin.research'
 import { Route as AuthenticatedAdminDotsettingsRouteImport } from './routes/_authenticated/admin.settings'
 import { Route as AuthenticatedAdminDotusageRouteImport } from './routes/_authenticated/admin.usage'
 import { Route as AuthenticatedAdminDotusersRouteImport } from './routes/_authenticated/admin.users'
@@ -270,12 +269,6 @@ const AuthenticatedAdminDotproviderResourceCleanupRoute =
   AuthenticatedAdminDotproviderResourceCleanupRouteImport.update({
     id: '/provider-resource-cleanup',
     path: '/provider-resource-cleanup',
-    getParentRoute: () => AuthenticatedAdminRoute,
-  } as any)
-const AuthenticatedAdminDotresearchRoute =
-  AuthenticatedAdminDotresearchRouteImport.update({
-    id: '/research',
-    path: '/research',
     getParentRoute: () => AuthenticatedAdminRoute,
   } as any)
 const AuthenticatedAdminDotsettingsRoute =
@@ -689,7 +682,6 @@ export interface FileRoutesByFullPath {
   '/admin/person-data': typeof AuthenticatedAdminDotpersonDataRoute
   '/admin/personal-ai': typeof AuthenticatedAdminDotpersonalAiRoute
   '/admin/provider-resource-cleanup': typeof AuthenticatedAdminDotproviderResourceCleanupRoute
-  '/admin/research': typeof AuthenticatedAdminDotresearchRoute
   '/admin/settings': typeof AuthenticatedAdminDotsettingsRoute
   '/admin/usage': typeof AuthenticatedAdminDotusageRoute
   '/admin/users': typeof AuthenticatedAdminDotusersRoute
@@ -781,7 +773,6 @@ export interface FileRoutesByTo {
   '/admin/person-data': typeof AuthenticatedAdminDotpersonDataRoute
   '/admin/personal-ai': typeof AuthenticatedAdminDotpersonalAiRoute
   '/admin/provider-resource-cleanup': typeof AuthenticatedAdminDotproviderResourceCleanupRoute
-  '/admin/research': typeof AuthenticatedAdminDotresearchRoute
   '/admin/settings': typeof AuthenticatedAdminDotsettingsRoute
   '/admin/usage': typeof AuthenticatedAdminDotusageRoute
   '/admin/users': typeof AuthenticatedAdminDotusersRoute
@@ -875,7 +866,6 @@ export interface FileRoutesById {
   '/_authenticated/admin/person-data': typeof AuthenticatedAdminDotpersonDataRoute
   '/_authenticated/admin/personal-ai': typeof AuthenticatedAdminDotpersonalAiRoute
   '/_authenticated/admin/provider-resource-cleanup': typeof AuthenticatedAdminDotproviderResourceCleanupRoute
-  '/_authenticated/admin/research': typeof AuthenticatedAdminDotresearchRoute
   '/_authenticated/admin/settings': typeof AuthenticatedAdminDotsettingsRoute
   '/_authenticated/admin/usage': typeof AuthenticatedAdminDotusageRoute
   '/_authenticated/admin/users': typeof AuthenticatedAdminDotusersRoute
@@ -973,7 +963,6 @@ export interface FileRouteTypes {
     | '/admin/person-data'
     | '/admin/personal-ai'
     | '/admin/provider-resource-cleanup'
-    | '/admin/research'
     | '/admin/settings'
     | '/admin/usage'
     | '/admin/users'
@@ -1065,7 +1054,6 @@ export interface FileRouteTypes {
     | '/admin/person-data'
     | '/admin/personal-ai'
     | '/admin/provider-resource-cleanup'
-    | '/admin/research'
     | '/admin/settings'
     | '/admin/usage'
     | '/admin/users'
@@ -1158,7 +1146,6 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/person-data'
     | '/_authenticated/admin/personal-ai'
     | '/_authenticated/admin/provider-resource-cleanup'
-    | '/_authenticated/admin/research'
     | '/_authenticated/admin/settings'
     | '/_authenticated/admin/usage'
     | '/_authenticated/admin/users'
@@ -1461,13 +1448,6 @@ declare module '@tanstack/react-router' {
       path: '/provider-resource-cleanup'
       fullPath: '/admin/provider-resource-cleanup'
       preLoaderRoute: typeof AuthenticatedAdminDotproviderResourceCleanupRouteImport
-      parentRoute: typeof AuthenticatedAdminRoute
-    }
-    '/_authenticated/admin/research': {
-      id: '/_authenticated/admin/research'
-      path: '/research'
-      fullPath: '/admin/research'
-      preLoaderRoute: typeof AuthenticatedAdminDotresearchRouteImport
       parentRoute: typeof AuthenticatedAdminRoute
     }
     '/_authenticated/admin/settings': {
@@ -1939,7 +1919,6 @@ interface AuthenticatedAdminRouteChildren {
   AuthenticatedAdminDotpersonDataRoute: typeof AuthenticatedAdminDotpersonDataRoute
   AuthenticatedAdminDotpersonalAiRoute: typeof AuthenticatedAdminDotpersonalAiRoute
   AuthenticatedAdminDotproviderResourceCleanupRoute: typeof AuthenticatedAdminDotproviderResourceCleanupRoute
-  AuthenticatedAdminDotresearchRoute: typeof AuthenticatedAdminDotresearchRoute
   AuthenticatedAdminDotsettingsRoute: typeof AuthenticatedAdminDotsettingsRoute
   AuthenticatedAdminDotusageRoute: typeof AuthenticatedAdminDotusageRoute
   AuthenticatedAdminDotusersRoute: typeof AuthenticatedAdminDotusersRoute
@@ -1961,7 +1940,6 @@ const AuthenticatedAdminRouteChildren: AuthenticatedAdminRouteChildren = {
   AuthenticatedAdminDotpersonalAiRoute: AuthenticatedAdminDotpersonalAiRoute,
   AuthenticatedAdminDotproviderResourceCleanupRoute:
     AuthenticatedAdminDotproviderResourceCleanupRoute,
-  AuthenticatedAdminDotresearchRoute: AuthenticatedAdminDotresearchRoute,
   AuthenticatedAdminDotsettingsRoute: AuthenticatedAdminDotsettingsRoute,
   AuthenticatedAdminDotusageRoute: AuthenticatedAdminDotusageRoute,
   AuthenticatedAdminDotusersRoute: AuthenticatedAdminDotusersRoute,
