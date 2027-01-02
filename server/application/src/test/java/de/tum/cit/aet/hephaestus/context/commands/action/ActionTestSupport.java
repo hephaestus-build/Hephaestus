@@ -1,6 +1,12 @@
 package de.tum.cit.aet.hephaestus.context.commands.action;
 
+import de.tum.cit.aet.hephaestus.context.commands.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackSendAction;
+import de.tum.cit.aet.hephaestus.context.commands.spi.IntegrationActions;
+import de.tum.cit.aet.hephaestus.context.commands.spi.SendPermission;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionClients;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionTools;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionDispatcher;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery.FeedbackSendAdapter;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelJoinActions;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailAdapter;
@@ -19,6 +25,7 @@ import java.util.function.Function;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.params.converter.TypedArgumentConverter;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.AopTestUtils;
@@ -118,6 +125,30 @@ public final class ActionTestSupport {
                 context.getBean(Workspaces.class),
                 context.getBean(ActionKinds.class),
                 new SimpleMeterRegistry());
+    }
+
+    /** @param executor carries out what {@code actions} queues */
+    public record Outbox(IntegrationActions actions, ActionExecutor executor) {}
+
+    /** The real outbox of the integrations with one tool of the test in place of the connected ones. */
+    public static Outbox outbox(
+            ApplicationContext context,
+            ConnectionClients clients,
+            ActionDispatcher.Provider tool,
+            IntegrationActions.Authority authority) {
+        var outbox = new IntegrationOutbox(
+                context.getBean(AgentActions.class),
+                context.getBean(AgentActionRepository.class),
+                clients,
+                context.getBean(ConnectionTools.class),
+                context.getBeanProvider(SendPermission.class).orderedStream().toList(),
+                context.getBean(OutboundEgressGuard.class),
+                context.getBean(ObjectMapper.class),
+                context,
+                new StaticListableBeanFactory(Map.of("tool", tool)).getBeanProvider(ActionDispatcher.Provider.class),
+                List.of(authority),
+                List.of());
+        return new Outbox(outbox, withAdapter(context, outbox));
     }
 
     /** Uses the real restore checks and store with one test-owned provider adapter, including its end callback. */

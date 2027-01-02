@@ -21,9 +21,12 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelectionIncomplete;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStillRemoving;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
@@ -38,6 +41,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -88,6 +92,9 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private TransactionTemplate transactions;
+
+    @Autowired
+    private MeetingTransactions meetings;
 
     private long ws;
     private long item;
@@ -652,6 +659,85 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 }))
                 .isInstanceOf(PersonDataSelectionIncomplete.class);
         assertThat(removalsOutside(maya)).hasSize(1);
+    }
+
+    /** A comment whose receipt comes first gets its place on the list, so the erasure waits for its next pass. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldLetAnErasureAndAReceiptEndTheSameSend(boolean erasureFirst) {
+        review(found(P1, People.person(maya)));
+        send("w1", key(P1, maya, Place.WORK));
+        sends.attempt(ws, item, "w1");
+        sends.uncertain(ws, item, "w1");
+        Supplier<Boolean> erasure = () -> {
+            try {
+                eraseFromSends(maya);
+                return true;
+            } catch (PersonDataSelectionIncomplete | PersonDataStillRemoving again) {
+                return false;
+            }
+        };
+        Supplier<Boolean> receipt = () -> sends.receipt(ws, item, "w1", "comment-1", List.of()) > 0;
+
+        var met = erasureFirst
+                ? meetings.meet(Tx.stopping(erasure, "erase_person_plan_rows"), Tx.running(receipt))
+                : meetings.meet(Tx.stopping(receipt, "item_news_head"), Tx.running(erasure));
+
+        assertThat(met.secondWaited()).isTrue();
+        if (!erasureFirst) {
+            assertThat(met.second()).as("the pass had not seen the receipt").isFalse();
+            assertThat(removalsOutside(maya)).hasSize(1);
+            eraseFromSends(maya);
+        }
+        assertThat(sends.find(ws, "w1")).isEmpty();
+    }
+
+    /** The comment is about two people. The answer waits while one of them is erased, and it writes nothing of them back. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldNotBringAnErasedPersonBackWithTheAnswerThatWaitedForTheErasure(boolean sent) {
+        review(found(P1, People.person(maya)), found(P2, People.person(jonas)));
+        assertThat(send("w1", key(P1, maya, Place.WORK), key(P2, jonas, Place.WORK)))
+                .isInstanceOf(Done.class);
+        sends.attempt(ws, item, "w1");
+        sends.uncertain(ws, item, "w1");
+
+        var met = meetings.meet(
+                Tx.stopping(() -> erase(jonas, "feedback_plan", "send_intent"), "erase_person_plan_rows"),
+                Tx.running(() -> Objects.requireNonNull(transactions.execute(_ -> {
+                    // The page of the plan looks up the send first, in the same transaction.
+                    assertThat(sends.find(ws, "w1")).isPresent();
+                    return sends.settle(ws, item, "w1", maya, sent);
+                }))));
+
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(sends.hold(ws, item, "w1").orElseThrow())
+                .extracting(Intent::state, Intent::covers)
+                .containsExactly(
+                        sent ? Intent.State.CONFIRMED : Intent.State.NOT_ATTEMPTED, List.of(key(P1, maya, Place.WORK)));
+        assertThat(plans.picture(ws, item).entries())
+                .extracting(entry -> entry.key().person())
+                .containsOnly(People.person(maya));
+        assertThat(plans.picture(ws, item).entries())
+                .filteredOn(entry -> entry.key().equals(key(P1, maya, Place.WORK)))
+                .extracting(Entry::state)
+                .containsExactly(sent ? Entry.State.SAID : Entry.State.PLANNED);
+    }
+
+    /** Erases the person from these stores in one transaction, in their order. */
+    private int erase(long account, String... stores) {
+        var person = new PersonScope(account, List.of(), List.of());
+        return Objects.requireNonNull(transactions.execute(_ -> {
+            owners.ofJob(account);
+            for (String name : stores) {
+                var store = planStores().stream()
+                        .filter(one -> one.store().equals(name))
+                        .findFirst()
+                        .orElseThrow();
+                store.erase(store.select(person), person);
+            }
+            return stores.length;
+        }));
     }
 
     private List<ExternalDelivery> removalsOutside(long account) {

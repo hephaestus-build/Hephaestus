@@ -39,6 +39,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -639,6 +640,64 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(sends.settled(ws, item)).isEqualTo(settled);
         assertThat(sends.hold(ws, item, "w1")).contains(send);
         assertThat(plans.picture(ws, item)).isEqualTo(plan);
+    }
+
+    /** Both looked at the send before either could decide. The second one waits, and then it changes nothing. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepTheFirstOfTwoOppositeAnswersThatMeet(boolean sentFirst) {
+        unproven();
+
+        var met = meetings.meet(
+                Tx.stopping(answering(maya, sentFirst), "item_news_head"), Tx.running(answering(jonas, !sentFirst)));
+
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(sends.hold(ws, item, "w1").orElseThrow().state())
+                .isEqualTo(sentFirst ? Intent.State.CONFIRMED : Intent.State.NOT_ATTEMPTED);
+        assertThat(entry(P1, maya, Place.WORK).state()).isEqualTo(sentFirst ? Entry.State.SAID : Entry.State.PLANNED);
+        assertThat(sends.settled(ws, item).values())
+                .extracting(ItemSends.Settled::by)
+                .containsExactly(maya);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepTheReceiptThatMeetsTheAnswerThatNothingWasSent(boolean receiptFirst) {
+        unproven();
+        Supplier<Long> receipt = () -> sends.receipt(ws, item, "w1", "comment-9", List.of());
+        var answer = answering(maya, false);
+
+        var met = meetings.meet(
+                Tx.stopping(receiptFirst ? receipt : answer, "item_news_head"),
+                Tx.running(receiptFirst ? answer : receipt));
+
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(sends.hold(ws, item, "w1").orElseThrow())
+                .extracting(Intent::state, Intent::receipt)
+                .containsExactly(Intent.State.CONFIRMED, "comment-9");
+        // After the answer the entry is free, so the late comment is news that stops the next send.
+        assertThat(entry(P1, maya, Place.WORK).state())
+                .isEqualTo(receiptFirst ? Entry.State.SAID : Entry.State.PLANNED);
+        assertThat(sends.send(ws, item, tell("w2", n() - 1, List.of(), key(P1, maya, Place.WORK))))
+                .isInstanceOfSatisfying(Refused.class, refused -> {
+                    if (receiptFirst) assertThat(newsWhat(refused)).doesNotContain("sent after all");
+                    else assertThat(newsWhat(refused)).containsExactly("sent after all");
+                });
+    }
+
+    private void unproven() {
+        review("review-1", "A", open(P1, maya));
+        sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
+        sends.attempt(ws, item, "w1");
+        sends.uncertain(ws, item, "w1");
+    }
+
+    /** The page of the plan looks up the send first, in the same transaction. */
+    private Supplier<Long> answering(long person, boolean sent) {
+        return () -> Objects.requireNonNull(transactions.execute(_ -> {
+            assertThat(sends.find(ws, "w1")).isPresent();
+            return sends.settle(ws, item, "w1", person, sent);
+        }));
     }
 
     @Test

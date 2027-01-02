@@ -53,7 +53,7 @@ import tools.jackson.databind.ObjectMapper;
  * are real. Only the answers of the tool are fixed.
  */
 abstract class AbstractToolCommentIntegrationTest extends AbstractWorkspaceIntegrationTest {
-    private static final String TEXT = "The upload has no error path.";
+    static final String TEXT = "The upload has no error path.";
 
     /** The id of the comment in the tool. */
     static final String COMMENT = "77";
@@ -78,14 +78,16 @@ abstract class AbstractToolCommentIntegrationTest extends AbstractWorkspaceInteg
     private ActionExecutor executor;
 
     @Autowired
-    private ApplicationContext context;
+    ApplicationContext context;
 
     @Autowired
     private ObjectMapper mapper;
 
     long ws;
     long author;
+    long connection;
     long item;
+    private String tool = "";
 
     /**
      * The send {@code w1} tells the author of a new change one thing, and the tool confirms the comment.
@@ -93,36 +95,9 @@ abstract class AbstractToolCommentIntegrationTest extends AbstractWorkspaceInteg
      * @return what the comment tells
      */
     EntryKey commentOn(ItemKind kind) {
-        var person = persistUser("comment-author");
-        author = accountId(person);
-        var workspace = createWorkspace("tool-comment", "Tool comment", "tool-comment-org", AccountType.ORG, person);
-        ws = workspace.getId();
-        long connection = WorkFixtures.active(ws, kind);
-        item = WorkFixtures.supply(ws, connection, kind, "7001", null).itemId();
-        var entry = found("review-1", "A");
+        var entry = changeOf(kind);
         decide("w1", entry);
-
-        String tool = Objects.requireNonNull(kind.sourceTool()).toLowerCase(Locale.ROOT);
-        var now = Instant.now();
-        String target = Long.toString(item);
-        var source = new IntegrationActions.Source(
-                new Principal(ws, connection, 1, tool, "team", "hephaestus"),
-                new Cause(new Receiver(ws, connection), Optional.empty(), "review-1", now),
-                "session",
-                "w1",
-                target,
-                Optional.empty(),
-                new Integration.State(new ProviderVersion("head"), "readers", "latest", "open"),
-                "comment",
-                "w1",
-                false,
-                List.of(Set.of()));
-        transactions.executeWithoutResult(_ -> actions.enqueue(
-                source,
-                new ActionInput.Comment(new ActionInput.Address(target, Optional.empty()), Optional.empty(), TEXT),
-                null,
-                null,
-                now.plus(Duration.ofHours(1))));
+        transactions.executeWithoutResult(_ -> queue(actions, "w1"));
         var confirms = mock(ActionAdapter.class);
         when(confirms.execute(any())).thenAnswer(call -> {
             var receipt = mapper.createObjectNode();
@@ -135,6 +110,52 @@ abstract class AbstractToolCommentIntegrationTest extends AbstractWorkspaceInteg
         assertThat(attempt(confirms)).isTrue();
         assertThat(sends.hold(ws, item, "w1").orElseThrow().receipt()).isEqualTo(COMMENT);
         return entry;
+    }
+
+    /**
+     * Somebody makes a change, and a review finds one thing in it.
+     *
+     * @return what the work can tell its author
+     */
+    EntryKey changeOf(ItemKind kind) {
+        var person = persistUser("comment-author");
+        author = accountId(person);
+        ws = createWorkspace("tool-comment", "Tool comment", "tool-comment-org", AccountType.ORG, person)
+                .getId();
+        connection = WorkFixtures.active(ws, kind);
+        item = WorkFixtures.supply(ws, connection, kind, "7001", null).itemId();
+        tool = Objects.requireNonNull(kind.sourceTool()).toLowerCase(Locale.ROOT);
+        return found("review-1", "A");
+    }
+
+    /** Hephaestus in the tool, as the connection of the work knows it. */
+    Principal hephaestus() {
+        long server = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT server_id FROM connection WHERE id = ?", Long.class, connection));
+        return new Principal(ws, connection, server, tool, "team", "hephaestus");
+    }
+
+    /** The comment of a decided send waits for the tool. */
+    void queue(IntegrationActions outbox, String key) {
+        var now = Instant.now();
+        String target = Long.toString(item);
+        outbox.enqueue(
+                new IntegrationActions.Source(
+                        hephaestus(),
+                        new Cause(new Receiver(ws, connection), Optional.empty(), "review-1", now),
+                        "session",
+                        key,
+                        target,
+                        Optional.empty(),
+                        new Integration.State(new ProviderVersion("head"), "team", "latest", "open"),
+                        "comment",
+                        key,
+                        false,
+                        List.of(Set.of())),
+                new ActionInput.Comment(new ActionInput.Address(target, Optional.empty()), Optional.empty(), TEXT),
+                null,
+                null,
+                now.plus(Duration.ofHours(1)));
     }
 
     /** A review finds one thing that the work can tell its author. */

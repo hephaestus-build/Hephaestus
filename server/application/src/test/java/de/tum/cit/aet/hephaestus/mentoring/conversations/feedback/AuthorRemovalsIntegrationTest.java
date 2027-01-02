@@ -8,21 +8,35 @@ import de.tum.cit.aet.hephaestus.context.commands.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.AuthorRemovals.Shown;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackPlanDTO.Removal;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Answer;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Entry;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Intent;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemSends.Send;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Sessions;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.RestoreRows;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.server.ResponseStatusException;
 
 /** The author of a change wants a comment of Hephaestus off it. */
 class AuthorRemovalsIntegrationTest extends AbstractToolCommentIntegrationTest {
     @Autowired
     private AuthorRemovals removals;
+
+    @Autowired
+    private MeetingTransactions meetings;
 
     @BeforeEach
     void allowSends() {
@@ -100,6 +114,56 @@ class AuthorRemovalsIntegrationTest extends AbstractToolCommentIntegrationTest {
         assertThatThrownBy(() -> ask("w9")).isInstanceOf(EntityNotFoundException.class);
 
         assertThat(toolRemoves(new ActionResult.Done(null))).isFalse();
+    }
+
+    /** The comment is still there, so the answer yes means that the removal did not happen. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldAskAPersonWhetherTheCommentIsThereWhenNobodyCanProveTheRemoval(boolean there) {
+        var entry = commentOn(new ItemKind(ItemKind.GITHUB_PULL_REQUEST));
+        ask("w1");
+        assertThat(toolRemoves(new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED)))
+                .isTrue();
+        assertThat(entry(entry).unsure()).isTrue();
+
+        sends.settle(ws, item, Objects.requireNonNull(entry(entry).held()), author, there);
+
+        assertThat(shown()).isEqualTo(Map.of(entry, new Shown("w1", there ? Removal.FAILED : Removal.REMOVED)));
+    }
+
+    /** The shared session and the author want the same comment off the work at the same time. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldLetOneOfTheSessionAndTheAuthorRemoveTheComment(boolean authorFirst) {
+        var entry = commentOn(new ItemKind(ItemKind.GITHUB_PULL_REQUEST));
+        plans.checkChanged(ws, item, "look-1", entry.problem(), ItemPlans.Look.WITHDRAWN);
+        var takeBack = new Send(
+                "w2",
+                Sessions.shared(item),
+                Intent.Kind.TAKE_BACK,
+                List.of(entry),
+                List.of(),
+                plans.picture(ws, item).n(),
+                "",
+                List.of(),
+                Map.of(),
+                Set.of());
+        Supplier<Boolean> session = () -> sends.send(ws, item, takeBack) instanceof Answer.Done;
+        Supplier<Boolean> wish = () -> {
+            try {
+                ask("w1");
+                return true;
+            } catch (ResponseStatusException refused) {
+                return false;
+            }
+        };
+
+        var met = meetings.meet(
+                Tx.stopping(authorFirst ? wish : session, "item_news_head"), Tx.running(authorFirst ? session : wish));
+
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(List.of(met.first(), met.second())).containsExactly(true, false);
+        assertThat(entry(entry).state()).isEqualTo(Entry.State.SAYING);
     }
 
     private Map<?, Shown> shown() {
