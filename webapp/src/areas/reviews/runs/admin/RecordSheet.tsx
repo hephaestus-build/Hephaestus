@@ -5,8 +5,8 @@ import { Section } from "@/components/patterns/page/Section";
 import { useSectionOpen } from "@/components/patterns/page/section-folds";
 import { CopyButton } from "@/components/ui/copy-button";
 import { DotSeparator } from "@/components/ui/separator";
-import { isVisibleReference } from "@/domain/items/item-reference";
 import { RefGroup } from "@/domain/items/RefGroup";
+import { isVisibleReference } from "@/domain/navigation/reference-visibility";
 import { accountName } from "@/domain/people/account-name";
 import { hasText } from "@/lib/text";
 

@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
-import { isAvailableReference } from "@/domain/items/item-reference";
+import { isAvailableReference } from "@/domain/navigation/reference-visibility";
 import { firstNonBlank } from "@/lib/text";
 import { OPENS_WORKSPACE } from "@/modules/platform/navigation/shared/open-confirmation";
 

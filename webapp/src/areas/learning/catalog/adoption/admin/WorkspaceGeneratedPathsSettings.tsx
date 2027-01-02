@@ -19,8 +19,8 @@ import {
 } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import { isRemovedReference, isVisibleReference } from "@/domain/items/item-reference";
 import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
+import { isRemovedReference, isVisibleReference } from "@/domain/navigation/reference-visibility";
 import {
 	type RepositoryRow,
 	type RepositoryScopeOptions,

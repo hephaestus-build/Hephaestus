@@ -1,9 +1,9 @@
 import { cn } from "cn";
 import type { OutlineDocument } from "@/api/types.gen";
 import type { ItemParts } from "@/domain/integrations/contract/define-integration";
-import { isAvailableReference } from "@/domain/items/item-reference";
 import { describeRef, emptyScope } from "@/domain/items/ladder";
 import { ProviderLink } from "@/domain/items/ProviderLink";
+import { isAvailableReference } from "@/domain/navigation/reference-visibility";
 import { adapter } from "@/integrations/outline/artwork";
 import { iconSize } from "@/integrations/outline/foundations/tokens";
 import { OutlineCollectionIcon } from "@/integrations/outline/items/document/CollectionIcon";

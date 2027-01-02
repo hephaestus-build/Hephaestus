@@ -1,7 +1,7 @@
 import type { WorkspaceOnboardingLink } from "@/api/types.gen";
 import type { SetupLink } from "@/domain/workspaces/setup-link";
 
-import { isAvailableReference, isVisibleReference } from "./item-reference";
+import { isAvailableReference, isVisibleReference } from "@/domain/navigation/reference-visibility";
 import { ItemReference, ItemScope } from "./ItemReference";
 import { describeText, referenceScope } from "./ladder";
 

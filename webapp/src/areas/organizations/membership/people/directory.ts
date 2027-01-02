@@ -3,7 +3,7 @@ import type { LibraryAdapter } from "@/domain/integrations/contract/define-integ
 import { byProvider } from "@/domain/integrations/registry";
 import { structuresOf } from "@/domain/integrations/structure-tree";
 import { displayHost } from "@/domain/integrations/tools";
-import { isAvailableReference } from "@/domain/items/item-reference";
+import { isAvailableReference } from "@/domain/navigation/reference-visibility";
 import {
 	allStructures,
 	type MembershipFact,

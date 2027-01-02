@@ -21,10 +21,11 @@ import {
 import { checkLinkFilter } from "@/areas/reviews/checks/summary/check-filter";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { InlineLink } from "@/components/ui/inline-link";
-import { isAvailableReference, type Visible } from "@/domain/items/item-reference";
+import type { Visible } from "@/domain/items/item-reference";
 import { refText } from "@/domain/items/ladder";
 import { PracticeLead } from "@/domain/learning/PracticeLead";
 import { practiceLevel } from "@/domain/navigation/practice-profile-address";
+import { isAvailableReference } from "@/domain/navigation/reference-visibility";
 import { EvidenceReaderContext } from "@/lib/hooks/use-evidence";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";

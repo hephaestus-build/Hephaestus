@@ -41,9 +41,9 @@ import {
 } from "@/components/ui/item";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { guidanceFor } from "@/domain/integrations/guidance";
-import { isRemovedReference, isVisibleReference } from "@/domain/items/item-reference";
 import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
 import { describeRef, referenceScope } from "@/domain/items/ladder";
+import { isRemovedReference, isVisibleReference } from "@/domain/navigation/reference-visibility";
 import { equalDraftValues } from "@/lib/equal-draft-values";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
 

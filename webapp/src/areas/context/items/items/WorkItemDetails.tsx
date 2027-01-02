@@ -16,11 +16,11 @@ import {
 	ItemArrival,
 	ItemPartLink,
 } from "@/domain/items/ArrivalTarget";
-import { isAvailableReference } from "@/domain/items/item-reference";
 import { describeRef, emptyScope, placeName } from "@/domain/items/ladder";
 import { usePresentation } from "@/domain/items/presentation";
 import { ProviderLink } from "@/domain/items/ProviderLink";
 import { useWorkReference } from "@/domain/items/work-reference";
+import { isAvailableReference } from "@/domain/navigation/reference-visibility";
 import type { PanelState } from "@/lib/panel-state";
 import { capitalise, hasText } from "@/lib/text";
 import { LinkedWork, type WorkLink } from "./LinkedWork";

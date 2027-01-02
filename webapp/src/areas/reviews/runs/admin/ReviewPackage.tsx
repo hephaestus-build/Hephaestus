@@ -12,9 +12,9 @@ import {
 import { copyStateDef, FEEDBACK_COPY_KIND_DEFS } from "@/domain/feedback/feedback-copy-defs";
 import { useWorkGlyph } from "@/domain/integrations/artwork";
 import { ITEM_KIND } from "@/domain/items/item-kinds";
-import { isAvailableReference } from "@/domain/items/item-reference";
 import { StatusLabel } from "@/domain/learning/StatusTooltip";
 import { WrittenByHephaestusNote } from "@/domain/learning/WrittenByHephaestusNote";
+import { isAvailableReference } from "@/domain/navigation/reference-visibility";
 
 import { FeedbackBody } from "./FeedbackBody";
 

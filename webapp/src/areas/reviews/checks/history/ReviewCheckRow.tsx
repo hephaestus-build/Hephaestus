@@ -8,7 +8,8 @@ import { CheckEvidence } from "@/domain/evidence/CheckEvidence";
 import { additionalEvidence, CitationEvidence } from "@/domain/evidence/CitationEvidence";
 import { ResultExcerpt } from "@/domain/evidence/ResultExcerpt";
 import { ITEM_KIND } from "@/domain/items/item-kinds";
-import { type ProviderReference, isAvailableReference } from "@/domain/items/item-reference";
+import type { ProviderReference } from "@/domain/items/item-reference";
+import { isAvailableReference } from "@/domain/navigation/reference-visibility";
 
 import type {
 	OpenQuestion,

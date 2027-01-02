@@ -8,8 +8,9 @@ import {
 	TimelineTime,
 	TimelineTitle,
 } from "@/components/ui/timeline";
-import { isVisibleReference, type Visible } from "@/domain/items/item-reference";
+import type { Visible } from "@/domain/items/item-reference";
 import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
+import { isVisibleReference } from "@/domain/navigation/reference-visibility";
 import { formatDate, formatTime, timeAgo } from "@/lib/dates";
 import { useNow } from "@/lib/hooks/use-now";
 import {

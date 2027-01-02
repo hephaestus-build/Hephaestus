@@ -3,8 +3,8 @@ import type { ReviewFeedback, ItemRef } from "@/api/types.gen";
 import type { StatusDefs } from "@/components/patterns/status/status-def";
 import { byProvider } from "@/domain/integrations/registry";
 import { providerGrammar } from "@/domain/items/grammar";
-import { isVisibleReference } from "@/domain/items/item-reference";
 import { mention, sentence } from "@/domain/items/phrasing";
+import { isVisibleReference } from "@/domain/navigation/reference-visibility";
 
 import { FEEDBACK_DESTINATION_DEFS } from "@/domain/feedback/feedback-destination-defs";
 

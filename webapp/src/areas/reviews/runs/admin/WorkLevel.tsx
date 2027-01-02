@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { definitionFor } from "@/components/patterns/status/status-def";
-import { isAvailableReference, isVisibleReference } from "@/domain/items/item-reference";
+import { isAvailableReference, isVisibleReference } from "@/domain/navigation/reference-visibility";
 import { address } from "@/lib/external-address";
 
 import type { ItemEvent, ItemFact, ItemRef, ReviewRef } from "@/api/types.gen";

@@ -20,10 +20,10 @@ import type { ItemParts } from "@/domain/integrations/contract/define-integratio
 import { displayHost } from "@/domain/integrations/tools";
 import { ArrivalTarget } from "@/domain/items/ArrivalTarget";
 import { filePart } from "@/domain/items/file-part";
-import { isAvailableReference, isRemovedReference } from "@/domain/items/item-reference";
 import { ProviderLink } from "@/domain/items/ProviderLink";
 import { reviewThreads, useReviewLines } from "@/domain/items/review-threads";
 import { ReviewLines, type LineNotes } from "@/domain/items/scm-conversation";
+import { isAvailableReference, isRemovedReference } from "@/domain/navigation/reference-visibility";
 import { adapter } from "@/integrations/github/artwork";
 import { GitHubChecks } from "@/integrations/github/items/pull-request/Checks";
 import { GitHubFilesChanged } from "@/integrations/github/items/pull-request/FilesChanged";

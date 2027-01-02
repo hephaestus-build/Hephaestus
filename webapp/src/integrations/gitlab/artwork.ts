@@ -6,7 +6,7 @@ import type {
 } from "@/domain/integrations/contract/define-integration";
 import type { NativeProps } from "@/domain/integrations/contract/native";
 import { filePart } from "@/domain/items/file-part";
-import { isAvailableReference } from "@/domain/items/item-reference";
+import { isAvailableReference } from "@/domain/navigation/reference-visibility";
 import {
 	issue,
 	state,

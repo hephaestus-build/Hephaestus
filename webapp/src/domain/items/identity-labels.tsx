@@ -1,5 +1,6 @@
+import { isVisibleReference } from "@/domain/navigation/reference-visibility";
 import type { IdentityLabels } from "@/domain/people/identity-labels";
-import { isVisibleReference, refKey } from "./item-reference";
+import { refKey } from "./item-reference";
 import { ItemReference, ItemScope } from "./ItemReference";
 import { refText } from "./ladder";
 import { RefGroup } from "./RefGroup";

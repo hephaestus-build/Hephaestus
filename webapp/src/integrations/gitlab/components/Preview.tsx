@@ -2,12 +2,12 @@ import { cn } from "cn";
 import type { Register } from "@/domain/integrations/contract/define-integration";
 import type { NativeProps } from "@/domain/integrations/contract/native";
 import type { CitationViews } from "@/domain/integrations/contract/views";
+import type { ProviderReference } from "@/domain/items/item-reference";
 import {
 	isAvailableReference,
 	isRemovedReference,
 	isVisibleReference,
-	type ProviderReference,
-} from "@/domain/items/item-reference";
+} from "@/domain/navigation/reference-visibility";
 import { adapter, suppliedState } from "@/integrations/gitlab/artwork";
 import { GitLabUsersIcon } from "@/integrations/gitlab/foundations/gitlab-icons";
 import * as icon from "@/integrations/gitlab/foundations/glyphs";

@@ -4,12 +4,9 @@ import { CircleHelpIcon } from "lucide-react";
 import type { Register } from "@/domain/integrations/contract/define-integration";
 import type { NativeProps } from "@/domain/integrations/contract/native";
 import type { CitationViews } from "@/domain/integrations/contract/views";
-import {
-	isAvailableReference,
-	isRemovedReference,
-	type Visible,
-} from "@/domain/items/item-reference";
+import type { Visible } from "@/domain/items/item-reference";
 import type { RefFacts } from "@/domain/items/ItemReference";
+import { isAvailableReference, isRemovedReference } from "@/domain/navigation/reference-visibility";
 import { adapter, channelTraits } from "@/integrations/slack/artwork";
 import { icon, portrait } from "@/integrations/slack/foundations/metrics";
 import { asDate, formatDate, formatTime } from "@/lib/dates";

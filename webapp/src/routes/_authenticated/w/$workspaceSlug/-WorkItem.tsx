@@ -11,7 +11,7 @@ import { ItemQuestion } from "@/areas/mentoring/conversations/ItemQuestion";
 import { ItemReviewContainer } from "@/areas/reviews/checks/ItemReviewContainer";
 import { LevelLoading } from "@/components/patterns/status/LevelStates";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
-import { isAvailableReference } from "@/domain/items/item-reference";
+import { isAvailableReference } from "@/domain/navigation/reference-visibility";
 
 import { PersonalFeedback } from "./-PersonalFeedback";
 

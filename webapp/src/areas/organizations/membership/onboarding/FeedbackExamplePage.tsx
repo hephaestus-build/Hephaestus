@@ -1,6 +1,6 @@
 import { ArrowRightIcon, CheckIcon, FlaskConicalIcon } from "lucide-react";
 import { type ReactElement, type ReactNode, useId, useRef } from "react";
-import { isVisibleReference } from "@/domain/items/item-reference";
+import { isVisibleReference } from "@/domain/navigation/reference-visibility";
 
 import type { CheckDetail } from "@/api/types.gen";
 import { PageBackLink } from "@/components/patterns/details/PageBack";

@@ -1,7 +1,7 @@
 import { createElement, lazy } from "react";
 import type { OutlineDocumentPage } from "@/api/types.gen";
 import type { ItemParts, OwnItem } from "@/domain/integrations/contract/define-integration";
-import { isAvailableReference } from "@/domain/items/item-reference";
+import { isAvailableReference } from "@/domain/navigation/reference-visibility";
 import { contents, passageUnder } from "@/integrations/outline/components/passages";
 
 const WorkPage = lazy(async () => {

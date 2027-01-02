@@ -13,9 +13,10 @@ import {
 	TimelineMarker,
 	TimelineConnector,
 } from "@/components/ui/timeline";
-import { isAvailableReference, refKey } from "@/domain/items/item-reference";
+import { refKey } from "@/domain/items/item-reference";
 import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
 import { ProviderLink } from "@/domain/items/ProviderLink";
+import { isAvailableReference } from "@/domain/navigation/reference-visibility";
 import { formatDate, timeAgo, formatTime } from "@/lib/dates";
 import { useNow } from "@/lib/hooks/use-now";
 import { firstNonBlank, hasText } from "@/lib/text";

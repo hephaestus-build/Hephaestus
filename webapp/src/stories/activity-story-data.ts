@@ -1,5 +1,5 @@
 import { subDays } from "date-fns";
-import { isVisibleReference } from "@/domain/items/item-reference";
+import { isVisibleReference } from "@/domain/navigation/reference-visibility";
 
 import type { RepositoryInfo, UserInfo, WorkItem } from "@/api/types.gen";
 import type { ActivityPreset } from "@/areas/context/items/activity/activity-period";

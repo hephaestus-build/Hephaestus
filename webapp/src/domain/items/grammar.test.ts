@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { workNames } from "@/domain/items/item-kinds";
-import { isVisibleReference } from "@/domain/items/item-reference";
+import { isVisibleReference } from "@/domain/navigation/reference-visibility";
 import { address } from "@/lib/external-address";
 import { grammar, merge, pull, quillroom } from "@/stories/integrations/examples";
 import { providerGrammar } from "./grammar";

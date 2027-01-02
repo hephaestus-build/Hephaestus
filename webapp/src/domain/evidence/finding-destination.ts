@@ -1,6 +1,6 @@
 import type { EvidencePiece, VisibleReference } from "@/api/types.gen";
 import { type Citable, useCitableParts } from "@/domain/items/ArrivalTarget";
-import { isAvailableReference } from "@/domain/items/item-reference";
+import { isAvailableReference } from "@/domain/navigation/reference-visibility";
 import { hasText } from "@/lib/text";
 
 function locate(

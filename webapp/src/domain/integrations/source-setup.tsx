@@ -5,9 +5,10 @@ import type {
 	ScopeWords,
 	WorkSource,
 } from "@/api/types.gen";
-import { isAvailableReference, isVisibleReference, refKey } from "@/domain/items/item-reference";
+import { refKey } from "@/domain/items/item-reference";
 import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
 import { count } from "@/domain/items/work-nouns";
+import { isAvailableReference, isVisibleReference } from "@/domain/navigation/reference-visibility";
 import {
 	UNKNOWN_SETUP_SUMMARY,
 	type WorkspaceSetupRow,

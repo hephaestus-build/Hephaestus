@@ -14,7 +14,6 @@ import { LevelLoading } from "@/components/patterns/status/LevelStates";
 import { DrawerBody } from "@/components/ui/drawer";
 import type { Arrival } from "@/domain/items/ArrivalTarget";
 import { partLabel } from "@/domain/items/item-part";
-import { isVisibleReference } from "@/domain/items/item-reference";
 import { refText } from "@/domain/items/ladder";
 import {
 	itemLevel,
@@ -27,6 +26,7 @@ import { LevelBar } from "@/domain/items/levels/LevelBar";
 import { useWorkTrail } from "@/domain/items/levels/work-trail";
 import { WorkLevelLink } from "@/domain/items/levels/WorkLevelLink";
 import { type WorkLevelAt, WorkLevelStack } from "@/domain/items/levels/WorkLevelStack";
+import { isVisibleReference } from "@/domain/navigation/reference-visibility";
 
 import { listItems, listTitle, useListLevel, WorkListLevel } from "./-WorkListLevel";
 

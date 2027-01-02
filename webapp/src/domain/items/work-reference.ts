@@ -1,6 +1,6 @@
 import type { WorkItem } from "@/api/types.gen";
 import { useArtwork } from "@/domain/integrations/artwork";
-import { isAvailableReference } from "@/domain/items/item-reference";
+import { isAvailableReference } from "@/domain/navigation/reference-visibility";
 
 export type ReferencedWork = Pick<WorkItem, "reference"> &
 	(Pick<WorkItem, "state" | "isDraft"> | { state?: never; isDraft?: never });

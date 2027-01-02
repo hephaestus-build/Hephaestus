@@ -8,9 +8,10 @@ import {
 } from "lucide-react";
 import { type ComponentProps, type ComponentType, type ReactNode, useId, useState } from "react";
 import { useWorkGlyph } from "@/domain/integrations/artwork";
-import { isAvailableReference, refKey } from "@/domain/items/item-reference";
+import { refKey } from "@/domain/items/item-reference";
 import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
 import { isNumbered, type NumberedRef } from "@/domain/items/ladder";
+import { isAvailableReference } from "@/domain/navigation/reference-visibility";
 
 import { cn } from "cn";
 import type { ItemRef } from "@/api/types.gen";

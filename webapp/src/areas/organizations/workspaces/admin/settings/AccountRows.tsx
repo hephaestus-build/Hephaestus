@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/item";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
-import { isAvailableReference } from "@/domain/items/item-reference";
+import { isAvailableReference } from "@/domain/navigation/reference-visibility";
 
 /**
  * Accounts of people, one row each with its tool and one action. Somebody with accounts in several

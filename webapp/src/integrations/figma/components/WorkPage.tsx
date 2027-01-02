@@ -1,8 +1,8 @@
 import { cn } from "cn";
 import type { FigJamBoard } from "@/api/types.gen";
 import type { ItemParts } from "@/domain/integrations/contract/define-integration";
-import { isAvailableReference } from "@/domain/items/item-reference";
 import { describeRef, emptyScope } from "@/domain/items/ladder";
+import { isAvailableReference } from "@/domain/navigation/reference-visibility";
 import { symbolFor } from "@/integrations/figma/artwork";
 import { nativeState } from "@/integrations/figma/components/states";
 import { DevStatus, FigmaPath, State } from "@/integrations/figma/examples/Design";

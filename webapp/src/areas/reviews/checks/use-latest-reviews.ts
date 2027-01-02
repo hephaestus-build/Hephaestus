@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { listMyReviewsOptions } from "@/api/@tanstack/react-query.gen";
-import { isAvailableReference } from "@/domain/items/item-reference";
+import { isAvailableReference } from "@/domain/navigation/reference-visibility";
 
 /**
  * The person's latest reviews of work that they can open. It reads again each time and shows nothing

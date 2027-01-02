@@ -1,9 +1,9 @@
 import { cn } from "cn";
 import { InlineLink } from "@/components/ui/inline-link";
 import type { NativeSourceProps } from "@/domain/integrations/contract/define-integration";
-import { isAvailableReference } from "@/domain/items/item-reference";
 import { describeRef, emptyScope } from "@/domain/items/ladder";
 import { workListLinks } from "@/domain/items/work-list-links";
+import { isAvailableReference } from "@/domain/navigation/reference-visibility";
 import { Document } from "@/integrations/outline/foundations/glyphs";
 import { iconSize } from "@/integrations/outline/foundations/tokens";
 import { firstNonBlank } from "@/lib/text";

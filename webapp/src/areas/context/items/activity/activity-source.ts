@@ -1,6 +1,6 @@
 import type { ProviderReference, ProviderOrigin, WorkspaceListItem } from "@/api/types.gen";
 import { toolKey } from "@/areas/context/items/work-address";
-import { isAvailableReference } from "@/domain/items/item-reference";
+import { isAvailableReference } from "@/domain/navigation/reference-visibility";
 
 export function activitySources(sites: readonly ProviderReference[]) {
 	const sources = new Map<string, ProviderOrigin>();

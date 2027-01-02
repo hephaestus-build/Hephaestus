@@ -1,12 +1,8 @@
 import type { ItemPartsGap } from "@/api/types.gen";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import type { Glyph } from "@/domain/integrations/contract/define-integration";
-import {
-	isVisibleReference,
-	refKey,
-	type ProviderReference,
-	type Visible,
-} from "@/domain/items/item-reference";
+import { refKey, type ProviderReference, type Visible } from "@/domain/items/item-reference";
+import { isVisibleReference } from "@/domain/navigation/reference-visibility";
 
 /** Who states a relation: the tool itself, or words that somebody wrote. */
 type Origin = "PROVIDER" | "TEXT";

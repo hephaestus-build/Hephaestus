@@ -1,7 +1,7 @@
 import { XIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { levelInfo } from "@/components/patterns/details/drawer/level-info";
-import { isVisibleReference } from "@/domain/items/item-reference";
+import { isVisibleReference } from "@/domain/navigation/reference-visibility";
 
 import type { ItemRef, ProfileReview } from "@/api/types.gen";
 import {

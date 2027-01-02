@@ -5,7 +5,7 @@ import type {
 	NativeActivity,
 	Artwork,
 } from "@/domain/integrations/contract/define-integration";
-import { isAvailableReference } from "@/domain/items/item-reference";
+import { isAvailableReference } from "@/domain/navigation/reference-visibility";
 import { channelState, messageState } from "@/integrations/slack/components/states";
 import {
 	Canvas,

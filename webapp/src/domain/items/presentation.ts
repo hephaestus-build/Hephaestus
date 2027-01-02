@@ -15,7 +15,8 @@ import {
 import { useArtwork, workGlyph } from "@/domain/integrations/artwork";
 import type { Artwork, Glyph } from "@/domain/integrations/contract/define-integration";
 import { toolByProvider } from "@/domain/integrations/tools";
-import { isRemovedReference, type Visible } from "@/domain/items/item-reference";
+import type { Visible } from "@/domain/items/item-reference";
+import { isRemovedReference } from "@/domain/navigation/reference-visibility";
 
 const otherKinds = new Map<string, Glyph>([
 	["branch", GitBranchIcon],

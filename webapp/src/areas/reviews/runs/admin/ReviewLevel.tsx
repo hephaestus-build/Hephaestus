@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { isAvailableReference, isVisibleReference } from "@/domain/items/item-reference";
+import { isAvailableReference, isVisibleReference } from "@/domain/navigation/reference-visibility";
 
 import type {
 	ReviewDetail,

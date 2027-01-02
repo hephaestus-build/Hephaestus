@@ -2,8 +2,9 @@ import { getOwnCheckOptions } from "@/api/@tanstack/react-query.gen";
 import type { VisibleReference, WorkCheck } from "@/api/types.gen";
 import { ProblemList } from "@/areas/reviews/findings/ProblemList";
 import { additionalEvidence, CitationEvidence } from "@/domain/evidence/CitationEvidence";
-import { isAvailableReference, refKey } from "@/domain/items/item-reference";
+import { refKey } from "@/domain/items/item-reference";
 import { claimCurrentnessNote } from "@/domain/learning/claim-currentness";
+import { isAvailableReference } from "@/domain/navigation/reference-visibility";
 import { hasText } from "@/lib/text";
 import { useEvidenceRead } from "@/runtime/tanstack-query/use-evidence-read";
 
