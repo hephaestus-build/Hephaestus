@@ -82,6 +82,11 @@ class StoredConnectionLocks implements ConnectionLocks, RepositorySourceLocks {
     }
 
     @Override
+    public void requireShare(long workspaceId, ConnectionFencingToken fencingToken) {
+        if (!share(workspaceId, fencingToken)) throw new ConnectionEndedException(workspaceId);
+    }
+
+    @Override
     public Optional<Long> shareRevision(long workspaceId, ConnectionFencingToken fencingToken) {
         return workspaces.holdActive(workspaceId) ? shareGrant(workspaceId, fencingToken) : Optional.empty();
     }

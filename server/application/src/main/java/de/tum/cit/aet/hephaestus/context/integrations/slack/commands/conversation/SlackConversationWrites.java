@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.context.integrations.slack.commands.conversati
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeams;
-import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnections.MessageHistory;
@@ -87,8 +86,7 @@ class SlackConversationWrites {
      */
     boolean write(Source source, BooleanSupplier work) {
         return Boolean.TRUE.equals(transactions.execute(status -> {
-            if (!locks.share(source.workspaceId(), source.connection()))
-                throw new ConnectionEndedException(source.workspaceId());
+            locks.requireShare(source.workspaceId(), source.connection());
             return work.getAsBoolean();
         }));
     }

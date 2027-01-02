@@ -30,6 +30,13 @@ public interface ConnectionLocks {
      */
     boolean share(long workspaceId, ConnectionFencingToken fencingToken);
 
+    /**
+     * As {@link #share}, for a write that cannot go on without its connection.
+     *
+     * @throws ConnectionEndedException where {@link #share} answers {@code false}
+     */
+    void requireShare(long workspaceId, ConnectionFencingToken fencingToken);
+
     /** As {@link #share}, returning the locked revision for callers that also check configuration changes. */
     Optional<Long> shareRevision(long workspaceId, ConnectionFencingToken fencingToken);
 

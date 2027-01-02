@@ -536,10 +536,15 @@ public class SlackMessageService {
         @Nullable Throwable cause = null;
         Optional<JsonNode> member = Optional.empty();
         try {
-            var active = connection.get().orElseThrow(() -> new ConnectionEndedException(workspaceId));
-            var response = callHonoringRateLimit(SlackBackoff.interactive(time), () -> readMembership(active, subject));
-            status = SlackMembership.status(response, teamId, subject);
-            if (status == MembershipStatus.CONFIRMED) member = Optional.of(response.path("user"));
+            var active = connection.get();
+            if (active.isEmpty()) status = MembershipStatus.CREDENTIAL;
+            else {
+                var grant = active.get();
+                var response =
+                        callHonoringRateLimit(SlackBackoff.interactive(time), () -> readMembership(grant, subject));
+                status = SlackMembership.status(response, teamId, subject);
+                if (status == MembershipStatus.CONFIRMED) member = Optional.of(response.path("user"));
+            }
         } catch (ConnectionEndedException | CredentialUnreadableException | MissingCredentialKeyException unavailable) {
             status = MembershipStatus.CREDENTIAL;
         } catch (ThrottleException limited) {
