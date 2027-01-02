@@ -94,10 +94,8 @@ describe("anonymous email unsubscribe confirmation", () => {
 		renderRouteAt(`/unsubscribe?token=${token}`);
 		await user.click(await screen.findByRole("button", { name: "Unsubscribe" }, ROUTE_RENDER_WAIT));
 		await screen.findByRole("heading", { name: "This link no longer works" });
-		expect(screen.getByRole("link", { name: "Notification settings" })).toHaveAttribute(
-			"href",
-			"/settings/notifications",
-		);
+		const settings = screen.getByRole("link", { name: "Notification settings" });
+		expect(settings.getAttribute("href")).toBe("/settings/notifications");
 		expect(screen.queryByRole("button", { name: "Unsubscribe" })).toBeNull();
 	});
 

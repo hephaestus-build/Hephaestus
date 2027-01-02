@@ -321,6 +321,16 @@ A request that changes several practices also gets `conflicts`: each practice wi
 
 HTTP status: 409. The database belongs to another public address, or provider changes are held. The server started no change at the provider. Ask an instance admin to confirm the address of this server under **Instance settings**, then try again.
 
+### research-too-few-participants
+
+Earlier servers refused a research export when the number of participants was below the minimum.
+The server no longer offers this export.
+
+### research-window-overlap
+
+Earlier servers refused a research export when the requested days overlapped an earlier export or a reservation.
+The server no longer offers this export.
+
 ### review-batch-conflict
 
 The request conflicts with a review batch that is already open.
