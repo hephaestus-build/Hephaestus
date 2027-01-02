@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.ReferencedEvents;
+import de.tum.cit.aet.hephaestus.context.entities.items.contract.ScmMirrorErasedEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventChange;
@@ -88,6 +89,9 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ItemEventRepository events;
+
+    @Autowired
+    private ItemEventEvidenceErasure erasure;
 
     @Autowired
     private ItemEventRetention retention;
@@ -834,6 +838,47 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
                         item.workspaceId(),
                         event))
                 .isEqualTo(1);
+    }
+
+    /** A mirror and the retention of a conversation are erased in many workspaces at once, so neither binds one. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepChangesInTheirWorkspaceAndEraseThemInEach(boolean mirror) {
+        var work = List.of(imported(ItemKind.GITHUB_PULL_REQUEST), imported(ItemKind.GITHUB_PULL_REQUEST));
+        var recorded = work.stream()
+                .map(item -> writer.record(keyed(item, "edited", FoundBy.WEBHOOK, "recorded")
+                        .changing(null, List.of(ItemEventChange.value("label", Side.NEW, "bug")))))
+                .toList();
+        long other = work.getLast().workspaceId();
+        UUID foreign = recorded.getLast();
+
+        OrganizationJobs.workspace(work.getFirst().workspaceId()).run(() -> {
+            assertThat(changes(recorded.getFirst())).containsExactly("1 label NEW bug");
+            assertThat(changes(foreign)).isEmpty();
+            assertThat(fixtureRows.update(
+                            "UPDATE item_event_change SET value = NULL WHERE workspace_id = ? AND event_id = ?",
+                            other,
+                            foreign))
+                    .isZero();
+            assertThatThrownBy(() -> fixtureRows.update("""
+                    INSERT INTO item_event_change(workspace_id, event_id, n, field, side)
+                    VALUES (?, ?, 2, 'label', 'NEW')
+                    """, other, foreign))
+                    .hasMessageContaining("row-level security policy");
+        });
+
+        transactions.executeWithoutResult(status -> {
+            for (var item : work) {
+                long workspace = item.workspaceId();
+                if (mirror) {
+                    long connection = WorkspaceTestFixtures.sourceId(workspace);
+                    erasure.onScmMirrorErased(new ScmMirrorErasedEvent(workspace, connection, List.of()));
+                } else {
+                    service.forgetEvidence(workspace, item.itemId());
+                }
+            }
+        });
+        assertThat(recorded).allSatisfy(event -> assertThat(changes(event)).containsExactly("1 label NEW -"));
     }
 
     private List<@Nullable String> changes(UUID event) {
