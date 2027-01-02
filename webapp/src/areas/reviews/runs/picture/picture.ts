@@ -1,8 +1,6 @@
 import type { WorkflowNode } from "@/areas/reviews/workflows/admin/workflow-graph";
 import { formatNumber } from "@/lib/numbers";
 
-import type { StepState } from "@/areas/reviews/runs/live-review/live-review";
-
 export type SubjectKind =
 	| "PULL_REQUEST"
 	| "REVIEW"
@@ -90,7 +88,7 @@ export type CriterionFacts =
 			measured?: readonly Measured[];
 	  };
 export interface ReadFacts {
-	state: Extract<StepState, "queued" | "running" | "finished" | "failed">;
+	state: "queued" | "running" | "finished" | "failed";
 	found?: number;
 	read?: number;
 	notRead: readonly { count?: number; reason: string }[];

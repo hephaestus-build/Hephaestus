@@ -1,14 +1,38 @@
 import type { ReviewDetail, RunEvent, RunSummary } from "@/api/types.gen";
+import type { Outcome } from "@/domain/reviews/outcome-defs";
 import { runReason, outcome } from "@/domain/reviews/run-state";
-import {
-	CHECKS_STEP,
-	findStep,
-	namedStep,
-	practiceState,
-	type PracticeRun,
-	type RunNode,
-	type WorkSpan,
-} from "./workflow-graph";
+import { CHECKS_STEP, findStep, namedStep, type RunNode } from "./workflow-graph";
+
+export interface WorkSpan {
+	work?: { start: number; end: number }[];
+	start: number;
+	end?: number;
+	state: string;
+}
+export interface PracticeRun {
+	parts?: number;
+	/** Parts that ended without an answer. */
+	unanswered?: number;
+	id: string;
+	name: string;
+	outcome?: Outcome;
+	reason?: string;
+	span?: WorkSpan;
+	state?: string;
+}
+export function practiceState(closure: string, span?: WorkSpan) {
+	if (closure === "unchecked" || closure === "partial") {
+		return "failed";
+	}
+	if (closure === "check" || closure === "checked") {
+		return span?.state === "reused" ? "reused" : "finished";
+	}
+	// A finished or failed step does not end the check. Only its recorded closure does.
+	if (closure === "open" && (span?.state === "finished" || span?.state === "failed")) {
+		return "running";
+	}
+	return span?.state;
+}
 
 // A pending model reservation spans more than the call. Use dispatch and settlement for the dark intervals.
 function workIntervals(events: readonly RunEvent[]) {

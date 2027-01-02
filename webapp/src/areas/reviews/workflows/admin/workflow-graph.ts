@@ -1,5 +1,4 @@
 import { z } from "zod";
-import type { Outcome } from "@/domain/reviews/outcome-defs";
 
 const operation = z.enum([
 	"step",
@@ -113,34 +112,4 @@ export function stepName(step: RunNode) {
 export function namedStep(step: RunNode) {
 	const name = stepName(step);
 	return name === step.id ? undefined : name;
-}
-export interface WorkSpan {
-	work?: { start: number; end: number }[];
-	start: number;
-	end?: number;
-	state: string;
-}
-export interface PracticeRun {
-	parts?: number;
-	/** Parts that ended without an answer. */
-	unanswered?: number;
-	id: string;
-	name: string;
-	outcome?: Outcome;
-	reason?: string;
-	span?: WorkSpan;
-	state?: string;
-}
-export function practiceState(closure: string, span?: WorkSpan) {
-	if (closure === "unchecked" || closure === "partial") {
-		return "failed";
-	}
-	if (closure === "check" || closure === "checked") {
-		return span?.state === "reused" ? "reused" : "finished";
-	}
-	// A finished or failed step does not end the check. Only its recorded closure does.
-	if (closure === "open" && (span?.state === "finished" || span?.state === "failed")) {
-		return "running";
-	}
-	return span?.state;
 }

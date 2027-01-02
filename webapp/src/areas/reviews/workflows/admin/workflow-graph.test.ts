@@ -8,8 +8,8 @@ import {
 	stepRecord,
 } from "@/domain/reviews/run-evidence";
 import { runReason } from "@/domain/reviews/run-state";
-import { runHistory } from "./run-history";
-import { practiceState, workflowGraph } from "./workflow-graph";
+import { practiceState, runHistory } from "./run-history";
+import { workflowGraph } from "./workflow-graph";
 
 it("reads coverage when the request path identifies the run and practice", () => {
 	const read = [{ source: "scripts/check.ts", from: 1, to: 24, revision: "abc" }];
