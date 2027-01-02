@@ -113,6 +113,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
@@ -169,6 +170,12 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
     /** The unfinished requests that a test's restored database holds. */
     private final Set<UUID> resumable = new HashSet<>();
+
+    /** Recovery reads every organization, so one that another test left here would be restored too. */
+    @BeforeEach
+    void startWithTheFirstOrganizationOnly() {
+        databaseTestUtils.cleanDatabase();
+    }
 
     @Test
     void shouldKeepProcessingStoppedWhenTheRecoveryManifestIsMissing() {
