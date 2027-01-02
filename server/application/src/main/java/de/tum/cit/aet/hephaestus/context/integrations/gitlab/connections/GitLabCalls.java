@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.ProviderWriteGuard
 import de.tum.cit.aet.hephaestus.context.connections.contract.RepositoryLimits;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.RestWrite;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.function.Consumer;
@@ -61,7 +62,7 @@ public interface GitLabCalls extends RepositoryLimits {
 
     /** A server as calls and links address it: paths start with a slash, and a configured server can end with one. */
     static String serverUrlOf(String configured) {
-        return configured.endsWith("/") ? configured.substring(0, configured.length() - 1) : configured;
+        return ServerAddress.of(configured).value();
     }
 
     interface Access extends RestWrite {

@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection.InstallationFacts;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection.ToolFacts;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.AuthMode;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import java.time.Instant;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -55,7 +56,7 @@ public final class ActiveConnectionFixtures {
                 source.fencingToken(),
                 source.version(),
                 source.authMode(),
-                source.serverUrl(),
+                source.server(),
                 source.providerAccountId(),
                 accountId,
                 source.accountPath(),
@@ -70,7 +71,7 @@ public final class ActiveConnectionFixtures {
                 source.fencingToken(),
                 source.version(),
                 source.authMode(),
-                source.serverUrl(),
+                source.server(),
                 source.providerAccountId(),
                 source.accountId(),
                 path,
@@ -85,7 +86,7 @@ public final class ActiveConnectionFixtures {
                 fencingToken,
                 source.version(),
                 source.authMode(),
-                source.serverUrl(),
+                source.server(),
                 source.providerAccountId(),
                 source.accountId(),
                 source.accountPath(),
@@ -100,7 +101,7 @@ public final class ActiveConnectionFixtures {
                 source.fencingToken(),
                 source.version(),
                 source.authMode(),
-                source.serverUrl(),
+                source.server(),
                 providerAccountId,
                 source.accountId(),
                 source.accountPath(),
@@ -117,7 +118,7 @@ public final class ActiveConnectionFixtures {
                 source.kind(),
                 state,
                 source.authMode(),
-                source.serverUrl(),
+                source.server(),
                 source.providerAccountId());
     }
 
@@ -132,7 +133,7 @@ public final class ActiveConnectionFixtures {
                 fencingToken,
                 0L,
                 authMode,
-                serverUrl,
+                ServerAddress.of(serverUrl),
                 providerAccountId,
                 null,
                 null,

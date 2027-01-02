@@ -1,16 +1,48 @@
 package de.tum.cit.aet.hephaestus.platform.security;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonValue;
+import jakarta.persistence.AttributeConverter;
+import jakarta.persistence.Converter;
 import java.net.URI;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import lombok.EqualsAndHashCode;
 import org.jspecify.annotations.Nullable;
 
 /** The address stored for an integration server. A path can identify a different installation on the same host. */
-public record ServerAddress(String value) {
+@EqualsAndHashCode
+public final class ServerAddress {
+    private final String value;
+
+    private ServerAddress(String value) {
+        this.value = value;
+    }
+
+    @JsonValue
+    public String value() {
+        return value;
+    }
+
+    /** The database checks the stored spelling. Never rewrite an OIDC issuer on the way out. */
+    @Converter
+    public static class Storage implements AttributeConverter<ServerAddress, String> {
+        @Override
+        public @Nullable String convertToDatabaseColumn(@Nullable ServerAddress address) {
+            return address == null ? null : address.value;
+        }
+
+        @Override
+        public @Nullable ServerAddress convertToEntityAttribute(@Nullable String value) {
+            return value == null ? null : new ServerAddress(value);
+        }
+    }
+
     // A separator or another escape after decoding can change which installation receives a request.
     private static final Pattern AMBIGUOUS_PATH = Pattern.compile("(?i)%(?:2f|5c|25[0-9a-f]{2})");
 
-    public ServerAddress {
+    @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
+    public static ServerAddress of(String value) {
         var uri = URI.create(value.trim());
         String origin = checkedOrigin(uri);
         String path = uri.getRawPath();
@@ -18,6 +50,7 @@ public record ServerAddress(String value) {
         while (end > 0 && path.charAt(end - 1) == '/') end--;
         value = origin + path.substring(0, end);
         if (value.length() > 512) throw new IllegalArgumentException("Server address is too long");
+        return new ServerAddress(value);
     }
 
     private static String checkedOrigin(URI uri) {
@@ -52,17 +85,22 @@ public record ServerAddress(String value) {
     }
 
     /** OIDC subjects belong to the exact issuer string, including a final slash (OpenID Connect Core § 5.7). */
-    public static String forProvider(String type, String url) {
-        return "OIDC".equals(type) ? url.trim() : new ServerAddress(url).value();
+    public static ServerAddress forProvider(String type, String url) {
+        if (!"OIDC".equals(type)) return of(url);
+        return lookup(type, url).orElseThrow(() -> new IllegalArgumentException("Invalid issuer"));
     }
 
     public static Optional<ServerAddress> parse(@Nullable String url) {
         if (url == null) return Optional.empty();
         try {
-            return Optional.of(new ServerAddress(url));
+            return Optional.of(of(url));
         } catch (IllegalArgumentException invalid) {
             return Optional.empty();
         }
+    }
+
+    public boolean matches(@Nullable String url) {
+        return parse(url).filter(this::equals).isPresent();
     }
 
     public static boolean same(@Nullable String first, @Nullable String second) {
@@ -70,11 +108,12 @@ public record ServerAddress(String value) {
         return address.isPresent() && address.equals(parse(second));
     }
 
-    public static Optional<String> lookup(String type, @Nullable String url) {
+    public static Optional<ServerAddress> lookup(String type, @Nullable String url) {
         if ("OIDC".equals(type))
             return Optional.ofNullable(url)
                     .filter(value -> ScmOrigin.of(value).isPresent())
-                    .map(String::trim);
-        return parse(url).map(ServerAddress::value);
+                    .map(String::trim)
+                    .map(ServerAddress::new);
+        return parse(url);
     }
 }

@@ -169,7 +169,7 @@ class GitLabSelectionSnapshots {
         fence.check();
         return sources.findActive(workspaceId, snapshot.grant().connectionId())
                         .filter(source -> snapshot.group().equals(source.accountPath()))
-                        .filter(source -> source.serverUrl().equals(snapshot.serverUrl()))
+                        .filter(source -> source.isAt(snapshot.serverUrl()))
                         .isPresent()
                 && states.followsSelectedOnly(workspaceId, snapshot.grant().connectionId())
                 && memberConnections.of(workspaceId).contains(snapshot.grant().connectionId())

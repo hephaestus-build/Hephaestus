@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.proj
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceKind;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -130,7 +131,7 @@ class ConnectionProjectServiceTest extends BaseUnitTest {
                         IntegrationKind.GITLAB,
                         ConnectionState.ACTIVE,
                         AuthMode.ACCESS_TOKEN,
-                        "https://gitlab.example.test",
+                        ServerAddress.of("https://gitlab.example.test"),
                         null)));
         lenient()
                 .when(connected.findAllByWorkspaceIdAndConnectionId(WORKSPACE, CONNECTION))
@@ -262,7 +263,7 @@ class ConnectionProjectServiceTest extends BaseUnitTest {
                         new ConnectionFencingToken(CONNECTION, IntegrationKind.GITLAB, 1, 1),
                         1,
                         AuthMode.ACCESS_TOKEN,
-                        "https://gitlab.example.test",
+                        ServerAddress.of("https://gitlab.example.test"),
                         null,
                         null,
                         "ase",

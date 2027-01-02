@@ -29,7 +29,6 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import java.time.Clock;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -124,7 +123,7 @@ class GitLabActivity {
                 || providers
                         .findById(origin.serverId())
                         .filter(provider -> provider.type() == IdentityProviderType.GITLAB
-                                && ScmOrigin.same(provider.serverUrl(), active.origin()))
+                                && active.server().equals(provider.server()))
                         .isEmpty()) return Optional.empty();
         long source = origin.workId();
         boolean issue = item.kind().isIssue();

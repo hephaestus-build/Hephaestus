@@ -12,6 +12,8 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @Tag("database")
 class IdentityUniquenessDatabaseTest {
@@ -25,10 +27,16 @@ class IdentityUniquenessDatabaseTest {
         NativeOrganization.seed(DATABASE);
     }
 
-    @Test
-    void shouldRejectANonCanonicalServerBeforeItCanOwnIdentities() throws Exception {
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "HTTPS://SERVER.example:443/", "https://server.example:443/path", "http://server.example:80",
+                "https://server.example:65536", "https://bad..example", "https://server.example/invalid%2",
+                "https://server.example/", "https://[::1]", "https://server.example?x=1"
+            })
+    void shouldRejectANonCanonicalServerBeforeItCanOwnIdentities(String url) throws Exception {
         try (Connection c = newConnection()) {
-            assertThatThrownBy(() -> insertServer(c, "GITLAB", "HTTPS://SERVER.example:443/"))
+            assertThatThrownBy(() -> insertServer(c, "GITLAB", url))
                     .hasMessageContaining("ck_integration_server_address");
         }
     }

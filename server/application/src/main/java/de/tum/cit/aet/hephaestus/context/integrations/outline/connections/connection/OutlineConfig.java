@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.outline.connections.connection;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
@@ -15,9 +16,18 @@ import org.jspecify.annotations.Nullable;
  * <p>{@code serverUrl} is validated against the SSRF guard before any request is made.
  */
 public record OutlineConfig(
-        @Nullable String serverUrl, @Nullable String teamId) implements ConnectionConfig {
-    public OutlineConfig {
-        if (serverUrl != null) serverUrl = new ServerAddress(serverUrl).value();
+        @JsonProperty("serverUrl") @Nullable ServerAddress server,
+        @Nullable String teamId) implements ConnectionConfig {
+    public OutlineConfig(@Nullable String serverUrl, @Nullable String teamId) {
+        this(serverUrl == null ? null : ServerAddress.of(serverUrl), teamId);
+    }
+
+    public @Nullable String serverUrl() {
+        return server == null ? null : server.value();
+    }
+
+    public static OutlineConfig withoutServer(@Nullable String teamId) {
+        return new OutlineConfig((ServerAddress) null, teamId);
     }
 
     @Override
@@ -31,18 +41,13 @@ public record OutlineConfig(
     }
 
     @Override
-    public @Nullable String configuredUrl() {
-        return serverUrl;
-    }
-
-    @Override
     public CredentialUse credentialUse() {
         return CredentialUse.PASTED;
     }
 
     @Override
     public Optional<AccountLink> accountLink() {
-        return Optional.of(new AccountLink(serverUrl, teamId, null));
+        return Optional.of(new AccountLink(server, teamId, null));
     }
 
     @Override

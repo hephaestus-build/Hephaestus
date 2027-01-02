@@ -6,13 +6,12 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.signin.spi.LoginProviderQuery;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ConnectedProvider;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -36,19 +35,16 @@ class WorkspaceOnboardingLinks {
             String server = connection.serverUrl();
             String team = connection.teamId();
             var provider = enabledProviders.stream()
-                    .filter(p -> p.type().equals(type)
-                            && origin(server) != null
-                            && Objects.equals(origin(p.serverUrl()), origin(server)))
+                    .filter(p -> p.type().equals(type) && ServerAddress.same(p.serverUrl(), server))
                     .findFirst()
                     .orElse(null);
             boolean available = connection.active() && provider != null && team != null && !team.isBlank();
             boolean linked = team != null
                     && !team.isBlank()
-                    && origin(server) != null
                     && links.stream().anyMatch(link -> {
                         var instance = Objects.requireNonNull(instances.get(link.serverId()));
                         return type.equals(instance.type().name())
-                                && Objects.equals(origin(instance.address().orElse(null)), origin(server))
+                                && instance.server().matches(server)
                                 && team.equals(link.providerTeamId());
                     });
             long id = connection.id();
@@ -72,9 +68,5 @@ class WorkspaceOnboardingLinks {
                         id, "Unavailable integration", null, null, true, false, false, ProviderReference.UNAVAILABLE));
             }
         return List.copyOf(result);
-    }
-
-    private static @Nullable String origin(@Nullable String value) {
-        return ScmOrigin.of(value).orElse(null);
     }
 }

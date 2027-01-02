@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationOwned;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -134,7 +135,12 @@ public class LoginProvider extends OrganizationOwned {
     private String displayName;
 
     @Column(name = "base_url", nullable = false, length = 512)
-    private String baseUrl;
+    @Convert(converter = ServerAddress.Storage.class)
+    private ServerAddress baseUrl;
+
+    public String getBaseUrl() {
+        return baseUrl.value();
+    }
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false, cascade = CascadeType.PERSIST)
     @JoinColumn(name = "app_id", nullable = false, updatable = false)
@@ -154,7 +160,7 @@ public class LoginProvider extends OrganizationOwned {
     }
 
     private void requireSignInApp(long organizationId) {
-        if (!app.permits(organizationId, null, serverId, null, type, baseUrl)) {
+        if (!app.permits(organizationId, null, serverId, null, type, baseUrl.value())) {
             throw new IllegalStateException("The app cannot sign in to this organization");
         }
     }
@@ -213,7 +219,7 @@ public class LoginProvider extends OrganizationOwned {
                 String.valueOf(id),
                 String.valueOf(serverId),
                 String.valueOf(type),
-                baseUrl,
+                baseUrl.value(),
                 app.getId().toString(),
                 String.valueOf(app.getVersion()),
                 getClientId(),

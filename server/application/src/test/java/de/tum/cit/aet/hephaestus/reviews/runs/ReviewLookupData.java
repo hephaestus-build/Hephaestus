@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connect
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Work;
@@ -78,7 +79,8 @@ public class ReviewLookupData {
         String server = server(type);
         var kind = IntegrationKind.fromName(type.name());
         ConnectionConfig config = type == IdentityProviderType.GITHUB
-                ? new GitHubAppConfig(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE), null, server)
+                ? new GitHubAppConfig(
+                        ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE), null, ServerAddress.of(server))
                 : new GitLabConfig(server, 42L, null);
         var connection = new Connection(workspace.getId(), kind, config);
 

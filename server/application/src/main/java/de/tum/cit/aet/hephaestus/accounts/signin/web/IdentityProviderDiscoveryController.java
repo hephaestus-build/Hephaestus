@@ -92,6 +92,7 @@ public class IdentityProviderDiscoveryController {
     /** An OIDC provider is its issuer, path included, as the account's linked identity reports it. */
     static String issuerOf(ClientRegistration reg) {
         return ServerAddress.lookup("OIDC", reg.getProviderDetails().getIssuerUri())
+                .map(ServerAddress::value)
                 .orElse("");
     }
 

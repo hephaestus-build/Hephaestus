@@ -93,7 +93,7 @@ final class InstallationAccountPersonDataStore implements PersonDataCatalog.Stor
         return own.stream()
                 .flatMap(workspaceId -> sources.findAll(workspaceId).stream()
                         .filter(connection -> connection.kind().equals(IntegrationKind.of(provider.type()))
-                                && connection.serverUrl().equals(provider.serverUrl()))
+                                && connection.server().equals(provider.server()))
                         .map(connection -> new OwnConnection(
                                 Long.toString(connection.connectionId()), Long.toString(workspaceId))));
     }

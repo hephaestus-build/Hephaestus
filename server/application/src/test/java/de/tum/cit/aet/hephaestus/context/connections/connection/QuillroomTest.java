@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkPins;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventKindConverter;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import java.util.Objects;
@@ -129,7 +130,8 @@ class QuillroomTest extends BaseUnitTest {
         var settings = new QuillroomConnection.Settings(QuillroomConnection.SERVER, "team");
 
         namespaces.ensure(QuillroomConnection.KIND, settings);
-        assertThat(settings.sourceServer(QuillroomConnection.KIND)).contains(QuillroomConnection.SERVER);
+        assertThat(settings.sourceServer(QuillroomConnection.KIND))
+                .contains(ServerAddress.of(QuillroomConnection.SERVER));
         assertThatThrownBy(() ->
                         namespaces.ensure(QuillroomConnection.KIND, new QuillroomConnection.Settings(" ", "team")))
                 .isInstanceOf(IllegalStateException.class);

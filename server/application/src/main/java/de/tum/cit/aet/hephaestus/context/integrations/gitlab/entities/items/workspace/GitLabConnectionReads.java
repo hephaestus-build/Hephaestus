@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.proj
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabProjectAdmission.ConnectionRead;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.context.sync.WorkReadTarget;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Locale;
@@ -36,7 +36,7 @@ class GitLabConnectionReads {
         var stopped = (target == null
                         ? stops.findForServer(workspaceId, provider.serverUrl())
                         : stops.find(workspaceId, target))
-                .filter(current -> ScmOrigin.of(current.serverUrl()).equals(ScmOrigin.of(provider.serverUrl())));
+                .filter(current -> provider.server().matches(current.serverUrl()));
         if (stopped.isEmpty()) return Optional.empty();
         SyncRunFence.requireSource(workspaceId, stopped.get().fencingToken());
         Map<String, Set<Long>> original = new HashMap<>();
@@ -78,7 +78,7 @@ class GitLabConnectionReads {
     boolean allowed(ConnectionRead read, long nativeId, String path, String serverUrl) {
         return stops.find(read.workspaceId(), read.connectionId())
                         .filter(current -> current.connectionId() == read.connectionId())
-                        .filter(current -> ScmOrigin.of(current.serverUrl()).equals(ScmOrigin.of(serverUrl)))
+                        .filter(current -> ServerAddress.same(current.serverUrl(), serverUrl))
                         .filter(current -> !current.excludes(nativeId))
                         .filter(current -> read.groupPath().equals(current.accountPath()))
                         .isPresent()

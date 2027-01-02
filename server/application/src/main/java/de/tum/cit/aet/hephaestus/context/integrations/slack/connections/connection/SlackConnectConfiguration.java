@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionReques
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectableTool;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionSettingsType;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -17,7 +18,7 @@ class SlackConnectConfiguration {
     AppRegistration slackRegistration() {
         return new AppRegistration(
                 IntegrationKind.SLACK,
-                Set.of("https://slack.com"),
+                Set.of(ServerAddress.of("https://slack.com")),
                 SlackConnectionStrategy.DEFAULT_SCOPES,
                 Set.of(),
                 true);

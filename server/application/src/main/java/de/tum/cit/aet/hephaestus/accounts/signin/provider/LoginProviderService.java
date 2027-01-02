@@ -519,7 +519,8 @@ public class LoginProviderService implements SystemSecretOwner {
 
     private String resolveBaseUrl(LoginProvider.ProviderType type, @Nullable String baseUrl) {
         // The operator app origin was validated at startup. No admin request may supply it.
-        if (type.operatorPinned()) return new ServerAddress(Objects.requireNonNull(baseUrl)).value();
+        if (type.operatorPinned())
+            return ServerAddress.of(Objects.requireNonNull(baseUrl)).value();
         if (type == LoginProvider.ProviderType.GITHUB && (baseUrl == null || baseUrl.isBlank())) {
             return GITHUB_COM;
         }
@@ -542,7 +543,7 @@ public class LoginProviderService implements SystemSecretOwner {
             if (type == LoginProvider.ProviderType.GITLAB || type == LoginProvider.ProviderType.GITHUB)
                 scmEndpoints.validate(value);
             else ServerUrlValidator.validate(value);
-            value = new ServerAddress(value).value();
+            value = ServerAddress.of(value).value();
         } catch (InvalidInputException e) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage(), e);
         } catch (IllegalArgumentException e) {

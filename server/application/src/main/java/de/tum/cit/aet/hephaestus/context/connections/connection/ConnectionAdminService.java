@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.MemberLocks;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.platform.persistence.errors.DataIntegrityViolationConstraints;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.platform.web.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
@@ -306,7 +306,7 @@ public class ConnectionAdminService {
                         new InvalidInputException("This workspace has no " + provider + " connection to reconnect."));
         var current = previous.getConfig();
         String accountId = current.tokenAccountId();
-        if (!ScmOrigin.same(current.configuredUrl(), reconnect.confirmed().configuredUrl())
+        if (!ServerAddress.same(current.configuredUrl(), reconnect.confirmed().configuredUrl())
                 || (accountId != null && !accountId.equals(reconnect.confirmed().tokenAccountId()))) {
             throw new InvalidInputException("This " + provider + " connection changed. Reload before reconnecting.");
         }

@@ -157,7 +157,7 @@ public class AccountProviderRegistry implements GitProviderRegistry {
             // An account belongs to the server. Of several connections to that server, the oldest one names it.
             active.stream()
                     .filter(source -> source.type() == type
-                            && source.origin().equals(origin.get())
+                            && source.server().equals(provider.server())
                             && source.teamId().equals(key.providerTeamId()))
                     .mapToLong(IdentityProviderLookup.WorkspaceSources.Source::connectionId)
                     .min()

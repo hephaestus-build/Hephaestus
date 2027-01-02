@@ -68,8 +68,7 @@ public class ConnectionProvisioner implements ConnectionProvisioning {
         Connection connection = connectionRepository
                 .findByProviderAccount(workspaceId, config.kind(), Objects.requireNonNull(config.providerAccountId()))
                 .filter(c -> c.getState() == ConnectionState.ACTIVE)
-                .filter(c -> Objects.equals(
-                        c.getOrigin(), config.sourceOrigin(config.kind()).orElse(null)))
+                .filter(c -> c.getConfig().sourceServer(config.kind()).equals(config.sourceServer(config.kind())))
                 .orElseThrow();
         long connectionId = connectionRepository.acquireLifecycleLock(connection.getId(), workspaceId);
         AccountType type = account.type() == InstalledAccount.Type.ORGANIZATION ? AccountType.ORG : AccountType.USER;

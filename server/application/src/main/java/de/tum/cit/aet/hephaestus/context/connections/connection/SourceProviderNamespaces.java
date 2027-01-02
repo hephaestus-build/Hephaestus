@@ -25,9 +25,13 @@ public class SourceProviderNamespaces {
     @Transactional(propagation = Propagation.MANDATORY)
     public long appServer(Connection connection) {
         var kind = connection.getKind();
-        var origin = connection.getConfig().sourceOrigin(kind).orElseThrow();
+        var server = connection.getConfig().sourceServer(kind).orElseThrow();
         return apps.getObject()
-                .server(connection.getWorkspaceId(), kind, Objects.requireNonNull(connection.getAppId()), origin)
+                .server(
+                        connection.getWorkspaceId(),
+                        kind,
+                        Objects.requireNonNull(connection.getAppId()),
+                        server.value())
                 .orElseThrow(() -> new IllegalStateException("The selected app cannot serve this connection."));
     }
 

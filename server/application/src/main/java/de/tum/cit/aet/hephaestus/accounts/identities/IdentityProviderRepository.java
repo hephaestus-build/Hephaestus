@@ -37,7 +37,7 @@ public interface IdentityProviderRepository extends JpaRepository<IdentityProvid
                 p.id, p.type, p.serverUrl, p.workspaceId)
             FROM IdentityProvider p WHERE p.type = :type AND p.serverUrl = :serverUrl AND p.workspaceId IS NULL
             """)
-    Optional<IdentityProviderLookup.Provider> findViewByAddress(IdentityProviderType type, String serverUrl);
+    Optional<IdentityProviderLookup.Provider> findViewByAddress(IdentityProviderType type, ServerAddress serverUrl);
 
     default Optional<IdentityProviderLookup.Provider> findViewByTypeAndServerUrl(
             IdentityProviderType type, String serverUrl) {
@@ -56,14 +56,14 @@ public interface IdentityProviderRepository extends JpaRepository<IdentityProvid
 
     @Query(
             "SELECT p FROM IdentityProvider p WHERE p.type = :type AND p.serverUrl = :serverUrl AND p.workspaceId IS NULL")
-    Optional<IdentityProvider> findByAddress(IdentityProviderType type, String serverUrl);
+    Optional<IdentityProvider> findByAddress(IdentityProviderType type, ServerAddress serverUrl);
 
     default Optional<IdentityProvider> findByTypeAndServerUrl(IdentityProviderType type, String serverUrl) {
         return ServerAddress.lookup(type.name(), serverUrl).flatMap(url -> findByAddress(type, url));
     }
 
     default void registerSourceInstance(String type, String serverUrl) {
-        String address = ServerAddress.forProvider(type, serverUrl);
+        String address = ServerAddress.forProvider(type, serverUrl).value();
         insertSourceInstance(type, address, IdentityProvider.outlineOrigin(type, address));
     }
 

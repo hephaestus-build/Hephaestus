@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResour
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResource.ResourceType;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.connection.FigmaConfig;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -74,8 +75,8 @@ public final class TestTool {
         }
 
         @Override
-        public String configuredUrl() {
-            return serverUrl;
+        public ServerAddress server() {
+            return ServerAddress.of(serverUrl);
         }
 
         @Override

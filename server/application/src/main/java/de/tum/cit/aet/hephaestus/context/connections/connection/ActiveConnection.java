@@ -18,7 +18,7 @@ import org.springframework.modulith.NamedInterface;
  * @param version           changes with every change of the connection, also with one of its settings. A write compares
  *                          it with {@link LockedConnection#version} when the fencing token alone does not decide
  * @param authMode          how the requests of the workspace sign in
- * @param serverUrl         the server as the connection stores it
+ * @param server         the server as the connection stores it
  * @param providerAccountId the account at the provider that the connection stands for
  * @param accountId         the native ID of the confirmed account, if known
  * @param accountPath       the confirmed login or group path, if known
@@ -33,7 +33,7 @@ public record ActiveConnection(
         ConnectionFencingToken fencingToken,
         long version,
         AuthMode authMode,
-        String serverUrl,
+        ServerAddress server,
         @Nullable String providerAccountId,
         @Nullable Long accountId,
         @Nullable String accountPath,
@@ -49,14 +49,18 @@ public record ActiveConnection(
         return fencingToken.kind();
     }
 
-    /** What {@link #serverUrl} is compared by. Null when it names no comparable server. */
+    /** The web origin. It excludes any installation path. */
     public @Nullable String origin() {
-        return ScmOrigin.of(serverUrl).orElse(null);
+        return ScmOrigin.of(server.value()).orElse(null);
+    }
+
+    public String serverUrl() {
+        return server.value();
     }
 
     /** Whether the connection reads from the server at {@code url}. False when either names no comparable server. */
     public boolean isAt(@Nullable String url) {
-        return ServerAddress.same(serverUrl, url);
+        return server.matches(url);
     }
 
     public boolean has(ConnectionProblemType problem) {

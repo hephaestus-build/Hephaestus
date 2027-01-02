@@ -11,7 +11,7 @@ import org.springframework.modulith.NamedInterface;
  * What stays known of a GitHub or GitLab connection in any state. It never holds a credential, and it authorizes no
  * request: it has no {@link ConnectionFencingToken}.
  *
- * @param serverUrl         the server as the connection stores it
+ * @param server         the server as the connection stores it
  * @param providerAccountId the account at the provider that the connection stands for
  */
 @SourceControlContract
@@ -21,10 +21,14 @@ public record RecordedConnection(
         IntegrationKind kind,
         ConnectionState state,
         AuthMode authMode,
-        String serverUrl,
+        ServerAddress server,
         @Nullable String providerAccountId) {
+    public String serverUrl() {
+        return server.value();
+    }
+
     /** Whether the connection read from the server at {@code url}. False when either names no comparable server. */
     public boolean isAt(@Nullable String url) {
-        return ServerAddress.same(serverUrl, url);
+        return server.matches(url);
     }
 }

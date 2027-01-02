@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.BoardReviewChoices;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -54,7 +53,7 @@ public class MemberWorkSources {
                                     && current.stream()
                                             .noneMatch(other -> other.connectionId() != source.connectionId()
                                                     && other.type() == source.type()
-                                                    && other.origin().equals(source.origin())
+                                                    && other.server().equals(source.server())
                                                     && other.teamId().equals(source.teamId()))
                                     && links.stream()
                                             .anyMatch(link -> source.teamId().equals(link.providerTeamId())
@@ -82,6 +81,6 @@ public class MemberWorkSources {
             IdentityProviderLookup.@Nullable Provider provider, IdentityProviderLookup.WorkspaceSources.Source source) {
         return provider != null
                 && provider.type() == source.type()
-                && ScmOrigin.same(provider.serverUrl(), source.origin());
+                && provider.server().equals(source.server());
     }
 }

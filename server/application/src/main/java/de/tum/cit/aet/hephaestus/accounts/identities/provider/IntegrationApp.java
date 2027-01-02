@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import jakarta.persistence.CheckConstraint;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -48,7 +49,8 @@ public class IntegrationApp {
     private @Nullable ProviderType type;
 
     @Column(name = "server_url", updatable = false, length = 512)
-    private @Nullable String serverUrl;
+    @Convert(converter = ServerAddress.Storage.class)
+    private @Nullable ServerAddress serverUrl;
 
     @Setter
     @Column(name = "client_id", nullable = false, length = 512)

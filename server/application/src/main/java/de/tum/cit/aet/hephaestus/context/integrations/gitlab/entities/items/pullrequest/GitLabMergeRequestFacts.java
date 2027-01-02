@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.context.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabCalls;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mergerequest.GitLabReviewDecisions;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabProjectAdmission.ProjectRead;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -80,7 +80,7 @@ public final class GitLabMergeRequestFacts {
         if (!permission.current(request)) throw new IllegalStateException("GitLab merge request unavailable");
         var connection = request.project().connection();
         access = calls.ofWorkspace(request.item().workspaceId(), connection.fencingToken());
-        if (!ScmOrigin.same(connection.serverUrl(), access.serverUrl()))
+        if (!ServerAddress.same(connection.serverUrl(), access.serverUrl()))
             throw new IllegalStateException("GitLab origin changed");
     }
 

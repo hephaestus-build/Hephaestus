@@ -4972,7 +4972,9 @@ CREATE TABLE github.repository_collaborator (
 CREATE FUNCTION public.canonical_server_address(address text) RETURNS boolean
     LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE
     AS $$
-    SELECT address COLLATE "C" ~ '^https?://([a-z0-9.-]+|\[(0|[1-9a-f][0-9a-f]{0,3})(:(0|[1-9a-f][0-9a-f]{0,3})){7}\])(:[1-9][0-9]{0,4})?(/[^?#[:space:]]*)?$'
+    SELECT address COLLATE "C" ~ '^https?://([a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\.?|\[(0|[1-9a-f][0-9a-f]{0,3})(:(0|[1-9a-f][0-9a-f]{0,3})){7}\])(:[1-9][0-9]{0,4})?(/[^?#[:space:][:cntrl:]"<>\[\]\\^{}|`]*)?$'
+        AND address COLLATE "C" !~ '%(?![0-9a-fA-F]{2})'
+        AND coalesce(substring(split_part(address, '/', 3) FROM ':([0-9]{1,5})$')::integer, 0) <= 65535
         AND address !~ '/$'
         AND address !~ '^https://[^/]+:443(/|$)'
         AND address !~ '^http://[^/]+:80(/|$)'
@@ -13510,7 +13512,7 @@ BEGIN
         WHERE a.id=NEW.app_id AND (NEW.state <> 'ACTIVE' OR a.disabled_at IS NULL)
           AND (a.workspace_id IS NULL OR a.workspace_id=w.id)
           AND ((a.organization_id=w.organization_id AND s.id=NEW.server_id AND s.type=NEW.kind)
-               OR (a.type=NEW.kind AND a.server_url=coalesce(NEW.origin, NEW.server_url)))
+               OR (a.type=NEW.kind AND a.server_url=coalesce(NEW.server_url, NEW.origin)))
           AND (NEW.kind <> 'SLACK' OR NEW.state <> 'ACTIVE' OR a.native_app_id IS NOT NULL)
     ) THEN RAISE EXCEPTION 'This app is not available for the connection.' USING ERRCODE='23503'; END IF;
     RETURN NEW;

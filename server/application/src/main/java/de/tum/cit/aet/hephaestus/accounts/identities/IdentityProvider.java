@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationOwned;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -50,7 +51,12 @@ public class IdentityProvider extends OrganizationOwned {
 
     @Column(name = "server_url", updatable = false, nullable = false, length = 512)
     @Setter(AccessLevel.NONE)
-    private String serverUrl;
+    @Convert(converter = ServerAddress.Storage.class)
+    private ServerAddress serverUrl;
+
+    public String getServerUrl() {
+        return serverUrl.value();
+    }
 
     @Nullable
     @Column(name = "outline_origin", length = 512)
@@ -69,7 +75,7 @@ public class IdentityProvider extends OrganizationOwned {
     @PrePersist
     @PreUpdate
     public void storeOutlineOrigin() {
-        outlineOrigin = outlineOrigin(type.name(), serverUrl);
+        outlineOrigin = outlineOrigin(type.name(), serverUrl.value());
     }
 
     public static @Nullable String outlineOrigin(String providerType, String serverUrl) {

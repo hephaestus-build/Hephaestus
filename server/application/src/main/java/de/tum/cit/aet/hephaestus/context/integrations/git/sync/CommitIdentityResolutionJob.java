@@ -415,7 +415,7 @@ public class CommitIdentityResolutionJob {
 
     private static boolean reads(ActiveConnection connection, IdentityProviderLookup.Provider origin) {
         return connection.kind().equals(IntegrationKind.of(origin.type()))
-                && origin.serverUrl().equals(connection.serverUrl());
+                && origin.server().equals(connection.server());
     }
 
     /** The connection of the scope, unless the provider refused its credential or paused its installation. */

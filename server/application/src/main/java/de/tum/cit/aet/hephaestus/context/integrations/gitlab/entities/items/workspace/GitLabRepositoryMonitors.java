@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.WorkspaceScopeFilter.Discovery;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRunFence;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import java.util.Collection;
 import java.util.HashMap;
@@ -110,7 +110,8 @@ public class GitLabRepositoryMonitors {
                 .flatMap(held -> stops.find(workspaceId, held.fencingToken().connectionId()))
                 .orElse(null);
 
-        Optional<String> origin = connection != null ? ScmOrigin.of(connection.serverUrl()) : Optional.empty();
+        Optional<ServerAddress> origin =
+                connection != null ? ServerAddress.parse(connection.serverUrl()) : Optional.empty();
         if (connection == null || connection.accountPath() == null || origin.isEmpty()) {
             return 0;
         }
@@ -174,11 +175,11 @@ public class GitLabRepositoryMonitors {
 
     /** Whether the project is on the connection's current GitLab instance, inside its current group. */
     private static boolean isOfConnection(
-            String path, IdentityProviderLookup.Provider provider, String origin, String group) {
+            String path, IdentityProviderLookup.Provider provider, ServerAddress origin, String group) {
         String candidate = path.toLowerCase(Locale.ROOT);
         String root = group.toLowerCase(Locale.ROOT);
         return provider.type() == IdentityProviderType.GITLAB
-                && ScmOrigin.of(provider.serverUrl()).equals(Optional.of(origin))
+                && provider.server().equals(origin)
                 && (candidate.equals(root) || candidate.startsWith(root + "/"));
     }
 }

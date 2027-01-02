@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connect
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -61,10 +62,10 @@ class ConnectionConfigTypeTest extends BaseUnitTest {
 
     static Stream<ConnectionConfig> configs() {
         return Stream.of(
-                new GitHubAppConfig(42L, 7L, "https://github.example.test"),
+                new GitHubAppConfig(42L, 7L, ServerAddress.of("https://github.example.test")),
                 new GitHubAppConfig(42L, null),
                 new GitHubPatConfig("https://github.example.test"),
-                new GitHubPatConfig("https://github.example.test", 4_000_000_000L),
+                new GitHubPatConfig(ServerAddress.of("https://github.example.test"), 4_000_000_000L),
                 new GitLabConfig(
                         "https://gitlab.example.test",
                         4_000_000_000L,
@@ -73,7 +74,7 @@ class ConnectionConfigTypeTest extends BaseUnitTest {
                 new SlackConfig("T42", "Team", 14),
                 new SlackConfig(null, null, null),
                 new OutlineConfig("https://outline.example.test", "1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed"),
-                new OutlineConfig(null, null));
+                OutlineConfig.withoutServer(null));
     }
 
     @ParameterizedTest
@@ -107,24 +108,24 @@ class ConnectionConfigTypeTest extends BaseUnitTest {
         assertThat(app)
                 .containsEntry("github_installation_id", 42L)
                 .containsEntry("github_app_id", 7L)
-                .containsEntry("server_url", "https://github.com")
+                .containsEntry("server_url", ServerAddress.of("https://github.com"))
                 .containsEntry("gitlab_group_id", null)
                 .containsEntry("provider_team_id", null);
         assertThat(store(new GitLabConfig("https://gitlab.example.test", 9L, null)))
                 .containsEntry("gitlab_group_id", 9L)
-                .containsEntry("server_url", "https://gitlab.example.test")
+                .containsEntry("server_url", ServerAddress.of("https://gitlab.example.test"))
                 .containsEntry("github_installation_id", null);
         assertThat(store(new SlackConfig("T42", null, null)))
                 .containsEntry("provider_team_id", "T42")
                 .containsEntry("server_url", null);
         assertThat(store(new OutlineConfig("https://outline.example.test", "team")))
                 .containsEntry("provider_team_id", "team")
-                .containsEntry("server_url", "https://outline.example.test");
+                .containsEntry("server_url", ServerAddress.of("https://outline.example.test"));
     }
 
     @Test
     void shouldReadATokenConnectionThatStoredNoAccount() {
-        assertThat(store(new GitHubPatConfig("https://github.example.test", 42L))
+        assertThat(store(new GitHubPatConfig(ServerAddress.of("https://github.example.test"), 42L))
                         .toString())
                 .contains("42");
         assertThat(read(store(new GitHubPatConfig("https://github.example.test")))

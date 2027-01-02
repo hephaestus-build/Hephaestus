@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ProviderPersonLookup;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -196,7 +197,7 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
         String type = provider.type();
         var providerTeamId = IdentityProviderType.providerTeamIdFor(type);
         if (providerTeamId == IdentityProviderType.ProviderTeamId.REQUIRED) {
-            if (!provider.serverUrl().equals("https://slack.com"))
+            if (!ServerAddress.same(provider.serverUrl(), "https://slack.com"))
                 throw invalid("A Slack identity requires the configured https://slack.com provider instance");
             if (identity.teamId() == null) {
                 throw invalid("A Slack identity requires its native Slack workspace id");

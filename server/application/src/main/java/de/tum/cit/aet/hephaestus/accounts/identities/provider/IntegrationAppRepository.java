@@ -17,7 +17,7 @@ import org.springframework.stereotype.Repository;
 class IntegrationAppRepository {
     private final JdbcClient jdbc;
 
-    record Registered(UUID id, String kind, String serverUrl, boolean enabled) {}
+    record Registered(UUID id, String kind, ServerAddress server, boolean enabled) {}
 
     List<Registered> registered(@Nullable Long organization, @Nullable Long workspace) {
         // A login provider owns its credentials. Its administrator changes them on the sign-in page.
@@ -34,7 +34,14 @@ class IntegrationAppRepository {
             """)
                 .param("organization", organization)
                 .param("workspace", workspace)
-                .query(Registered.class)
+                .query((row, index) -> {
+                    var kind = Objects.requireNonNull(row.getString("kind"));
+                    return new Registered(
+                            Objects.requireNonNull(row.getObject("id", UUID.class)),
+                            kind,
+                            ServerAddress.forProvider(kind, Objects.requireNonNull(row.getString("server_url"))),
+                            row.getBoolean("enabled"));
+                })
                 .list()
                 .stream()
                 .map(Objects::requireNonNull)

@@ -44,14 +44,14 @@ class ServerAddressTest extends BaseUnitTest {
         "https://[::1]:443/, https://[0:0:0:0:0:0:0:1]"
     })
     void shouldPreserveTheRawPathAndNonDefaultPort(String raw, String expected) {
-        var address = new ServerAddress(raw);
+        var address = ServerAddress.of(raw);
         assertThat(address.value()).isEqualTo(expected);
-        assertThat(new ServerAddress(address.value())).isEqualTo(address);
+        assertThat(ServerAddress.of(address.value())).isEqualTo(address);
     }
 
     @Test
     void shouldAcceptARepositoryBelowTheInstallationWithoutLimitingTheCloneUrlToTheServerColumn() {
-        var server = new ServerAddress("https://gitlab.example.com/gitlab/");
+        var server = ServerAddress.of("https://gitlab.example.com/gitlab/");
         String clone = "HTTPS://GITLAB.EXAMPLE.COM:443/gitlab/" + "group/".repeat(90) + "a%20project.git";
 
         assertThat(server.contains(clone)).isTrue();
@@ -83,7 +83,7 @@ class ServerAddressTest extends BaseUnitTest {
                 "not a URL"
             })
     void shouldRefuseAmbiguousPathsAndOtherInstallations(String url) {
-        assertThat(new ServerAddress("https://gitlab.example.com/gitlab").contains(url))
+        assertThat(ServerAddress.of("https://gitlab.example.com/gitlab").contains(url))
                 .isFalse();
     }
 }

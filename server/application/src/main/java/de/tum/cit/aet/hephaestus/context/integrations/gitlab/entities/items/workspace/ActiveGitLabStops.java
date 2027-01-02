@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnecti
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.ProjectStops;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -58,10 +57,9 @@ public class ActiveGitLabStops implements ProjectStops {
 
     @Transactional(readOnly = true)
     public Optional<StoppedProjects> findForServer(long workspaceId, String serverUrl) {
-        var origin = ScmOrigin.of(serverUrl);
         var matches = sources.activeSources(workspaceId).stream()
                 .filter(source -> IntegrationKind.GITLAB.equals(source.kind()))
-                .filter(source -> origin.equals(ScmOrigin.of(source.serverUrl())))
+                .filter(source -> source.isAt(serverUrl))
                 .limit(2)
                 .toList();
         return matches.size() == 1 ? Optional.of(projects(workspaceId, matches.getFirst())) : Optional.empty();
