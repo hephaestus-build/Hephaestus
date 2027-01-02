@@ -730,8 +730,8 @@ class LearningTools {
                     "delete_learning_entry",
                     "Delete a competency or practice",
                     "Deletes a competency or practice with its draft, all versions and all pictures. "
-                            + "Nothing brings them back. The practices of a deleted competency stay, and members lose "
-                            + "each goal that only names it. Name currentVersion and draftRevision as "
+                            + "Nothing brings them back. The practices of a deleted competency stay, and members "
+                            + "keep their goals for it with the name that they chose. Name currentVersion and draftRevision as "
                             + "list_learning_entries returned them. If one changed since, nothing goes. An entry "
                             + "that a criterion, a Check or a Finding names cannot go: archive it with "
                             + "set_learning_entry_state. Ask the admin first.",

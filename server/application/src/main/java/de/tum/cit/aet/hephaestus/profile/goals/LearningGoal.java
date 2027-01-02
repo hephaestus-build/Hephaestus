@@ -22,7 +22,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * What a person works on: a goal in their own words, a competency of one workspace, or both. It belongs to the account.
- * Without a competency it goes with the person to every workspace.
+ * Without a workspace it goes with the person to every workspace.
  */
 @Entity
 @PersonOwned
@@ -54,6 +54,9 @@ public class LearningGoal {
         }
     }
 
+    /** A competency with the name that it had when the person chose it. */
+    public record Chosen(long workspaceId, long competencyId, String name) {}
+
     @Id
     private UUID id;
 
@@ -62,9 +65,14 @@ public class LearningGoal {
     @Column(columnDefinition = "text")
     private @Nullable String words;
 
+    /** Stays when the goal loses its competency, so that no other workspace gets the goal. */
     private @Nullable Long workspaceId;
 
     private @Nullable Long competencyId;
+
+    /** If the competency is deleted, the database makes this name the words of a goal without words. */
+    @Column(columnDefinition = "text")
+    private @Nullable String competencyChosenAs;
 
     /** A part of the key to the competency, so that no goal can name a practice. */
     @Column(nullable = false, length = 16)
@@ -90,30 +98,38 @@ public class LearningGoal {
             long accountId,
             StartedBy startedBy,
             @Nullable String words,
-            @Nullable Long workspaceId,
-            @Nullable Long competencyId,
+            @Nullable Chosen competency,
             State state,
             Instant createdAt) {
         this.id = id;
         this.accountId = accountId;
         this.startedBy = startedBy;
         this.words = words;
-        this.workspaceId = workspaceId;
-        this.competencyId = competencyId;
+        choose(competency);
         this.state = state;
         this.createdAt = createdAt;
         revision = 1;
     }
 
     /** The same values change nothing, so a repeated request keeps the revision. */
-    public void change(
-            @Nullable String newWords, @Nullable Long newWorkspaceId, @Nullable Long newCompetencyId, State newState) {
-        if (Objects.equals(words, newWords) && Objects.equals(competencyId, newCompetencyId) && state == newState)
+    public void change(@Nullable String newWords, @Nullable Chosen newCompetency, State newState) {
+        if (Objects.equals(words, newWords) && Objects.equals(getCompetency(), newCompetency) && state == newState)
             return;
         words = newWords;
-        workspaceId = newWorkspaceId;
-        competencyId = newCompetencyId;
+        choose(newCompetency);
         state = newState;
         revision++;
+    }
+
+    public @Nullable Chosen getCompetency() {
+        return workspaceId == null || competencyId == null || competencyChosenAs == null
+                ? null
+                : new Chosen(workspaceId, competencyId, competencyChosenAs);
+    }
+
+    private void choose(@Nullable Chosen competency) {
+        if (competency != null) workspaceId = competency.workspaceId();
+        competencyId = competency == null ? null : competency.competencyId();
+        competencyChosenAs = competency == null ? null : competency.name();
     }
 }

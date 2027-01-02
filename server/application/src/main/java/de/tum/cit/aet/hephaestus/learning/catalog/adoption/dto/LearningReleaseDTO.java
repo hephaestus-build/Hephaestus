@@ -1,9 +1,11 @@
 package de.tum.cit.aet.hephaestus.learning.catalog.adoption.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.learning.material.contract.LearningKind;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /** The catalog has other words for an entry than those that the workspace last took or declined. */
+@JsonInclude(JsonInclude.Include.ALWAYS)
 public record LearningReleaseDTO(
         String key,
         LearningKind kind,

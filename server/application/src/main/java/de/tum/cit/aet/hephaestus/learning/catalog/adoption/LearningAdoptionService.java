@@ -8,10 +8,10 @@ import de.tum.cit.aet.hephaestus.learning.catalog.adoption.dto.LearningReleaseDe
 import de.tum.cit.aet.hephaestus.learning.catalog.adoption.dto.OfferedLearningDTO;
 import de.tum.cit.aet.hephaestus.learning.catalog.adoption.dto.ShownPictureDTO;
 import de.tum.cit.aet.hephaestus.learning.catalog.adoption.dto.ShownTextDTO;
+import de.tum.cit.aet.hephaestus.learning.material.LearningChanges;
 import de.tum.cit.aet.hephaestus.learning.material.LearningEntryRepository;
 import de.tum.cit.aet.hephaestus.learning.material.LearningEntryRepository.Entry;
 import de.tum.cit.aet.hephaestus.learning.material.LearningEntryRepository.Version;
-import de.tum.cit.aet.hephaestus.learning.material.LearningEntryService;
 import de.tum.cit.aet.hephaestus.learning.material.OfferedTexts;
 import de.tum.cit.aet.hephaestus.learning.material.contract.LearningKind;
 import de.tum.cit.aet.hephaestus.learning.material.contract.LearningState;
@@ -55,7 +55,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class LearningAdoptionService {
     private final LearningCatalog catalog;
     private final LearningEntryRepository entries;
-    private final LearningEntryService changes;
+    private final LearningChanges changes;
     private final WorkspaceQueries workspaces;
     private final OwnerScope owners;
     private final AuditLog audit;

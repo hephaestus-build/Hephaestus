@@ -69,9 +69,9 @@ class SessionAndProfileMergeDatabaseTest {
                     INSERT INTO learning_goal (id, account_id, words, started_by, state)
                     VALUES ('00000000-0000-0000-0000-00000000b003', 12, 'Review faster', 'PERSON', 'ACTIVE');
                     INSERT INTO learning_entry (id, workspace_id, kind, key) VALUES (21, 2, 'COMPETENCY', 'testing');
-                    INSERT INTO learning_goal (id, account_id, words, workspace_id, competency_id, started_by, state)
-                    VALUES ('00000000-0000-0000-0000-00000000a004', 11, NULL, 2, 21, 'PERSON', 'ACTIVE'),
-                           ('00000000-0000-0000-0000-00000000b004', 12, 'Small tests', 2, 21, 'PERSON', 'ACTIVE');
+                    INSERT INTO learning_goal (id, account_id, words, workspace_id, competency_id, competency_chosen_as, started_by, state)
+                    VALUES ('00000000-0000-0000-0000-00000000a004', 11, NULL, 2, 21, 'Testing', 'PERSON', 'ACTIVE'),
+                           ('00000000-0000-0000-0000-00000000b004', 12, 'Small tests', 2, 21, 'Testing', 'PERSON', 'ACTIVE');
                     """);
             for (long account : List.of(11L, 12L)) {
                 owner.queryForObject(

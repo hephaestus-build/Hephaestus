@@ -68,7 +68,7 @@ public class Profiles {
     /**
      * What the personal session of this account reads in this workspace. The session's door has checked that it is theirs.
      * An ended goal stays on the person's page, and no model gets it. Nor does a goal without words: a session does not
-     * know competencies. A goal with a competency of another workspace is not for the models of this one.
+     * know competencies. A goal of another workspace is not for the models of this one.
      */
     @Transactional(readOnly = true)
     public ProfileDTO forSession(long workspace, long account) {
@@ -91,7 +91,7 @@ public class Profiles {
         return preferences.onItem(workspace, item);
     }
 
-    /** The goals with a competency of this workspace, and those without one. Never a goal of another workspace. */
+    /** The goals of this workspace, and those that belong to none. Never a goal of another workspace. */
     @Transactional(readOnly = true)
     public List<LearningGoalDTO> goalsIn(long workspace) {
         long account = owners.fromPrincipal(PersonAct.fromPrincipal());
@@ -117,6 +117,7 @@ public class Profiles {
                         goal.getStartedBy(),
                         goal.getState(),
                         goal.getWords(),
+                        goal.getCompetencyChosenAs(),
                         Optional.ofNullable(goal.getCompetencyId())
                                 .map(names::get)
                                 .map(one -> new LearningGoalCompetencyDTO(one.workspaceSlug(), one.key(), one.name()))
@@ -168,6 +169,7 @@ public class Profiles {
      */
     public ProfileDTO saveNewGoal(@Nullable Long workspace, AddLearningGoalDTO value) {
         var competency = competency(workspace, value.competency());
+        var chosen = chosen(workspace, competency);
         long account = lockOwn();
         var words = given(value.words());
         var id = competency == null ? null : competency.id();
@@ -175,7 +177,9 @@ public class Profiles {
         boolean there = goals.findByAccountIdOrderByCreatedAtAscIdAsc(account).stream()
                 .anyMatch(goal -> goal.getState() == LearningGoal.State.ACTIVE
                         && Objects.equals(goal.getWords(), words)
-                        && Objects.equals(goal.getCompetencyId(), id));
+                        && Objects.equals(goal.getCompetencyId(), id)
+                        // The same words in a goal of another workspace do not show here.
+                        && (workspace == null ? goal.getWorkspaceId() == null : isIn(workspace, goal)));
         if (!there) {
             if (competency != null && competency.state() != LearningState.ACTIVE) throw notInUse();
             requireOneActive(account, null, id, LearningGoal.State.ACTIVE);
@@ -184,8 +188,7 @@ public class Profiles {
                     account,
                     LearningGoal.StartedBy.PERSON,
                     words,
-                    id == null ? null : workspace,
-                    id,
+                    chosen,
                     LearningGoal.State.ACTIVE));
         }
         return view(account);
@@ -200,20 +203,17 @@ public class Profiles {
                 .orElseThrow(Profiles::changed);
         if (goal.getRevision() != value.revision()) throw changed();
         var words = value.words() == null ? goal.getWords() : given(value.words());
-        var named = goal.getCompetencyId();
-        var namedIn = goal.getWorkspaceId();
-        if (competency != null) {
-            if (competency.state() != LearningState.ACTIVE && !Objects.equals(named, competency.id())) throw notInUse();
-            named = competency.id();
-            namedIn = workspace;
-        } else if (value.competency() != null) {
-            named = null;
-            namedIn = null;
-        }
+        var chosen = goal.getCompetency();
+        // The same competency again is no new choice, so its name stays.
+        if (competency != null && (chosen == null || chosen.competencyId() != competency.id())) {
+            if (competency.state() != LearningState.ACTIVE) throw notInUse();
+            chosen = chosen(workspace, competency);
+        } else if (competency == null && value.competency() != null) chosen = null;
+        var named = chosen == null ? null : chosen.competencyId();
         // The checks read the goals, and that writes a changed one. So nothing changes before them.
         requireGoal(words, named);
         requireOneActive(account, id, named, value.state());
-        goal.change(words, namedIn, named, value.state());
+        goal.change(words, chosen, value.state());
         goals.saveAndFlush(goal);
         return view(account);
     }
@@ -230,6 +230,13 @@ public class Profiles {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose the competency in its workspace.");
         owners.ofWorkspaceJob(workspace);
         return learning.holdCompetency(workspace, wanted).orElseThrow(Profiles::notInUse);
+    }
+
+    private static LearningGoal.@Nullable Chosen chosen(
+            @Nullable Long workspace, LearningEntries.@Nullable Entry competency) {
+        return workspace == null || competency == null
+                ? null
+                : new LearningGoal.Chosen(workspace, competency.id(), competency.name());
     }
 
     private static ResponseStatusException notInUse() {
@@ -257,15 +264,13 @@ public class Profiles {
             long account,
             LearningGoal.StartedBy startedBy,
             @Nullable String words,
-            @Nullable Long workspace,
-            @Nullable Long competency,
+            LearningGoal.@Nullable Chosen competency,
             LearningGoal.State state) {
         return new LearningGoal(
                 id,
                 account,
                 startedBy,
                 words,
-                workspace,
                 competency,
                 state,
                 clock.instant().truncatedTo(ChronoUnit.MICROS));
@@ -383,7 +388,7 @@ public class Profiles {
         if (id == null) {
             var made = madeBy(account, key);
             if (goals.findByIdAndAccountId(made, account).isPresent() || removed.contains(made)) return;
-            goals.saveAndFlush(newGoal(made, account, LearningGoal.StartedBy.HEPHAESTUS, words, null, null, state));
+            goals.saveAndFlush(newGoal(made, account, LearningGoal.StartedBy.HEPHAESTUS, words, null, state));
             return;
         }
         goals.findByIdAndAccountId(id, account)
@@ -392,7 +397,7 @@ public class Profiles {
                     // A session does not know competencies. It changes the words and the state, and the competency
                     // stays.
                     requireOneActive(account, id, goal.getCompetencyId(), state);
-                    goal.change(words, goal.getWorkspaceId(), goal.getCompetencyId(), state);
+                    goal.change(words, goal.getCompetency(), state);
                     goals.saveAndFlush(goal);
                 });
     }

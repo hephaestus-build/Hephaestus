@@ -133,7 +133,6 @@ class ProfilesTest {
                 LearningGoal.StartedBy.PERSON,
                 "Review faster",
                 null,
-                null,
                 LearningGoal.State.ACTIVE,
                 Instant.EPOCH);
         stored.addFirst(restored);
@@ -215,7 +214,6 @@ class ProfilesTest {
                 LearningGoal.StartedBy.PERSON,
                 "Review faster",
                 null,
-                null,
                 LearningGoal.State.ACTIVE,
                 Instant.EPOCH);
         var kept = new LearningGoal(
@@ -223,7 +221,6 @@ class ProfilesTest {
                 7,
                 LearningGoal.StartedBy.PERSON,
                 "Write smaller tests",
-                null,
                 null,
                 LearningGoal.State.ACTIVE,
                 Instant.EPOCH);
@@ -281,8 +278,7 @@ class ProfilesTest {
                 7,
                 LearningGoal.StartedBy.PERSON,
                 "Write smaller tests",
-                1L,
-                21L,
+                new LearningGoal.Chosen(1, 21, "Testing"),
                 LearningGoal.State.ACTIVE,
                 Instant.EPOCH);
         when(goals.findByIdAndAccountId(id, 7)).thenReturn(Optional.of(goal));
@@ -314,8 +310,7 @@ class ProfilesTest {
                         7,
                         LearningGoal.StartedBy.PERSON,
                         null,
-                        1L,
-                        21L,
+                        new LearningGoal.Chosen(1, 21, "Testing"),
                         LearningGoal.State.ACTIVE,
                         Instant.EPOCH)));
         assertThat(profiles.forSession(1, 7).goals()).isEmpty();

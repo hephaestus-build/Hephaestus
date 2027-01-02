@@ -6928,14 +6928,16 @@ CREATE TABLE public.learning_goal (
     id uuid NOT NULL,
     account_id bigint NOT NULL,
     words text,                                                -- empty only if the goal names a competency
-    workspace_id bigint,                                       -- of the competency; the goal itself belongs to the account
+    workspace_id bigint,                                       -- stays when the competency or the workspace is deleted, so that the goal shows in no other workspace
     competency_id bigint,
+    competency_chosen_as text,                                 -- its name when the person chose it
     competency_kind varchar(16) NOT NULL DEFAULT 'COMPETENCY' CONSTRAINT ck_learning_goal_kind CHECK (competency_kind = 'COMPETENCY'),
     started_by text NOT NULL,
     state text NOT NULL,
     revision bigint DEFAULT 1 NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT ck_learning_goal_competency CHECK ((workspace_id IS NULL) = (competency_id IS NULL)),
+    CONSTRAINT ck_learning_goal_chosen_as CHECK ((competency_chosen_as IS NULL) = (competency_id IS NULL) AND competency_chosen_as ~ '[^[:space:]]'),
+    CONSTRAINT ck_learning_goal_competency CHECK (competency_id IS NULL OR workspace_id IS NOT NULL),
     CONSTRAINT ck_learning_goal_named CHECK (words IS NOT NULL OR competency_id IS NOT NULL),
     CONSTRAINT ck_learning_goal_revision CHECK ((revision > 0)),
     CONSTRAINT ck_learning_goal_started_by CHECK ((started_by = ANY (ARRAY['PERSON'::text, 'HEPHAESTUS'::text]))),
@@ -14742,22 +14744,24 @@ CREATE TABLE public.learning_entry_version (
 );
 ALTER TABLE public.learning_goal ADD CONSTRAINT sfk_learning_goal_competency
     FOREIGN KEY (competency_id, competency_kind, workspace_id)
-    REFERENCES public.learning_entry (id, kind, workspace_id) ON DELETE SET NULL (competency_id, workspace_id);
+    REFERENCES public.learning_entry (id, kind, workspace_id) ON DELETE SET NULL (competency_id);
 CREATE INDEX ix_learning_goal_competency ON public.learning_goal (competency_id, competency_kind, workspace_id);
 CREATE UNIQUE INDEX uk_learning_goal_active ON public.learning_goal (account_id, competency_id)
     WHERE state = 'ACTIVE' AND competency_id IS NOT NULL;
--- The key clears the competency of a goal. A goal without words would then say nothing, so it goes. Only the key gets here: a person who clears both meets ck_learning_goal_named.
-CREATE FUNCTION public.delete_goal_without_words() RETURNS trigger LANGUAGE plpgsql
+-- A goal never loses its meaning with its competency: the name that the person chose becomes its words, unless it has words.
+CREATE FUNCTION public.keep_goal_without_competency() RETURNS trigger LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 BEGIN
-    DELETE FROM public.learning_goal WHERE id = OLD.id;
-    RETURN NULL;
+    NEW.words := coalesce(NEW.words, OLD.competency_chosen_as);
+    NEW.competency_chosen_as := NULL;
+    NEW.revision := OLD.revision + 1;
+    RETURN NEW;
 END
 $$;
-CREATE TRIGGER delete_goal_without_words BEFORE UPDATE OF competency_id ON public.learning_goal
-    FOR EACH ROW WHEN (NEW.competency_id IS NULL AND NEW.words IS NULL AND pg_trigger_depth() > 0)
-    EXECUTE FUNCTION public.delete_goal_without_words();
+CREATE TRIGGER keep_goal_without_competency BEFORE UPDATE OF competency_id ON public.learning_goal
+    FOR EACH ROW WHEN (OLD.competency_id IS NOT NULL AND NEW.competency_id IS NULL)
+    EXECUTE FUNCTION public.keep_goal_without_competency();
 -- A person reads their goals of every workspace at once, also of one that they left. The name is the one in use now, so they also see a later rename there.
 CREATE FUNCTION public.competency_names(ids bigint[])
     RETURNS TABLE(competency_id bigint, workspace_slug text, key text, name text)
@@ -14902,9 +14906,9 @@ DO $$
 DECLARE f text;
 BEGIN
     FOREACH f IN ARRAY ARRAY['keep_published_entry_version', 'keep_published_entry_picture', 'refuse_draft_version',
-            'erase_person_learning_versions', 'delete_goal_without_words'] LOOP
+            'erase_person_learning_versions', 'keep_goal_without_competency'] LOOP
         EXECUTE format('ALTER FUNCTION public.%I() OWNER TO hephaestus_owner', f);
-        EXECUTE format('REVOKE ALL ON FUNCTION public.%I() FROM PUBLIC', f);
+        EXECUTE format('REVOKE ALL ON FUNCTION public.%I() FROM PUBLIC, hephaestus_app', f);
     END LOOP;
 END $$;
 GRANT EXECUTE ON FUNCTION public.erase_person_learning_versions() TO hephaestus_app;

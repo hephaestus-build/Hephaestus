@@ -26,6 +26,12 @@ public record ProfileDTO(
             @Schema(description = "Absent when the goal only names a competency") @Nullable
             String words,
 
+            @Schema(
+                    description = "The name that the competency had when you chose it. If the competency is deleted,"
+                            + " a goal without words keeps this name as its words")
+            @Nullable
+            String competencyChosenAs,
+
             @Nullable LearningGoalCompetencyDTO competency) {}
 
     @Schema(description = "The competency that a goal is about")

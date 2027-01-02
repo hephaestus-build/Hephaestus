@@ -108,8 +108,8 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
                 version AS (
                     INSERT INTO learning_entry_version(id,workspace_id,learning_entry_id,number,name,summary,published_at)
                     SELECT current_version_id,workspace_id,id,1,'Testing','What people learn.',now() FROM entry)
-                INSERT INTO learning_goal(id,account_id,workspace_id,competency_id,started_by,state,created_at)
-                SELECT ?,?,workspace_id,id,'PERSON','REACHED',now()+interval '1 second' FROM entry
+                INSERT INTO learning_goal(id,account_id,workspace_id,competency_id,competency_chosen_as,started_by,state,created_at)
+                SELECT ?,?,workspace_id,id,'Software testing','PERSON','REACHED',now()+interval '1 second' FROM entry
                 """, workspace, UUID.randomUUID(), account);
         WorkspaceTestFixtures.inWorkspace(
                 jdbcTemplate,
@@ -154,6 +154,8 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
                 .satisfiesExactly(
                         goal -> assertThat(goal.path("words").asString()).isEqualTo("Write tests first"), goal -> {
                             assertThat(goal.path("state").asString()).isEqualTo("REACHED");
+                            assertThat(goal.path("competencyChosenAs").asString())
+                                    .isEqualTo("Software testing");
                             assertThat(goal.path("competency").path("name").asString())
                                     .isEqualTo("Testing");
                         });

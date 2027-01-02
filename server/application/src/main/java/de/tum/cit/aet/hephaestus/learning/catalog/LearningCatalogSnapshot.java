@@ -6,7 +6,6 @@ import org.jspecify.annotations.Nullable;
 
 /** The digests say that a text changed. They do not keep the earlier one. */
 record LearningCatalogSnapshot(
-        String key,
         LearningKind kind,
         String name,
         String textDigest,
