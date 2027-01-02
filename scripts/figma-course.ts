@@ -11,6 +11,7 @@ import {
 	configureCourse,
 	courseModelProbe,
 	firstReview,
+	takePart,
 } from "./lib/application-course.ts";
 import { asArray, asRecord, asString, parseJson } from "./lib/json.ts";
 import { Person, SERVER_URL, eventually } from "./promises/server.ts";
@@ -298,8 +299,7 @@ async function course() {
 			"Does the frame explain why the order limit defaults to ten? Check the rendered frame.",
 	});
 	await askCourseQuestion(owner, place, example.question);
-	await owner.json("PUT", `${endpoint}/reviews`, { enabled: true });
-	assert.deepEqual(await owner.json("GET", `${endpoint}/reviews`), { enabled: true });
+	await takePart(owner, place, endpoint);
 	version = "42";
 	touched = new Date().toISOString();
 	await notify("FILE_UPDATE");

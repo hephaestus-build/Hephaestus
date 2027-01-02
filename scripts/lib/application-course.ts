@@ -57,6 +57,21 @@ export function courseModelProbe(raw: string) {
 	};
 }
 
+/** Turns on Reviews in the workspace and lets Hephaestus answer where everybody who can read the work can read it. */
+export async function takePart(owner: Person, place: string, connection: string) {
+	await owner.json("PATCH", `${place}/features`, { practicesEnabled: true });
+	await setSharedConversations(owner, connection, true);
+}
+
+export async function setSharedConversations(owner: Person, connection: string, enabled: boolean) {
+	const changed = asRecord(
+		await owner.json("PATCH", `${connection}/conversations`, { sharedConversations: enabled }),
+		"conversations of the connection",
+	);
+	// No higher switch may be off, or the value has no effect.
+	assert.deepEqual(changed.sharedConversations, { enabled });
+}
+
 const practice = "explain-the-fallback";
 export async function configureCourseModel(
 	owner: Person,

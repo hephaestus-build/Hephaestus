@@ -283,7 +283,7 @@ void test("a change to runtime deployment runs the lowest minor and Calico", asy
 		`${java}/platform/persistence/DatabaseVolumeProperties.java`,
 		`${java}/platform/web/ApplicationProperties.java`,
 		`${java}/platform/web/CorsProperties.java`,
-		`${java}/context/integrations/git/workdir/GitRepositoryProperties.java`,
+		`${java}/context/integrations/git/sync/GitRepositoryProperties.java`,
 		// The node images and the version of Calico.
 		".github/workflows/ci-kubernetes.yml",
 		".github/actions/docker-hub-mirror/k3s-registries.yaml",

@@ -12,6 +12,7 @@ import {
 	configureCourse,
 	firstReview,
 	checkPrivateReviews,
+	takePart,
 } from "./lib/application-course.ts";
 import { asArray, asRecord, asString, parseJson } from "./lib/json.ts";
 import { Person, SERVER_URL, eventually } from "./promises/server.ts";
@@ -516,7 +517,7 @@ async function course() {
 	);
 	const connection = asRecord(added.connection, "connection");
 	const endpoint = `${place}/connections/${String(connection.id)}`;
-	await owner.json("PUT", `${endpoint}/reviews`, { enabled: true });
+	await takePart(owner, place, endpoint);
 	await configureCourse(owner, place, port, {
 		kind: "change",
 		event: "opened",

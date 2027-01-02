@@ -11,6 +11,7 @@ import {
 	configureCourse,
 	courseModelProbe,
 	firstReview,
+	takePart,
 } from "./lib/application-course.ts";
 import { asArray, asRecord, asString, parseJson } from "./lib/json.ts";
 import { Person, SERVER_URL, eventually } from "./promises/server.ts";
@@ -353,8 +354,7 @@ async function course() {
 		criteria: "Explain why the document recommends this fallback value.",
 	});
 	await askCourseQuestion(owner, place, example.question);
-	await owner.json("PUT", `${endpoint}/reviews`, { enabled: true });
-	assert.deepEqual(await owner.json("GET", `${endpoint}/reviews`), { enabled: true });
+	await takePart(owner, place, endpoint);
 	await eventually("the Outline subscription", async () => (signingKey ? true : undefined));
 	document.revision += 1;
 	document.text = `${example.passage}\n\n${example.explanation}`;

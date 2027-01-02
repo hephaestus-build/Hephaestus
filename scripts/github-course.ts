@@ -12,6 +12,7 @@ import {
 	configureCourse,
 	firstReview,
 	checkPrivateReviews,
+	takePart,
 } from "./lib/application-course.ts";
 import { asArray, asRecord, asString, parseJson } from "./lib/json.ts";
 import { reviewTheComments } from "./lib/review-comments-course.ts";
@@ -696,8 +697,7 @@ async function course() {
 		asArray(selection.repositories, "repositories").map((r) => asRecord(r, "repository").name),
 		[repository.full_name],
 	);
-	await owner.json("PUT", `${endpoint}/reviews`, { enabled: true });
-	assert.deepEqual(await owner.json("GET", `${endpoint}/reviews`), { enabled: true });
+	await takePart(owner, place, endpoint);
 	await configureCourse(owner, place, port, {
 		kind: "change",
 		event: "opened",

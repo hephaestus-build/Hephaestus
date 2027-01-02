@@ -41,7 +41,7 @@ const GITHUB_JAVA = "server/application/src/main/java/**/github/**/*.java";
 
 /**
  * What shows that a feature needs the permission: a field of a GraphQL document, a REST path, or an event that the
- * manifest subscribes to. GitHub's schema does not name the permission of a field, so this table does.
+ * manifest subscribes to. A mutation writes, and so does a class that names the path and a writing HTTP method. GitHub's schema does not name the permission of a field, so this table does.
  */
 const USES = new Map<string, { field: RegExp; path?: RegExp; event?: RegExp }>([
 	["metadata", { field: /\brepository\(owner:/u }],
@@ -49,7 +49,7 @@ const USES = new Map<string, { field: RegExp; path?: RegExp; event?: RegExp }>([
 	// repository with the token of the App, and a fetch is no API call that this test can see.
 	["contents", { field: /\bassociatedPullRequests\b/u }],
 	["pull_requests", { field: /\baddPullRequestReview\(/u }],
-	["issues", { field: /\baddComment\(/u }],
+	["issues", { field: /\baddComment\(/u, path: /"\/issues"/u }],
 	["members", { field: /\bmembersWithRole\b/u }],
 	["issue_types", { field: /\bissueTypes\b/u }],
 	["checks", { field: /\bcheckRuns\b|\bCheckRun\b/u }],
@@ -244,11 +244,15 @@ void test("a feature uses each required permission, and none uses a held one", a
 	const used = new Map<string, string>();
 	for (const [key, { field, path, event }] of USES) {
 		const users = documents.filter((text) => field.test(text));
-		if (users.some((text) => /^[\s"]*mutation\b/mu.test(text))) {
+		const calls = java.filter((text) => path?.test(text) === true);
+		if (
+			users.some((text) => /^[\s"]*mutation\b/mu.test(text)) ||
+			calls.some((text) => /\bHttpMethod\.(?:POST|PUT|PATCH|DELETE)\b/u.test(text))
+		) {
 			used.set(key, "write");
 		} else if (
 			users.length > 0 ||
-			java.some((text) => path?.test(text) === true) ||
+			calls.length > 0 ||
 			events.some((name) => event?.test(name) === true)
 		) {
 			used.set(key, "read");

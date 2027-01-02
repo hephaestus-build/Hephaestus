@@ -3,7 +3,12 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { recordedSession } from "../runtime/test/course-model.ts";
 import { startCourseRuntime } from "../runtime/test/course-runtime.ts";
-import { configureCourseModel, courseModelProbe } from "./lib/application-course.ts";
+import {
+	configureCourseModel,
+	courseModelProbe,
+	setSharedConversations,
+	takePart,
+} from "./lib/application-course.ts";
 import { asArray, asRecord, asString, parseJson } from "./lib/json.ts";
 import { registerSlackApp, receivedCalls, slackSignature, slackTs } from "./lib/slack-turn.ts";
 import { Person, SERVER_URL, eventually } from "./promises/server.ts";
@@ -99,7 +104,7 @@ async function connectSlackApp(owner: Person, place: string) {
 	);
 	assert.equal(permissions.accepted, true);
 	assert.deepEqual(permissions.missingPermissions, []);
-	await owner.json("PUT", `${connection}/reviews`, { enabled: true });
+	await takePart(owner, place, connection);
 	const channels = `${connection}/channels`;
 	await owner.json("POST", channels, { channels: [{ nativeId: FAKE_CHANNEL }] });
 	const channel = `${channels}/${FAKE_CHANNEL}`;
@@ -227,8 +232,8 @@ export function recordSlack(port: number) {
 		});
 		// An older version can arrive under a new delivery ID after the correction.
 		await deliver({ ...channel, ...before });
-		// A personal question still gets its answer when channel reviews are off.
-		await owner.json("PUT", `${connection}/reviews`, { enabled: false });
+		// A personal question still gets its answer when the shared conversations are off.
+		await setSharedConversations(owner, connection, false);
 		const personal = { channel: dm, user: FAKE_MEMBER, ts: timestamp(), text: direct };
 		messages.push(personal);
 		await deliver({ type: "message", channel_type: "im", ...personal }, 2);
