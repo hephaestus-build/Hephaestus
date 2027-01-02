@@ -13,7 +13,6 @@ import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Propagation;
 
 @Component
 @ConditionalOnServerRole
@@ -23,9 +22,9 @@ public class AccountSecurityEmailListener implements EmailNotice<AccountSecurity
     private final EmailRenderer renderer;
     private final Emails emails;
 
-    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    @ApplicationModuleListener
     public void on(AccountSecurityChangedEvent event) {
-        emails.enqueue(this, event);
+        if (contacts.lockForNotification(event.accountId(), true)) emails.enqueue(this, event);
     }
 
     @Override
