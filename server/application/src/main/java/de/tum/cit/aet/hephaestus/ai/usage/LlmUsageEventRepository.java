@@ -325,20 +325,21 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
         UPDATE llm_usage_event SET call_state='SETTLED', measurement_verification='UNVERIFIABLE',
-            pricing_state='UNPRICED', cost_usd=NULL, unreported_calls=1
+            pricing_state='UNPRICED', cost_usd=NULL, unreported_calls=1, review_id=NULL
         WHERE workspace_id = :workspaceId AND review_id IN (:reviewIds) AND call_state = 'OPEN'
             AND job_type = 'RUNTIME_REVIEW'
         """, nativeQuery = true)
     int settleCallsOfReviews(@Param("workspaceId") long workspaceId, @Param("reviewIds") Collection<UUID> reviewIds);
 
-    /** The receipt stays after the review goes. The caller has settled open calls under the review locks. */
+    /** Detach the other receipts first. Settlement must not take another usage lock after it charges the budgets. */
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
         UPDATE llm_usage_event SET review_id=NULL
         WHERE workspace_id=:workspaceId AND review_id IN (:reviewIds)
+          AND (call_state <> 'OPEN' OR job_type <> 'RUNTIME_REVIEW')
         """, nativeQuery = true)
-    void detachReviews(@Param("workspaceId") long workspaceId, @Param("reviewIds") Collection<UUID> reviewIds);
+    void detachOtherReceipts(@Param("workspaceId") long workspaceId, @Param("reviewIds") Collection<UUID> reviewIds);
 
     /** The calls of the sessions of an unclaimed account belong to the account that claimed it. */
     @Transactional(propagation = Propagation.MANDATORY)

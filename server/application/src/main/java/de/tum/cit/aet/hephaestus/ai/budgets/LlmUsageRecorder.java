@@ -255,8 +255,8 @@ public class LlmUsageRecorder {
     @Transactional(propagation = Propagation.MANDATORY)
     public void settleBeforeDeletion(long workspaceId, Collection<UUID> reviewIds) {
         if (reviewIds.isEmpty()) return;
+        usageRepository.detachOtherReceipts(workspaceId, reviewIds);
         int settled = usageRepository.settleCallsOfReviews(workspaceId, reviewIds);
-        usageRepository.detachReviews(workspaceId, reviewIds);
         reportSettled(settled);
     }
 
