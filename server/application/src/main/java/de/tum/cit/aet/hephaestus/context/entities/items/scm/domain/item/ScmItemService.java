@@ -77,17 +77,14 @@ public class ScmItemService implements RetainedOccasions, ModelItemLabels {
     @Transactional(readOnly = true)
     @Override
     public Map<Long, ItemLabel> labels(long workspaceId, Collection<ItemRef> refs) {
-        items.requireAll(workspaceId, refs);
-        return items.labels(workspaceId, refs.stream().map(ItemRef::itemId).toList());
+        return items.labels(workspaceId, items.connectedIds(workspaceId, refs));
     }
 
     /** The labels of {@link #labels}, without the words that {@link ScmWorkCapture#modelLabels} leaves out. */
     @Transactional(readOnly = true)
     @Override
     public Map<Long, ItemLabel> modelLabels(long workspaceId, Collection<ItemRef> refs) {
-        items.requireAll(workspaceId, refs);
-        return workCapture.modelLabels(
-                items.labels(workspaceId, refs.stream().map(ItemRef::itemId).toList()), refs);
+        return workCapture.modelLabels(items.labels(workspaceId, items.connectedIds(workspaceId, refs)), refs);
     }
 
     @Override

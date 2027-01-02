@@ -53,14 +53,26 @@ public class ScmItemAccess {
     private final IntegrationManifestRegistry manifests;
     private final ItemDescriptorRegistry descriptors;
 
-    public void requireAll(long workspaceId, Collection<ItemRef> refs) {
-        if (refs.isEmpty()) return;
+    /** Disconnecting keeps the workspace identity but leaves no copy that can answer. A different copy cannot substitute. */
+    public List<Long> connectedIds(long workspaceId, Collection<ItemRef> refs) {
+        if (refs.isEmpty()) return List.of();
         var ids = refs.stream().map(ItemRef::itemId).distinct().toList();
-        var actual = items.findAll(workspaceId, ids);
-        for (var ref : refs)
-            if (ref.workspaceId() != workspaceId || !ref.equals(actual.get(ref.itemId())))
+        var actual = items.findAllIndexed(workspaceId, ids);
+        for (var ref : refs) {
+            var item = actual.get(ref.itemId());
+            if (item == null
+                    || ref.workspaceId() != workspaceId
+                    || !ref.kind().equals(item.ref().kind())
+                    || ((item.removed() || item.ref().connectionId() != null)
+                            && !item.ref().equals(ref)))
                 throw new ItemCaptureException(
                         ItemCaptureCode.ITEM_NOT_VISIBLE, "Item reference does not match its workspace identity");
+        }
+        return actual.values().stream()
+                .map(ItemIndexService.IndexedItem::ref)
+                .filter(ref -> ref.connectionId() != null)
+                .map(ItemRef::itemId)
+                .toList();
     }
 
     /**

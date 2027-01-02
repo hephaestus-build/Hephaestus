@@ -39,12 +39,10 @@ public class ScmItemMergeTimeQuery implements ItemMergeTimeQuery {
                 .distinct()
                 .toList();
         if (supported.isEmpty()) return Map.of();
-        items.requireAll(workspaceId, supported);
         // An item without an active connection, or whose rows no longer agree with it, keeps an unknown merge time. A
         // missing fact about one item is not a fact about the others, and a reader such as the timing route would
         // otherwise fail for every item.
-        var found = rows.findConnected(
-                workspaceId, supported.stream().map(ItemRef::itemId).toList());
+        var found = rows.findConnected(workspaceId, items.connectedIds(workspaceId, supported));
         var byId = supported.stream().collect(Collectors.toMap(ItemRef::itemId, Function.identity()));
         var checked = new HashSet<Long>();
         for (var row : found) {

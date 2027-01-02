@@ -1553,6 +1553,11 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     void shouldNotReadTheRowOfItsOwnItemWhileTheConnectionIsRevoked(IdentityProviderType type) {
         var fixture = fixture(type);
         long workspaceId = fixture.workspace().getId();
+        OrganizationJobs.workspace(workspaceId).run(() -> checkRevocation(fixture, workspaceId));
+    }
+
+    private void checkRevocation(Fixture fixture, long workspaceId) {
+        var type = fixture.provider().getType();
         var pullRef = recordedPullRequest(fixture);
         var issueRef = StoredWorkFixtures.selectWork(
                 workspaceId,
@@ -1574,6 +1579,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         connection = connections.saveAndFlush(connection);
         clearInvocations(stored);
 
+        var wrongKind = new ItemRef(workspaceId, pullRef.itemId(), issueRef.kind(), pullRef.connectionId());
+        assertNotVisible(() -> sources.labels(workspaceId, List.of(wrongKind)));
         assertThat(sources.labels(workspaceId, refs)).isEmpty();
         assertThat(sources.modelLabels(workspaceId, refs)).isEmpty();
         assertThat(mergeTimes.mergedAt(workspaceId, refs)).isEmpty();
