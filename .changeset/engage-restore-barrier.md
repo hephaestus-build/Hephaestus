@@ -4,7 +4,7 @@
 
 After a database restore, Hephaestus keeps delivery, reviews and model calls on hold until an instance admin releases them.
 Reviews that ran at the recovery point end and keep their results.
-On **Instance settings**, check **Sends held after a restore**.
+On **Instance administration → Settings**, check **Sends held after a restore**.
 Review the results and the waiting work before you select **Release the hold…**.
 Stopping checks does not release the hold.
 The audit log shows when recovery started and who released the hold.
