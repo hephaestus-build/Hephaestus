@@ -39,9 +39,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 import java.util.function.LongConsumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -162,27 +159,6 @@ class WorkspaceDeliveryIntegrationTest extends BaseIntegrationTest {
         handleIn(outside, issues, edit);
         handleIn(second, issues, edit);
         handleIn(second, issues, edit);
-        assertThat(observers("github.issue.updated")).containsExactlyInAnyOrder(a, b);
-    }
-
-    @Test
-    void concurrentEdit() throws Exception {
-        connect(true);
-        var opened = mapper.treeToValue(payload("github/issues.opened"), GitHubIssueEventDTO.class);
-        both("github.issue.opened", id -> handleIn(id, issues, opened));
-        var edit = mapper.treeToValue(payload("github/issues.edited"), GitHubIssueEventDTO.class);
-        var gate = new CountDownLatch(2);
-        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
-            var attempts = List.of(a, b).stream()
-                    .map(id -> pool.submit(OrganizationJobs.captureCall(() -> {
-                        gate.countDown();
-                        assertThat(gate.await(10, TimeUnit.SECONDS)).isTrue();
-                        handleIn(id, issues, edit);
-                        return id;
-                    })))
-                    .toList();
-            for (var attempt : attempts) attempt.get(30, TimeUnit.SECONDS);
-        }
         assertThat(observers("github.issue.updated")).containsExactlyInAnyOrder(a, b);
     }
 

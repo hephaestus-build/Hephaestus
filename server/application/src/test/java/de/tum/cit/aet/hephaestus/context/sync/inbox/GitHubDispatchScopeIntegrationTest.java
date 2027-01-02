@@ -6,7 +6,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.OpeningAssertions;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRepository;
@@ -20,13 +22,19 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.team
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -34,6 +42,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -149,6 +158,79 @@ class GitHubDispatchScopeIntegrationTest extends BaseIntegrationTest {
             new OpeningAssertions(jdbc, workspace.getId(), "github.pull_request", "github.issue")
                     .assertOpenings(false, 1);
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void concurrentEdit(
+            boolean reverse,
+            @Autowired OrganizationJobs jobs,
+            @Autowired TransactionTemplate transactions,
+            @Autowired ProviderUserRepository users)
+            throws Exception {
+        var first = workspace("dispatch-a", LOGIN);
+        var second = workspace("dispatch-b", LOGIN);
+        monitor(first);
+        monitor(second);
+        dispatchIssue(first);
+        dispatchIssue(second);
+        long a = first.getId();
+        long b = second.getId();
+        byte[] content = new ClassPathResource("integrations/github/issues.edited.json").getContentAsByteArray();
+        var edit = mapper.readTree(content);
+        var arrivals = List.of(a, b).stream()
+                .map(id -> new InboxArrivals.Arrival(
+                        id,
+                        IntegrationKind.GITHUB,
+                        "github.HephaestusTest.TestRepository.issues",
+                        "shared-edit",
+                        false,
+                        ProviderEvents.details(),
+                        content))
+                .toList();
+        assertThat(store.store(arrivals)).isEqualTo(2);
+
+        // A login conflict rolls back the whole delivery. Only the inbox can put it back into the queue.
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            transactions.executeWithoutResult(status -> {
+                users.acquireLoginLock(
+                        edit.path("issue").path("user").path("login").asString(), repository.getServerId());
+                var attempts = arrivals.stream()
+                        .map(arrival ->
+                                CompletableFuture.supplyAsync(() -> StoredEventHandling.claimOne(consumer, jobs), pool))
+                        .toList();
+                for (var attempt : attempts)
+                    assertThat(attempt.orTimeout(30, TimeUnit.SECONDS).join()).isTrue();
+            });
+        }
+        assertThat(editObservers()).isEmpty();
+        // Advance the inbox clock for one workspace at a time, without changing its lease or retry state.
+        assertThat(jdbc.update("""
+                UPDATE provider_event SET available_at='infinity'
+                WHERE delivery_key='shared-edit' AND state='QUEUED' AND lock_wait_started_at IS NOT NULL
+                  AND failures=0 AND attempt=1
+                """)).isEqualTo(2);
+        long earlier = reverse ? b : a;
+        retry(earlier, jobs);
+        assertThat(editObservers()).containsExactly(earlier);
+        retry(reverse ? a : b, jobs);
+        assertThat(jdbc.queryForList("""
+                SELECT workspace_id FROM provider_event
+                WHERE delivery_key='shared-edit' AND state='DONE' AND failures=0 AND attempt=2
+                """, Long.class)).containsExactlyInAnyOrder(a, b);
+        assertThat(editObservers()).containsExactlyInAnyOrder(a, b);
+    }
+
+    private void retry(long workspace, OrganizationJobs jobs) {
+        assertThat(jdbc.update("""
+                UPDATE provider_event SET available_at=clock_timestamp()
+                WHERE workspace_id=? AND delivery_key='shared-edit' AND state='QUEUED'
+                """, workspace)).isOne();
+        assertThat(StoredEventHandling.claimOne(consumer, jobs)).isTrue();
+    }
+
+    private List<@Nullable Long> editObservers() {
+        return jdbc.queryForList("SELECT workspace_id FROM item_event WHERE name='github.issue.updated'", Long.class);
     }
 
     @Test
