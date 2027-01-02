@@ -13,6 +13,7 @@ import { syncPollInterval } from "@/areas/context/connections/lib/sync-poll";
 import { periodFromSearch, periodUtcDays } from "@/areas/context/items/activity/activity-period";
 import type { WorkSearch } from "@/areas/context/items/activity/activity-search";
 import { readPerConnection } from "@/areas/context/items/hooks/read-per-connection";
+import { listWithNumbers } from "@/areas/context/items/list-failure";
 import { DocumentFilters } from "@/areas/context/items/outline/DocumentFilters";
 import { DocumentNumbers } from "@/areas/context/items/outline/DocumentNumbers";
 import { DocumentTable } from "@/areas/context/items/outline/DocumentTable";
@@ -23,6 +24,7 @@ import {
 	outlineFilterOf,
 	outlineFilterSchema,
 } from "@/areas/context/items/outline/outline-filter";
+import type { ToolWorkProps } from "@/areas/context/items/tool-work";
 import { toolKey } from "@/areas/context/items/work-address";
 import { itemLevel } from "@/domain/items/levels/level-kinds";
 import { WorkLevelLink } from "@/domain/items/levels/WorkLevelLink";
@@ -34,7 +36,6 @@ import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/i
 import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
-import type { ToolWorkProps } from "./-ToolWork";
 import { useImportingTools } from "./-use-importing-tools";
 import { useWorkConnections } from "./-use-work-connections";
 
@@ -168,7 +169,7 @@ export default function DocumentsWork({ workspaceSlug, tool, search, frame }: To
 			: { status: "loading" as const };
 	const numbers = failure ?? ready;
 
-	const list = infiniteListState(
+	const documentList = infiniteListState(
 		documents,
 		(pages) => ({
 			documents: pages.flatMap(({ content }) => content),
@@ -176,9 +177,7 @@ export default function DocumentsWork({ workspaceSlug, tool, search, frame }: To
 		}),
 		paused,
 	);
-	// One alert and one Retry for one failure: the list says it, also for the numbers over it.
-	const listFailure =
-		list.status === "error" ? combineReadFailures([documents, inPeriod, now]) : undefined;
+	const { list, showNumbers } = listWithNumbers(documentList, documents, [inPeriod, now]);
 	return frame({
 		filters: (
 			<DocumentFilters
@@ -187,7 +186,7 @@ export default function DocumentsWork({ workspaceSlug, tool, search, frame }: To
 				onChange={(change) => setSearch(change)}
 			/>
 		),
-		insights: !(listFailure && numbers.status === "error") && (
+		insights: showNumbers && (
 			<DocumentNumbers
 				state={numbers}
 				span={{ from: new Date(days.from), to: new Date(days.to) }}
@@ -196,7 +195,7 @@ export default function DocumentsWork({ workspaceSlug, tool, search, frame }: To
 		),
 		list: (
 			<DocumentTable
-				state={listFailure ?? list}
+				state={list}
 				current={current}
 				importing={importing}
 				firstImport={firstImport}

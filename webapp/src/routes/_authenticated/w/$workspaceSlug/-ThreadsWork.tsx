@@ -9,6 +9,7 @@ import {
 import { periodFromSearch, periodUtcDays } from "@/areas/context/items/activity/activity-period";
 import type { WorkSearch } from "@/areas/context/items/activity/activity-search";
 import { readPerConnection } from "@/areas/context/items/hooks/read-per-connection";
+import { listWithNumbers } from "@/areas/context/items/list-failure";
 import {
 	NO_SLACK_FILTER,
 	type SlackFilter,
@@ -18,16 +19,16 @@ import {
 import { ThreadFilters } from "@/areas/context/items/slack/ThreadFilters";
 import { ThreadNumbers } from "@/areas/context/items/slack/ThreadNumbers";
 import { ThreadTable } from "@/areas/context/items/slack/ThreadTable";
+import type { ToolWorkProps } from "@/areas/context/items/tool-work";
 import { itemLevel } from "@/domain/items/levels/level-kinds";
 import { WorkLevelLink } from "@/domain/items/levels/WorkLevelLink";
 import { useNow } from "@/lib/hooks/use-now";
-import { combineReadFailures, panelState } from "@/lib/panel-state";
+import { panelState } from "@/lib/panel-state";
 import { useSearchPatch } from "@/lib/search-params";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
-import type { ToolWorkProps } from "./-ToolWork";
 import { useImportingTools } from "./-use-importing-tools";
 import { useWorkConnections } from "./-use-work-connections";
 
@@ -81,7 +82,7 @@ export default function ThreadsWork({ workspaceSlug, search, frame }: ToolWorkPr
 	const channels = useQuery({ ...listReadableSlackChannelsOptions({ path }), queryKeyHashFn });
 	const readable = channels.data ?? [];
 
-	const list = infiniteListState(
+	const threadList = infiniteListState(
 		threads,
 		(pages) => ({
 			threads: pages.flatMap(({ content }) => content),
@@ -90,14 +91,12 @@ export default function ThreadsWork({ workspaceSlug, search, frame }: ToolWorkPr
 		}),
 		paused,
 	);
-	// One alert and one Retry for one failure: the list says it, also for the numbers over it.
-	const listFailure =
-		list.status === "error" ? combineReadFailures([threads, insights]) : undefined;
+	const { list, showNumbers } = listWithNumbers(threadList, threads, [insights]);
 	return frame({
 		filters: (
 			<ThreadFilters channels={readable} filter={filter} onChange={(change) => setSearch(change)} />
 		),
-		insights: !(listFailure && insights.isError) && (
+		insights: showNumbers && (
 			<ThreadNumbers
 				state={panelState(insights, (data) => ({ status: "ready" as const, insights: data }))}
 				channels={readable}
@@ -106,7 +105,7 @@ export default function ThreadsWork({ workspaceSlug, search, frame }: ToolWorkPr
 		),
 		list: (
 			<ThreadTable
-				state={listFailure ?? list}
+				state={list}
 				importing={importing}
 				itemLink={(id, type) => <WorkLevelLink level={itemLevel(id, type)} />}
 				channelLink={(id) => filterLink({ ...filter, channel: [id] })}

@@ -1,9 +1,10 @@
 import { getRouteApi } from "@tanstack/react-router";
-import type { ComponentType, ReactElement, ReactNode } from "react";
+import type { ComponentType } from "react";
 
 import { periodFromSearch, periodSearch } from "@/areas/context/items/activity/activity-period";
 import type { WorkSearch } from "@/areas/context/items/activity/activity-search";
 import { useImportRefresh } from "@/areas/context/items/hooks/use-import-refresh";
+import type { WorkFrameOf } from "@/areas/context/items/tool-work";
 import { toolKey } from "@/areas/context/items/work-address";
 import { toolFilters, toolSearch } from "@/areas/context/items/work-pages";
 import { WorkPage, type WorkPageProps } from "@/areas/context/items/WorkPage";
@@ -12,7 +13,6 @@ import { useWorkspaceTools } from "@/domain/workspaces/workspace-tools";
 import { useSearchState } from "@/lib/search-params";
 
 import type { ToolFilterProps } from "./-facet-status";
-import type { ToolWorkParts } from "./-ToolWork";
 import { useImportingTools } from "./-use-importing-tools";
 import { WorkGroupFilter } from "./-WorkGroupFilter";
 import { WorkPersonFilter } from "./-WorkPersonFilter";
@@ -21,8 +21,6 @@ import { WorkRepositoryFilter } from "./-WorkRepositoryFilter";
 import { WorkTeamFilter } from "./-WorkTeamFilter";
 
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
-
-export type WorkFrameOf = (parts: ToolWorkParts & { notice?: ReactNode }) => ReactElement;
 
 /** Each filter of a tool reads and names its own noun. The tool says which of them it has. */
 const TOOL_FILTERS = {

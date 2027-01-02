@@ -1,26 +1,9 @@
-import { type ComponentType, lazy, type ReactElement, type ReactNode, Suspense } from "react";
+import { type ComponentType, lazy, type ReactElement, Suspense } from "react";
 
-import type { WorkSearch } from "@/areas/context/items/activity/activity-search";
+import type { ToolWorkProps } from "@/areas/context/items/tool-work";
 import { LevelLoading } from "@/components/patterns/status/LevelStates";
 import type { WorkPage } from "@/domain/integrations/contract/define-integration";
 import { byProvider } from "@/domain/integrations/registry";
-
-/** What the page of one tool puts into the frame of Work. */
-export interface ToolWorkParts {
-	/** The tool's own controls. They stand after Tool, Type and Status, and before Person. */
-	filters?: ReactNode;
-	/** The numbers and charts of the tool, over its list. */
-	insights?: ReactNode;
-	list: ReactNode;
-}
-
-export interface ToolWorkProps {
-	/** The key of the tool as the address has it, such as `outline`. */
-	tool: string;
-	workspaceSlug: string;
-	search: WorkSearch;
-	frame: (parts: ToolWorkParts) => ReactElement;
-}
 
 const PAGES = {
 	documents: lazy(async () => import("./-DocumentsWork")),

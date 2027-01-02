@@ -12,21 +12,32 @@ import { periodFromSearch, periodUtcDays } from "@/areas/context/items/activity/
 import type { WorkSearch } from "@/areas/context/items/activity/activity-search";
 import { BoardNumbers } from "@/areas/context/items/figma/BoardNumbers";
 import { BoardTable } from "@/areas/context/items/figma/BoardTable";
+import { listWithNumbers } from "@/areas/context/items/list-failure";
+import type { ToolWorkProps } from "@/areas/context/items/tool-work";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { itemLevel } from "@/domain/items/levels/level-kinds";
 import { WorkLevelLink } from "@/domain/items/levels/WorkLevelLink";
 import { useNow } from "@/lib/hooks/use-now";
-import { combineReadFailures, panelState } from "@/lib/panel-state";
+import { panelState } from "@/lib/panel-state";
 import { useSearchPatch } from "@/lib/search-params";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 import { byProvider } from "@/domain/integrations/registry";
-import type { ToolWorkProps } from "./-ToolWork";
 import { useWorkConnections } from "./-use-work-connections";
 
 const SIZE = 20;
+
+/** The filters leave boards out, so the page does not read them. */
+const NO_BOARDS = {
+	status: "ready" as const,
+	boards: [],
+	total: undefined,
+	hasMore: false,
+	isLoadingMore: false,
+	onLoadMore: () => undefined,
+};
 
 export default function BoardsWork({ tool, workspaceSlug, search, frame }: ToolWorkProps) {
 	const project = search.project?.[0];
@@ -92,10 +103,8 @@ export default function BoardsWork({ tool, workspaceSlug, search, frame }: ToolW
 				}),
 				paused,
 			)
-		: undefined;
-	// One alert and one Retry for one failure: the list says it, also for the numbers over it.
-	const boardFailure =
-		boardList?.status === "error" ? combineReadFailures([boards, insights]) : undefined;
+		: NO_BOARDS;
+	const { list, showNumbers } = listWithNumbers(boardList, boards, [insights]);
 	return frame({
 		filters: includeFiles && (
 			<form
@@ -144,7 +153,7 @@ export default function BoardsWork({ tool, workspaceSlug, search, frame }: ToolW
 				)}
 			</form>
 		),
-		insights: includeBoards && !(boardFailure && insights.isError) && (
+		insights: includeBoards && showNumbers && (
 			<BoardNumbers
 				state={panelState(insights, (data) => ({ status: "ready" as const, insights: data }))}
 				span={{ from: new Date(days.from), to: new Date(days.to) }}
@@ -172,16 +181,7 @@ export default function BoardsWork({ tool, workspaceSlug, search, frame }: ToolW
 								)
 							: undefined
 					}
-					state={
-						boardFailure ??
-						boardList ?? {
-							status: "ready",
-							boards: [],
-							hasMore: false,
-							isLoadingMore: false,
-							onLoadMore: () => undefined,
-						}
-					}
+					state={list}
 					itemLink={(id, type) => <WorkLevelLink level={itemLevel(id, type)} />}
 				/>
 			</div>
