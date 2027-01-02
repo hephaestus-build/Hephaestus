@@ -18,13 +18,13 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectedWorkspa
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.CommitIdentityProvider.Answer;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.CommitIdentityProvider.Batch;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.CommitIdentityProvider.Question;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.CommitIdentityStop.CredentialLost;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.CommitIdentityStop.Pause;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.CredentialGeneration;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.ProviderCredentialPauseRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitIdentityProvider.Answer;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitIdentityProvider.Batch;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitIdentityProvider.Question;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitIdentityStop.CredentialLost;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitIdentityStop.Pause;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CredentialGeneration;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.ProviderCredentialPauseRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.actors.GitLabUserService;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabSyncProperties;
@@ -129,7 +129,7 @@ class GitLabCommitIdentityProviderTest extends BaseUnitTest {
 
     private static String actor() {
         return commit("\"authorEmail\":\"SOMEONE@example.com\",\"author\":{"
-                + "\"id\":\"gid://gitlab/User/42\",\"username\":\"writer\",\"bot\":false}");
+                + "\"id\":\"gid://gitlab/ProviderUser/42\",\"username\":\"writer\",\"bot\":false}");
     }
 
     @Test

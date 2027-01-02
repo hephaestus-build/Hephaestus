@@ -20,8 +20,8 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReaders.Re
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkspaceSyncStates;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitFetchError;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.RepositoryFetchException;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitFetchError;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.RepositoryFetchException;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubTokenAccounts;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.InstallationRefusedException;

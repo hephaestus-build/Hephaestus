@@ -24,6 +24,8 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -141,11 +143,14 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     private static final Set<String> GIT = Set.of(
-            "git_repository",
-            "git_commit",
-            "commit_contributor",
-            "commit_file_change",
-            "commit_identity_resolution",
+            "git.repository",
+            "git.commit",
+            "git.actor",
+            "git.commit_actor",
+            "git.actor_account",
+            "git.commit_file",
+            "git.commit_parent",
+            "git.account_question",
             "item_connection",
             "item_event");
 
@@ -164,6 +169,7 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                         "github.pull_request_label",
                         "github.pull_request_assignee",
                         "github.pull_request_commit",
+                        "github.commit",
                         "github.requested_reviewer",
                         "github.requested_team",
                         "github.comment",
@@ -354,7 +360,8 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                 contributor,
                 "body",
                 WORDS);
-        seedCommit(id, contributor);
+        long commit = seedCommit(id, contributor);
+        insert("github.commit", Map.of("commit_id", commit, "repository_id", id, "metadata_state", "COMPLETED"));
 
         long organization = row("github.organization", provider, "login", "acme");
         WorkspaceTestFixtures.linkOrganization(
@@ -483,20 +490,54 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
         return request;
     }
 
-    private void seedCommit(long repository, long author) {
+    private long seedCommit(long repository, long author) {
+        long commit = nextId++;
         insert(
-                "git_commit",
+                "git.commit",
                 Map.of(
                         "id",
-                        nextId++,
+                        commit,
                         "repository_id",
                         repository,
-                        "author_id",
-                        author,
                         "sha",
                         "0123456789abcdef0123456789abcdef01234567",
                         "message",
                         WORDS));
+        insert("git.commit_parent", Map.of("commit_id", commit, "ordinal", 0, "sha", "a".repeat(40)));
+        long actor = nextId++;
+        insert(
+                "git.actor",
+                Map.of("id", actor, "repository_id", repository, "name", WORDS, "email", "author@example.test"));
+        insert(
+                "git.commit_actor",
+                Map.of(
+                        "actor_id",
+                        actor,
+                        "repository_id",
+                        repository,
+                        "commit_id",
+                        commit,
+                        "role",
+                        "AUTHOR",
+                        "ordinal",
+                        0));
+        insert(
+                "git.actor_account",
+                Map.of("actor_id", actor, "user_id", author, "source", "HOST", "since", Timestamp.from(Instant.now())));
+        insert(
+                "git.account_question",
+                Map.of(
+                        "actor_id",
+                        actor,
+                        "repository_id",
+                        repository,
+                        "commit_id",
+                        commit,
+                        "state",
+                        "PENDING",
+                        "attempts",
+                        0));
+        return commit;
     }
 
     private long gitHubRepository(IdentityProvider provider, String path) {

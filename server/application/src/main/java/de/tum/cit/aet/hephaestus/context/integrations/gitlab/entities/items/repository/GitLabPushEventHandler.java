@@ -5,7 +5,7 @@ import static de.tum.cit.aet.hephaestus.platform.telemetry.logging.LoggingUtils.
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.commit.GitLabCommitMergeRequestLinker;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.Project;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.ProjectRepository;

@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mer
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.BaseGitServiceEntity;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadPipelineDetails;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.Commit;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.Commit;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabWord;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabWork;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.UnstoredNotes;

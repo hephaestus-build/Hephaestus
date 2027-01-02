@@ -8,9 +8,9 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmEventIdentity;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmEventPayload;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitAuthorResolver;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitObservation;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitAuthorResolver;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitObservation;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.BaseGitHubProcessor;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.ProcessingContext;
@@ -729,14 +729,11 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
         Long authorId = commitAuthorResolver.resolveByLogin(info.authorLogin(), serverId);
         Long committerId = commitAuthorResolver.resolveByLogin(info.committerLogin(), serverId);
 
-        String htmlUrl = "https://github.com/" + repository.getNameWithOwner() + "/commit/" + info.sha();
-
         var observation = new CommitObservation(
                 repository.getId(),
                 info.sha(),
                 info.message(),
                 info.messageBody(),
-                htmlUrl,
                 info.authoredDate(),
                 info.committedDate(),
                 new CommitObservation.Actor(authorId, info.authorEmail()),
@@ -749,8 +746,8 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
         }
 
         if (isNew && commitOpt.isPresent()) {
-            eventPublisher.publishEvent(new ScmDomainEvent.CommitCreated(
-                    ScmEventPayload.CommitData.from(commitOpt.get()), context.event()));
+            eventPublisher.publishEvent(
+                    new ScmDomainEvent.CommitCreated(commitOpt.get().eventData(), context.event()));
         }
 
         log.debug(

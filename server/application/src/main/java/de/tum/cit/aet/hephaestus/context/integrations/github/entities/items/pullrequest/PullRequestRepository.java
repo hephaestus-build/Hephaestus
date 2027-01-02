@@ -551,7 +551,7 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
     @Transactional
     @Query(value = """
         INSERT INTO github.pull_request_commit (commit_id, pull_request_id)
-        SELECT gc.id, p.id FROM git_commit gc JOIN github.pull_request p ON p.repository_id = gc.repository_id
+        SELECT gc.id, p.id FROM git.commit gc JOIN github.pull_request p ON p.repository_id = gc.repository_id
         WHERE p.id = :pullRequestId AND p.deleted_at IS NULL AND gc.sha IN (:shas)
         ON CONFLICT DO NOTHING
         """, nativeQuery = true)

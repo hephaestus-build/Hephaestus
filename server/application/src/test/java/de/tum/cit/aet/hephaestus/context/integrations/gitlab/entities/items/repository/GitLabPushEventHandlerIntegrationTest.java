@@ -16,9 +16,9 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionSettin
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitFileChange;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitObservation;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitFileChange;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitObservation;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.group.Group;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.group.GroupRepository;
@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasedAddresses;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -48,6 +49,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -56,6 +58,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest implements ServiceWorkspace {
     @Override
@@ -196,8 +199,8 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest implemen
                     .orElseThrow();
             assertThat(initial.getMessage()).isEqualTo("Initial commit");
             assertThat(initial.getChangedFiles()).isEqualTo(1);
-            assertThat(initial.getAuthorEmail()).isEqualTo("max.muster@tum.de");
-            assertThat(initial.getCommitterEmail()).isNull();
+            assertThat(addressOf(initial.getId(), "AUTHOR")).isEqualTo("max.muster@tum.de");
+            assertThat(addressOf(initial.getId(), "COMMITTER")).isNull();
             assertThat(initial.getFileChanges()).singleElement().satisfies(change -> {
                 assertThat(change.getFilename()).isEqualTo("README.md");
                 assertThat(change.getChangeType()).isEqualTo(CommitFileChange.ChangeType.ADDED);
@@ -218,10 +221,10 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest implemen
         String sha = Objects.requireNonNull(first.id());
         long repositoryId = project.getId();
         var actor = new CommitObservation.Actor(null, null);
-        new CommitObservation(repositoryId, sha, "Captured", null, null, Instant.EPOCH, Instant.EPOCH, actor, actor)
+        new CommitObservation(repositoryId, sha, "Captured", null, Instant.EPOCH, Instant.EPOCH, actor, actor)
                 .storeProviderCommit(commits, 0, 0, 0);
         assertThat(fixtureRows.update(
-                        "UPDATE git_commit SET git_details_captured_at=now() WHERE repository_id=? AND sha=?",
+                        "UPDATE git.commit SET git_details_captured_at=now() WHERE repository_id=? AND sha=?",
                         repositoryId,
                         sha))
                 .isOne();
@@ -246,6 +249,38 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest implemen
                 .isPresent();
     }
 
+    @Test
+    void shouldKeepTheAuthorAndCoAuthorErasedOnANewPush(@Autowired ErasedAddresses addresses) throws Exception {
+        long server = Objects.requireNonNull(project.getServerId());
+        addresses.keep(server, "author@example.org");
+        addresses.keep(server, "coauthor@example.org");
+        var payload =
+                objectMapper.readTree(new ClassPathResource("integrations/gitlab/push.json").getContentAsByteArray());
+        var commit = (ObjectNode) payload.path("commits").path(0);
+        ((ObjectNode) commit.path("author")).put("name", "Gone").put("email", "Author@example.org");
+        commit.put("message", "Work\n\nCo-authored-by: Gone <Coauthor@example.org>");
+        var push = objectMapper.treeToValue(payload, GitLabPushEventDTO.class);
+
+        new GitLabRouteTestFixtures.Deliveries(
+                        connections,
+                        connectionSettings,
+                        admission,
+                        objectMapper,
+                        transactions,
+                        "https://gitlab.lrz.de",
+                        deliveryProofs)
+                .handle(workspace, project, push, () -> handle(handler, push));
+
+        assertThat(fixtureRows.queryForList(
+                        """
+                SELECT ca.role FROM git.commit c JOIN git.commit_actor ca ON ca.commit_id=c.id
+                JOIN git.actor a ON a.id=ca.actor_id
+                WHERE c.repository_id=? AND c.sha=? AND c.text_erased AND c.message='' AND c.message_body IS NULL
+                  AND a.erased AND a.name IS NULL AND a.email IS NULL
+                """, String.class, project.getId(), commit.path("id").asString()))
+                .containsExactlyInAnyOrder("AUTHOR", "CO_AUTHOR");
+    }
+
     /** A push names the files again after an erasure removed the author's message and file list (#6850). */
     @Test
     void shouldStoreNoFilesOrTextFromThePushOfACommitWhoseAuthorWasErased() throws Exception {
@@ -257,10 +292,12 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest implemen
                 Objects.requireNonNull(push.commits()).getFirst().id());
         long repositoryId = project.getId();
         var actor = new CommitObservation.Actor(null, null);
-        new CommitObservation(repositoryId, sha, "Stored", null, null, Instant.EPOCH, Instant.EPOCH, actor, actor)
+        new CommitObservation(repositoryId, sha, "Stored", null, Instant.EPOCH, Instant.EPOCH, actor, actor)
                 .storeProviderCommit(commits, 0, 0, 0);
         assertThat(fixtureRows.update(
-                        "UPDATE git_commit SET author_erased=true WHERE repository_id=? AND sha=?", repositoryId, sha))
+                        "UPDATE git.actor SET erased=true,name=NULL,email=NULL WHERE id IN (SELECT ca.actor_id FROM git.commit_actor ca JOIN git.commit c ON c.id=ca.commit_id WHERE c.repository_id=? AND c.sha=? AND ca.role='AUTHOR')",
+                        repositoryId,
+                        sha))
                 .isOne();
 
         new GitLabRouteTestFixtures.Deliveries(
@@ -276,7 +313,7 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest implemen
         transactions.executeWithoutResult(status -> {
             var erased = commits.findByShaAndRepositoryId(sha, repositoryId).orElseThrow();
             assertThat(erased.getMessage()).isEmpty();
-            assertThat(erased.getAuthorEmail()).isNull();
+            assertThat(addressOf(erased.getId(), "AUTHOR")).isNull();
             assertThat(erased.getFileChanges()).isEmpty();
         });
     }
@@ -342,5 +379,12 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest implemen
         } finally {
             ReflectionTestUtils.setField(pushCommits, "commitRepository", commits);
         }
+    }
+
+    private @Nullable String addressOf(long commit, String role) {
+        return fixtureRows.queryForObject("""
+                SELECT NULLIF(a.email, '') FROM git.commit_actor ca JOIN git.actor a ON a.id=ca.actor_id
+                WHERE ca.commit_id=? AND ca.role=?
+                """, String.class, commit, role);
     }
 }

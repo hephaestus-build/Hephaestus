@@ -22,11 +22,11 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.adapter.Sc
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.context.evidence.fabric.FabricLayout;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitMirrorRetention;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryLockManager;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryManager;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryProperties;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitTransportFixtures;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitMirrorRetention;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryLockManager;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryProperties;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitTransportFixtures;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.installation.GitHubInstallationBinding;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.Issue;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.IssueRepository;

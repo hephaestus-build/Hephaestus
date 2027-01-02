@@ -10,18 +10,17 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.DataSo
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmEventPayload;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.Commit;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitAuthorResolver;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetails;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetailsPersister;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetailsPersister.Outcome;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitFileChange;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitObservation;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.util.CommitUtils;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryManager;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryManager.GitOperationException;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.RepositoryKey;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.GitOperationException;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryKey;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.Commit;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitAuthorResolver;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitDetails;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitFileChange;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitObservation;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.CommitDetailsPersister;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.CommitDetailsPersister.Outcome;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.commit.GitLabRepositoryFetch;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.Project;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.repository.dto.GitLabPushEventDTO;
@@ -140,9 +139,8 @@ class GitLabPushCommits {
         }
 
         RepositoryKey key = new RepositoryKey(scopeId, project.getId());
-        String serverUrl;
         try {
-            serverUrl = repositoryFetch.fetch(
+            repositoryFetch.fetch(
                     key, project.getPathWithNamespace(), read.connection().connectionId());
         } catch (GitOperationException
                 | CredentialUnreadableException
@@ -159,7 +157,6 @@ class GitLabPushCommits {
                 scopeId,
                 DataSource.WEBHOOK,
                 IdentityProviderType.GITLAB,
-                sha -> CommitUtils.buildGitLabCommitUrl(serverUrl, project.getPathWithNamespace(), sha),
                 email -> authorResolver.resolveByEmail(email, serverId, IdentityProviderType.GITLAB));
         int[] failed = {0};
         try {
@@ -278,10 +275,12 @@ class GitLabPushCommits {
                 sha,
                 extractHeadline(commit.message(), commit.title()),
                 extractBody(commit.message()),
-                commit.url(),
                 authoredAt,
                 authoredAt,
-                new CommitObservation.Actor(null, authorEmail),
+                new CommitObservation.Actor(
+                        null,
+                        authorEmail,
+                        commit.author() == null ? null : commit.author().name()),
                 // The webhook does not name the committer. The author is often another person, so it stays empty.
                 new CommitObservation.Actor(null, null));
         observation.storePush(commitRepository, asFallback, changedFiles);
@@ -331,7 +330,7 @@ class GitLabPushCommits {
             return;
         }
 
-        ScmEventPayload.CommitData commitData = ScmEventPayload.CommitData.from(commit);
+        ScmEventPayload.CommitData commitData = commit.eventData();
         EventContext context = new EventContext(
                 UUID.randomUUID(),
                 Instant.now(),

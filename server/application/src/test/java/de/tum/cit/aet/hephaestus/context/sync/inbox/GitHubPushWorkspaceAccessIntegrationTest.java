@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.sync.inbox;
 
-import static de.tum.cit.aet.hephaestus.context.connections.integrations.GitCredentialFixtures.signsInWith;
+import static de.tum.cit.aet.hephaestus.context.integrations.git.access.GitCredentialFixtures.signsInWith;
 import static de.tum.cit.aet.hephaestus.context.integrations.github.connections.credential.GitHubGitCredentialsFixture.gitHubGitCredentials;
 import static de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -25,12 +25,12 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.encryption.Crede
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitAuthorResolver;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetailsPersister;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitCredentials;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryManager;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.RepositoryKey;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryKey;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitAuthorResolver;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.CommitDetailsPersister;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitCredentials;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.commit.GitHubPushEventHandler;
@@ -42,6 +42,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.sync.webhooks.ingre
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventReceiver.Reception.Stored;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasedAddresses;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -221,10 +222,41 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
                 .satisfies(event -> assertThat(event.context().scopeId()).isEqualTo(personal.getId()));
     }
 
+    @Test
+    void shouldKeepAllThreeRolesErasedOnAPushWithoutACapture(@Autowired ErasedAddresses addresses) throws Exception {
+        appWorkspace();
+        tokenWorkspace(null);
+        long server = Objects.requireNonNull(
+                IdentityProviderFixtures.gitHub(providers).getId());
+        addresses.keep(server, "author@example.org");
+        addresses.keep(server, "committer@example.org");
+        addresses.keep(server, "coauthor@example.org");
+        var payload = (ObjectNode)
+                mapper.readTree(new ClassPathResource("integrations/github/push.json").getContentAsByteArray());
+        var commit = (ObjectNode) payload.path("commits").path(0);
+        ((ObjectNode) commit.path("author")).put("name", "Gone").put("email", "Author@example.org");
+        ((ObjectNode) commit.path("committer")).put("name", "Gone").put("email", "Committer@example.org");
+        commit.put("message", "Work\n\nCo-authored-by: Gone <Coauthor@example.org>");
+
+        receivePush(payload);
+
+        assertThat(jdbc.queryForList("""
+                SELECT ca.role FROM git.commit c JOIN git.commit_actor ca ON ca.commit_id=c.id
+                JOIN git.actor a ON a.id=ca.actor_id
+                WHERE c.repository_id=? AND c.sha=? AND c.text_erased AND c.message='' AND c.message_body IS NULL
+                  AND a.erased AND a.name IS NULL AND a.email IS NULL
+                """, String.class, repositoryId, SHA))
+                .containsExactlyInAnyOrder("AUTHOR", "COMMITTER", "CO_AUTHOR");
+    }
+
     /** GitHub delivers the push once, for the installation, and both workspaces handle their copy of it. */
     private void receivePush() throws Exception {
         var payload = (ObjectNode)
                 mapper.readTree(new ClassPathResource("integrations/github/push.json").getContentAsByteArray());
+        receivePush(payload);
+    }
+
+    private void receivePush(ObjectNode payload) throws Exception {
         payload.put("ref", "refs/heads/main");
         ((ObjectNode) payload.path("installation")).put("id", INSTALLATION);
 

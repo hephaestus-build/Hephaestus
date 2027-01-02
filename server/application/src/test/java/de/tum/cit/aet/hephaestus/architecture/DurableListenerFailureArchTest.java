@@ -92,8 +92,8 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                     "reviews.review.ReviewCommandListener.on(reviews.events.BotCommandReceivedEvent)",
                     new Escape(
                             Set.of(
-                                    "context.integrations.git.workdir.GitRepositoryManager$GitOperationException",
-                                    "context.integrations.git.workdir.RepositoryFetchException",
+                                    "context.entities.items.spi.GitOperationException",
+                                    "context.integrations.git.sync.RepositoryFetchException",
                                     "reviews.review.ReviewRequestRefused"),
                             "#5196: kept on purpose. The walk sees only catches in this class. The"
                                     + " listener only queues the reply: ActionExecutor retries, reads back or ends a send"

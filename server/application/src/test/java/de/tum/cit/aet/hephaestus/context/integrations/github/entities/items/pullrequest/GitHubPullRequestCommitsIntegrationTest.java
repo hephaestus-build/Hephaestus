@@ -28,13 +28,14 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.DataSo
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.StartedReviews;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitContributorRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetails;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetailsPersister;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitErasure;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.ErasedCommitActors;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitDetails;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitObservation;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActors;
+import de.tum.cit.aet.hephaestus.context.integrations.git.privacy.CommitErasure;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.CommitDetailsPersister;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.commit.CommitMetadataEnrichmentService;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.commit.GitHubCommitMetadata;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubGraphQlSyncCoordinator;
@@ -47,6 +48,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pull
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.github.privacy.ErasedCommitActors;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.resource.SyncSchedulerProperties;
@@ -249,12 +251,20 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest implem
         when(clients.forScope(eq(workspaceId), any())).thenReturn(client);
         var sourceWrites = context.getBean(SourceWrites.class);
         erased = context.getBean(ErasedCommitActors.class);
-        var contributors = context.getBean(CommitContributorRepository.class);
+        var contributors = context.getBean(GitActors.class);
         var coordinator = context.getBean(GitHubGraphQlSyncCoordinator.class);
         var classifier = context.getBean(GitHubExceptionClassifier.class);
         service = service();
         metadata = new CommitMetadataEnrichmentService(
-                commits, pullRequests, contributors, clients, coordinator, classifier, sourceWrites, erased);
+                commits,
+                context.getBean(GitHubCommitMetadata.class),
+                pullRequests,
+                contributors,
+                clients,
+                coordinator,
+                classifier,
+                sourceWrites,
+                erased);
     }
 
     private Workspace workspace(long installationId) {
@@ -291,17 +301,16 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest implem
         assertThat(linked(closed)).containsExactly(sha("a"), sha("b"));
         assertThat(sign(closed)).isEqualTo(sha("b"));
         assertThat(jdbc.queryForMap(
-                        "SELECT message, message_body, html_url, additions FROM git_commit WHERE sha = ? AND repository_id = ?",
+                        "SELECT message, message_body, additions FROM git.commit WHERE sha = ? AND repository_id = ?",
                         sha("a"),
                         repository.getId()))
                 .containsEntry("message", "Headline")
                 .containsEntry("message_body", "Body")
-                .containsEntry("html_url", "https://github.com/" + fullName + "/commit/" + sha("a"))
                 .containsEntry("additions", 7);
         assertThat(contributors(sha("a")))
                 .containsExactlyInAnyOrder("AUTHOR " + ada.login(), "COMMITTER " + grace.login());
         assertThat(jdbc.queryForList(
-                        "SELECT u.login FROM git_commit c JOIN provider_user u ON u.id = c.author_id WHERE c.repository_id = ?"
+                        "SELECT u.login FROM git.commit c JOIN git.commit_actor ca ON ca.commit_id=c.id AND ca.role='AUTHOR' JOIN git.actor_account l ON l.actor_id=ca.actor_id AND l.until IS NULL JOIN provider_user u ON u.id=l.user_id WHERE c.repository_id = ?"
                                 + " AND c.sha = ?",
                         String.class,
                         repository.getId(),
@@ -313,14 +322,14 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest implem
     void shouldLinkCommitsThatWereReadBeforeThePullRequestOpened() {
         lists(pullRequest(1, GitHubWork.State.OPEN, NOW), commit("a"));
         sync();
-        var stored = jdbc.queryForMap("SELECT * FROM git_commit WHERE repository_id = ?", repository.getId());
+        var stored = jdbc.queryForMap("SELECT * FROM git.commit WHERE repository_id = ?", repository.getId());
         PullRequest later = pullRequest(2, GitHubWork.State.OPEN, NOW);
         lists(later, commit("a"));
 
         service.readCommits(workspaceId, repository, null);
 
         assertThat(linked(later)).containsExactly(sha("a"));
-        assertThat(jdbc.queryForMap("SELECT * FROM git_commit WHERE repository_id = ?", repository.getId()))
+        assertThat(jdbc.queryForMap("SELECT * FROM git.commit WHERE repository_id = ?", repository.getId()))
                 .isEqualTo(stored);
     }
 
@@ -613,13 +622,13 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest implem
         assertThat(traces(grace)).as("the other person keeps their part").isNotEmpty();
         boolean wrote = place == Place.AUTHOR || place == Place.CO_AUTHOR;
         assertThat(jdbc.queryForObject(
-                        "SELECT authored_text_erased FROM git_commit WHERE repository_id = ?",
+                        "SELECT authored_text_erased FROM git.commit WHERE repository_id = ?",
                         Boolean.class,
                         repository.getId()))
                 .isEqualTo(wrote);
         // The enrichment brings no text to a commit that names an erased person.
         assertThat(jdbc.queryForObject(
-                        "SELECT message FROM git_commit WHERE repository_id = ?", String.class, repository.getId()))
+                        "SELECT message FROM git.commit WHERE repository_id = ?", String.class, repository.getId()))
                 .isEmpty();
         assertThat(!access.partlyErased(List.of(item(pullRequest))).isEmpty()).isEqualTo(wrote);
     }
@@ -633,7 +642,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest implem
         storeAsAClone(commit("a"));
         storeAsAClone(commit("b"));
         jdbc.update(
-                "UPDATE git_commit SET author_id = ? WHERE repository_id = ? AND sha = ?",
+                "INSERT INTO git.actor_account(actor_id,user_id,source,since) SELECT ca.actor_id,?,'HOST',now() FROM git.commit_actor ca JOIN git.commit c ON c.id=ca.commit_id WHERE ca.role='AUTHOR' AND c.repository_id=? AND c.sha=?",
                 other.getId(),
                 repository.getId(),
                 sha("a"));
@@ -644,10 +653,12 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest implem
         assertThat(linked(pullRequest)).containsExactly(sha("a"));
         assertThat(traces(ada)).as("on the listed commit and on another one").isEmpty();
         assertThat(jdbc.queryForList(
-                        "SELECT author_id FROM git_commit WHERE repository_id = ?", Long.class, repository.getId()))
+                        "SELECT l.user_id FROM git.commit_actor ca LEFT JOIN git.actor_account l ON l.actor_id=ca.actor_id AND l.until IS NULL WHERE ca.role='AUTHOR' AND ca.repository_id=?",
+                        Long.class,
+                        repository.getId()))
                 .containsOnlyNulls();
         assertThat(jdbc.queryForList(
-                        "SELECT committer_email FROM git_commit WHERE repository_id = ?",
+                        "SELECT a.email FROM git.commit_actor ca JOIN git.actor a ON a.id=ca.actor_id WHERE ca.role='COMMITTER' AND ca.repository_id=?",
                         String.class,
                         repository.getId()))
                 .containsOnly(grace.email());
@@ -905,7 +916,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest implem
                         "Headline"),
                 repository.ref(),
                 new CommitDetailsPersister.Origin(
-                        workspaceId, DataSource.GRAPHQL_SYNC, IdentityProviderType.GITHUB, sha -> sha, email -> null),
+                        workspaceId, DataSource.GRAPHQL_SYNC, IdentityProviderType.GITHUB, email -> null),
                 EventSteps.untracked());
     }
 
@@ -954,22 +965,20 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest implem
 
     private void storeAsAClone(OnGitHub commit) {
         commits.upsertCommit(
-                commit.sha(),
-                "Headline",
-                "Body",
-                null,
-                NOW,
-                NOW,
+                new CommitObservation(
+                        repository.getId(),
+                        commit.sha(),
+                        "Headline",
+                        "Body",
+                        NOW,
+                        NOW,
+                        new CommitObservation.Actor(null, commit.author().email()),
+                        new CommitObservation.Actor(null, commit.committer().email())),
                 1,
                 1,
                 1,
                 NOW,
-                repository.getId(),
-                null,
-                null,
-                commit.author().email(),
-                commit.committer().email(),
-                NOW,
+                true,
                 true);
     }
 
@@ -1009,7 +1018,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest implem
 
     private List<@Nullable String> linked(PullRequest pullRequest) {
         return jdbc.queryForList("""
-                SELECT c.sha FROM github.pull_request_commit cp JOIN git_commit c ON c.id = cp.commit_id
+                SELECT c.sha FROM github.pull_request_commit cp JOIN git.commit c ON c.id = cp.commit_id
                 WHERE cp.pull_request_id = ? ORDER BY c.sha
                 """, String.class, pullRequest.getId());
     }
@@ -1021,8 +1030,9 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest implem
 
     private List<@Nullable String> contributors(String sha) {
         return jdbc.queryForList("""
-                SELECT cc.role || ' ' || u.login FROM commit_contributor cc JOIN git_commit c ON c.id = cc.commit_id
-                JOIN provider_user u ON u.id = cc.user_id WHERE c.sha = ? AND c.repository_id = ?
+                SELECT cc.role || ' ' || u.login FROM git.commit_actor cc JOIN git.commit c ON c.id = cc.commit_id
+                JOIN git.actor_account l ON l.actor_id=cc.actor_id AND l.until IS NULL
+                JOIN provider_user u ON u.id = l.user_id WHERE c.sha = ? AND c.repository_id = ?
                 """, String.class, sha, repository.getId());
     }
 
@@ -1030,13 +1040,9 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest implem
     private List<@Nullable String> traces(Person person) {
         return jdbc.queryForList(
                 """
-                SELECT 'author' FROM git_commit WHERE author_email = :email
-                UNION ALL SELECT 'committer' FROM git_commit WHERE committer_email = :email
-                UNION ALL SELECT 'contributor' FROM commit_contributor WHERE email = :email OR name = :login
-                UNION ALL SELECT 'link' FROM git_commit c JOIN provider_user u ON u.id IN (c.author_id, c.committer_id)
-                    WHERE u.native_number = :id
-                UNION ALL SELECT 'contributor link' FROM commit_contributor c JOIN provider_user u ON u.id = c.user_id
-                    WHERE u.native_number = :id
+                SELECT 'actor' FROM git.actor WHERE email=:email OR name=:login
+                UNION ALL SELECT 'link' FROM git.actor_account l JOIN provider_user u ON u.id=l.user_id
+                    WHERE u.native_number=:id
                 """.replace(":email", "'" + person.email() + "'")
                         .replace(":login", "'" + person.login() + "'")
                         .replace(":id", Long.toString(person.id())),
@@ -1050,7 +1056,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest implem
 
     private long storedCommits() {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM git_commit WHERE repository_id = ?", Long.class, repository.getId()));
+                "SELECT count(*) FROM git.commit WHERE repository_id = ?", Long.class, repository.getId()));
     }
 
     /** GitHub's side: it answers what the request asks for, through the mapper of the application. */

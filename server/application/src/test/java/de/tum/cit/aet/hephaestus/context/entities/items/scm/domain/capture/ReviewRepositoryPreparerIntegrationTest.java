@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture;
 
-import static de.tum.cit.aet.hephaestus.context.connections.integrations.GitCredentialFixtures.signIn;
+import static de.tum.cit.aet.hephaestus.context.integrations.git.access.GitCredentialFixtures.signIn;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -20,12 +20,14 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.GitOperationException;
 import de.tum.cit.aet.hephaestus.context.evidence.fabric.FabricLayout;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitCredentials;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryLockManager;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryManager;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryProperties;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitTransportFixtures;
+import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitReviewRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitCredentials;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryLockManager;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryProperties;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitTransportFixtures;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -127,7 +129,7 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest implem
         when(git.isRepositoryCloned(any())).thenReturn(true);
         when(git.commitExists(any(), anyString())).thenReturn(true);
         when(git.reviewBase(any(), eq("b".repeat(40)), eq(HEAD))).thenReturn("b".repeat(40));
-        preparer = new ReviewRepositoryPreparer(git, stored, connections, credentials, providerLookup);
+        preparer = new GitReviewRepository(git, stored, connections, credentials, providerLookup);
     }
 
     @AfterEach
@@ -144,12 +146,12 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest implem
                 new FabricLayout(temporary.resolve("fabric").toString()),
                 GitTransportFixtures.simulator(upstream.getPort()),
                 new SimpleMeterRegistry());
-        var realPreparer = new ReviewRepositoryPreparer(git, stored, connections, credentials, providerLookup);
+        var realPreparer = new GitReviewRepository(git, stored, connections, credentials, providerLookup);
 
         var remote = realPreparer.remote(context.pinned(), context.work());
 
         assertThatThrownBy(() -> realPreparer.fetch(remote))
-                .isInstanceOf(GitRepositoryManager.GitOperationException.class)
+                .isInstanceOf(GitOperationException.class)
                 .hasCauseInstanceOf(InvalidRemoteException.class)
                 .hasRootCauseInstanceOf(NoRemoteRepositoryException.class);
     }

@@ -118,8 +118,8 @@ class ForeignKeyDirectionDatabaseTest {
             all.assertThat(uses.values())
                     .as("The schema has functions and keys")
                     .noneMatch(Set::isEmpty);
-            all.assertThat(TableUses.outsideItsTool(keys))
-                    .as("A key to a table of a tool starts in the schema of the tool. A tool's own key can name public")
+            all.assertThat(TableUses.outsideItsTool(TableUses.KEY, keys))
+                    .as("Tools can name public tables. Only a host can also reference its Git repositories and commits")
                     .isEmpty();
             all.assertThat(TableUses.acrossPlatform(uses, modules, schema))
                     .as("The platform uses no table of a module, and only the platform writes its own")

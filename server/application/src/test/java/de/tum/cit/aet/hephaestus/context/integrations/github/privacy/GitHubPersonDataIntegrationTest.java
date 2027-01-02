@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserReposit
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.ProviderErasure;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkPeople;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActorRows;
 import de.tum.cit.aet.hephaestus.context.privacy.scm.ScmPersonMirrorLookup;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataRows;
@@ -76,17 +77,14 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
                 "SELECT repository_id FROM github.pull_request t WHERE t.id=?", Long.class, authoredChange));
         long commit = id();
         jdbc.update("""
-                INSERT INTO git_commit (id,repository_id,sha,message,authored_at,committed_at,additions,deletions,
-                    changed_files,author_id) VALUES (?,?,?,'Patch',now(),now(),1,0,1,?)
-                """, commit, repository, "a".repeat(40), other);
+                INSERT INTO git.commit (id,repository_id,sha,message,authored_at,committed_at,additions,deletions,
+                    changed_files) VALUES (?,?,?,'Patch',now(),now(),1,0,1)
+                """, commit, repository, "a".repeat(40));
         jdbc.update(
                 "INSERT INTO github.pull_request_commit (pull_request_id,commit_id) VALUES (?,?)",
                 authoredChange,
                 commit);
-        jdbc.update("""
-                INSERT INTO commit_contributor (commit_id,user_id,role,name,email,ordinal)
-                VALUES (?,?,'AUTHOR','  Patch Writer  ','writer@example.org',0)
-                """, commit, other);
+        new GitActorRows(jdbc).add(commit, "AUTHOR", other, "  Patch Writer  ", "writer@example.org");
         transactions.executeWithoutResult(status -> {
             var change = List.of(authoredChange);
             var reviews = people.reviews(people.reviewsOf(change));
@@ -188,10 +186,12 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
                 .as("only the issue with their comment")
                 .containsExactly(tuple(issueItem, false));
 
+        long commit = id();
         jdbc.update("""
-                INSERT INTO git_commit (id,repository_id,sha,message,authored_at,committed_at,additions,deletions,
-                    changed_files,author_id) VALUES (?,?,?,'Patch',now(),now(),1,0,1,?)
-                """, id(), repository, "b".repeat(40), person);
+                INSERT INTO git.commit (id,repository_id,sha,message,authored_at,committed_at,additions,deletions,
+                    changed_files) VALUES (?,?,?,'Patch',now(),now(),1,0,1)
+                """, commit, repository, "b".repeat(40));
+        new GitActorRows(jdbc).add(commit, "AUTHOR", person, "Writer", "patch@example.org");
         assertThat(showing(recorded, transactions, workspace, scope))
                 .extracting(RecordedScmWork.Stored::itemId, RecordedScmWork.Stored::code)
                 .containsExactlyInAnyOrder(tuple(issueItem, false), tuple(repositoryItem, true));

@@ -6,32 +6,26 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.DataSource;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.GitOperationException;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryKey;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitAuthorResolver;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitContributor;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitContributorRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetails;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetailsPersister;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetailsPersister.Outcome;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.util.CommitUtils;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryManager;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.RepositoryFetchException;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.RepositoryKey;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CoAuthor;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitAuthorResolver;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitDetails;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRole;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActors;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.CommitDetailsPersister;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.CommitDetailsPersister.Outcome;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.RepositoryFetchException;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.Project;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRunLostException;
-import java.util.ArrayList;
 import java.util.EnumMap;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -48,20 +42,12 @@ public class GitLabCommitBackfillService {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabCommitBackfillService.class);
 
-    /**
-     * Matches a {@code Co-authored-by: Name <email>} trailer line. Case-insensitive
-     * to tolerate both {@code Co-authored-by:} and {@code Co-Authored-By:} variants
-     * that different clients emit.
-     */
-    private static final Pattern CO_AUTHORED_BY_PATTERN =
-            Pattern.compile("(?im)^\\s*co-authored-by:\\s*([^<]+?)\\s*<([^>]+)>\\s*$");
-
     private final SyncTargetProvider syncTargetProvider;
     private final GitRepositoryManager gitRepositoryManager;
     private final GitLabRepositoryFetch repositoryFetch;
     private final CommitRepository commitRepository;
     private final CommitDetailsPersister persister;
-    private final CommitContributorRepository contributorRepository;
+    private final GitActors contributorRepository;
     private final CommitAuthorResolver authorResolver;
 
     public GitLabCommitBackfillService(
@@ -69,7 +55,7 @@ public class GitLabCommitBackfillService {
             GitLabRepositoryFetch repositoryFetch,
             CommitRepository commitRepository,
             CommitDetailsPersister persister,
-            CommitContributorRepository contributorRepository,
+            GitActors contributorRepository,
             CommitAuthorResolver authorResolver,
             SyncTargetProvider syncTargetProvider,
             GitLabProjectAdmission admission) {
@@ -108,7 +94,7 @@ public class GitLabCommitBackfillService {
         RepositoryKey key = new RepositoryKey(scopeId, repoId);
         String repoName = sanitizeForLog(project.getPathWithNamespace());
         try {
-            String serverUrl = repositoryFetch.fetch(
+            repositoryFetch.fetch(
                     key, project.getPathWithNamespace(), read.connection().connectionId());
 
             Long serverId = project.getServerId();
@@ -116,11 +102,9 @@ public class GitLabCommitBackfillService {
                     scopeId,
                     DataSource.GRAPHQL_SYNC,
                     IdentityProviderType.GITLAB,
-                    sha -> CommitUtils.buildGitLabCommitUrl(serverUrl, project.getPathWithNamespace(), sha),
                     email -> authorResolver.resolveByEmail(email, serverId, IdentityProviderType.GITLAB),
                     (commit, details, authorId, committerId) -> {
-                        persistParents(repoId, details);
-                        upsertContributors(commit.getId(), details, authorId, committerId, serverId);
+                        upsertContributors(commit.getId(), details, serverId);
                     },
                     null);
             Map<Outcome, Integer> outcomes = new EnumMap<>(Outcome.class);
@@ -145,7 +129,7 @@ public class GitLabCommitBackfillService {
             return admission.current(read) ? SyncResult.completed(captured) : SyncResult.completed(0);
         } catch (RepositoryFetchException e) {
             throw e;
-        } catch (GitRepositoryManager.GitOperationException e) {
+        } catch (GitOperationException e) {
             log.error(
                     "Commit backfill failed (git operation): repoId={}, repoName={}, error={}",
                     repoId,
@@ -165,89 +149,14 @@ public class GitLabCommitBackfillService {
         }
     }
 
-    /**
-     * The REST-first path in {@link GitLabCommitSyncService} feeds the same columns from
-     * {@code parent_ids}; both derive the same values, so order does not matter. A root commit writes
-     * {@code parent_count = 0} so "no parents" is distinguishable from "not populated".
-     */
-    private void persistParents(Long repositoryId, CommitDetails details) {
-        List<String> parents = details.parentShas();
-        commitRepository.updateParentMetadataBySha(
-                repositoryId, details.sha(), parents.size(), parents.isEmpty() ? null : String.join(",", parents));
-    }
-
-    /**
-     * Writes contributor rows for the primary author, committer, and any
-     * {@code Co-authored-by:} trailers in the commit body.
-     *
-     * <p>Mirrors {@code CommitMetadataEnrichmentService} on the GitHub side:
-     * <ul>
-     *   <li>ordinal 0 / role {@code AUTHOR} — primary git author</li>
-     *   <li>ordinal 0 / role {@code COMMITTER} — git committer (same email as
-     *       author on most commits but distinct for merge/rebase/cherry-pick)</li>
-     *   <li>ordinal 1+ / role {@code CO_AUTHOR} — parsed from
-     *       {@code Co-authored-by: Name <email>} trailers, deduplicated on email
-     *       against the primary author</li>
-     * </ul>
-     */
-    private void upsertContributors(
-            Long commitId, CommitDetails info, @Nullable Long authorId, @Nullable Long committerId, Long serverId) {
-        if (info.authorEmail() != null && !info.authorEmail().isBlank()) {
-            contributorRepository.upsertContributor(
-                    commitId, authorId, CommitContributor.Role.AUTHOR.name(), info.authorName(), info.authorEmail(), 0);
-        }
-
-        if (info.committerEmail() != null && !info.committerEmail().isBlank()) {
-            contributorRepository.upsertContributor(
-                    commitId,
-                    committerId,
-                    CommitContributor.Role.COMMITTER.name(),
-                    info.committerName(),
-                    info.committerEmail(),
-                    0);
-        }
-
-        List<CoAuthor> coAuthors = parseCoAuthors(info.messageBody(), info.authorEmail());
+    /** Only the host knows which stored profile matches each trailer. */
+    private void upsertContributors(Long commitId, CommitDetails info, Long serverId) {
+        List<CoAuthor> coAuthors = CoAuthor.from(info.messageBody(), info.authorEmail());
         for (int i = 0; i < coAuthors.size(); i++) {
             CoAuthor ca = coAuthors.get(i);
             Long coAuthorUserId = authorResolver.resolveByEmail(ca.email(), serverId, IdentityProviderType.GITLAB);
             contributorRepository.upsertContributor(
-                    commitId, coAuthorUserId, CommitContributor.Role.CO_AUTHOR.name(), ca.name(), ca.email(), i + 1);
+                    commitId, coAuthorUserId, CommitRole.CO_AUTHOR.name(), ca.name(), ca.email(), i + 1);
         }
     }
-
-    /**
-     * Parse {@code Co-authored-by:} trailers out of a commit message body,
-     * lower-casing the email and deduplicating against the primary author's
-     * email so the primary author is never double-counted as a co-author.
-     */
-    private List<CoAuthor> parseCoAuthors(@Nullable String messageBody, @Nullable String primaryAuthorEmail) {
-        if (messageBody == null || messageBody.isBlank()) {
-            return List.of();
-        }
-
-        String primaryLower = primaryAuthorEmail != null ? primaryAuthorEmail.toLowerCase(Locale.ROOT) : null;
-        Set<String> seenEmails = new HashSet<>();
-        if (primaryLower != null) {
-            seenEmails.add(primaryLower);
-        }
-
-        List<CoAuthor> result = new ArrayList<>();
-        Matcher matcher = CO_AUTHORED_BY_PATTERN.matcher(messageBody);
-        while (matcher.find()) {
-            String name = matcher.group(1).trim();
-            String email = matcher.group(2).trim();
-            if (email.isEmpty()) {
-                continue;
-            }
-            String emailLower = email.toLowerCase(Locale.ROOT);
-            if (!seenEmails.add(emailLower)) {
-                continue;
-            }
-            result.add(new CoAuthor(name.isEmpty() ? null : name, email));
-        }
-        return result;
-    }
-
-    private record CoAuthor(@Nullable String name, String email) {}
 }

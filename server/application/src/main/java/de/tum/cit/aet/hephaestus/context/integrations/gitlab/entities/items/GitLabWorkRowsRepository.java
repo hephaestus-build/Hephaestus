@@ -163,11 +163,14 @@ interface GitLabWorkRowsRepository extends Repository<MergeRequest, Long> {
     @WorkspaceAgnostic("ToolWorkRows is asked only for work that the reader may open")
     // The mirror lists the commits. The stored commit names the account of the author and carries the erasure marks.
     @NativeQuery("""
-        SELECT c.sha, c.authored_text_erased OR c.author_erased, a.id, a.login, a.name, a.avatar_url, a.html_url
+        SELECT c.sha, c.text_erased OR coalesce(ga.erased, false), a.id, a.login, a.name, a.avatar_url, a.html_url
         FROM gitlab.merge_request w
-        JOIN git_commit c ON c.repository_id = w.project_id AND c.sha IN (:shas)
-        LEFT JOIN provider_user a ON a.id = c.author_id AND a.server_id = w.server_id AND a.login IS NOT NULL
-          AND NOT c.author_erased
+        JOIN git.commit c ON c.repository_id = w.project_id AND c.sha IN (:shas)
+        LEFT JOIN git.commit_actor ca ON ca.commit_id=c.id AND ca.role='AUTHOR'
+        LEFT JOIN git.actor ga ON ga.id=ca.actor_id
+        LEFT JOIN git.actor_account aa ON aa.actor_id=ga.id AND aa.until IS NULL
+        LEFT JOIN provider_user a ON a.id=aa.user_id AND a.server_id = w.server_id AND a.login IS NOT NULL
+          AND NOT ga.erased
           AND NOT public.person_identity_erased(a.server_id, a.provider_user_key, '')
         WHERE w.id = :sourceId
         """)

@@ -21,9 +21,9 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWritesF
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetails;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetailsPersister;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitDetails;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.CommitDetailsPersister;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryRepository;
@@ -597,7 +597,6 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                 target.getId(),
                 DataSource.WEBHOOK,
                 IdentityProviderType.GITHUB,
-                value -> value,
                 email -> null,
                 (commit, captured, author, committer) -> monitors.saveAndFlush(connectedRepository(target, copy, 42)),
                 null);

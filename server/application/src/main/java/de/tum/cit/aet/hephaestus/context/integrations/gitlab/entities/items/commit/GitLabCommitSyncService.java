@@ -9,11 +9,9 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitAuthorResolver;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitContributor;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitContributorRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitObservation;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitAuthorResolver;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitObservation;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabCalls;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabReadTarget;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.Project;
@@ -23,7 +21,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -58,7 +55,6 @@ public class GitLabCommitSyncService {
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
 
     private final CommitRepository commitRepository;
-    private final CommitContributorRepository contributorRepository;
     private final CommitAuthorResolver authorResolver;
     private final GitLabCalls gitlab;
     private final ApplicationEventPublisher eventPublisher;
@@ -66,13 +62,11 @@ public class GitLabCommitSyncService {
 
     public GitLabCommitSyncService(
             CommitRepository commitRepository,
-            CommitContributorRepository contributorRepository,
             CommitAuthorResolver authorResolver,
             GitLabCalls gitlab,
             ApplicationEventPublisher eventPublisher,
             GitLabProjectAdmission admission) {
         this.commitRepository = commitRepository;
-        this.contributorRepository = contributorRepository;
         this.authorResolver = authorResolver;
         this.gitlab = gitlab;
         this.eventPublisher = eventPublisher;
@@ -179,7 +173,6 @@ public class GitLabCommitSyncService {
     private void processCommit(Map<String, Object> commitData, Project project, Long serverId, Long scopeId) {
         String sha = (String) commitData.get("id");
         String message = (String) commitData.get("message");
-        String webUrl = (String) commitData.get("web_url");
         String authorName = (String) commitData.get("author_name");
         String authorEmail = (String) commitData.get("author_email");
         String committerName = (String) commitData.get("committer_name");
@@ -206,67 +199,25 @@ public class GitLabCommitSyncService {
                 sha,
                 headline,
                 body,
-                webUrl,
                 authoredAt,
                 committedAt,
-                new CommitObservation.Actor(authorId, authorEmail),
-                new CommitObservation.Actor(committerId, committerEmail));
+                new CommitObservation.Actor(authorId, authorEmail, authorName),
+                new CommitObservation.Actor(committerId, committerEmail, committerName));
         observation.storeEmailResolvedCommit(commitRepository);
 
-        // Persist parent metadata when the REST payload includes parent_ids.
-        // Matches GitHub's CommitMetadataEnrichmentService which backfills the
-        // same columns via GraphQL Commit.parents.
-        Integer parentCount = null;
-        String parentShas = null;
-        Object parentIdsField = commitData.get("parent_ids");
-        if (parentIdsField instanceof List<?> parentIdsList) {
-            List<String> parentShasList = new ArrayList<>(parentIdsList.size());
-            for (Object pid : parentIdsList) {
-                if (pid instanceof String s && !s.isBlank()) {
-                    parentShasList.add(s);
-                }
-            }
-            parentCount = parentShasList.size();
-            if (!parentShasList.isEmpty()) {
-                parentShas = String.join(",", parentShasList);
-            }
-        }
-        if (parentCount != null) {
-            commitRepository.updateParentMetadataBySha(project.getId(), sha, parentCount, parentShas);
-        }
-
-        // Upsert primary author contributor
-        if (authorEmail != null) {
-            contributorRepository.upsertContributor(
-                    commitRepository
-                            .findByShaAndRepositoryId(sha, project.getId())
-                            .map(c -> c.getId())
-                            .orElseThrow(),
-                    authorId,
-                    CommitContributor.Role.AUTHOR.name(),
-                    authorName,
-                    authorEmail,
-                    0);
-        }
-
-        // Upsert committer contributor (if different from author)
-        if (committerEmail != null && !committerEmail.equals(authorEmail)) {
-            contributorRepository.upsertContributor(
-                    commitRepository
-                            .findByShaAndRepositoryId(sha, project.getId())
-                            .map(c -> c.getId())
-                            .orElseThrow(),
-                    committerId,
-                    CommitContributor.Role.COMMITTER.name(),
-                    committerName,
-                    committerEmail,
-                    0);
+        if (commitData.get("parent_ids") instanceof List<?> parents) {
+            var shas = parents.stream()
+                    .filter(String.class::isInstance)
+                    .map(String.class::cast)
+                    .filter(parent -> !parent.isBlank())
+                    .toArray(String[]::new);
+            if (shas.length == parents.size()) commitRepository.storeParentsBySha(project.getId(), sha, shas);
         }
 
         // Publish CommitCreated event for newly created commits
         if (isNew) {
             commitRepository.findByShaAndRepositoryId(sha, project.getId()).ifPresent(commit -> {
-                ScmEventPayload.CommitData commitPayload = ScmEventPayload.CommitData.from(commit);
+                ScmEventPayload.CommitData commitPayload = commit.eventData();
                 EventContext context = new EventContext(
                         UUID.randomUUID(),
                         Instant.now(),

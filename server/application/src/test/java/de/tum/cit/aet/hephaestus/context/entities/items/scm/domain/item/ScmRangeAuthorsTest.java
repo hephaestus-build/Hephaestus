@@ -13,14 +13,16 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ReviewRepositoryPreparer.PreparedReview;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmContributorQueryRepository.AddressLink;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmContributorQueryRepository.AddressOwner;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmRangeAuthors.People;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitAuthorResolver;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.ToolAddressRules;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryManager;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryManager.CommitSignature;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.RepositoryKey;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryKey;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitAuthorResolver;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.ToolAddressRules;
+import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitContributorQuery;
+import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitContributorQuery.AddressLink;
+import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitContributorQuery.AddressOwner;
+import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitRangeAuthors;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager.CommitSignature;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.commit.GitHubCommitAddressRules;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.commit.GitLabCommitAddressRules;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -58,7 +60,7 @@ class ScmRangeAuthorsTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        var queries = mock(ScmContributorQueryRepository.class);
+        var queries = mock(GitContributorQuery.class);
         lenient().when(queries.providerOf(REPOSITORY)).thenReturn(PROVIDER);
         lenient().when(queries.commitLinks(anyLong(), any())).thenAnswer(call -> List.copyOf(links));
         lenient()
@@ -74,7 +76,7 @@ class ScmRangeAuthorsTest extends BaseUnitTest {
                         PROVIDER, IdentityProviderType.GITHUB, "https://github.com")));
         // Mockito answers 0 for a Long that may be null.
         lenient().when(resolver.resolveByEmail(any(), any(), any())).thenReturn(null);
-        authors = new ScmRangeAuthors(
+        authors = new GitRangeAuthors(
                 git,
                 queries,
                 resolver,

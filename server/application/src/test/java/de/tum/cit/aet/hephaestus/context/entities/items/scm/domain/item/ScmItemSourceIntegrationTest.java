@@ -45,8 +45,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorR
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.DataSource;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmContributorQueryRepository.AddressLink;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmContributorQueryRepository.AddressOwner;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
@@ -65,9 +63,13 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolWorkPeople.Part;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkPeople;
 import de.tum.cit.aet.hephaestus.context.evidence.ReadVersions;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.Commit;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitContributorRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.Commit;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActorRows;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActors;
+import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitContributorQuery;
+import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitContributorQuery.AddressLink;
+import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitContributorQuery.AddressOwner;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.subissue.GitHubSubIssueSyncService;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.commit.MergeRequestCommitRepository;
@@ -231,10 +233,10 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     private CommitRepository commits;
 
     @Autowired
-    private CommitContributorRepository contributors;
+    private GitActors contributors;
 
     @Autowired
-    private ScmContributorQueryRepository contributorQueries;
+    private GitContributorQuery contributorQueries;
 
     @Autowired
     private WorkPeople workPeople;
@@ -1686,11 +1688,12 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         retainCustody(known, copy(fixture, author).withMadeChange(true));
 
         // Neither a commit without a message nor an erased committer takes an author off the change.
-        jdbc.update("UPDATE git_commit SET message=?,committer_erased=? WHERE id=?", "", true, commitId);
+        new GitActorRows(jdbc).erase(commitId, "COMMITTER");
+        jdbc.update("UPDATE git.commit SET message=? WHERE id=?", "", commitId);
         assertThat(sourceAccess.partlyErased(List.of(pullRef))).isEmpty();
         assertThat(deliverable(earlier)).isTrue();
 
-        jdbc.update("UPDATE git_commit SET authored_text_erased=? WHERE id=?", true, commitId);
+        jdbc.update("UPDATE git.commit SET text_erased=? WHERE id=?", true, commitId);
         var submitted = recordedReview(fixture, pullRef);
         assertThat(sourceAccess.partlyErased(List.of(pullRef, submitted, recordedPullRequest(fixture, 42))))
                 .containsExactlyInAnyOrder(pullRef, submitted);
@@ -1767,7 +1770,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(stored(own)).isFalse();
         assertThat(stored(ofAnother)).isTrue();
         assertThat(jdbc.queryForList(
-                        "SELECT authored_text_erased FROM git_commit WHERE repository_id=? ORDER BY sha",
+                        "SELECT text_erased FROM git.commit WHERE repository_id=? ORDER BY sha",
                         Boolean.class,
                         fixture.repository().id()))
                 .containsExactly(true, false);
@@ -1777,11 +1780,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     private ReviewCheck committedBy(
             Fixture fixture, ItemRef pullRef, String digit, ProviderUser committer, String authorEmail) {
         var commit = commit(fixture, digit, null, committer);
-        jdbc.update(
-                "UPDATE git_commit SET author_email=?,committer_email=? WHERE id=?",
-                authorEmail,
-                "person@example.com",
-                commit.getId());
+        var actors = new GitActorRows(jdbc);
+        actors.address(commit.getId(), "AUTHOR", authorEmail);
+        actors.address(commit.getId(), "COMMITTER", "person@example.com");
         contains(pullRef, commit.getId());
         return checkOn(fixture, pullRef, person(fixture, "developer-" + digit));
     }
@@ -1947,8 +1948,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         commit.setAuthoredAt(Instant.now());
         commit.setCommittedAt(Instant.now());
         commit.setRepositoryId(fixture.repository().id());
-        commit.setAuthor(author);
         Long commitId = commits.saveAndFlush(commit).getId();
+        contributors.upsertContributor(commitId, author.getId(), "AUTHOR", author.getLogin(), "", 0);
         contains(pullRef, commitId);
         return commitId;
     }
@@ -2683,14 +2684,18 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var committer = person(fixture, "committer");
         var coAuthor = person(fixture, "co-author");
         var commit = commit(fixture, "7", author, committer);
-        commit.setAuthorEmail("Author-" + address);
-        commit.setCommitterEmail("Committer-" + address);
+        contributors.upsertContributor(
+                commit.getId(), author.getId(), "AUTHOR", author.getLogin(), "Author-" + address, 0);
+        contributors.upsertContributor(
+                commit.getId(), committer.getId(), "COMMITTER", committer.getLogin(), "Committer-" + address, 0);
         commits.saveAndFlush(commit);
         contributors.upsertContributor(commit.getId(), coAuthor.getId(), "CO_AUTHOR", "C", "Co-" + address, 1);
         contributors.upsertContributor(commit.getId(), null, "CO_AUTHOR", "D", "unlinked-" + address, 2);
         var fork = fixture(IdentityProviderType.GITHUB);
-        var elsewhere = commit(fork, "7", person(fork, "other"), null);
-        elsewhere.setAuthorEmail("author-" + address);
+        var other = person(fork, "other");
+        var elsewhere = commit(fork, "7", other, null);
+        contributors.upsertContributor(
+                elsewhere.getId(), other.getId(), "AUTHOR", other.getLogin(), "author-" + address, 0);
         commits.saveAndFlush(elsewhere);
 
         assertThat(contributorQueries.commitLinks(fixture.repository().id(), new String[] {commit.getSha()}))
@@ -2722,13 +2727,13 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
         // After a force push the link to the replaced commit stays, and the new head has none.
         var pushed = commit(fixture, "a", person(fixture, "second"), null);
-        jdbc.update("UPDATE git_commit SET author_id = ? WHERE id = ?", null, pushed.getId());
+        new GitActorRows(jdbc).unlink(pushed.getId(), "AUTHOR");
         jdbc.update("UPDATE gitlab.merge_request SET head_sha = ? WHERE id = ?", pushed.getSha(), pullId);
         assertThat(mergeRequestCommits.findIidsWithUnlinkedAuthors(repositoryId, updated, later))
                 .containsExactly("41");
         jdbc.update("UPDATE gitlab.merge_request SET head_sha = ? WHERE id = ?", head.getSha(), pullId);
 
-        jdbc.update("UPDATE git_commit SET author_id = ? WHERE id = ?", null, head.getId());
+        new GitActorRows(jdbc).unlink(head.getId(), "AUTHOR");
         assertThat(mergeRequestCommits.findIidsWithUnlinkedAuthors(repositoryId, updated, updated))
                 .isEmpty();
         assertThat(mergeRequestCommits.findIidsWithUnlinkedAuthors(repositoryId, later, later))
@@ -2756,8 +2761,10 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var coAuthor = person(fixture, "co-author");
         var profile = person(fixture, "profile");
         var commit = commit(fixture, "7", author, committer);
-        commit.setAuthorEmail("Owned-" + address);
-        commit.setCommitterEmail("Owned-" + address);
+        contributors.upsertContributor(
+                commit.getId(), author.getId(), "AUTHOR", author.getLogin(), "Owned-" + address, 0);
+        contributors.upsertContributor(
+                commit.getId(), committer.getId(), "COMMITTER", committer.getLogin(), "Owned-" + address, 0);
         commits.saveAndFlush(commit);
         contributors.upsertContributor(commit.getId(), coAuthor.getId(), "CO_AUTHOR", "C", "Owned-" + address, 1);
         profile.setEmail("Owned-" + address);
@@ -2767,7 +2774,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         stranger.setEmail("owned-" + address);
         users.saveAndFlush(stranger);
         var foreign = commit(elsewhere, "7", stranger, null);
-        foreign.setAuthorEmail("owned-" + address);
+        contributors.upsertContributor(
+                foreign.getId(), stranger.getId(), "AUTHOR", stranger.getLogin(), "owned-" + address, 0);
         commits.saveAndFlush(foreign);
 
         assertThat(contributorQueries.addressOwners(
@@ -2819,9 +2827,12 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         commit.setAuthoredAt(Instant.now());
         commit.setCommittedAt(Instant.now());
         commit.setRepositoryId(fixture.repository().id());
-        if (author != null) commit.setAuthor(author);
-        if (committer != null) commit.setCommitter(committer);
-        return commits.saveAndFlush(commit);
+        commits.saveAndFlush(commit);
+        if (author != null)
+            contributors.upsertContributor(commit.getId(), author.getId(), "AUTHOR", author.getLogin(), "", 0);
+        if (committer != null)
+            contributors.upsertContributor(commit.getId(), committer.getId(), "COMMITTER", committer.getLogin(), "", 0);
+        return commit;
     }
 
     private ItemRef recordedPullRequest(Fixture fixture) {

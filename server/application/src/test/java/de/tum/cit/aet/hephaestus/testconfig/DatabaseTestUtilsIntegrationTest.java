@@ -79,7 +79,7 @@ class DatabaseTestUtilsIntegrationTest extends BaseIntegrationTest {
         assertThat(administratorJdbc().queryForList("""
                         SELECT tgrelid::regclass || '.' || tgname FROM pg_catalog.pg_trigger
                         WHERE tgenabled IN ('A', 'R') AND tgtype & 8 <> 0
-                          AND tgfoid <> 'git_repository_goes_with_its_tool()'::regprocedure
+                          AND tgfoid <> 'git.repository_goes_with_its_tool()'::regprocedure
                         """, String.class))
                 .as("DELETE triggers with ENABLE ALWAYS or ENABLE REPLICA; TestDatabaseEraser must handle their tables")
                 .isEmpty();

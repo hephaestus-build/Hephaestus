@@ -35,7 +35,7 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
             // The receipt of an erased organization, without a name. It outlives each workspace of the organization.
             "organization_erasure",
             // What git knows of a repository, once for the instance: only the tool's ID of it, no name and no content.
-            "git_repository",
+            "git.repository",
             "shedlock",
             // The instance's one restore barrier row: a restore holds the sends of every workspace.
             "restore_barrier",

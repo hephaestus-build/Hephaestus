@@ -227,7 +227,27 @@ class TableUsesTest {
         uses.add(new Borders.Use(name("mentoring.Mentor"), "reviews.dispute"));
         uses.add(new Borders.Use("feedback", "reviews.finding"));
 
-        assertThat(TableUses.outsideItsTool(uses)).containsExactlyInAnyOrderElementsOf(refused);
+        assertThat(TableUses.outsideItsTool(TableUses.READS, uses)).containsExactlyInAnyOrderElementsOf(refused);
+    }
+
+    @Test
+    void shouldLetOnlyTheHostsJoinTheirWorkToGitAndNeverWriteItsTables() {
+        var host = new Borders.Use(name("context.integrations.github.entities.items.PullRequests"), "git.commit");
+        var other = new Borders.Use(name("context.integrations.slack.queries.Messages"), "git.commit");
+        var queue = new Borders.Use(name("context.integrations.gitlab.sync.Job"), "git.account_question");
+        var uses = Set.of(host, other, queue);
+        assertThat(TableUses.outsideItsTool(TableUses.READS, uses)).containsExactlyInAnyOrder(other, queue);
+        assertThat(TableUses.outsideItsTool(TableUses.WRITES, uses)).containsExactlyInAnyOrderElementsOf(uses);
+        var wrong = new Borders.Use("github.commit", "git.actor");
+        var unrelated = new Borders.Use("gitlab.issue", "git.commit");
+        assertThat(TableUses.outsideItsTool(
+                        TableUses.KEY,
+                        Set.of(
+                                wrong,
+                                unrelated,
+                                new Borders.Use("gitlab.merge_request_commit", "git.commit"),
+                                new Borders.Use("github.repository", "git.repository"))))
+                .containsExactlyInAnyOrder(wrong, unrelated);
     }
 
     @Test

@@ -43,7 +43,7 @@ class ScmRestrictedIdentitySweepTest extends BaseUnitTest {
         var mapper = JsonMapper.shared();
         var sweep = new ScmRestrictedIdentitySweep(
                 mock(),
-                new ScmPersonDataCatalog(mock(), mapper, mock(), mock()),
+                new ScmPersonDataCatalog(mock(), mapper),
                 new ItemEventPersonDataCatalog(mock(), mapper),
                 List.of(),
                 mock(),

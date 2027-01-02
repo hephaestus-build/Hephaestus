@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item;
 
-import static de.tum.cit.aet.hephaestus.context.connections.integrations.GitCredentialFixtures.signIn;
+import static de.tum.cit.aet.hephaestus.context.integrations.git.access.GitCredentialFixtures.signIn;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -36,22 +36,24 @@ import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.IssueMentions;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.LinkedWorkItemContentSource;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ReviewRepositoryPreparer;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.GitOperationException;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncContextProvider.SyncContext;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncTargetTestBuilder;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitAddressRules;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitAuthorResolver;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetails;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitCredentials;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryManager;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryManager.CommitSignature;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryManager.GitOperationException;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.RepositoryFetchException;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitAddressRules;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitAuthorResolver;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitDetails;
+import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitContributorQuery;
+import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitRangeAuthors;
+import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitReviewRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitCredentials;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager.CommitSignature;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.RepositoryFetchException;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabGraphQlClientProvider;
@@ -176,7 +178,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     private IssueEvidenceVersion issueVersions;
 
     @Autowired
-    private ScmContributorQueryRepository contributorQueries;
+    private GitContributorQuery contributorQueries;
 
     @Autowired
     private CommitAuthorResolver authorResolver;
@@ -245,11 +247,11 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     private Pipeline pipeline(GitRepositoryManager git) {
         var stored = context.getBean(StoredWorkReader.class);
         var access = new ScmRepositoryAccess(sourceConnections, stored, providerLookup);
-        var preparer = new ReviewRepositoryPreparer(git, stored, sourceConnections, credentials, providerLookup);
+        var preparer = new GitReviewRepository(git, stored, sourceConnections, credentials, providerLookup);
         // Built on the provider double, so that both read this test's mirror rather than a disabled one.
-        var linked = new LinkedWorkItemContentSource(git);
+        var linked = new LinkedWorkItemContentSource(preparer);
         var workLookup = new ScmWorkLookup(stored, items, List.of(discussionReader()), discussionMeters);
-        var rangeAuthors = new ScmRangeAuthors(git, contributorQueries, authorResolver, providerLookup, addressRules);
+        var rangeAuthors = new GitRangeAuthors(git, contributorQueries, authorResolver, providerLookup, addressRules);
         var capture = new ScmWorkCapture(
                 linked,
                 new ScmCaptureContributors(users, consent, rangeAuthors),

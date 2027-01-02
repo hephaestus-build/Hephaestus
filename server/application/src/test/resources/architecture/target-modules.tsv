@@ -51,10 +51,6 @@ context.connections.integrations.AuthMode	Connections	published
 context.connections.integrations.ConnectionVersion	Connections	published
 context.connections.integrations.DisconnectEffects	Connections	published
 context.connections.integrations.EventRouter	Connections	published
-context.connections.integrations.GitAccess	Connections	published
-context.connections.integrations.GitCredential	Connections	published
-context.connections.integrations.GitCredentialSource	Connections	published
-context.connections.integrations.GitRefusal	Connections	published
 context.connections.integrations.Integration	Connections	published
 context.connections.integrations.IntegrationSync	Connections	published
 context.connections.integrations.ItemContent	Connections	published

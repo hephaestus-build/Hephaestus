@@ -26,7 +26,7 @@ enum JournalIdSequence {
             "tool_row",
             "public.tool_row_id_seq",
             List.of("repositoryId", "monitorId"),
-            List.of("public.git_repository", "gitlab.connected_project", "github.connected_repository")),
+            List.of("git.repository", "gitlab.connected_project", "github.connected_repository")),
     ITEM("item", "itemId"),
     /** The table moved to the schema of Slack. Its mark keeps the name that stored facts give the sequence. */
     SLACK_MESSAGE("slack_message", "slack.message_id_seq", List.of("messageId"), List.of("slack.message")),
