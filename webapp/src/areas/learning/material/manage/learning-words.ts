@@ -3,7 +3,7 @@ import { Archive, CircleCheck, CircleDashed } from "lucide-react";
 import type { StatusDefs } from "@/components/patterns/status/status-def";
 import { andList, capitalise, countOf } from "@/lib/text";
 
-import type { LearningKind, LearningRef, LearningState, ManagedEntry } from "./learning-api";
+import type { LearningRef, LearningState, ManagedEntry } from "./learning-api";
 
 /** The Manage pages show the badge of a state that hides an entry from members, and none for `ACTIVE`. */
 export const LEARNING_STATE_DEFS: StatusDefs<LearningState> = {
@@ -29,7 +29,7 @@ export const LEARNING_STATE_DEFS: StatusDefs<LearningState> = {
 };
 
 /** "Competency" or "Practice". A kind that this build does not name shows by its name. */
-export function learningKindName(kind: LearningKind): string {
+export function learningKindName(kind: string): string {
 	if (kind === "COMPETENCY") {
 		return "Competency";
 	}
@@ -52,4 +52,11 @@ export function learningPlace(entry: ManagedEntry): string {
 	return isInUse(entry) && !entry.competencies.some(isInUse)
 		? `${place} Members find it under Other.`
 		: place;
+}
+
+/** The competencies of a workspace in its order. */
+export function competenciesOf(entries: readonly ManagedEntry[]): ManagedEntry[] {
+	return entries
+		.filter(({ kind }) => kind === "COMPETENCY")
+		.sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
 }

@@ -432,6 +432,27 @@ export const LoadError = meta.story({
 	},
 });
 
+const onRefresh = fn();
+
+/** A later read failed. The page keeps the last list that it read, and says that it can be old. */
+export const RefreshFailed = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			entries: managedEntries,
+			refreshFailure: { error: { status: 500 }, pending: false, onRetry: onRefresh },
+		},
+	},
+	play: async ({ canvas, userEvent }) => {
+		const alert = canvas.getByText("We could not refresh this list").closest("[data-slot=alert]");
+		await expect(alert).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Ask early when you are stuck" })).toBeVisible();
+
+		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
+		await expect(onRefresh).toHaveBeenCalledOnce();
+	},
+});
+
 /** The server refuses a reader who is no admin of this workspace. Retry would not change that. */
 export const NoPermission = meta.story({
 	args: { state: { status: "error", error: { status: 403 }, pending: false, onRetry: fn() } },

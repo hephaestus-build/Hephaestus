@@ -41,6 +41,7 @@ export const PROBLEM_TYPE_SLUGS = [
 	"concurrent-modification",
 	"csrf-token-rejected",
 	"journal-pending",
+	"learning-entry-in-use",
 	"pairing-unavailable",
 	"passkey-required",
 	"research-too-few-participants",

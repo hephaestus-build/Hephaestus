@@ -104,8 +104,11 @@ export interface LearningEntryManagePageProps {
 	}>;
 	versions: EntryVersionListProps["state"];
 	readingVersion: EntryVersionListProps["reading"];
-	/** Not read for an entry that was never published and that nothing names: its section does not show. */
-	checkedBy: EntryCheckedByProps["state"];
+	/**
+	 * Not read for an entry that was never published and that nothing names: its section does not show.
+	 * `null` while the API has no read of the questions: then no entry has the section.
+	 */
+	checkedBy: EntryCheckedByProps["state"] | null;
 	workflowLink: EntryCheckedByProps["workflowLink"];
 	/** Every competency of the workspace, for the choice of a practice. */
 	competencies: readonly LearningRef[];
@@ -211,7 +214,7 @@ export function LearningEntryManagePage({
 				versionPending={pendingVersion !== null}
 				{...page}
 			/>
-			{(entry.state !== "DRAFT" || entry.namedBy.length > 0) && (
+			{checkedBy !== null && (entry.state !== "DRAFT" || entry.namedBy.length > 0) && (
 				<EntryCheckedBy entry={entry} state={checkedBy} workflowLink={workflowLink} />
 			)}
 			<EntryVersionList

@@ -1,87 +1,53 @@
-import type { AccountRef } from "@/api/types.gen";
+import type {
+	AccountRef,
+	CatalogItem as CatalogItemAnswer,
+	CatalogRef as CatalogRefAnswer,
+	LearningContent,
+	LearningRef as LearningRefAnswer,
+	LearningRelease,
+	LearningVersion,
+	LearningVersionText,
+	ManagedLearningEntry,
+	OfferedLearning as OfferedLearningAnswer,
+	ShownPicture as ShownPictureAnswer,
+	ShownText as ShownTextAnswer,
+} from "@/api/types.gen";
+
+export type { LearningKind, LearningPicture, LearningState } from "@/api/types.gen";
+/** The text of an entry: what a draft holds, and what a version published. */
+export type DraftContent = LearningContent;
+/** A published text in the list of versions, without its page and its pictures. */
+export type EntryVersion = LearningVersion;
+/** The whole text of one version. */
+export type EntryVersionText = LearningVersionText;
 
 /**
- * The shapes that the Learning API answers with, until the generated client has them. Then this file
- * goes, and its readers take the types from `@/api/types.gen`.
+ * An answer with every field that the server always sends. The API description leaves the fields of
+ * `LearningRef`, `CatalogRef`, `LearningRelease` and `ShownPicture` optional, and the server omits
+ * none of them. This type and `always` go when the description says so.
  */
+type Always<T> = T extends AccountRef | Date | null | undefined
+	? T
+	: T extends (infer Item)[]
+		? Always<Item>[]
+		: T extends object
+			? { [Key in keyof T]-?: Always<T[Key]> }
+			: T;
 
-/** `COMPETENCY` or `PRACTICE`. A later server can send a kind that this build does not name: show it by its name. */
-export type LearningKind = string;
-
-/** `DRAFT`: never published. */
-export type LearningState = "DRAFT" | "ACTIVE" | "ARCHIVED";
-
-export interface LearningRef {
-	key: string;
-	kind: LearningKind;
-	name: string;
-	state: LearningState;
+export function always<T>(answer: T) {
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The comment of `Always` says what the API description lacks.
+	return answer as Always<T>;
 }
 
-export interface DraftInfo {
-	revision: number;
-	updatedAt: Date;
-	updatedBy: AccountRef | null;
-}
+export type LearningRef = Always<LearningRefAnswer>;
 
 /** What names an entry. While this list has a value, the server refuses to delete the entry. */
 export type LearningEntryUse = "CRITERION" | "CHECK" | "FINDING";
 
-export interface ManagedEntry extends LearningRef {
-	/** Of a competency in the workspace. `null` for material: its place is in each competency. */
-	position: number | null;
-	/** `CHANGED_HERE`: it came from the catalog, and the workspace has another text now. */
-	origin: "OWN" | "CATALOG" | "CHANGED_HERE";
-	/** The catalog has a newer text. */
-	releaseOffered: boolean;
-	/**
-	 * The version in use, or `null` for an entry that was never published. The server takes it with
-	 * the first save of a draft, with the use of a version and with the delete, and it refuses if
-	 * another version is in use by then.
-	 */
-	currentVersion: number | null;
-	draft: DraftInfo | null;
-	/** Only a competency has a mark. */
-	icon: string | null;
-	color: string | null;
-	/** Of a competency: in order, every state. */
-	material: LearningRef[];
-	/** Of material: every state. */
-	competencies: LearningRef[];
+export type ManagedEntry = Always<ManagedLearningEntry> & {
+	/** The API does not send it yet, so `useManagedEntries` answers an empty list. */
 	namedBy: LearningEntryUse[];
-}
-
-/** The page names a picture by its file name: `![description](fix-order.svg)`. */
-export interface LearningPicture {
-	fileName: string;
-	svg: string;
-}
-
-/** The text of an entry: what a draft holds, and what a version published. */
-export interface DraftContent {
-	name: string;
-	summary: string;
-	page: string | null;
-	pictures: LearningPicture[];
-}
-
-/** A published text in the list of versions, without its page and its pictures. */
-export interface EntryVersion {
-	name: string;
-	summary: string;
-	number: number;
-	publishedAt: Date;
-	createdBy: AccountRef | null;
-	/** Members see this version. */
-	current: boolean;
-	fromCatalog: boolean;
-	sourceCommit: string | null;
-}
-
-/** The whole text of one version. */
-export interface EntryVersionText extends DraftContent {
-	number: number;
-}
+};
 
 /**
  * Why the server refused to save or publish a draft. `CHANGED`: another admin saved the draft since
@@ -94,77 +60,24 @@ export interface DraftConflict {
 }
 
 /** A picture as the server shows it. The same digest means the same drawing. */
-export interface ShownPicture extends LearningPicture {
-	digest: string;
-}
-
+export type ShownPicture = Always<ShownPictureAnswer>;
 /** A text to read and to compare: of the catalog, or the one that members see. */
-export interface ShownText {
-	name: string;
-	summary: string;
-	page: string | null;
-	pictures: ShownPicture[];
-}
-
+export type ShownText = Always<ShownTextAnswer>;
 /**
  * A new text of the catalog for an entry that the workspace took. The admin takes it as a whole or
  * keeps the text of the workspace. Only an entry that is not archived has one.
  */
-export interface Release {
-	key: string;
-	kind: LearningKind;
-	/** The text that members see now. */
-	current: ShownText;
-	/** The text of the catalog that `current` started from. */
-	base: ShownText;
-	offered: ShownText;
-	/** `current` is no longer `base`. */
-	changedHere: boolean;
-	/** Both decisions send these two back. The server refuses if one of them changed since. */
-	currentVersion: number;
-	offeredTag: string;
-	/** Taking the new text leaves the draft as it is. */
-	hasDraft: boolean;
-}
-
+export type Release = Always<LearningRelease>;
 /** An entry that the catalog offers to the workspace. */
-export interface CatalogRef {
-	key: string;
-	kind: LearningKind;
-	name: string;
-	/** The workspace has it, in any state. */
-	taken: boolean;
-	/** The workspace has an entry of its own with this key. The server refuses to take this one. */
-	keyInUse: boolean;
-}
-
-export interface CatalogItem extends CatalogRef {
-	summary: string;
-	/** Only a competency has a mark. */
-	icon: string | null;
-	color: string | null;
-	/** Of a competency: in order. */
-	material: CatalogRef[];
-}
-
+export type CatalogRef = Always<CatalogRefAnswer>;
+export type CatalogItem = Always<CatalogItemAnswer>;
 /** The whole text of one entry of the catalog, before or after the workspace takes it. */
-export interface OfferedLearning extends Omit<CatalogRef, "name"> {
-	/** Only a competency has a mark. */
-	icon: string | null;
-	color: string | null;
-	text: ShownText;
-	/**
-	 * Stands for this text and the texts of its material. The take sends it back, and the server
-	 * refuses if the catalog changed one of them since.
-	 */
-	offeredTag: string;
-	/** Of a competency: in order. */
-	material: CatalogRef[];
-}
+export type OfferedLearning = Always<OfferedLearningAnswer>;
 
 /**
  * A question of a Workflow that names an entry. `BASED_ON`: the question rests on the text of the
  * entry. `RELEVANT_TO`: the entry helps to understand the question. A question with both comes twice.
+ * The API has no read of them yet.
  */
 export interface EntryCriterion {
 	criterionId: number;

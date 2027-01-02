@@ -1,7 +1,6 @@
 import { Library, MoreHorizontal, Plus } from "lucide-react";
 import { type ReactElement, useId, useState } from "react";
 
-import { PracticeListSkeleton } from "@/areas/learning/catalog/adoption/admin/PracticeSkeletons";
 import { GroupVisualPicker } from "@/areas/learning/material/admin/GroupVisualPicker";
 import {
 	type CatalogEntryMoveActions,
@@ -34,13 +33,15 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { SearchInput } from "@/components/ui/input-group";
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item";
 import { LoadingRegion } from "@/components/ui/loading-region";
+import { Skeleton } from "@/components/ui/skeleton";
 import { accountName } from "@/domain/people/account-name";
 import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import type { PanelState } from "@/lib/panel-state";
 import { andList, nameOrder } from "@/lib/text";
+import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
 import type { LearningRef, ManagedEntry } from "./learning-api";
-import { LEARNING_STATE_DEFS, learningPlace } from "./learning-words";
+import { competenciesOf, LEARNING_STATE_DEFS, learningPlace } from "./learning-words";
 import { type ListChange, MaterialCompetenciesDialog } from "./MaterialCompetenciesDialog";
 
 export interface LearningManagePending {
@@ -51,7 +52,11 @@ export interface LearningManagePending {
 }
 
 export interface LearningManagePageProps {
-	state: PanelState<{ entries: readonly ManagedEntry[] }>;
+	state: PanelState<{
+		entries: readonly ManagedEntry[];
+		/** Set when the latest read failed, so `entries` are the last known ones. */
+		refreshFailure?: RefreshFailure;
+	}>;
 	pending: LearningManagePending;
 	/** What the admin typed to find a competency or a practice by its name. The route keeps it in the address. */
 	nameFilter: string;
@@ -121,7 +126,11 @@ export function LearningManagePage({
 			/>
 			{state.status === "loading" && (
 				<LoadingRegion role="region" label="Loading competencies and practices">
-					<PracticeListSkeleton rows={5} />
+					<div className="space-y-2">
+						{LOADING_ROWS.map((row) => (
+							<Skeleton key={row} className="h-16 w-full" />
+						))}
+					</div>
 				</LoadingRegion>
 			)}
 			{state.status === "error" && (
@@ -131,6 +140,9 @@ export function LearningManagePage({
 					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
+			)}
+			{state.status === "ready" && state.refreshFailure !== undefined && (
+				<QueryErrorAlert title="We could not refresh this list" {...state.refreshFailure} />
 			)}
 			{state.status === "ready" &&
 				(state.entries.length === 0 ? (
@@ -147,6 +159,8 @@ export function LearningManagePage({
 		</PageLayout>
 	);
 }
+
+const LOADING_ROWS = [1, 2, 3, 4, 5];
 
 interface CompetencyGroup {
 	slug: string;
@@ -190,9 +204,7 @@ function ManageList({
 	// The parent keeps the practice while the dialog closes, so the dialog does not empty under the reader.
 	const [choosing, setChoosing] = useState<{ key: string; open: boolean } | null>(null);
 	const byKey = new Map(entries.map((entry) => [entry.key, entry]));
-	const competencies = entries
-		.filter(isCompetency)
-		.sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+	const competencies = competenciesOf(entries);
 	const groups: CompetencyGroup[] = competencies.map((entry, position) => ({
 		slug: entry.key,
 		name: entry.name,

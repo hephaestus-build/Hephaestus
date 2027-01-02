@@ -260,6 +260,15 @@ export const RefusedAfterAConflict = meta.story({
 	},
 });
 
+/** The API has no read of the questions yet, so the page does not claim that no question names the entry. */
+export const WithoutTheQuestions = meta.story({
+	args: { checkedBy: null },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("region", { name: "Versions" })).toBeVisible();
+		await expect(canvas.queryByRole("region", { name: "Checked by" })).toBeNull();
+	},
+});
+
 const onRefresh = fn();
 
 /** A later read failed. The page keeps the last text that it read, and says that it can be old. */
