@@ -216,7 +216,10 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest implement
 
     @Nested
     class SeveralWorkspaces implements SelectedByTest {
-        /** The row policy of an event opens it only inside its workspace, and one run serves every workspace. */
+        /**
+         * The row policy of an event opens it only inside its workspace, and one run serves every workspace. Each one
+         * keeps its messages for the period of its own connection, here 30 days in the first and none in the second.
+         */
         @Test
         void shouldDeleteOldMessagesWithStoredEventsInEachWorkspace() {
             long first = workspace.getId();
@@ -229,16 +232,22 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest implement
             new SlackThreadTestSupport(fixtureRows, other).seedChannel(second, "T2", "C2", "ACTIVE");
             Instant now = Instant.now();
             String aged = tsOf(now.minus(Duration.ofDays(800)));
+            String recent = tsOf(now.minus(Duration.ofDays(40)));
             String fresh = tsOf(now);
-            var events =
-                    List.of(storedEvent(first, slack, "T1", "C1", aged), storedEvent(second, slack, "T2", "C2", aged));
+            fixtureRows.update(
+                    "UPDATE connection SET config = config || '{\"retentionDays\":30}' WHERE id=?", connectionId);
+            var events = List.of(
+                    storedEvent(first, slack, "T1", "C1", aged),
+                    storedEvent(first, slack, "T1", "C1", recent),
+                    storedEvent(second, slack, "T2", "C2", aged));
+            storedEvent(second, slack, "T2", "C2", recent);
             slack.seedThread(second, "C2", fresh, fresh, 1, "{}");
             slack.seedMessage(second, "T2", "C2", fresh, fresh, "New");
 
-            assertThat(slackRetentionSweeper.sweepNow()).isEqualTo(2);
+            assertThat(slackRetentionSweeper.sweepNow()).isEqualTo(3);
 
-            assertThat(fixtureRows.queryForList("SELECT slack_ts FROM slack.message", String.class))
-                    .containsExactly(fresh);
+            assertThat(fixtureRows.queryForList("SELECT workspace_id||' '||slack_ts FROM slack.message", String.class))
+                    .containsExactlyInAnyOrder(second + " " + recent, second + " " + fresh);
             for (var event : events)
                 assertThat(fixtureRows.queryForObject(
                                 "SELECT evidence->>'text' IS NULL AND evidence->>'unretained' IS NOT NULL FROM item_event WHERE id=?",
