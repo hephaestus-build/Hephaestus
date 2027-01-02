@@ -1,10 +1,23 @@
 import mark from "@docs-brand/figma-plugin-icon-128.png?inline";
 import { expect, fn } from "storybook/test";
+import type { FigmaPart } from "@/api/types.gen";
+
 import preview from "#.storybook/preview";
 import { FileContent } from "./FileContent";
 
-const frame = { kind: "FRAME", place: "6:7", content: "FRAME Checkout" } as const;
-const text = { kind: "TEXT", place: "6:8", content: "  TEXT Save card" } as const;
+function node(partKey: string, type: string, content: string, rest: Partial<FigmaPart> = {}) {
+	const { fields, ...part } = rest;
+	return {
+		partType: "node",
+		partKey,
+		format: "TEXT",
+		content,
+		fields: { type, ...fields },
+		...part,
+	} satisfies FigmaPart;
+}
+const frame = node("6:7", "FRAME", "Checkout");
+const text = node("6:8", "TEXT", "Save card", { parent: "6:7" });
 const meta = preview.meta({
 	component: FileContent,
 	args: {
@@ -14,14 +27,15 @@ const meta = preview.meta({
 });
 export const Pages = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: /Checkout/u })).toHaveAttribute("href", "#6:7");
+		await expect(canvas.getByRole("link")).toHaveAttribute("href", "#6:7");
+		await expect(canvas.getByText(/TEXT Save card/u)).toBeVisible();
 	},
 });
 export const RenderedFrame = meta.story({
 	args: {
 		state: {
 			status: "ready",
-			parts: [{ kind: "FRAME", place: "2:8", content: "FRAME Workspace mark" }],
+			parts: [node("2:8", "FRAME", "Workspace mark")],
 			image: {
 				mimeType: "image/png",
 				data: mark.slice(mark.indexOf(",") + 1),
@@ -30,7 +44,7 @@ export const RenderedFrame = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		const picture = canvas.getByRole("img", { name: "FRAME Workspace mark" });
+		const picture = canvas.getByRole("img", { name: "Workspace mark" });
 		await expect(picture).toBeVisible();
 		await expect(picture).toHaveAttribute("src", mark);
 	},
@@ -56,12 +70,40 @@ export const FigJam = meta.story({
 		state: {
 			status: "ready",
 			parts: [
-				{ kind: "FRAME", place: "1:2", content: "SECTION What makes checkout easier?" },
-				{ kind: "TEXT", place: "1:3", content: "  STICKY Let me save this card" },
-				{ kind: "TEXT", place: "1:4", content: "  CONNECTOR 1:3 → 1:5" },
-				{ kind: "TEXT", place: "1:5", content: "  STICKY Show saved cards first" },
+				node("1:2", "SECTION", "What makes checkout easier?"),
+				node("1:3", "STICKY", "Let me save this card", { parent: "1:2" }),
+				node("1:4", "CONNECTOR", "", { parent: "1:2", fields: { from: "1:3", to: "1:5" } }),
+				node("1:5", "STICKY", "Show saved cards first", { parent: "1:2" }),
 			],
 		},
+	},
+});
+
+export const Comments = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			parts: [
+				{
+					partType: "comment",
+					partKey: "31",
+					format: "TEXT",
+					content: "Mira · 2027-01-01T10:00:00Z Can people save a card here?",
+					fields: {},
+				},
+				{
+					partType: "comment",
+					partKey: "32",
+					format: "TEXT",
+					content: "Sam · 2027-01-01T11:00:00Z Yes, after the first payment.",
+					fields: {},
+					parent: "31",
+				},
+			],
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("link")).toBeNull();
 	},
 });
 
@@ -69,29 +111,17 @@ export const Versions = meta.story({
 	args: {
 		state: {
 			status: "ready",
-			parts: [{ kind: "TEXT", place: "41", content: "Mira · 2027-01-01T10:00:00Z Checkout" }],
+			parts: [],
+			versions: [
+				{ id: "41", time: new Date("2027-01-01T10:00:00Z"), savedBy: "Mira", name: "Checkout" },
+				{ id: "40", time: new Date("2026-12-31T10:00:00Z") },
+			],
 			gap: "INCOMPLETE",
 		},
-		history: { before: [], onEarlier: fn(), onNewer: fn() },
 	},
-	play: async ({ canvas, userEvent, args }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Show earlier versions" }));
-		await expect(args.history?.onEarlier).toHaveBeenCalledWith("41");
-		await expect(canvas.queryByRole("button", { name: "Show newer versions" })).toBeNull();
-	},
-});
-
-export const EarliestVersion = meta.story({
-	args: {
-		state: {
-			status: "ready",
-			parts: [{ kind: "TEXT", place: "40", content: "Mira · 2026-12-31T10:00:00Z First draft" }],
-		},
-		history: { before: ["41"], onEarlier: fn(), onNewer: fn() },
-	},
-	play: async ({ canvas, userEvent, args }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Show newer versions" }));
-		await expect(args.history?.onNewer).toHaveBeenCalledOnce();
-		await expect(canvas.queryByRole("button", { name: "Show earlier versions" })).toBeNull();
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/^Checkout · Mira · /u)).toBeVisible();
+		await expect(canvas.getByText("Some details are unavailable")).toBeVisible();
+		await expect(canvas.getAllByRole("listitem")).toHaveLength(2);
 	},
 });

@@ -249,15 +249,30 @@ function serveFrame(revision: string) {
 	const png =
 		"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 	const work = { item: design, revision: "41", asOf: "2026-12-20T14:00:00Z", relations: [] };
-	const frame = { place: "6:7", kind: "FRAME", content: "FRAME Pay" };
+	const frame = {
+		partType: "node",
+		partKey: "6:7",
+		format: "TEXT",
+		content: "Pay",
+		fields: { type: "FRAME" },
+	};
 	server.use(
 		http.get("*/workspaces/acme/work/figma/files/93", ({ request }) => {
 			const params = new URL(request.url).searchParams;
-			if (params.get("part") === "frame") {
+			if (params.get("partKey") !== null) {
 				opens.push(params);
 				return HttpResponse.json({
 					work: { ...work, revision },
-					parts: [frame, { place: "6:8", kind: "TEXT", content: "TEXT Save card" }],
+					parts: [
+						frame,
+						{
+							...frame,
+							partKey: "6:8",
+							content: "Save card",
+							fields: { type: "TEXT" },
+							parent: "6:7",
+						},
+					],
 					image: { mimeType: "image/png", data: png, sha256: "8".repeat(64) },
 				});
 			}
@@ -268,10 +283,10 @@ function serveFrame(revision: string) {
 }
 
 async function expectFrame({ opens, png }: ReturnType<typeof serveFrame>) {
-	const picture = await screen.findByRole("img", { name: "FRAME Pay" }, ROUTE_RENDER_WAIT);
+	const picture = await screen.findByRole("img", { name: "Pay" }, ROUTE_RENDER_WAIT);
 	expect(picture.getAttribute("src")).toBe(`data:image/png;base64,${png}`);
-	expect(opens.at(-1)?.get("member")).toBe("6:7");
-	screen.getByText("TEXT Save card");
+	expect(opens.at(-1)?.get("partKey")).toBe("6:7");
+	screen.getByText(/TEXT Save card/u);
 }
 it("opens a frame with its picture at the current revision", async () => {
 	const frame = serveFrame("41");
@@ -307,8 +322,8 @@ it("opens the frame linked in a pull request at its linked revision", async () =
 			return HttpResponse.json({
 				itemId: "93",
 				kind: "figma.file",
-				part: "frame",
-				place: "6:7",
+				partType: "node",
+				partKey: "6:7",
 				version: revision,
 			});
 		}),
