@@ -43,13 +43,13 @@ class PrivacyJournalMaintenance {
     @Autowired
     void registerShippingLag(StoredGauges gauges, OrganizationJobs organizations) {
         gauges.read(
-                        CoreMetrics.PRIVACY_JOURNAL_SHIPPING_LAG,
+                        CoreMetrics.PRIVACY_JOURNAL_SHIPPING_LAG_SECONDS,
                         () -> organizations.all().stream()
                                 .mapToDouble(host -> host.bind().call(shipping::lagSeconds))
                                 .max()
                                 .orElse(0))
                 .gauge(
-                        CoreMetrics.PRIVACY_JOURNAL_SHIPPING_LAG,
+                        CoreMetrics.PRIVACY_JOURNAL_SHIPPING_LAG_SECONDS,
                         "Age of the oldest privacy fact awaiting its journal bucket copy",
                         Tags.empty(),
                         Double::doubleValue);
