@@ -110,6 +110,16 @@
 			"groupName": "webapp and extension dependencies"
 		},
 		{
+			"description": "Held: docs/contributor/dependencies.mdx § Held versions",
+			"matchPackageNames": ["oasdiff/oasdiff"],
+			"allowedVersions": "<=1.34.1"
+		},
+		{
+			"description": "Held: docs/contributor/dependencies.mdx § Held versions",
+			"matchPackageNames": ["zizmorcore/zizmor"],
+			"allowedVersions": "<=1.33.1"
+		},
+		{
 			"description": "Held at 19.2 for the entry bundle budget: docs/contributor/dependencies.mdx § Held versions",
 			"matchPackageNames": ["react", "react-dom"],
 			"allowedVersions": "<19.3"

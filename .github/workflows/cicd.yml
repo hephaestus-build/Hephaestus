@@ -1442,7 +1442,7 @@ jobs:
           advanced-security: ${{ github.event_name != 'merge_group' }}
           min-confidence: medium
           # renovate: datasource=github-releases depName=zizmorcore/zizmor
-          version: 1.34.0
+          version: 1.33.1
 
       # SARIF mode keeps Zizmor's exit code 0 on a finding, so this step is the gate there.
       - name: Enforce Zizmor findings
@@ -1789,7 +1789,7 @@ jobs:
           (( ${#jars[@]} == 1 ))
           (( ${#clients[@]} == 1 ))
           unzip -p "${jars[0]}" META-INF/MANIFEST.MF | grep '^Main-Class: org.springframework.boot.loader' >/dev/null
-          unzip -l "${jars[0]}" | grep -q ' BOOT-INF/classes/web-app/index\.html$'
+          grep -q ' BOOT-INF/classes/web-app/index\.html$' <(unzip -l "${jars[0]}")
       - name: Upload the packaged server
         uses: ./.github/actions/upload-artifact-retry
         with:
