@@ -26,7 +26,6 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
@@ -289,11 +288,6 @@ public class EmailAdapter implements ActionAdapter {
             return new Delivery(Outcome.RESTORE_HOLD, new ActionResult.Cancelled(ActionStopReason.SILENCED));
         }
 
-        Optional<Duration> refill = rateLimiter.acquire(message.kind().optional());
-        if (refill.isPresent()) {
-            return new Delivery(Outcome.RATE_LIMITED, new ActionResult.Defer(refill.get()));
-        }
-
         String messageId = messageId(attempt.idempotencyKey(), from);
         MimeMessage mimeMessage;
         try {
@@ -313,17 +307,24 @@ public class EmailAdapter implements ActionAdapter {
                     e.getClass().getName());
             return new Delivery(Outcome.REJECTED, new ActionResult.Failed(ActionStopReason.REJECTED));
         }
+        var admission = rateLimiter.acquire(message.kind().optional());
+        if (admission instanceof EmailRateLimiter.Deferred deferred) {
+            return new Delivery(Outcome.RATE_LIMITED, new ActionResult.Defer(deferred.refill()));
+        }
+        var permit = (EmailRateLimiter.Permit) admission;
         var changed = new AtomicBoolean();
         boolean begun = attempt.fence().beginWrite(() -> {
             changed.set(!stillFor(notice, attempt, message));
             return !changed.get();
         });
         // The notice says why nothing is sent any more, or writes to the new address.
+        if (!begun) permit.release();
         if (changed.get()) return attempt(notice, attempt);
         if (!begun) return new Delivery(null, new ActionResult.Abandoned());
         try {
             sender.send(mimeMessage);
         } catch (MailException e) {
+            if (connectionFailed(e)) permit.release();
             return failed(message.kind(), messageId, attempt.attempt(), e);
         }
         log.info("email: sent kind={} messageId={}", message.kind().tag(), messageId);
@@ -359,16 +360,8 @@ public class EmailAdapter implements ActionAdapter {
     private static Delivery classify(MailException e, int attempt) {
         var retry = new Delivery(Outcome.UNAVAILABLE, new ActionResult.Retry(ActionExecutor.backoff(attempt)));
         var rejected = new Delivery(Outcome.REJECTED, new ActionResult.Failed(ActionStopReason.REJECTED));
-        if (e instanceof MailAuthenticationException) {
-            return retry;
-        }
+        if (connectionFailed(e)) return retry;
         if (e instanceof MailSendException sendException) {
-            Map<Object, Exception> failed = sendException.getFailedMessages();
-            // A connection failure is the exception's cause and every message's failure, by identity.
-            Throwable cause = sendException.getCause();
-            if (cause != null && failed.values().stream().anyMatch(failure -> same(failure, cause))) {
-                return retry;
-            }
             for (Exception failure : sendException.getMessageExceptions()) {
                 if (isPermanentFailure(failure)) {
                     return rejected;
@@ -379,6 +372,14 @@ public class EmailAdapter implements ActionAdapter {
             }
         }
         return new Delivery(Outcome.UNCONFIRMED, new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED));
+    }
+
+    private static boolean connectionFailed(MailException failure) {
+        if (failure instanceof MailAuthenticationException) return true;
+        if (!(failure instanceof MailSendException send)) return false;
+        // JavaMailSenderImpl records the same connection error against each unsent message.
+        Throwable cause = send.getCause();
+        return cause != null && send.getFailedMessages().values().stream().anyMatch(error -> same(error, cause));
     }
 
     private static boolean hasReplyCode(Throwable failure) {

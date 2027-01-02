@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.notifications.delivery.email;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
@@ -20,6 +19,7 @@ import de.tum.cit.aet.hephaestus.context.commands.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.notifications.delivery.NotificationMetrics;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import io.github.bucket4j.Bucket;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.mail.Address;
 import jakarta.mail.Message;
@@ -36,10 +36,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import org.eclipse.angus.mail.smtp.SMTPAddressFailedException;
 import org.eclipse.angus.mail.smtp.SMTPSendFailedException;
 import org.eclipse.angus.mail.smtp.SMTPSenderFailedException;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -59,13 +59,13 @@ class EmailAdapterTest extends BaseUnitTest {
 
     private final CapturingJavaMailSender sender = new CapturingJavaMailSender();
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
-    private boolean restoreHold;
-    private final EmailRateLimiter rateLimiter = mock(EmailRateLimiter.class);
-
-    @BeforeEach
-    void allowCapacity() {
-        when(rateLimiter.acquire(anyBoolean())).thenReturn(Optional.empty());
-    }
+    private final ConcurrentHashMap<String, Bucket> buckets = new ConcurrentHashMap<>();
+    private EmailRateLimiter rateLimiter = new EmailRateLimiter(
+            (key, config) -> buckets.computeIfAbsent(
+                    key,
+                    ignored ->
+                            Bucket.builder().addLimit(config.getBandwidths()[0]).build()),
+            new EmailRateLimitProperties(5, 2));
 
     private static final ObjectMapper MAPPER = JsonMapper.builder().build();
     private boolean fenceAccepts = true;
@@ -245,13 +245,25 @@ class EmailAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldClassifyConnectionFailureAsUnavailable() {
+    void shouldKeepCapacityForThreeSecurityNoticesWhenTheRelayIsDown() {
         // JavaMailSenderImpl names the connection failure as the cause and as every message's failure.
         var refused = new MessagingException("connect", new ConnectException("refused"));
         sender.failWith(new MailSendException(
                 "Mail server connection failed", refused, Map.of(new MimeMessage((Session) null), refused)));
 
-        assertThat(send(configuredAdapter(), MESSAGE).outcome()).isEqualTo(Outcome.UNAVAILABLE);
+        var adapter = configuredAdapter();
+        var alert = new EmailMessage(EmailKind.WORKSPACE_ALERT, MESSAGE.to(), "s", "t", "h", "https://example.org/off");
+        var security = new EmailMessage(EmailKind.ACCOUNT_SECURITY_CHANGED, MESSAGE.to(), "s", "t", "h", null);
+        for (int i = 0; i < 2; i++) assertThat(send(adapter, alert).outcome()).isEqualTo(Outcome.UNAVAILABLE);
+        for (int i = 0; i < 3; i++)
+            assertThat(send(adapter, security).outcome()).isEqualTo(Outcome.UNAVAILABLE);
+
+        sender.failWith(null);
+        for (int i = 0; i < 2; i++) assertThat(send(adapter, alert).outcome()).isEqualTo(Outcome.SENT);
+        assertThat(execute(adapter, alert, "email:test:limit")).isInstanceOf(ActionResult.Defer.class);
+        for (int i = 0; i < 3; i++)
+            assertThat(send(adapter, security).outcome()).isEqualTo(Outcome.SENT);
+        assertThat(execute(adapter, security, "email:test:limit")).isInstanceOf(ActionResult.Defer.class);
     }
 
     @Test
@@ -368,7 +380,8 @@ class EmailAdapterTest extends BaseUnitTest {
                 configuredAdapter(),
                 new EmailMessage(EmailKind.TEST_MESSAGE, "not an address", "s", "t", "h", null),
                 "email:test:invalid");
-        when(rateLimiter.acquire(anyBoolean())).thenReturn(Optional.of(Duration.ofMinutes(5)));
+        rateLimiter = mock(EmailRateLimiter.class);
+        when(rateLimiter.acquire(anyBoolean())).thenReturn(new EmailRateLimiter.Deferred(Duration.ofMinutes(5)));
         ActionResult limited = execute(configuredAdapter(), MESSAGE, "email:test:limited");
 
         assertThat(limited)

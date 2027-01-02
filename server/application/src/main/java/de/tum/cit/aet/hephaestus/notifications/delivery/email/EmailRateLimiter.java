@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.notifications.delivery.email;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.ratelimit.BucketLimit;
 import de.tum.cit.aet.hephaestus.platform.web.ratelimit.BucketResolver;
+import io.github.bucket4j.Bucket;
 import java.time.Duration;
-import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -26,25 +26,45 @@ public class EmailRateLimiter {
         this.properties = properties;
     }
 
-    /**
-     * Takes one attempt from the shared budgets.
-     *
-     * @return empty when the attempt may go ahead, otherwise how long until the budget refills
-     */
-    public Optional<Duration> acquire(boolean optional) {
-        Optional<Duration> refused = optional ? consume("email:optional", properties.optional()) : Optional.empty();
-        return refused.isPresent() ? refused : consume("email:total", properties.total());
+    sealed interface Admission {}
+
+    record Deferred(Duration refill) implements Admission {}
+
+    record Permit(Bucket bucket) implements Admission {
+        void release() {
+            try {
+                bucket.addTokens(1);
+            } catch (RuntimeException failure) {
+                log.warn(
+                        "email: could not return unused capacity cause={}",
+                        failure.getClass().getName());
+            }
+        }
     }
 
-    private Optional<Duration> consume(String key, BucketLimit limit) {
-        var probe = buckets.tryConsume(
-                key,
-                limit.bucketConfiguration(),
-                failure -> log.warn(
-                        "email: capacity store unavailable cause={}",
-                        failure.getClass().getName()));
-        if (probe == null) return Optional.of(UNKNOWN_REFILL);
-        if (probe.isConsumed()) return Optional.empty();
-        return Optional.of(Duration.ofNanos(probe.getNanosToWaitForRefill()).plusSeconds(1));
+    // Only essential mail can draw from the reserve, even when the buckets refill at different times.
+    Admission acquire(boolean optional) {
+        try {
+            if (optional) return consume("email:shared", properties.optional());
+            var reserved = consume("email:reserved", properties.reserved());
+            if (reserved instanceof Permit) return reserved;
+            var shared = consume("email:shared", properties.optional());
+            if (shared instanceof Deferred second && second.refill().compareTo(((Deferred) reserved).refill()) > 0) {
+                return reserved;
+            }
+            return shared;
+        } catch (RuntimeException failure) {
+            log.warn(
+                    "email: capacity store unavailable cause={}",
+                    failure.getClass().getName());
+            return new Deferred(UNKNOWN_REFILL);
+        }
+    }
+
+    private Admission consume(String key, BucketLimit limit) {
+        var bucket = buckets.resolve(key, limit.bucketConfiguration());
+        var probe = bucket.tryConsumeAndReturnRemaining(1);
+        if (probe.isConsumed()) return new Permit(bucket);
+        return new Deferred(Duration.ofNanos(probe.getNanosToWaitForRefill()).plusSeconds(1));
     }
 }
