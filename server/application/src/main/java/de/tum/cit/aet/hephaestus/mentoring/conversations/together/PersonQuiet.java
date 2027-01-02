@@ -19,7 +19,7 @@ import lombok.NoArgsConstructor;
 @Table(name = "person_quiet")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-class PersonQuiet {
+public class PersonQuiet {
     @Embeddable
     record Id(
             @Column(name = "workspace_id", nullable = false) long workspaceId,
