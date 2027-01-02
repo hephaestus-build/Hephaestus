@@ -51,7 +51,7 @@ public class ReviewScopeRepository {
     public ReviewScopeRepository(Long workspaceId, Long itemId, List<String> baseBranches) {
         this.workspaceId = workspaceId;
         this.itemId = itemId;
-        setBaseBranches(baseBranches);
+        this.baseBranches = baseBranches.toArray(String[]::new);
     }
 
     @NoArgsConstructor
