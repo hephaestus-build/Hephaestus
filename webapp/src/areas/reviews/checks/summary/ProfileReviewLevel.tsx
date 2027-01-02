@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import {
 	feedbackSentence,
 	feedbackSentenceAfterEarlyEnd,
-} from "@/areas/reviews/vocabulary/withholding-defs";
+} from "@/areas/reviews/runs/feedback-after-review";
 
 import type { GroupRef, ProfileReviewDetail, CheckList } from "@/api/types.gen";
 import { ReviewOrdinalTag, ReviewOriginTag } from "@/areas/reviews/runs/review-tags";

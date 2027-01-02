@@ -4,7 +4,7 @@ import type { FollowedItemTrace, MyReview, ReviewLive } from "@/api/types.gen";
 import {
 	feedbackSentence,
 	feedbackSentenceAfterEarlyEnd,
-} from "@/areas/reviews/vocabulary/withholding-defs";
+} from "@/areas/reviews/runs/feedback-after-review";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Section } from "@/components/patterns/page/Section";

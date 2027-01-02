@@ -1,10 +1,8 @@
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { listReviewFeedbackOptions } from "@/api/@tanstack/react-query.gen";
 import type { ReviewDetail } from "@/api/types.gen";
-import {
-	feedbackSentence,
-	nothingPostedSentence,
-} from "@/areas/reviews/vocabulary/withholding-defs";
+import { feedbackSentence } from "@/areas/reviews/runs/feedback-after-review";
+import { nothingPostedReason } from "@/areas/reviews/vocabulary/withholding-defs";
 import { isActiveReview } from "@/domain/reviews/review-status-defs";
 import { useInvalidateOnSettle } from "@/lib/hooks/use-invalidate-on-settle";
 import { retryQuery } from "@/runtime/tanstack-query/query-defaults";
@@ -33,7 +31,7 @@ export function useWorkFeedback(
 	// The sentence speaks for all of the feedback, so a page that does not hold all of it says nothing.
 	const nothingPosted =
 		review?.contentState === "SHOWN" && query.data?.totalPages === 1
-			? nothingPostedSentence(query.data.content)
+			? nothingPostedReason(query.data.content)
 			: undefined;
 	return feedbackSentence(review?.feedbackAfterReview, "work", nothingPosted);
 }

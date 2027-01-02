@@ -3,6 +3,7 @@ import type { ComponentProps } from "react";
 
 import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
 import { ReviewAnswersContainer } from "@/areas/reviews/checks/ReviewAnswersContainer";
+import { feedbackSentences } from "@/areas/reviews/runs/feedback-after-review";
 import { CommentsOnWorkContainer } from "@/areas/reviews/runs/live-review/CommentsOnWorkContainer";
 import { LiveReviewContainer } from "@/areas/reviews/runs/live-review/LiveReviewContainer";
 import { RunDetailContainer } from "@/areas/reviews/runs/live-review/RunDetailContainer";
@@ -11,7 +12,6 @@ import {
 	type LiveReviewAddress,
 } from "@/areas/reviews/runs/live-review/use-live-review";
 import { useRunTraces } from "@/areas/reviews/runs/live-review/use-run-traces";
-import { feedbackSentences } from "@/areas/reviews/vocabulary/withholding-defs";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { practiceLevel } from "@/domain/navigation/practice-profile-address";
 import { RecentSignInConfirmAccess } from "@/routes/-settings/RecentSignInConfirmAccess";
