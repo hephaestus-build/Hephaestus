@@ -5923,7 +5923,7 @@ CREATE TABLE public.auth_event (
     details text,
     elevated_via_instance_admin boolean DEFAULT false NOT NULL,
     emergency_access_id bigint,
-    CONSTRAINT ck_auth_event_event_type CHECK (((event_type)::text = ANY ((ARRAY['ORGANIZATION_CHANGED'::character varying, 'EMERGENCY_ACCESS_CHANGED'::character varying, 'INTEGRATION_APP_CHANGED'::character varying, 'FIRST_ADMIN_ASSIGNED'::character varying, 'CONNECTION_CONVERSATIONS'::character varying, 'ORGANIZATION_CREATED'::character varying, 'ORGANIZATION_ROLE_CHANGED'::character varying, 'LOGIN'::character varying, 'PASSKEY_CHANGED'::character varying, 'PASSKEY_VERIFIED'::character varying, 'LOGIN_FAILED'::character varying, 'LOGOUT'::character varying, 'TOKEN_REFRESH'::character varying, 'JWT_REVOKED'::character varying, 'IDENTITY_LINKED'::character varying, 'IDENTITY_UNLINKED'::character varying, 'IMPERSONATION_BEGIN'::character varying, 'IMPERSONATION_END'::character varying, 'ACCOUNT_DELETED'::character varying, 'EXPORT_REQUESTED'::character varying, 'PERSON_DATA_PREVIEWED'::character varying, 'PERSON_DATA_EXPORTED'::character varying, 'PERSON_DATA_ERASURE_REQUESTED'::character varying, 'APP_ROLE_CHANGED'::character varying, 'ACCOUNT_STATUS_CHANGED'::character varying, 'RESEARCH_CONSENT_REVOKED'::character varying, 'WORKSPACE_ELEVATION'::character varying, 'WORKSPACE_OWNER_CHANGE'::character varying, 'WORKSPACE_DELETION'::character varying, 'PROVIDER_RESOURCE_RELEASE'::character varying, 'WORKSPACE_LLM_CONNECTION_CHANGE'::character varying, 'LLM_CONNECTION_CREATED'::character varying, 'LLM_CONNECTION_UPDATED'::character varying, 'LLM_CONNECTION_DELETED'::character varying, 'LLM_MODEL_CREATED'::character varying, 'LLM_MODEL_UPDATED'::character varying, 'LLM_MODEL_DELETED'::character varying, 'LLM_MODEL_PRICE_CHANGED'::character varying, 'LLM_MODEL_SHARING_CHANGED'::character varying, 'LLM_SETTINGS_CHANGED'::character varying, 'LOGIN_PROVIDER_CREATED'::character varying, 'LOGIN_PROVIDER_UPDATED'::character varying, 'LOGIN_PROVIDER_DELETED'::character varying, 'MENTORING_CHANGED'::character varying, 'RESTORE_HOLD_CONFIRMED'::character varying, 'REVIEWS_CHANGED'::character varying, 'PUBLIC_USAGE_CHANGED'::character varying, 'RESEARCH_DATASET_RELEASED'::character varying, 'RESEARCH_REMOVAL_RECORDED'::character varying, 'MCP_CLIENT_APPROVED'::character varying, 'MCP_CLIENT_REFUSED'::character varying, 'MCP_CLIENT_REVOKED'::character varying, 'OPERATOR_STATEMENT_CHANGED'::character varying, 'PERSON_DATA_NAMESPACE_REMEDIED'::character varying, 'RESTORE_CHECKS_STOPPED'::character varying, 'RESTORE_HOLD_RAISED'::character varying, 'PUBLIC_ADDRESS_CONFIRMED'::character varying, 'PROVIDER_CHANGES_HELD'::character varying, 'RESEARCH_RESERVED_DAYS_CHANGED'::character varying, 'WORKSPACE_TOKEN_REPLACEMENT'::character varying, 'WORKSPACE_TOKEN_CONNECTION'::character varying, 'WORKSPACE_CREATION_WITH_TOKEN'::character varying])::text[]))),
+    CONSTRAINT ck_auth_event_event_type CHECK (((event_type)::text = ANY ((ARRAY['ORGANIZATION_CHANGED'::character varying, 'EMERGENCY_ACCESS_CHANGED'::character varying, 'INTEGRATION_APP_CHANGED'::character varying, 'FIRST_ADMIN_ASSIGNED'::character varying, 'CONNECTION_CONVERSATIONS'::character varying, 'ORGANIZATION_CREATED'::character varying, 'ORGANIZATION_ROLE_CHANGED'::character varying, 'LOGIN'::character varying, 'PASSKEY_CHANGED'::character varying, 'PASSKEY_VERIFIED'::character varying, 'LOGIN_FAILED'::character varying, 'LOGOUT'::character varying, 'TOKEN_REFRESH'::character varying, 'JWT_REVOKED'::character varying, 'IDENTITY_LINKED'::character varying, 'IDENTITY_UNLINKED'::character varying, 'IMPERSONATION_BEGIN'::character varying, 'IMPERSONATION_END'::character varying, 'ACCOUNT_DELETED'::character varying, 'EXPORT_REQUESTED'::character varying, 'PERSON_DATA_PREVIEWED'::character varying, 'PERSON_DATA_EXPORTED'::character varying, 'PERSON_DATA_ERASURE_REQUESTED'::character varying, 'APP_ROLE_CHANGED'::character varying, 'ACCOUNT_STATUS_CHANGED'::character varying, 'WORKSPACE_ELEVATION'::character varying, 'WORKSPACE_OWNER_CHANGE'::character varying, 'WORKSPACE_DELETION'::character varying, 'PROVIDER_RESOURCE_RELEASE'::character varying, 'WORKSPACE_LLM_CONNECTION_CHANGE'::character varying, 'LLM_CONNECTION_CREATED'::character varying, 'LLM_CONNECTION_UPDATED'::character varying, 'LLM_CONNECTION_DELETED'::character varying, 'LLM_MODEL_CREATED'::character varying, 'LLM_MODEL_UPDATED'::character varying, 'LLM_MODEL_DELETED'::character varying, 'LLM_MODEL_PRICE_CHANGED'::character varying, 'LLM_MODEL_SHARING_CHANGED'::character varying, 'LLM_SETTINGS_CHANGED'::character varying, 'LOGIN_PROVIDER_CREATED'::character varying, 'LOGIN_PROVIDER_UPDATED'::character varying, 'LOGIN_PROVIDER_DELETED'::character varying, 'MENTORING_CHANGED'::character varying, 'RESTORE_HOLD_CONFIRMED'::character varying, 'REVIEWS_CHANGED'::character varying, 'PUBLIC_USAGE_CHANGED'::character varying, 'MCP_CLIENT_APPROVED'::character varying, 'MCP_CLIENT_REFUSED'::character varying, 'MCP_CLIENT_REVOKED'::character varying, 'OPERATOR_STATEMENT_CHANGED'::character varying, 'PERSON_DATA_NAMESPACE_REMEDIED'::character varying, 'RESTORE_CHECKS_STOPPED'::character varying, 'RESTORE_HOLD_RAISED'::character varying, 'PUBLIC_ADDRESS_CONFIRMED'::character varying, 'PROVIDER_CHANGES_HELD'::character varying, 'WORKSPACE_TOKEN_REPLACEMENT'::character varying, 'WORKSPACE_TOKEN_CONNECTION'::character varying, 'WORKSPACE_CREATION_WITH_TOKEN'::character varying])::text[]))),
     CONSTRAINT ck_auth_event_result CHECK (((result)::text = ANY (ARRAY[('SUCCESS'::character varying)::text, ('FAILURE'::character varying)::text])))
 )
 PARTITION BY RANGE (occurred_at);
@@ -7569,7 +7569,7 @@ CREATE TABLE public.privacy_journal (
     requires_shipping boolean DEFAULT false NOT NULL,
     erasure_request_id uuid,
     shipping_attempted_at timestamp(6) with time zone,
-    CONSTRAINT ck_privacy_journal_kind CHECK (((kind)::text = ANY ((ARRAY['ACCOUNT_ERASED'::character varying, 'PERSON_ERASED'::character varying, 'SLACK_REPLIES_SETTLED'::character varying, 'WORKSPACE_PURGED'::character varying, 'ORGANIZATION_ERASED'::character varying, 'WORKSPACE_DELETION_REQUESTED'::character varying, 'CONNECTION_REMOVED'::character varying, 'CONNECTION_KEPT'::character varying, 'CONNECTION_ERASED'::character varying, 'COLLECTION_ERASED'::character varying, 'NAMESPACE_ERASED'::character varying, 'CONVERSATION_DELETED'::character varying, 'SLACK_CHANNEL_ERASED'::character varying, 'SLACK_MESSAGE_CHANGED'::character varying, 'SLACK_PARTICIPANT_WITHDRAWN'::character varying, 'REPOSITORY_REMOVED'::character varying, 'RECORD_DELETED'::character varying, 'MEMBERSHIP_ENDED'::character varying, 'ACCOUNT_SUSPENDED'::character varying, 'CONNECTION_ALERTS_CHANGED'::character varying, 'SESSION_REVOKED'::character varying, 'CONSENT_WITHDRAWN'::character varying, 'LOGIN_PROVIDER_DELETED'::character varying, 'AI_CHOICE_NARROWED'::character varying, 'RESEARCH_DATASET_RELEASED'::character varying, 'RESEARCH_REMOVAL_OWED'::character varying, 'RESEARCH_REMOVAL_RECORDED'::character varying, 'RESEARCH_MAPPING_ERASED'::character varying])::text[]))),
+    CONSTRAINT ck_privacy_journal_kind CHECK (((kind)::text = ANY ((ARRAY['ACCOUNT_ERASED'::character varying, 'PERSON_ERASED'::character varying, 'SLACK_REPLIES_SETTLED'::character varying, 'WORKSPACE_PURGED'::character varying, 'ORGANIZATION_ERASED'::character varying, 'WORKSPACE_DELETION_REQUESTED'::character varying, 'CONNECTION_REMOVED'::character varying, 'CONNECTION_KEPT'::character varying, 'CONNECTION_ERASED'::character varying, 'COLLECTION_ERASED'::character varying, 'NAMESPACE_ERASED'::character varying, 'CONVERSATION_DELETED'::character varying, 'SLACK_CHANNEL_ERASED'::character varying, 'SLACK_MESSAGE_CHANGED'::character varying, 'SLACK_PARTICIPANT_WITHDRAWN'::character varying, 'REPOSITORY_REMOVED'::character varying, 'RECORD_DELETED'::character varying, 'MEMBERSHIP_ENDED'::character varying, 'ACCOUNT_SUSPENDED'::character varying, 'CONNECTION_ALERTS_CHANGED'::character varying, 'SESSION_REVOKED'::character varying, 'CONSENT_WITHDRAWN'::character varying, 'LOGIN_PROVIDER_DELETED'::character varying, 'AI_CHOICE_NARROWED'::character varying])::text[]))),
     CONSTRAINT ck_privacy_journal_id_marks CHECK (id_marks IS NULL OR jsonb_typeof(id_marks) = 'object'),
     CONSTRAINT ck_privacy_journal_refs CHECK ((jsonb_typeof(refs) = 'object'::text))
 );
@@ -7720,55 +7720,6 @@ CREATE TABLE public.public_usage_policy (
     organization_id bigint DEFAULT nullif(current_setting('hephaestus.organization_id', true), '')::bigint NOT NULL,
     version bigint DEFAULT 0 CONSTRAINT instance_settings_version_not_null NOT NULL,
     public_usage_allowed boolean
-);
-
-CREATE TABLE public.research_disclosure (
-    id uuid NOT NULL,
-    closed_at timestamp(6) with time zone,
-    closure character varying(16),
-    content_sha256 character varying(64) NOT NULL,
-    created_at timestamp(6) with time zone DEFAULT now() NOT NULL,
-    created_by_account_id bigint,
-    cutoff_at timestamp(6) with time zone NOT NULL,
-    feedback_count integer NOT NULL,
-    feedback_excluded_count integer NOT NULL,
-    notice_version character varying(32) NOT NULL,
-    participant_count integer NOT NULL,
-    problem_count integer NOT NULL,
-    purpose character varying(40) NOT NULL,
-    research_organization character varying(255) NOT NULL,
-    check_count integer NOT NULL,
-    schema_name character varying(64) NOT NULL,
-    schema_version integer NOT NULL,
-    use_until timestamp(6) with time zone NOT NULL,
-    window_from timestamp(6) with time zone NOT NULL,
-    window_to timestamp(6) with time zone NOT NULL,
-    workspace_id bigint NOT NULL,
-    CONSTRAINT ck_research_disclosure_closure CHECK ((((closed_at IS NULL) = (closure IS NULL)) AND ((closure IS NULL) OR ((closure)::text = ANY (ARRAY[('DESTROYED'::character varying)::text, ('ANONYMIZED'::character varying)::text]))))),
-    CONSTRAINT ck_research_disclosure_counts CHECK (((participant_count >= 0) AND (check_count >= 0) AND (problem_count >= 0) AND (feedback_count >= 0) AND (feedback_excluded_count >= 0))),
-    CONSTRAINT ck_research_disclosure_hash CHECK (((content_sha256)::text ~ '^[0-9a-f]{64}$'::text)),
-    CONSTRAINT ck_research_disclosure_purpose CHECK (((purpose)::text = 'RESEARCH_PARTICIPATION'::text)),
-    CONSTRAINT ck_research_disclosure_schema CHECK ((((schema_name)::text = 'hephaestus.research-dataset'::text) AND (schema_version > 0))),
-    CONSTRAINT ck_research_disclosure_use CHECK ((use_until > created_at)),
-    CONSTRAINT ck_research_disclosure_window CHECK (((window_from < window_to) AND (window_to <= (cutoff_at + '1 day'::interval))))
-);
-
-CREATE TABLE public.research_disclosure_subject (
-    id uuid NOT NULL,
-    account_id bigint,
-    disclosure_id uuid NOT NULL,
-    grant_decision_id bigint,
-    participant_key character varying(32) NOT NULL,
-    removal_reason character varying(24),
-    removal_required_at timestamp(6) with time zone,
-    removed_at timestamp(6) with time zone,
-    workspace_id bigint NOT NULL,
-    CONSTRAINT ck_research_disclosure_subject_grant CHECK (((grant_decision_id IS NOT NULL) OR (removed_at IS NOT NULL))),
-    CONSTRAINT ck_research_disclosure_subject_key CHECK (((participant_key)::text ~ '^p_[a-z2-7]{26}$'::text)),
-    CONSTRAINT ck_research_disclosure_subject_link CHECK (((account_id IS NOT NULL) OR (removal_reason IS NOT NULL))),
-    CONSTRAINT ck_research_disclosure_subject_pruned CHECK (((removed_at IS NULL) OR ((account_id IS NULL) AND (grant_decision_id IS NULL)))),
-    CONSTRAINT ck_research_disclosure_subject_reason CHECK ((((removal_required_at IS NULL) = (removal_reason IS NULL)) AND ((removal_reason IS NULL) OR ((removal_reason)::text = ANY (ARRAY[('CONSENT_WITHDRAWN'::character varying)::text, ('CONSENT_SUPERSEDED'::character varying)::text, ('QUESTION_CHANGED'::character varying)::text, ('ACCOUNT_ERASED'::character varying)::text]))))),
-    CONSTRAINT ck_research_disclosure_subject_removed CHECK (((removed_at IS NULL) OR (removal_required_at IS NOT NULL)))
 );
 
 CREATE TABLE public.restore_barrier (
@@ -8439,7 +8390,6 @@ CREATE TABLE public.workspace (
     namespace_erased_at timestamp(6) with time zone,
     namespace_erasure_pending_at timestamp(6) with time zone,
     suspended_by_admin_at timestamp with time zone,
-    recovered_research_periods datemultirange DEFAULT '{}'::datemultirange NOT NULL,
     closing_at timestamp with time zone,
     erase_after timestamp with time zone,
     deletion_requested_at timestamp with time zone,
@@ -9592,12 +9542,6 @@ ALTER TABLE ONLY public.provider_resource_operation
 ALTER TABLE ONLY public.public_usage_policy
     ADD CONSTRAINT "public_usage_policyPK" PRIMARY KEY (organization_id);
 
-ALTER TABLE ONLY public.research_disclosure
-    ADD CONSTRAINT "research_disclosurePK" PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.research_disclosure_subject
-    ADD CONSTRAINT "research_disclosure_subjectPK" PRIMARY KEY (id);
-
 ALTER TABLE ONLY public.restore_barrier
     ADD CONSTRAINT restore_barrier_pkey PRIMARY KEY (id);
 
@@ -9817,14 +9761,6 @@ ALTER TABLE ONLY public.problem
 ALTER TABLE ONLY public.problem
     ADD CONSTRAINT uk_problem_workspace UNIQUE (id, workspace_id);
 
-ALTER TABLE ONLY public.research_disclosure_subject
-    ADD CONSTRAINT uk_research_disclosure_subject_account UNIQUE (disclosure_id, account_id);
-
-ALTER TABLE ONLY public.research_disclosure_subject
-    ADD CONSTRAINT uk_research_disclosure_subject_key UNIQUE (disclosure_id, participant_key);
-
-ALTER TABLE ONLY public.research_disclosure
-    ADD CONSTRAINT uk_research_disclosure_workspace UNIQUE (id, workspace_id);
 
 ALTER TABLE ONLY public.review_check
     ADD CONSTRAINT uk_check_about UNIQUE (id, about_account_id, workspace_id);
@@ -10540,10 +10476,6 @@ CREATE INDEX idx_provider_event_leased_until ON public.provider_event USING btre
 CREATE INDEX idx_provider_event_open_scope ON public.provider_event USING btree (scope_key, id) WHERE ((state)::text = ANY (ARRAY[('QUEUED'::character varying)::text, ('LEASED'::character varying)::text]));
 
 CREATE INDEX idx_provider_event_queued ON public.provider_event USING btree (available_at, id) WHERE ((state)::text = 'QUEUED'::text);
-
-CREATE INDEX idx_research_disclosure_subject_account ON public.research_disclosure_subject USING btree (account_id);
-
-CREATE INDEX idx_research_disclosure_subject_disclosure ON public.research_disclosure_subject USING btree (workspace_id, disclosure_id);
 
 CREATE INDEX idx_check_about ON public.review_check USING btree (workspace_id, about_account_id, recorded_at DESC, id DESC);
 
@@ -11817,9 +11749,6 @@ ALTER TABLE ONLY public.passkey_recovery_code
 ALTER TABLE ONLY public.personal_model_assignment
     ADD CONSTRAINT fk_personal_model_assignment_model FOREIGN KEY (llm_model_id) REFERENCES public.llm_model(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY public.research_disclosure_subject
-    ADD CONSTRAINT fk_research_disclosure_subject_disclosure FOREIGN KEY (disclosure_id, workspace_id) REFERENCES public.research_disclosure(id, workspace_id);
-
 ALTER TABLE ONLY public.workspace_model_assignment
     ADD CONSTRAINT fk_workspace_model_assignment_instance_model FOREIGN KEY (instance_model_id) REFERENCES public.llm_model(id) ON DELETE RESTRICT;
 
@@ -12256,9 +12185,6 @@ ALTER TABLE ONLY public.provider_resource_operation_owner
 
 ALTER TABLE ONLY public.provider_resource_operation_owner
     ADD CONSTRAINT sfk_provider_resource_operation_owner_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.research_disclosure
-    ADD CONSTRAINT sfk_research_disclosure_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE RESTRICT;
 
 ALTER TABLE ONLY public.review_check
     ADD CONSTRAINT sfk_result_developer FOREIGN KEY (workspace_id, about_account_id) REFERENCES public.membership(workspace_id, account_id) ON DELETE RESTRICT DEFERRABLE;
