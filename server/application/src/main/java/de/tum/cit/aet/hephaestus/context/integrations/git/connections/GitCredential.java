@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.context.integrations.git.connections;
 
-
 import de.tum.cit.aet.hephaestus.platform.egress.provider.SourceControlContract;
 import org.eclipse.jgit.transport.CredentialsProvider;
 import org.jspecify.annotations.Nullable;

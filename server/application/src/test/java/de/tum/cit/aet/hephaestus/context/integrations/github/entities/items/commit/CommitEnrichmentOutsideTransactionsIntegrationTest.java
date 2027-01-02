@@ -596,7 +596,8 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         fixtureSql
                 .first()
                 .bind()
-                .run(() -> githubMetadata.recordMetadataState(repository.getId(), List.of(sha), GitHubCommitMetadata.State.FAILED));
+                .run(() -> githubMetadata.recordMetadataState(
+                        repository.getId(), List.of(sha), GitHubCommitMetadata.State.FAILED));
         sync();
         deliver(pushed(id, sha));
         assertThat(state(id)).isEqualTo("COMPLETED");

@@ -17,7 +17,7 @@ export const listWorkspaceGoalsQueryKey = (options: Options<ListWorkspaceGoalsDa
 /**
  * List what you work on in this workspace
  *
- * Your goals with a competency of this workspace, and your goals without a competency.
+ * Your goals that you tied to a competency of this workspace, and your goals for every workspace. A goal stays in its workspace when the competency is deleted.
  */
 export const listWorkspaceGoalsOptions = (options: Options<ListWorkspaceGoalsData>) =>
 	queryOptions<

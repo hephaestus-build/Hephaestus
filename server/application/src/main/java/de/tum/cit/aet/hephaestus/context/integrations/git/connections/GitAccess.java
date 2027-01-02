@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.context.integrations.git.connections;
 
-
 import de.tum.cit.aet.hephaestus.platform.egress.provider.SourceControlContract;
 
 /** Whether a workspace can sign Git in at the server of a repository. */

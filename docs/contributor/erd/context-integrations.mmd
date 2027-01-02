@@ -9,79 +9,6 @@ erDiagram
 
     direction LR
 
-    CommitContributor {
-        BIGINT id PK
-        BIGINT commit_id FK,UK "NOT NULL"
-        BIGINT user_id FK
-        VARCHAR(32) role UK "NOT NULL"
-        VARCHAR(255) name
-        VARCHAR(255) email UK "NOT NULL"
-        INTEGER ordinal "NOT NULL"
-    }
-
-    CommitFileChange {
-        BIGINT id PK
-        VARCHAR(1024) filename "NOT NULL"
-        VARCHAR(32) change_type "NOT NULL"
-        INTEGER additions "NOT NULL"
-        INTEGER deletions "NOT NULL"
-        INTEGER changes "NOT NULL"
-        VARCHAR(1024) previous_filename
-        BIGINT commit_id FK "NOT NULL"
-    }
-
-    CommitIdentityChange {
-        BIGINT id PK
-        TIMESTAMPTZ changed_at "NOT NULL"
-        BIGINT new_user_id
-        BIGINT old_user_id
-        VARCHAR(16) outcome "NOT NULL"
-        BIGINT row_id "NOT NULL"
-        VARCHAR(64) target "NOT NULL"
-    }
-
-    CommitIdentityResolution {
-        BIGINT id PK
-        INTEGER attempts "NOT NULL"
-        TIMESTAMPTZ finished_at
-        VARCHAR(16) source "NOT NULL"
-        VARCHAR(16) state "NOT NULL"
-        BIGINT commit_id FK "NOT NULL"
-        BIGINT contributor_id FK
-        BIGINT repository_id FK "NOT NULL"
-        TIMESTAMPTZ deferred_until
-        BIGINT deferred_connection_id
-        BIGINT deferred_credentials_generation
-    }
-
-    GitCommit {
-        BIGINT id PK
-        VARCHAR(40) sha UK "NOT NULL"
-        VARCHAR(1024) message "NOT NULL"
-        TEXT message_body
-        VARCHAR(512) html_url
-        TIMESTAMPTZ authored_at "NOT NULL"
-        TIMESTAMPTZ committed_at "NOT NULL"
-        INTEGER additions "NOT NULL"
-        INTEGER deletions "NOT NULL"
-        INTEGER changed_files "NOT NULL"
-        VARCHAR(255) author_email
-        VARCHAR(255) committer_email
-        INTEGER parent_count
-        TIMESTAMPTZ last_sync_at
-        TIMESTAMPTZ created_at
-        TIMESTAMPTZ updated_at
-        BIGINT repository_id FK,UK "NOT NULL"
-        BIGINT author_id FK
-        BIGINT committer_id FK
-        TEXT parent_shas
-        TIMESTAMPTZ git_details_captured_at
-        BOOLEAN authored_text_erased "NOT NULL"
-        BOOLEAN author_erased "NOT NULL"
-        BOOLEAN committer_erased "NOT NULL"
-        VARCHAR(16) metadata_state
-    }
-
     ProviderCredentialPause {
         BIGINT connection_id PK,FK
         BIGINT workspace_id FK "NOT NULL"
@@ -138,6 +65,58 @@ erDiagram
         BOOLEAN workspace_visible "NOT NULL"
         TEXT name "NOT NULL"
         TIMESTAMPTZ synced_at "NOT NULL"
+    }
+
+    GitAccountQuestion {
+        BIGINT id PK
+        INTEGER attempts "NOT NULL"
+        TIMESTAMPTZ finished_at
+        VARCHAR(16) state "NOT NULL"
+        BIGINT commit_id FK "NOT NULL"
+        BIGINT actor_id FK,UK "NOT NULL"
+        BIGINT repository_id FK "NOT NULL"
+        TIMESTAMPTZ deferred_until
+        BIGINT deferred_connection_id
+        BIGINT deferred_credentials_generation
+    }
+
+    GitActorAccount {
+        BIGINT id PK
+        BIGINT actor_id FK "NOT NULL"
+        BIGINT user_id FK
+        VARCHAR(16) source "NOT NULL"
+        TIMESTAMPTZ since "NOT NULL"
+        TIMESTAMPTZ until
+    }
+
+    GitCommit {
+        BIGINT id PK,UK
+        VARCHAR(64) sha UK "NOT NULL"
+        VARCHAR(1024) message "NOT NULL"
+        TEXT message_body
+        TIMESTAMPTZ authored_at "NOT NULL"
+        TIMESTAMPTZ committed_at "NOT NULL"
+        INTEGER additions "NOT NULL"
+        INTEGER deletions "NOT NULL"
+        INTEGER changed_files "NOT NULL"
+        INTEGER parent_count
+        TIMESTAMPTZ last_sync_at
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+        BIGINT repository_id FK,UK "NOT NULL"
+        TIMESTAMPTZ git_details_captured_at
+        BOOLEAN text_erased "NOT NULL"
+    }
+
+    GitCommitFile {
+        BIGINT id PK
+        VARCHAR(1024) filename "NOT NULL"
+        VARCHAR(32) change_type "NOT NULL"
+        INTEGER additions "NOT NULL"
+        INTEGER deletions "NOT NULL"
+        INTEGER changes "NOT NULL"
+        VARCHAR(1024) previous_filename
+        BIGINT commit_id FK "NOT NULL"
     }
 
     GithubComment {
@@ -984,6 +963,7 @@ erDiagram
     }
 
     Connection["Connection · Context connections"]
+    GitActor["GitActor · Tables without an entity"]
     GitRepository["GitRepository · Tables without an entity"]
     Identity["Identity · Accounts"]
     IntegrationApp["IntegrationApp · Accounts"]
@@ -995,20 +975,12 @@ erDiagram
     %% Relationships
     %% One-to-One relationships
     ItemConnection ||--|| FigmaFile : references
+    GitActor ||--|| GitAccountQuestion : has
     GitRepository ||--|| GithubRepository : has
     GithubReviewComment ||--|| GithubReviewThread : reviewed
     GitRepository ||--|| GitlabProject : has
 
     %% One-to-Many relationships
-    GitCommit ||--o{ CommitContributor : has
-    ProviderUser ||--o{ CommitContributor : has
-    GitCommit ||--o{ CommitFileChange : has
-    GitCommit ||--o{ CommitIdentityResolution : has
-    CommitContributor ||--o{ CommitIdentityResolution : has
-    GitRepository ||--o{ CommitIdentityResolution : has
-    ProviderUser ||--o{ GitCommit : authored_by
-    ProviderUser ||--o{ GitCommit : references
-    GitRepository ||--o{ GitCommit : has
     FigmaSelection ||--o{ FigmaFile : references
     Identity ||--o{ FigmaFileAccess : has
     FigmaMemberGrant ||--o{ FigmaFileAccess : references
@@ -1017,6 +989,12 @@ erDiagram
     Identity ||--o{ FigmaMemberGrant : belongs_to
     Connection ||--o{ FigmaMemberGrant : belongs_to
     Connection ||--o{ FigmaSelection : references
+    GitRepository ||--o{ GitAccountQuestion : has
+    GitCommit ||--o{ GitAccountQuestion : has
+    GitActor ||--o{ GitActorAccount : has
+    ProviderUser ||--o{ GitActorAccount : has
+    GitRepository ||--o{ GitCommit : has
+    GitCommit ||--o{ GitCommitFile : has
     ProviderUser ||--o{ GithubComment : commented_on
     GithubIssue ||--o{ GithubComment : commented_on
     GithubPullRequest ||--o{ GithubComment : commented_on
@@ -1174,6 +1152,7 @@ erDiagram
     classDef referenceEntity stroke-dasharray:5 5
 
     class Connection referenceEntity
+    class GitActor referenceEntity
     class GitRepository referenceEntity
     class Identity referenceEntity
     class IntegrationApp referenceEntity

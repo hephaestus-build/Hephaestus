@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.context.integrations.git.sync;
 
-
 import static de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitCommitWalks.checkInterrupted;
 import static de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager.CAPTURED_REFS;
 import static de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager.REVIEW_REFS;

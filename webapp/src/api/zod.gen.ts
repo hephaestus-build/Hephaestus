@@ -122,12 +122,9 @@ export const zAiRefusalReason = z.enum([
 	"NO_AI",
 	"CHOICE_REQUIRED",
 	"PAUSED",
+	"OFF",
 	"UNAVAILABLE",
 ]);
-
-export const zAllowPublic = z.object({
-	allowPublic: z.boolean(),
-});
 
 export const zAnswerEnd = z.enum(["REPLACED", "CORRECTED", "SUBJECT_CHANGED", "NO_LONGER_ASKED"]);
 
@@ -216,7 +213,7 @@ export const zAuthEventEventType = z.enum([
 	"WORKSPACE_LLM_CONNECTION_CHANGE",
 	"WORKSPACE_TOKEN_REPLACEMENT",
 	"WORKSPACE_TOKEN_CONNECTION",
-	"WORKSPACE_REVIEW_PERMISSION",
+	"CONNECTION_CONVERSATIONS",
 	"WORKSPACE_CREATION_WITH_TOKEN",
 	"LLM_CONNECTION_CREATED",
 	"LLM_CONNECTION_UPDATED",
@@ -231,6 +228,8 @@ export const zAuthEventEventType = z.enum([
 	"LOGIN_PROVIDER_CREATED",
 	"LOGIN_PROVIDER_UPDATED",
 	"LOGIN_PROVIDER_DELETED",
+	"MENTORING_CHANGED",
+	"REVIEWS_CHANGED",
 	"SILENT_MODE_CHANGED",
 	"EMERGENCY_STOP_CHANGED",
 	"RESTORE_CHECKS_STOPPED",
@@ -241,9 +240,6 @@ export const zAuthEventEventType = z.enum([
 	"OPERATOR_STATEMENT_CHANGED",
 	"PERSON_DATA_NAMESPACE_REMEDIED",
 	"PUBLIC_USAGE_CHANGED",
-	"PRODUCT_FEEDBACK_DESTINATIONS_CHANGED",
-	"PRODUCT_FEEDBACK_CLEANUP_CONFIRMED",
-	"PRODUCT_FEEDBACK_FILED_BY_ADMIN",
 	"RESEARCH_DATASET_RELEASED",
 	"RESEARCH_REMOVAL_RECORDED",
 	"RESEARCH_RESERVED_DAYS_CHANGED",
@@ -584,6 +580,10 @@ export const zCollectionToInclude = z.object({
 	nativeId: z.string().min(0).max(64),
 });
 
+export const zCommentsOffEvidence = z.object({
+	offForOrganization: z.boolean(),
+});
+
 export const zComparisonPlanVersion = z.object({
 	model: z.string(),
 	practiceVersionId: z.string(),
@@ -659,6 +659,7 @@ export const zConfigAuditActorRef = z.object({
 export const zConfigAuditEntityType = z.enum([
 	"PROVIDER_RESOURCE_RELEASE",
 	"PRACTICE_REVIEW_SETTINGS",
+	"MENTORING_SETTINGS",
 	"MODEL_ASSIGNMENT",
 	"WORKSPACE_ROLE",
 	"ACTIVITY_AUTOMATION",
@@ -772,29 +773,6 @@ export const zConnectSlackRequest = z.object({
 	kind: z.enum(["SLACK"]),
 });
 
-/**
- * Something that Hephaestus can do in a connected tool
- */
-export const zConnectionActionType = z.enum([
-	"COMMENT",
-	"REPLY",
-	"REACT",
-	"EDIT",
-	"RESOLVE",
-	"REOPEN",
-	"DIRECT_MESSAGE",
-	"ANNOUNCE",
-]);
-
-export const zChooseConnectionActions = z.object({
-	allowed: z.array(zConnectionActionType),
-});
-
-export const zConnectionAction = z.object({
-	action: zConnectionActionType,
-	allowed: z.boolean(),
-});
-
 export const zConnectionChannelConsentTarget = z.enum(["active", "paused"]);
 
 /**
@@ -882,10 +860,6 @@ export const zActiveSync = z.object({
 	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	status: zActiveSyncStatus,
 	type: zConnectionProgressWork,
-});
-
-export const zConnectionReviews = z.object({
-	enabled: z.boolean(),
 });
 
 /**
@@ -1297,11 +1271,6 @@ export const zEdit = z.object({
 	workflow: z.string().regex(/[a-z0-9][a-z0-9-]{0,63}/),
 });
 
-export const zEditProductFeedbackDraft = z.object({
-	description: z.string().min(0).max(2000),
-	title: z.string().min(0).max(80),
-});
-
 export const zEmailDeliveryResultOutcome = z.enum([
 	"SENT",
 	"EXPIRED",
@@ -1476,15 +1445,6 @@ export const zCloseFailedEvent = z.object({
 	reason: zFailedEventCloseReason,
 });
 
-/**
- * Who produced a record, as an administrator sees it; absent once the account is erased.
- */
-export const zFeedbackAccountRef = z.object({
-	displayName: z.string(),
-	email: z.string().optional(),
-	id: z.int(),
-});
-
 export const zFeedbackCardCopyState = z.enum([
 	"NONE",
 	"STAGED",
@@ -1585,8 +1545,6 @@ export const zFeedbackDecisionReason = z.enum([
  */
 export const zFeedbackDestination = z.string();
 
-export const zFeedbackFilter = z.enum(["OPEN", "IN_FLIGHT", "ON_GITHUB", "RESOLVED", "ALL"]);
-
 export const zFeedbackLocation = z.enum([
 	"GITHUB",
 	"GITLAB",
@@ -1657,12 +1615,16 @@ export const zFeedbackOfChecksState = z.enum([
 
 export const zFeedbackPlanEntryState = z.enum(["PLANNED", "SAYING", "SAID", "CLOSED"]);
 
+export const zFeedbackPlanRemoval = z.enum(["AVAILABLE", "ASKED", "HELD", "FAILED", "REMOVED"]);
+
 export const zFeedbackPlanEntry = z.object({
+	commentKey: z.string().optional(),
 	decidedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	decidedBy: z.string().optional(),
 	person: z.int().optional(),
 	problemId: z.uuid(),
 	reason: z.string().optional(),
+	removal: zFeedbackPlanRemoval.optional(),
 	sendKey: z.string().optional(),
 	state: zFeedbackPlanEntryState,
 	unsure: z.boolean(),
@@ -1814,10 +1776,6 @@ export const zFeedbackCopy = z.object({
 	writeStartedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 });
 
-export const zFeedbackTriage = z.object({
-	resolved: z.boolean(),
-});
-
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
@@ -1842,15 +1800,6 @@ export const zFeedbackResponseRequest = z.object({
 	replacesId: z.uuid().optional(),
 	resolution: zFeedbackResolution.optional(),
 	usefulness: zFeedbackUsefulness.optional(),
-});
-
-/**
- * The workspace a record was submitted from; absent for instance-level submissions.
- */
-export const zFeedbackWorkspaceRef = z.object({
-	displayName: z.string(),
-	id: z.int(),
-	slug: z.string(),
 });
 
 export const zFigJamBounds = z.object({
@@ -1984,45 +1933,6 @@ export const zFileNote = z.object({
 	kind: z.enum(["FILE_NOTE"]),
 	path: z.string(),
 });
-
-export const zFileSavedProductFeedback = z.object({
-	reportIds: z.array(z.uuid()).min(1).max(500),
-});
-
-export const zFilingReportRoute = z.enum(["PUBLIC", "PRIVATE", "ADMINS"]);
-
-export const zFilingReportState = z.enum([
-	"SAVED_FOR_ADMINS",
-	"DRAFTING",
-	"HELD",
-	"FILING",
-	"FILED",
-	"STOPPED",
-]);
-
-export const zFeedbackReceipt = z.object({
-	filedAfter: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	id: z.uuid(),
-	route: zFilingReportRoute,
-	state: zFilingReportState,
-});
-
-export const zFilingReportVisibility = z.enum([
-	"PUBLIC",
-	"CAN_BECOME_PUBLIC",
-	"PRIVATE",
-	"UNKNOWN",
-]);
-
-export const zFilingRepositoryCheck = z.enum([
-	"UNSET",
-	"INSTALLED",
-	"MISSING",
-	"ANOTHER_REPOSITORY",
-	"NOT_PRIVATE",
-	"NOT_PUBLIC",
-	"DIFFERENT_OWNER",
-]);
 
 export const zFindingKind = z.enum(["POSITIVE", "NEGATIVE"]);
 
@@ -2756,6 +2666,17 @@ export const zIntegrationNextAction = z.string();
  */
 export const zIntegrationNoActionReason = z.string();
 
+export const zIntegrationOperation = z.enum([
+	"COMMENT",
+	"REPLY",
+	"REACT",
+	"EDIT",
+	"RESOLVE",
+	"REOPEN",
+	"DIRECT_MESSAGE",
+	"ANNOUNCE",
+]);
+
 export const zInterpretation = z.enum(["MET", "PARTLY_MET", "NOT_MET"]);
 
 export const zAnswerOption = z.object({
@@ -2976,6 +2897,7 @@ export const zLearningGoalState = z.enum(["ACTIVE", "REACHED", "ENDED"]);
 
 export const zLearningGoal = z.object({
 	competency: zLearningGoalCompetency.optional(),
+	competencyChosenAs: z.string().optional(),
 	id: z.uuid(),
 	revision: z.int(),
 	startedBy: zLearningGoalStartedBy,
@@ -2989,11 +2911,11 @@ export const zLearningKind = z.enum(["COMPETENCY", "PRACTICE"]);
  * An entry of the catalog as a workspace sees it.
  */
 export const zCatalogRef = z.object({
-	key: z.string().optional(),
-	keyInUse: z.boolean().optional(),
-	kind: zLearningKind.optional(),
-	name: z.string().optional(),
-	taken: z.boolean().optional(),
+	key: z.string(),
+	keyInUse: z.boolean(),
+	kind: zLearningKind,
+	name: z.string(),
+	taken: z.boolean(),
 });
 
 /**
@@ -3121,10 +3043,10 @@ export const zLearningState = z.enum(["DRAFT", "ACTIVE", "ARCHIVED"]);
  * An entry of Learning in the words of its current version, or of its draft if it was never published.
  */
 export const zLearningRef = z.object({
-	key: z.string().optional(),
-	kind: zLearningKind.optional(),
-	name: z.string().optional(),
-	state: zLearningState.optional(),
+	key: z.string(),
+	kind: zLearningKind,
+	name: z.string(),
+	state: zLearningState,
 });
 
 export const zCompetency = z.object({
@@ -3159,11 +3081,11 @@ export const zLearningEntry = z.object({
 });
 
 export const zLearningMaterial = z.object({
-	competencies: z.array(zLearningRef).optional(),
-	key: z.string().optional(),
-	kind: zLearningKind.optional(),
-	name: z.string().optional(),
-	summary: z.string().optional(),
+	competencies: z.array(zLearningRef),
+	key: z.string(),
+	kind: zLearningKind,
+	name: z.string(),
+	summary: z.string(),
 });
 
 /**
@@ -3643,6 +3565,22 @@ export const zMentoringPlanVersionSummary = z.object({
 	publishedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 });
 
+/**
+ * Whether Hephaestus takes part in the conversations of a workspace
+ */
+export const zMentoringSettings = z.object({
+	offForOrganization: z.boolean(),
+	privateConversations: z.boolean(),
+	sharedConversations: z.boolean(),
+});
+
+/**
+ * Whether Hephaestus talks with people in the workspaces of the organization
+ */
+export const zMentoringSwitch = z.object({
+	enabled: z.boolean(),
+});
+
 export const zMergeStateStatus = z.enum([
 	"BEHIND",
 	"BLOCKED",
@@ -3757,8 +3695,6 @@ export const zNotificationPreferences = z.object({
 	deliveryConfigured: z.boolean(),
 	emailAvailable: z.boolean(),
 	etag: z.string(),
-	productFeedback: z.boolean(),
-	productFeedbackUpdates: z.boolean(),
 	workspaceAlerts: z.boolean(),
 });
 
@@ -4414,20 +4350,6 @@ export const zCatalogOrigin = z.object({
 	state: zCatalogEntryState,
 });
 
-export const zPracticeDeliveryStatus = z.enum(["ACTIVE", "PAUSED"]);
-
-export const zDeliveryEvidence = z.object({
-	deliveryStatus: zPracticeDeliveryStatus,
-});
-
-/**
- * What a workspace sets for the sending of its feedback
- */
-export const zFeedbackSettings = z.object({
-	deliveryStatus: zPracticeDeliveryStatus,
-	etag: z.string(),
-});
-
 export const zPracticeExpectation = z.enum(["SAME", "NEW"]);
 
 /**
@@ -4764,188 +4686,6 @@ export const zCheckFollowUp = z.object({
  * Extensible enum: a client accepts a value that the examples do not name. The problem's kind. A client branches on it, never on the title or the detail. A problem without a type is about:blank: its status is its kind.
  */
 export const zProblemType = z.string();
-
-export const zProductFeedbackCleanupManualStep = z.enum(["EDIT_HISTORY", "UNFINISHED"]);
-
-/**
- * An erased report's GitHub issue that only a maintainer can finish removing.
- */
-export const zProductFeedbackCleanupAction = z.object({
-	erasedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	id: z.uuid(),
-	issueNumber: z.int().optional(),
-	issueUrl: z.string().optional(),
-	marker: z.string(),
-	repository: z.string(),
-	since: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	step: zProductFeedbackCleanupManualStep,
-});
-
-/**
- * The instance's product feedback destinations and their health.
- */
-export const zProductFeedbackDestinations = z.object({
-	dailyDraftLimit: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	draftsToday: z.int(),
-	lastFiledAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	llmModelId: z.int().optional(),
-	needsAction: z.int(),
-	noticeVersion: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	oldestWaitingSince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	paused: z.boolean(),
-	privateCheck: zFilingRepositoryCheck,
-	privateRepository: z.string().optional(),
-	publicCheck: zFilingRepositoryCheck,
-	publicRepository: z.string().optional(),
-	reportIdsToMove: z.array(z.uuid()),
-	reportsToMove: z.int(),
-	snapshotAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-});
-
-export const zProductFeedbackKind = z.enum(["IDEA", "BUG", "FEEDBACK"]);
-
-export const zFeedbackItem = z.object({
-	account: zFeedbackAccountRef.optional(),
-	allowPublic: z.boolean(),
-	appVersion: z.string().optional(),
-	canFile: z.boolean(),
-	canTriage: z.boolean(),
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	draftDeadline: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	draftDescription: z.string().optional(),
-	draftTitle: z.string().optional(),
-	draftingSince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	filedAfter: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	heldBySilentMode: z.boolean(),
-	id: z.uuid(),
-	issueClosedAs: z.string().optional(),
-	issueNumber: z.int().optional(),
-	issueText: z.string().optional(),
-	issueTitle: z.string().optional(),
-	issueUrl: z.string().optional(),
-	kind: zProductFeedbackKind,
-	message: z.string(),
-	pagePath: z.string().optional(),
-	reason: z.string().optional(),
-	resolvedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	resolvedBy: zFeedbackAccountRef.optional(),
-	route: zFilingReportRoute,
-	savedBeforeDisclosure: z.boolean(),
-	state: zFilingReportState,
-	visibility: zFilingReportVisibility,
-	waitingForModel: z.boolean(),
-	workspace: zFeedbackWorkspaceRef.optional(),
-});
-
-export const zFeedbackRequest = z.object({
-	kind: zProductFeedbackKind,
-	message: z.string().min(0).max(5000),
-	pagePath: z
-		.string()
-		.min(0)
-		.max(500)
-		.regex(/\/|(\/(?:[a-z0-9][a-z0-9-]*|\$[A-Za-z]*))+/)
-		.optional(),
-	share: z.boolean().optional(),
-});
-
-/**
- * One of the person's own reports.
- */
-export const zMyProductFeedback = z.object({
-	allowPublic: z.boolean(),
-	canAllowPublic: z.boolean(),
-	canEdit: z.boolean(),
-	canKeepPrivate: z.boolean(),
-	canMakePrivate: z.boolean(),
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	draftDeadline: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	draftDescription: z.string().optional(),
-	draftTitle: z.string().optional(),
-	draftingSince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	filedAfter: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	heldBySilentMode: z.boolean(),
-	id: z.uuid(),
-	issueClosedAs: z.string().optional(),
-	issueNumber: z.int().optional(),
-	issueText: z.string().optional(),
-	issueTitle: z.string().optional(),
-	issueUrl: z.string().optional(),
-	kind: zProductFeedbackKind,
-	message: z.string(),
-	reason: z.string().optional(),
-	removed: z.string().optional(),
-	route: zFilingReportRoute,
-	state: zFilingReportState,
-	visibility: zFilingReportVisibility,
-	waitingForModel: z.boolean(),
-});
-
-/**
- * One numbered page of a list
- */
-export const zOffsetPageDtoFeedbackItem = z.object({
-	content: z.array(zFeedbackItem),
-	page: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	size: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	totalElements: z.int(),
-	totalPages: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-});
-
-export const zProductFeedbackMove = z.object({
-	moved: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-});
-
-/**
- * A report that failed to file and waits for an admin.
- */
-export const zProductFeedbackNeedsAction = z.object({
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	id: z.uuid(),
-	kind: zProductFeedbackKind,
-	reason: z.string(),
-	repository: z.string().optional(),
-	route: zFilingReportRoute,
-	stoppedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-});
-
-/**
- * What waits for an admin.
- */
-export const zProductFeedbackNeedsActionList = z.object({
-	cleanups: z.array(zProductFeedbackCleanupAction),
-	items: z.array(zProductFeedbackNeedsAction),
-});
-
-/**
- * The person's sharing choice for public issues.
- */
-export const zProductFeedbackSharing = z.object({
-	allowPublic: z.boolean().optional(),
-	decidedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	filesToGitHub: z.boolean(),
-	githubLogin: z.string().optional(),
-	mention: z.boolean(),
-	publicRepository: z.string().optional(),
-});
 
 /**
  * Your profile: your learning goals, how you want feedback, and what you wrote about yourself
@@ -5870,7 +5610,7 @@ export const zReviewHealthCode = z.enum([
 	"NO_MODEL",
 	"UNOFFERED_CAPABILITIES",
 	"UNCAPTURABLE_READS",
-	"DELIVERY_PAUSED",
+	"COMMENTS_OFF",
 	"FEEDBACK_OFF",
 	"NOTHING_IN_SCOPE",
 ]);
@@ -6506,6 +6246,13 @@ export const zReviewedPractice = z.object({
 
 export const zReviewerState = z.enum(["CHANGES_REQUESTED", "APPROVED", "COMMENTED", "REQUESTED"]);
 
+/**
+ * Whether Reviews start in the workspaces of the organization
+ */
+export const zReviewsSwitch = z.object({
+	enabled: z.boolean(),
+});
+
 export const zRevokeSessionsResult = z.object({
 	revoked: z
 		.int()
@@ -6892,9 +6639,9 @@ export const zSharedWorkflowTarget = z.object({
  * A drawing of a text that an admin reads before a decision.
  */
 export const zShownPicture = z.object({
-	digest: z.string().optional(),
-	fileName: z.string().optional(),
-	svg: z.string().optional(),
+	digest: z.string(),
+	fileName: z.string(),
+	svg: z.string(),
 });
 
 /**
@@ -6911,19 +6658,18 @@ export const zShownText = z.object({
  * The catalog has other words for an entry than those that the workspace last took or declined.
  */
 export const zLearningRelease = z.object({
-	base: zShownText.optional(),
-	changedHere: z.boolean().optional(),
-	current: zShownText.optional(),
+	base: zShownText,
+	changedHere: z.boolean(),
+	current: zShownText,
 	currentVersion: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
-	hasDraft: z.boolean().optional(),
-	key: z.string().optional(),
-	kind: zLearningKind.optional(),
-	offered: zShownText.optional(),
-	offeredTag: z.string().optional(),
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	hasDraft: z.boolean(),
+	key: z.string(),
+	kind: zLearningKind,
+	offered: zShownText,
+	offeredTag: z.string(),
 });
 
 /**
@@ -7219,7 +6965,7 @@ export const zReviewHealthEvidence = z.union([
 	zRunStallEvidence,
 	zQueueStallEvidence,
 	zStoppedPracticesEvidence,
-	zDeliveryEvidence,
+	zCommentsOffEvidence,
 	zFeedbackModeEvidence,
 	zScopeEvidence,
 ]);
@@ -7246,6 +6992,24 @@ export const zSupportResourcesSource = z.enum(["WORKSPACE", "INSTANCE"]);
 export const zSupportResources = z.object({
 	source: zSupportResourcesSource.optional(),
 	text: z.string().optional(),
+});
+
+export const zSwitchLevel = z.enum(["ORGANIZATION", "WORKSPACE", "CONNECTION"]);
+
+/**
+ * One switch of a connection
+ */
+export const zConnectionSwitch = z.object({
+	enabled: z.boolean(),
+	offAbove: zSwitchLevel.optional(),
+});
+
+/**
+ * Whether Hephaestus takes part in the conversations of one connection
+ */
+export const zConnectionConversations = z.object({
+	privateConversations: zConnectionSwitch.optional(),
+	sharedConversations: zConnectionSwitch.optional(),
 });
 
 export const zSyncFreshness = z.enum(["NEVER", "UNKNOWN", "FRESH", "STALE", "VERY_STALE"]);
@@ -7827,7 +7591,7 @@ export const zUnavailableReference = z.object({
 });
 
 export const zUnconfirmedAction = z.object({
-	action: zConnectionActionType.optional(),
+	action: zIntegrationOperation.optional(),
 	endedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	id: z.uuid(),
 	itemId: z.int(),
@@ -7922,10 +7686,11 @@ export const zUpdateConnectionRepositoryRequest = z.object({
 });
 
 /**
- * Update what a workspace sets for the sending of its feedback. Null fields unchanged.
+ * Turn conversations on or off. A field that is absent stays as it is
  */
-export const zUpdateFeedbackSettingsRequest = z.object({
-	deliveryStatus: zPracticeDeliveryStatus.optional(),
+export const zUpdateConversationsRequest = z.object({
+	privateConversations: z.boolean().optional(),
+	sharedConversations: z.boolean().optional(),
 });
 
 /**
@@ -8014,8 +7779,6 @@ export const zUpdateLoginProviderRequest = z.object({
 });
 
 export const zUpdateNotificationPreferences = z.object({
-	productFeedback: z.boolean(),
-	productFeedbackUpdates: z.boolean().optional(),
 	workspaceAlerts: z.boolean(),
 });
 
@@ -8060,31 +7823,6 @@ export const zUpdatePracticeSettingsRequest = z.object({
 	defaultFeedbackMode: zFeedbackMode.optional(),
 	reset: z.array(zPracticeSettingsField).optional(),
 	workCopyEnabled: z.boolean().optional(),
-});
-
-export const zUpdateProductFeedbackDestinations = z.object({
-	acceptAnotherRepository: z.boolean(),
-	dailyDraftLimit: z.int().gte(0).lte(1000),
-	llmModelId: z.int().optional(),
-	newNoticeVersion: z.boolean(),
-	paused: z.boolean(),
-	privateRepository: z
-		.string()
-		.min(0)
-		.max(200)
-		.regex(/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+/)
-		.optional(),
-	publicRepository: z
-		.string()
-		.min(0)
-		.max(200)
-		.regex(/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+/)
-		.optional(),
-});
-
-export const zUpdateProductFeedbackSharing = z.object({
-	allowPublic: z.boolean(),
-	mention: z.boolean(),
 });
 
 export const zUpdatePublicUsagePolicy = z.object({
@@ -12165,6 +11903,7 @@ export const zWorkspaceReviewScope = z.object({
 export const zReviewSettings = z.object({
 	etag: z.string(),
 	generatedPaths: z.record(z.string(), z.array(z.string())),
+	offForOrganization: z.boolean(),
 	reviewScope: zWorkspaceReviewScope,
 	scopeSummary: zPracticeReviewScopeSummary,
 });

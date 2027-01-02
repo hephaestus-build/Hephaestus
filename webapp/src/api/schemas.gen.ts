@@ -141,50 +141,6 @@ export const AccountStatusSchema = {
 	examples: ["UNCLAIMED", "ACTIVE", "BLOCKED", "DELETING", "DELETED"],
 } as const;
 
-export const ActionSettingSchema = {
-	type: "object",
-	description:
-		"One action. A name without <code>byDefault</code> comes from an earlier release, and can only be reset.",
-	properties: {
-		action: {
-			type: "string",
-			description: "Stable name of the action",
-			example: "REPLY",
-		},
-		byDefault: {
-			type: "boolean",
-			description:
-				"What holds without a choice. Absent when this release does not declare the action",
-		},
-		chosen: {
-			type: "boolean",
-			description: "What the workspace chose. Absent when the default holds",
-		},
-		description: {
-			type: "string",
-			description: "What the action does. Absent when this release does not declare it",
-		},
-		enabled: {
-			type: "boolean",
-			description: "Whether Hephaestus may take the action now",
-		},
-		nativeName: {
-			type: "string",
-			description: "How the tool names the action. Absent when this release does not declare it",
-		},
-		tool: {
-			type: "string",
-			description: "Stable name of the tool",
-		},
-		toolName: {
-			type: "string",
-			description:
-				"Name of the tool for people. Absent when this release does not declare the action",
-		},
-	},
-	required: ["action", "enabled", "tool"],
-} as const;
-
 export const ActiveSyncSchema = {
 	type: "object",
 	description: "The sync of a connection that waits or runs",
@@ -775,17 +731,7 @@ export const AiModelBrandSchema = {
 
 export const AiRefusalReasonSchema = {
 	type: "string",
-	enum: ["PERSON_ERASED", "NO_AI", "CHOICE_REQUIRED", "PAUSED", "UNAVAILABLE"],
-} as const;
-
-export const AllowPublicSchema = {
-	type: "object",
-	properties: {
-		allowPublic: {
-			type: "boolean",
-		},
-	},
-	required: ["allowPublic"],
+	enum: ["PERSON_ERASED", "NO_AI", "CHOICE_REQUIRED", "PAUSED", "OFF", "UNAVAILABLE"],
 } as const;
 
 export const AnswerEndSchema = {
@@ -1134,7 +1080,7 @@ export const AuthEventEventTypeSchema = {
 		"WORKSPACE_LLM_CONNECTION_CHANGE",
 		"WORKSPACE_TOKEN_REPLACEMENT",
 		"WORKSPACE_TOKEN_CONNECTION",
-		"WORKSPACE_REVIEW_PERMISSION",
+		"CONNECTION_CONVERSATIONS",
 		"WORKSPACE_CREATION_WITH_TOKEN",
 		"LLM_CONNECTION_CREATED",
 		"LLM_CONNECTION_UPDATED",
@@ -1149,6 +1095,8 @@ export const AuthEventEventTypeSchema = {
 		"LOGIN_PROVIDER_CREATED",
 		"LOGIN_PROVIDER_UPDATED",
 		"LOGIN_PROVIDER_DELETED",
+		"MENTORING_CHANGED",
+		"REVIEWS_CHANGED",
 		"SILENT_MODE_CHANGED",
 		"EMERGENCY_STOP_CHANGED",
 		"RESTORE_CHECKS_STOPPED",
@@ -1159,9 +1107,6 @@ export const AuthEventEventTypeSchema = {
 		"OPERATOR_STATEMENT_CHANGED",
 		"PERSON_DATA_NAMESPACE_REMEDIED",
 		"PUBLIC_USAGE_CHANGED",
-		"PRODUCT_FEEDBACK_DESTINATIONS_CHANGED",
-		"PRODUCT_FEEDBACK_CLEANUP_CONFIRMED",
-		"PRODUCT_FEEDBACK_FILED_BY_ADMIN",
 		"RESEARCH_DATASET_RELEASED",
 		"RESEARCH_REMOVAL_RECORDED",
 		"RESEARCH_RESERVED_DAYS_CHANGED",
@@ -2339,6 +2284,7 @@ export const CatalogRefSchema = {
 			description: "The workspace has it, perhaps with other words or archived",
 		},
 	},
+	required: ["key", "keyInUse", "kind", "name", "taken"],
 } as const;
 
 export const CatalogTagRequestSchema = {
@@ -2964,32 +2910,6 @@ export const CheckStateSchema = {
 	enum: ["SUCCESS", "FAILURE", "PENDING", "CANCELLED", "NONE", "NO_PIPELINE", "SKIPPED"],
 } as const;
 
-export const ChooseActionSchema = {
-	type: "object",
-	properties: {
-		enabled: {
-			type: "boolean",
-		},
-	},
-	required: ["enabled"],
-} as const;
-
-export const ChooseConnectionActionsSchema = {
-	type: "object",
-	properties: {
-		allowed: {
-			type: "array",
-			description:
-				"Every action that Hephaestus may take. An empty list makes the connection read-only.",
-			items: {
-				$ref: "#/components/schemas/ConnectionActionType",
-			},
-			uniqueItems: true,
-		},
-	},
-	required: ["allowed"],
-} as const;
-
 export const CitationCapabilitiesSchema = {
 	type: "object",
 	properties: {
@@ -3166,6 +3086,18 @@ export const CollectionToIncludeSchema = {
 		},
 	},
 	required: ["nativeId"],
+} as const;
+
+export const CommentsOffEvidenceSchema = {
+	type: "object",
+	properties: {
+		offForOrganization: {
+			type: "boolean",
+			description:
+				"Whether they are off for the organization. Only an instance admin can turn that on",
+		},
+	},
+	required: ["offForOrganization"],
 } as const;
 
 export const ComparisonPlanSchema = {
@@ -3399,6 +3331,7 @@ export const ConfigAuditEntityTypeSchema = {
 	enum: [
 		"PROVIDER_RESOURCE_RELEASE",
 		"PRACTICE_REVIEW_SETTINGS",
+		"MENTORING_SETTINGS",
 		"MODEL_ASSIGNMENT",
 		"WORKSPACE_ROLE",
 		"ACTIVITY_AUTOMATION",
@@ -3669,26 +3602,6 @@ export const ConnectSlackRequestSchema = {
 	required: ["kind"],
 } as const;
 
-export const ConnectionActionSchema = {
-	type: "object",
-	properties: {
-		action: {
-			$ref: "#/components/schemas/ConnectionActionType",
-		},
-		allowed: {
-			type: "boolean",
-			description: "Whether Hephaestus may take this action. Each new connection starts with none.",
-		},
-	},
-	required: ["action", "allowed"],
-} as const;
-
-export const ConnectionActionTypeSchema = {
-	type: "string",
-	description: "Something that Hephaestus can do in a connected tool",
-	enum: ["COMMENT", "REPLY", "REACT", "EDIT", "RESOLVE", "REOPEN", "DIRECT_MESSAGE", "ANNOUNCE"],
-} as const;
-
 export const ConnectionChannelSchema = {
 	type: "object",
 	description:
@@ -3924,6 +3837,22 @@ export const ConnectionCollectionListSchema = {
 		},
 	},
 	required: ["collections"],
+} as const;
+
+export const ConnectionConversationsSchema = {
+	type: "object",
+	description: "Whether Hephaestus takes part in the conversations of one connection",
+	properties: {
+		privateConversations: {
+			$ref: "#/components/schemas/ConnectionSwitch",
+			description: "Direct messages. Absent when the tool has none",
+		},
+		sharedConversations: {
+			$ref: "#/components/schemas/ConnectionSwitch",
+			description:
+				"Conversations that everybody who can read the work or the channel can read. Absent when the tool has none",
+		},
+	},
 } as const;
 
 export const ConnectionDetailSchema = {
@@ -4375,18 +4304,6 @@ export const ConnectionRepositoryListSchema = {
 	required: ["chosenInGitHub", "repositories"],
 } as const;
 
-export const ConnectionReviewsSchema = {
-	type: "object",
-	properties: {
-		enabled: {
-			type: "boolean",
-			description:
-				"Allow Hephaestus to comment, reply, react, edit its comments, and resolve or reopen its own threads where supported.",
-		},
-	},
-	required: ["enabled"],
-} as const;
-
 export const ConnectionStateSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
@@ -4441,6 +4358,23 @@ export const ConnectionSummarySchema = {
 		},
 	},
 	required: ["createdAt", "etag", "family", "id", "kind", "reference", "state", "updatedAt"],
+} as const;
+
+export const ConnectionSwitchSchema = {
+	type: "object",
+	description: "One switch of a connection",
+	properties: {
+		enabled: {
+			type: "boolean",
+			description: "The value of the connection itself",
+		},
+		offAbove: {
+			$ref: "#/components/schemas/SwitchLevel",
+			description:
+				"The higher level that is off, so the value has no effect. Absent when each of them is on",
+		},
+	},
+	required: ["enabled"],
 } as const;
 
 export const ConnectionSyncStatusSchema = {
@@ -6742,16 +6676,6 @@ export const DeliveredWorkFeedbackItemSchema = {
 	required: ["copies", "deliveredAt", "id", "practices"],
 } as const;
 
-export const DeliveryEvidenceSchema = {
-	type: "object",
-	properties: {
-		deliveryStatus: {
-			$ref: "#/components/schemas/PracticeDeliveryStatus",
-		},
-	},
-	required: ["deliveryStatus"],
-} as const;
-
 export const DisconnectEffectsSchema = {
 	type: "object",
 	description:
@@ -7060,23 +6984,6 @@ export const EditSchema = {
 		},
 	},
 	required: ["draftRevision", "op", "practices", "workflow"],
-} as const;
-
-export const EditProductFeedbackDraftSchema = {
-	type: "object",
-	properties: {
-		description: {
-			type: "string",
-			maxLength: 2000,
-			minLength: 0,
-		},
-		title: {
-			type: "string",
-			maxLength: 80,
-			minLength: 0,
-		},
-	},
-	required: ["description", "title"],
 } as const;
 
 export const EmailDeliveryResultOutcomeSchema = {
@@ -8097,25 +8004,6 @@ export const FailureSchema = {
 	required: ["at", "message", "reason"],
 } as const;
 
-export const FeedbackAccountRefSchema = {
-	type: "object",
-	description:
-		"Who produced a record, as an administrator sees it; absent once the account is erased.",
-	properties: {
-		displayName: {
-			type: "string",
-		},
-		email: {
-			type: "string",
-		},
-		id: {
-			type: "integer",
-			format: "int64",
-		},
-	},
-	required: ["displayName", "id"],
-} as const;
-
 export const FeedbackAfterReviewSchema = {
 	type: "object",
 	description: "What the reader can learn about feedback, even for a review with no feedback text.",
@@ -8546,129 +8434,6 @@ export const FeedbackDestinationSchema = {
 	examples: ["ON_WORK", "PRACTICE_PAGE", "CONVERSATION"],
 } as const;
 
-export const FeedbackFilterSchema = {
-	type: "string",
-	enum: ["OPEN", "IN_FLIGHT", "ON_GITHUB", "RESOLVED", "ALL"],
-} as const;
-
-export const FeedbackItemSchema = {
-	type: "object",
-	properties: {
-		account: {
-			$ref: "#/components/schemas/FeedbackAccountRef",
-		},
-		allowPublic: {
-			type: "boolean",
-		},
-		appVersion: {
-			type: "string",
-		},
-		canFile: {
-			type: "boolean",
-		},
-		canTriage: {
-			type: "boolean",
-		},
-		createdAt: {
-			type: "string",
-			format: "date-time",
-		},
-		draftDeadline: {
-			type: "string",
-			format: "date-time",
-		},
-		draftDescription: {
-			type: "string",
-		},
-		draftTitle: {
-			type: "string",
-		},
-		draftingSince: {
-			type: "string",
-			format: "date-time",
-		},
-		filedAfter: {
-			type: "string",
-			format: "date-time",
-		},
-		heldBySilentMode: {
-			type: "boolean",
-		},
-		id: {
-			type: "string",
-			format: "uuid",
-		},
-		issueClosedAs: {
-			type: "string",
-		},
-		issueNumber: {
-			type: "integer",
-			format: "int64",
-		},
-		issueText: {
-			type: "string",
-		},
-		issueTitle: {
-			type: "string",
-		},
-		issueUrl: {
-			type: "string",
-		},
-		kind: {
-			$ref: "#/components/schemas/ProductFeedbackKind",
-		},
-		message: {
-			type: "string",
-		},
-		pagePath: {
-			type: "string",
-		},
-		reason: {
-			type: "string",
-		},
-		resolvedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		resolvedBy: {
-			$ref: "#/components/schemas/FeedbackAccountRef",
-		},
-		route: {
-			$ref: "#/components/schemas/FilingReportRoute",
-		},
-		savedBeforeDisclosure: {
-			type: "boolean",
-		},
-		state: {
-			$ref: "#/components/schemas/FilingReportState",
-		},
-		visibility: {
-			$ref: "#/components/schemas/FilingReportVisibility",
-		},
-		waitingForModel: {
-			type: "boolean",
-		},
-		workspace: {
-			$ref: "#/components/schemas/FeedbackWorkspaceRef",
-		},
-	},
-	required: [
-		"allowPublic",
-		"canFile",
-		"canTriage",
-		"createdAt",
-		"heldBySilentMode",
-		"id",
-		"kind",
-		"message",
-		"route",
-		"savedBeforeDisclosure",
-		"state",
-		"visibility",
-		"waitingForModel",
-	],
-} as const;
-
 export const FeedbackLocationSchema = {
 	type: "string",
 	enum: ["GITHUB", "GITLAB", "OTHER_WORK", "CONVERSATION", "PRACTICE_PAGES"],
@@ -8905,54 +8670,6 @@ export const FeedbackPreferenceSchema = {
 	required: ["id", "words"],
 } as const;
 
-export const FeedbackReceiptSchema = {
-	type: "object",
-	properties: {
-		filedAfter: {
-			type: "string",
-			format: "date-time",
-			description: "when a held public report is filed, unless the person keeps it private first",
-		},
-		id: {
-			type: "string",
-			format: "uuid",
-		},
-		route: {
-			$ref: "#/components/schemas/FilingReportRoute",
-			description:
-				"where the report is going now; it can still change while the state is DRAFTING or HELD",
-		},
-		state: {
-			$ref: "#/components/schemas/FilingReportState",
-		},
-	},
-	required: ["id", "route", "state"],
-} as const;
-
-export const FeedbackRequestSchema = {
-	type: "object",
-	properties: {
-		kind: {
-			$ref: "#/components/schemas/ProductFeedbackKind",
-		},
-		message: {
-			type: "string",
-			maxLength: 5000,
-			minLength: 0,
-		},
-		pagePath: {
-			type: "string",
-			maxLength: 500,
-			minLength: 0,
-			pattern: "/|(/(?:[a-z0-9][a-z0-9-]*|\\$[A-Za-z]*))+",
-		},
-		share: {
-			type: "boolean",
-		},
-	},
-	required: ["kind", "message"],
-} as const;
-
 export const FeedbackResolutionSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
@@ -9086,22 +8803,6 @@ export const FeedbackSendStateSchema = {
 	enum: ["PENDING", "SENDING", "UNCERTAIN", "DONE"],
 } as const;
 
-export const FeedbackSettingsSchema = {
-	type: "object",
-	description: "What a workspace sets for the sending of its feedback",
-	properties: {
-		deliveryStatus: {
-			$ref: "#/components/schemas/PracticeDeliveryStatus",
-			description: "Whether new external practice feedback may be sent",
-		},
-		etag: {
-			type: "string",
-			description: "Strong entity tag to send in If-Match when updating these settings",
-		},
-	},
-	required: ["deliveryStatus", "etag"],
-} as const;
-
 export const FeedbackSourceCountSchema = {
 	type: "object",
 	properties: {
@@ -9189,38 +8890,10 @@ export const FeedbackStopReasonSchema = {
 	],
 } as const;
 
-export const FeedbackTriageSchema = {
-	type: "object",
-	properties: {
-		resolved: {
-			type: "boolean",
-		},
-	},
-	required: ["resolved"],
-} as const;
-
 export const FeedbackUsefulnessSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
 	examples: ["HELPFUL", "UNHELPFUL"],
-} as const;
-
-export const FeedbackWorkspaceRefSchema = {
-	type: "object",
-	description: "The workspace a record was submitted from; absent for instance-level submissions.",
-	properties: {
-		displayName: {
-			type: "string",
-		},
-		id: {
-			type: "integer",
-			format: "int64",
-		},
-		slug: {
-			type: "string",
-		},
-	},
-	required: ["displayName", "id", "slug"],
 } as const;
 
 export const FigJamBoardSchema = {
@@ -9821,51 +9494,6 @@ export const FileNoteSchema = {
 		},
 	},
 	required: ["body", "kind", "path"],
-} as const;
-
-export const FileSavedProductFeedbackSchema = {
-	type: "object",
-	properties: {
-		reportIds: {
-			type: "array",
-			description: "saved reports to file on GitHub",
-			items: {
-				type: "string",
-				format: "uuid",
-			},
-			maxItems: 500,
-			minItems: 1,
-		},
-	},
-	required: ["reportIds"],
-} as const;
-
-export const FilingReportRouteSchema = {
-	type: "string",
-	enum: ["PUBLIC", "PRIVATE", "ADMINS"],
-} as const;
-
-export const FilingReportStateSchema = {
-	type: "string",
-	enum: ["SAVED_FOR_ADMINS", "DRAFTING", "HELD", "FILING", "FILED", "STOPPED"],
-} as const;
-
-export const FilingReportVisibilitySchema = {
-	type: "string",
-	enum: ["PUBLIC", "CAN_BECOME_PUBLIC", "PRIVATE", "UNKNOWN"],
-} as const;
-
-export const FilingRepositoryCheckSchema = {
-	type: "string",
-	enum: [
-		"UNSET",
-		"INSTALLED",
-		"MISSING",
-		"ANOTHER_REPOSITORY",
-		"NOT_PRIVATE",
-		"NOT_PUBLIC",
-		"DIFFERENT_OWNER",
-	],
 } as const;
 
 export const FindingKindSchema = {
@@ -12421,6 +12049,11 @@ export const IntegrationNoActionReasonSchema = {
 	examples: ["ERASING", "OTHER_CONNECTED", "NOT_ENABLED", "APP_UNAVAILABLE", "PROBLEM"],
 } as const;
 
+export const IntegrationOperationSchema = {
+	type: "string",
+	enum: ["COMMENT", "REPLY", "REACT", "EDIT", "RESOLVE", "REOPEN", "DIRECT_MESSAGE", "ANNOUNCE"],
+} as const;
+
 export const InterpretationSchema = {
 	type: "string",
 	enum: ["MET", "PARTLY_MET", "NOT_MET"],
@@ -13055,6 +12688,11 @@ export const LearningGoalSchema = {
 		competency: {
 			$ref: "#/components/schemas/LearningGoalCompetency",
 		},
+		competencyChosenAs: {
+			type: "string",
+			description:
+				"The name that the competency had when you chose it. If the competency is deleted, a goal without words keeps this name as its words",
+		},
 		id: {
 			type: "string",
 			format: "uuid",
@@ -13134,6 +12772,7 @@ export const LearningMaterialSchema = {
 			type: "string",
 		},
 	},
+	required: ["competencies", "key", "kind", "name", "summary"],
 } as const;
 
 export const LearningPictureSchema = {
@@ -13173,6 +12812,7 @@ export const LearningRefSchema = {
 			$ref: "#/components/schemas/LearningState",
 		},
 	},
+	required: ["key", "kind", "name", "state"],
 } as const;
 
 export const LearningReleaseSchema = {
@@ -13216,6 +12856,17 @@ export const LearningReleaseSchema = {
 			description: "Send it back with the decision",
 		},
 	},
+	required: [
+		"base",
+		"changedHere",
+		"current",
+		"currentVersion",
+		"hasDraft",
+		"key",
+		"kind",
+		"offered",
+		"offeredTag",
+	],
 } as const;
 
 export const LearningReleaseDecisionSchema = {
@@ -14720,6 +14371,40 @@ export const MentoringPlanVersionSummarySchema = {
 	required: ["number", "publishedAt"],
 } as const;
 
+export const MentoringSettingsSchema = {
+	type: "object",
+	description: "Whether Hephaestus takes part in the conversations of a workspace",
+	properties: {
+		offForOrganization: {
+			type: "boolean",
+			description:
+				"Whether Mentoring is off for the whole organization. The values of the workspace then have no effect, and they stay as they are",
+		},
+		privateConversations: {
+			type: "boolean",
+			description:
+				"Whether a person can talk with Hephaestus alone, in the app and in direct messages",
+		},
+		sharedConversations: {
+			type: "boolean",
+			description:
+				"Whether Hephaestus writes where everybody who can read the work or the channel can read it",
+		},
+	},
+	required: ["offForOrganization", "privateConversations", "sharedConversations"],
+} as const;
+
+export const MentoringSwitchSchema = {
+	type: "object",
+	description: "Whether Hephaestus talks with people in the workspaces of the organization",
+	properties: {
+		enabled: {
+			type: "boolean",
+		},
+	},
+	required: ["enabled"],
+} as const;
+
 export const MergeStateStatusSchema = {
 	type: "string",
 	enum: ["BEHIND", "BLOCKED", "CLEAN", "DIRTY", "HAS_HOOKS", "UNKNOWN", "UNSTABLE"],
@@ -14872,129 +14557,6 @@ export const MovePracticeRequestSchema = {
 	required: ["groupSlug", "position"],
 } as const;
 
-export const MyProductFeedbackSchema = {
-	type: "object",
-	description: "One of the person's own reports.",
-	properties: {
-		allowPublic: {
-			type: "boolean",
-		},
-		canAllowPublic: {
-			type: "boolean",
-		},
-		canEdit: {
-			type: "boolean",
-		},
-		canKeepPrivate: {
-			type: "boolean",
-		},
-		canMakePrivate: {
-			type: "boolean",
-		},
-		createdAt: {
-			type: "string",
-			format: "date-time",
-		},
-		draftDeadline: {
-			type: "string",
-			format: "date-time",
-			description:
-				"while a model drafts the report: about when it goes on without a draft, as written",
-		},
-		draftDescription: {
-			type: "string",
-			description: "the drafted main text the person can edit while the report is held",
-		},
-		draftTitle: {
-			type: "string",
-			description: "the drafted title, while the report is held or once it is filed",
-		},
-		draftingSince: {
-			type: "string",
-			format: "date-time",
-			description: "while a model drafts the report: when its drafting started",
-		},
-		filedAfter: {
-			type: "string",
-			format: "date-time",
-			description:
-				"while the report drafts or is held for a public issue: the end of the time to keep it private",
-		},
-		heldBySilentMode: {
-			type: "boolean",
-			description:
-				"the report is ready for GitHub, and it files once an admin turns Silent Mode off",
-		},
-		id: {
-			type: "string",
-			format: "uuid",
-		},
-		issueClosedAs: {
-			type: "string",
-			description:
-				"<code>completed</code>, <code>not_planned</code> or <code>duplicate</code> once the issue is closed",
-		},
-		issueNumber: {
-			type: "integer",
-			format: "int64",
-		},
-		issueText: {
-			type: "string",
-		},
-		issueTitle: {
-			type: "string",
-		},
-		issueUrl: {
-			type: "string",
-			description:
-				"the issue the person can open: a public one, or a private one for an instance admin",
-		},
-		kind: {
-			$ref: "#/components/schemas/ProductFeedbackKind",
-		},
-		message: {
-			type: "string",
-		},
-		reason: {
-			type: "string",
-			description: "why the report is not public, in words; null for a public one",
-		},
-		removed: {
-			type: "string",
-			description: "what redaction removed, in words",
-		},
-		route: {
-			$ref: "#/components/schemas/FilingReportRoute",
-		},
-		state: {
-			$ref: "#/components/schemas/FilingReportState",
-		},
-		visibility: {
-			$ref: "#/components/schemas/FilingReportVisibility",
-		},
-		waitingForModel: {
-			type: "boolean",
-			description: "the model is busy with other work, so the draft waits for it",
-		},
-	},
-	required: [
-		"allowPublic",
-		"canAllowPublic",
-		"canEdit",
-		"canKeepPrivate",
-		"canMakePrivate",
-		"createdAt",
-		"heldBySilentMode",
-		"id",
-		"kind",
-		"message",
-		"route",
-		"state",
-		"visibility",
-		"waitingForModel",
-	],
-} as const;
-
 export const MyReviewSchema = {
 	type: "object",
 	description: "One link to the reader's trace.",
@@ -15136,24 +14698,11 @@ export const NotificationPreferencesSchema = {
 		etag: {
 			type: "string",
 		},
-		productFeedback: {
-			type: "boolean",
-		},
-		productFeedbackUpdates: {
-			type: "boolean",
-		},
 		workspaceAlerts: {
 			type: "boolean",
 		},
 	},
-	required: [
-		"deliveryConfigured",
-		"emailAvailable",
-		"etag",
-		"productFeedback",
-		"productFeedbackUpdates",
-		"workspaceAlerts",
-	],
+	required: ["deliveryConfigured", "emailAvailable", "etag", "workspaceAlerts"],
 } as const;
 
 export const OfferedLearningSchema = {
@@ -15239,40 +14788,6 @@ export const OffsetPageDTOCheckListSchema = {
 			type: "array",
 			items: {
 				$ref: "#/components/schemas/CheckList",
-			},
-		},
-		page: {
-			type: "integer",
-			format: "int32",
-			description: "This page's number, from 0",
-		},
-		size: {
-			type: "integer",
-			format: "int32",
-			description: "The most rows a page holds",
-		},
-		totalElements: {
-			type: "integer",
-			format: "int64",
-			description: "Rows in the whole list",
-		},
-		totalPages: {
-			type: "integer",
-			format: "int32",
-			description: "Pages in the whole list",
-		},
-	},
-	required: ["content", "page", "size", "totalElements", "totalPages"],
-} as const;
-
-export const OffsetPageDTOFeedbackItemSchema = {
-	type: "object",
-	description: "One numbered page of a list",
-	properties: {
-		content: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/FeedbackItem",
 			},
 		},
 		page: {
@@ -17786,11 +17301,6 @@ export const PracticeDefinitionOptionsSchema = {
 	required: ["itemTypes"],
 } as const;
 
-export const PracticeDeliveryStatusSchema = {
-	type: "string",
-	enum: ["ACTIVE", "PAUSED"],
-} as const;
-
 export const PracticeDraftSchema = {
 	type: "object",
 	description:
@@ -20045,239 +19555,6 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#work-unreadable",
 		"https://docs.hephaestus.build/contributor/api-error-handling#workspace-owner-required",
 	],
-} as const;
-
-export const ProductFeedbackCleanupActionSchema = {
-	type: "object",
-	description: "An erased report's GitHub issue that only a maintainer can finish removing.",
-	properties: {
-		erasedAt: {
-			type: "string",
-			format: "date-time",
-			description: "when the report was erased",
-		},
-		id: {
-			type: "string",
-			format: "uuid",
-		},
-		issueNumber: {
-			type: "integer",
-			format: "int64",
-			description: "null when the app never learned it; then <code>marker</code> finds the issue",
-		},
-		issueUrl: {
-			type: "string",
-		},
-		marker: {
-			type: "string",
-			description: "the text that the issue body carries",
-		},
-		repository: {
-			type: "string",
-		},
-		since: {
-			type: "string",
-			format: "date-time",
-			description: "when the step started to wait for a maintainer",
-		},
-		step: {
-			$ref: "#/components/schemas/ProductFeedbackCleanupManualStep",
-		},
-	},
-	required: ["erasedAt", "id", "marker", "repository", "since", "step"],
-} as const;
-
-export const ProductFeedbackCleanupManualStepSchema = {
-	type: "string",
-	enum: ["EDIT_HISTORY", "UNFINISHED"],
-} as const;
-
-export const ProductFeedbackDestinationsSchema = {
-	type: "object",
-	description: "The instance's product feedback destinations and their health.",
-	properties: {
-		dailyDraftLimit: {
-			type: "integer",
-			format: "int32",
-		},
-		draftsToday: {
-			type: "integer",
-			format: "int64",
-			description: "drafts made since midnight UTC, against <code>dailyDraftLimit</code>",
-		},
-		lastFiledAt: {
-			type: "string",
-			format: "date-time",
-		},
-		llmModelId: {
-			type: "integer",
-			format: "int64",
-			description:
-				"the instance model that drafts issues, or null for none (reports then go private undrafted)",
-		},
-		needsAction: {
-			type: "integer",
-			format: "int64",
-		},
-		noticeVersion: {
-			type: "integer",
-			format: "int32",
-		},
-		oldestWaitingSince: {
-			type: "string",
-			format: "date-time",
-			description: "the oldest report not yet on GitHub or saved for the admins",
-		},
-		paused: {
-			type: "boolean",
-		},
-		privateCheck: {
-			$ref: "#/components/schemas/FilingRepositoryCheck",
-		},
-		privateRepository: {
-			type: "string",
-		},
-		publicCheck: {
-			$ref: "#/components/schemas/FilingRepositoryCheck",
-		},
-		publicRepository: {
-			type: "string",
-		},
-		reportIdsToMove: {
-			type: "array",
-			description: "the next batch of saved reports to file on GitHub, oldest first",
-			items: {
-				type: "string",
-				format: "uuid",
-			},
-		},
-		reportsToMove: {
-			type: "integer",
-			format: "int64",
-			description:
-				"saved reports that the private repository can take now; 0 without one or while paused",
-		},
-		snapshotAt: {
-			type: "string",
-			format: "date-time",
-		},
-	},
-	required: [
-		"dailyDraftLimit",
-		"draftsToday",
-		"needsAction",
-		"noticeVersion",
-		"paused",
-		"privateCheck",
-		"publicCheck",
-		"reportIdsToMove",
-		"reportsToMove",
-	],
-} as const;
-
-export const ProductFeedbackKindSchema = {
-	type: "string",
-	enum: ["IDEA", "BUG", "FEEDBACK"],
-} as const;
-
-export const ProductFeedbackMoveSchema = {
-	type: "object",
-	properties: {
-		moved: {
-			type: "integer",
-			format: "int32",
-			description: "how many reports started moving; a repeated call finds only what is left",
-		},
-	},
-	required: ["moved"],
-} as const;
-
-export const ProductFeedbackNeedsActionSchema = {
-	type: "object",
-	description: "A report that failed to file and waits for an admin.",
-	properties: {
-		createdAt: {
-			type: "string",
-			format: "date-time",
-		},
-		id: {
-			type: "string",
-			format: "uuid",
-		},
-		kind: {
-			$ref: "#/components/schemas/ProductFeedbackKind",
-		},
-		reason: {
-			type: "string",
-		},
-		repository: {
-			type: "string",
-		},
-		route: {
-			$ref: "#/components/schemas/FilingReportRoute",
-		},
-		stoppedAt: {
-			type: "string",
-			format: "date-time",
-		},
-	},
-	required: ["createdAt", "id", "kind", "reason", "route", "stoppedAt"],
-} as const;
-
-export const ProductFeedbackNeedsActionListSchema = {
-	type: "object",
-	description: "What waits for an admin.",
-	properties: {
-		cleanups: {
-			type: "array",
-			description: "erased reports whose GitHub issues need a manual step",
-			items: {
-				$ref: "#/components/schemas/ProductFeedbackCleanupAction",
-			},
-		},
-		items: {
-			type: "array",
-			description: "reports that failed to file",
-			items: {
-				$ref: "#/components/schemas/ProductFeedbackNeedsAction",
-			},
-		},
-	},
-	required: ["cleanups", "items"],
-} as const;
-
-export const ProductFeedbackSharingSchema = {
-	type: "object",
-	description: "The person's sharing choice for public issues.",
-	properties: {
-		allowPublic: {
-			type: "boolean",
-			description:
-				"the remembered choice, or null when the person has not chosen for the current notice",
-		},
-		decidedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		filesToGitHub: {
-			type: "boolean",
-			description: "reports become GitHub issues on this instance, public or private",
-		},
-		githubLogin: {
-			type: "string",
-			description:
-				"the person's GitHub login, for the mention; null when the account has no GitHub sign-in",
-		},
-		mention: {
-			type: "boolean",
-		},
-		publicRepository: {
-			type: "string",
-			description:
-				"<code>owner/name</code> of the public repository, or null when the instance has none and the\n     choice is not asked",
-		},
-	},
-	required: ["filesToGitHub", "mention"],
 } as const;
 
 export const ProfileSchema = {
@@ -23809,7 +23086,7 @@ export const ReviewHealthCodeSchema = {
 		"NO_MODEL",
 		"UNOFFERED_CAPABILITIES",
 		"UNCAPTURABLE_READS",
-		"DELIVERY_PAUSED",
+		"COMMENTS_OFF",
 		"FEEDBACK_OFF",
 		"NOTHING_IN_SCOPE",
 	],
@@ -23827,7 +23104,7 @@ export const ReviewHealthEvidenceSchema = {
 			$ref: "#/components/schemas/StoppedPracticesEvidence",
 		},
 		{
-			$ref: "#/components/schemas/DeliveryEvidence",
+			$ref: "#/components/schemas/CommentsOffEvidence",
 		},
 		{
 			$ref: "#/components/schemas/FeedbackModeEvidence",
@@ -25015,6 +24292,11 @@ export const ReviewSettingsSchema = {
 			description:
 				"Repository-root Ant-style generated-path patterns, keyed by monitored repository item ID",
 		},
+		offForOrganization: {
+			type: "boolean",
+			description:
+				"Whether Reviews are off for the whole organization. The settings of the workspace then have no effect, and they stay as they are",
+		},
 		reviewScope: {
 			$ref: "#/components/schemas/WorkspaceReviewScope",
 			description:
@@ -25024,7 +24306,7 @@ export const ReviewSettingsSchema = {
 			$ref: "#/components/schemas/PracticeReviewScopeSummary",
 		},
 	},
-	required: ["etag", "generatedPaths", "reviewScope", "scopeSummary"],
+	required: ["etag", "generatedPaths", "offForOrganization", "reviewScope", "scopeSummary"],
 } as const;
 
 export const ReviewStageSchema = {
@@ -26045,6 +25327,17 @@ export const ReviewerStateSchema = {
 	enum: ["CHANGES_REQUESTED", "APPROVED", "COMMENTED", "REQUESTED"],
 } as const;
 
+export const ReviewsSwitchSchema = {
+	type: "object",
+	description: "Whether Reviews start in the workspaces of the organization",
+	properties: {
+		enabled: {
+			type: "boolean",
+		},
+	},
+	required: ["enabled"],
+} as const;
+
 export const RevokeSessionsResultSchema = {
 	type: "object",
 	properties: {
@@ -27034,6 +26327,7 @@ export const ShownPictureSchema = {
 			type: "string",
 		},
 	},
+	required: ["digest", "fileName", "svg"],
 } as const;
 
 export const ShownTextSchema = {
@@ -27849,6 +27143,11 @@ export const SupportResourcesSchema = {
 export const SupportResourcesSourceSchema = {
 	type: "string",
 	enum: ["WORKSPACE", "INSTANCE"],
+} as const;
+
+export const SwitchLevelSchema = {
+	type: "string",
+	enum: ["ORGANIZATION", "WORKSPACE", "CONNECTION"],
 } as const;
 
 export const SyncFreshnessSchema = {
@@ -28862,7 +28161,7 @@ export const UnconfirmedActionSchema = {
 	type: "object",
 	properties: {
 		action: {
-			$ref: "#/components/schemas/ConnectionActionType",
+			$ref: "#/components/schemas/IntegrationOperation",
 			description: "What Hephaestus tried to do. Absent when this server runs without the tool",
 		},
 		endedAt: {
@@ -29057,15 +28356,15 @@ export const UpdateConnectionRepositoryRequestSchema = {
 	required: ["acting"],
 } as const;
 
-export const UpdateFeedbackSettingsRequestSchema = {
+export const UpdateConversationsRequestSchema = {
 	type: "object",
-	description:
-		"Update what a workspace sets for the sending of its feedback. Null fields unchanged.",
+	description: "Turn conversations on or off. A field that is absent stays as it is",
 	properties: {
-		deliveryStatus: {
-			$ref: "#/components/schemas/PracticeDeliveryStatus",
-			description:
-				"Pause or activate external feedback. Resume never releases work from an older revision.",
+		privateConversations: {
+			type: "boolean",
+		},
+		sharedConversations: {
+			type: "boolean",
 		},
 	},
 } as const;
@@ -29300,19 +28599,11 @@ export const UpdateLoginProviderRequestSchema = {
 export const UpdateNotificationPreferencesSchema = {
 	type: "object",
 	properties: {
-		productFeedback: {
-			type: "boolean",
-		},
-		productFeedbackUpdates: {
-			type: "boolean",
-			description:
-				"Updates on your own product feedback. On by default. Absent keeps the saved choice.",
-		},
 		workspaceAlerts: {
 			type: "boolean",
 		},
 	},
-	required: ["productFeedback", "workspaceAlerts"],
+	required: ["workspaceAlerts"],
 } as const;
 
 export const UpdateOperatorStatementRequestSchema = {
@@ -29447,59 +28738,6 @@ export const UpdatePracticeSettingsRequestSchema = {
 				"Whether the workspace default lets a copy appear on the work. Null leaves it unchanged. Turning it on with no stored default mode stores Automatic, the mode a default without a choice already has.",
 		},
 	},
-} as const;
-
-export const UpdateProductFeedbackDestinationsSchema = {
-	type: "object",
-	properties: {
-		acceptAnotherRepository: {
-			type: "boolean",
-			description: "true to replace the saved private repository by the one that has its name now",
-		},
-		dailyDraftLimit: {
-			type: "integer",
-			format: "int32",
-			maximum: 1000,
-			minimum: 0,
-		},
-		llmModelId: {
-			type: "integer",
-			format: "int64",
-		},
-		newNoticeVersion: {
-			type: "boolean",
-			description: "true to raise the notice version, so that every person chooses again",
-		},
-		paused: {
-			type: "boolean",
-		},
-		privateRepository: {
-			type: "string",
-			maxLength: 200,
-			minLength: 0,
-			pattern: "[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+",
-		},
-		publicRepository: {
-			type: "string",
-			maxLength: 200,
-			minLength: 0,
-			pattern: "[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+",
-		},
-	},
-	required: ["acceptAnotherRepository", "dailyDraftLimit", "newNoticeVersion", "paused"],
-} as const;
-
-export const UpdateProductFeedbackSharingSchema = {
-	type: "object",
-	properties: {
-		allowPublic: {
-			type: "boolean",
-		},
-		mention: {
-			type: "boolean",
-		},
-	},
-	required: ["allowPublic", "mention"],
 } as const;
 
 export const UpdatePublicUsagePolicySchema = {

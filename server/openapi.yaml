@@ -22,8 +22,6 @@ tags:
 - description: "The signed-in account: identity, linked accounts, sessions, preferences,\
     \ export and deletion"
   name: Account
-- description: What Hephaestus may do in the tools of a workspace
-  name: Action settings
 - description: Instance administration
   name: Admin
 - description: Instance-admin LLM connection and settings management
@@ -52,8 +50,6 @@ tags:
   name: Feedback Card
 - description: Recipient responses to delivered practice feedback
   name: Feedback Response
-- description: What a workspace sets for the sending of its feedback
-  name: Feedback Settings
 - description: What Hephaestus says on a piece of work
   name: Feedback plan
 - description: "Organizations, teams and repositories of GitHub"
@@ -78,6 +74,8 @@ tags:
   name: LLM Usage
 - description: OAuth endpoints and consent for MCP clients
   name: MCP authorization
+- description: Where Hephaestus takes part in conversations
+  name: Mentoring Settings
 - description: "What people work toward, and when Hephaestus may write first about\
     \ it"
   name: Mentoring plans
@@ -159,8 +157,6 @@ tags:
     \ arranges them."
   name: competency
 - name: failed-event
-- name: feedback
-- name: feedback-admin
 - name: feedback-review
 - name: fig-jam-board
 - name: figma-access
@@ -175,7 +171,6 @@ tags:
   name: git-lab-token-validation
 - description: "The merge requests and issues of GitLab, in its own words."
   name: git-lab-work
-- name: instance-feedback
 - name: instance-provider-resource-cleanup
 - name: item
 - description: What every member reads of Learning.
@@ -191,9 +186,6 @@ tags:
     and revoke them (ADR 0110).
   name: mcp-client-grant
 - name: membership
-- description: A person's own product feedback reports and their choice about public
-    issues.
-  name: my-product-feedback
 - name: my-reviews
 - description: |-
     Vendor OAuth redirect ingress at <code>/oauth/callback/{kind</code>}. Unauthenticated —
@@ -222,9 +214,6 @@ tags:
     Practices across the workspace, read by the calling developer: everyone, the caller included, inside a count, and
      the caller's own figures beside the workspace's. Like the Practice profile, the route takes no user parameter.
   name: practices-across-workspace
-- description: "Where the instance files product feedback, its health, and the reports\
-    \ that failed to file."
-  name: product-feedback-destinations
 - name: provider-resource-cleanup
 - name: public-usage
 - description: The organization admin's switch of the public usage page.
@@ -4065,298 +4054,6 @@ paths:
           description: A problem. Its type names the kind.
       tags:
       - catalog-admin
-  /admin/product-feedback:
-    get:
-      operationId: adminListProductFeedback
-      parameters:
-      - in: query
-        name: status
-        required: false
-        schema:
-          $ref: "#/components/schemas/FeedbackFilter"
-          default: OPEN
-      - description: Zero-based page index (0..N)
-        in: query
-        name: page
-        required: false
-        schema:
-          type: integer
-          default: 0
-          minimum: 0
-      - description: The size of the page to be returned
-        in: query
-        name: size
-        required: false
-        schema:
-          type: integer
-          default: 50
-          minimum: 1
-      - description: "Sorting criteria in the format: property,(asc|desc). Default\
-          \ sort order is ascending. Multiple sort criteria are supported."
-        in: query
-        name: sort
-        required: false
-        schema:
-          type: array
-          items:
-            type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/OffsetPageDTOFeedbackItem"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: "List product feedback, newest first"
-      tags:
-      - feedback-admin
-  /admin/product-feedback/cleanups/{cleanupId}/confirm:
-    post:
-      operationId: confirmProductFeedbackCleanup
-      parameters:
-      - in: path
-        name: cleanupId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "204":
-          description: The step is confirmed and its issue locator is deleted
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Confirm that a maintainer finished an erased report's manual step on
-        GitHub
-      tags:
-      - product-feedback-destinations
-  /admin/product-feedback/destinations:
-    get:
-      operationId: getProductFeedbackDestinations
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ProductFeedbackDestinations"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Get the product feedback destinations and their health
-      tags:
-      - product-feedback-destinations
-    put:
-      operationId: updateProductFeedbackDestinations
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/UpdateProductFeedbackDestinations"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ProductFeedbackDestinations"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Set where product feedback is filed
-      tags:
-      - product-feedback-destinations
-  /admin/product-feedback/file-saved:
-    post:
-      operationId: fileAllSavedProductFeedback
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/FileSavedProductFeedback"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ProductFeedbackMove"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Send the listed saved reports to GitHub as private issues
-      tags:
-      - product-feedback-destinations
-  /admin/product-feedback/needs-action:
-    get:
-      operationId: listProductFeedbackNeedsAction
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ProductFeedbackNeedsActionList"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List reports that failed to file and erased reports whose issues need
-        a manual step
-      tags:
-      - product-feedback-destinations
-  /admin/product-feedback/{feedbackId}:
-    patch:
-      operationId: adminTriageProductFeedback
-      parameters:
-      - in: path
-        name: feedbackId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/FeedbackTriage"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/FeedbackItem"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Mark product feedback as resolved or reopen it
-      tags:
-      - feedback-admin
-  /admin/product-feedback/{feedbackId}/file:
-    post:
-      operationId: fileSavedProductFeedback
-      parameters:
-      - in: path
-        name: feedbackId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "204":
-          description: The report goes through drafting and routing
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Send a report that is saved for admins to GitHub as a private issue
-      tags:
-      - product-feedback-destinations
-  /admin/product-feedback/{feedbackId}/retry:
-    post:
-      operationId: retryProductFeedbackFiling
-      parameters:
-      - in: path
-        name: feedbackId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "204":
-          description: The report goes back to filing
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: File a stopped report again
-      tags:
-      - product-feedback-destinations
   /admin/provider-resource-cleanup:
     get:
       operationId: listInstanceProviderResourceCleanups
@@ -5025,6 +4722,61 @@ paths:
       summary: "Stop reviews, model calls and sends in every workspace"
       tags:
       - Instance Settings
+  /admin/settings/mentoring:
+    get:
+      operationId: adminGetMentoring
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MentoringSwitch"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Get whether Mentoring is on for this organization
+      tags:
+      - Organization Settings
+    put:
+      operationId: adminUpdateMentoring
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MentoringSwitch"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MentoringSwitch"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Turn Mentoring on or off for this organization
+      tags:
+      - Organization Settings
   /admin/settings/operator:
     get:
       operationId: adminGetOperatorStatement
@@ -5346,6 +5098,61 @@ paths:
       summary: Turn the public usage page on or off
       tags:
       - public-usage-settings
+  /admin/settings/reviews:
+    get:
+      operationId: adminGetReviews
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewsSwitch"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Get whether Reviews are on for this organization
+      tags:
+      - Organization Settings
+    put:
+      operationId: adminUpdateReviews
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewsSwitch"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewsSwitch"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Turn Reviews on or off for this organization
+      tags:
+      - Organization Settings
   /admin/settings/silent-mode:
     get:
       operationId: adminGetSilentMode
@@ -6908,267 +6715,6 @@ paths:
       summary: Get who runs this server and its support resources
       tags:
       - Operator
-  /product-feedback:
-    post:
-      operationId: submitInstanceProductFeedback
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/FeedbackRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/FeedbackReceipt"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Send instance-scoped product feedback
-      tags:
-      - instance-feedback
-  /product-feedback/mine:
-    get:
-      operationId: listMyProductFeedback
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/MyProductFeedback"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: "List the current account's product feedback, newest first"
-      tags:
-      - my-product-feedback
-  /product-feedback/sharing:
-    get:
-      operationId: getProductFeedbackSharing
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ProductFeedbackSharing"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Get the current account's choice about public issues
-      tags:
-      - my-product-feedback
-    put:
-      operationId: updateProductFeedbackSharing
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/UpdateProductFeedbackSharing"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ProductFeedbackSharing"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Choose whether reports can become public issues
-      tags:
-      - my-product-feedback
-  /product-feedback/{feedbackId}/allow-public:
-    put:
-      operationId: allowMyProductFeedbackPublic
-      parameters:
-      - in: path
-        name: feedbackId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/AllowPublic"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/MyProductFeedback"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: "Let maintainers publish a private report, or take that back"
-      tags:
-      - my-product-feedback
-  /product-feedback/{feedbackId}/draft:
-    put:
-      operationId: editMyProductFeedbackDraft
-      parameters:
-      - in: path
-        name: feedbackId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/EditProductFeedbackDraft"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/MyProductFeedback"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Edit a held report before it is filed
-      tags:
-      - my-product-feedback
-  /product-feedback/{feedbackId}/keep-private:
-    post:
-      operationId: keepMyProductFeedbackPrivate
-      parameters:
-      - in: path
-        name: feedbackId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/MyProductFeedback"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Keep a report private before it is filed
-      tags:
-      - my-product-feedback
-  /product-feedback/{feedbackId}/make-private:
-    post:
-      operationId: makeMyProductFeedbackPrivate
-      parameters:
-      - in: path
-        name: feedbackId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/MyProductFeedback"
-          description: The issue moved to the private repository
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "A database migration runs, so the issue did not move. Retry\
-            \ after the Retry-After seconds, or GitHub did not confirm the move and\
-            \ Hephaestus checks it again."
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Move the report's public issue to the private repository
-      tags:
-      - my-product-feedback
   /public/usage:
     get:
       operationId: getPublicUsage
@@ -7844,12 +7390,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: Invalid preferences or If-Match header
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Enabling this subscription requires instance administration
         "409":
           content:
             application/problem+json:
@@ -9371,148 +8911,6 @@ paths:
       summary: Fetch a workspace by slug
       tags:
       - workspace
-  /workspaces/{workspaceSlug}/action-settings:
-    get:
-      operationId: listActionSettings
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/ActionSetting"
-          description: "Each action, by tool and name"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List the actions that the workspace can switch on or off
-      tags:
-      - Action settings
-  /workspaces/{workspaceSlug}/action-settings/{tool}/{action}:
-    delete:
-      operationId: resetActionSetting
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: tool
-        required: true
-        schema:
-          type: string
-      - in: path
-        name: action
-        required: true
-        schema:
-          type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/ActionSetting"
-          description: Each action after the change. Without a choice nothing changes
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: "Remove the choice, so that the default holds again"
-      tags:
-      - Action settings
-    put:
-      operationId: chooseActionSetting
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: tool
-        required: true
-        schema:
-          type: string
-      - in: path
-        name: action
-        required: true
-        schema:
-          type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ChooseAction"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/ActionSetting"
-          description: Each action after the change
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: This release declares no such action
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Switch an action on or off
-      tags:
-      - Action settings
   /workspaces/{workspaceSlug}/activity:
     get:
       operationId: getHephaestusActivity
@@ -11700,134 +11098,6 @@ paths:
       summary: Continue a started setup
       tags:
       - Connections
-  /workspaces/{workspaceSlug}/connections/{connectionId}/actions:
-    get:
-      operationId: listConnectionActions
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: connectionId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/ConnectionAction"
-          description: Each action that the tool of this connection supports
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The account is not an admin of this workspace, or the change\
-            \ needs a recent sign-in"
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The workspace has no connection with this ID, or it is not\
-            \ active and cannot change"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List what Hephaestus can do through a connection
-      tags:
-      - Connections
-    put:
-      description: Messages that wait are checked again before they are sent. Hephaestus
-        may still take back its own reactions and comments after the action is no
-        longer allowed.
-      operationId: chooseConnectionActions
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: connectionId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ChooseConnectionActions"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/ConnectionAction"
-          description: Each action after the change
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The tool of this connection does not support one of the actions
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The account is not an admin of this workspace, or the change\
-            \ needs a recent sign-in"
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The workspace has no connection with this ID, or it is not\
-            \ active and cannot change"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Choose what Hephaestus may do through a connection
-      tags:
-      - Connections
   /workspaces/{workspaceSlug}/connections/{connectionId}/channels:
     get:
       operationId: listConnectionChannels
@@ -12965,6 +12235,94 @@ paths:
       summary: Pause or resume a collection. Its documents stay
       tags:
       - Outline collections
+  /workspaces/{workspaceSlug}/connections/{connectionId}/conversations:
+    get:
+      operationId: getConnectionConversations
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectionConversations"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Get whether Hephaestus takes part in the conversations of a connection
+      tags:
+      - Mentoring Settings
+    patch:
+      operationId: updateConnectionConversations
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateConversationsRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectionConversations"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Turn the shared or the private conversations of a connection on or
+        off
+      tags:
+      - Mentoring Settings
   /workspaces/{workspaceSlug}/connections/{connectionId}/figma/access:
     delete:
       operationId: revokeFigmaAccess
@@ -15409,121 +14767,6 @@ paths:
           description: A problem. Its type names the kind.
       tags:
       - Connections
-  /workspaces/{workspaceSlug}/connections/{id}/reviews:
-    get:
-      operationId: getConnectionReviews
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: id
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ConnectionReviews"
-          description: Whether Hephaestus may comment
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The account is not an admin of this workspace or needs a recent
-            sign-in to change the choice
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The connection does not exist, or the account cannot open\
-            \ the workspace"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Check whether Hephaestus may comment on this connection
-      tags:
-      - Connections
-    put:
-      operationId: setConnectionReviews
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: id
-        required: true
-        schema:
-          type: integer
-          format: int64
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ConnectionReviews"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ConnectionReviews"
-          description: The stored choice
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The account is not an admin of this workspace or needs a recent
-            sign-in to change the choice
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The connection does not exist, or the account cannot open\
-            \ the workspace"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Turn on Reviews and choose whether Hephaestus may comment on this connection
-      tags:
-      - Connections
   /workspaces/{workspaceSlug}/conversation:
     delete:
       operationId: deleteConversation
@@ -16473,86 +15716,6 @@ paths:
       summary: Update workspace feature flags
       tags:
       - workspace
-  /workspaces/{workspaceSlug}/feedback-settings:
-    get:
-      operationId: getFeedbackSettings
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/FeedbackSettings"
-          description: Settings returned
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Get whether the workspace sends feedback
-      tags:
-      - Feedback Settings
-    patch:
-      operationId: updateFeedbackSettings
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: header
-        name: If-Match
-        required: false
-        schema:
-          type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/UpdateFeedbackSettingsRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/FeedbackSettings"
-          description: Settings updated
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Pause or resume the sending of feedback in the workspace
-      tags:
-      - Feedback Settings
   /workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews:
     get:
       description: "The newest reviews of the board, the newest first, whoever asked\
@@ -17638,8 +16801,8 @@ paths:
       - learning-entry
   /workspaces/{workspaceSlug}/learning/entries/{key}:
     delete:
-      description: Nothing brings it back. A goal of a member that only names this
-        competency goes with it.
+      description: "Nothing brings it back. Members keep their goals for this competency,\
+        \ with the name that they chose."
       operationId: deleteLearningEntry
       parameters:
       - description: Workspace slug
@@ -19638,6 +18801,82 @@ paths:
       summary: Say how far you are with a milestone
       tags:
       - Mentoring plans
+  /workspaces/{workspaceSlug}/mentoring-settings:
+    get:
+      operationId: getMentoringSettings
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MentoringSettings"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Get whether Hephaestus takes part in the conversations of the workspace
+      tags:
+      - Mentoring Settings
+    patch:
+      operationId: updateMentoringSettings
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateConversationsRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MentoringSettings"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Turn the shared or the private conversations of the workspace on or
+        off
+      tags:
+      - Mentoring Settings
   /workspaces/{workspaceSlug}/model-assignments:
     get:
       operationId: listModelAssignments
@@ -27317,51 +26556,11 @@ paths:
       summary: "Read what checks a practice, and the change that waits"
       tags:
       - practice-workflow
-  /workspaces/{workspaceSlug}/product-feedback:
-    post:
-      operationId: submitWorkspaceProductFeedback
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/FeedbackRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/FeedbackReceipt"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Send product feedback to instance administrators
-      tags:
-      - feedback
   /workspaces/{workspaceSlug}/profile/goals:
     get:
-      description: "Your goals with a competency of this workspace, and your goals\
-        \ without a competency."
+      description: "Your goals that you tied to a competency of this workspace, and\
+        \ your goals for every workspace. A goal stays in its workspace when the competency\
+        \ is deleted."
       operationId: listWorkspaceGoals
       parameters:
       - description: Workspace slug
@@ -32323,44 +31522,6 @@ components:
       - BLOCKED
       - DELETING
       - DELETED
-    ActionSetting:
-      type: object
-      description: "One action. A name without <code>byDefault</code> comes from an\
-        \ earlier release, and can only be reset."
-      properties:
-        action:
-          type: string
-          description: Stable name of the action
-          example: REPLY
-        byDefault:
-          type: boolean
-          description: What holds without a choice. Absent when this release does
-            not declare the action
-        chosen:
-          type: boolean
-          description: What the workspace chose. Absent when the default holds
-        description:
-          type: string
-          description: What the action does. Absent when this release does not declare
-            it
-        enabled:
-          type: boolean
-          description: Whether Hephaestus may take the action now
-        nativeName:
-          type: string
-          description: How the tool names the action. Absent when this release does
-            not declare it
-        tool:
-          type: string
-          description: Stable name of the tool
-        toolName:
-          type: string
-          description: Name of the tool for people. Absent when this release does
-            not declare the action
-      required:
-      - action
-      - enabled
-      - tool
     ActiveSync:
       type: object
       description: The sync of a connection that waits or runs
@@ -32857,14 +32018,8 @@ components:
       - NO_AI
       - CHOICE_REQUIRED
       - PAUSED
+      - "OFF"
       - UNAVAILABLE
-    AllowPublic:
-      type: object
-      properties:
-        allowPublic:
-          type: boolean
-      required:
-      - allowPublic
     AnswerEnd:
       type: string
       enum:
@@ -33169,7 +32324,7 @@ components:
       - WORKSPACE_LLM_CONNECTION_CHANGE
       - WORKSPACE_TOKEN_REPLACEMENT
       - WORKSPACE_TOKEN_CONNECTION
-      - WORKSPACE_REVIEW_PERMISSION
+      - CONNECTION_CONVERSATIONS
       - WORKSPACE_CREATION_WITH_TOKEN
       - LLM_CONNECTION_CREATED
       - LLM_CONNECTION_UPDATED
@@ -33184,6 +32339,8 @@ components:
       - LOGIN_PROVIDER_CREATED
       - LOGIN_PROVIDER_UPDATED
       - LOGIN_PROVIDER_DELETED
+      - MENTORING_CHANGED
+      - REVIEWS_CHANGED
       - SILENT_MODE_CHANGED
       - EMERGENCY_STOP_CHANGED
       - RESTORE_CHECKS_STOPPED
@@ -33194,9 +32351,6 @@ components:
       - OPERATOR_STATEMENT_CHANGED
       - PERSON_DATA_NAMESPACE_REMEDIED
       - PUBLIC_USAGE_CHANGED
-      - PRODUCT_FEEDBACK_DESTINATIONS_CHANGED
-      - PRODUCT_FEEDBACK_CLEANUP_CONFIRMED
-      - PRODUCT_FEEDBACK_FILED_BY_ADMIN
       - RESEARCH_DATASET_RELEASED
       - RESEARCH_REMOVAL_RECORDED
       - RESEARCH_RESERVED_DAYS_CHANGED
@@ -34146,6 +33300,12 @@ components:
         taken:
           type: boolean
           description: "The workspace has it, perhaps with other words or archived"
+      required:
+      - key
+      - keyInUse
+      - kind
+      - name
+      - taken
     CatalogTagRequest:
       type: object
       properties:
@@ -34638,25 +33798,6 @@ components:
       - NONE
       - NO_PIPELINE
       - SKIPPED
-    ChooseAction:
-      type: object
-      properties:
-        enabled:
-          type: boolean
-      required:
-      - enabled
-    ChooseConnectionActions:
-      type: object
-      properties:
-        allowed:
-          type: array
-          description: Every action that Hephaestus may take. An empty list makes
-            the connection read-only.
-          items:
-            $ref: "#/components/schemas/ConnectionActionType"
-          uniqueItems: true
-      required:
-      - allowed
     CitationCapabilities:
       type: object
       properties:
@@ -34799,6 +33940,15 @@ components:
           minLength: 0
       required:
       - nativeId
+    CommentsOffEvidence:
+      type: object
+      properties:
+        offForOrganization:
+          type: boolean
+          description: Whether they are off for the organization. Only an instance
+            admin can turn that on
+      required:
+      - offForOrganization
     ComparisonPlan:
       type: object
       properties:
@@ -34993,6 +34143,7 @@ components:
       enum:
       - PROVIDER_RESOURCE_RELEASE
       - PRACTICE_REVIEW_SETTINGS
+      - MENTORING_SETTINGS
       - MODEL_ASSIGNMENT
       - WORKSPACE_ROLE
       - ACTIVITY_AUTOMATION
@@ -35225,30 +34376,6 @@ components:
           - SLACK
       required:
       - kind
-    ConnectionAction:
-      type: object
-      properties:
-        action:
-          $ref: "#/components/schemas/ConnectionActionType"
-        allowed:
-          type: boolean
-          description: Whether Hephaestus may take this action. Each new connection
-            starts with none.
-      required:
-      - action
-      - allowed
-    ConnectionActionType:
-      type: string
-      description: Something that Hephaestus can do in a connected tool
-      enum:
-      - COMMENT
-      - REPLY
-      - REACT
-      - EDIT
-      - RESOLVE
-      - REOPEN
-      - DIRECT_MESSAGE
-      - ANNOUNCE
     ConnectionChannel:
       type: object
       description: "A channel that a Slack connection includes, also one that is paused\
@@ -35442,6 +34569,17 @@ components:
             $ref: "#/components/schemas/ConnectionCollection"
       required:
       - collections
+    ConnectionConversations:
+      type: object
+      description: Whether Hephaestus takes part in the conversations of one connection
+      properties:
+        privateConversations:
+          $ref: "#/components/schemas/ConnectionSwitch"
+          description: Direct messages. Absent when the tool has none
+        sharedConversations:
+          $ref: "#/components/schemas/ConnectionSwitch"
+          description: Conversations that everybody who can read the work or the channel
+            can read. Absent when the tool has none
     ConnectionDetail:
       type: object
       description: "A connection, how far Hephaestus has read it, what is wrong with\
@@ -35829,15 +34967,6 @@ components:
       required:
       - chosenInGitHub
       - repositories
-    ConnectionReviews:
-      type: object
-      properties:
-        enabled:
-          type: boolean
-          description: "Allow Hephaestus to comment, reply, react, edit its comments,\
-            \ and resolve or reopen its own threads where supported."
-      required:
-      - enabled
     ConnectionState:
       type: string
       description: "Extensible enum: a client accepts a value that the examples do\
@@ -35891,6 +35020,19 @@ components:
       - reference
       - state
       - updatedAt
+    ConnectionSwitch:
+      type: object
+      description: One switch of a connection
+      properties:
+        enabled:
+          type: boolean
+          description: The value of the connection itself
+        offAbove:
+          $ref: "#/components/schemas/SwitchLevel"
+          description: "The higher level that is off, so the value has no effect.\
+            \ Absent when each of them is on"
+      required:
+      - enabled
     ConnectionSyncStatus:
       type: object
       description: Unified sync-observability status for one connection
@@ -37805,13 +36947,6 @@ components:
       - deliveredAt
       - id
       - practices
-    DeliveryEvidence:
-      type: object
-      properties:
-        deliveryStatus:
-          $ref: "#/components/schemas/PracticeDeliveryStatus"
-      required:
-      - deliveryStatus
     DisconnectEffects:
       type: object
       description: What a disconnect of this connection does to its data. A client
@@ -38072,20 +37207,6 @@ components:
       - op
       - practices
       - workflow
-    EditProductFeedbackDraft:
-      type: object
-      properties:
-        description:
-          type: string
-          maxLength: 2000
-          minLength: 0
-        title:
-          type: string
-          maxLength: 80
-          minLength: 0
-      required:
-      - description
-      - title
     EmailDeliveryResultOutcome:
       type: string
       enum:
@@ -38881,21 +38002,6 @@ components:
       - at
       - message
       - reason
-    FeedbackAccountRef:
-      type: object
-      description: "Who produced a record, as an administrator sees it; absent once\
-        \ the account is erased."
-      properties:
-        displayName:
-          type: string
-        email:
-          type: string
-        id:
-          type: integer
-          format: int64
-      required:
-      - displayName
-      - id
     FeedbackAfterReview:
       type: object
       description: "What the reader can learn about feedback, even for a review with\
@@ -39248,98 +38354,6 @@ components:
       - ON_WORK
       - PRACTICE_PAGE
       - CONVERSATION
-    FeedbackFilter:
-      type: string
-      enum:
-      - OPEN
-      - IN_FLIGHT
-      - ON_GITHUB
-      - RESOLVED
-      - ALL
-    FeedbackItem:
-      type: object
-      properties:
-        account:
-          $ref: "#/components/schemas/FeedbackAccountRef"
-        allowPublic:
-          type: boolean
-        appVersion:
-          type: string
-        canFile:
-          type: boolean
-        canTriage:
-          type: boolean
-        createdAt:
-          type: string
-          format: date-time
-        draftDeadline:
-          type: string
-          format: date-time
-        draftDescription:
-          type: string
-        draftTitle:
-          type: string
-        draftingSince:
-          type: string
-          format: date-time
-        filedAfter:
-          type: string
-          format: date-time
-        heldBySilentMode:
-          type: boolean
-        id:
-          type: string
-          format: uuid
-        issueClosedAs:
-          type: string
-        issueNumber:
-          type: integer
-          format: int64
-        issueText:
-          type: string
-        issueTitle:
-          type: string
-        issueUrl:
-          type: string
-        kind:
-          $ref: "#/components/schemas/ProductFeedbackKind"
-        message:
-          type: string
-        pagePath:
-          type: string
-        reason:
-          type: string
-        resolvedAt:
-          type: string
-          format: date-time
-        resolvedBy:
-          $ref: "#/components/schemas/FeedbackAccountRef"
-        route:
-          $ref: "#/components/schemas/FilingReportRoute"
-        savedBeforeDisclosure:
-          type: boolean
-        state:
-          $ref: "#/components/schemas/FilingReportState"
-        visibility:
-          $ref: "#/components/schemas/FilingReportVisibility"
-        waitingForModel:
-          type: boolean
-        workspace:
-          $ref: "#/components/schemas/FeedbackWorkspaceRef"
-      required:
-      - allowPublic
-      - canFile
-      - canTriage
-      - createdAt
-      - heldBySilentMode
-      - id
-      - kind
-      - message
-      - route
-      - savedBeforeDisclosure
-      - state
-      - visibility
-      - waitingForModel
     FeedbackLocation:
       type: string
       enum:
@@ -39551,46 +38565,6 @@ components:
       required:
       - id
       - words
-    FeedbackReceipt:
-      type: object
-      properties:
-        filedAfter:
-          type: string
-          format: date-time
-          description: "when a held public report is filed, unless the person keeps\
-            \ it private first"
-        id:
-          type: string
-          format: uuid
-        route:
-          $ref: "#/components/schemas/FilingReportRoute"
-          description: where the report is going now; it can still change while the
-            state is DRAFTING or HELD
-        state:
-          $ref: "#/components/schemas/FilingReportState"
-      required:
-      - id
-      - route
-      - state
-    FeedbackRequest:
-      type: object
-      properties:
-        kind:
-          $ref: "#/components/schemas/ProductFeedbackKind"
-        message:
-          type: string
-          maxLength: 5000
-          minLength: 0
-        pagePath:
-          type: string
-          maxLength: 500
-          minLength: 0
-          pattern: "/|(/(?:[a-z0-9][a-z0-9-]*|\\$[A-Za-z]*))+"
-        share:
-          type: boolean
-      required:
-      - kind
-      - message
     FeedbackResolution:
       type: string
       description: "Extensible enum: a client accepts a value that the examples do\
@@ -39704,19 +38678,6 @@ components:
       - SENDING
       - UNCERTAIN
       - DONE
-    FeedbackSettings:
-      type: object
-      description: What a workspace sets for the sending of its feedback
-      properties:
-        deliveryStatus:
-          $ref: "#/components/schemas/PracticeDeliveryStatus"
-          description: Whether new external practice feedback may be sent
-        etag:
-          type: string
-          description: Strong entity tag to send in If-Match when updating these settings
-      required:
-      - deliveryStatus
-      - etag
     FeedbackSourceCount:
       type: object
       properties:
@@ -39796,13 +38757,6 @@ components:
       - LINEAGE_CLOSED
       - WRITTEN_BY_ANOTHER_ACCOUNT
       - PRACTICE_STOPPED
-    FeedbackTriage:
-      type: object
-      properties:
-        resolved:
-          type: boolean
-      required:
-      - resolved
     FeedbackUsefulness:
       type: string
       description: "Extensible enum: a client accepts a value that the examples do\
@@ -39810,22 +38764,6 @@ components:
       examples:
       - HELPFUL
       - UNHELPFUL
-    FeedbackWorkspaceRef:
-      type: object
-      description: The workspace a record was submitted from; absent for instance-level
-        submissions.
-      properties:
-        displayName:
-          type: string
-        id:
-          type: integer
-          format: int64
-        slug:
-          type: string
-      required:
-      - displayName
-      - id
-      - slug
     FigJamBoard:
       type: object
       description: Your newest submission of one board
@@ -40310,51 +39248,6 @@ components:
       - body
       - kind
       - path
-    FileSavedProductFeedback:
-      type: object
-      properties:
-        reportIds:
-          type: array
-          description: saved reports to file on GitHub
-          items:
-            type: string
-            format: uuid
-          maxItems: 500
-          minItems: 1
-      required:
-      - reportIds
-    FilingReportRoute:
-      type: string
-      enum:
-      - PUBLIC
-      - PRIVATE
-      - ADMINS
-    FilingReportState:
-      type: string
-      enum:
-      - SAVED_FOR_ADMINS
-      - DRAFTING
-      - HELD
-      - FILING
-      - FILED
-      - STOPPED
-    FilingReportVisibility:
-      type: string
-      enum:
-      - PUBLIC
-      - CAN_BECOME_PUBLIC
-      - PRIVATE
-      - UNKNOWN
-    FilingRepositoryCheck:
-      type: string
-      enum:
-      - UNSET
-      - INSTALLED
-      - MISSING
-      - ANOTHER_REPOSITORY
-      - NOT_PRIVATE
-      - NOT_PUBLIC
-      - DIFFERENT_OWNER
     FindingKind:
       type: string
       enum:
@@ -42505,6 +41398,17 @@ components:
       - NOT_ENABLED
       - APP_UNAVAILABLE
       - PROBLEM
+    IntegrationOperation:
+      type: string
+      enum:
+      - COMMENT
+      - REPLY
+      - REACT
+      - EDIT
+      - RESOLVE
+      - REOPEN
+      - DIRECT_MESSAGE
+      - ANNOUNCE
     Interpretation:
       type: string
       enum:
@@ -43045,6 +41949,10 @@ components:
       properties:
         competency:
           $ref: "#/components/schemas/LearningGoalCompetency"
+        competencyChosenAs:
+          type: string
+          description: "The name that the competency had when you chose it. If the\
+            \ competency is deleted, a goal without words keeps this name as its words"
         id:
           type: string
           format: uuid
@@ -43111,6 +42019,12 @@ components:
           type: string
         summary:
           type: string
+      required:
+      - competencies
+      - key
+      - kind
+      - name
+      - summary
     LearningPicture:
       type: object
       description: "A drawing of a page. The page shows it with ![description](file-name.svg)."
@@ -43140,6 +42054,11 @@ components:
           type: string
         state:
           $ref: "#/components/schemas/LearningState"
+      required:
+      - key
+      - kind
+      - name
+      - state
     LearningRelease:
       type: object
       description: The catalog has other words for an entry than those that the workspace
@@ -43172,6 +42091,16 @@ components:
         offeredTag:
           type: string
           description: Send it back with the decision
+      required:
+      - base
+      - changedHere
+      - current
+      - currentVersion
+      - hasDraft
+      - key
+      - kind
+      - offered
+      - offeredTag
     LearningReleaseDecision:
       type: object
       description: The two texts that the admin compared.
@@ -44422,6 +43351,34 @@ components:
       required:
       - number
       - publishedAt
+    MentoringSettings:
+      type: object
+      description: Whether Hephaestus takes part in the conversations of a workspace
+      properties:
+        offForOrganization:
+          type: boolean
+          description: "Whether Mentoring is off for the whole organization. The values\
+            \ of the workspace then have no effect, and they stay as they are"
+        privateConversations:
+          type: boolean
+          description: "Whether a person can talk with Hephaestus alone, in the app\
+            \ and in direct messages"
+        sharedConversations:
+          type: boolean
+          description: Whether Hephaestus writes where everybody who can read the
+            work or the channel can read it
+      required:
+      - offForOrganization
+      - privateConversations
+      - sharedConversations
+    MentoringSwitch:
+      type: object
+      description: Whether Hephaestus talks with people in the workspaces of the organization
+      properties:
+        enabled:
+          type: boolean
+      required:
+      - enabled
     MergeStateStatus:
       type: string
       enum:
@@ -44558,103 +43515,6 @@ components:
       required:
       - groupSlug
       - position
-    MyProductFeedback:
-      type: object
-      description: One of the person's own reports.
-      properties:
-        allowPublic:
-          type: boolean
-        canAllowPublic:
-          type: boolean
-        canEdit:
-          type: boolean
-        canKeepPrivate:
-          type: boolean
-        canMakePrivate:
-          type: boolean
-        createdAt:
-          type: string
-          format: date-time
-        draftDeadline:
-          type: string
-          format: date-time
-          description: "while a model drafts the report: about when it goes on without\
-            \ a draft, as written"
-        draftDescription:
-          type: string
-          description: the drafted main text the person can edit while the report
-            is held
-        draftTitle:
-          type: string
-          description: "the drafted title, while the report is held or once it is\
-            \ filed"
-        draftingSince:
-          type: string
-          format: date-time
-          description: "while a model drafts the report: when its drafting started"
-        filedAfter:
-          type: string
-          format: date-time
-          description: "while the report drafts or is held for a public issue: the\
-            \ end of the time to keep it private"
-        heldBySilentMode:
-          type: boolean
-          description: "the report is ready for GitHub, and it files once an admin\
-            \ turns Silent Mode off"
-        id:
-          type: string
-          format: uuid
-        issueClosedAs:
-          type: string
-          description: "<code>completed</code>, <code>not_planned</code> or <code>duplicate</code>\
-            \ once the issue is closed"
-        issueNumber:
-          type: integer
-          format: int64
-        issueText:
-          type: string
-        issueTitle:
-          type: string
-        issueUrl:
-          type: string
-          description: "the issue the person can open: a public one, or a private\
-            \ one for an instance admin"
-        kind:
-          $ref: "#/components/schemas/ProductFeedbackKind"
-        message:
-          type: string
-        reason:
-          type: string
-          description: "why the report is not public, in words; null for a public\
-            \ one"
-        removed:
-          type: string
-          description: "what redaction removed, in words"
-        route:
-          $ref: "#/components/schemas/FilingReportRoute"
-        state:
-          $ref: "#/components/schemas/FilingReportState"
-        visibility:
-          $ref: "#/components/schemas/FilingReportVisibility"
-        waitingForModel:
-          type: boolean
-          description: "the model is busy with other work, so the draft waits for\
-            \ it"
-      required:
-      - allowPublic
-      - canAllowPublic
-      - canEdit
-      - canKeepPrivate
-      - canMakePrivate
-      - createdAt
-      - heldBySilentMode
-      - id
-      - kind
-      - message
-      - route
-      - state
-      - visibility
-      - waitingForModel
     MyReview:
       type: object
       description: One link to the reader's trace.
@@ -44774,18 +43634,12 @@ components:
           description: The account has an active verified email address
         etag:
           type: string
-        productFeedback:
-          type: boolean
-        productFeedbackUpdates:
-          type: boolean
         workspaceAlerts:
           type: boolean
       required:
       - deliveryConfigured
       - emailAvailable
       - etag
-      - productFeedback
-      - productFeedbackUpdates
       - workspaceAlerts
     OfferedLearning:
       type: object
@@ -44868,36 +43722,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/CheckList"
-        page:
-          type: integer
-          format: int32
-          description: "This page's number, from 0"
-        size:
-          type: integer
-          format: int32
-          description: The most rows a page holds
-        totalElements:
-          type: integer
-          format: int64
-          description: Rows in the whole list
-        totalPages:
-          type: integer
-          format: int32
-          description: Pages in the whole list
-      required:
-      - content
-      - page
-      - size
-      - totalElements
-      - totalPages
-    OffsetPageDTOFeedbackItem:
-      type: object
-      description: One numbered page of a list
-      properties:
-        content:
-          type: array
-          items:
-            $ref: "#/components/schemas/FeedbackItem"
         page:
           type: integer
           format: int32
@@ -46972,11 +45796,6 @@ components:
             $ref: "#/components/schemas/PracticeItemTypeOption"
       required:
       - itemTypes
-    PracticeDeliveryStatus:
-      type: string
-      enum:
-      - ACTIVE
-      - PAUSED
     PracticeDraft:
       type: object
       description: |-
@@ -48760,201 +47579,6 @@ components:
       - https://docs.hephaestus.build/contributor/api-error-handling#unsupported-kind
       - https://docs.hephaestus.build/contributor/api-error-handling#work-unreadable
       - https://docs.hephaestus.build/contributor/api-error-handling#workspace-owner-required
-    ProductFeedbackCleanupAction:
-      type: object
-      description: An erased report's GitHub issue that only a maintainer can finish
-        removing.
-      properties:
-        erasedAt:
-          type: string
-          format: date-time
-          description: when the report was erased
-        id:
-          type: string
-          format: uuid
-        issueNumber:
-          type: integer
-          format: int64
-          description: null when the app never learned it; then <code>marker</code>
-            finds the issue
-        issueUrl:
-          type: string
-        marker:
-          type: string
-          description: the text that the issue body carries
-        repository:
-          type: string
-        since:
-          type: string
-          format: date-time
-          description: when the step started to wait for a maintainer
-        step:
-          $ref: "#/components/schemas/ProductFeedbackCleanupManualStep"
-      required:
-      - erasedAt
-      - id
-      - marker
-      - repository
-      - since
-      - step
-    ProductFeedbackCleanupManualStep:
-      type: string
-      enum:
-      - EDIT_HISTORY
-      - UNFINISHED
-    ProductFeedbackDestinations:
-      type: object
-      description: The instance's product feedback destinations and their health.
-      properties:
-        dailyDraftLimit:
-          type: integer
-          format: int32
-        draftsToday:
-          type: integer
-          format: int64
-          description: "drafts made since midnight UTC, against <code>dailyDraftLimit</code>"
-        lastFiledAt:
-          type: string
-          format: date-time
-        llmModelId:
-          type: integer
-          format: int64
-          description: "the instance model that drafts issues, or null for none (reports\
-            \ then go private undrafted)"
-        needsAction:
-          type: integer
-          format: int64
-        noticeVersion:
-          type: integer
-          format: int32
-        oldestWaitingSince:
-          type: string
-          format: date-time
-          description: the oldest report not yet on GitHub or saved for the admins
-        paused:
-          type: boolean
-        privateCheck:
-          $ref: "#/components/schemas/FilingRepositoryCheck"
-        privateRepository:
-          type: string
-        publicCheck:
-          $ref: "#/components/schemas/FilingRepositoryCheck"
-        publicRepository:
-          type: string
-        reportIdsToMove:
-          type: array
-          description: "the next batch of saved reports to file on GitHub, oldest\
-            \ first"
-          items:
-            type: string
-            format: uuid
-        reportsToMove:
-          type: integer
-          format: int64
-          description: saved reports that the private repository can take now; 0 without
-            one or while paused
-        snapshotAt:
-          type: string
-          format: date-time
-      required:
-      - dailyDraftLimit
-      - draftsToday
-      - needsAction
-      - noticeVersion
-      - paused
-      - privateCheck
-      - publicCheck
-      - reportIdsToMove
-      - reportsToMove
-    ProductFeedbackKind:
-      type: string
-      enum:
-      - IDEA
-      - BUG
-      - FEEDBACK
-    ProductFeedbackMove:
-      type: object
-      properties:
-        moved:
-          type: integer
-          format: int32
-          description: how many reports started moving; a repeated call finds only
-            what is left
-      required:
-      - moved
-    ProductFeedbackNeedsAction:
-      type: object
-      description: A report that failed to file and waits for an admin.
-      properties:
-        createdAt:
-          type: string
-          format: date-time
-        id:
-          type: string
-          format: uuid
-        kind:
-          $ref: "#/components/schemas/ProductFeedbackKind"
-        reason:
-          type: string
-        repository:
-          type: string
-        route:
-          $ref: "#/components/schemas/FilingReportRoute"
-        stoppedAt:
-          type: string
-          format: date-time
-      required:
-      - createdAt
-      - id
-      - kind
-      - reason
-      - route
-      - stoppedAt
-    ProductFeedbackNeedsActionList:
-      type: object
-      description: What waits for an admin.
-      properties:
-        cleanups:
-          type: array
-          description: erased reports whose GitHub issues need a manual step
-          items:
-            $ref: "#/components/schemas/ProductFeedbackCleanupAction"
-        items:
-          type: array
-          description: reports that failed to file
-          items:
-            $ref: "#/components/schemas/ProductFeedbackNeedsAction"
-      required:
-      - cleanups
-      - items
-    ProductFeedbackSharing:
-      type: object
-      description: The person's sharing choice for public issues.
-      properties:
-        allowPublic:
-          type: boolean
-          description: "the remembered choice, or null when the person has not chosen\
-            \ for the current notice"
-        decidedAt:
-          type: string
-          format: date-time
-        filesToGitHub:
-          type: boolean
-          description: "reports become GitHub issues on this instance, public or private"
-        githubLogin:
-          type: string
-          description: "the person's GitHub login, for the mention; null when the\
-            \ account has no GitHub sign-in"
-        mention:
-          type: boolean
-        publicRepository:
-          type: string
-          description: |-
-            <code>owner/name</code> of the public repository, or null when the instance has none and the
-                 choice is not asked
-      required:
-      - filesToGitHub
-      - mention
     Profile:
       type: object
       description: "Your profile: your learning goals, how you want feedback, and\
@@ -51837,7 +50461,7 @@ components:
       - NO_MODEL
       - UNOFFERED_CAPABILITIES
       - UNCAPTURABLE_READS
-      - DELIVERY_PAUSED
+      - COMMENTS_OFF
       - FEEDBACK_OFF
       - NOTHING_IN_SCOPE
     ReviewHealthEvidence:
@@ -51845,7 +50469,7 @@ components:
       - $ref: "#/components/schemas/RunStallEvidence"
       - $ref: "#/components/schemas/QueueStallEvidence"
       - $ref: "#/components/schemas/StoppedPracticesEvidence"
-      - $ref: "#/components/schemas/DeliveryEvidence"
+      - $ref: "#/components/schemas/CommentsOffEvidence"
       - $ref: "#/components/schemas/FeedbackModeEvidence"
       - $ref: "#/components/schemas/ScopeEvidence"
     ReviewHealthProblem:
@@ -52824,6 +51448,10 @@ components:
               type: string
           description: "Repository-root Ant-style generated-path patterns, keyed by\
             \ monitored repository item ID"
+        offForOrganization:
+          type: boolean
+          description: "Whether Reviews are off for the whole organization. The settings\
+            \ of the workspace then have no effect, and they stay as they are"
         reviewScope:
           $ref: "#/components/schemas/WorkspaceReviewScope"
           description: Explicit all-or-selected repository and person coverage. Selected-empty
@@ -52833,6 +51461,7 @@ components:
       required:
       - etag
       - generatedPaths
+      - offForOrganization
       - reviewScope
       - scopeSummary
     ReviewStage:
@@ -53667,6 +52296,14 @@ components:
       - APPROVED
       - COMMENTED
       - REQUESTED
+    ReviewsSwitch:
+      type: object
+      description: Whether Reviews start in the workspaces of the organization
+      properties:
+        enabled:
+          type: boolean
+      required:
+      - enabled
     RevokeSessionsResult:
       type: object
       properties:
@@ -54475,6 +53112,10 @@ components:
           type: string
         svg:
           type: string
+      required:
+      - digest
+      - fileName
+      - svg
     ShownText:
       type: object
       description: "The whole text of an entry, as an admin reads it before people\
@@ -55170,6 +53811,12 @@ components:
       enum:
       - WORKSPACE
       - INSTANCE
+    SwitchLevel:
+      type: string
+      enum:
+      - ORGANIZATION
+      - WORKSPACE
+      - CONNECTION
     SyncFreshness:
       type: string
       enum:
@@ -56039,7 +54686,7 @@ components:
       type: object
       properties:
         action:
-          $ref: "#/components/schemas/ConnectionActionType"
+          $ref: "#/components/schemas/IntegrationOperation"
           description: What Hephaestus tried to do. Absent when this server runs without
             the tool
         endedAt:
@@ -56209,15 +54856,15 @@ components:
             \ that reads the repository"
       required:
       - acting
-    UpdateFeedbackSettingsRequest:
+    UpdateConversationsRequest:
       type: object
-      description: Update what a workspace sets for the sending of its feedback. Null
-        fields unchanged.
+      description: Turn conversations on or off. A field that is absent stays as it
+        is
       properties:
-        deliveryStatus:
-          $ref: "#/components/schemas/PracticeDeliveryStatus"
-          description: Pause or activate external feedback. Resume never releases
-            work from an older revision.
+        privateConversations:
+          type: boolean
+        sharedConversations:
+          type: boolean
     UpdateInstanceLlmSettingsRequest:
       type: object
       description: Update instance-wide LLM governance settings (all fields optional)
@@ -56407,16 +55054,9 @@ components:
     UpdateNotificationPreferences:
       type: object
       properties:
-        productFeedback:
-          type: boolean
-        productFeedbackUpdates:
-          type: boolean
-          description: Updates on your own product feedback. On by default. Absent
-            keeps the saved choice.
         workspaceAlerts:
           type: boolean
       required:
-      - productFeedback
       - workspaceAlerts
     UpdateOperatorStatementRequest:
       type: object
@@ -56551,52 +55191,6 @@ components:
           description: "Whether the workspace default lets a copy appear on the work.\
             \ Null leaves it unchanged. Turning it on with no stored default mode\
             \ stores Automatic, the mode a default without a choice already has."
-    UpdateProductFeedbackDestinations:
-      type: object
-      properties:
-        acceptAnotherRepository:
-          type: boolean
-          description: true to replace the saved private repository by the one that
-            has its name now
-        dailyDraftLimit:
-          type: integer
-          format: int32
-          maximum: 1000
-          minimum: 0
-        llmModelId:
-          type: integer
-          format: int64
-        newNoticeVersion:
-          type: boolean
-          description: "true to raise the notice version, so that every person chooses\
-            \ again"
-        paused:
-          type: boolean
-        privateRepository:
-          type: string
-          maxLength: 200
-          minLength: 0
-          pattern: "[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"
-        publicRepository:
-          type: string
-          maxLength: 200
-          minLength: 0
-          pattern: "[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"
-      required:
-      - acceptAnotherRepository
-      - dailyDraftLimit
-      - newNoticeVersion
-      - paused
-    UpdateProductFeedbackSharing:
-      type: object
-      properties:
-        allowPublic:
-          type: boolean
-        mention:
-          type: boolean
-      required:
-      - allowPublic
-      - mention
     UpdatePublicUsagePolicy:
       type: object
       properties:

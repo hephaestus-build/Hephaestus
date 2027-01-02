@@ -151,13 +151,6 @@ erDiagram
         BOOLEAN admins_may_read "NOT NULL"
     }
 
-    FeedbackSetting {
-        BIGINT workspace_id PK,FK
-        BIGINT version "NOT NULL"
-        VARCHAR(16) delivery_status "NOT NULL"
-        BIGINT pause_count "NOT NULL"
-    }
-
     ItemNew {
         VARCHAR(64) refused_reply_call
         JSONB delivery
@@ -339,7 +332,6 @@ erDiagram
     %% Relationships
     %% One-to-One relationships
     Review ||--|| BoardFeedback : has
-    Workspace ||--|| FeedbackSetting : has
     Item ||--|| ItemNewsHead : has
     MentoringPlanVersion ||--|| MentoringPlan : has
 

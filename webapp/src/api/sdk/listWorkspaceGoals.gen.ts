@@ -12,7 +12,7 @@ import type {
 /**
  * List what you work on in this workspace
  *
- * Your goals with a competency of this workspace, and your goals without a competency.
+ * Your goals that you tied to a competency of this workspace, and your goals for every workspace. A goal stays in its workspace when the competency is deleted.
  */
 export const listWorkspaceGoals = <ThrowOnError extends boolean = false>(
 	options: Options<ListWorkspaceGoalsData, ThrowOnError>,

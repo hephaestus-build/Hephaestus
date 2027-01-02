@@ -103,6 +103,9 @@ import type {
 	AdminGetLlmUsageReportData,
 	AdminGetLlmUsageReportErrors,
 	AdminGetLlmUsageReportResponses,
+	AdminGetMentoringData,
+	AdminGetMentoringErrors,
+	AdminGetMentoringResponses,
 	AdminGetNewWorkspaceLlmBudgetData,
 	AdminGetNewWorkspaceLlmBudgetErrors,
 	AdminGetNewWorkspaceLlmBudgetResponses,
@@ -124,6 +127,9 @@ import type {
 	AdminGetRestoreBarrierData,
 	AdminGetRestoreBarrierErrors,
 	AdminGetRestoreBarrierResponses,
+	AdminGetReviewsData,
+	AdminGetReviewsErrors,
+	AdminGetReviewsResponses,
 	AdminGetSilentModeData,
 	AdminGetSilentModeErrors,
 	AdminGetSilentModeResponses,
@@ -160,9 +166,6 @@ import type {
 	AdminListPersonDataProvidersData,
 	AdminListPersonDataProvidersErrors,
 	AdminListPersonDataProvidersResponses,
-	AdminListProductFeedbackData,
-	AdminListProductFeedbackErrors,
-	AdminListProductFeedbackResponses,
 	AdminListUsersData,
 	AdminListUsersErrors,
 	AdminListUsersResponses,
@@ -193,9 +196,6 @@ import type {
 	AdminStopRestoreChecksData,
 	AdminStopRestoreChecksErrors,
 	AdminStopRestoreChecksResponses,
-	AdminTriageProductFeedbackData,
-	AdminTriageProductFeedbackErrors,
-	AdminTriageProductFeedbackResponses,
 	AdminTurnOnEmergencyStopData,
 	AdminTurnOnEmergencyStopErrors,
 	AdminTurnOnEmergencyStopResponses,
@@ -220,6 +220,9 @@ import type {
 	AdminUpdateLoginProviderData,
 	AdminUpdateLoginProviderErrors,
 	AdminUpdateLoginProviderResponses,
+	AdminUpdateMentoringData,
+	AdminUpdateMentoringErrors,
+	AdminUpdateMentoringResponses,
 	AdminUpdateNewWorkspaceLlmBudgetData,
 	AdminUpdateNewWorkspaceLlmBudgetErrors,
 	AdminUpdateNewWorkspaceLlmBudgetResponses,
@@ -229,6 +232,9 @@ import type {
 	AdminUpdatePersonalAiSettingsData,
 	AdminUpdatePersonalAiSettingsErrors,
 	AdminUpdatePersonalAiSettingsResponses,
+	AdminUpdateReviewsData,
+	AdminUpdateReviewsErrors,
+	AdminUpdateReviewsResponses,
 	AdminUpdateSilentModeData,
 	AdminUpdateSilentModeErrors,
 	AdminUpdateSilentModeResponses,
@@ -247,9 +253,6 @@ import type {
 	AllowInstallationAppData,
 	AllowInstallationAppErrors,
 	AllowInstallationAppResponses,
-	AllowMyProductFeedbackPublicData,
-	AllowMyProductFeedbackPublicErrors,
-	AllowMyProductFeedbackPublicResponses,
 	AllowSlackDirectMessagesData,
 	AllowSlackDirectMessagesErrors,
 	AllowSlackDirectMessagesResponses,
@@ -332,12 +335,6 @@ import type {
 	CheckUnconfirmedActionData,
 	CheckUnconfirmedActionErrors,
 	CheckUnconfirmedActionResponses,
-	ChooseActionSettingData,
-	ChooseActionSettingErrors,
-	ChooseActionSettingResponses,
-	ChooseConnectionActionsData,
-	ChooseConnectionActionsErrors,
-	ChooseConnectionActionsResponses,
 	ClaimGitHubInstallationData,
 	ClaimGitHubInstallationErrors,
 	ClaimGitHubInstallationResponses,
@@ -362,9 +359,6 @@ import type {
 	ConfirmPersonalAiScopeData,
 	ConfirmPersonalAiScopeErrors,
 	ConfirmPersonalAiScopeResponses,
-	ConfirmProductFeedbackCleanupData,
-	ConfirmProductFeedbackCleanupErrors,
-	ConfirmProductFeedbackCleanupResponses,
 	ContinueStartedSetupData,
 	ContinueStartedSetupErrors,
 	ContinueStartedSetupResponses,
@@ -491,9 +485,6 @@ import type {
 	DownloadPracticeFilesData,
 	DownloadPracticeFilesErrors,
 	DownloadPracticeFilesResponses,
-	EditMyProductFeedbackDraftData,
-	EditMyProductFeedbackDraftErrors,
-	EditMyProductFeedbackDraftResponses,
 	EditPracticeCaseNoteData,
 	EditPracticeCaseNoteErrors,
 	EditPracticeCaseNoteResponses,
@@ -518,12 +509,6 @@ import type {
 	ExchangeMcpTokenData,
 	ExchangeMcpTokenErrors,
 	ExchangeMcpTokenResponses,
-	FileAllSavedProductFeedbackData,
-	FileAllSavedProductFeedbackErrors,
-	FileAllSavedProductFeedbackResponses,
-	FileSavedProductFeedbackData,
-	FileSavedProductFeedbackErrors,
-	FileSavedProductFeedbackResponses,
 	FinishFigmaAccessData,
 	FinishFigmaAccessErrors,
 	FinishFigmaAccessResponses,
@@ -551,6 +536,9 @@ import type {
 	GetConnectionCollectionData,
 	GetConnectionCollectionErrors,
 	GetConnectionCollectionResponses,
+	GetConnectionConversationsData,
+	GetConnectionConversationsErrors,
+	GetConnectionConversationsResponses,
 	GetConnectionMembersData,
 	GetConnectionMembersErrors,
 	GetConnectionMembersResponses,
@@ -563,9 +551,6 @@ import type {
 	GetConnectionRepositoryData,
 	GetConnectionRepositoryErrors,
 	GetConnectionRepositoryResponses,
-	GetConnectionReviewsData,
-	GetConnectionReviewsErrors,
-	GetConnectionReviewsResponses,
 	GetConnectionSyncStatusData,
 	GetConnectionSyncStatusErrors,
 	GetConnectionSyncStatusResponses,
@@ -599,9 +584,6 @@ import type {
 	GetFeedbackPlanData,
 	GetFeedbackPlanErrors,
 	GetFeedbackPlanResponses,
-	GetFeedbackSettingsData,
-	GetFeedbackSettingsErrors,
-	GetFeedbackSettingsResponses,
 	GetFigJamBoardData,
 	GetFigJamBoardErrors,
 	GetFigJamBoardResponses,
@@ -701,6 +683,9 @@ import type {
 	GetMentoringPlanVersionData,
 	GetMentoringPlanVersionErrors,
 	GetMentoringPlanVersionResponses,
+	GetMentoringSettingsData,
+	GetMentoringSettingsErrors,
+	GetMentoringSettingsResponses,
 	GetMyPersonData,
 	GetMyPersonErrors,
 	GetMyPersonResponses,
@@ -827,12 +812,6 @@ import type {
 	GetPracticeWorkspaceTilesData,
 	GetPracticeWorkspaceTilesErrors,
 	GetPracticeWorkspaceTilesResponses,
-	GetProductFeedbackDestinationsData,
-	GetProductFeedbackDestinationsErrors,
-	GetProductFeedbackDestinationsResponses,
-	GetProductFeedbackSharingData,
-	GetProductFeedbackSharingErrors,
-	GetProductFeedbackSharingResponses,
 	GetProfileData,
 	GetProfileErrors,
 	GetProfileResponses,
@@ -956,9 +935,6 @@ import type {
 	KeepLearningCatalogTextData,
 	KeepLearningCatalogTextErrors,
 	KeepLearningCatalogTextResponses,
-	KeepMyProductFeedbackPrivateData,
-	KeepMyProductFeedbackPrivateErrors,
-	KeepMyProductFeedbackPrivateResponses,
 	KeepOwnLearningTextData,
 	KeepOwnLearningTextErrors,
 	KeepOwnLearningTextResponses,
@@ -968,9 +944,6 @@ import type {
 	LeaveWorkspaceData,
 	LeaveWorkspaceErrors,
 	LeaveWorkspaceResponses,
-	ListActionSettingsData,
-	ListActionSettingsErrors,
-	ListActionSettingsResponses,
 	ListAdoptablePracticesData,
 	ListAdoptablePracticesErrors,
 	ListAdoptablePracticesResponses,
@@ -995,9 +968,6 @@ import type {
 	ListCompetenciesData,
 	ListCompetenciesErrors,
 	ListCompetenciesResponses,
-	ListConnectionActionsData,
-	ListConnectionActionsErrors,
-	ListConnectionActionsResponses,
 	ListConnectionChannelConsentEventsData,
 	ListConnectionChannelConsentEventsErrors,
 	ListConnectionChannelConsentEventsResponses,
@@ -1157,9 +1127,6 @@ import type {
 	ListModelAssignmentsData,
 	ListModelAssignmentsErrors,
 	ListModelAssignmentsResponses,
-	ListMyProductFeedbackData,
-	ListMyProductFeedbackErrors,
-	ListMyProductFeedbackResponses,
 	ListMyReviewsData,
 	ListMyReviewsErrors,
 	ListMyReviewsResponses,
@@ -1235,9 +1202,6 @@ import type {
 	ListPracticeVersionsData,
 	ListPracticeVersionsErrors,
 	ListPracticeVersionsResponses,
-	ListProductFeedbackNeedsActionData,
-	ListProductFeedbackNeedsActionErrors,
-	ListProductFeedbackNeedsActionResponses,
 	ListReadableSlackChannelsData,
 	ListReadableSlackChannelsErrors,
 	ListReadableSlackChannelsResponses,
@@ -1343,9 +1307,6 @@ import type {
 	LookupFirstAdminData,
 	LookupFirstAdminErrors,
 	LookupFirstAdminResponses,
-	MakeMyProductFeedbackPrivateData,
-	MakeMyProductFeedbackPrivateErrors,
-	MakeMyProductFeedbackPrivateResponses,
 	MarkConversationReadData,
 	MarkConversationReadErrors,
 	MarkConversationReadResponses,
@@ -1538,9 +1499,6 @@ import type {
 	ReserveResearchDaysData,
 	ReserveResearchDaysErrors,
 	ReserveResearchDaysResponses,
-	ResetActionSettingData,
-	ResetActionSettingErrors,
-	ResetActionSettingResponses,
 	ResetCatalogGroupData,
 	ResetCatalogGroupErrors,
 	ResetCatalogGroupResponses,
@@ -1577,9 +1535,6 @@ import type {
 	ResolveWorkLinkData,
 	ResolveWorkLinkErrors,
 	ResolveWorkLinkResponses,
-	RetryProductFeedbackFilingData,
-	RetryProductFeedbackFilingErrors,
-	RetryProductFeedbackFilingResponses,
 	RevokeFigmaAccessData,
 	RevokeFigmaAccessErrors,
 	RevokeFigmaAccessResponses,
@@ -1652,9 +1607,6 @@ import type {
 	SetCompetencyOrderData,
 	SetCompetencyOrderErrors,
 	SetCompetencyOrderResponses,
-	SetConnectionReviewsData,
-	SetConnectionReviewsErrors,
-	SetConnectionReviewsResponses,
 	SetConversationVoteData,
 	SetConversationVoteErrors,
 	SetConversationVoteResponses,
@@ -1733,12 +1685,6 @@ import type {
 	SubmitHostCaptureData,
 	SubmitHostCaptureErrors,
 	SubmitHostCaptureResponses,
-	SubmitInstanceProductFeedbackData,
-	SubmitInstanceProductFeedbackErrors,
-	SubmitInstanceProductFeedbackResponses,
-	SubmitWorkspaceProductFeedbackData,
-	SubmitWorkspaceProductFeedbackErrors,
-	SubmitWorkspaceProductFeedbackResponses,
 	TakeFromLearningCatalogData,
 	TakeFromLearningCatalogErrors,
 	TakeFromLearningCatalogResponses,
@@ -1775,6 +1721,9 @@ import type {
 	UpdateConnectionCollectionData,
 	UpdateConnectionCollectionErrors,
 	UpdateConnectionCollectionResponses,
+	UpdateConnectionConversationsData,
+	UpdateConnectionConversationsErrors,
+	UpdateConnectionConversationsResponses,
 	UpdateConnectionMembersData,
 	UpdateConnectionMembersErrors,
 	UpdateConnectionMembersResponses,
@@ -1796,9 +1745,6 @@ import type {
 	UpdateFeaturesData,
 	UpdateFeaturesErrors,
 	UpdateFeaturesResponses,
-	UpdateFeedbackSettingsData,
-	UpdateFeedbackSettingsErrors,
-	UpdateFeedbackSettingsResponses,
 	UpdateGitHubTeamData,
 	UpdateGitHubTeamErrors,
 	UpdateGitHubTeamResponses,
@@ -1811,6 +1757,9 @@ import type {
 	UpdateMemberOnboardingSettingsData,
 	UpdateMemberOnboardingSettingsErrors,
 	UpdateMemberOnboardingSettingsResponses,
+	UpdateMentoringSettingsData,
+	UpdateMentoringSettingsErrors,
+	UpdateMentoringSettingsResponses,
 	UpdateNotificationPreferencesData,
 	UpdateNotificationPreferencesErrors,
 	UpdateNotificationPreferencesResponses,
@@ -1838,12 +1787,6 @@ import type {
 	UpdatePracticeSettingsData,
 	UpdatePracticeSettingsErrors,
 	UpdatePracticeSettingsResponses,
-	UpdateProductFeedbackDestinationsData,
-	UpdateProductFeedbackDestinationsErrors,
-	UpdateProductFeedbackDestinationsResponses,
-	UpdateProductFeedbackSharingData,
-	UpdateProductFeedbackSharingErrors,
-	UpdateProductFeedbackSharingResponses,
 	UpdatePublicUsagePolicyData,
 	UpdatePublicUsagePolicyErrors,
 	UpdatePublicUsagePolicyResponses,
@@ -4400,244 +4343,6 @@ export const setCatalogPracticeStatus = <ThrowOnError extends boolean = false>(
 		},
 	});
 
-/**
- * List product feedback, newest first
- */
-export const adminListProductFeedback = <ThrowOnError extends boolean = false>(
-	options?: Options<AdminListProductFeedbackData, ThrowOnError>,
-): RequestResult<AdminListProductFeedbackResponses, AdminListProductFeedbackErrors, ThrowOnError> =>
-	(options?.client ?? client).get<
-		AdminListProductFeedbackResponses,
-		AdminListProductFeedbackErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/product-feedback",
-		...options,
-	});
-
-/**
- * Confirm that a maintainer finished an erased report's manual step on GitHub
- */
-export const confirmProductFeedbackCleanup = <ThrowOnError extends boolean = false>(
-	options: Options<ConfirmProductFeedbackCleanupData, ThrowOnError>,
-): RequestResult<
-	ConfirmProductFeedbackCleanupResponses,
-	ConfirmProductFeedbackCleanupErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).post<
-		ConfirmProductFeedbackCleanupResponses,
-		ConfirmProductFeedbackCleanupErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/product-feedback/cleanups/{cleanupId}/confirm",
-		...options,
-	});
-
-/**
- * Get the product feedback destinations and their health
- */
-export const getProductFeedbackDestinations = <ThrowOnError extends boolean = false>(
-	options?: Options<GetProductFeedbackDestinationsData, ThrowOnError>,
-): RequestResult<
-	GetProductFeedbackDestinationsResponses,
-	GetProductFeedbackDestinationsErrors,
-	ThrowOnError
-> =>
-	(options?.client ?? client).get<
-		GetProductFeedbackDestinationsResponses,
-		GetProductFeedbackDestinationsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/product-feedback/destinations",
-		...options,
-	});
-
-/**
- * Set where product feedback is filed
- */
-export const updateProductFeedbackDestinations = <ThrowOnError extends boolean = false>(
-	options: Options<UpdateProductFeedbackDestinationsData, ThrowOnError>,
-): RequestResult<
-	UpdateProductFeedbackDestinationsResponses,
-	UpdateProductFeedbackDestinationsErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).put<
-		UpdateProductFeedbackDestinationsResponses,
-		UpdateProductFeedbackDestinationsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/product-feedback/destinations",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Send the listed saved reports to GitHub as private issues
- */
-export const fileAllSavedProductFeedback = <ThrowOnError extends boolean = false>(
-	options: Options<FileAllSavedProductFeedbackData, ThrowOnError>,
-): RequestResult<
-	FileAllSavedProductFeedbackResponses,
-	FileAllSavedProductFeedbackErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).post<
-		FileAllSavedProductFeedbackResponses,
-		FileAllSavedProductFeedbackErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/product-feedback/file-saved",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * List reports that failed to file and erased reports whose issues need a manual step
- */
-export const listProductFeedbackNeedsAction = <ThrowOnError extends boolean = false>(
-	options?: Options<ListProductFeedbackNeedsActionData, ThrowOnError>,
-): RequestResult<
-	ListProductFeedbackNeedsActionResponses,
-	ListProductFeedbackNeedsActionErrors,
-	ThrowOnError
-> =>
-	(options?.client ?? client).get<
-		ListProductFeedbackNeedsActionResponses,
-		ListProductFeedbackNeedsActionErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/product-feedback/needs-action",
-		...options,
-	});
-
-/**
- * Mark product feedback as resolved or reopen it
- */
-export const adminTriageProductFeedback = <ThrowOnError extends boolean = false>(
-	options: Options<AdminTriageProductFeedbackData, ThrowOnError>,
-): RequestResult<
-	AdminTriageProductFeedbackResponses,
-	AdminTriageProductFeedbackErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).patch<
-		AdminTriageProductFeedbackResponses,
-		AdminTriageProductFeedbackErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/product-feedback/{feedbackId}",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Send a report that is saved for admins to GitHub as a private issue
- */
-export const fileSavedProductFeedback = <ThrowOnError extends boolean = false>(
-	options: Options<FileSavedProductFeedbackData, ThrowOnError>,
-): RequestResult<FileSavedProductFeedbackResponses, FileSavedProductFeedbackErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		FileSavedProductFeedbackResponses,
-		FileSavedProductFeedbackErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/product-feedback/{feedbackId}/file",
-		...options,
-	});
-
-/**
- * File a stopped report again
- */
-export const retryProductFeedbackFiling = <ThrowOnError extends boolean = false>(
-	options: Options<RetryProductFeedbackFilingData, ThrowOnError>,
-): RequestResult<
-	RetryProductFeedbackFilingResponses,
-	RetryProductFeedbackFilingErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).post<
-		RetryProductFeedbackFilingResponses,
-		RetryProductFeedbackFilingErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/product-feedback/{feedbackId}/retry",
-		...options,
-	});
-
 export const listInstanceProviderResourceCleanups = <ThrowOnError extends boolean = false>(
 	options?: Options<ListInstanceProviderResourceCleanupsData, ThrowOnError>,
 ): RequestResult<
@@ -5099,6 +4804,54 @@ export const adminTurnOnEmergencyStop = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * Get whether Mentoring is on for this organization
+ */
+export const adminGetMentoring = <ThrowOnError extends boolean = false>(
+	options?: Options<AdminGetMentoringData, ThrowOnError>,
+): RequestResult<AdminGetMentoringResponses, AdminGetMentoringErrors, ThrowOnError> =>
+	(options?.client ?? client).get<
+		AdminGetMentoringResponses,
+		AdminGetMentoringErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/settings/mentoring",
+		...options,
+	});
+
+/**
+ * Turn Mentoring on or off for this organization
+ */
+export const adminUpdateMentoring = <ThrowOnError extends boolean = false>(
+	options: Options<AdminUpdateMentoringData, ThrowOnError>,
+): RequestResult<AdminUpdateMentoringResponses, AdminUpdateMentoringErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		AdminUpdateMentoringResponses,
+		AdminUpdateMentoringErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/settings/mentoring",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
  * Get who runs this server, to edit it
  */
 export const adminGetOperatorStatement = <ThrowOnError extends boolean = false>(
@@ -5295,6 +5048,50 @@ export const updatePublicUsagePolicy = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/admin/settings/public-usage",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Get whether Reviews are on for this organization
+ */
+export const adminGetReviews = <ThrowOnError extends boolean = false>(
+	options?: Options<AdminGetReviewsData, ThrowOnError>,
+): RequestResult<AdminGetReviewsResponses, AdminGetReviewsErrors, ThrowOnError> =>
+	(options?.client ?? client).get<AdminGetReviewsResponses, AdminGetReviewsErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/settings/reviews",
+		...options,
+	});
+
+/**
+ * Turn Reviews on or off for this organization
+ */
+export const adminUpdateReviews = <ThrowOnError extends boolean = false>(
+	options: Options<AdminUpdateReviewsData, ThrowOnError>,
+): RequestResult<AdminUpdateReviewsResponses, AdminUpdateReviewsErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		AdminUpdateReviewsResponses,
+		AdminUpdateReviewsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/settings/reviews",
 		...options,
 		headers: {
 			"Content-Type": "application/json",
@@ -6135,226 +5932,6 @@ export const getOperatorStatement = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/operator",
-		...options,
-	});
-
-/**
- * Send instance-scoped product feedback
- */
-export const submitInstanceProductFeedback = <ThrowOnError extends boolean = false>(
-	options: Options<SubmitInstanceProductFeedbackData, ThrowOnError>,
-): RequestResult<
-	SubmitInstanceProductFeedbackResponses,
-	SubmitInstanceProductFeedbackErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).post<
-		SubmitInstanceProductFeedbackResponses,
-		SubmitInstanceProductFeedbackErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/product-feedback",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * List the current account's product feedback, newest first
- */
-export const listMyProductFeedback = <ThrowOnError extends boolean = false>(
-	options?: Options<ListMyProductFeedbackData, ThrowOnError>,
-): RequestResult<ListMyProductFeedbackResponses, ListMyProductFeedbackErrors, ThrowOnError> =>
-	(options?.client ?? client).get<
-		ListMyProductFeedbackResponses,
-		ListMyProductFeedbackErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/product-feedback/mine",
-		...options,
-	});
-
-/**
- * Get the current account's choice about public issues
- */
-export const getProductFeedbackSharing = <ThrowOnError extends boolean = false>(
-	options?: Options<GetProductFeedbackSharingData, ThrowOnError>,
-): RequestResult<
-	GetProductFeedbackSharingResponses,
-	GetProductFeedbackSharingErrors,
-	ThrowOnError
-> =>
-	(options?.client ?? client).get<
-		GetProductFeedbackSharingResponses,
-		GetProductFeedbackSharingErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/product-feedback/sharing",
-		...options,
-	});
-
-/**
- * Choose whether reports can become public issues
- */
-export const updateProductFeedbackSharing = <ThrowOnError extends boolean = false>(
-	options: Options<UpdateProductFeedbackSharingData, ThrowOnError>,
-): RequestResult<
-	UpdateProductFeedbackSharingResponses,
-	UpdateProductFeedbackSharingErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).put<
-		UpdateProductFeedbackSharingResponses,
-		UpdateProductFeedbackSharingErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/product-feedback/sharing",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Let maintainers publish a private report, or take that back
- */
-export const allowMyProductFeedbackPublic = <ThrowOnError extends boolean = false>(
-	options: Options<AllowMyProductFeedbackPublicData, ThrowOnError>,
-): RequestResult<
-	AllowMyProductFeedbackPublicResponses,
-	AllowMyProductFeedbackPublicErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).put<
-		AllowMyProductFeedbackPublicResponses,
-		AllowMyProductFeedbackPublicErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/product-feedback/{feedbackId}/allow-public",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Edit a held report before it is filed
- */
-export const editMyProductFeedbackDraft = <ThrowOnError extends boolean = false>(
-	options: Options<EditMyProductFeedbackDraftData, ThrowOnError>,
-): RequestResult<
-	EditMyProductFeedbackDraftResponses,
-	EditMyProductFeedbackDraftErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).put<
-		EditMyProductFeedbackDraftResponses,
-		EditMyProductFeedbackDraftErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/product-feedback/{feedbackId}/draft",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Keep a report private before it is filed
- */
-export const keepMyProductFeedbackPrivate = <ThrowOnError extends boolean = false>(
-	options: Options<KeepMyProductFeedbackPrivateData, ThrowOnError>,
-): RequestResult<
-	KeepMyProductFeedbackPrivateResponses,
-	KeepMyProductFeedbackPrivateErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).post<
-		KeepMyProductFeedbackPrivateResponses,
-		KeepMyProductFeedbackPrivateErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/product-feedback/{feedbackId}/keep-private",
-		...options,
-	});
-
-/**
- * Move the report's public issue to the private repository
- */
-export const makeMyProductFeedbackPrivate = <ThrowOnError extends boolean = false>(
-	options: Options<MakeMyProductFeedbackPrivateData, ThrowOnError>,
-): RequestResult<
-	MakeMyProductFeedbackPrivateResponses,
-	MakeMyProductFeedbackPrivateErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).post<
-		MakeMyProductFeedbackPrivateResponses,
-		MakeMyProductFeedbackPrivateErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/product-feedback/{feedbackId}/make-private",
 		...options,
 	});
 
@@ -7727,76 +7304,6 @@ export const getWorkspace = <ThrowOnError extends boolean = false>(
 		...options,
 	});
 
-/**
- * List the actions that the workspace can switch on or off
- */
-export const listActionSettings = <ThrowOnError extends boolean = false>(
-	options: Options<ListActionSettingsData, ThrowOnError>,
-): RequestResult<ListActionSettingsResponses, ListActionSettingsErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		ListActionSettingsResponses,
-		ListActionSettingsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/action-settings",
-		...options,
-	});
-
-/**
- * Remove the choice, so that the default holds again
- */
-export const resetActionSetting = <ThrowOnError extends boolean = false>(
-	options: Options<ResetActionSettingData, ThrowOnError>,
-): RequestResult<ResetActionSettingResponses, ResetActionSettingErrors, ThrowOnError> =>
-	(options.client ?? client).delete<
-		ResetActionSettingResponses,
-		ResetActionSettingErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/action-settings/{tool}/{action}",
-		...options,
-	});
-
-/**
- * Switch an action on or off
- */
-export const chooseActionSetting = <ThrowOnError extends boolean = false>(
-	options: Options<ChooseActionSettingData, ThrowOnError>,
-): RequestResult<ChooseActionSettingResponses, ChooseActionSettingErrors, ThrowOnError> =>
-	(options.client ?? client).put<
-		ChooseActionSettingResponses,
-		ChooseActionSettingErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/action-settings/{tool}/{action}",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
 export const getHephaestusActivity = <ThrowOnError extends boolean = false>(
 	options: Options<GetHephaestusActivityData, ThrowOnError>,
 ): RequestResult<GetHephaestusActivityResponses, GetHephaestusActivityErrors, ThrowOnError> =>
@@ -8809,56 +8316,6 @@ export const continueStartedSetup = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * List what Hephaestus can do through a connection
- */
-export const listConnectionActions = <ThrowOnError extends boolean = false>(
-	options: Options<ListConnectionActionsData, ThrowOnError>,
-): RequestResult<ListConnectionActionsResponses, ListConnectionActionsErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		ListConnectionActionsResponses,
-		ListConnectionActionsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/actions",
-		...options,
-	});
-
-/**
- * Choose what Hephaestus may do through a connection
- *
- * Messages that wait are checked again before they are sent. Hephaestus may still take back its own reactions and comments after the action is no longer allowed.
- */
-export const chooseConnectionActions = <ThrowOnError extends boolean = false>(
-	options: Options<ChooseConnectionActionsData, ThrowOnError>,
-): RequestResult<ChooseConnectionActionsResponses, ChooseConnectionActionsErrors, ThrowOnError> =>
-	(options.client ?? client).put<
-		ChooseConnectionActionsResponses,
-		ChooseConnectionActionsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/actions",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
  * List the channels of a Slack connection
  */
 export const listConnectionChannels = <ThrowOnError extends boolean = false>(
@@ -9259,6 +8716,62 @@ export const updateConnectionCollection = <ThrowOnError extends boolean = false>
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/collections/{nativeId}",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Get whether Hephaestus takes part in the conversations of a connection
+ */
+export const getConnectionConversations = <ThrowOnError extends boolean = false>(
+	options: Options<GetConnectionConversationsData, ThrowOnError>,
+): RequestResult<
+	GetConnectionConversationsResponses,
+	GetConnectionConversationsErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		GetConnectionConversationsResponses,
+		GetConnectionConversationsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/conversations",
+		...options,
+	});
+
+/**
+ * Turn the shared or the private conversations of a connection on or off
+ */
+export const updateConnectionConversations = <ThrowOnError extends boolean = false>(
+	options: Options<UpdateConnectionConversationsData, ThrowOnError>,
+): RequestResult<
+	UpdateConnectionConversationsResponses,
+	UpdateConnectionConversationsErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).patch<
+		UpdateConnectionConversationsResponses,
+		UpdateConnectionConversationsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/conversations",
 		...options,
 		headers: {
 			"Content-Type": "application/json",
@@ -10136,54 +9649,6 @@ export const read = <ThrowOnError extends boolean = false>(
 		...options,
 	});
 
-/**
- * Check whether Hephaestus may comment on this connection
- */
-export const getConnectionReviews = <ThrowOnError extends boolean = false>(
-	options: Options<GetConnectionReviewsData, ThrowOnError>,
-): RequestResult<GetConnectionReviewsResponses, GetConnectionReviewsErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		GetConnectionReviewsResponses,
-		GetConnectionReviewsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/connections/{id}/reviews",
-		...options,
-	});
-
-/**
- * Turn on Reviews and choose whether Hephaestus may comment on this connection
- */
-export const setConnectionReviews = <ThrowOnError extends boolean = false>(
-	options: Options<SetConnectionReviewsData, ThrowOnError>,
-): RequestResult<SetConnectionReviewsResponses, SetConnectionReviewsErrors, ThrowOnError> =>
-	(options.client ?? client).put<
-		SetConnectionReviewsResponses,
-		SetConnectionReviewsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/connections/{id}/reviews",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
 export const deleteConversation = <ThrowOnError extends boolean = false>(
 	options: Options<DeleteConversationData, ThrowOnError>,
 ): RequestResult<DeleteConversationResponses, DeleteConversationErrors, ThrowOnError> =>
@@ -10567,54 +10032,6 @@ export const updateFeatures = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/features",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Get whether the workspace sends feedback
- */
-export const getFeedbackSettings = <ThrowOnError extends boolean = false>(
-	options: Options<GetFeedbackSettingsData, ThrowOnError>,
-): RequestResult<GetFeedbackSettingsResponses, GetFeedbackSettingsErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		GetFeedbackSettingsResponses,
-		GetFeedbackSettingsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/feedback-settings",
-		...options,
-	});
-
-/**
- * Pause or resume the sending of feedback in the workspace
- */
-export const updateFeedbackSettings = <ThrowOnError extends boolean = false>(
-	options: Options<UpdateFeedbackSettingsData, ThrowOnError>,
-): RequestResult<UpdateFeedbackSettingsResponses, UpdateFeedbackSettingsErrors, ThrowOnError> =>
-	(options.client ?? client).patch<
-		UpdateFeedbackSettingsResponses,
-		UpdateFeedbackSettingsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/feedback-settings",
 		...options,
 		headers: {
 			"Content-Type": "application/json",
@@ -11059,7 +10476,7 @@ export const createLearningEntry = <ThrowOnError extends boolean = false>(
 /**
  * Delete an entry that nothing names
  *
- * Nothing brings it back. A goal of a member that only names this competency goes with it.
+ * Nothing brings it back. Members keep their goals for this competency, with the name that they chose.
  */
 export const deleteLearningEntry = <ThrowOnError extends boolean = false>(
 	options: Options<DeleteLearningEntryData, ThrowOnError>,
@@ -12092,6 +11509,54 @@ export const setOwnMilestone = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/mentoring-plans/{planId}/milestones/{milestone}",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Get whether Hephaestus takes part in the conversations of the workspace
+ */
+export const getMentoringSettings = <ThrowOnError extends boolean = false>(
+	options: Options<GetMentoringSettingsData, ThrowOnError>,
+): RequestResult<GetMentoringSettingsResponses, GetMentoringSettingsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetMentoringSettingsResponses,
+		GetMentoringSettingsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/mentoring-settings",
+		...options,
+	});
+
+/**
+ * Turn the shared or the private conversations of the workspace on or off
+ */
+export const updateMentoringSettings = <ThrowOnError extends boolean = false>(
+	options: Options<UpdateMentoringSettingsData, ThrowOnError>,
+): RequestResult<UpdateMentoringSettingsResponses, UpdateMentoringSettingsErrors, ThrowOnError> =>
+	(options.client ?? client).patch<
+		UpdateMentoringSettingsResponses,
+		UpdateMentoringSettingsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/mentoring-settings",
 		...options,
 		headers: {
 			"Content-Type": "application/json",
@@ -15315,39 +14780,9 @@ export const getPracticeWorkflow = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Send product feedback to instance administrators
- */
-export const submitWorkspaceProductFeedback = <ThrowOnError extends boolean = false>(
-	options: Options<SubmitWorkspaceProductFeedbackData, ThrowOnError>,
-): RequestResult<
-	SubmitWorkspaceProductFeedbackResponses,
-	SubmitWorkspaceProductFeedbackErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).post<
-		SubmitWorkspaceProductFeedbackResponses,
-		SubmitWorkspaceProductFeedbackErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/product-feedback",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
  * List what you work on in this workspace
  *
- * Your goals with a competency of this workspace, and your goals without a competency.
+ * Your goals that you tied to a competency of this workspace, and your goals for every workspace. A goal stays in its workspace when the competency is deleted.
  */
 export const listWorkspaceGoals = <ThrowOnError extends boolean = false>(
 	options: Options<ListWorkspaceGoalsData, ThrowOnError>,

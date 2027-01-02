@@ -31,24 +31,29 @@ erDiagram
         BIGINT parent_item_id FK
         ARRAY link_keys
         TSVECTOR words
+        TIMESTAMPTZ followed_since "NOT NULL"
     }
 
     ItemEvent {
         UUID id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
-        BIGINT item_id FK,UK "NOT NULL"
-        VARCHAR(128) name UK "NOT NULL"
+        BIGINT item_id FK "NOT NULL"
+        VARCHAR(128) name "NOT NULL"
         TEXT item_version
-        TIMESTAMPTZ occurred_at "NOT NULL"
+        TIMESTAMPTZ occurred_at
         VARCHAR(16) found_by "NOT NULL"
         BIGINT actor_user_id FK
         BIGINT requested_by_id FK
         VARCHAR(1024) pending_fence
         JSONB evidence
-        VARCHAR(512) source_key UK
+        VARCHAR(512) source_key
         VARCHAR(24) stop_reason
         TIMESTAMPTZ pin_due_at
         TIMESTAMPTZ recorded_at "NOT NULL"
+        VARCHAR(64) part_type
+        TEXT part_key
+        BIGINT on_behalf_of_user_id FK
+        BOOLEAN once_per_version "NOT NULL"
     }
 
     ItemRelation {
@@ -97,8 +102,9 @@ erDiagram
     Connection ||--o{ ItemConnection : references
     Item ||--o{ ItemConnection : references
     ItemConnection ||--o{ ItemConnection : references
-    ProviderUser ||--o{ ItemEvent : references
+    ProviderUser ||--o{ ItemEvent : actor_user_id
     Item ||--o{ ItemEvent : has
+    ProviderUser ||--o{ ItemEvent : on_behalf_of_user_id
     Account ||--o{ ItemEvent : references
     Workspace ||--o{ ItemEvent : has
     ItemConnection ||--o{ ItemRelation : references

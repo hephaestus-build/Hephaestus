@@ -13,7 +13,6 @@ erDiagram
         BIGINT repository_selection_generation "NOT NULL"
         UUID app_id FK
         BIGINT server_id FK,UK
-        JSONB allowed_actions "NOT NULL"
         BIGINT id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
         VARCHAR(48) kind UK "NOT NULL"

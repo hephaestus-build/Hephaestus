@@ -25,11 +25,9 @@ import type {
 	AdminListLlmConnectionsResponse,
 	AdminListLlmModelsResponse,
 	AdminListLoginProvidersResponse,
-	AdminListProductFeedbackResponse,
 	AdminListWorkspacesResponse,
 	AdminPreviewPersonDataResponse,
 	AdminReleaseEmergencyStopResponse,
-	AdminTriageProductFeedbackResponse,
 	AdminTurnOnEmergencyStopResponse,
 	AdminUpdateLlmConnectionResponse,
 	AdminUpdateLlmModelPriceResponse,
@@ -39,7 +37,6 @@ import type {
 	AdminUpdateSilentModeResponse,
 	AdoptGroupResponse,
 	AdoptPracticeResponse,
-	AllowMyProductFeedbackPublicResponse,
 	BindPracticeGroupResponse,
 	CalibrationAdoptResponse,
 	CalibrationEditResponse,
@@ -66,7 +63,6 @@ import type {
 	CreateWorkspaceResponse,
 	DeadlinePassedCard,
 	DismissRestoreNoticeResponse,
-	EditMyProductFeedbackDraftResponse,
 	EditPracticeCaseNoteResponse,
 	EndEmergencyAccessResponse,
 	EvidenceComment,
@@ -138,8 +134,6 @@ import type {
 	GetPracticeResponse,
 	GetPracticeTrialResponse,
 	GetPracticeWorkflowResponse,
-	GetProductFeedbackDestinationsResponse,
-	GetProductFeedbackSharingResponse,
 	GetRestoreNoticeResponse,
 	GetReviewAnswersResponse,
 	GetReviewCallResponse,
@@ -166,7 +160,6 @@ import type {
 	IncludeConnectionCollectionsResponse,
 	IncludeConnectionProjectsResponse,
 	IncludeConnectionRepositoriesResponse,
-	KeepMyProductFeedbackPrivateResponse,
 	ListCheckMarksResponse,
 	ListConnectionChannelConsentEventsResponse,
 	ListConnectionChannelsResponse,
@@ -204,7 +197,6 @@ import type {
 	ListMembershipsResponse,
 	ListMentoringPlansResponse,
 	ListMentoringPlanVersionsResponse,
-	ListMyProductFeedbackResponse,
 	ListMyReviewsResponse,
 	ListMyRunEventsResponse,
 	ListOrganizationAppsResponse,
@@ -224,7 +216,6 @@ import type {
 	ListPracticeGroupsResponse,
 	ListPracticesResponse,
 	ListPracticeVersionsResponse,
-	ListProductFeedbackNeedsActionResponse,
 	ListReadableSlackChannelsResponse,
 	ListResearchReservedDaysResponse,
 	ListReviewBatchesResponse,
@@ -251,7 +242,6 @@ import type {
 	ListWorkspaceGitLabProjectsResponse,
 	ListWorkspaceNoticesResponse,
 	ListWorkspacesResponse,
-	MakeMyProductFeedbackPrivateResponse,
 	MarkConversationReadResponse,
 	MovePracticeResponse,
 	NoCopyCard,
@@ -270,6 +260,7 @@ import type {
 	RegisterWorkspaceAppResponse,
 	RemovalCard,
 	RemoveCheckMarkResponse,
+	RemoveFeedbackCommentResponse,
 	RemoveMentoringPlanContactResponse,
 	ReopenFailedEventResponse,
 	ReorderPracticeGroupsResponse,
@@ -305,8 +296,6 @@ import type {
 	StartPracticeTrialResponse,
 	SubmitConversationTurnResponse,
 	SubmitHostCaptureResponse,
-	SubmitInstanceProductFeedbackResponse,
-	SubmitWorkspaceProductFeedbackResponse,
 	TriggerSyncJobResponse,
 	UpdateAccountAiChoiceResponse,
 	UpdateConnectionChannelResponse,
@@ -323,8 +312,6 @@ import type {
 	UpdateOrganizationLlmBudgetResponse,
 	UpdatePracticeGroupResponse,
 	UpdatePracticeResponse,
-	UpdateProductFeedbackDestinationsResponse,
-	UpdateProductFeedbackSharingResponse,
 	UpdateReviewBatchStatusResponse,
 	UpdateReviewScheduleResponse,
 	UpdateStatusResponse,
@@ -761,98 +748,6 @@ export const adminErasePersonDataResponseTransformer = async (
 	return data;
 };
 
-const feedbackItemSchemaResponseTransformer = (data: any) => {
-	data.createdAt = new Date(data.createdAt);
-	if (data.draftDeadline) {
-		data.draftDeadline = new Date(data.draftDeadline);
-	}
-	if (data.draftingSince) {
-		data.draftingSince = new Date(data.draftingSince);
-	}
-	if (data.filedAfter) {
-		data.filedAfter = new Date(data.filedAfter);
-	}
-	if (data.resolvedAt) {
-		data.resolvedAt = new Date(data.resolvedAt);
-	}
-	return data;
-};
-
-const offsetPageDtoFeedbackItemSchemaResponseTransformer = (data: any) => {
-	data.content = data.content.map((item: any) => feedbackItemSchemaResponseTransformer(item));
-	return data;
-};
-
-export const adminListProductFeedbackResponseTransformer = async (
-	data: any,
-): Promise<AdminListProductFeedbackResponse> => {
-	data = offsetPageDtoFeedbackItemSchemaResponseTransformer(data);
-	return data;
-};
-
-const productFeedbackDestinationsSchemaResponseTransformer = (data: any) => {
-	if (data.lastFiledAt) {
-		data.lastFiledAt = new Date(data.lastFiledAt);
-	}
-	if (data.oldestWaitingSince) {
-		data.oldestWaitingSince = new Date(data.oldestWaitingSince);
-	}
-	if (data.snapshotAt) {
-		data.snapshotAt = new Date(data.snapshotAt);
-	}
-	return data;
-};
-
-export const getProductFeedbackDestinationsResponseTransformer = async (
-	data: any,
-): Promise<GetProductFeedbackDestinationsResponse> => {
-	data = productFeedbackDestinationsSchemaResponseTransformer(data);
-	return data;
-};
-
-export const updateProductFeedbackDestinationsResponseTransformer = async (
-	data: any,
-): Promise<UpdateProductFeedbackDestinationsResponse> => {
-	data = productFeedbackDestinationsSchemaResponseTransformer(data);
-	return data;
-};
-
-const productFeedbackCleanupActionSchemaResponseTransformer = (data: any) => {
-	data.erasedAt = new Date(data.erasedAt);
-	data.since = new Date(data.since);
-	return data;
-};
-
-const productFeedbackNeedsActionSchemaResponseTransformer = (data: any) => {
-	data.createdAt = new Date(data.createdAt);
-	data.stoppedAt = new Date(data.stoppedAt);
-	return data;
-};
-
-const productFeedbackNeedsActionListSchemaResponseTransformer = (data: any) => {
-	data.cleanups = data.cleanups.map((item: any) =>
-		productFeedbackCleanupActionSchemaResponseTransformer(item),
-	);
-	data.items = data.items.map((item: any) =>
-		productFeedbackNeedsActionSchemaResponseTransformer(item),
-	);
-	return data;
-};
-
-export const listProductFeedbackNeedsActionResponseTransformer = async (
-	data: any,
-): Promise<ListProductFeedbackNeedsActionResponse> => {
-	data = productFeedbackNeedsActionListSchemaResponseTransformer(data);
-	return data;
-};
-
-export const adminTriageProductFeedbackResponseTransformer = async (
-	data: any,
-): Promise<AdminTriageProductFeedbackResponse> => {
-	data = feedbackItemSchemaResponseTransformer(data);
-	return data;
-};
-
 const providerResourceCleanupSchemaResponseTransformer = (data: any) => {
 	data.createdAt = new Date(data.createdAt);
 	return data;
@@ -1134,90 +1029,6 @@ export const refreshHostSessionResponseTransformer = async (
 	data: any,
 ): Promise<RefreshHostSessionResponse> => {
 	data = hostSessionRefreshSchemaResponseTransformer(data);
-	return data;
-};
-
-const feedbackReceiptSchemaResponseTransformer = (data: any) => {
-	if (data.filedAfter) {
-		data.filedAfter = new Date(data.filedAfter);
-	}
-	return data;
-};
-
-export const submitInstanceProductFeedbackResponseTransformer = async (
-	data: any,
-): Promise<SubmitInstanceProductFeedbackResponse> => {
-	data = feedbackReceiptSchemaResponseTransformer(data);
-	return data;
-};
-
-const myProductFeedbackSchemaResponseTransformer = (data: any) => {
-	data.createdAt = new Date(data.createdAt);
-	if (data.draftDeadline) {
-		data.draftDeadline = new Date(data.draftDeadline);
-	}
-	if (data.draftingSince) {
-		data.draftingSince = new Date(data.draftingSince);
-	}
-	if (data.filedAfter) {
-		data.filedAfter = new Date(data.filedAfter);
-	}
-	return data;
-};
-
-export const listMyProductFeedbackResponseTransformer = async (
-	data: any,
-): Promise<ListMyProductFeedbackResponse> => {
-	data = data.map((item: any) => myProductFeedbackSchemaResponseTransformer(item));
-	return data;
-};
-
-const productFeedbackSharingSchemaResponseTransformer = (data: any) => {
-	if (data.decidedAt) {
-		data.decidedAt = new Date(data.decidedAt);
-	}
-	return data;
-};
-
-export const getProductFeedbackSharingResponseTransformer = async (
-	data: any,
-): Promise<GetProductFeedbackSharingResponse> => {
-	data = productFeedbackSharingSchemaResponseTransformer(data);
-	return data;
-};
-
-export const updateProductFeedbackSharingResponseTransformer = async (
-	data: any,
-): Promise<UpdateProductFeedbackSharingResponse> => {
-	data = productFeedbackSharingSchemaResponseTransformer(data);
-	return data;
-};
-
-export const allowMyProductFeedbackPublicResponseTransformer = async (
-	data: any,
-): Promise<AllowMyProductFeedbackPublicResponse> => {
-	data = myProductFeedbackSchemaResponseTransformer(data);
-	return data;
-};
-
-export const editMyProductFeedbackDraftResponseTransformer = async (
-	data: any,
-): Promise<EditMyProductFeedbackDraftResponse> => {
-	data = myProductFeedbackSchemaResponseTransformer(data);
-	return data;
-};
-
-export const keepMyProductFeedbackPrivateResponseTransformer = async (
-	data: any,
-): Promise<KeepMyProductFeedbackPrivateResponse> => {
-	data = myProductFeedbackSchemaResponseTransformer(data);
-	return data;
-};
-
-export const makeMyProductFeedbackPrivateResponseTransformer = async (
-	data: any,
-): Promise<MakeMyProductFeedbackPrivateResponse> => {
-	data = myProductFeedbackSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -5560,6 +5371,13 @@ export const settleFeedbackSendResponseTransformer = async (
 	return data;
 };
 
+export const removeFeedbackCommentResponseTransformer = async (
+	data: any,
+): Promise<RemoveFeedbackCommentResponse> => {
+	data = feedbackPlanSchemaResponseTransformer(data);
+	return data;
+};
+
 export const getOwnItemTraceResponseTransformer = async (
 	data: any,
 ): Promise<GetOwnItemTraceResponse> => {
@@ -6378,13 +6196,6 @@ export const getPracticeWorkflowResponseTransformer = async (
 	data: any,
 ): Promise<GetPracticeWorkflowResponse> => {
 	data = practiceWorkflowSchemaResponseTransformer(data);
-	return data;
-};
-
-export const submitWorkspaceProductFeedbackResponseTransformer = async (
-	data: any,
-): Promise<SubmitWorkspaceProductFeedbackResponse> => {
-	data = feedbackReceiptSchemaResponseTransformer(data);
 	return data;
 };
 

@@ -53,10 +53,15 @@ erDiagram
         VARCHAR(255) subject "NOT NULL"
     }
 
-    GitRepository {
-        BIGINT id PK,UK
-        BIGINT server_id FK,UK "NOT NULL"
-        BIGINT native_id UK "NOT NULL"
+    ItemEventChange {
+        BIGINT workspace_id PK,FK
+        UUID event_id PK,FK
+        SMALLINT n PK
+        VARCHAR(64) field "NOT NULL"
+        VARCHAR(3) side "NOT NULL"
+        TEXT value
+        BIGINT user_id FK
+        BIGINT item_id FK
     }
 
     LearningCatalogEntry {
@@ -114,6 +119,29 @@ erDiagram
         TIMESTAMPTZ catalog_installed_at "NOT NULL"
     }
 
+    MentoringConnection {
+        BIGINT connection_id PK,FK
+        BIGINT workspace_id FK "NOT NULL"
+        BOOLEAN shared_enabled "NOT NULL"
+        BOOLEAN private_enabled "NOT NULL"
+        BIGINT shared_off_count "NOT NULL"
+        BIGINT private_off_count "NOT NULL"
+    }
+
+    MentoringOrganization {
+        BIGINT organization_id PK,FK
+        BOOLEAN enabled "NOT NULL"
+        BIGINT off_count "NOT NULL"
+    }
+
+    MentoringSetting {
+        BIGINT workspace_id PK,FK
+        BOOLEAN shared_enabled "NOT NULL"
+        BOOLEAN private_enabled "NOT NULL"
+        BIGINT shared_off_count "NOT NULL"
+        BIGINT private_off_count "NOT NULL"
+    }
+
     OrganizationErasure {
         BIGINT organization_id PK
         TIMESTAMPTZ erased_at "NOT NULL"
@@ -164,6 +192,13 @@ erDiagram
         TIMESTAMPTZ raised_for_restore_point
     }
 
+    ReviewOrganization {
+        BIGINT organization_id PK,FK
+        BOOLEAN enabled "NOT NULL"
+        BIGINT off_count "NOT NULL"
+        TIMESTAMPTZ off_at
+    }
+
     ReviewPerson {
         BIGINT workspace_id PK,FK
         UUID review_id PK,FK
@@ -176,6 +211,41 @@ erDiagram
         TIMESTAMP lock_until "NOT NULL"
         TIMESTAMP locked_at "NOT NULL"
         VARCHAR(255) locked_by "NOT NULL"
+    }
+
+    GitActor {
+        BIGINT id PK,UK
+        BIGINT repository_id FK,UK "NOT NULL"
+        TEXT name
+        TEXT email
+        BOOLEAN erased "NOT NULL"
+    }
+
+    GitCommitActor {
+        BIGINT id PK
+        BIGINT repository_id FK "NOT NULL"
+        BIGINT commit_id FK,UK "NOT NULL"
+        BIGINT actor_id FK "NOT NULL"
+        VARCHAR(16) role UK "NOT NULL"
+        INTEGER ordinal UK "NOT NULL"
+    }
+
+    GitCommitParent {
+        BIGINT commit_id PK,FK
+        INTEGER ordinal PK
+        VARCHAR(64) sha "NOT NULL"
+    }
+
+    GitRepository {
+        BIGINT id PK,UK
+        BIGINT server_id FK,UK "NOT NULL"
+        BIGINT native_id UK "NOT NULL"
+    }
+
+    GithubCommit {
+        BIGINT commit_id PK,FK
+        BIGINT repository_id FK "NOT NULL"
+        VARCHAR(16) metadata_state "NOT NULL"
     }
 
     GithubPullRequestCommit {
@@ -552,10 +622,12 @@ erDiagram
     Connection["Connection · Context connections"]
     GitCommit["GitCommit · Context integrations"]
     GithubPullRequest["GithubPullRequest · Context integrations"]
+    GithubRepository["GithubRepository · Context integrations"]
     GithubTeam["GithubTeam · Context integrations"]
     Identity["Identity · Accounts"]
     IntegrationServer["IntegrationServer · Accounts"]
     Item["Item · Context entities"]
+    ItemEvent["ItemEvent · Context entities"]
     Membership["Membership · Organizations"]
     Organization["Organization · Organizations"]
     OutlineCollection["OutlineCollection · Context integrations"]
@@ -576,13 +648,19 @@ erDiagram
     LearningEntryVersion ||--|| LearningEntry : catalog_version_id
     LearningEntryVersion ||--|| LearningEntry : current_version_id
     Workspace ||--|| LearningSetting : has
+    Connection ||--|| MentoringConnection : has
+    Organization ||--|| MentoringOrganization : has
+    Workspace ||--|| MentoringSetting : has
+    Organization ||--|| ReviewOrganization : reviewed
     Membership ||--|| SlackDirectMessageGrant : references
 
     %% One-to-Many relationships
     Workspace ||--o{ ArtifactTrace : has
     LearningEntry ||--o{ CompetencyMaterial : competency_id
     LearningEntry ||--o{ CompetencyMaterial : material_id
-    IntegrationServer ||--o{ GitRepository : has
+    ItemEvent ||--o{ ItemEventChange : has
+    Item ||--o{ ItemEventChange : has
+    ProviderUser ||--o{ ItemEventChange : has
     Workspace ||--o{ LearningEntry : has
     LearningEntryVersion ||--o{ LearningEntryPicture : has
     LearningEntry ||--o{ LearningEntryVersion : has
@@ -596,6 +674,12 @@ erDiagram
     Account ||--o{ PersonalMessagePlace : references
     Workspace ||--o{ PersonalMessagePlace : references
     Connection ||--o{ RepositoryConnection : references
+    GitRepository ||--o{ GitActor : has
+    GitActor ||--o{ GitCommitActor : has
+    GitCommit ||--o{ GitCommitActor : has
+    GitRepository ||--o{ GitCommitActor : has
+    GitCommit ||--o{ GitCommitParent : has
+    IntegrationServer ||--o{ GitRepository : has
     OutlineGroup ||--o{ OutlineCollectionGroupMembership : belongs_to
     OutlineCollection ||--o{ OutlineCollectionGroupMembership : belongs_to
     Identity ||--o{ OutlineCollectionMembership : belongs_to
@@ -660,6 +744,8 @@ erDiagram
     IntegrationServer }o--o{ FirstAdmin : references
     Account }o--o{ ReviewPerson : reviewed
     Review }o--o{ ReviewPerson : reviewed
+    GitCommit }o--o{ GithubCommit : has
+    GithubRepository }o--o{ GithubCommit : has
     GitCommit }o--o{ GithubPullRequestCommit : has
     GithubPullRequest }o--o{ GithubPullRequestCommit : has
     GithubTeam }o--o{ GithubWorkspaceTeam : has
@@ -687,10 +773,12 @@ erDiagram
     class Connection referenceEntity
     class GitCommit referenceEntity
     class GithubPullRequest referenceEntity
+    class GithubRepository referenceEntity
     class GithubTeam referenceEntity
     class Identity referenceEntity
     class IntegrationServer referenceEntity
     class Item referenceEntity
+    class ItemEvent referenceEntity
     class Membership referenceEntity
     class Organization referenceEntity
     class OutlineCollection referenceEntity
@@ -704,5 +792,6 @@ erDiagram
     class WorkflowHead referenceEntity
     class WorkflowVersion referenceEntity
     class Workspace referenceEntity
+    class GitRepository primaryEntity
     class OutlineGroup primaryEntity
     class SlackTeamMember associationEntity
