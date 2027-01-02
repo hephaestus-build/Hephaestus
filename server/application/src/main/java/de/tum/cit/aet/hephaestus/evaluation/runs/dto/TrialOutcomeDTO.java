@@ -19,4 +19,11 @@ public record TrialOutcomeDTO(
                         "What Hephaestus did not read of the work and of the other sources that the outcome names, as text to show."
                                 + " Absent when it knows of nothing that it left out.")
         @Nullable
-        String notRead) {}
+        String notRead,
+
+        @Nullable DetailWithheldReason detailWithheldReason) {
+    public enum DetailWithheldReason {
+        SOURCE_REMOVED,
+        ACCESS_REQUIRED
+    }
+}

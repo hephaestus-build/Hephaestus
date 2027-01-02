@@ -172,7 +172,7 @@ class PracticeTrialServiceTest {
         givenPracticeVersion();
         when(trials.items(WORKSPACE, TRIAL)).thenReturn(List.of(new TrialItem(ReviewItemState.TRIED, null, null)));
         var document = new ItemRef(WORKSPACE, ITEM, DocumentEvents.DOCUMENT, 21L);
-        when(items.findAlsoRemoved(WORKSPACE, ITEM)).thenReturn(Optional.of(document));
+        when(items.find(WORKSPACE, ITEM)).thenReturn(Optional.of(document));
         when(sources.cause(document)).thenReturn(SourceSuppression.NONE);
         var loaded = service.get(WORKSPACE, TRIAL, REQUESTER);
         when(sources.cause(document)).thenReturn(SourceSuppression.NONE, SourceSuppression.ATTRIBUTION_UNKNOWN);
@@ -191,7 +191,7 @@ class PracticeTrialServiceTest {
         long colleague = person + 1;
         when(trials.items(WORKSPACE, TRIAL)).thenReturn(List.of(new TrialItem(ReviewItemState.TRIED, null, null)));
         when(trials.people(WORKSPACE, TRIAL)).thenReturn(List.of(colleague, person));
-        when(items.findAlsoRemoved(WORKSPACE, ITEM)).thenReturn(Optional.of(WORK));
+        when(items.find(WORKSPACE, ITEM)).thenReturn(Optional.of(WORK));
         when(sources.cause(WORK)).thenReturn(SourceSuppression.NONE);
         var loaded = service.get(WORKSPACE, TRIAL, REQUESTER);
         assertThat(service.forClient(WORKSPACE, loaded, REQUESTER).mayReadDetail())
@@ -238,7 +238,7 @@ class PracticeTrialServiceTest {
         var loaded = service.get(WORKSPACE, TRIAL, REQUESTER);
         assertThat(loaded.outcomeRemoved()).isFalse();
         when(trials.find(WORKSPACE, TRIAL, REQUESTER)).thenReturn(Optional.of(trial));
-        when(items.findAlsoRemoved(WORKSPACE, ITEM)).thenReturn(Optional.of(WORK));
+        when(items.find(WORKSPACE, ITEM)).thenReturn(Optional.of(WORK));
         when(sources.cause(WORK)).thenReturn(SourceSuppression.NONE);
         var fresh = service.forClient(WORKSPACE, loaded, REQUESTER);
         assertThat(fresh.mayReadDetail()).isTrue();

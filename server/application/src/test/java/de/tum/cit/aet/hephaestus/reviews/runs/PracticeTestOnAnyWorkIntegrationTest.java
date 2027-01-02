@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackCon
 import de.tum.cit.aet.hephaestus.evaluation.cases.Expectations;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.TrialOutcomeDTO;
+import de.tum.cit.aet.hephaestus.evaluation.runs.dto.TrialOutcomeDTO.DetailWithheldReason;
 import de.tum.cit.aet.hephaestus.learning.practice.Practice;
 import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
@@ -573,7 +574,14 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
                 .opens(eq(tried.workspace()), any(), eq(tried.item().itemId()));
 
         assertThat(outcome(tried, trial))
-                .isEqualTo(new TrialOutcomeDTO(CheckOutcome.NOT_MET, "", "", List.of(), List.of(), null));
+                .isEqualTo(new TrialOutcomeDTO(
+                        CheckOutcome.NOT_MET,
+                        "",
+                        "",
+                        List.of(),
+                        List.of(),
+                        null,
+                        DetailWithheldReason.ACCESS_REQUIRED));
     }
 
     private UUID endedTrial(ReviewAdmissionData admissions, ReviewIntegrationData.Scenario scenario, Kind kind) {

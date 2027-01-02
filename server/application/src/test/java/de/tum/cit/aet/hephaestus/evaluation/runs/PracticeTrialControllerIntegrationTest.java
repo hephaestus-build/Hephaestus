@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.OpenWork;
 import de.tum.cit.aet.hephaestus.context.evidence.Retention;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.TrialOutcomeDTO;
+import de.tum.cit.aet.hephaestus.evaluation.runs.dto.TrialOutcomeDTO.DetailWithheldReason;
 import de.tum.cit.aet.hephaestus.learning.contract.PracticeTrialState;
 import de.tum.cit.aet.hephaestus.learning.contract.PracticeTrials;
 import de.tum.cit.aet.hephaestus.learning.contract.PracticeTrials.Tried;
@@ -398,7 +399,14 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     private static void assertOnlyTheOutcome(TrialDTO trial) {
         assertThat(trial.outcomeRemoved()).isFalse();
         assertThat(trial.outcome())
-                .isEqualTo(new TrialOutcomeDTO(CheckOutcome.NOT_MET, "", "", List.of(), List.of(), null));
+                .isEqualTo(new TrialOutcomeDTO(
+                        CheckOutcome.NOT_MET,
+                        "",
+                        "",
+                        List.of(),
+                        List.of(),
+                        null,
+                        DetailWithheldReason.ACCESS_REQUIRED));
     }
 
     @ParameterizedTest
@@ -471,6 +479,27 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                 .expectStatus()
                 .isNotFound()
                 .expectBody(Void.class);
+
+        assertClientOutcome(trial, DetailWithheldReason.ACCESS_REQUIRED);
+        TrialToolCalls.clear();
+        removeTestedItem();
+        assertThat(getTrial(trial).outcome())
+                .isEqualTo(new TrialOutcomeDTO(
+                        CheckOutcome.NOT_MET, "", "", List.of(), List.of(), null, DetailWithheldReason.SOURCE_REMOVED));
+        assertClientOutcome(trial, DetailWithheldReason.SOURCE_REMOVED);
+        assertThat(reportCleared(trial)).isFalse();
+    }
+
+    private void assertClientOutcome(UUID trial, DetailWithheldReason reason) {
+        asTheToolsCaller(requester());
+        var result = OrganizationJobs.workspace(scenario.workspace().getId())
+                .call(() -> call("get_practice_trial", Map.of("trialId", trial.toString())));
+        assertThat(result.get("outcome").asString()).isEqualTo("NOT_MET");
+        assertThat(result.get("detailWithheld").asBoolean()).isTrue();
+        assertThat(result.get("detailWithheldReason").asString()).isEqualTo(reason.name());
+        for (String field : List.of("summary", "explanation", "notRead", "problems", "citations")) {
+            assertThat(result.path(field).isNull()).as(field).isTrue();
+        }
     }
 
     private TrialDTO getTrial(UUID id) {
@@ -580,12 +609,19 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         var request = admissions.pending(scenario, Instant.now(), admin);
         assertThat(catchThrowable(() -> trials.get(workspaceId, request.review().getId(), admin)))
                 .isInstanceOf(EntityNotFoundException.class);
-        // The report stays after its source no longer shows the work.
-        fixtureRows.update("UPDATE item SET removed_at = now() WHERE workspace_id = ?", workspaceId);
         var loaded = trials.get(workspaceId, ofAnother, admin);
-        assertThat(trials.forClient(workspaceId, loaded, admin).mayReadDetail()).isTrue();
+        removeTestedItem();
+        assertThat(trials.forClient(workspaceId, loaded, admin).mayReadDetail()).isFalse();
         assertThat(catchThrowable(() -> trials.forClient(workspaceId, loaded, person)))
                 .isInstanceOf(EntityNotFoundException.class);
+    }
+
+    private void removeTestedItem() {
+        assertThat(fixtureRows.update(
+                        "UPDATE item SET removed_at = now() WHERE workspace_id = ? AND id = ?",
+                        scenario.workspace().getId(),
+                        scenario.item().getId()))
+                .isOne();
     }
 
     private UUID pendingTrial(@Nullable Long developer) {

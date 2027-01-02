@@ -59,7 +59,8 @@ class McpTrialTest extends BaseUnitTest {
                         List.of(CITATION),
                         "Say why the change is needed.")),
                 List.of(CITATION),
-                "Some messages were not read.");
+                "Some messages were not read.",
+                null);
     }
 
     @Test
