@@ -70,10 +70,17 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
     public Map<Long, Instant> work(
             long workspaceId, @Nullable Long account, List<Long> users, List<Long> documents, String[] writers) {
         bind(workspaceId);
-        return rows
-                .work(workspaceId, account, users.toArray(Long[]::new), documents.toArray(Long[]::new), writers)
-                .stream()
-                .collect(Collectors.toMap(ArtifactRepository.WorkRow::getItemId, ArtifactRepository.WorkRow::getSince));
+        var found = new ArrayList<>(
+                rows.work(workspaceId, account, users.toArray(Long[]::new), documents.toArray(Long[]::new), writers));
+        if (account != null) {
+            owners.ofJob(account);
+            found.addAll(rows.captured(workspaceId, account));
+        }
+        return found.stream()
+                .collect(Collectors.toMap(
+                        ArtifactRepository.WorkRow::getItemId,
+                        ArtifactRepository.WorkRow::getSince,
+                        (first, second) -> first.isBefore(second) ? first : second));
     }
 
     @Override

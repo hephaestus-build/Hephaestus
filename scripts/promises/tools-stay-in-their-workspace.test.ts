@@ -119,6 +119,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"save_test_case note",
 		"set_expected_answer why",
 		"edit_workflow ts",
+		"edit_workflow json",
 		"requestKey",
 		"text",
 		"find",

@@ -11,7 +11,7 @@ public record StoredSyncJob(SyncRequests requests, SyncJobService jobs, Transact
         var claim = transactions.execute(status -> {
             var source = requests.holdActiveSource(request.workspaceId(), request.connectionId());
             requests.refuseWhilePaused(request.workspaceId(), request.connectionId());
-            return jobs.claim(job.getId(), source.generation());
+            return jobs.claim(job.getWorkspaceId(), job.getId(), source.generation());
         });
         jobs.runClaimed(Objects.requireNonNull(claim), body);
     }

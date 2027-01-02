@@ -168,12 +168,15 @@ class McpPasskeyConsentIntegrationTest extends RealAuthIntegrationTest {
         structured(call(tokens.accessToken(), tool("update_mentoring_settings", Map.of("sharedConversations", false))));
 
         // The audit row of the write names the grant, and the grant says that a passkey confirmed it.
-        assertThat(jdbc.queryForObject(
+        var changes = WorkspaceTestFixtures.readInWorkspace(
+                jdbc,
+                workspace.getId(),
+                bound -> bound.queryForObject(
                         "SELECT count(*) FROM config_audit_event e JOIN mcp_client_grant g ON g.id = e.mcp_client_grant_id"
                                 + " WHERE g.id = ? AND g.passkey_verified_at IS NOT NULL",
                         Long.class,
-                        grant))
-                .isPositive();
+                        grant));
+        assertThat(changes).isPositive();
         assertThat(jdbc.queryForObject(
                         "SELECT details::text FROM auth_event WHERE event_type = 'MCP_CLIENT_APPROVED' AND account_id = ?",
                         String.class,

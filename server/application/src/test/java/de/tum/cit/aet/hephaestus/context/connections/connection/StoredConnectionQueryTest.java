@@ -164,9 +164,9 @@ class StoredConnectionQueryTest extends BaseUnitTest {
     void shouldNameTheWorkspaceThatStoresTheDataOfAnAccountOnlyWhenItIsCertain(
             @Nullable ConnectionState first, @Nullable ConnectionState second, @Nullable Long workspaceId) {
         var holders = new ArrayList<DataHolder>();
-        if (first != null) holders.add(new DataHolder(1L, first));
-        if (second != null) holders.add(new DataHolder(2L, second));
-        when(connections.findDataHolders(IntegrationKind.SLACK, "T1")).thenReturn(holders);
+        if (first != null) holders.add(new DataHolder(1L, first == ConnectionState.ACTIVE));
+        if (second != null) holders.add(new DataHolder(2L, second == ConnectionState.ACTIVE));
+        when(connections.findDataHolders(IntegrationKind.SLACK.name(), "T1")).thenReturn(holders);
 
         assertThat(query.findWorkspaceIdWithData(IntegrationKind.SLACK, "T1"))
                 .isEqualTo(Optional.ofNullable(workspaceId));

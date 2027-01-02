@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Recei
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import java.time.Duration;
@@ -69,6 +70,7 @@ class UnconfirmedActionIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     @BeforeEach
     void connect() {
+        unconfirmed = fixtureSql.asWorkspaceCaller(unconfirmed);
         String unique = UUID.randomUUID().toString().substring(0, 8);
         var owner = persistUser("unconfirmed-" + unique);
         workspace = createWorkspace("unconfirmed-a-" + unique, "A", "org-a-" + unique, AccountType.ORG, owner)
@@ -149,11 +151,12 @@ class UnconfirmedActionIntegrationTest extends AbstractWorkspaceIntegrationTest 
         UUID old = uncertain("old", null);
         assertThat(state(personal)).containsEntry("state", "UNCERTAIN").containsEntry("kept", false);
 
-        transactions.executeWithoutResult(status -> {
-            // An ended action is immutable, so only the clock of the test moves it back.
-            rows.execute("SET LOCAL session_replication_role = replica");
-            rows.update("UPDATE agent_action SET ended_at = now() - interval '31 days' WHERE id = ?", old);
-        });
+        OrganizationJobs.workspace(workspace)
+                .run(() -> transactions.executeWithoutResult(status -> {
+                    // An ended action is immutable, so only the clock of the test moves it back.
+                    rows.execute("SET LOCAL session_replication_role = replica");
+                    rows.update("UPDATE agent_action SET ended_at = now() - interval '31 days' WHERE id = ?", old);
+                }));
         store.deleteEnded(Duration.ofDays(30));
 
         assertThat(state(old)).containsEntry("state", "UNCERTAIN").containsEntry("kept", false);

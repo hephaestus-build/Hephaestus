@@ -36,6 +36,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -167,6 +168,14 @@ public class ActionExecutor implements SmartLifecycle {
         startDue();
     }
 
+    /** Retention visits every workspace. A send must not wait for that pass. */
+    @OrganizationJob(OrganizationJob.Scope.INCLUDING_SUSPENDED)
+    @Scheduled(fixedDelayString = "PT1H", initialDelayString = "PT5M")
+    @SchedulerLock(name = "action-retention", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
+    public void deleteEnded() {
+        store.deleteEnded(RETENTION);
+    }
+
     /** {@link #runDue}, returning the attempts it started. */
     List<CompletableFuture<ActionResult>> startDue() {
         if (!running) return List.of();
@@ -184,7 +193,6 @@ public class ActionExecutor implements SmartLifecycle {
                 recordFailure("end");
             }
         }
-        store.deleteEnded(RETENTION);
         int free = slots.drainPermits();
         if (free == 0) return List.of();
         List<ActionStore.Claim> claims;
@@ -361,7 +369,7 @@ public class ActionExecutor implements SmartLifecycle {
                         EvaluationObservations.CallKind.OUTBOX, claim.id().toString())) {
             Long workspace = claim.workspaceId();
             return workspace == null
-                    ? attempt(claim, adapter)
+                    ? OrganizationJobs.noWorkspace().call(() -> attempt(claim, adapter))
                     : OrganizationJobs.workspace(workspace).call(() -> attempt(claim, adapter));
         } finally {
             if (caller == null) MDC.clear();

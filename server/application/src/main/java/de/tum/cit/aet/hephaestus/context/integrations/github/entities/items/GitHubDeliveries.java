@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Address;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
@@ -158,7 +159,9 @@ public class GitHubDeliveries {
         List<Message> messages;
         try {
             messages = client.send(GitHubRequests.MESSAGES, conversation);
-        } catch (WebClientResponseException.NotFound | WebClientResponseException.Gone gone) {
+        } catch (WebClientResponseException refusal) {
+            if (!(ProviderReply.classify(ProviderReply.signalOf(refusal), Instant.now())
+                    instanceof ProviderReply.NotFound)) throw refusal;
             // GitHub deleted the item after this comment.
             return;
         }

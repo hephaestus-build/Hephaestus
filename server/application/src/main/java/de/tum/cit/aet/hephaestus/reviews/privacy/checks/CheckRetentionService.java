@@ -2,10 +2,11 @@ package de.tum.cit.aet.hephaestus.reviews.privacy.checks;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.evidence.Retention;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
-import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.checks.CriterionChecks;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.SentFeedback;
 import de.tum.cit.aet.hephaestus.reviews.findings.ProblemRepository;
@@ -35,6 +36,7 @@ public class CheckRetentionService {
     static final int CHECK_BATCH = 500;
     private static final int ITEM_BATCH = 50;
 
+    private final Workspaces workspaces;
     private final ReviewRepository reviews;
     private final CheckRepository checks;
     private final ProblemRepository problems;
@@ -50,16 +52,17 @@ public class CheckRetentionService {
     @OrganizationJob(OrganizationJob.Scope.INCLUDING_SUSPENDED)
     @Scheduled(cron = "0 0 3 * * *")
     @SchedulerLock(name = "check-retention", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
-    @WorkspaceAgnostic("Enumerates workspaces before each workspace's scoped retention transactions")
     public void purge() {
         var cutoff = history.historyCutoff(clock.instant());
-        var workspaces = new TreeSet<>(erasure.workspacesWithExpiredRecords(cutoff));
-        workspaces.addAll(reviews.workspacesWithExpiredReviews(cutoff));
-        for (var workspace : workspaces) {
+        for (long workspace : workspaces.idsOfOrganization()) {
             try {
-                purgeWorkspace(workspace, cutoff);
-                new TransactionTemplate(transactions)
-                        .executeWithoutResult(status -> reviews.clearExpiredTrialReports(workspace, cutoff));
+                OrganizationJobs.workspace(workspace).run(() -> {
+                    purgeWorkspace(workspace, cutoff);
+                    new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                        owners.keepWorkspaceJob(workspace);
+                        reviews.clearExpiredTrialReports(workspace, cutoff);
+                    });
+                });
             } catch (RuntimeException e) {
                 // One workspace's failure leaves the others' erasure due; the next run retries it.
                 log.warn("check.retention: purge failed for workspaceId={}: {}", workspace, e.toString());

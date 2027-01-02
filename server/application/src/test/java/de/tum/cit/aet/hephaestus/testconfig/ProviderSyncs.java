@@ -28,10 +28,7 @@ public final class ProviderSyncs {
             ProviderMembers memberships,
             Workspace workspace,
             Map<Long, ProviderMembers.Role> roles) {
-        transactions.executeWithoutResult(status -> memberships.apply(
-                hold(locks, workspace, roles.keySet()),
-                WorkspaceTestFixtures.connectionOf(workspace),
-                new ProviderMembers.Complete(roles)));
+        apply(transactions, locks, memberships, workspace, roles.keySet(), new ProviderMembers.Complete(roles));
     }
 
     public static void grant(
@@ -41,10 +38,13 @@ public final class ProviderSyncs {
             Workspace workspace,
             Long scmUserId,
             ProviderMembers.@Nullable Role role) {
-        transactions.executeWithoutResult(status -> memberships.apply(
-                hold(locks, workspace, Set.of(scmUserId)),
-                WorkspaceTestFixtures.connectionOf(workspace),
-                new ProviderMembers.One(scmUserId, Optional.ofNullable(role))));
+        apply(
+                transactions,
+                locks,
+                memberships,
+                workspace,
+                Set.of(scmUserId),
+                new ProviderMembers.One(scmUserId, Optional.ofNullable(role)));
     }
 
     public static int ensure(
@@ -54,10 +54,27 @@ public final class ProviderSyncs {
             Workspace workspace,
             Set<Long> scmUserIds,
             Set<Long> listedUserIds) {
-        return Objects.requireNonNull(transactions.execute(status -> memberships.apply(
-                hold(locks, workspace, scmUserIds),
-                WorkspaceTestFixtures.connectionOf(workspace),
-                new ProviderMembers.Incomplete(scmUserIds, listedUserIds))));
+        return apply(
+                transactions,
+                locks,
+                memberships,
+                workspace,
+                scmUserIds,
+                new ProviderMembers.Incomplete(scmUserIds, listedUserIds));
+    }
+
+    /** A sync runs as a job of its workspace. */
+    private static int apply(
+            TransactionTemplate transactions,
+            ProviderSyncLocks locks,
+            ProviderMembers memberships,
+            Workspace workspace,
+            Set<Long> held,
+            ProviderMembers.Update update) {
+        return WorkFixtures.inWorkspace(
+                workspace.getId(),
+                () -> Objects.requireNonNull(transactions.execute(status -> memberships.apply(
+                        hold(locks, workspace, held), WorkspaceTestFixtures.connectionOf(workspace), update))));
     }
 
     private static ProviderSync hold(ProviderSyncLocks locks, Workspace workspace, Set<Long> scmUserIds) {

@@ -115,10 +115,9 @@ class WorkspaceOwnerScopeIntegrationTest extends BaseIntegrationTest {
             assertThat(visited).containsExactly(first, second);
             assertThat(jdbc.queryForObject(bound, String.class)).isEqualTo(before);
         });
-        // Under the binding of the person this query finds no rows, and the erasure would take that for success.
-        assertThatThrownBy(() -> transaction.executeWithoutResult(
-                        status -> places.inOrganizations(organization -> jdbc.queryForObject(
-                                "SELECT count(*) FROM emergency_access WHERE workspace_id > 0", Long.class))))
+        // A table of a workspace asks this function. Without the refusal the erasure takes no rows for success.
+        assertThatThrownBy(() -> transaction.executeWithoutResult(status -> places.inOrganizations(
+                        organization -> jdbc.queryForObject("SELECT public.required_workspace()", Long.class))))
                 .hasStackTraceContaining("no workspace is bound");
         new OrganizationContext(second, "visits.example.test", false)
                 .fromFirstHost()
@@ -128,6 +127,28 @@ class WorkspaceOwnerScopeIntegrationTest extends BaseIntegrationTest {
                     assertThat(visited).containsExactly(second);
                     return true;
                 }));
+    }
+
+    @Test
+    void shouldOpenNoWorkspaceForAVisitWithoutOneAndRestoreTheCaller() {
+        var transaction = new TransactionTemplate(transactions);
+        transaction.executeWithoutResult(status -> {
+            owners.ofWorkspaceJob(11);
+            places.inNoWorkspace(() -> {
+                assertThat(jdbc.queryForObject("SELECT workspace_or_none()", Long.class))
+                        .isNull();
+                assertThatThrownBy(() -> owners.ofWorkspaceJob(11)).isInstanceOf(IllegalStateException.class);
+            });
+            assertThat(jdbc.queryForObject("SELECT current_setting('hephaestus.owner_workspace')", String.class))
+                    .isEqualTo("11");
+        });
+        for (String function : List.of("required_workspace", "workspace_or_person", "workspace_or_account"))
+            assertThatThrownBy(() -> transaction.executeWithoutResult(
+                            status -> places.inNoWorkspace(() -> jdbc.queryForList("SELECT " + function + "()"))))
+                    .hasStackTraceContaining("no workspace is bound");
+        assertThatThrownBy(() ->
+                        transaction.executeWithoutResult(status -> jdbc.queryForList("SELECT workspace_or_none()")))
+                .hasStackTraceContaining("no workspace is bound");
     }
 
     @Test

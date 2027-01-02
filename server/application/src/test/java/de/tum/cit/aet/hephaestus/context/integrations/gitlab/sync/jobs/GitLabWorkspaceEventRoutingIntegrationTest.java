@@ -432,8 +432,13 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private IdentityRepository identityRepository;
 
-    @Autowired
     private ReviewScopeRepositoryRepository practiceReviewRepositoryTargetRepository;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void reviewScopes(FixtureSql fixtures, ReviewScopeRepositoryRepository repositories) {
+        practiceReviewRepositoryTargetRepository = fixtures.asWorkspaceCaller(repositories);
+    }
 
     @Autowired
     private WorkspaceRepositoryMonitorService workspaceRepositoryMonitorService;
@@ -487,6 +492,14 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         PublicAddressRows.belongTo(jdbc, publicApiUrls);
         startClaimers();
         workspaceRepositoryMonitorService = fixtureSql.asWorkspaceCaller(workspaceRepositoryMonitorService);
+        connectedProjects = fixtureSql.asWorkspaceCaller(connectedProjects);
+        connectionWebhooks = fixtureSql.asWorkspaceCaller(connectionWebhooks);
+        connectionLifecycle = fixtureSql.asWorkspaceCaller(connectionLifecycle);
+        connectionSettings = fixtureSql.asWorkspaceCaller(connectionSettings);
+        tokenReplacement = fixtureSql.asWorkspaceCaller(tokenReplacement);
+        syncJobRepository = fixtureSql.asWorkspaceCaller(syncJobRepository);
+        syncStatusService = fixtureSql.asWorkspaceCaller(syncStatusService);
+        eventStore = fixtureSql.asWorkspaceCaller(eventStore);
         doReturn(confirmed()).when(tokenCheck).check(any());
         when(memberSync.sync(anyLong())).thenReturn(new GroupSync.Result(0, true, null, true));
 
@@ -1746,16 +1759,19 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         CountDownLatch narrow = new CountDownLatch(1);
         ExecutorService threads = Executors.newFixedThreadPool(2);
         try {
-            var holder = threads.submit(OrganizationJobs.captureCall(() -> transactionTemplate.execute(status -> {
-                // The workspace first, as the Add and the narrowing do; the other order deadlocks.
-                assertThat(workspaceRepository.findByIdForUpdate(workspaceId)).isPresent();
-                connectionRepository.acquireLifecycleLock(connectionId, workspaceId);
-                lockedBy.complete(
-                        Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
-                awaitUninterruptibly(narrow);
-                // Joins this transaction, so the narrowing commits only when the lock is released.
-                return selectProjects(connected, RepositorySelection.SELECTED);
-            })));
+            var holder = threads.submit(OrganizationJobs.captureCall(() -> fixtureSql
+                    .transactionsOf(workspaceId)
+                    .execute(status -> {
+                        // The workspace first, as the Add and the narrowing do; the other order deadlocks.
+                        assertThat(workspaceRepository.findByIdForUpdate(workspaceId))
+                                .isPresent();
+                        connectionRepository.acquireLifecycleLock(connectionId, workspaceId);
+                        lockedBy.complete(
+                                Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+                        awaitUninterruptibly(narrow);
+                        // Joins this transaction, so the narrowing commits only when the lock is released.
+                        return selectProjects(connected, RepositorySelection.SELECTED);
+                    })));
             int holderPid = lockedBy.get(20, SECONDS);
             assertThat(holderPid).isPositive();
             Future<?> add = threads.submit(OrganizationJobs.capture(() -> addByHand(connected, target)));
@@ -2142,10 +2158,11 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .isZero();
         assertThat(shownItem(connected, empty)).contains(item);
 
-        syncTargetProvider.removeSyncTarget(connectedProjects
+        long monitored = connectedProjects
                 .findByWorkspaceIdAndConnectionIdAndNativeId(connected.getId(), connection, 914L)
                 .orElseThrow()
-                .getId());
+                .getId();
+        OrganizationJobs.workspace(connected.getId()).run(() -> syncTargetProvider.removeSyncTarget(monitored));
         assertThat(shownItem(connected, empty)).isEmpty();
 
         assertThat(inWorkspace(() -> repositoryMonitors.monitorAll(loaded.getId(), connection, List.of(empty))))
@@ -2208,8 +2225,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         CountDownLatch release = new CountDownLatch(1);
         ExecutorService threads = Executors.newFixedThreadPool(2);
         try {
-            Future<?> disconnect =
-                    threads.submit(OrganizationJobs.capture(() -> transactionTemplate.executeWithoutResult(status -> {
+            Future<?> disconnect = threads.submit(OrganizationJobs.capture(() -> fixtureSql
+                    .transactionsOf(workspaceId)
+                    .executeWithoutResult(status -> {
                         connectionRepository.acquireLifecycleLock(connectionId, workspaceId);
                         Connection connection =
                                 connectionRepository.findById(connectionId).orElseThrow();
@@ -2267,8 +2285,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         CountDownLatch release = new CountDownLatch(1);
         ExecutorService threads = Executors.newFixedThreadPool(2);
         try {
-            Future<?> holder =
-                    threads.submit(OrganizationJobs.capture(() -> transactionTemplate.executeWithoutResult(status -> {
+            Future<?> holder = threads.submit(OrganizationJobs.capture(
+                    () -> fixtureSql.transactionsOf(workspaceId).executeWithoutResult(status -> {
                         connectionRepository.acquireLifecycleLock(connectionId, workspaceId);
                         locked.countDown();
                         awaitUninterruptibly(release);
@@ -2300,8 +2318,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         CountDownLatch release = new CountDownLatch(1);
         ExecutorService threads = Executors.newFixedThreadPool(3);
         try {
-            Future<?> holder =
-                    threads.submit(OrganizationJobs.capture(() -> transactionTemplate.executeWithoutResult(status -> {
+            Future<?> holder = threads.submit(OrganizationJobs.capture(
+                    () -> fixtureSql.transactionsOf(workspaceId).executeWithoutResult(status -> {
                         connectionRepository.acquireLifecycleLock(connectionId, workspaceId);
                         locked.countDown();
                         awaitUninterruptibly(release);
@@ -3013,7 +3031,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         long connectionId = connectionId(target);
         ConnectionFixtures.end(
                 connectionLifecycle, connectionRepository.findById(connectionId).orElseThrow());
-        transactionTemplate.executeWithoutResult(status -> {
+        fixtureSql.transactionsOf(target.getId()).executeWithoutResult(status -> {
             Connection ended = connectionRepository.findById(connectionId).orElseThrow();
             ended.setCredentials(new BearerToken(tokenOf(target), null), credentialConverter);
             ConnectionFixtures.connect(connectionLifecycle, ended);
@@ -3103,7 +3121,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         GitLabRepositorySync repositorySync = new GitLabRepositorySync(
                 syncTargets,
                 projects,
-                connectedProjects,
+                beans.getBean(ConnectedProjectRepository.class),
                 beans.getBean(GitLabGraphQlClientProvider.class),
                 repositorySources,
                 projectSyncService,

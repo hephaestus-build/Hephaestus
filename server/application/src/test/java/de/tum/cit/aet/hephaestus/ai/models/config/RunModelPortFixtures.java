@@ -31,7 +31,8 @@ public final class RunModelPortFixtures {
                 mock(WorkspaceModelAssignmentRepository.class),
                 mock(LlmModelResolver.class),
                 mock(LlmAdmissionService.class),
-                mapper);
+                mapper,
+                mock());
     }
 
     /** The routes that {@code routing} decides, as the running application answers them. */

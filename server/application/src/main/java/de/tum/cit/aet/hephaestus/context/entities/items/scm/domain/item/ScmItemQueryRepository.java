@@ -44,9 +44,9 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
     long lockForRemoval(long repositoryId);
 
     @WorkspaceAgnostic("An orphan can only be deleted after all workspace selections end")
-    // A removal can see only its own connections. The last withdrawal marks the workspace's item removed.
-    @NativeQuery("SELECT DISTINCT root.workspace_id " + ROOT_ITEMS + """
-            WHERE place.id=ANY(CAST(:ids AS bigint[])) AND root.removed_at IS NULL
+    @NativeQuery("""
+            SELECT DISTINCT workspace_id FROM public.scm_item_places(CAST(:ids AS bigint[]))
+            WHERE kind IN ('github.repository', 'gitlab.project') AND present
             """)
     List<Long> workspaces(Long[] ids);
 
@@ -183,13 +183,11 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
 
     record ImportedItem(long workspaceId, long itemId) {}
 
-    // A bound transaction sees only its own item_connection rows. The item identities belong to the organization.
     @WorkspaceAgnostic("Address a confirmed deletion to the other workspaces before the shared row goes away")
-    @NativeQuery("SELECT i.workspace_id,i.id FROM item i JOIN " + WORK + """
-             w ON w.kind=i.kind AND w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
-            WHERE w.id=:id AND i.kind IN (:kinds) AND i.removed_at IS NULL
-              AND i.workspace_id<>public.current_owner_workspace()
-            ORDER BY i.workspace_id,i.id
+    @NativeQuery("""
+            SELECT workspace_id, item_id FROM public.scm_item_places(ARRAY[:id])
+            WHERE kind IN (:kinds) AND present AND workspace_id<>public.required_workspace()
+            ORDER BY workspace_id,item_id
             """)
     List<ImportedItem> otherImports(List<String> kinds, long id);
 
@@ -203,9 +201,16 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
             """)
     List<Selection> missing(long workspaceId, long itemId);
 
-    @WorkspaceAgnostic("A deletion or erasure applies to all selections of the affected provider rows")
+    @WorkspaceAgnostic("Person erasure follows all imports of the exact change, even after a repository rename")
+    @NativeQuery("""
+            SELECT workspace_id,item_id FROM public.scm_item_places(CAST(:ids AS bigint[]))
+            WHERE kind=:kind AND selected
+            """)
+    List<ImportedItem> selectedImports(String kind, Long[] ids);
+
+    @WorkspaceAgnostic("The delivery withdraws this workspace's imports before the provider deletes the row")
     @NativeQuery("SELECT i.workspace_id,c.connection_id,i.id,i.kind " + WORK_ITEMS + """
-            WHERE w.id=ANY(CAST(:ids AS bigint[])) AND i.kind IN (:kinds)
+            WHERE i.workspace_id=public.required_workspace() AND w.id=ANY(CAST(:ids AS bigint[])) AND i.kind IN (:kinds)
             ORDER BY i.workspace_id,c.connection_id,i.id
             """)
     List<Selection> selected(List<String> kinds, Long[] ids);

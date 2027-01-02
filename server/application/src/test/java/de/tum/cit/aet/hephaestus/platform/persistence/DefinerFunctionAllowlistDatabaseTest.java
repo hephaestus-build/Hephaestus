@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
@@ -34,7 +36,32 @@ class DefinerFunctionAllowlistDatabaseTest {
 
     /** Every definer function the application role may call, each a narrow job that crosses a boundary on purpose. */
     private static final Set<String> ALLOWED = Set.of(
-            "github.any_workspace_awaits_team_sync(workspaces bigint[], since timestamp with time zone, provider bigint)",
+            "public.action_backlog(p_kinds text[])",
+            "public.blocked_action_lanes()",
+            "public.oldest_pending_action_check()",
+            "public.last_action_attempt(p_kind text)",
+            "public.claim_agent_actions(p_limit integer, p_lease bigint, p_once text[], p_kinds text[])",
+            "public.stale_agent_actions(p_once text[], p_kinds text[], p_limit integer)",
+            "public.action_place(p_id uuid)",
+            "public.claim_action_checks(p_limit integer, p_lease bigint, p_check text[])",
+            "public.suppressible_actions(p_kinds text[], p_limit integer)",
+            "public.connection_places(p_kind text)",
+            "public.scm_credential_is_active(p_connection_id bigint, p_generation bigint)",
+            "public.workspaces_following(p_path text, p_kind text)",
+            "public.scm_item_places(p_ids bigint[])",
+            "public.item_event_page(p_after timestamp with time zone, p_id uuid, p_until timestamp with time zone, p_inclusive boolean, p_limit integer)",
+            "public.claim_item_pins(p_now timestamp with time zone, p_cutoff timestamp with time zone, p_next timestamp with time zone, p_batch integer)",
+            "github.connections_of_repositories(p_server bigint, p_natives bigint[])",
+            "github.organization_is_linked(p_organization bigint)",
+            "public.waiting_sync_jobs(p_kinds text[])",
+            "public.lost_sync_jobs(p_silence interval)",
+            "github.team_awaits_sync(p_team bigint)",
+            "public.operation_owners(p_operations uuid[])",
+            "public.provider_resource_is_own_or_orphan(p_operation uuid)",
+            "public.workspaces_to_reencrypt(p_version integer)",
+            "public.claim_provider_event(p_seconds bigint, p_providers text[], p_full text, p_allowance integer, p_relax boolean, p_served text[], p_keys text[], p_skipped bigint[], p_after_time timestamp with time zone, p_after_id bigint)",
+            "public.reap_provider_events(p_attempts integer)",
+            "public.provider_event_backlog()",
             "public.mark_restored_actions(held timestamp with time zone, kinds text[])",
             "public.lift_restore_barrier()",
             "public.restore_hold_events(p_actor bigint)",
@@ -69,18 +96,18 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.person_review_feedback()",
             "public.person_plan_rows(p_table text)",
             "public.tool_person_rows(target regclass, role_column name, tool text)",
+            "public.tool_person_subjects(tool text, link bigint)",
             "public.person_gitlab_groups()",
             "public.erase_person_plan_rows(p_table text)",
             "public.person_resting_comments(p_writers text[], p_looked text[])",
             "public.hold_person_resting_comments(p_writers text[], p_looked text[])",
             "public.erase_person_resting_comments(p_writers text[])",
             "public.claim_person_plan_rows(p_unclaimed bigint, p_claimed bigint)",
+            "public.workspaces_with_models()",
+            "public.runtime_capacity(pool bigint, p_workspace bigint, run uuid)",
             "public.workspaces_with_quiet_over(p_now timestamp with time zone)",
             "public.workspaces_with_session_moments(p_now timestamp with time zone)",
             "public.erase_person_review_feedback()",
-            "public.workspaces_with_expired_review_feedback(cutoff timestamp with time zone)",
-            "public.workspaces_with_expired_recurring_feedback(cutoff timestamp with time zone)",
-            "public.workspaces_with_expired_comment_response(cutoff timestamp with time zone)",
             "public.delete_workflows(p_workspace bigint)",
             "public.take_sessions(rule text, subject_id bigint, other_id bigint)",
             "public.mentoring_switches(p_workspace bigint, p_connection bigint)",
@@ -94,6 +121,11 @@ class DefinerFunctionAllowlistDatabaseTest {
             "gitlab.forget_project_readers(p_provider bigint, p_projects bigint[], p_readers bigint[])",
             "gitlab.move_connected_projects(p_provider bigint, p_native bigint, p_from text)",
             "gitlab.narrow_connected_projects(p_server_id bigint, p_native_id bigint)",
+            "gitlab.projects_given_by_group(p_group bigint, p_user_ids bigint[])",
+            "github.end_repository_listings(p_provider bigint, p_native bigint)",
+            "github.forget_repository_reader(p_provider bigint, p_repositories bigint[], p_reader bigint)",
+            "github.move_connected_repositories(p_provider bigint, p_native bigint, p_from text)",
+            "github.narrow_connected_repositories(p_server_id bigint, p_native_id bigint)",
             "github.erase_repository_readers(identities jsonb)",
             "public.connection_webhook_holders(p_target text, p_native_id text)",
             "public.connection_webhook_recorded()",
@@ -168,11 +200,112 @@ class DefinerFunctionAllowlistDatabaseTest {
                 .hasMessageContaining("public.unsubscribe_email");
     }
 
+    @Test
+    void shouldRejectAFunctionThatTakesAWorkspaceAndComparesOnlyTheOrganization() throws SQLException {
+        var probe = TestDatabaseCleanup.copyDatabase("hephaestus_any_workspace", INSTALLED);
+        try (var connection = connect(PostgreSQLTestContainer.asOwner(probe))) {
+            jdbc(connection).execute("""
+                    CREATE FUNCTION public.definer_probe(first_workspace_id bigint) RETURNS bigint
+                    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+                        SELECT count(*) FROM public.review r WHERE r.workspace_id = first_workspace_id
+                          AND public.workspace_in_current_organization(r.workspace_id)
+                    $$
+                    """);
+        }
+        assertThatThrownBy(() -> assertOrganizationGuards(probe))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("workspace guard in public.definer_probe");
+    }
+
+    /** With no organization bound, such a function would change no row, and its caller would take that for success. */
+    @Test
+    void shouldRefuseToTakeAccessAwayWithoutAnOrganization() throws SQLException {
+        try (var connection = connect(INSTALLED)) {
+            var app = jdbc(connection);
+            var calls = app.queryForList("""
+                    SELECT format('SELECT %s(%s)', p.oid::regproc,
+                        (SELECT string_agg('NULL::' || format_type(a.type, NULL), ',' ORDER BY a.place)
+                         FROM unnest(p.proargtypes) WITH ORDINALITY AS a(type, place)))
+                    FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                    WHERE n.nspname IN ('github', 'gitlab') AND p.prosecdef AND p.provolatile = 'v'
+                      AND p.prorettype <> 'trigger'::regtype AND p.prosrc ~ 'current_organization\\('
+                    """, String.class);
+            assertThat(calls)
+                    .isNotEmpty()
+                    .allSatisfy(call -> assertThatThrownBy(() -> app.execute(call))
+                            .hasStackTraceContaining("no organization is bound"));
+        }
+    }
+
+    /**
+     * A change of a shared row can concern each workspace that holds its copy. A trigger that reads the rows of a
+     * workspace as the caller finds only the one that is bound, and leaves the other workspaces as they were.
+     */
+    @Test
+    void shouldReachEveryWorkspaceFromTheTriggersOfASharedTable() throws SQLException {
+        assertSharedTriggersReachEveryWorkspace(INSTALLED);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PERFORM FROM public.review", "PERFORM public.definer_probe_step()"})
+    void shouldRejectATriggerOfASharedTableThatReadsAsItsCaller(String body) throws SQLException {
+        var probe = TestDatabaseCleanup.copyDatabase(
+                "hephaestus_shared_trigger_" + (body.contains("step") ? "called" : "direct"), INSTALLED);
+        try (var connection = connect(PostgreSQLTestContainer.asOwner(probe))) {
+            jdbc(connection).execute("""
+                    CREATE FUNCTION public.definer_probe_step() RETURNS bigint LANGUAGE sql
+                        AS $$ SELECT count(*) FROM public.review $$;
+                    CREATE FUNCTION public.definer_probe() RETURNS trigger LANGUAGE plpgsql
+                        AS $$ BEGIN %s; RETURN NULL; END $$;
+                    CREATE TRIGGER definer_probe AFTER UPDATE ON github.repository
+                        FOR EACH ROW EXECUTE FUNCTION public.definer_probe();
+                    """.formatted(body));
+        }
+        assertThatThrownBy(() -> assertSharedTriggersReachEveryWorkspace(probe))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("github.repository definer_probe");
+    }
+
+    private static void assertSharedTriggersReachEveryWorkspace(TestDatabase database) throws SQLException {
+        try (var connection = connect(database)) {
+            assertThat(jdbc(connection).queryForList("""
+                    WITH RECURSIVE owned AS (
+                        SELECT c.oid, n.nspname, c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                        WHERE EXISTS (SELECT FROM pg_policy p WHERE p.polrelid = c.oid
+                                      AND pg_get_expr(p.polqual, p.polrelid) ~ 'required_workspace\\(|workspace_or_')
+                    ), routine AS (
+                        SELECT p.oid, n.nspname || '.' || p.proname AS name,
+                               regexp_replace(p.prosrc, '--[^\n]*', '', 'g') AS body
+                        FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                        WHERE NOT p.prosecdef AND n.oid IN""" + OwnSchemas.OIDS + """
+                          AND NOT EXISTS (SELECT FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass
+                                          AND d.objid = p.oid AND d.deptype = 'e')
+                    ), reached AS (
+                        SELECT t.tgrelid::regclass || ' ' || t.tgname AS trigger, r.oid, r.name AS path, r.body
+                        FROM pg_trigger t JOIN routine r ON r.oid = t.tgfoid JOIN pg_class c ON c.oid = t.tgrelid
+                        WHERE NOT t.tgisinternal AND NOT c.relispartition AND t.tgrelid NOT IN (SELECT oid FROM owned)
+                        UNION
+                        SELECT x.trigger, r.oid, x.path || ' > ' || r.name, r.body
+                        FROM reached x JOIN routine r ON x.path !~ (r.name || '\\M')
+                            AND x.body ~ (replace(r.name, '.', '\\.') || '\\(')
+                    )
+                    SELECT DISTINCT x.trigger || ': ' || x.path || ' reads ' || o.nspname || '.' || o.relname
+                    FROM reached x JOIN owned o ON x.body ~* ('\\m(from|join|update|into|using)\\s+(only\\s+)?'
+                        || CASE WHEN o.nspname = 'public' THEN '(public\\.)?' ELSE o.nspname || '\\.' END
+                        || '"?' || o.relname || '"?(\\s|;|\\)|$)')
+                    """, String.class))
+                    .as("triggers of a shared table that see only the bound workspace")
+                    .isEmpty();
+        }
+    }
+
     private static void assertOrganizationGuards(TestDatabase database) throws SQLException {
         try (var connection = connect(database)) {
             var functions = jdbc(connection).queryForList("""
                     SELECT n.nspname || '.' || p.proname AS name, p.prosrc AS body,
-                           p.prorettype = 'trigger'::regtype AS is_trigger, p.prosecdef AS definer
+                           p.prorettype = 'trigger'::regtype AS is_trigger, p.prosecdef AS definer,
+                           pg_get_function_identity_arguments(p.oid) ~ '(^|[ _])(ws|workspaces?)(_ids?)? '
+                               AS takes_workspace
                     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
                     WHERE (p.prosecdef OR (starts_with(p.proname, 'erasure_') AND 'target'=ANY(p.proargnames)))
                       AND n.nspname NOT IN ('pg_catalog', 'information_schema')
@@ -198,6 +331,14 @@ class DefinerFunctionAllowlistDatabaseTest {
                     else guard.containsPattern("organization_id *= *target\\b");
                     return;
                 }
+                // A step bound to one workspace cannot name another. Only the callback of a runtime asks with no
+                // organization.
+                if (Boolean.TRUE.equals(row.get("takes_workspace")))
+                    assertThat(body)
+                            .as("workspace guard in %s", name)
+                            .containsPattern("public\\.may_act_on_workspace\\("
+                                    + "|public\\.current_owner_workspace\\(\\)"
+                                    + "|public\\.current_organization\\(\\) is null and .*runtime_callback");
                 switch (name) {
                     case "public.person_row_sweep" ->
                         guard.contains(
@@ -271,7 +412,7 @@ class DefinerFunctionAllowlistDatabaseTest {
                     default ->
                         guard.doesNotContain("public.current_organization() is null or")
                                 .containsPattern("organization_id *= *public\\.current_organization\\(\\)"
-                                        + "|public\\.workspace_in_current_organization\\([a-z_.]+\\)"
+                                        + "|public\\.(?:workspace_in_current_organization|may_act_on_workspace)\\([a-z0-9$_.]+\\)"
                                         + "|target bigint := public\\.current_organization\\(\\).*organization_id *= *target\\b"
                                         + "|(?:account_id|admin_id) *= *public\\.current_owner_account\\(\\)"
                                         + "|ws is distinct from public\\.current_owner_workspace\\(\\)");

@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelStarts;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmPriceJson;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import java.math.BigDecimal;
 import java.util.Objects;
 import java.util.Optional;
@@ -29,16 +30,19 @@ import tools.jackson.databind.ObjectMapper;
 /** {@link LlmAdmissionService} and {@link ConfigSnapshot} for a run that holds a route and the JSON it froze. */
 @Service
 @RequiredArgsConstructor
+@OwnerScope.StoredOwnerOperation
 public class RunModelAdmissionAdapter implements RunModelAdmission, RunModelStarts {
     private final WorkspaceModelAssignmentRepository assignments;
     private final LlmModelResolver resolver;
     private final LlmAdmissionService admission;
     private final ObjectMapper mapper;
+    private final OwnerScope owners;
 
     // The assignment admission locks is the one the route named, read in the route's workspace.
     @Override
     @Transactional
     public AdmittedRunModel admit(ModelRoute route) {
+        owners.keepWorkspaceJob(route.workspaceId());
         var assignment = assignment(route).orElseThrow(RunModelAdmissionAdapter::unavailable);
         var admitted = admission.admit(assignment);
         var resolved = admitted.resolved();
@@ -68,6 +72,7 @@ public class RunModelAdmissionAdapter implements RunModelAdmission, RunModelStar
     @Override
     @Transactional
     public Optional<FrozenRunModel> freeze(ModelRoute route) {
+        owners.keepWorkspaceJob(route.workspaceId());
         return assignment(route)
                 .flatMap(assignment -> admission
                         .admitIfAvailable(assignment)
@@ -108,6 +113,7 @@ public class RunModelAdmissionAdapter implements RunModelAdmission, RunModelStar
     @Override
     @Transactional(readOnly = true)
     public ModelPin pin(ModelRoute route) {
+        owners.keepWorkspaceJob(route.workspaceId());
         var assignment = assignment(route).orElseThrow(RunModelAdmissionAdapter::unavailable);
         return pinOf(resolver.resolve(assignment));
     }
@@ -115,6 +121,7 @@ public class RunModelAdmissionAdapter implements RunModelAdmission, RunModelStar
     @Override
     @Transactional(readOnly = true)
     public Optional<ModelPin> pinIfAvailable(ModelRoute route) {
+        owners.keepWorkspaceJob(route.workspaceId());
         return assignment(route)
                 .flatMap(assignment -> Optional.ofNullable(resolver.resolveIfAvailable(assignment)))
                 .map(RunModelAdmissionAdapter::pinOf);

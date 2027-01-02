@@ -79,6 +79,10 @@ class ConnectionTokenReplacementIntegrationTest extends AbstractWorkspaceIntegra
 
     @BeforeEach
     void setUpAdminIdentity() {
+        connectionRepository = fixtureSql.asWorkspaceCaller(connectionRepository);
+        credentialReader = fixtureSql.asWorkspaceCaller(credentialReader);
+        problems = fixtureSql.asWorkspaceCaller(problems);
+        reads = fixtureSql.asWorkspaceCaller(reads);
         persistUser("admin");
     }
 
@@ -186,11 +190,13 @@ class ConnectionTokenReplacementIntegrationTest extends AbstractWorkspaceIntegra
     @WithAdminUser
     void shouldStoreAReplacementOnlyWhenItReadsARepositoryOfTheWorkspace() {
         Workspace workspace = patWorkspace("pat-token-reach", "ghp_original_token");
-        transactions.executeWithoutResult(status -> monitors.add(
-                workspace.getId(),
-                WorkspaceTestFixtures.sourceId(workspace.getId()),
-                "pat-token-reach-org/project",
-                90_210L));
+        fixtureSql
+                .transactionsOf(workspace.getId())
+                .executeWithoutResult(status -> monitors.add(
+                        workspace.getId(),
+                        WorkspaceTestFixtures.sourceId(workspace.getId()),
+                        "pat-token-reach-org/project",
+                        90_210L));
 
         replaceToken(workspace, "ghp_replacement_token")
                 .expectStatus()
@@ -376,10 +382,13 @@ class ConnectionTokenReplacementIntegrationTest extends AbstractWorkspaceIntegra
     private record TokenAudit(String oldValue, String newValue) {}
 
     private List<TokenAudit> tokenAudits(Workspace workspace) {
-        return fixtureRows.query(
-                "SELECT old_value, new_value FROM config_audit_event"
-                        + " WHERE workspace_id = ? AND entity_type = 'WORKSPACE_TOKEN' ORDER BY id",
-                (rs, rowNum) -> new TokenAudit(rs.getString("old_value"), rs.getString("new_value")),
-                workspace.getId());
+        return WorkspaceTestFixtures.readInWorkspace(
+                fixtureRows,
+                workspace.getId(),
+                bound -> bound.query(
+                        "SELECT old_value, new_value FROM config_audit_event"
+                                + " WHERE workspace_id = ? AND entity_type = 'WORKSPACE_TOKEN' ORDER BY id",
+                        (rs, rowNum) -> new TokenAudit(rs.getString("old_value"), rs.getString("new_value")),
+                        workspace.getId()));
     }
 }

@@ -145,8 +145,10 @@ abstract class AbstractToolCommentIntegrationTest extends AbstractWorkspaceInteg
 
     /** Hephaestus in the tool, as the connection of the work knows it. */
     Principal hephaestus() {
-        long server = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT server_id FROM connection WHERE id = ?", Long.class, connection));
+        long server = WorkFixtures.inWorkspace(
+                ws,
+                () -> Objects.requireNonNull(
+                        jdbc.queryForObject("SELECT server_id FROM connection WHERE id = ?", Long.class, connection)));
         return new Principal(ws, connection, server, tool, "team", "hephaestus");
     }
 

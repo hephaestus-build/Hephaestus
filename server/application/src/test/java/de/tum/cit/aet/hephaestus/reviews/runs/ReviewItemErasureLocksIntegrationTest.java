@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -57,13 +58,15 @@ class ReviewItemErasureLocksIntegrationTest extends BaseIntegrationTest {
     void shouldEraseTheItemsOfAReviewThatIsCancelledMeanwhile() throws Exception {
         var listed = itemsOf(review.getId());
         assertThat(listed.rows()).hasSize(2);
-        var cancellation = HeldTransaction.holdIn(
-                transactions,
-                jdbc,
-                () -> fixtureRows.update("UPDATE review SET cancel_requested=true WHERE id=?", review.getId()),
-                () -> fixtureRows.update(
-                        "UPDATE review_item SET state='WITHHELD', reason='CANCELLED' WHERE review_id=?",
-                        review.getId()));
+        var cancellation = WorkFixtures.inWorkspace(
+                scenario.workspace().getId(),
+                () -> HeldTransaction.holdIn(
+                        transactions,
+                        jdbc,
+                        () -> fixtureRows.update("UPDATE review SET cancel_requested=true WHERE id=?", review.getId()),
+                        () -> fixtureRows.update(
+                                "UPDATE review_item SET state='WITHHELD', reason='CANCELLED' WHERE review_id=?",
+                                review.getId())));
 
         var erasure = erase(listed);
         cancellation.commitAfter(

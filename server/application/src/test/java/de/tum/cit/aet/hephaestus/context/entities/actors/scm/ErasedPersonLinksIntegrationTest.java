@@ -217,8 +217,11 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         workspace.setAccountLogin("erasure-org");
         workspace.setAccountType(AccountType.ORG);
         workspace = workspaces.save(workspace);
-        WorkFixtures.active(workspace.getId(), new ItemKind(ItemKind.GITHUB_REPOSITORY));
-        WorkspaceTestFixtures.linkOrganization(workspace, organization.getId());
+        long organizationId = organization.getId();
+        OrganizationJobs.workspace(workspace.getId()).run(() -> {
+            WorkFixtures.active(workspace.getId(), new ItemKind(ItemKind.GITHUB_REPOSITORY));
+            WorkspaceTestFixtures.linkOrganization(workspace, organizationId);
+        });
     }
 
     @Test
@@ -884,27 +887,88 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
 
     /** People whose mirror row is erased already, each still named by one item event. */
     private void seedTombstoned(List<Long> people, String table, String column) {
+        OrganizationJobs.workspace(workspace.getId())
+                .run(() -> transactions.executeWithoutResult(status -> {
+                    fixtureRows.execute("SET LOCAL session_replication_role = 'replica'");
+                    var rows = new SchemaRowSeeder(fixtureRows);
+                    for (long person : people) {
+                        fixtureRows.update("UPDATE provider_user SET login = 'erased:' || id WHERE id = ?", person);
+                        var event = UUID.randomUUID();
+                        var facts = new HashMap<String, Object>(Map.of(
+                                "id",
+                                event,
+                                "workspace_id",
+                                workspace.getId(),
+                                "name",
+                                "merged",
+                                "found_by",
+                                "WEBHOOK",
+                                "item_version",
+                                "v" + person));
+                        if (table.equals("item_event")) facts.put(column, person);
+                        rows.insert("item_event", facts);
+                        if (table.equals("item_event_change")) rows.insert(table, change(event, person));
+                    }
+                }));
+    }
+
+    @Test
+    void shouldLeaveReassignedEventsInEachWorkspaceAndClearOnlyTheUnchangedActors(
+            @Autowired ItemEventPersonDataCatalog events) {
+        long erased = user(ERASED_ID);
+        long other = user(OTHER_ID);
+        var second = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("second-actor"));
+        var scope = new PersonScope(null, List.of(), List.of(erased));
+        var store = events.contributors().stream()
+                .filter(row -> row.store().equals("item_event"))
+                .findFirst()
+                .orElseThrow();
+        var ids = List.of(workspace.getId(), second.getId());
         transactions.executeWithoutResult(status -> {
             fixtureRows.execute("SET LOCAL session_replication_role = 'replica'");
             var rows = new SchemaRowSeeder(fixtureRows);
-            for (long person : people) {
-                fixtureRows.update("UPDATE provider_user SET login = 'erased:' || id WHERE id = ?", person);
-                var event = UUID.randomUUID();
-                var facts = new HashMap<String, Object>(Map.of(
-                        "id",
-                        event,
-                        "workspace_id",
-                        workspace.getId(),
-                        "name",
-                        "merged",
-                        "found_by",
-                        "WEBHOOK",
-                        "item_version",
-                        "v" + person));
-                if (table.equals("item_event")) facts.put(column, person);
-                rows.insert("item_event", facts);
-                if (table.equals("item_event_change")) rows.insert(table, change(event, person));
+            for (long id : ids) {
+                owners.inWorkspaceJob(id, () -> {
+                    for (String version : List.of("moved", "unchanged")) {
+                        rows.insert(
+                                "item_event",
+                                Map.of(
+                                        "id",
+                                        UUID.randomUUID(),
+                                        "workspace_id",
+                                        id,
+                                        "actor_user_id",
+                                        erased,
+                                        "name",
+                                        "merged",
+                                        "found_by",
+                                        "WEBHOOK",
+                                        "item_version",
+                                        version));
+                    }
+                });
             }
+            owners.ofPerson(scope.accountId(), scope.identities());
+            var selected = personRows.select(store, scope);
+            assertThat(selected.rows()).hasSize(4);
+            places.inOwnWorkspaces(id -> {
+                if (ids.contains(id))
+                    assertThat(fixtureRows.update(
+                                    "UPDATE item_event SET actor_user_id=? WHERE workspace_id=? AND item_version='moved'",
+                                    other,
+                                    id))
+                            .isOne();
+            });
+            assertThat(personRows.eraseStillMatching(StillMatchingErasure.class.cast(store), selected, scope))
+                    .isEqualTo(2);
+            places.inOwnWorkspaces(id -> {
+                if (ids.contains(id))
+                    assertThat(fixtureRows.queryForList(
+                                    "SELECT actor_user_id FROM item_event WHERE workspace_id=? ORDER BY item_version",
+                                    Long.class,
+                                    id))
+                            .containsExactly(other, null);
+            });
         });
     }
 
@@ -1016,7 +1080,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
 
     /** One row per link table for each person. The replica role stops the triggers that derive other rows. */
     private void seedLinks(long item, List<Long> people) {
-        transactions.executeWithoutResult(status -> {
+        fixtureSql.transactionsOf(workspace.getId()).executeWithoutResult(status -> {
             fixtureRows.execute("SET LOCAL session_replication_role = 'replica'");
             var rows = new SchemaRowSeeder(fixtureRows);
             long server = Objects.requireNonNull(gitHub.getId());
@@ -1137,8 +1201,9 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
     }
 
     private long count(String table, String column, long userId) {
-        return Objects.requireNonNull(fixtureRows.queryForObject(
-                "SELECT count(*) FROM " + table + " WHERE " + column + " = ?", Long.class, userId));
+        return OrganizationJobs.workspace(workspace.getId())
+                .call(() -> Objects.requireNonNull(fixtureRows.queryForObject(
+                        "SELECT count(*) FROM " + table + " WHERE " + column + " = ?", Long.class, userId)));
     }
 
     private long itemId(int number) {

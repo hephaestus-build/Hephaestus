@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataStoreReceipt;
 import de.tum.cit.aet.hephaestus.platform.privacy.PostgresPersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.AdministratorWorkspaceHold;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureNotice;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureReplyOutcome;
@@ -146,6 +147,9 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private List<PersonDataCatalog> catalogs;
 
+    @Autowired
+    private ActorPlaces places;
+
     private TextErasure textErasure = mock(TextErasure.class);
 
     /** The steps in the order in which they ran, and where the erasure took the copy fence and gave it back. */
@@ -255,11 +259,13 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
                 """, workspaceId, thread.connectionId(), thread.itemId(), personId);
         var late = new Step("late_step");
         late.afterFirstErase = () -> {
-            assertThat(holdsThePerson(store))
-                    .as("the step of %s emptied its row", store)
-                    .isFalse();
-            fill(store);
-            assertThat(holdsThePerson(store)).isTrue();
+            places.inOwnWorkspaces(List.of(workspaceId), workspace -> {
+                assertThat(holdsThePerson(store))
+                        .as("the step of %s emptied its row", store)
+                        .isFalse();
+                fill(store);
+                assertThat(holdsThePerson(store)).isTrue();
+            });
         };
         var erasure = service(
                 new SimpleMeterRegistry(),
@@ -464,22 +470,26 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
         var deliveries = mock(SlackDeliveries.class);
         when(deliveries.forAccount(personId)).thenReturn(new SlackDeliveries.Status(false, List.of()));
         replyDeletions = (PersonDataReplyDeletions) beans.initializeBean(
-                new PersonDataReplyDeletions(deliveries, new ErasureReplyRemovals() {
-                    @Override
-                    public Map<String, ErasureReplyOutcome> remove(
-                            long workspace, List<String> locators, Instant since, Duration limit) {
-                        locators.stream()
-                                .filter(locator -> !deleted.contains(locator))
-                                .forEach(deleted::add);
-                        return locators.stream()
-                                .collect(Collectors.toMap(Function.identity(), locator -> ErasureReplyOutcome.DELETED));
-                    }
+                new PersonDataReplyDeletions(
+                        deliveries,
+                        new ErasureReplyRemovals() {
+                            @Override
+                            public Map<String, ErasureReplyOutcome> remove(
+                                    long workspace, List<String> locators, Instant since, Duration limit) {
+                                locators.stream()
+                                        .filter(locator -> !deleted.contains(locator))
+                                        .forEach(deleted::add);
+                                return locators.stream()
+                                        .collect(Collectors.toMap(
+                                                Function.identity(), locator -> ErasureReplyOutcome.DELETED));
+                            }
 
-                    @Override
-                    public boolean anyRunning(List<String> locators) {
-                        return false;
-                    }
-                }),
+                            @Override
+                            public boolean anyRunning(List<String> locators) {
+                                return false;
+                            }
+                        },
+                        places),
                 "lateSlackReplyDeletions");
         var replies = new Step(SlackReplyDeletion.STORE);
         var first =
@@ -537,10 +547,12 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
         insertMessage(subject, "1.0");
         var late = new Step("late");
         late.afterFirstErase = () -> {
-            insertMessage(subject, "2.0");
-            fixtureRows.update(
-                    "UPDATE slack.thread SET message_count=1,first_ts='2.0',last_ts='2.0' WHERE workspace_id=? AND slack_team_id='T1' AND slack_channel_id='C1'",
-                    workspaceId);
+            places.inOwnWorkspaces(List.of(workspaceId), workspace -> {
+                insertMessage(subject, "2.0");
+                fixtureRows.update(
+                        "UPDATE slack.thread SET message_count=1,first_ts='2.0',last_ts='2.0' WHERE workspace_id=? AND slack_team_id='T1' AND slack_channel_id='C1'",
+                        workspaceId);
+            });
         };
         var erasure = service(
                 new SimpleMeterRegistry(),

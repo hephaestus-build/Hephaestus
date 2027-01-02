@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.accounts.signin.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.accounts.signin.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.telemetry.logging.ShippedLogEncoder;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -248,11 +249,12 @@ class AccountHardDeleteSweeperIntegrationTest extends BaseIntegrationTest {
         Long workspaceId = workspaces
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("late-role-record"))
                 .getId();
-        jdbcTemplate.update("""
+        WorkspaceTestFixtures.inWorkspace(
+                jdbcTemplate, workspaceId, bound -> bound.update("""
                 INSERT INTO config_audit_event(occurred_at, workspace_id, actor_kind, actor_account_id, entity_type,
                     entity_id, action, changed_keys, new_value)
                 VALUES (now(), ?, 'USER', ?, 'WORKSPACE_ROLE', ?, 'UPDATED', ARRAY['hidden'], '{"hidden":true}')
-                """, workspaceId, retained, Long.toString(member));
+                """, workspaceId, retained, Long.toString(member)));
 
         sweeper.sweepNow();
 
@@ -262,31 +264,44 @@ class AccountHardDeleteSweeperIntegrationTest extends BaseIntegrationTest {
                      OR details IS NOT NULL)
                 """, Long.class, signedIn, impersonator))
                 .containsExactly(9023L);
-        assertThat(jdbcTemplate.queryForList(
+        var remainingEvents = WorkspaceTestFixtures.readInWorkspace(
+                jdbcTemplate,
+                OrganizationJobs.NO_WORKSPACE,
+                bound -> bound.queryForList(
                         """
                 SELECT id FROM config_audit_event WHERE id IN (?, ?, ?)
                    AND (actor_account_id = ? OR acting_account_id = ? OR old_value IS NOT NULL OR new_value IS NOT NULL)
-                """, Long.class, byErased, throughErased, byRetained, settingsAdmin, settingsImpersonator))
-                .containsExactly(byRetained);
+                """, Long.class, byErased, throughErased, byRetained, settingsAdmin, settingsImpersonator));
+        assertThat(remainingEvents).containsExactly(byRetained);
         // The role record keeps who made the change and what changed.
-        assertThat(jdbcTemplate.queryForObject(
+        var subject = WorkspaceTestFixtures.readInWorkspace(
+                jdbcTemplate,
+                workspaceId,
+                bound -> bound.queryForObject(
                         "SELECT entity_id FROM config_audit_event WHERE workspace_id = ? AND actor_account_id = ?"
                                 + " AND new_value IS NOT NULL",
                         String.class,
                         workspaceId,
-                        retained))
-                .isEqualTo("ERASED");
+                        retained));
+        assertThat(subject).isEqualTo("ERASED");
     }
 
     private long seedConfigAuditEvent(long actorAccountId, @Nullable Long actingAccountId) {
-        return Objects.requireNonNull(jdbcTemplate.queryForObject(
-                """
+        return Objects.requireNonNull(WorkspaceTestFixtures.readInWorkspace(
+                jdbcTemplate,
+                OrganizationJobs.NO_WORKSPACE,
+                bound -> bound.queryForObject(
+                        """
                 INSERT INTO config_audit_event(occurred_at, actor_kind, actor_account_id, acting_account_id, entity_type,
                     entity_id, action, changed_keys, old_value, new_value)
                 VALUES (now(), ?, ?, ?, 'LEARNING_CATALOG_ENTRY', '1', 'UPDATED', ARRAY['name'], '{"name":"Test"}'::jsonb,
                     '{"name":"Tests"}'::jsonb)
                 RETURNING id
-                """, Long.class, actingAccountId == null ? "USER" : "IMPERSONATED", actorAccountId, actingAccountId));
+                """,
+                        Long.class,
+                        actingAccountId == null ? "USER" : "IMPERSONATED",
+                        actorAccountId,
+                        actingAccountId)));
     }
 
     private void seedAuthEvent(

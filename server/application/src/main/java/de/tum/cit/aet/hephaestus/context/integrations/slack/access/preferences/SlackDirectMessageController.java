@@ -68,7 +68,7 @@ class SlackDirectMessageController {
             WorkspaceContext workspace, @Valid @RequestBody GrantSlackDirectMessageRequestDTO request) {
         long account = owner();
         service.grant(workspace.id(), account, request.bindingRevision());
-        return ResponseEntity.ok(preferences.forWorkspace(account, workspace.slug()));
+        return ResponseEntity.ok(preferences.forWorkspace(account, workspace.id()));
     }
 
     @DeleteMapping

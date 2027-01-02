@@ -50,6 +50,7 @@ import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -59,6 +60,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -261,7 +263,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     }
 
     private IntegrationCatalogEntryDTO gitLabEntry() {
-        return catalog.catalog(workspace.getId()).stream()
+        return inWorkspace(() -> catalog.catalog(workspace.getId())).stream()
                 .filter(entry -> IntegrationKind.GITLAB.equals(entry.kind()))
                 .findFirst()
                 .orElseThrow();
@@ -482,8 +484,8 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     void shouldStartAConnectAttemptWhileAConnectionOfAnotherToolCannotBeRead() {
         storeUnreadableConnection(Duration.ofHours(1));
 
-        var attempt = new ConnectAttempts(connectionRepository)
-                .start(workspace.getId(), IntegrationKind.GITHUB, Instant.now(), 1L);
+        var attempt = inWorkspace(() -> new ConnectAttempts(applicationConnections)
+                .start(workspace.getId(), IntegrationKind.GITHUB, Instant.now(), 1L));
 
         assertThat(attempt.connectionId()).isNull();
         assertThat(attempt.kind()).isEqualTo(IntegrationKind.GITHUB);
@@ -509,26 +511,28 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     void shouldAnswerForOneConnectionWhileOneOfAnotherToolCannotBeRead() {
         storeUnreadableConnection(Duration.ofHours(1));
 
-        assertThat(connectionQuery.hasProblem(workspace.getId(), connection.getId()))
+        assertThat(inWorkspace(() -> connectionQuery.hasProblem(workspace.getId(), connection.getId())))
                 .isFalse();
-        assertThat(connectionQuery.find(workspace.getId(), connection.getId())).isEmpty();
+        assertThat(inWorkspace(() -> connectionQuery.find(workspace.getId(), connection.getId())))
+                .isEmpty();
     }
 
     @Test
     void shouldListTheToolsThatAMemberCanLinkWhileAConnectionCannotBeRead() {
         storeUnreadableConnection(Duration.ofHours(1));
 
-        assertThat(provider.findLinkable(workspace.getId())).isEmpty();
+        assertThat(inWorkspace(() -> provider.findLinkable(workspace.getId()))).isEmpty();
     }
 
     @Test
     void shouldRecognizeTheActiveSourceWhileAnActiveConnectionOfAnotherToolCannotBeRead() {
         storeActiveUnreadableConnection();
 
-        assertThat(connectionQuery.activeSources(workspace.getId())).anySatisfy(source -> {
-            assertThat(source.type()).isEqualTo(IntegrationKind.GITHUB.providerType());
-            assertThat(source.origin()).isEqualTo("https://github.com");
-        });
+        assertThat(inWorkspace(() -> connectionQuery.activeSources(workspace.getId())))
+                .anySatisfy(source -> {
+                    assertThat(source.type()).isEqualTo(IntegrationKind.GITHUB.providerType());
+                    assertThat(source.origin()).isEqualTo("https://github.com");
+                });
     }
 
     @Test
@@ -545,16 +549,18 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     void shouldShowTheIntegrationsWhileAConnectionCannotBeRead() {
         storeActiveUnreadableConnection();
 
-        assertThat(catalog.catalog(workspace.getId()))
+        assertThat(inWorkspace(() -> catalog.catalog(workspace.getId())))
                 .filteredOn(entry -> Objects.equals(entry.connectionId(), connection.getId()))
                 .hasSize(1);
-        assertThat(catalog.listForWorkspace(workspace.getId())).hasSize(1);
+        assertThat(inWorkspace(() -> catalog.listForWorkspace(workspace.getId())))
+                .hasSize(1);
     }
 
     @Test
     void shouldBlockPurgeWhileAnUnreadableConnectionHoldsData() {
         long unreadable = storeActiveUnreadableConnection();
-        beforePurge.removeBeforePurge(workspace.getId(), () -> true);
+        OrganizationJobs.workspace(workspace.getId())
+                .run(() -> beforePurge.removeBeforePurge(workspace.getId(), () -> true));
         assertPurgeBlocked();
         assertThat(connectionRepository
                         .findById(connection.getId())
@@ -576,8 +582,9 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
 
     private void assertPurgeBlocked() {
         var transaction = new TransactionTemplate(transactionManager);
-        assertThatThrownBy(
-                        () -> transaction.executeWithoutResult(status -> purge.deleteWorkspaceData(workspace.getId())))
+        assertThatThrownBy(() -> OrganizationJobs.workspace(workspace.getId())
+                        .run(() -> transaction.executeWithoutResult(
+                                status -> purge.deleteWorkspaceData(workspace.getId()))))
                 .isInstanceOf(WorkspacePurgeBlockedException.class);
     }
 
@@ -593,7 +600,8 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         long unrecorded = ConnectionFixtures.storeUnreadable(
                 jdbcTemplate, connectionRepository, workspace.getId(), Instant.now());
 
-        new TransactionTemplate(transactionManager)
+        fixtureSql
+                .transactionsOf(workspace.getId())
                 .executeWithoutResult(status -> purge.deleteWorkspaceData(workspace.getId()));
 
         assertThat(fixtureRows.queryForList(
@@ -620,7 +628,8 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
 
     @Test
     void shouldEraseLocallyWithoutAnOperationAgainstTheSharedApp() {
-        new TransactionTemplate(transactionManager)
+        fixtureSql
+                .transactionsOf(workspace.getId())
                 .executeWithoutResult(status -> purge.deleteWorkspaceData(workspace.getId()));
         Connection erased = connectionRepository.findById(connection.getId()).orElseThrow();
         assertThat(erased.getState()).isEqualTo(ConnectionState.DISCONNECTED);
@@ -728,8 +737,12 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                 workspace, organizations.save(organization).getId());
     }
 
+    private <T> T inWorkspace(Supplier<T> request) {
+        return WorkFixtures.inWorkspace(workspace.getId(), request);
+    }
+
     private void startSync() {
-        assertThat(requests.request(
+        assertThat(inWorkspace(() -> requests.request(
                         new SyncJobRequest(
                                 workspace.getId(),
                                 connection.getId(),
@@ -737,7 +750,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                                 SyncJobType.RECONCILIATION,
                                 SyncJobTrigger.MANUAL,
                                 null),
-                        null))
+                        null)))
                 .isPresent();
     }
 
@@ -848,7 +861,8 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
 
     private long addGroup(String token) {
         var config = new GitLabConfig("https://gitlab-disconnect-answer.example.test", System.nanoTime(), null);
-        return Objects.requireNonNull(new TransactionTemplate(transactionManager)
+        return Objects.requireNonNull(fixtureSql
+                .transactionsOf(workspace.getId())
                 .execute(status -> connect.addSource(
                         workspace.getId(),
                         config,
@@ -876,14 +890,17 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         var actor = persistAccount("operation release " + UUID.randomUUID());
         SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
                 Objects.requireNonNull(actor.getId()).toString(), new String[] {"app_admin"}, "operation-release"));
-        fixtureSql
-                .asCaller(removalAdmin)
-                .release(workspace.getId(), current.getId(), operation.getId(), true, operation.getIdentityHash());
+        var admin = fixtureSql.asCaller(removalAdmin);
+        OrganizationJobs.workspace(workspace.getId())
+                .run(() -> admin.release(
+                        workspace.getId(), current.getId(), operation.getId(), true, operation.getIdentityHash()));
     }
 
-    /** Reads the row in its organization, also in a test of a job, which has none. */
+    /** Reads the row in its workspace, also in a test of a job, which has none. */
     private Connection stored(Connection of) {
-        return fixtureSql.read(jdbc -> connectionRepository.findById(of.getId()).orElseThrow());
+        return Objects.requireNonNull(fixtureSql
+                .transactionsOf(of.getWorkspaceId())
+                .execute(status -> connectionRepository.findById(of.getId()).orElseThrow()));
     }
 
     private void expireCredentials() {

@@ -31,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 class SourceConnectionReader implements ActiveConnections, RecordedConnections, ConnectionStatus {
     private final ConnectionRepository connections;
+    private final ConnectionsOfOrganization organization;
     private final IntegrationCatalog tools;
     private final CredentialReader credentials;
     private final Workspaces workspaces;
@@ -45,7 +46,9 @@ class SourceConnectionReader implements ActiveConnections, RecordedConnections, 
 
     @Override
     public Map<Long, String> activeSourcePaths() {
-        return connections.findActiveSourcePaths(tools.sourceKinds()).stream()
+        return organization
+                .collect(workspace -> connections.findActiveSourcePaths(workspace, tools.sourceKinds()))
+                .stream()
                 .collect(Collectors.toUnmodifiableMap(SourcePath::connectionId, SourcePath::path));
     }
 

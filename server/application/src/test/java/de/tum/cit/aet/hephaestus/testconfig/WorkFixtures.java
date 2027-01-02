@@ -50,35 +50,41 @@ public final class WorkFixtures {
     /** A test with more than one connection of the tool must say which one supplies the work. */
     public static long active(long workspaceId, ItemKind kind) {
         String tool = Objects.requireNonNull(kind.sourceTool());
-        return write(jdbc -> jdbc.sql("""
+        return writeIn(
+                workspaceId,
+                jdbc -> jdbc.sql("""
                 SELECT id FROM connection WHERE workspace_id=? AND kind=? AND state='ACTIVE'
                 """)
-                .params(workspaceId, tool)
-                .query(Long.class)
-                .optional()
-                .orElseGet(() -> {
-                    if (tool.equals("SLACK")) return connectSlack(jdbc, workspaceId);
-                    String origin = switch (tool) {
-                        case "GITHUB" -> "https://github.com";
-                        case "GITLAB" -> "https://gitlab.example.test";
-                        case "OUTLINE" -> "https://docs.example.test";
-                        default -> throw new IllegalArgumentException("Select the connection for " + tool);
-                    };
-                    return jdbc.sql("""
+                        .params(workspaceId, tool)
+                        .query(Long.class)
+                        .optional()
+                        .orElseGet(() -> {
+                            if (tool.equals("SLACK")) return connectSlack(jdbc, workspaceId);
+                            String origin = switch (tool) {
+                                case "GITHUB" -> "https://github.com";
+                                case "GITLAB" -> "https://gitlab.example.test";
+                                case "OUTLINE" -> "https://docs.example.test";
+                                default -> throw new IllegalArgumentException("Select the connection for " + tool);
+                            };
+                            return jdbc.sql("""
                     INSERT INTO connection(workspace_id,kind,credentials_associated_data,state,config,server_url,origin,
                                            gitlab_group_id,provider_team_id)
                     VALUES (?,?,gen_random_uuid()::text,'ACTIVE',
                       jsonb_build_object('mode', CASE WHEN ?='GITHUB' THEN 'GITHUB_PAT' ELSE ? END),?,?,?,?) RETURNING id
                     """)
-                            .params(workspaceId, tool, tool, tool, origin, origin)
-                            .param(
-                                    tool.equals("GITLAB")
-                                            ? ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)
-                                            : null)
-                            .param(tool.equals("OUTLINE") ? UUID.randomUUID().toString() : null)
-                            .query(Long.class)
-                            .single();
-                }));
+                                    .params(workspaceId, tool, tool, tool, origin, origin)
+                                    .param(
+                                            tool.equals("GITLAB")
+                                                    ? ThreadLocalRandom.current()
+                                                            .nextLong(1, Long.MAX_VALUE)
+                                                    : null)
+                                    .param(
+                                            tool.equals("OUTLINE")
+                                                    ? UUID.randomUUID().toString()
+                                                    : null)
+                                    .query(Long.class)
+                                    .single();
+                        }));
     }
 
     public record SlackApp(UUID id, long serverId, String nativeId) {
@@ -169,7 +175,7 @@ public final class WorkFixtures {
 
     /** An active connection, for a test whose module may not name one. */
     public static long connectSlack(long workspaceId) {
-        return write(jdbc -> connectSlack(jdbc, workspaceId));
+        return writeIn(workspaceId, jdbc -> connectSlack(jdbc, workspaceId));
     }
 
     private static long connectSlack(JdbcClient jdbc, long workspaceId) {
@@ -211,7 +217,7 @@ public final class WorkFixtures {
 
     /** A real sync needs the server before it supplies its first item. */
     public static void registerServer(long workspaceId, long connectionId) {
-        write(jdbc -> source(jdbc, workspaceId, connectionId));
+        writeIn(workspaceId, jdbc -> source(jdbc, workspaceId, connectionId));
     }
 
     private static WorkspaceConnectionRef source(JdbcClient jdbc, long workspaceId, long connectionId) {

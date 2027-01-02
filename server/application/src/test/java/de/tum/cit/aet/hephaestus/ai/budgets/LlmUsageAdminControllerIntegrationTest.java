@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.ai.models.WorkspaceLlmModel;
 import de.tum.cit.aet.hephaestus.ai.models.WorkspaceLlmModelRepository;
 import de.tum.cit.aet.hephaestus.ai.models.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.ai.usage.BudgetFixtures;
+import de.tum.cit.aet.hephaestus.ai.usage.LedgerCaller;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEvent;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.ai.usage.MeasurementVerification;
@@ -106,7 +107,7 @@ class LlmUsageAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
         event.setFundingSource(funding);
         event.setOccurredAt(Instant.now());
         event.setStartedAt(event.getOccurredAt());
-        usageRepository.save(event);
+        LedgerCaller.save(usageRepository, event);
     }
 
     private AdminWorkspaceLlmUsageDTO rollupFor(Workspace workspace) {
@@ -236,7 +237,7 @@ class LlmUsageAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
         unmeasured.setCostBoundUsd(new BigDecimal("0.50"));
         unmeasured.setOccurredAt(Instant.now());
         unmeasured.setStartedAt(unmeasured.getOccurredAt());
-        usageRepository.save(unmeasured);
+        LedgerCaller.save(usageRepository, unmeasured);
 
         var row = rollupFor(workspace);
 

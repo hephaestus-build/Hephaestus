@@ -4,8 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -21,6 +24,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingT
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AiModelBrand;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AdminAction;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.InPlaceActorPlaces;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
@@ -87,6 +91,7 @@ class LlmModelServiceTest extends BaseUnitTest {
                 connectionRepository,
                 priceRepository,
                 grantRepository,
+                new ModelWorkspaces(grantRepository, new InPlaceActorPlaces(mock()), mock()),
                 WorkspaceSummaryFixtures.summaries(workspaceRepository),
                 modelAssignmentRepository,
                 personalModelAssignments,
@@ -339,6 +344,12 @@ class LlmModelServiceTest extends BaseUnitTest {
     @Nested
     class SharingReplace {
 
+        private void granted(Long... workspaces) {
+            when(grantRepository.findWorkspacesWithModels()).thenReturn(List.of(workspaces));
+            when(grantRepository.existsByIdModelIdAndIdWorkspaceId(eq(7L), anyLong()))
+                    .thenReturn(true);
+        }
+
         /**
          * Replace-all grant updates must read the row through the write-locked finder, or two admins
          * editing the same model's grant set at once silently overwrite each other.
@@ -352,7 +363,6 @@ class LlmModelServiceTest extends BaseUnitTest {
             unlockedCopy.setId(7L);
             unlockedCopy.setVisibility(ModelVisibility.PUBLIC);
             lenient().when(modelRepository.findByIdWithConnection(7L)).thenReturn(Optional.of(unlockedCopy));
-            when(grantRepository.findByIdModelId(7L)).thenReturn(List.of());
 
             LlmModel result = modelService.updateSharing(
                     7L, new UpdateLlmModelSharingRequestDTO(ModelVisibility.GRANTED, List.of()));
@@ -369,14 +379,13 @@ class LlmModelServiceTest extends BaseUnitTest {
         @Test
         void publicVisibilityDeletesAllExistingGrants() {
             stubModelSavePassthrough();
-            LlmModelWorkspaceGrant existing = new LlmModelWorkspaceGrant(7L, 1L);
-            when(grantRepository.findByIdModelId(7L)).thenReturn(List.of(existing));
+            granted(1L);
 
             LlmModel result =
                     modelService.updateSharing(7L, new UpdateLlmModelSharingRequestDTO(ModelVisibility.PUBLIC, null));
 
-            verify(grantRepository).deleteAll(List.of(existing));
-            verify(grantRepository, never()).saveAll(anyCollection());
+            verify(grantRepository).deleteById(new LlmModelWorkspaceGrant.Id(7L, 1L));
+            verify(grantRepository, never()).save(any());
             assertThat(result.getVisibility()).isEqualTo(ModelVisibility.PUBLIC);
 
             verify(llmModelAudit).adminAction(new AdminAction.ModelSharingChanged(7L, "PUBLIC", 0));
@@ -384,7 +393,6 @@ class LlmModelServiceTest extends BaseUnitTest {
 
         @Test
         void grantedVisibilityRejectsUnknownWorkspaceIds() {
-            when(grantRepository.findByIdModelId(7L)).thenReturn(List.of());
             when(workspaceRepository.findAllById(Set.of(1L, 2L))).thenReturn(List.of(workspaceWithId(1L)));
 
             UpdateLlmModelSharingRequestDTO request =
@@ -393,16 +401,14 @@ class LlmModelServiceTest extends BaseUnitTest {
             assertThatThrownBy(() -> modelService.updateSharing(7L, request))
                     .isInstanceOf(InvalidInputException.class)
                     .hasMessage("One of the chosen workspaces no longer exists. Reload and choose again.");
-            verify(grantRepository, never()).deleteAll(anyCollection());
-            verify(grantRepository, never()).saveAll(anyCollection());
+            verify(grantRepository, never()).deleteById(any());
+            verify(grantRepository, never()).save(any());
         }
 
         @Test
         void grantedVisibilityReplacesGrantSetWithExactlyTheRequestedWorkspaces() {
             stubModelSavePassthrough();
-            LlmModelWorkspaceGrant keep = new LlmModelWorkspaceGrant(7L, 1L);
-            LlmModelWorkspaceGrant remove = new LlmModelWorkspaceGrant(7L, 2L);
-            when(grantRepository.findByIdModelId(7L)).thenReturn(List.of(keep, remove));
+            granted(1L, 2L);
             when(workspaceRepository.findAllById(Set.of(1L, 3L)))
                     .thenReturn(List.of(workspaceWithId(1L), workspaceWithId(3L)));
 
@@ -411,17 +417,10 @@ class LlmModelServiceTest extends BaseUnitTest {
 
             LlmModel result = modelService.updateSharing(7L, request);
 
-            @SuppressWarnings("unchecked")
-            ArgumentCaptor<List<LlmModelWorkspaceGrant>> removeCaptor = ArgumentCaptor.forClass(List.class);
-            verify(grantRepository).deleteAll(removeCaptor.capture());
-            assertThat(removeCaptor.getValue()).containsExactly(remove);
-
-            @SuppressWarnings("unchecked")
-            ArgumentCaptor<List<LlmModelWorkspaceGrant>> addCaptor = ArgumentCaptor.forClass(List.class);
-            verify(grantRepository).saveAll(addCaptor.capture());
-            assertThat(addCaptor.getValue())
-                    .extracting(grant -> grant.getId().getWorkspaceId())
-                    .containsExactly(3L);
+            verify(grantRepository).deleteById(new LlmModelWorkspaceGrant.Id(7L, 2L));
+            var added = ArgumentCaptor.forClass(LlmModelWorkspaceGrant.class);
+            verify(grantRepository).save(added.capture());
+            assertThat(added.getValue().getId().getWorkspaceId()).isEqualTo(3L);
 
             assertThat(result.getVisibility()).isEqualTo(ModelVisibility.GRANTED);
         }
@@ -429,8 +428,7 @@ class LlmModelServiceTest extends BaseUnitTest {
         @Test
         void grantedVisibilityWithEmptyRequestClearsAllGrantsWithoutValidatingWorkspaces() {
             stubModelSavePassthrough();
-            LlmModelWorkspaceGrant existing = new LlmModelWorkspaceGrant(7L, 1L);
-            when(grantRepository.findByIdModelId(7L)).thenReturn(List.of(existing));
+            granted(1L);
 
             LlmModel result = modelService.updateSharing(
                     7L, new UpdateLlmModelSharingRequestDTO(ModelVisibility.GRANTED, List.of()));
@@ -439,8 +437,8 @@ class LlmModelServiceTest extends BaseUnitTest {
                     .as("an empty grant list still means GRANTED — shared with nobody, not made public")
                     .isEqualTo(ModelVisibility.GRANTED);
             verify(workspaceRepository, never()).findAllById(anyCollection());
-            verify(grantRepository).deleteAll(List.of(existing));
-            verify(grantRepository, never()).saveAll(anyCollection());
+            verify(grantRepository).deleteById(new LlmModelWorkspaceGrant.Id(7L, 1L));
+            verify(grantRepository, never()).save(any());
         }
     }
 
@@ -678,7 +676,11 @@ class LlmModelServiceTest extends BaseUnitTest {
 
         @Test
         void deletingAModelStillBoundToAModelAssignmentIsRejected() {
-            when(modelAssignmentRepository.existsByInstanceModelId(7L)).thenReturn(true);
+            when(grantRepository.findWorkspacesWithModels()).thenReturn(List.of(4L, 5L));
+            when(modelAssignmentRepository.existsByWorkspaceIdAndInstanceModelId(4L, 7L))
+                    .thenReturn(false);
+            when(modelAssignmentRepository.existsByWorkspaceIdAndInstanceModelId(5L, 7L))
+                    .thenReturn(true);
 
             assertThatThrownBy(() -> modelService.delete(7L))
                     .isInstanceOf(LlmModelInUseException.class)
@@ -698,7 +700,11 @@ class LlmModelServiceTest extends BaseUnitTest {
 
         @Test
         void deletingAModelDoesNotAuditWhenTheGuardRejectsIt() {
-            when(modelAssignmentRepository.existsByInstanceModelId(7L)).thenReturn(true);
+            when(grantRepository.findWorkspacesWithModels()).thenReturn(List.of(4L, 5L));
+            when(modelAssignmentRepository.existsByWorkspaceIdAndInstanceModelId(4L, 7L))
+                    .thenReturn(false);
+            when(modelAssignmentRepository.existsByWorkspaceIdAndInstanceModelId(5L, 7L))
+                    .thenReturn(true);
 
             assertThatThrownBy(() -> modelService.delete(7L)).isInstanceOf(LlmModelInUseException.class);
 

@@ -35,6 +35,9 @@ class ConnectionProblemGaugeIntegrationTest extends AbstractWorkspaceIntegration
     private ConnectionRepository connections;
 
     @Autowired
+    private ConnectionsOfOrganization organization;
+
+    @Autowired
     private Workspaces workspaces;
 
     @Autowired
@@ -152,7 +155,7 @@ class ConnectionProblemGaugeIntegrationTest extends AbstractWorkspaceIntegration
     private MeterRegistry gauge() {
         MeterRegistry meters = new SimpleMeterRegistry();
         var gauges = new StoredGauges(meters, Clock.systemUTC(), GaugeFixtures.organizations());
-        new ConnectionProblemGauge(connections, workspaces, tools, gauges);
+        new ConnectionProblemGauge(applicationConnections, organization, workspaces, tools, gauges);
         gauges.sample();
         return meters;
     }

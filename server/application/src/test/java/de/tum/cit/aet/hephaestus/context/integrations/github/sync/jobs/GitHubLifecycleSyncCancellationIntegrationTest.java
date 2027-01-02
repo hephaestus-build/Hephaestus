@@ -264,8 +264,8 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 .orElseThrow();
         long id = Objects.requireNonNull(job.getId());
         jdbc.update("UPDATE sync_job SET heartbeat_at = now() - interval '4 minutes' WHERE id = ?", id);
-        transactions.executeWithoutResult(
-                status -> assertThat(rows.takeFromLostServer(id, "lost")).contains(id));
+        transactions.executeWithoutResult(status -> assertThat(rows.takeFromLostServer(id, "lost", workspace.getId()))
+                .contains(id));
     }
 
     @Test

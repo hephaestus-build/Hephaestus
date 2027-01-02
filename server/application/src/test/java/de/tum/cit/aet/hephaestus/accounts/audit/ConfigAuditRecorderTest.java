@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.accounts.audit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -50,7 +52,19 @@ class ConfigAuditRecorderTest {
             Clock.fixed(Instant.parse("2026-07-16T10:15:30Z"), ZoneOffset.UTC),
             _ -> null,
             Optional.empty(),
-            Optional.empty());
+            Optional.empty(),
+            scopes());
+
+    static ConfigAuditScopes scopes() {
+        var scopes = mock(ConfigAuditScopes.class);
+        doAnswer(call -> {
+                    call.getArgument(1, Runnable.class).run();
+                    return null;
+                })
+                .when(scopes)
+                .write(nullable(Long.class), any());
+        return scopes;
+    }
 
     record Snap(@Nullable Integer cooldownMinutes) implements ConfigAuditSnapshot {}
 
@@ -108,6 +122,7 @@ class ConfigAuditRecorderTest {
                 .withUserConfiguration(
                         ElevationConfiguration.class, ConfigAuditRecorder.class, WorkspaceElevationRecorder.class)
                 .withBean(AccountAuditCaller.class)
+                .withBean(ConfigAuditScopes.class, ConfigAuditRecorderTest::scopes)
                 .withBean(Clock.class, Clock::systemUTC)
                 .withBean(ConfigAuditEventRepository.class, () -> repository)
                 .run(app -> {

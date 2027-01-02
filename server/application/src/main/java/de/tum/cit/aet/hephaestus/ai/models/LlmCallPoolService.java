@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -23,6 +24,7 @@ public class LlmCallPoolService {
     private final LlmModelRepository instanceModels;
     private final WorkspaceLlmModelRepository workspaceModels;
     private final Workspaces workspaceSummaries;
+    private final ModelWorkspaces modelWorkspaces;
 
     @Transactional(readOnly = true)
     public List<LlmCallPool> list() {
@@ -48,7 +50,9 @@ public class LlmCallPoolService {
                     null,
                     model.getCallPoolId()));
         }
-        List<WorkspaceLlmModel> own = workspaceModels.findAllForCallPools();
+        List<WorkspaceLlmModel> own = modelWorkspaces.collect(workspaceModels::findByWorkspaceIdWithConnection).stream()
+                .sorted(Comparator.comparing(WorkspaceLlmModel::getId))
+                .toList();
         var workspaces = workspaceSummaries.findAll(
                 own.stream().map(WorkspaceLlmModel::getWorkspaceId).collect(Collectors.toSet()));
         for (WorkspaceLlmModel model : own) {

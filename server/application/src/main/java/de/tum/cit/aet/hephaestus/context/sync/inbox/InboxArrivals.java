@@ -35,6 +35,7 @@ public class InboxArrivals {
             byte[] payload) {}
 
     private final ProviderEventRepository events;
+    private final InboxOwners owners;
     private final ProviderEventStore queue;
     private final ProviderEventNotifications notifications;
     private final ProviderEventSubjects subjects;
@@ -47,6 +48,10 @@ public class InboxArrivals {
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean receive(Arrival arrival, EventAdmission admission) {
         long workspaceId = Objects.requireNonNull(arrival.workspaceId());
+        return owners.inTransaction(workspaceId, () -> receive(workspaceId, arrival, admission));
+    }
+
+    private boolean receive(long workspaceId, Arrival arrival, EventAdmission admission) {
         events.boundLocks(admission.lockWait().toMillis() + "ms");
         // The row comes first, so a repeated delivery asks nobody. It gets the content only when the answer allows it.
         var stored = events.storeHandled(queue.row(withoutContent(arrival), null));

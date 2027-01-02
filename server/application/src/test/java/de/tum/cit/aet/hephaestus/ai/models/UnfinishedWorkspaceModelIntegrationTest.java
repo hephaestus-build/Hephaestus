@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceInteg
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import java.util.List;
@@ -58,14 +57,10 @@ class UnfinishedWorkspaceModelIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     private List<Long> unforcedWorkspaceReviewModels() {
-        return assignments
-                .findUnforcedWorkspaceModels(
-                        ModelPurpose.PRACTICE_REVIEW,
-                        activeWorkspaces.active().stream()
-                                .filter(workspace -> !workspace.personal())
-                                .map(WorkspaceFacts::id)
-                                .toList())
-                .stream()
+        return activeWorkspaces.active().stream()
+                .filter(workspace -> !workspace.personal())
+                .flatMap(workspace ->
+                        assignments.findUnforcedWorkspaceModels(ModelPurpose.PRACTICE_REVIEW, workspace.id()).stream())
                 .map(WorkspaceModelAssignmentRepository.UnforcedModel::getId)
                 .toList();
     }

@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -35,6 +36,7 @@ class ConversationFeedbackErasureIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
+        checks = fixtureSql.asWorkspaceCaller(checks);
         scenario = data.scenario();
         scenarioAccountId = Objects.requireNonNull(scenario.account().getId());
     }
@@ -101,7 +103,7 @@ class ConversationFeedbackErasureIntegrationTest extends BaseIntegrationTest {
     private Integer underTheFence(long workspaceId, Supplier<Integer> erasure) {
         return Objects.requireNonNull(transactions.execute(status -> {
             context.exclude(List.of(workspaceId));
-            return erasure.get();
+            return WorkFixtures.inWorkspace(workspaceId, erasure);
         }));
     }
 }

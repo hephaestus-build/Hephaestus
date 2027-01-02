@@ -200,6 +200,7 @@ const TEXTS = [
 	"C0000000000",
 	"/",
 	"none/none",
+	"file:none",
 	"09:00",
 	"0".repeat(8),
 	"0".repeat(40),

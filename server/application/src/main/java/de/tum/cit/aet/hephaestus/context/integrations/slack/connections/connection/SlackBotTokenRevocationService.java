@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.RestoreBarrierHistory;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.errors.TransientFailure;
 import java.io.Serial;
 import java.time.Clock;
@@ -171,7 +172,7 @@ public class SlackBotTokenRevocationService {
         // After a removal Slack refuses every waiting call. One of them asks Slack, the others add nothing.
         if (!checking.add(workspaceId)) return;
         try {
-            checkStoredToken(workspaceId, refused);
+            OrganizationJobs.workspace(workspaceId).run(() -> checkStoredToken(workspaceId, refused));
         } catch (RuntimeException e) {
             log.warn(
                     "Could not check a Slack bot token that Slack refused: workspaceId={}, error={}",

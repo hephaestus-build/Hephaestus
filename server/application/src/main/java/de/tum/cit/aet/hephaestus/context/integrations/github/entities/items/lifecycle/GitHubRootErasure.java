@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.lifecycle;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolRootErasure;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.organization.Organization;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.organization.OrganizationMembershipRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.organization.OrganizationRepository;
@@ -30,7 +29,6 @@ class GitHubRootErasure implements ToolRootErasure {
     private final OrganizationMembershipRepository members;
     private final TeamRepository teams;
     private final WorkspaceRoots.Organizations links;
-    private final WorkspaceSyncStates states;
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
@@ -98,9 +96,7 @@ class GitHubRootErasure implements ToolRootErasure {
         var gone = new ArrayList<Team>(
                 teams.findAllByOrganizationIdAndServerId(organization.getId(), organization.getServerId()));
         // Another workspace whose team sync can still claim the team keeps its settings for it.
-        unclaimed.stream()
-                .filter(team -> !UnclaimedTeamRetentionJob.awaitsATeamSync(team, teams, states))
-                .forEach(gone::add);
+        unclaimed.stream().filter(team -> !teams.awaitsSync(team.getId())).forEach(gone::add);
         teams.deleteAll(gone);
         members.deleteByOrganizationId(organization.getId());
         return gone.size();

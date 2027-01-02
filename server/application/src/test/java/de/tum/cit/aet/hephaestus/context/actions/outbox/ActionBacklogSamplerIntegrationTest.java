@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailAdapter;
 import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.StoredGauges;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
@@ -122,13 +123,14 @@ class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
                 JsonNodeFactory.instance.objectNode().put("n", 1),
                 new ActionRequest.Options(null, 3, null, null, RestoreScope.NotNeeded.INSTANCE)));
         // The trigger refuses a new admission time on a stored action.
-        fixtureSql.write(rows -> {
-            rows.execute("SET LOCAL session_replication_role = replica");
-            rows.update(
-                    "UPDATE agent_action SET created_at = now() - interval '3 days',"
-                            + " next_attempt_at = now() + interval '1 hour' WHERE id = ?",
-                    id);
-        });
+        OrganizationJobs.noWorkspace()
+                .run(() -> fixtureSql.write(rows -> {
+                    rows.execute("SET LOCAL session_replication_role = replica");
+                    rows.update(
+                            "UPDATE agent_action SET created_at = now() - interval '3 days',"
+                                    + " next_attempt_at = now() + interval '1 hour' WHERE id = ?",
+                            id);
+                }));
 
         gauges.sample();
 

@@ -46,6 +46,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.exception.WorkspaceLifecycleViolationException;
 import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -85,7 +86,6 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -99,11 +99,7 @@ import tools.jackson.databind.node.ObjectNode;
 class GitHubUninstallProviderResourceCleanupIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String OUTLINE = "https://outline.example.test";
 
-    @Autowired
     private GitHubInstallationBinding binding;
-
-    @Autowired
-    private TransactionTemplate transactionTemplate;
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
@@ -114,16 +110,27 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends AbstractWork
     @Autowired
     private ConnectionLocks locks;
 
-    @Autowired
     private ConnectionWebhooks connectionWebhooks;
 
-    @Autowired
     private ConnectionLifecycle connectionLifecycle;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void callers(
+            FixtureSql fixtures,
+            GitHubInstallationBinding binding,
+            ConnectionWebhooks connectionWebhooks,
+            ConnectionLifecycle connectionLifecycle,
+            WorkspaceLifecycleService lifecycle) {
+        this.binding = fixtures.asWorkspaceCaller(binding);
+        this.connectionWebhooks = fixtures.asWorkspaceCaller(connectionWebhooks);
+        this.connectionLifecycle = fixtures.asWorkspaceCaller(connectionLifecycle);
+        this.lifecycle = fixtures.asWorkspaceCaller(lifecycle);
+    }
 
     @Autowired
     private ConnectionErasures erasures;
 
-    @Autowired
     private WorkspaceLifecycleService lifecycle;
 
     @Autowired
@@ -260,7 +267,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends AbstractWork
                 .orElseThrow()
                 .fencingToken();
         var writer = HeldTransaction.holdIn(
-                transactionTemplate,
+                fixtureSql.transactionsOf(workspace.getId()),
                 jdbc,
                 () -> assertThat(locks.share(workspace.getId(), fencingToken)).isTrue());
 
@@ -271,8 +278,9 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends AbstractWork
 
         assertThat(githubState(workspace)).isEqualTo("DISCONNECTED");
         assertThat(workspaceStatus(workspace)).isEqualTo("SUSPENDED");
-        boolean next = Boolean.TRUE.equals(
-                transactionTemplate.execute(status -> locks.share(workspace.getId(), fencingToken)));
+        boolean next = Boolean.TRUE.equals(fixtureSql
+                .transactionsOf(workspace.getId())
+                .execute(status -> locks.share(workspace.getId(), fencingToken)));
         assertThat(next).isFalse();
     }
 
@@ -285,14 +293,15 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends AbstractWork
 
         lifecycle.purgeWorkspace(context(workspace), owner(workspace));
 
-        assertThat(jdbc.queryForList(
+        var changes = WorkspaceTestFixtures.readInWorkspace(
+                jdbc,
+                workspace.getId(),
+                bound -> bound.queryForList(
                         "SELECT old_value::text FROM config_audit_event"
                                 + " WHERE workspace_id = ? AND entity_type = 'WORKSPACE_STATUS' ORDER BY id DESC LIMIT 1",
                         String.class,
-                        workspace.getId()))
-                .singleElement()
-                .asString()
-                .contains("SUSPENDED");
+                        workspace.getId()));
+        assertThat(changes).singleElement().asString().contains("SUSPENDED");
     }
 
     /**
@@ -324,7 +333,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends AbstractWork
         long installationId = newInstallationId();
         Workspace workspace = installedWorkspace(installationId);
         var suspension = HeldTransaction.holdIn(
-                transactionTemplate,
+                fixtureSql.transactionsOf(connectedWorkspace),
                 jdbc,
                 () -> binding.reportSuspension(connectedWorkspace, connectedId, installationId, true));
 
@@ -342,7 +351,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends AbstractWork
         long installationId = newInstallationId();
         Workspace workspace = installedWorkspace(installationId);
         var disconnect = HeldTransaction.holdIn(
-                transactionTemplate,
+                fixtureSql.transactionsOf(workspace.getId()),
                 jdbc,
                 () -> connectionLifecycle.disconnect(
                         gitHubConnection(workspace, installationId), byAdmin(), gitHubStrategy));
@@ -412,7 +421,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends AbstractWork
         long connected = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM github.organization WHERE native_id = ?", Long.class, installationId));
         WorkspaceTestFixtures.linkOrganization(workspace, connected);
-        transactionTemplate.executeWithoutResult(status -> {
+        fixtureSql.transactionsOf(workspace.getId()).executeWithoutResult(status -> {
             Connection github = connections
                     .findByProviderAccount(workspace.getId(), IntegrationKind.GITHUB, Long.toString(installationId))
                     .orElseThrow();
@@ -568,9 +577,10 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends AbstractWork
     }
 
     private boolean providerSuspended() {
-        return fixtureSql.read(rows -> sources.findActive(connectedWorkspace)
-                .filter(ActiveConnection::paused)
-                .isPresent());
+        return OrganizationJobs.workspace(connectedWorkspace)
+                .call(() -> fixtureSql.read(rows -> sources.findActive(connectedWorkspace)
+                        .filter(ActiveConnection::paused)
+                        .isPresent()));
     }
 
     /** One installation serves several workspaces, and an organization can install the App again for another one. */
@@ -750,12 +760,14 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends AbstractWork
     }
 
     private Connection gitLabConnection(Workspace workspace) {
-        return Objects.requireNonNull(transactionTemplate.execute(status -> {
-            var config = new GitLabConfig("https://gitlab.example.test", 31L, null);
-            Connection connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, config);
-            ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
-            return connections.saveAndFlush(connection);
-        }));
+        return Objects.requireNonNull(fixtureSql
+                .transactionsOf(workspace.getId())
+                .execute(status -> {
+                    var config = new GitLabConfig("https://gitlab.example.test", 31L, null);
+                    Connection connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, config);
+                    ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+                    return connections.saveAndFlush(connection);
+                }));
     }
 
     private @Nullable String workspaceStatus(Workspace workspace) {
@@ -783,15 +795,19 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends AbstractWork
         outline.put(subscription, OutlineWebhookUrl.of(urls, key + "/" + route).value());
         var config = new OutlineConfig(OUTLINE, "outline-team");
 
-        return Objects.requireNonNull(transactionTemplate.execute(status -> {
-            Connection connection = new Connection(workspace.getId(), IntegrationKind.OUTLINE, config);
-            connection.setCredentials(new BearerToken("outline-token", null), converter);
-            ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
-            Connection saved = connections.saveAndFlush(connection);
-            connectionWebhooks.replace(
-                    saved, WebhookSet.NONE, ConnectionWebhookFixtures.subscription(subscription, key + "/" + route));
-            return connections.saveAndFlush(saved);
-        }));
+        return Objects.requireNonNull(fixtureSql
+                .transactionsOf(workspace.getId())
+                .execute(status -> {
+                    Connection connection = new Connection(workspace.getId(), IntegrationKind.OUTLINE, config);
+                    connection.setCredentials(new BearerToken("outline-token", null), converter);
+                    ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+                    Connection saved = connections.saveAndFlush(connection);
+                    connectionWebhooks.replace(
+                            saved,
+                            WebhookSet.NONE,
+                            ConnectionWebhookFixtures.subscription(subscription, key + "/" + route));
+                    return connections.saveAndFlush(saved);
+                }));
     }
 
     private GitHubInstallationEventDTO installationEvent(String name, long installationId) throws Exception {

@@ -48,6 +48,8 @@ class EarlierRunIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
+        reviews = fixtureSql.asWorkspaceCaller(reviews);
+        requesters = fixtureSql.asWorkspaceCaller(requesters);
         scenario = data.scenario();
         workspace = scenario.workspace().getId();
     }

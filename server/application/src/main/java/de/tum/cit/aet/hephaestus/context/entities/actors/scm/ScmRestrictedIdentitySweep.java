@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.context.entities.actors.scm;
 
-import de.tum.cit.aet.hephaestus.context.entities.events.ItemEventPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.metrics.ScmMetrics;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolPersonRows;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureRequestRows;
@@ -46,6 +45,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.retry.RetryPolicy;
 import org.springframework.core.retry.RetryTemplate;
 import org.springframework.dao.ConcurrencyFailureException;
@@ -124,7 +124,7 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
     public ScmRestrictedIdentitySweep(
             JdbcTemplate jdbc,
             ScmPersonDataCatalog scmCatalog,
-            ItemEventPersonDataCatalog itemEventCatalog,
+            @Qualifier("itemEventPersonDataCatalog") PersonDataCatalog.WorkStores itemEventCatalog,
             List<ToolPersonRows> tools,
             PersonDataRows rows,
             OwnerScope owners,
@@ -237,8 +237,7 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
         try {
             int repaired = 0;
             var deferred = new AtomicInteger();
-            // The database binds the organization at transaction start, including for the first restriction query.
-            var candidates = Objects.requireNonNull(transactions.execute(status -> candidates(deferred)));
+            var candidates = candidates(deferred);
             for (Candidate candidate : candidates) {
                 if (repair(candidate, deferred)) repaired++;
             }
@@ -271,6 +270,18 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
      * restriction without a team names the person in each team.
      */
     private List<Candidate> candidates(AtomicInteger deferred) {
+        Set<Long> restored = new HashSet<>();
+        // The database binds the organization at transaction start, including for the first restriction query.
+        var erased = Objects.requireNonNull(transactions.execute(status -> erased(restored)));
+        EVENT_PEOPLE.forEach((store, field) ->
+                restored.addAll(peopleOfEvents(store, field, withoutData(erased, restored), deferred)));
+        return erased.stream()
+                .filter(candidate -> candidate.profile() || restored.contains(candidate.userId()))
+                .toList();
+    }
+
+    /** Each user of an erased identity. {@code restored} gets those whose rows in the tools show data. */
+    private List<Candidate> erased(Set<Long> restored) {
         var people = requests.erased();
         if (people.isEmpty()) return List.of();
         owners.ofPerson(null, people);
@@ -299,41 +310,43 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
                         people.stream()
                                 .map(person -> Objects.requireNonNullElse(person.teamId(), ""))
                                 .toArray()));
-        var unknown = withoutData(erased, Set.of());
-        Set<Long> restored = new HashSet<>();
+        var unknown =
+                withoutData(erased, Set.of()).stream().map(Candidate::userId).toList();
         if (!unknown.isEmpty()) tools.forEach(tool -> restored.addAll(tool.named(unknown)));
-        EVENT_PEOPLE.forEach((store, field) ->
-                restored.addAll(peopleOfEvents(store, field, withoutData(erased, restored), deferred)));
-        return erased.stream()
-                .filter(candidate -> candidate.profile() || restored.contains(candidate.userId()))
-                .toList();
+        return erased;
     }
 
     /** The candidates that nothing was found for yet. */
-    private static List<Long> withoutData(List<Candidate> candidates, Set<Long> restored) {
+    private static List<Candidate> withoutData(List<Candidate> candidates, Set<Long> restored) {
         return candidates.stream()
                 .filter(candidate -> !candidate.profile() && !restored.contains(candidate.userId()))
-                .map(Candidate::userId)
                 .toList();
     }
 
     /**
      * Read the people through the same store as an erasure request. On a read failure, finish the other
-     * repairs and fail this pass so the next pass reads them again.
+     * repairs and fail this pass so the next pass reads them again. A failed read ends its transaction, so each store
+     * has its own.
      */
-    private Set<Long> peopleOfEvents(String storeName, String field, List<Long> userIds, AtomicInteger deferred) {
-        if (userIds.isEmpty()) return Set.of();
+    private Set<Long> peopleOfEvents(
+            String storeName, String field, List<Candidate> candidates, AtomicInteger deferred) {
+        if (candidates.isEmpty()) return Set.of();
         var store = PersonDataCatalog.Store.class.cast(Objects.requireNonNull(stores.get(storeName)));
         try {
-            var scope = new PersonScope(null, List.of(), userIds);
-            var selection = rows.select(store, scope);
-            if (selection.rows().isEmpty()) return Set.of();
-            // The export reads the selected rows by key: a row whose person was cleared since then names nobody.
-            return rows.export(store, selection, scope).stream()
-                    .map(row -> row.path(field))
-                    .filter(JsonNode::isIntegralNumber)
-                    .map(JsonNode::longValue)
-                    .collect(Collectors.toUnmodifiableSet());
+            var scope = new PersonScope(
+                    null, List.of(), candidates.stream().map(Candidate::userId).toList());
+            return Objects.requireNonNull(transactions.execute(status -> {
+                owners.ofPerson(
+                        null, candidates.stream().map(Candidate::identity).toList());
+                var selection = rows.select(store, scope);
+                if (selection.rows().isEmpty()) return Set.<Long>of();
+                // The export reads the selected rows by key: a row whose person was cleared since then names nobody.
+                return rows.export(store, selection, scope).stream()
+                        .map(row -> row.path(field))
+                        .filter(JsonNode::isIntegralNumber)
+                        .map(JsonNode::longValue)
+                        .collect(Collectors.toUnmodifiableSet());
+            }));
         } catch (RuntimeException failure) {
             log.atWarn()
                     .addKeyValue("event.name", "person_data.restricted_sweep.deferred")

@@ -18,7 +18,7 @@ class GitLabProjectObservationDatabaseTest extends RepositoryObservationRules {
     void aBoundTransactionForgetsAReaderInEveryWorkspaceAndSeesOnlyItsOwnConnection() {
         resetState("CLOSED");
         for (long workspace : new long[] {979601, 979602}) {
-            inWorkspace(workspace, () -> jdbc.update("""
+            inWorkspace(workspace, () -> app.update("""
                     INSERT INTO gitlab.project_access (connected_project_id, workspace_id, server_id, reader_native_id)
                     SELECT m.id, m.workspace_id, m.server_id, reader FROM gitlab.connected_project m, unnest(ARRAY[71, 72]) reader
                     WHERE m.workspace_id = ?
@@ -26,18 +26,18 @@ class GitLabProjectObservationDatabaseTest extends RepositoryObservationRules {
         }
 
         inWorkspace(979601, () -> {
-            assertThat(jdbc.queryForList("SELECT id FROM gitlab.connected_project", Long.class))
+            assertThat(app.queryForList("SELECT id FROM gitlab.connected_project", Long.class))
                     .containsExactly(979621L);
             assertThat(
-                            jdbc.update(
+                            app.update(
                                     "UPDATE gitlab.connected_project SET generated_paths = ARRAY['generated/'] WHERE id = 979622"))
                     .isZero();
-            assertThat(jdbc.queryForList("""
+            assertThat(app.queryForList("""
                     SELECT c.workspace_id FROM gitlab.project p
                     CROSS JOIN LATERAL gitlab.connections_of_project(p.server_id, p.native_id) c
                     WHERE p.id = 979611 ORDER BY c.workspace_id
                     """, Long.class)).containsExactly(979601L, 979602L);
-            assertThat(jdbc.queryForObject("""
+            assertThat(app.queryForObject("""
                     SELECT gitlab.forget_project_readers(server_id, ARRAY[native_id], ARRAY[71::bigint])
                     FROM gitlab.project WHERE id = 979611
                     """, Integer.class)).isEqualTo(2);
@@ -46,8 +46,7 @@ class GitLabProjectObservationDatabaseTest extends RepositoryObservationRules {
         for (long workspace : new long[] {979601, 979602}) {
             inWorkspace(
                     workspace,
-                    () -> assertThat(
-                                    jdbc.queryForList("SELECT reader_native_id FROM gitlab.project_access", Long.class))
+                    () -> assertThat(app.queryForList("SELECT reader_native_id FROM gitlab.project_access", Long.class))
                             .containsExactly(72L));
         }
     }
@@ -70,7 +69,7 @@ class GitLabProjectObservationDatabaseTest extends RepositoryObservationRules {
                 VALUES (979611, 979671, 'DIRECT', 'DEVELOPER'), (979612, 979671, 'DIRECT', 'DEVELOPER');
                 """);
         for (long workspace : new long[] {979601, 979602}) {
-            inWorkspace(workspace, () -> jdbc.update("""
+            inWorkspace(workspace, () -> app.update("""
                     INSERT INTO gitlab.project_access(connected_project_id, workspace_id, server_id, reader_native_id)
                     SELECT m.id, m.workspace_id, m.server_id, reader FROM gitlab.connected_project m, unnest(ARRAY[71, 72]) reader
                     WHERE m.workspace_id = ?
@@ -79,11 +78,11 @@ class GitLabProjectObservationDatabaseTest extends RepositoryObservationRules {
         var before = proofGenerations();
 
         inWorkspace(979601, () -> {
-            assertThat(jdbc.queryForList("SELECT DISTINCT workspace_id FROM gitlab.project_access", Long.class))
+            assertThat(app.queryForList("SELECT DISTINCT workspace_id FROM gitlab.project_access", Long.class))
                     .containsExactly(979601L);
-            assertThat(jdbc.update("DELETE FROM gitlab.project_access WHERE workspace_id = 979602"))
+            assertThat(app.update("DELETE FROM gitlab.project_access WHERE workspace_id = 979602"))
                     .isZero();
-            assertThat(jdbc.update("DELETE FROM gitlab.project_member WHERE project_id = 979611 AND user_id = 979671"))
+            assertThat(app.update("DELETE FROM gitlab.project_member WHERE project_id = 979611 AND user_id = 979671"))
                     .isOne();
         });
 
@@ -98,7 +97,7 @@ class GitLabProjectObservationDatabaseTest extends RepositoryObservationRules {
     void aProjectThatMovesToAnotherGroupLosesItsReadersInEveryWorkspace() {
         resetState("CLOSED");
         for (long workspace : new long[] {979601, 979602}) {
-            inWorkspace(workspace, () -> jdbc.update("""
+            inWorkspace(workspace, () -> app.update("""
                     INSERT INTO gitlab.project_access(connected_project_id, workspace_id, server_id, reader_native_id)
                     SELECT m.id, m.workspace_id, m.server_id, 71 FROM gitlab.connected_project m WHERE m.workspace_id = ?
                     """, workspace));
@@ -106,7 +105,7 @@ class GitLabProjectObservationDatabaseTest extends RepositoryObservationRules {
 
         inWorkspace(
                 979601,
-                () -> assertThat(jdbc.update(
+                () -> assertThat(app.update(
                                 "UPDATE gitlab.project SET path_with_namespace = 'elsewhere/moved' WHERE id = 979611"))
                         .isOne());
 
@@ -118,7 +117,7 @@ class GitLabProjectObservationDatabaseTest extends RepositoryObservationRules {
         var readers = new ArrayList<String>();
         inWorkspace(
                 workspace,
-                () -> readers.addAll(jdbc.query("""
+                () -> readers.addAll(app.query("""
                         SELECT connected_project_id, reader_native_id FROM gitlab.project_access
                         ORDER BY connected_project_id, reader_native_id
                         """, (row, number) -> row.getLong(1) + " " + row.getLong(2))));

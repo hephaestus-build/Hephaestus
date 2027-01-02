@@ -67,7 +67,7 @@ void test("deleted means gone, and who is deleted does not come back", async (co
 		...secrets,
 		title,
 		name: developer.name,
-		account: `"accountId":"${await accountOf(developer)}"`,
+		account: `"account":{"id":"${await accountOf(developer)}"`,
 	};
 	const answersTo = async (...readers: Person[]) => {
 		const all = await Promise.all(readers.map(async (who) => readEverything(who, ids)));

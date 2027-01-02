@@ -27,6 +27,8 @@ import tools.jackson.databind.ObjectMapper;
  * person asked for. {@code :names} holds a pattern for each name of the person, which finds it in {@link SearchedText}.
  * {@code :mentions} holds a pattern for each name that also tells who is meant in work where the person has no part: a
  * name of several words, or one word after an {@code @}. {@code :personItems} holds the items of the person's sources.
+ *
+ * <p>A store binds them in each workspace that it visits, so each of them holds only what that workspace shows.
  */
 @Component
 @ConditionalOnServerRole

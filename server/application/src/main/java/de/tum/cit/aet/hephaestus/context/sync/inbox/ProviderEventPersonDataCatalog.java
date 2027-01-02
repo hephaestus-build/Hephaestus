@@ -5,10 +5,12 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.LiveJdbcPersonDataStore;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -18,6 +20,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Component
+@OwnerScope.StoredOwnerOperation
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @ErasesColumns("provider_event.subject")
@@ -64,21 +67,36 @@ class ProviderEventPersonDataCatalog implements PersonDataCatalog.ConnectionStor
                                 "closed_by=NULL")));
     }
 
+    // Event ids are unique across the installation and its workspaces. A late delivery has no preview key.
+    private void visit(Runnable action) {
+        places.inOwnWorkspaces(workspace -> action.run());
+        places.inNoWorkspace(action);
+    }
+
     private PersonDataCatalog.Store eventStore(String store, String predicate, String columns, String redaction) {
         return new LiveJdbcPersonDataStore(jdbc, mapper, store, "provider_event", predicate, columns, "id", redaction) {
+            @Override
+            public PersonDataSelection select(PersonScope scope) {
+                var found = new ArrayList<PersonDataSelection.RowKey>();
+                visit(() -> found.addAll(super.select(scope).rows()));
+                return new PersonDataSelection(found);
+            }
+
             // Another admin can replay or close the event after the selection.
             @Override
             public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
-                return redaction.isEmpty()
-                        ? super.export(selection, frozenScope)
-                        : exportMatchingScope(selection, frozenScope);
+                var exported = new ArrayList<JsonNode>();
+                visit(() -> exported.addAll(super.export(selection, frozenScope)));
+                return List.copyOf(exported);
             }
 
             @Override
             public long erase(PersonDataSelection selection, PersonScope frozenScope) {
-                return redaction.isEmpty()
+                long[] count = {0};
+                visit(() -> count[0] += redaction.isEmpty()
                         ? super.erase(selection, frozenScope)
-                        : eraseSelectedStillMatching(selection, frozenScope);
+                        : eraseSelectedStillMatching(selection, frozenScope));
+                return count[0];
             }
 
             @Override

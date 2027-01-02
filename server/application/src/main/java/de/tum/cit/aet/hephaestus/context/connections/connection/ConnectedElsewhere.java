@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.RedirectConnectionStrategy;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Optional;
-import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,10 +27,7 @@ class ConnectedElsewhere {
     Optional<String> refusal(RedirectConnectionStrategy strategy, long workspaceId, String providerAccountId) {
         IntegrationKind kind = strategy.kind();
         if (strategy.sharesInstanceAcrossWorkspaces()) return Optional.empty();
-        return connections
-                .findAllByKindAndProviderAccountIdAndStateIn(kind, providerAccountId, Set.of(ConnectionState.ACTIVE))
-                .stream()
-                .map(Connection::getWorkspaceId)
+        return connections.findActiveWorkspaceIds(kind.name(), providerAccountId).stream()
                 .filter(owner -> owner != workspaceId)
                 .findFirst()
                 .map(owner -> {

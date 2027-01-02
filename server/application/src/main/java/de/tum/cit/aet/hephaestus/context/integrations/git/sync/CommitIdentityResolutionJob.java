@@ -244,7 +244,10 @@ public class CommitIdentityResolutionJob {
         return queue.stream()
                 .filter(repository -> provider(originOf(originById, repository)).isEmpty()
                         || monitoring.getOrDefault(repository.getRepositoryId(), List.of()).stream()
-                                .noneMatch(scopeId -> usable.computeIfAbsent(scopeId, this::usableConnection)
+                                .noneMatch(scopeId -> usable.computeIfAbsent(
+                                                scopeId,
+                                                id -> OrganizationJobs.workspace(id.workspaceId())
+                                                        .call(() -> usableConnection(id)))
                                         .filter(connection -> reads(connection, originOf(originById, repository)))
                                         .isPresent()))
                 .map(CommitRepositoryRow::getRepositoryId)
@@ -274,15 +277,13 @@ public class CommitIdentityResolutionJob {
 
     /** Deferred emails need a turn only after a new scope or a rotated credential can read them. */
     private boolean everyScopePaused(List<Scope> monitoring) {
-        var scopeIds = monitoring.stream().map(Scope::connectionId).collect(Collectors.toSet());
-        return scopeIds.isEmpty()
-                || pauses.countPausedScopes(
-                                monitoring.stream()
-                                        .map(Scope::workspaceId)
-                                        .distinct()
-                                        .toList(),
-                                scopeIds)
-                        == scopeIds.size();
+        var byWorkspace = monitoring.stream()
+                .collect(Collectors.groupingBy(
+                        Scope::workspaceId, Collectors.mapping(Scope::connectionId, Collectors.toSet())));
+        return byWorkspace.entrySet().stream()
+                .allMatch(entry -> OrganizationJobs.workspace(entry.getKey())
+                        .call(() -> pauses.countPausedScopes(entry.getKey(), entry.getValue())
+                                == entry.getValue().size()));
     }
 
     private Turn resolve(
@@ -303,7 +304,10 @@ public class CommitIdentityResolutionJob {
         int reads = 0;
         while (true) {
             var candidates = scopeIds.stream()
-                    .flatMap(scopeId -> access(scopeId, origin, pausedThisRun).stream())
+                    .flatMap(
+                            scopeId -> OrganizationJobs.workspace(scopeId.workspaceId())
+                                    .call(() -> access(scopeId, origin, pausedThisRun))
+                                    .stream())
                     .toList();
             var selected = candidates.stream()
                     .filter(access -> access.pausedUntil() == null
@@ -326,8 +330,9 @@ public class CommitIdentityResolutionJob {
                     .collect(Collectors.toCollection(LinkedHashSet::new));
             triedConnections.add(selected.connection().connectionId());
             reads++;
-            var batch = provider.answer(
-                    stored.path(), repository.getServerId(), selected.scopeId(), selected.connection(), questions);
+            var owner = OrganizationJobs.workspace(selected.scopeId());
+            var batch = owner.call(() -> provider.answer(
+                    stored.path(), repository.getServerId(), selected.scopeId(), selected.connection(), questions));
             var stop = batch.stop();
             if (stop instanceof Pause pause) {
                 var generation = pause.credential();
@@ -335,7 +340,8 @@ public class CommitIdentityResolutionJob {
                 outage |= pause.isOutage();
                 Instant until = alreadyStored ? pause.until() : bounded(pause.until());
                 if (alreadyStored
-                        || pauses.pause(selected.scopeId(), generation.connectionId(), generation.generation(), until)
+                        || owner.call(() -> pauses.pause(
+                                        selected.scopeId(), generation.connectionId(), generation.generation(), until))
                                 > 0) {
                     pausedThisRun.put(generation, until);
                 }

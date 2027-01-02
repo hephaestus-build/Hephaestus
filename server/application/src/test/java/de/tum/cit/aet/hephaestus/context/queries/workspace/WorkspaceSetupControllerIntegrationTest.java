@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.reviews.requests.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.reviews.requests.ReviewScopeRepository;
 import de.tum.cit.aet.hephaestus.reviews.requests.ReviewScopeRepositoryRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewSettingsFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.time.Instant;
@@ -65,8 +66,13 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
     @Autowired
     private AuthEventRepository authEvents;
 
-    @Autowired
     private SlackMonitoredChannelRepository channels;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void repositories(FixtureSql fixtures, SlackMonitoredChannelRepository channels) {
+        this.channels = fixtures.asWorkspaceCaller(channels);
+    }
 
     @Autowired
     private ReplaceToken tokens;

@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -424,9 +425,10 @@ class ProgramRoutesIntegrationTest extends AbstractProgramIntegrationTest {
         assertThat(asOwner(ada, () -> fixtureRows.queryForList(all, Long.class)))
                 .containsExactly(ada);
         assertThat(asOwner(bo, () -> fixtureRows.queryForList(all, Long.class))).isEmpty();
-        assertThat(fixtureRows.queryForList(all, Long.class))
+        assertThatThrownBy(() -> fixtureSql.read(rows -> rows.queryForList(all, Long.class)))
                 .as("nobody is bound")
-                .isEmpty();
+                .rootCause()
+                .hasMessageContaining("no account is bound");
         assertThat(asOwner(bo, () -> fixtureRows.update("UPDATE plan_step SET days_later = 1")))
                 .isZero();
         assertThatThrownBy(() -> asOwner(
@@ -441,9 +443,8 @@ class ProgramRoutesIntegrationTest extends AbstractProgramIntegrationTest {
                 .rootCause()
                 .hasMessageContaining("row-level security");
         String seen = "SELECT program_id FROM own_programs(?, NULL)";
-        assertThat(fixtureRows.queryForList(seen, UUID.class, workspace))
-                .as("nobody is bound")
-                .isEmpty();
+        List<UUID> unbound = fixtureSql.read(rows -> rows.queryForList(seen, UUID.class, workspace));
+        assertThat(unbound).as("nobody is bound").isEmpty();
         long outsider = id(persistAccount("Oz Outsider"));
         assertThat(asOwner(outsider, () -> fixtureRows.queryForList(seen, UUID.class, workspace)))
                 .as("no member")
@@ -743,11 +744,15 @@ class ProgramRoutesIntegrationTest extends AbstractProgramIntegrationTest {
         program = ok(status(program, "WITHDRAWN"));
         delete(program).expectStatus().isNoContent().expectBody(Void.class);
 
-        var entries = fixtureRows.queryForList(
-                "SELECT action, actor_account_id, concat_ws(' ', old_value, new_value) AS said FROM config_audit_event"
-                        + " WHERE entity_type = 'PROGRAM' AND entity_id = ? AND workspace_id = ? ORDER BY id",
-                id(program).toString(),
-                workspace);
+        String entityId = id(program).toString();
+        var entries = WorkspaceTestFixtures.readInWorkspace(
+                fixtureRows,
+                workspace,
+                bound -> bound.queryForList(
+                        "SELECT action, actor_account_id, concat_ws(' ', old_value, new_value) AS said FROM config_audit_event"
+                                + " WHERE entity_type = 'PROGRAM' AND entity_id = ? AND workspace_id = ? ORDER BY id",
+                        entityId,
+                        workspace));
 
         assertThat(entries)
                 .extracting(entry -> entry.get("action"))

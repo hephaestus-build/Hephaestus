@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.page;
 import de.tum.cit.aet.hephaestus.context.evidence.Looked;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -183,15 +182,6 @@ public class RecurringFeedbackRows {
                 .param("account", account)
                 .param("ids", shown)
                 .update();
-    }
-
-    @WorkspaceAgnostic("Retention finds the workspaces first; each workspace deletes in its own transaction")
-    @Transactional(readOnly = true)
-    public List<Long> workspacesWithExpired(Instant cutoff) {
-        return jdbc.sql("SELECT w FROM public.workspaces_with_expired_recurring_feedback(:cutoff) w")
-                .param("cutoff", Timestamp.from(cutoff))
-                .query((row, _) -> row.getLong(1))
-                .list();
     }
 
     @Transactional

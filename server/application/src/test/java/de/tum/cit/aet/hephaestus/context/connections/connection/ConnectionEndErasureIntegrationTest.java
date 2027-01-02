@@ -45,7 +45,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 /** The end of a connection erases its own source-control data and records the erasure once. */
@@ -60,9 +59,6 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private FailedEventService failedEvents;
-
-    @Autowired
-    private TransactionTemplate transactions;
 
     @Autowired
     private ReviewIntegrationData data;
@@ -160,12 +156,16 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
                 """, ws, work);
 
         if (restore) {
-            transactions.executeWithoutResult(
-                    status -> assertThat(restored.disconnectAgain(ws, first.getId(), Instant.now()))
-                            .isTrue());
-            transactions.executeWithoutResult(
-                    status -> assertThat(restored.disconnectAgain(ws, first.getId(), Instant.now()))
-                            .isFalse());
+            fixtureSql
+                    .transactionsOf(ws)
+                    .executeWithoutResult(
+                            status -> assertThat(restored.disconnectAgain(ws, first.getId(), Instant.now()))
+                                    .isTrue());
+            fixtureSql
+                    .transactionsOf(ws)
+                    .executeWithoutResult(
+                            status -> assertThat(restored.disconnectAgain(ws, first.getId(), Instant.now()))
+                                    .isFalse());
         } else {
             disconnect(first);
             sweeper.sweepNow();
@@ -209,9 +209,11 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
                 "gitlab.?connection." + connection(IntegrationKind.GITLAB).getId() + ".issue";
         long queued = StoredEventHandling.stored(inbox, jdbc, id, subject);
         long failed = StoredEventHandling.leased(inbox, jdbc, id, subject);
-        assertThat(inbox.dead(failed, 1, "Failure", Duration.ZERO)).isTrue();
+        assertThat(WorkFixtures.inWorkspace(id, () -> inbox.dead(failed, 1, "Failure", Duration.ZERO)))
+                .isTrue();
         long handled = StoredEventHandling.leased(inbox, jdbc, id, subject);
-        assertThat(inbox.complete(handled, 1)).isTrue();
+        assertThat(WorkFixtures.inWorkspace(id, () -> inbox.complete(handled, 1)))
+                .isTrue();
         fixtureRows.update("UPDATE provider_event SET ended_at = ended_at - interval '1 day' WHERE id = ?", handled);
         long held = StoredEventHandling.leased(inbox, jdbc, id, subject);
         long other = StoredEventHandling.stored(inbox, jdbc, id, "outline.subscription.documents~update");
@@ -235,7 +237,7 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
                 .as("the retention of a handled event does not start again")
                 .isOne();
         ConnectionFixtures.connect(service, connection(IntegrationKind.GITLAB));
-        assertThatThrownBy(() -> replays.replayWorkspace(id, failed, 42L))
+        assertThatThrownBy(() -> WorkFixtures.inWorkspace(id, () -> replays.replayWorkspace(id, failed, 42L)))
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
                         failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
@@ -249,9 +251,11 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 id,
                 "gitlab.?connection." + connection(IntegrationKind.GITLAB).getId() + ".issue");
-        assertThat(inbox.dead(closed, 1, "Failure", Duration.ZERO)).isTrue();
+        assertThat(WorkFixtures.inWorkspace(id, () -> inbox.dead(closed, 1, "Failure", Duration.ZERO)))
+                .isTrue();
         long admin = Objects.requireNonNull(scenario.account().getId());
-        failedEvents.closeWorkspace(id, closed, FailedEventCloseReason.OUTDATED, admin);
+        WorkFixtures.inWorkspace(
+                id, () -> failedEvents.closeWorkspace(id, closed, FailedEventCloseReason.OUTDATED, admin));
 
         var ended = endAccess();
         assertThat(erasures.eraseDue(id, ended.getId())).isEqualTo(ConnectionErasures.Outcome.DONE);
@@ -272,11 +276,14 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
 
         var race = meetings.meet(
                 Tx.stopping(
-                        () -> Objects.requireNonNull(transactions.execute(status -> {
-                            assertThat(inbox.claimStep(held, 1, "member")).isTrue();
-                            return Objects.requireNonNull(fixtureRows.queryForObject(
-                                    "SELECT id FROM workspace WHERE id = ? FOR NO KEY UPDATE", Long.class, id));
-                        })),
+                        () -> Objects.requireNonNull(fixtureSql
+                                .transactionsOf(id)
+                                .execute(status -> {
+                                    assertThat(inbox.claimStep(held, 1, "member"))
+                                            .isTrue();
+                                    return Objects.requireNonNull(fixtureRows.queryForObject(
+                                            "SELECT id FROM workspace WHERE id = ? FOR NO KEY UPDATE", Long.class, id));
+                                })),
                         "INSERT INTO provider_event_step"),
                 Tx.running(() -> {
                     sweeper.eraseNow(id, ended.getId());
@@ -289,7 +296,7 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
         assertOnlyReviewsErased(ended);
         sweeper.sweepNow();
         assertFinished(ended);
-        assertThat(inbox.complete(held, 1)).isFalse();
+        assertThat(WorkFixtures.inWorkspace(id, () -> inbox.complete(held, 1))).isFalse();
     }
 
     @Test

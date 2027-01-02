@@ -28,7 +28,8 @@ class EvaluationModelGuard implements SmartInitializingSingleton {
     }
 
     private boolean holdsKey() {
-        var workspaceIds = scope.ids();
-        return !workspaceIds.isEmpty() && workspaces.existsByWorkspaceIdInAndSealedApiKeyIsNotNull(workspaceIds);
+        return scope.ids().stream()
+                .anyMatch(workspaceId -> OrganizationJobs.workspace(workspaceId)
+                        .call(() -> workspaces.existsByWorkspaceIdAndSealedApiKeyIsNotNull(workspaceId)));
     }
 }

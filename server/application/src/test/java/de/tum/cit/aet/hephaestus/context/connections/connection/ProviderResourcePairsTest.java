@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.connections.connection;
 
+import static de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionsOfOrganizationFixture.organization;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
@@ -10,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.cleanup.ProviderResourceOperationOwnerRepository;
 import de.tum.cit.aet.hephaestus.context.connections.cleanup.ProviderResourceOperationRepository;
 import de.tum.cit.aet.hephaestus.context.connections.cleanup.ProviderResourceOperations;
+import de.tum.cit.aet.hephaestus.context.connections.cleanup.ProviderResourceOwners;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle;
@@ -113,10 +115,12 @@ class ProviderResourcePairsTest extends BaseUnitTest {
 
         new ProviderResourceAdoption(
                         connections,
+                        organization(connections),
                         resources,
                         new ProviderResourceOperations(
                                 rows,
                                 mock(ProviderResourceOperationOwnerRepository.class),
+                                mock(ProviderResourceOwners.class),
                                 new StaticListableBeanFactory().getBeanProvider(ProviderResourceAdapter.class),
                                 mock(ApplicationEventPublisher.class),
                                 Clock.systemUTC()),

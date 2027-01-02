@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class StoredConnectionQuery {
     private final ConnectionRepository connections;
+    private final ConnectionsOfOrganization organization;
     private final ConnectionWebhooks webhooks;
 
     /** The workspace's connections of this kind in any state, the newest first. */
@@ -105,18 +105,19 @@ public class StoredConnectionQuery {
 
     /** The workspaces that store data of a connection of this kind. */
     public List<Long> findWorkspaceIdsWithData(IntegrationKind kind) {
-        return connections.findWorkspaceIdsWithData(kind);
+        return connections.findWorkspaceIdsWithData(kind.name());
     }
 
     /** The connections of every workspace to these servers, in any state, for the export and the erasure of a person. */
     public List<StoredConnection> findAt(IntegrationKind kind, Collection<Long> serverIds) {
-        return serverIds.isEmpty() ? List.of() : connections.findStoredAt(kind, serverIds);
+        return serverIds.isEmpty()
+                ? List.of()
+                : organization.collect(kind, workspace -> connections.findStoredAt(workspace, kind, serverIds));
     }
 
     /** The workspace of the only active connection to this account. Two of them name no workspace. */
     public Optional<Long> findActiveWorkspaceId(IntegrationKind kind, String providerAccountId) {
-        return only(connections.findWorkspaceIdsByKindAndProviderAccountIdAndState(
-                kind, providerAccountId, ConnectionState.ACTIVE, Limit.of(2)));
+        return only(connections.findActiveWorkspaceIds(kind.name(), providerAccountId));
     }
 
     /**
@@ -124,10 +125,8 @@ public class StoredConnectionQuery {
      * that keeps the data of a removed connection. One read answers, so a reconnect cannot hide both.
      */
     public Optional<Long> findWorkspaceIdWithData(IntegrationKind kind, String providerAccountId) {
-        var holders = connections.findDataHolders(kind, providerAccountId);
-        var active = holders.stream()
-                .filter(holder -> holder.state() == ConnectionState.ACTIVE)
-                .toList();
+        var holders = connections.findDataHolders(kind.name(), providerAccountId);
+        var active = holders.stream().filter(DataHolder::active).toList();
         return only((active.isEmpty() ? holders : active)
                 .stream().map(DataHolder::workspaceId).toList());
     }
@@ -139,7 +138,7 @@ public class StoredConnectionQuery {
     /** The workspaces that ever had a connection to one of these accounts, in any state. */
     public List<AccountWorkspace> findWorkspacesOfAccounts(
             IntegrationKind kind, Collection<String> providerAccountIds) {
-        return connections.findWorkspacesOfAccounts(kind, providerAccountIds);
+        return connections.findWorkspacesOfAccounts(kind.name(), providerAccountIds);
     }
 
     public boolean credentialRefused(WorkspaceConnectionRef ref) {
@@ -162,7 +161,7 @@ public class StoredConnectionQuery {
     }
 
     public List<Long> findActiveWorkspaceIds(IntegrationKind kind) {
-        return connections.findWorkspaceIdsByKindAndState(kind, ConnectionState.ACTIVE);
+        return connections.findWorkspaceIdsByKindAndState(kind.name(), ConnectionState.ACTIVE.name());
     }
 
     /**

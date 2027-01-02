@@ -78,6 +78,7 @@ class WorkspaceLlmConnectionServiceTest extends BaseUnitTest {
         connectionService = new WorkspaceLlmConnectionService(
                 connectionRepository,
                 modelRepository,
+                mock(ModelWorkspaces.class),
                 workspaces,
                 egressPolicy,
                 instanceLlmSettingsService,

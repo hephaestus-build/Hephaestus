@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.connections.connection;
 
+import static de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionsOfOrganizationFixture.organization;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -53,7 +54,12 @@ class SourceConnectionReaderTest extends BaseUnitTest {
     private final CredentialReader credentials = mock(CredentialReader.class);
     private final Workspaces workspaces = WorkspaceSummaryFixtures.active(42L);
     private final SourceConnectionReader sources = new SourceConnectionReader(
-            connections, TestTool.catalog(), credentials, workspaces, mock(ConnectionWebhooks.class));
+            connections,
+            organization(connections),
+            TestTool.catalog(),
+            credentials,
+            workspaces,
+            mock(ConnectionWebhooks.class));
     private final RepositorySourceQuery repositories =
             new RepositorySourceQuery(sources, mock(IdentityProviderLookup.class), connections, TestTool.catalog());
 

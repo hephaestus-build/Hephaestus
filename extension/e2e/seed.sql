@@ -343,6 +343,9 @@ BEGIN
           'Synthetic browser-test problem; no model reviewed this work.', 'MAJOR',
           'Synthetic explanation for deterministic browser validation only.', fixture_time)
         ON CONFLICT DO NOTHING;
+        INSERT INTO reviews.finding_learning (workspace_id, finding_version_id, learning_entry_id, learning_entry_version_id)
+        VALUES (20, this_problem, 923100 + f.ordinal, 923100 + f.ordinal)
+        ON CONFLICT DO NOTHING;
         INSERT INTO reviews.evidence (id, workspace_id, finding_version_id, ordinal, kind, item_id, version, part_type, quote, quoted)
         VALUES (this_problem, 20, this_problem, 0, 'LOCATION', target.item_id, version, 'title', target.title, true)
         ON CONFLICT DO NOTHING;

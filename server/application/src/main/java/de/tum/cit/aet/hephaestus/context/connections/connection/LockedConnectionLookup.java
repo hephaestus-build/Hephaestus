@@ -15,10 +15,10 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.VerifiedEvent.
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSet;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceEventScope;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceEventScope.Admitted;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -40,6 +40,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>The candidates are read before the locks, also those that are not active, so that each refusal has a reason.
  */
 @Component
+@OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
 class LockedConnectionLookup implements ConnectionLookup {
 
@@ -48,6 +49,7 @@ class LockedConnectionLookup implements ConnectionLookup {
     private final ConnectionRepository connections;
     private final ConnectionWebhooks webhooks;
     private final List<ConnectableTool> tools;
+    private final OwnerScope owners;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
@@ -78,33 +80,21 @@ class LockedConnectionLookup implements ConnectionLookup {
         var senders = sender instanceof Installation installation
                 ? withProviderAccount(kind, installation.id())
                 : List.<Candidate>of();
-        var locked = lock(Stream.concat(candidates.stream(), senders.stream()));
-        if (sender instanceof Installation installation
+        var locked = lock(Stream.concat(candidates.stream(), senders.stream()), kind, sender);
+        if (sender instanceof Installation
                 && senders.stream()
                         .map(source -> locked.get(source.connectionId()))
-                        .noneMatch(source -> source != null
-                                && active(source, kind)
-                                && isInstallation(source.getConfig(), installation))) {
+                        .noneMatch(source -> source != null && source.installation())) {
             refusals.add("connection-not-active");
             return new Recipients(List.of(), refusals);
         }
         var active = new ArrayList<Recipient>();
         for (var candidate : candidates) {
-            Connection connection = locked.get(candidate.connectionId());
-            if (connection == null) {
-                refusals.add("connection-missing");
-            } else if (!active(connection, kind)) {
-                refusals.add("connection-not-active");
-            } else if (connection.getServerId() == null || !matches(connection, sender)) {
-                refusals.add("connection-route-mismatch");
-            } else {
-                active.add(new Recipient(
-                        candidate.workspaceId(),
-                        candidate.connectionId(),
-                        serverUrl(connection, sender),
-                        Objects.requireNonNull(connection.getServerId()),
-                        connection.getLifecycleGeneration()));
-            }
+            var connection = locked.get(candidate.connectionId());
+            if (connection == null) refusals.add("connection-missing");
+            else if (!connection.active()) refusals.add("connection-not-active");
+            else if (connection.recipient() == null) refusals.add("connection-route-mismatch");
+            else active.add(connection.recipient());
         }
         return new Recipients(active, refusals);
     }
@@ -132,12 +122,15 @@ class LockedConnectionLookup implements ConnectionLookup {
     /** The connections of the workspaces that monitor the repository, or that belong to the account. */
     private List<Candidate> reading(IntegrationKind kind, Work work, boolean whilePaused) {
         var named = work.repository() == null ? ofAccount(work.owner(), whilePaused) : following(work);
-        return named.stream()
+        var found = new ArrayList<Candidate>();
+        named.stream()
                 .distinct()
-                .flatMap(workspaceId -> connections.findViewsByWorkspaceId(workspaceId).stream()
-                        .filter(connection -> connection.kind().equals(kind))
-                        .map(connection -> new Candidate(workspaceId, connection.id())))
-                .toList();
+                .forEach(workspace -> owners.inWorkspaceJob(
+                        workspace,
+                        () -> connections.findViewsByWorkspaceId(workspace).stream()
+                                .filter(row -> row.kind().equals(kind))
+                                .forEach(row -> found.add(new Candidate(workspace, row.id())))));
+        return found;
     }
 
     /**
@@ -167,12 +160,8 @@ class LockedConnectionLookup implements ConnectionLookup {
     }
 
     private List<Candidate> withProviderAccount(IntegrationKind kind, String providerAccountId) {
-        return connections
-                .findAllByKindAndProviderAccountIdAndStateIn(
-                        kind, providerAccountId, Arrays.asList(ConnectionState.values()))
-                .stream()
-                .map(connection ->
-                        new Candidate(connection.getWorkspaceId(), Objects.requireNonNull(connection.getId())))
+        return connections.findAccountConnections(kind.name(), providerAccountId).stream()
+                .map(key -> new Candidate(key.workspaceId(), key.id()))
                 .toList();
     }
 
@@ -185,19 +174,41 @@ class LockedConnectionLookup implements ConnectionLookup {
     }
 
     /** The connections that still exist, by id. The order of the ids is one order for all workspaces. */
-    private Map<Long, Connection> lock(Stream<Candidate> candidates) {
+    private Map<Long, Route> lock(Stream<Candidate> candidates, IntegrationKind kind, Sender sender) {
         var ordered = new TreeMap<Long, Long>();
         candidates.forEach(candidate -> ordered.put(candidate.connectionId(), candidate.workspaceId()));
-        var locked = new TreeMap<Long, Connection>();
-        ordered.forEach((id, workspaceId) -> connections
-                .findAndLockLifecycleConnection(id, workspaceId)
-                .flatMap(held -> connections.findByIdAndWorkspaceId(held, workspaceId))
-                .ifPresent(connection -> {
-                    // The selection may have loaded this entity before a concurrent disconnect committed.
-                    Objects.requireNonNull(entityManager).refresh(connection);
-                    locked.put(id, connection);
-                }));
+        var locked = new TreeMap<Long, Route>();
+        ordered.forEach((id, workspaceId) -> owners.inWorkspaceJob(
+                workspaceId,
+                () -> connections
+                        .findAndLockLifecycleConnection(id, workspaceId)
+                        .flatMap(held -> connections.findByIdAndWorkspaceId(held, workspaceId))
+                        .ifPresent(connection -> {
+                            var manager = Objects.requireNonNull(entityManager);
+                            manager.refresh(connection);
+                            locked.put(id, route(connection, kind, sender));
+                            manager.detach(connection);
+                        })));
         return locked;
+    }
+
+    private record Route(
+            boolean active, boolean installation, @Nullable Recipient recipient) {}
+
+    private Route route(Connection connection, IntegrationKind kind, Sender sender) {
+        if (!active(connection, kind)) return new Route(false, false, null);
+        boolean installation = sender instanceof Installation source && isInstallation(connection.getConfig(), source);
+        Long server = connection.getServerId();
+        if (server == null || !matches(connection, sender)) return new Route(true, installation, null);
+        return new Route(
+                true,
+                installation,
+                new Recipient(
+                        connection.getWorkspaceId(),
+                        Objects.requireNonNull(connection.getId()),
+                        serverUrl(connection, sender),
+                        server,
+                        connection.getLifecycleGeneration()));
     }
 
     private static boolean active(Connection connection, IntegrationKind kind) {

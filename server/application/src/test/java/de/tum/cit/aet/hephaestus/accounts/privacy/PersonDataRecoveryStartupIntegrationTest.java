@@ -228,11 +228,12 @@ class PersonDataRecoveryStartupIntegrationTest {
     }
 
     private void finishCheck(UUID action) {
-        transactions.executeWithoutResult(
-                status -> assertThat(jdbc.update("""
+        OrganizationJobs.noWorkspace()
+                .run(() -> transactions.executeWithoutResult(
+                        status -> assertThat(jdbc.update("""
                 UPDATE agent_action SET restore_outcome = 'ABSENT', check_after = NULL
                 WHERE workspace_id IS NULL AND id = ? AND restore_outcome = 'PENDING' AND attempts = 0
-                """, action)).isOne());
+                """, action)).isOne()));
     }
 
     @Test

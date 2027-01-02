@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.webhooks.ingre
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventProof;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -189,8 +190,9 @@ public final class GitLabRouteTestFixtures {
 
         private GitLabEventPreparation.AdmittedRoute route(Workspace workspace, long serverId) {
             long workspaceId = Objects.requireNonNull(workspace.getId());
-            var connection =
-                    connections.findActive(workspaceId, IntegrationKind.GITLAB).orElseThrow();
+            var connection = WorkFixtures.inWorkspace(
+                            workspaceId, () -> connections.findActive(workspaceId, IntegrationKind.GITLAB))
+                    .orElseThrow();
             var config = (GitLabConfig) connection.getConfig();
             Long groupId = config.gitlabGroupId();
             if (groupId == null) {

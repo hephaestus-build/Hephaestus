@@ -5,10 +5,13 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.Connection.Store
 import de.tum.cit.aet.hephaestus.context.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.AccessToken;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -40,12 +43,14 @@ import org.springframework.transaction.support.TransactionTemplate;
  * logged; neither ever replaces the answer.
  */
 @Service
+@OwnerScope.StoredOwnerOperation
 class CredentialReader {
 
     private static final Logger log = LoggerFactory.getLogger(CredentialReader.class);
 
     private final ConnectionRepository connectionRepository;
     private final CredentialBundleConverter converter;
+    private final ActorPlaces places;
     private final TransactionTemplate markTransaction;
     private final TaskExecutor recorder;
     private final Clock clock;
@@ -53,11 +58,13 @@ class CredentialReader {
     public CredentialReader(
             ConnectionRepository connectionRepository,
             CredentialBundleConverter converter,
+            ActorPlaces places,
             PlatformTransactionManager transactionManager,
             @Qualifier(CredentialReadabilityConfiguration.EXECUTOR) TaskExecutor recorder,
             Clock clock) {
         this.connectionRepository = connectionRepository;
         this.converter = converter;
+        this.places = places;
         this.markTransaction = new TransactionTemplate(transactionManager);
         this.markTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.recorder = recorder;
@@ -125,7 +132,7 @@ class CredentialReader {
             if (recordReadability && ciphertext != null && connection.getCredentialsReencryptionFailedAt() != null) {
                 Long id = connection.getId();
                 long workspaceId = connection.getWorkspaceId();
-                record(() -> connectionRepository.markCredentialsReadable(id, workspaceId, ciphertext));
+                record(workspaceId, () -> connectionRepository.markCredentialsReadable(id, workspaceId, ciphertext));
             }
             return credentials;
         } catch (MissingCredentialKeyException unconfiguredKey) {
@@ -135,17 +142,23 @@ class CredentialReader {
             if (recordReadability && id != null && ciphertext != null) {
                 long workspaceId = connection.getWorkspaceId();
                 Instant now = clock.instant();
-                record(() -> connectionRepository.markCredentialsUnreadable(id, workspaceId, ciphertext, now));
+                record(
+                        workspaceId,
+                        () -> connectionRepository.markCredentialsUnreadable(id, workspaceId, ciphertext, now));
             }
             throw new CredentialUnreadableException(id == null ? -1 : id, connection.getKind(), undecryptable);
         }
     }
 
-    /** Runs the update in a transaction of its own, and logs rather than replaces the caller's answer. */
-    private void record(Runnable update) {
+    /**
+     * Runs the update in a transaction of its own, and logs rather than replaces the caller's answer. A removal reads the
+     * credential of another workspace than the one that its caller bound.
+     */
+    private void record(long workspaceId, Runnable update) {
         recorder.execute(() -> {
             try {
-                markTransaction.executeWithoutResult(status -> update.run());
+                markTransaction.executeWithoutResult(
+                        status -> places.inOwnWorkspaces(List.of(workspaceId), _ -> update.run()));
             } catch (RuntimeException e) {
                 log.warn("Could not record the readability of a stored credential", e);
             }

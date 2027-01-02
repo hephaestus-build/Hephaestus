@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.ai.models;
 
-import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
@@ -62,10 +61,6 @@ public interface WorkspaceLlmModelRepository extends JpaRepository<WorkspaceLlmM
             + "WHERE m.workspaceId = :workspaceId AND m.enabled = true AND c.enabled = true ORDER BY m.id")
     List<WorkspaceLlmModel> findEnabledWithEnabledConnection(@Param("workspaceId") Long workspaceId);
 
-    @WorkspaceAgnostic("Instance-admin pool list shows every workspace's own models")
-    @Query("SELECT m FROM WorkspaceLlmModel m JOIN FETCH m.connection ORDER BY m.id")
-    List<WorkspaceLlmModel> findAllForCallPools();
-
     /** Sets only the discovered limits: an admin's columns are not part of the statement. */
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(flushAutomatically = true, clearAutomatically = true)
@@ -83,11 +78,6 @@ public interface WorkspaceLlmModelRepository extends JpaRepository<WorkspaceLlmM
             + " WHERE m.connection.id = :connectionId AND m.workspaceId = :workspaceId")
     List<String> findUpstreamModelIdsByConnectionIdAndWorkspaceId(
             @Param("connectionId") Long connectionId, @Param("workspaceId") Long workspaceId);
-
-    @WorkspaceAgnostic("The model limits health indicator counts unknown limits across workspaces")
-    @Query("SELECT m FROM WorkspaceLlmModel m JOIN FETCH m.connection c"
-            + " WHERE m.enabled = true AND c.enabled = true ORDER BY m.id")
-    List<WorkspaceLlmModel> findAllEnabledWithEnabledConnection();
 
     @Query("SELECT m.id FROM WorkspaceLlmModel m"
             + " WHERE m.connection.id = :connectionId AND m.workspaceId = :workspaceId ORDER BY m.id")

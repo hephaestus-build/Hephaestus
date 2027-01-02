@@ -618,12 +618,15 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .isEqualTo(unknown);
         assertThat(workspaceMembershipRepository.findByWorkspace_IdAndId_AccountId(workspace.getId(), existing))
                 .isEmpty();
-        assertThat(jdbc.queryForObject(
+        var changes = WorkspaceTestFixtures.readInWorkspace(
+                jdbc,
+                workspace.getId(),
+                bound -> bound.queryForObject(
                         "SELECT count(*) FROM config_audit_event WHERE workspace_id = ? AND entity_id = ?",
                         Long.class,
                         workspace.getId(),
-                        Long.toString(existing)))
-                .isZero();
+                        Long.toString(existing)));
+        assertThat(changes).isZero();
     }
 
     @ParameterizedTest
@@ -647,7 +650,9 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .ignoringFields("properties.requestId")
                 .isEqualTo(unknown);
         assertThat(listedMembers(workspace)).containsExactly(accountId(owner));
-        assertThat(references.developers(workspace.getId(), List.of(contributorId, accountId(owner))))
+        assertThat(fixtureSql
+                        .asWorkspaceCaller(references)
+                        .developers(workspace.getId(), List.of(contributorId, accountId(owner))))
                 .containsOnlyKeys(accountId(owner));
         assertThat(workspaceMembershipRepository.findByWorkspace_IdAndId_AccountId(workspace.getId(), contributorId))
                 .hasValueSatisfying(row -> assertThat(row.isHidden()).isEqualTo(stillHidden));
@@ -753,7 +758,8 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     private List<Long> listedMembers(Workspace workspace) {
-        return workspaceMembershipService
+        return fixtureSql
+                .asWorkspaceCaller(workspaceMembershipService)
                 .listMembers(workspace.getId(), null, null, false, PageRequest.of(0, 50))
                 .map(member -> Objects.requireNonNull(member.getAccountId()))
                 .toList();
@@ -1046,12 +1052,15 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                         .getMembership(workspace.getId(), accountId)
                         .getRole())
                 .isEqualTo(WorkspaceRole.ADMIN);
-        assertThat(jdbc.queryForObject("""
+        var sourceChanges = WorkspaceTestFixtures.readInWorkspace(
+                jdbc,
+                workspace.getId(),
+                bound -> bound.queryForObject("""
                         SELECT count(*) FROM config_audit_event
                          WHERE workspace_id = ? AND entity_type = 'WORKSPACE_ROLE' AND entity_id = ? AND action = 'UPDATED'
                            AND changed_keys @> ARRAY['roleSource']
-                        """, Long.class, workspace.getId(), Long.toString(accountId)))
-                .isPositive();
+                        """, Long.class, workspace.getId(), Long.toString(accountId)));
+        assertThat(sourceChanges).isPositive();
 
         // The next sync applies the provider's role again.
         ProviderSyncs.grant(

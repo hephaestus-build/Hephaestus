@@ -78,7 +78,7 @@ public class PublicUsagePolicyService implements PublicUsageLink {
 
     /** @param allowed {@code null} returns to the configuration of the server */
     @Transactional
-    PublicUsagePolicyDTO update(@Nullable Boolean allowed) {
+    public PublicUsagePolicyDTO update(@Nullable Boolean allowed) {
         lockActingAdmin();
         if (allowed == null) choices.forget();
         else choices.choose(allowed);

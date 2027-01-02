@@ -36,6 +36,8 @@ export interface Project {
 	people: { id: string; username: string }[];
 	/** A group below it, which then holds the project. GitLab says that everybody in `people` is a member. */
 	team?: { id: string; path: string };
+	/** Whether everybody can read the project, also without an account at GitLab. */
+	isPublic?: boolean;
 }
 
 /** Where GitLab sends the events of a group, and what it proves itself with. */
@@ -168,6 +170,7 @@ function parsed(body: string): Record<string, unknown> {
 	return isRecord(value) ? value : {};
 }
 
+const visibilityOf = ({ isPublic = false }: Project) => (isPublic ? "public" : "private");
 const placeOf = ({ path, mergeRequest }: Project) => `${path}!${mergeRequest.number}`;
 
 class GitLab {
@@ -387,7 +390,7 @@ class GitLab {
 						fullPath: project.path,
 						name: project.path.split("/")[1],
 						webUrl: `${STAND_IN}/${project.path}`,
-						visibility: "private",
+						visibility: visibilityOf(project),
 						archived: false,
 						group: graphQlGroup(
 							project.team ?? { id: project.id, path: project.path.split("/")[0] ?? "" },
@@ -523,19 +526,20 @@ const restGroup = ({ id, path }: Project) => ({
 	visibility: "private",
 });
 
-const restProject = ({ id, path }: Project) => ({
-	id: Number(id),
-	name: path.split("/")[1],
-	path_with_namespace: path,
-	visibility: "private",
+const restProject = (project: Project) => ({
+	id: Number(project.id),
+	name: project.path.split("/")[1],
+	path_with_namespace: project.path,
+	visibility: visibilityOf(project),
 });
 
 function readProject(value: unknown): Project {
-	const { id, path, mergeRequest, people, team } = asRecord(value, "project");
+	const { id, path, mergeRequest, people, team, isPublic } = asRecord(value, "project");
 	const request = asRecord(mergeRequest, "merge request");
 	return {
 		id: asString(id, "project id"),
 		path: asString(path, "project path"),
+		isPublic: isPublic === true,
 		mergeRequest: {
 			id: asString(request.id, "merge request id"),
 			number: Number(request.number),

@@ -239,6 +239,11 @@ public class ProviderReplyTest {
                         IntegrationKind.GITHUB, "a real 404", refusal(404, Map.of(), ""), new ProviderReply.NotFound()),
                 new ReplyCase(
                         IntegrationKind.GITHUB,
+                        "a 410 of a deleted issue",
+                        refusal(410, Map.of(), ""),
+                        new ProviderReply.NotFound()),
+                new ReplyCase(
+                        IntegrationKind.GITHUB,
                         "a GraphQL NOT_FOUND of the whole read",
                         signal(
                                 200,

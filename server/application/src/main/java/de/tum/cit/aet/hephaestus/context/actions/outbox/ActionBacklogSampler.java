@@ -114,7 +114,8 @@ public class ActionBacklogSampler {
 
     private List<Outbox> outbox() {
         try {
-            return List.of(new Outbox(actions.backlog(kinds.names()), uncertainty.blockedWorkLanes()));
+            return List.of(
+                    new Outbox(actions.backlog(kinds.names().toArray(String[]::new)), uncertainty.blockedWorkLanes()));
         } catch (RuntimeException e) {
             failures.increment();
             throw e;

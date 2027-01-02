@@ -254,7 +254,9 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
                 () -> {
                     if (reason == ItemErasure.Reason.TOO_OLD)
                         retention.purgeWorkspaceBefore(workspace, Instant.ofEpochSecond(1_700_000_001));
-                    else channels.erase(workspace, "C-OLD", Instant.now(), EventSteps.untracked());
+                    else
+                        OrganizationJobs.workspace(workspace)
+                                .run(() -> channels.erase(workspace, "C-OLD", Instant.now(), EventSteps.untracked()));
                     return true;
                 },
                 "ORDER BY v.id FOR UPDATE");
@@ -506,8 +508,10 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
         var erased = runningDocument(connection);
         var kept = runningDocument(connection);
 
-        transactions.executeWithoutResult(status ->
-                modules.forEach(module -> module.eraseDocuments(connection.toRef(), List.of(itemId(erased)), reason)));
+        fixtureSql
+                .transactionsOf(workspace)
+                .executeWithoutResult(status -> modules.forEach(
+                        module -> module.eraseDocuments(connection.toRef(), List.of(itemId(erased)), reason)));
 
         assertThat(state(erased)).isEqualTo(tuple(stopped ? "CANCELLED" : "RUNNING", stopped));
         assertThat(state(kept)).isEqualTo(tuple("RUNNING", false));
@@ -538,7 +542,7 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
         var kept = running("slack.thread");
         for (var review : List.of(erased, kept)) readAndClosed(review);
 
-        transactions.executeWithoutResult(status -> {
+        fixtureSql.transactionsOf(workspace).executeWithoutResult(status -> {
             context.exclude(List.of(workspace));
             modules.forEach(module -> module.erase(
                     workspace, new ItemKind("slack.thread"), List.of(itemId(erased)), ItemErasure.Reason.REMOVED_HERE));
@@ -647,7 +651,7 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
     }
 
     private void erase(ErasedWork work, Runnable hold) {
-        transactions.executeWithoutResult(status -> {
+        fixtureSql.transactionsOf(workspace).executeWithoutResult(status -> {
             context.exclude(List.of(workspace));
             eraser.erase(workspace, work);
             hold.run();

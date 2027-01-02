@@ -36,8 +36,8 @@ public interface ToolRepositoryAccess {
     Set<Long> readByEveryCollaborator(
             Collection<Long> repositoryIds, long serverId, IdentityProviderType type, Set<Long> readers);
 
-    /** The proof of each monitored repository of every workspace, for the operator's gauges. */
-    List<MonitoredReadersProof> proofs();
+    /** The proof of each monitored repository of the workspace, for the operator's gauges. The caller binds it. */
+    List<MonitoredReadersProof> proofs(long workspaceId);
 
     /**
      * Ends each proof of this connection that an earlier access gave, with its listed readers. A proof of the current

@@ -83,6 +83,9 @@ class ConnectionProblemActionIntegrationTest extends OfferedToolsIntegrationTest
 
     @BeforeEach
     void setUp() {
+        connections = fixtureSql.asWorkspaceCaller(connections);
+        projects = fixtureSql.asWorkspaceCaller(projects);
+        connectionProblemService = fixtureSql.asWorkspaceCaller(connectionProblemService);
         reset(outline);
         String suffix = UUID.randomUUID().toString();
         workspace = createWorkspaceFor("problem-" + suffix);

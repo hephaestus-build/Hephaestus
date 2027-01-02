@@ -55,13 +55,16 @@ import tools.jackson.databind.json.JsonMapper;
 class UsageDataCatalogDatabaseTest {
     private static SourceItems sources(NamedParameterJdbcTemplate jdbc) {
         var client = JdbcClient.create(jdbc);
+        var places = new InPlaceActorPlaces(jdbc.getJdbcOperations());
         return new SourceItemsAdapter(
-                client, new OutlineDocumentImportsAdapter(client), new SlackThreadImports(client));
+                client, new OutlineDocumentImportsAdapter(client), new SlackThreadImports(client, places), places);
     }
 
     /** The request in the history fixture has work below it that is no longer selected. Select it through the same connection. */
     private static List<Long> reviewedSources(NamedParameterJdbcTemplate jdbc) {
-        var source = Objects.requireNonNull(jdbc.getJdbcTemplate().getDataSource());
+        // The fixtures take a plain DriverManagerDataSource for the connection of a schema owner and skip it.
+        var source = new DelegatingDataSource(
+                Objects.requireNonNull(jdbc.getJdbcTemplate().getDataSource()));
         new TransactionTemplate(new DataSourceTransactionManager(source)).executeWithoutResult(tx -> {
             var below = WorkFixtures.supply(992101, 992700, new ItemKind(ItemKind.GITHUB_ISSUE), "119", 4L);
             assertThat(below.itemId()).isEqualTo(5L);
@@ -76,7 +79,7 @@ class UsageDataCatalogDatabaseTest {
         var dataSource = new DelegatingDataSource(PracticeDatabase.dataSource(database));
         var jdbc = new NamedParameterJdbcTemplate(dataSource);
         var sources = sources(jdbc);
-        var reviews = new ReviewPersonalSources(jdbc, sources);
+        var reviews = new ReviewPersonalSources(jdbc, sources, new InPlaceActorPlaces(jdbc.getJdbcOperations()));
         var reviewed = reviewedSources(jdbc);
         assertThat(reviews.reviewIds(null, reviewed, List.of(), List.of()))
                 .containsExactlyInAnyOrderElementsOf(reviewIds(111, 112, 113, 601, 602, 603, 604, 605, 606, 621));
@@ -119,7 +122,11 @@ class UsageDataCatalogDatabaseTest {
         var person = new PersonScope(992106L, List.of(), List.of(992103L));
 
         var products = products(jdbc, mapper);
-        var runtime = new UsageDataCatalog(jdbc, mapper, new ReviewPersonalSources(jdbc, sources(jdbc)));
+        var runtime = new UsageDataCatalog(
+                jdbc,
+                mapper,
+                new ReviewPersonalSources(jdbc, sources(jdbc), new InPlaceActorPlaces(jdbc.getJdbcOperations())),
+                new InPlaceActorPlaces(jdbc.getJdbcOperations()));
         var stores = new ArrayList<PersonDataContributor>(runtime.contributors());
         stores.addAll(products.contributors());
         stores.addAll(new ReviewPersonDataCatalog(jdbc, mapper, new InPlaceActorPlaces(jdbc.getJdbcOperations()))
@@ -271,7 +278,11 @@ class UsageDataCatalogDatabaseTest {
 
     private static UsageDataCatalog catalog(NamedParameterJdbcTemplate jdbc, SourceItems sources) {
         var mapper = JsonMapper.builder().findAndAddModules().build();
-        return new UsageDataCatalog(jdbc, mapper, new ReviewPersonalSources(jdbc, sources));
+        return new UsageDataCatalog(
+                jdbc,
+                mapper,
+                new ReviewPersonalSources(jdbc, sources, new InPlaceActorPlaces(jdbc.getJdbcOperations())),
+                new InPlaceActorPlaces(jdbc.getJdbcOperations()));
     }
 
     private static List<UUID> reviewIds(Integer... numbers) {
@@ -296,7 +307,8 @@ class UsageDataCatalogDatabaseTest {
                 deliveries,
                 new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),
                 mock(ConversationContextLocks.class),
-                mock(OwnerScope.class));
+                mock(OwnerScope.class),
+                new InPlaceActorPlaces(jdbc.getJdbcOperations()));
     }
 
     private record Selected(PersonDataContributor store, PersonDataSelection selection) {}

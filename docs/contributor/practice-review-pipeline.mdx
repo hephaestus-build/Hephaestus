@@ -68,6 +68,7 @@ Also, an event on a draft starts no workflow.
 An admin can make a workflow from a practice of the workspace (`PUT /workflows/from-practices/{practiceKey}`).
 It is a version of the shipped package `own-practice`, which gets the text of the practice as data.
 Each new version of the practice makes a version of this workflow (`WorkflowSettings.onLearningEntryChanged`), until an admin edits it by hand.
+Each other workflow that names the practice gets a version with the same files, which asks by the new text.
 `WorkflowsInUse` leaves out a workflow while each practice that it asks about is archived.
 
 `ReviewReadinessEdge` then decides which of them run now:

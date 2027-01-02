@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceBoun
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import java.time.Instant;
-import java.util.Collection;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -85,12 +84,6 @@ class StoredWorkspaceSyncStates implements WorkspaceSyncStates, WorkspaceBoundPu
                 part == Part.ISSUE_DEPENDENCIES ? syncedAt : null,
                 part == Part.SUB_ISSUES ? syncedAt : null);
         if (changed != 1) throw new ConnectionEndedException(workspaceId);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public boolean anyAwaitsTeamSync(Collection<Long> workspaceIds, long serverId, Instant since) {
-        return states.anyAwaitsTeamSync(workspaceIds.toArray(Long[]::new), serverId, since);
     }
 
     /** The purge keeps the row of the workspace, so no foreign key removes its state. */

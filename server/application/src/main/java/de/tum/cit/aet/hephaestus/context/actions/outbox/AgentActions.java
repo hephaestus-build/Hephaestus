@@ -19,6 +19,7 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 public class AgentActions {
     private final ActionStore store;
+    private final ActionScope scope;
     private final ActionUncertainty uncertainty;
     private final ActionRestoreWrites restoreWrites;
 
@@ -36,18 +37,21 @@ public class AgentActions {
     /** Erases live and ended actions addressed to this exact provider identity in the workspace. */
     @Transactional(propagation = Propagation.MANDATORY)
     public int eraseRecipient(long workspaceId, PersonIdentity recipient) {
+        scope.keep(workspaceId);
         return store.eraseRecipient(workspaceId, recipient);
     }
 
     /** Erases a disconnected integration's live and ended effects in the caller's workspace transaction. */
     @Transactional(propagation = Propagation.MANDATORY)
     public int eraseKinds(long workspaceId, Collection<ActionKind> kinds) {
+        scope.keep(workspaceId);
         return store.eraseKinds(workspaceId, kinds);
     }
 
     /** Erases every live and ended effect of a removed workspace in the caller's transaction. */
     @Transactional(propagation = Propagation.MANDATORY)
     public int eraseWorkspace(long workspaceId) {
+        scope.keep(workspaceId);
         return store.eraseWorkspace(workspaceId);
     }
 
@@ -57,35 +61,41 @@ public class AgentActions {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void forgetEnded(long workspaceId, Collection<String> keys) {
+        scope.keep(workspaceId);
         store.forgetEnded(workspaceId, keys);
     }
 
     @Transactional(readOnly = true)
     public Optional<Long> subjectAccount(long workspaceId, UUID id) {
+        scope.keep(workspaceId);
         return store.subjectAccount(workspaceId, id);
     }
 
     /** The account of the newest action in this lane that names one. */
     @Transactional(readOnly = true)
     public Optional<Long> newestSubjectInLane(long workspaceId, String laneKey) {
+        scope.keep(workspaceId);
         return store.newestSubjectInLane(workspaceId, laneKey);
     }
 
     /** Whether an action in this lane is done whose key has {@code keyPart}. */
     @Transactional(readOnly = true)
     public boolean existsDoneInLane(long workspaceId, String laneKey, String keyPart) {
+        scope.keep(workspaceId);
         return store.existsDoneInLane(workspaceId, laneKey, keyPart);
     }
 
     /** The lease epoch of one action, which each claim raises: a domain proof names the claim that it serves. */
     @Transactional(readOnly = true)
     public Optional<Long> leaseEpoch(long workspaceId, UUID actionId) {
+        scope.keep(workspaceId);
         return store.leaseEpoch(workspaceId, actionId);
     }
 
     /** The actions of a workspace under these keys, by key. */
     @Transactional(readOnly = true)
     public Map<String, LaneAction> byKeys(long workspaceId, Collection<String> idempotencyKeys) {
+        scope.keep(workspaceId);
         return store.byKeys(workspaceId, idempotencyKeys);
     }
 
@@ -95,17 +105,19 @@ public class AgentActions {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean holds(ActionAttempt attempt) {
-        return store.holds(attempt.id(), attempt.epoch());
+        return store.holds(attempt.workspaceId(), attempt.id(), attempt.epoch());
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean writeStarted(long workspaceId, ActionAttempt attempt) {
+        scope.keep(workspaceId);
         return store.writeStarted(workspaceId, attempt.id(), attempt.epoch());
     }
 
     /** The newest action of one owner, when multiple owners share an execution lane. */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<LaneAction> newestWithKeyPrefix(long workspaceId, String prefix) {
+        scope.keep(workspaceId);
         return store.newestWithKeyPrefix(workspaceId, prefix);
     }
 
@@ -116,35 +128,41 @@ public class AgentActions {
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<LaneAction> newestWithKeyPrefixExcept(
             long workspaceId, String prefix, String suffix, @Nullable Instant before) {
+        scope.keep(workspaceId);
         return store.newestWithKeyPrefixExcept(workspaceId, prefix, suffix, before);
     }
 
     /** {@link #newestWithKeyPrefix} of many owners in one read. */
     @Transactional(propagation = Propagation.MANDATORY)
     public List<LaneAction> newestWithKeyPrefixes(long workspaceId, Collection<String> prefixes) {
+        scope.keep(workspaceId);
         return store.newestWithKeyPrefixes(workspaceId, prefixes);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<UUID> unresolvedWithKeyPrefix(long workspaceId, String prefix) {
+        scope.keep(workspaceId);
         return uncertainty.unresolvedWithKeyPrefix(workspaceId, prefix);
     }
 
     /** The delivery key of the action, which the copies it planned carry in their stored markers. */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<String> deliveryKey(long workspaceId, UUID id) {
+        scope.keep(workspaceId);
         return uncertainty.deliveryKey(workspaceId, id);
     }
 
     /** What the action was asked to send, as JSON, so that its owner can look for it at the provider. */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<String> payload(long workspaceId, UUID id) {
+        scope.keep(workspaceId);
         return uncertainty.payload(workspaceId, id);
     }
 
     /** Records proof or an explicit reconciliation without changing the original outcome. */
     @Transactional
     public boolean resolveUncertainty(long workspaceId, UUID id, UncertaintyResolution resolution) {
+        scope.keep(workspaceId);
         return uncertainty.resolveUncertainty(workspaceId, id, resolution);
     }
 
@@ -154,14 +172,15 @@ public class AgentActions {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public int resolveErased(long workspaceId, Collection<String> prefixes) {
+        scope.keep(workspaceId);
         return uncertainty.resolveErased(workspaceId, prefixes);
     }
 
     /**
      * Moves every action of an unclaimed account to the account that claims it. A pending action still runs, a started
      * write keeps the proof that it may have reached its provider, and an ended action keeps its history. The rows are
-     * locked in id order before they move, the order in which the restore barrier locks them, so those two never wait for
-     * each other in a cycle.
+     * locked by workspace and then by id, those of no workspace last. The restore barrier locks them in this order too,
+     * so those two never wait for each other in a cycle.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void absorbAccount(long claimedAccountId, long unclaimedAccountId) {
@@ -177,12 +196,14 @@ public class AgentActions {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<RestoreCopy> lockCopyForRestore(long workspaceId, UUID id, long accountId) {
+        scope.keep(workspaceId);
         return restoreWrites.lockCopyForRestore(workspaceId, id, accountId);
     }
 
     /** Called under the original copy's action lock while a replacement is queued. */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean replaceUnstartedCopy(long workspaceId, UUID id) {
+        scope.keep(workspaceId);
         return restoreWrites.replaceUnstartedCopy(workspaceId, id);
     }
 
@@ -196,12 +217,14 @@ public class AgentActions {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Withdrawal withdraw(long workspaceId, String laneKey) {
+        scope.keep(workspaceId);
         return store.withdraw(workspaceId, laneKey);
     }
 
     /** {@link #withdraw} for the actions of one owner, when multiple owners share an execution lane. */
     @Transactional(propagation = Propagation.MANDATORY)
     public Withdrawal withdrawWithKeyPrefix(long workspaceId, String prefix) {
+        scope.keep(workspaceId);
         return store.withdrawWithKeyPrefix(workspaceId, prefix);
     }
 }

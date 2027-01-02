@@ -75,37 +75,60 @@ class CheckAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
         var claiming = new AtomicInteger();
         var organization = OrganizationContext.current().orElseThrow();
         try (var executor = Executors.newSingleThreadExecutor()) {
-            var move = Objects.requireNonNull(transactions.execute(status -> {
-                // Hold just the review. The first statement of the Reviews contributor must wait here.
-                int holder = Objects.requireNonNull(jdbc.queryForObject(
-                        "SELECT pg_backend_pid() FROM review WHERE id=? AND workspace_id=? FOR UPDATE",
-                        Integer.class,
-                        link.review(),
-                        link.workspace()));
-                var pending = executor.submit(() -> organization
-                        .bind()
-                        .run(() -> transactions.executeWithoutResult(tx -> {
-                            claiming.set(Objects.requireNonNull(
-                                    jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
-                            absorption.absorbUnclaimed(claim);
-                        })));
-                await().pollInSameThread()
-                        .atMost(Duration.ofSeconds(15))
-                        .until(() -> claiming.get() != 0
-                                && Boolean.TRUE.equals(jdbc.queryForObject(
-                                        "SELECT ? = ANY(pg_blocking_pids(?))", Boolean.class, holder, claiming.get())));
-                assertThat(owner(link)).isEqualTo(link.source());
-                assertThat(jdbc.queryForList(
-                                "SELECT id FROM account WHERE id IN (?, ?) FOR NO KEY UPDATE SKIP LOCKED",
-                                Long.class,
-                                link.source(),
-                                link.target()))
-                        .isEmpty();
-                return pending;
-            }));
+            var move = Objects.requireNonNull(fixtureSql
+                    .transactionsOf(link.workspace())
+                    .execute(status -> {
+                        // Hold just the review. The first statement of the Reviews contributor must wait here.
+                        int holder = Objects.requireNonNull(jdbc.queryForObject(
+                                "SELECT pg_backend_pid() FROM review WHERE id=? AND workspace_id=? FOR UPDATE",
+                                Integer.class,
+                                link.review(),
+                                link.workspace()));
+                        var pending = executor.submit(() -> organization
+                                .bind()
+                                .run(() -> transactions.executeWithoutResult(tx -> {
+                                    claiming.set(Objects.requireNonNull(
+                                            jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+                                    absorption.absorbUnclaimed(claim);
+                                })));
+                        await().pollInSameThread()
+                                .atMost(Duration.ofSeconds(15))
+                                .until(() -> claiming.get() != 0
+                                        && Boolean.TRUE.equals(jdbc.queryForObject(
+                                                "SELECT ? = ANY(pg_blocking_pids(?))",
+                                                Boolean.class,
+                                                holder,
+                                                claiming.get())));
+                        assertThat(owner(link)).isEqualTo(link.source());
+                        assertThat(jdbc.queryForList(
+                                        "SELECT id FROM account WHERE id IN (?, ?) FOR NO KEY UPDATE SKIP LOCKED",
+                                        Long.class,
+                                        link.source(),
+                                        link.target()))
+                                .isEmpty();
+                        return pending;
+                    }));
             move.get(30, TimeUnit.SECONDS);
         }
         assertThat(owner(link)).isEqualTo(link.target());
+    }
+
+    @Test
+    void shouldMoveTheChecksOfEveryWorkspace() {
+        var link = link(Account.Status.UNCLAIMED, Account.Status.ACTIVE);
+        var second = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("second-" + UUID.randomUUID()));
+        var check = fixtures.check(
+                fixtures.work(second, "second-check", "slack.thread", 2L), link.source(), "In another workspace");
+
+        absorption.absorbUnclaimed(verifiedClaim(link.target(), link.source(), link.identity()));
+
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForList(
+                                "SELECT about_account_id FROM review_check WHERE id IN (?,?)",
+                                Long.class,
+                                link.check(),
+                                check.getId()))
+                .containsExactly(link.target(), link.target());
     }
 
     @ParameterizedTest

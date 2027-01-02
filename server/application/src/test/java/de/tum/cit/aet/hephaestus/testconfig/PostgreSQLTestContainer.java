@@ -476,14 +476,16 @@ public final class PostgreSQLTestContainer {
     }
 
     /**
-     * A privilege that only tests give the application role. A fixture writes rows that the triggers and foreign keys
-     * would refuse, in the test's own transaction, with {@code SET LOCAL session_replication_role = replica}.
+     * Privileges that only tests give the roles of the application and the schema. A fixture writes rows that the
+     * triggers and foreign keys would refuse, in the test's own transaction, with {@code SET LOCAL
+     * session_replication_role = replica}. A fixture of the owner also sees that a statement of the application waits.
      */
     private static void grantTestFixtures(PostgreSQLContainer postgres) {
         try (Connection connection = DriverManager.getConnection(
                         postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
                 Statement statement = connection.createStatement()) {
-            statement.execute("GRANT SET ON PARAMETER session_replication_role TO " + APP_USER);
+            statement.execute("GRANT SET ON PARAMETER session_replication_role TO " + APP_USER + ", " + OWNER_USER);
+            statement.execute("GRANT pg_read_all_stats TO " + OWNER_USER);
         } catch (SQLException exception) {
             throw new IllegalStateException("Failed to grant the test fixtures", exception);
         }

@@ -8,6 +8,8 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.StoredGauges;
 import io.micrometer.core.instrument.Tags;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
@@ -24,12 +26,17 @@ public class ReviewModelToolChoiceGauge {
 
     private final WorkspaceModelAssignmentRepository assignments;
     private final Workspaces activeWorkspaces;
+    private final ModelWorkspaces modelWorkspaces;
 
     /** @param instance whether the instance provides the model */
-    private record UnforcedModel(boolean instance, boolean unknown) {}
+    private record UnforcedModel(boolean instance, long id, boolean unknown) {}
 
     ReviewModelToolChoiceGauge(
-            WorkspaceModelAssignmentRepository assignments, Workspaces activeWorkspaces, StoredGauges gauges) {
+            WorkspaceModelAssignmentRepository assignments,
+            Workspaces activeWorkspaces,
+            ModelWorkspaces modelWorkspaces,
+            StoredGauges gauges) {
+        this.modelWorkspaces = modelWorkspaces;
         this.assignments = assignments;
         this.activeWorkspaces = activeWorkspaces;
         var models = gauges.rows(METRIC, this::unforced);
@@ -44,25 +51,36 @@ public class ReviewModelToolChoiceGauge {
                                 "state",
                                 unknown ? "unknown" : "unsupported"),
                         all -> all.stream()
-                                .filter(new UnforcedModel(instance, unknown)::equals)
+                                .filter(model -> model.instance() == instance && model.unknown() == unknown)
                                 .count());
             }
         }
     }
 
     private List<UnforcedModel> unforced() {
-        List<Long> teams = activeWorkspaces.active().stream()
+        // The active team workspaces are those whose models the start pass tests. Several can use one shared model.
+        Set<Long> teams = activeWorkspaces.active().stream()
                 .filter(workspace -> !workspace.personal())
                 .map(WorkspaceFacts::id)
+                .collect(Collectors.toSet());
+        return modelWorkspaces
+                .collect(workspaceId -> teams.contains(workspaceId) ? unforced(workspaceId) : List.<UnforcedModel>of())
+                .stream()
+                .distinct()
                 .toList();
+    }
+
+    private List<UnforcedModel> unforced(long workspaceId) {
+        var purpose = ModelPurpose.PRACTICE_REVIEW;
         return Stream.concat(
-                        unforced(true, assignments.findUnforcedInstanceModels(ModelPurpose.PRACTICE_REVIEW, teams)),
-                        unforced(false, assignments.findUnforcedWorkspaceModels(ModelPurpose.PRACTICE_REVIEW, teams)))
+                        unforced(true, assignments.findUnforcedInstanceModels(purpose, workspaceId)),
+                        unforced(false, assignments.findUnforcedWorkspaceModels(purpose, workspaceId)))
                 .toList();
     }
 
     private static Stream<UnforcedModel> unforced(
             boolean instance, List<WorkspaceModelAssignmentRepository.UnforcedModel> models) {
-        return models.stream().map(model -> new UnforcedModel(instance, model.getForcedToolChoice() == null));
+        return models.stream()
+                .map(model -> new UnforcedModel(instance, model.getId(), model.getForcedToolChoice() == null));
     }
 }

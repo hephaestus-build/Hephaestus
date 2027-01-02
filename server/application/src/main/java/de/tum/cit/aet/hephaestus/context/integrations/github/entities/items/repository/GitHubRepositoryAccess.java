@@ -58,8 +58,8 @@ class GitHubRepositoryAccess implements ToolRepositoryAccess {
     }
 
     @Override
-    public List<MonitoredReadersProof> proofs() {
-        return monitors.findReadersProofs();
+    public List<MonitoredReadersProof> proofs(long workspaceId) {
+        return monitors.findReadersProofs(workspaceId);
     }
 
     @Override

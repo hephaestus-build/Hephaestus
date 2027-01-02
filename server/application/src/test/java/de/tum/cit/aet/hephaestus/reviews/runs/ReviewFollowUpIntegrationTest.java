@@ -55,6 +55,7 @@ class ReviewFollowUpIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
     @BeforeEach
     void workWithAnOccasion() {
+        reviews = fixtureSql.asWorkspaceCaller(reviews);
         scenario = data.scenario();
         workspace = scenario.workspace().getId();
         person = Objects.requireNonNull(scenario.account().getId());

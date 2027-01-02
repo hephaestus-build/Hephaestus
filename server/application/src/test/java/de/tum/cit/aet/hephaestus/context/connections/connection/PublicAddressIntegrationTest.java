@@ -76,6 +76,8 @@ class PublicAddressIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @BeforeEach
     void anInstanceAdmin() {
+        connections = fixtureSql.asWorkspaceCaller(connections);
+        webhooks = fixtureSql.asWorkspaceCaller(webhooks);
         adminId = Objects.requireNonNull(persistInstanceAdmin("Address admin").getId());
     }
 

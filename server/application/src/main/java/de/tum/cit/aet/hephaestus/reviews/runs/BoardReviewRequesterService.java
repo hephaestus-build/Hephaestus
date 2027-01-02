@@ -37,8 +37,8 @@ class BoardReviewRequesterService implements BoardReviewRequesters {
     }
 
     @Override
+    @WorkspaceAgnostic("The privacy operation binds the workspace that the query reads")
     @Transactional(readOnly = true)
-    @WorkspaceAgnostic("A person's export and erasure span workspaces")
     public List<UUID> reviewsOf(long accountId) {
         return reviews.findBoardReviewsOf(accountId);
     }

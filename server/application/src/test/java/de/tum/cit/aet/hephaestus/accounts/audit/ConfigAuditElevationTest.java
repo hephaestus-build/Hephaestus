@@ -55,7 +55,13 @@ class ConfigAuditElevationTest extends BaseUnitTest {
 
         var settings = mock(ConfigAuditEventRepository.class);
         var recorder = new ConfigAuditRecorder(
-                settings, new AccountAuditCaller(), Clock.systemUTC(), elevation, Optional.empty(), Optional.empty());
+                settings,
+                new AccountAuditCaller(),
+                Clock.systemUTC(),
+                elevation,
+                Optional.empty(),
+                Optional.empty(),
+                ConfigAuditRecorderTest.scopes());
         var snapshot = new Snapshot("Review");
         TransactionSynchronizationManager.setActualTransactionActive(true);
         recorder.record(

@@ -31,6 +31,7 @@ import tools.jackson.databind.ObjectMapper;
 public class RestoreBarrierReport {
 
     private final RestoreBarrierRepository barrier;
+    private final RestoreCheckStore store;
     private final OrganizationJobs organizations;
     private final ObjectMapper mapper;
 
@@ -171,15 +172,15 @@ public class RestoreBarrierReport {
 
     private List<RestoreHeldSendsDTO> held(Instant heldSince) {
         String organization = OrganizationJobs.requireCurrent().host();
-        return barrier.countMarked(heldSince).stream()
+        return store.countMarked(heldSince).stream()
                 .map(count -> {
-                    String operation = count.getOperation();
+                    String operation = count.what().operation();
                     return new RestoreHeldSendsDTO(
                             organization,
-                            count.getKind(),
+                            count.what().kind(),
                             operation == null ? null : FeedbackSendAction.valueOf(operation),
-                            Outcome.valueOf(count.getOutcome()),
-                            count.getSends());
+                            Outcome.valueOf(count.what().outcome()),
+                            count.sends());
                 })
                 .toList();
     }

@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.ai.models.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.ai.models.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.ai.models.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.ai.models.spi.UsagePricingState;
+import de.tum.cit.aet.hephaestus.ai.usage.LedgerCaller;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEvent;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.ai.usage.UsageSourceType;
@@ -108,8 +109,10 @@ class WorkspaceAiPurgeIntegrationTest extends BaseIntegrationTest {
         assertThat(grantRepository.existsByIdModelIdAndIdWorkspaceId(sharedModel.getId(), otherWorkspace.getId()))
                 .isTrue();
 
-        assertThat(usageRepository.findById(purgedUsage)).isPresent();
-        assertThat(usageRepository.findById(otherUsage)).isPresent();
+        assertThat(LedgerCaller.stored(usageRepository, purgedWorkspace.getId(), purgedUsage))
+                .containsExactly(purgedUsage);
+        assertThat(LedgerCaller.stored(usageRepository, otherWorkspace.getId(), otherUsage))
+                .containsExactly(otherUsage);
         assertThat(instanceModelRepository.findById(sharedModel.getId())).isPresent();
     }
 
@@ -164,7 +167,7 @@ class WorkspaceAiPurgeIntegrationTest extends BaseIntegrationTest {
         usage.setStartedAt(usage.getOccurredAt());
         usage.setPricingState(UsagePricingState.UNPRICED);
         usage.setFundingSource(UsageFundingSource.WORKSPACE);
-        usageRepository.save(usage);
+        LedgerCaller.save(usageRepository, usage);
 
         return usage.getId();
     }

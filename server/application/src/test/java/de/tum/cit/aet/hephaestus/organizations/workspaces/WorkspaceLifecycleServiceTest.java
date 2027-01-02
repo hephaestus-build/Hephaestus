@@ -414,6 +414,7 @@ class WorkspaceLifecycleServiceTest extends BaseUnitTest {
                 mock(AuditLog.class),
                 journal,
                 mock(PersonalSpaceErasureScope.class),
+                mock(),
                 mock());
     }
 }

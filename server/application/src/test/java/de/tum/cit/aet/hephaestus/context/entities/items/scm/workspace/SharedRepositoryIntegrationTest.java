@@ -295,10 +295,11 @@ class SharedRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .getId();
         choose(second);
         String setting = "UPDATE repository_connection SET paused_at=now() WHERE workspace_id=" + id;
-        assertThatThrownBy(() -> server.queryForList("SELECT * FROM repository_connection WHERE workspace_id=?", id))
+        assertThatThrownBy(() -> fixtureSql.read(
+                        rows -> rows.queryForList("SELECT * FROM repository_connection WHERE workspace_id=?", id)))
                 .isInstanceOf(PermissionDeniedDataAccessException.class)
                 .hasStackTraceContaining("no workspace is bound");
-        assertThatThrownBy(() -> server.update(setting))
+        assertThatThrownBy(() -> fixtureSql.write(rows -> rows.update(setting)))
                 .isInstanceOf(PermissionDeniedDataAccessException.class)
                 .hasStackTraceContaining("no workspace is bound");
         assertThat(bound(other, setting)).isZero();

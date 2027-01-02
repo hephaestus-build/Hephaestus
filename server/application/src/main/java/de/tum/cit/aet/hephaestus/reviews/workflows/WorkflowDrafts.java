@@ -181,7 +181,7 @@ public class WorkflowDrafts {
                 || edit.revision() != state.draftRevision()
                 || !state.practices().equals(edit.bases())) return false;
         var files = edit.files();
-        var digest = WorkflowFiles.digest(new TreeMap<>(files));
+        var digest = criteria.digest(ws, files);
         var stored = versions.findByWorkspaceIdAndWorkflowKeyAndDigest(ws, key, digest)
                 .orElseGet(() -> versions.saveAndFlush(new WorkflowVersion(
                         ws,

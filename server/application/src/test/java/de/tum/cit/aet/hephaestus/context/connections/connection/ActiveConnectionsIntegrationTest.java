@@ -27,11 +27,10 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Every provider call asks which connection it uses, so each answer is one read. A question about the settings alone
@@ -69,8 +68,15 @@ class ActiveConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
     @Autowired
     private WorkspaceRepository workspaces;
 
-    @Autowired
-    private PlatformTransactionManager transactions;
+    /** Each call of this test binds the workspace that it names, as its request or job does. */
+    @BeforeEach
+    void bindEachCall() {
+        sources = fixtureSql.asWorkspaceCaller(sources);
+        connectionStatus = fixtureSql.asWorkspaceCaller(connectionStatus);
+        recorded = fixtureSql.asWorkspaceCaller(recorded);
+        credentials = fixtureSql.asWorkspaceCaller(credentials);
+        connections = fixtureSql.asWorkspaceCaller(connections);
+    }
 
     @Test
     void shouldReadTheConnectionAndItsTokenInTwoReadsWithoutPrintingTheToken() {
@@ -190,7 +196,7 @@ class ActiveConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
         Workspace workspace = workspace("source-unreadable");
         unreadable(gitLab(workspace));
 
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+        fixtureSql.transactionsOf(workspace.getId()).executeWithoutResult(status -> {
             assertThatThrownBy(() -> credentialOf(workspace)).isInstanceOf(CredentialUnreadableException.class);
             var ended = sources.findActive(workspace.getId()).orElseThrow().fencingToken();
             assertThatThrownBy(() -> credentials.follow(

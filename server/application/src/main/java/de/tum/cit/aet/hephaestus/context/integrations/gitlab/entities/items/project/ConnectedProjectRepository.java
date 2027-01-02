@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.pro
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -114,14 +113,25 @@ public interface ConnectedProjectRepository extends JpaRepository<ConnectedProje
             """)
     List<KeptRow> findKept(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
 
-    @WorkspaceAgnostic("A correction of a commit reaches every workspace that connects its project, by GitLab's id")
+    record ActiveScope(long workspaceId, long connectionId, long nativeId) {}
+
+    @WorkspaceAgnostic("The identity job needs the keys of the workspaces that can read a repository")
+    @NativeQuery("""
+            SELECT m.workspace_id, m.connection_id, n.native_id
+            FROM unnest(CAST(:nativeIds AS bigint[])) n(native_id)
+            CROSS JOIN LATERAL gitlab.connections_of_project(:serverId, n.native_id) m
+            JOIN public.connection_places('GITLAB') c USING (workspace_id,connection_id)
+            WHERE c.state='ACTIVE' AND c.server_id=:serverId
+            ORDER BY workspace_id,connection_id,native_id
+            """)
+    List<ActiveScope> activeScopes(long serverId, Long[] nativeIds);
+
     @NativeQuery("""
             SELECT m.* FROM gitlab.connected_project m
-            JOIN public.active_connection s USING (workspace_id, connection_id, server_id)
-            WHERE m.server_id = :serverId AND m.native_id IN (:nativeIds)
+            JOIN public.active_connection s USING (workspace_id,connection_id,server_id)
+            WHERE m.workspace_id=:workspaceId AND m.server_id=:serverId AND m.native_id=:nativeId
             """)
-    List<ConnectedProject> findActiveByNativeIds(
-            @Param("serverId") long serverId, @Param("nativeIds") Collection<Long> nativeIds);
+    List<ConnectedProject> activeInWorkspace(long workspaceId, long serverId, long nativeId);
 
     interface CoveredRow {
         long getConnectedProjectId();
@@ -193,9 +203,8 @@ public interface ConnectedProjectRepository extends JpaRepository<ConnectedProje
 
     @WorkspaceAgnostic("The receiver fans out a verified event to each workspace that connects its project")
     @NativeQuery("""
-            SELECT DISTINCT m.workspace_id FROM gitlab.connected_project m
-            JOIN public.active_connection s USING (workspace_id, connection_id, server_id)
-            WHERE m.path_with_namespace = :path ORDER BY m.workspace_id
+            SELECT DISTINCT workspace_id FROM public.workspaces_following(:path, 'GITLAB')
+            ORDER BY workspace_id
             """)
     List<Long> findActiveWorkspaceIdsAt(@Param("path") String path);
 

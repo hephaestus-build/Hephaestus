@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.ai.models.LlmModelUnavailableException;
 import de.tum.cit.aet.hephaestus.ai.models.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.ai.models.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEventRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.InPlaceActorPlaces;
 import de.tum.cit.aet.hephaestus.platform.runtime.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.telemetry.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -33,6 +34,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.slf4j.MDC;
+import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -83,6 +85,7 @@ class LlmModelProbeGatewayTest extends BaseUnitTest {
                 restore,
                 WebClient.builder(),
                 mapper,
+                new InPlaceActorPlaces(mock(JdbcOperations.class)),
                 transactions);
     }
 

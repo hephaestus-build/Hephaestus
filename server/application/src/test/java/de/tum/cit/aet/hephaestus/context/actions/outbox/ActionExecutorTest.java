@@ -388,6 +388,10 @@ class ActionExecutorTest extends BaseUnitTest {
 
         verify(store).endStale(eq(ending), any());
         verify(store).claim(anyInt(), any());
+        verify(store, never()).deleteEnded(any());
+
+        executor.deleteEnded();
+        verify(store).deleteEnded(ActionExecutor.RETENTION);
     }
 
     /** An adapter's own records name the action; the caller's log context is back after the attempt. */

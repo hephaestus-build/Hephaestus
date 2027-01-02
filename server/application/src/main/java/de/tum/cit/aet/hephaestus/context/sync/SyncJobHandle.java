@@ -2,10 +2,12 @@ package de.tum.cit.aet.hephaestus.context.sync;
 
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncProgress;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DataAccessException;
@@ -36,6 +38,8 @@ public final class SyncJobHandle implements SyncExecutionHandle {
     }
 
     private final long jobId;
+    private final long workspaceId;
+    private final Optional<Long> organization = OrganizationContext.current().map(OrganizationContext::id);
     private final ProgressWriter writer;
 
     /**
@@ -83,7 +87,16 @@ public final class SyncJobHandle implements SyncExecutionHandle {
     @Nullable
     private SyncProgress warningDetail;
 
-    SyncJobHandle(long jobId, ProgressWriter writer, Clock clock) {
+    long workspaceId() {
+        return workspaceId;
+    }
+
+    boolean inCurrentOrganization() {
+        return organization.equals(OrganizationContext.current().map(OrganizationContext::id));
+    }
+
+    SyncJobHandle(long jobId, long workspaceId, ProgressWriter writer, Clock clock) {
+        this.workspaceId = workspaceId;
         this.jobId = jobId;
         this.writer = writer;
         this.clock = clock;

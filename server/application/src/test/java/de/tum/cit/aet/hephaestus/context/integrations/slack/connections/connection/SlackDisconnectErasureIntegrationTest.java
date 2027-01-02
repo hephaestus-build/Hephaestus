@@ -190,8 +190,13 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private FeedbackResponseRepository responses;
 
-    @Autowired
     private SlackMessageRepository messages;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void repositories(FixtureSql fixtures, SlackMessageRepository messages) {
+        this.messages = fixtures.asWorkspaceCaller(messages);
+    }
 
     @Autowired
     @FixtureSql.Rows
@@ -248,7 +253,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         erasures = fixtureSql.asCaller(erasures);
         sweeper = fixtureSql.asCaller(sweeper);
         replays = fixtureSql.asCaller(replays);
-        teams = fixtureSql.asCaller(teams);
+        teams = fixtureSql.asWorkspaceCaller(teams);
         history = fixtureSql.asCaller(history);
         checks = fixtureSql.asCaller(checks);
         responses = fixtureSql.asCaller(responses);
@@ -296,7 +301,8 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
     private long failed(long workspace, String subject) {
         long id = StoredEventHandling.leased(eventStore, jdbcTemplate, workspace, subject);
-        assertThat(eventStore.dead(id, 1, "Failure", Duration.ZERO)).isTrue();
+        assertThat(OrganizationJobs.workspace(workspace).call(() -> eventStore.dead(id, 1, "Failure", Duration.ZERO)))
+                .isTrue();
         return id;
     }
 
@@ -828,7 +834,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 "UPDATE connection SET erase_after = ? WHERE id = ?", Timestamp.from(date), connection.getId());
 
         // The person connects just before the date, and the date passes before that commits.
-        var reconnect = HeldTransaction.holdIn(transactions, jdbcTemplate, this::reconnect);
+        var reconnect = HeldTransaction.holdIn(fixtureSql.transactionsOf(workspaceId), jdbcTemplate, this::reconnect);
         await().until(() -> Instant.now().isAfter(date));
         var pass = CompletableFuture.runAsync(OrganizationJobs.capture(sweeper::sweepNow));
         reconnect.commitAfter(pass, () -> assertThat(pass).isNotDone());
@@ -875,7 +881,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRollBackTheRemovalAndItsDateTogether() {
         ThreadCheck conversation = seedConversation();
-        transactions.executeWithoutResult(status -> {
+        fixtureSql.transactionsOf(workspaceId).executeWithoutResult(status -> {
             uninstall(TEAM, "app_uninstalled", "EvRollback");
             assertThat(stored().getEraseAfter()).isNotNull();
             status.setRollbackOnly();

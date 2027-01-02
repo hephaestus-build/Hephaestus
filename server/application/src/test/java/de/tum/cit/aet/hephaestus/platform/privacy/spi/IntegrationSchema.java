@@ -156,18 +156,14 @@ public record IntegrationSchema(JdbcTemplate jdbc) {
                 .containsExactlyInAnyOrderElementsOf(expected);
     }
 
-    /** A policy can read the workspace once for the statement, in a subquery. It is the same condition. */
+    /** A policy calls its function in a subquery, once for the statement. OrganizationPolicyDatabaseTest requires it. */
     private static @Nullable String unwrapped(@Nullable String condition) {
-        return condition == null
-                ? null
-                : condition.replace("( SELECT required_workspace() AS required_workspace)", "required_workspace()");
+        return condition == null ? null : condition.replaceAll("\\( SELECT ([a-z_]+)\\(\\) AS \\1\\)", "$1()");
     }
 
     public void checkPolicies(IntegrationTable table, String tool) {
-        checkPolicies(table, tool, "(workspace_id = required_workspace())");
-    }
-
-    public void checkPolicies(IntegrationTable table, String tool, String workspace) {
+        boolean person = table.parts().stream().anyMatch(IntegrationRows.Role.class::isInstance);
+        String workspace = "(workspace_id = " + (person ? "workspace_or_person()" : "required_workspace()") + ")";
         var expected = new ArrayList<Policy>();
         expected.add(new Policy("*", workspace, workspace));
         for (var part : table.parts()) {

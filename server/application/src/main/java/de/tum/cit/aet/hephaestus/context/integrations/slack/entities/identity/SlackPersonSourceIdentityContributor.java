@@ -6,6 +6,8 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.PersonSourceScope;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourcePeople;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.consent.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
@@ -23,9 +25,11 @@ import org.springframework.stereotype.Component;
 
 @Component
 @RequiredArgsConstructor
+@OwnerScope.StoredOwnerOperation
 class SlackPersonSourceIdentityContributor implements SourcePeople.Indexed {
     private final SlackThreadRepository repository;
     private final SlackParticipantConsentRepository consent;
+    private final ActorPlaces places;
 
     @Override
     public Map<ItemRef, Long> selectedSources(long workspaceId, List<ItemRef> items) {
@@ -66,10 +70,13 @@ class SlackPersonSourceIdentityContributor implements SourcePeople.Indexed {
     @Override
     public List<Long> sourceIds(PersonScope person) {
         Set<Long> ids = new TreeSet<>();
-        for (var identity : person.identities()) {
-            if (identity.teamId() != null)
-                ids.addAll(repository.findPersonSourceIds(identity.serverId(), identity.subject(), identity.teamId()));
-        }
+        places.inOwnWorkspaces(workspace -> {
+            for (var identity : person.identities()) {
+                if (identity.teamId() != null)
+                    ids.addAll(repository.findPersonSourceIds(
+                            workspace, identity.serverId(), identity.subject(), identity.teamId()));
+            }
+        });
         return List.copyOf(ids);
     }
 

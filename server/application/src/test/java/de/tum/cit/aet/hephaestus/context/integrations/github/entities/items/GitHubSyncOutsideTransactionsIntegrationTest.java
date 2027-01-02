@@ -1194,9 +1194,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
     private void deleteUnclaimedTeamsOnDay(int day) {
         fixtureSql.first().bind().run(() -> {
             var job = new UnclaimedTeamRetentionJob(
-                    context.getBean(TeamRepository.class),
-                    context.getBean(WorkspaceSyncStates.class),
-                    Clock.offset(Clock.systemUTC(), Duration.ofDays(day)));
+                    context.getBean(TeamRepository.class), Clock.offset(Clock.systemUTC(), Duration.ofDays(day)));
             new TransactionTemplate(transactionManager).executeWithoutResult(status -> job.deleteUnclaimed());
         });
     }

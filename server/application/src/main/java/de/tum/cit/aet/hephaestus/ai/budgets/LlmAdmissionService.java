@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.ai.models.WorkspaceLlmModelRepository;
 import de.tum.cit.aet.hephaestus.ai.models.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.ai.models.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.ai.models.spi.UsagePricingState;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import java.math.BigDecimal;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -25,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** Revalidates a binding and freezes its authoritative catalog price before provider work begins. */
 @Service
 @RequiredArgsConstructor
+@OwnerScope.StoredOwnerOperation
 public class LlmAdmissionService {
 
     private final LlmModelResolver resolver;
@@ -32,10 +34,12 @@ public class LlmAdmissionService {
     private final LlmModelPriceRepository priceRepository;
     private final LlmModelRepository modelRepository;
     private final WorkspaceLlmModelRepository workspaceModelRepository;
+    private final OwnerScope owners;
 
     /** Admit a per-purpose binding: row-lock it (against activation/reprice) and freeze its price. */
     @Transactional
     public AdmittedLlmModel admit(WorkspaceModelAssignment binding) {
+        owners.keepWorkspaceJob(binding.getWorkspaceId());
         WorkspaceModelAssignment locked = binding.getId() != null
                 ? bindingRepository
                         .findByWorkspaceIdAndIdForUpdate(binding.getWorkspaceId(), binding.getId())
@@ -51,6 +55,7 @@ public class LlmAdmissionService {
      */
     @Transactional
     public Optional<AdmittedLlmModel> admitIfAvailable(WorkspaceModelAssignment binding) {
+        owners.keepWorkspaceJob(binding.getWorkspaceId());
         WorkspaceModelAssignment locked = binding.getId() != null
                 ? bindingRepository
                         .findByWorkspaceIdAndIdForUpdate(binding.getWorkspaceId(), binding.getId())
@@ -127,6 +132,7 @@ public class LlmAdmissionService {
         }
         Long workspaceId = ref.workspaceId();
         if (ref.scope() == UsageFundingSource.WORKSPACE && workspaceId != null) {
+            owners.keepWorkspaceJob(workspaceId);
             var model = workspaceModelRepository
                     .findByIdAndWorkspaceIdForUpdate(modelId, workspaceId)
                     .orElseThrow(LlmAdmissionService::modelUnavailable);

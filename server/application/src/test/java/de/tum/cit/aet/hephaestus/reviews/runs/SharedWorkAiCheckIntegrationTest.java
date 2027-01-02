@@ -52,6 +52,7 @@ class SharedWorkAiCheckIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         course = data.scenario();
         workspace = Objects.requireNonNull(course.workspace().getId());
+        byDefault = fixtureSql.asWorkspaceCaller(byDefault);
     }
 
     /**
@@ -101,9 +102,9 @@ class SharedWorkAiCheckIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldPassOnAFailureOfTheRuleInsteadOfAnswering() {
         UUID review = boardReview();
-        var check = new SharedWorkAiCheckService(reviews, id -> {
+        var check = fixtureSql.asWorkspaceCaller(new SharedWorkAiCheckService(reviews, id -> {
             throw new IllegalStateException("The rule cannot be read");
-        });
+        }));
 
         assertThatThrownBy(() -> check.permits(workspace, review)).hasMessage("The rule cannot be read");
     }
@@ -120,7 +121,7 @@ class SharedWorkAiCheckIntegrationTest extends BaseIntegrationTest {
             asked.add(id);
             return List.of(permitted).contains(id);
         };
-        return new SharedWorkAiCheckService(reviews, rule);
+        return fixtureSql.asWorkspaceCaller(new SharedWorkAiCheckService(reviews, rule));
     }
 
     private void boardReviews(long workspaceId, boolean on) {

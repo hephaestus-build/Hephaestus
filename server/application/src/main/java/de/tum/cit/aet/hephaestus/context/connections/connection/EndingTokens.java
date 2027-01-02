@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConne
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -23,24 +24,24 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class EndingTokens implements PastedTokenHolders {
     private final ConnectionRepository connections;
+    private final ConnectionsOfOrganization organization;
     private final CredentialReader credentials;
     private final RemovalCredentials removals;
 
     /** False also while nobody knows whose token it is, or while the token of another connection cannot be compared. */
     @Transactional(readOnly = true)
-    public boolean endsWith(long connectionId, IntegrationKind kind, ConnectionConfig config) {
+    public boolean endsWith(long workspaceId, long connectionId, IntegrationKind kind, ConnectionConfig config) {
         var metadata = config.tokenMetadata();
         if (metadata == null || !Boolean.TRUE.equals(metadata.issuedToBot())) return false;
-        StoredToken own = connections.findStoredTokens(kind.name()).stream()
+        StoredToken own = connections.findStoredTokens(workspaceId, kind.name()).stream()
                 .filter(holder -> holder.getId() == connectionId)
                 .findFirst()
                 .orElse(null);
         String digest = own == null ? null : credentials.readTokenDigest(kind, own);
         return own != null
                 && digest != null
-                && connections.findNeededTokens(kind.name(), Set.of(connectionId)).stream()
-                        .filter(other -> other.getId() != connectionId)
-                        .noneMatch(other -> canHold(other, kind, own.getOrigin(), digest));
+                && !isNeeded(
+                        kind, Set.of(connectionId), other -> other.getId() != connectionId, own.getOrigin(), digest);
     }
 
     /**
@@ -65,8 +66,16 @@ class EndingTokens implements PastedTokenHolders {
         Set<Long> ended =
                 owners.stream().map(WorkspaceConnectionRef::connectionId).collect(Collectors.toSet());
         // An owner that is active again counts: a server that does not know this removal can have connected it.
-        return connections.findNeededTokens(token.kind().name(), ended).stream()
-                .anyMatch(holder -> canHold(holder, token.kind(), token.origin(), digest));
+        return isNeeded(token.kind(), ended, _ -> true, token.origin(), digest);
+    }
+
+    private boolean isNeeded(
+            IntegrationKind kind, Set<Long> owners, Predicate<StoredToken> counts, String origin, String digest) {
+        return organization.any(
+                kind,
+                workspace -> connections.findNeededTokens(workspace, kind.name(), owners).stream()
+                        .filter(counts)
+                        .anyMatch(holder -> canHold(holder, kind, origin, digest)));
     }
 
     /**

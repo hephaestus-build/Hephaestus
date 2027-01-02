@@ -108,6 +108,8 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 			runs: "workRun",
 		},
 	],
+	// Only a trial shows the evidence that a run read.
+	[/^\/runs\/\{run\}\/evidence\//u, { run: "trialRun", id: "trialTarget" }],
 	[
 		/^\/runs(?:\/|$)/u,
 		{ run: "workRun", id: "runTarget", path: "workDetail", reviewId: "workReview" },

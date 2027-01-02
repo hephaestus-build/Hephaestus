@@ -19,8 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public interface ProviderResourceOperationRepository extends JpaRepository<ProviderResourceOperation, UUID> {
     /** The removals of this organization, and those that no organization owns any more. */
-    String OWN_OR_ORPHAN =
-            "(EXISTS (SELECT 1 FROM ProviderResourceOperationOwner ref WHERE ref.operationId = r.id) OR function('provider_resource_has_owner' as Boolean, r.id) = false)";
+    String OWN_OR_ORPHAN = "function('provider_resource_is_own_or_orphan' as Boolean, r.id) = true";
 
     /** Takes the maintenance barrier for the transaction; false while a migration runs or waits. Reads no table. */
     @Query(value = "SELECT " + MaintenanceBarrier.LIFTED, nativeQuery = true)

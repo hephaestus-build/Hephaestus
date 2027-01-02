@@ -283,7 +283,8 @@ public class ConnectionAdminService {
             @Nullable EntityTagPrecondition precondition) {
         connectionLifecycle.disconnect(connection, cause, strategy, locked -> {
             requireAdmin(memberLocks.holdAdmin(locked.getWorkspaceId(), accountId));
-            boolean tokenEnds = endingTokens.endsWith(locked.getId(), locked.getKind(), locked.getConfig());
+            boolean tokenEnds = endingTokens.endsWith(
+                    locked.getWorkspaceId(), locked.getId(), locked.getKind(), locked.getConfig());
             EntityTagPrecondition.requireExact(
                     precondition, EndingTokens.disconnectTag(locked.getLifecycleGeneration(), tokenEnds));
         });

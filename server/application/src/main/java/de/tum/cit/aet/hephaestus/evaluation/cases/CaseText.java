@@ -58,7 +58,8 @@ class CaseText implements TextErasure.Store {
         for (var owner : cases.owners()) {
             if (owner.workspaceId() != ws) continue;
             long account = owner.accountId();
-            changed += transactions.write(() -> {
+            // The lock on the trials of a case needs the workspace, and the case needs its owner.
+            changed += transactions.writeOfWorkspace(ws, () -> {
                 owners.ofJob(account);
                 workspaces.holdForErasure(List.of(ws));
                 context.exclude(List.of(ws));

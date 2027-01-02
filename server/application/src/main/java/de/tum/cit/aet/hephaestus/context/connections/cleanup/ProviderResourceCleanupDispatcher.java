@@ -44,7 +44,7 @@ public class ProviderResourceCleanupDispatcher {
     private static final Duration POLL = Duration.ofMillis(100);
 
     private final ProviderResourceOperationRepository operations;
-    private final ProviderResourceOperationOwnerRepository references;
+    private final ProviderResourceOwners owners;
     private final ProviderResourceOperations coordination;
     private final ProviderResourceCleanups cleanups;
     private final InstanceWebhooks providerChanges;
@@ -59,7 +59,7 @@ public class ProviderResourceCleanupDispatcher {
 
     public ProviderResourceCleanupDispatcher(
             ProviderResourceOperationRepository operations,
-            ProviderResourceOperationOwnerRepository references,
+            ProviderResourceOwners owners,
             ProviderResourceOperations coordination,
             ProviderResourceCleanups cleanups,
             InstanceWebhooks providerChanges,
@@ -69,7 +69,7 @@ public class ProviderResourceCleanupDispatcher {
             Clock clock,
             ProviderResourceCleanupMetrics metrics) {
         this.operations = operations;
-        this.references = references;
+        this.owners = owners;
         this.coordination = coordination;
         this.cleanups = cleanups;
         this.providerChanges = providerChanges;
@@ -259,9 +259,9 @@ public class ProviderResourceCleanupDispatcher {
     }
 
     private List<WorkspaceConnectionRef> ownersOf(ProviderResourceOperation operation) {
-        return references.findByOperation_Id(operation.getId()).stream()
+        return owners.of(List.of(operation.getId())).stream()
                 .map(owner -> new WorkspaceConnectionRef(
-                        operation.getKind(), owner.getWorkspaceId(), null, owner.getConnectionId()))
+                        operation.getKind(), owner.workspaceId(), null, owner.connectionId()))
                 .toList();
     }
 
@@ -286,7 +286,7 @@ public class ProviderResourceCleanupDispatcher {
                 || (verified && operation.getRemovalAttempts() == 0)
                 || (terminal && operation.getRemovalAttempts() == 1)) {
             // A token removal must not leave its related bot-user guard silently released.
-            for (ProviderResourceOperationOwner ref : references.findByOperation_Id(id)) references.delete(ref);
+            owners.delete(id);
             operations.delete(operation);
             coordination.wakeTokens(attempt.owners());
             return;

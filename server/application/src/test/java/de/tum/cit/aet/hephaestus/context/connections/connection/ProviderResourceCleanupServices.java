@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.context.connections.cleanup.ProviderResourceCle
 import de.tum.cit.aet.hephaestus.context.connections.cleanup.ProviderResourceOperationOwnerRepository;
 import de.tum.cit.aet.hephaestus.context.connections.cleanup.ProviderResourceOperationRepository;
 import de.tum.cit.aet.hephaestus.context.connections.cleanup.ProviderResourceOperations;
+import de.tum.cit.aet.hephaestus.context.connections.cleanup.ProviderResourceOwners;
 import de.tum.cit.aet.hephaestus.context.connections.cleanup.RequestingConnection;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.HeldResourcesFixture;
@@ -63,16 +64,27 @@ public final class ProviderResourceCleanupServices {
         var webhooks = beans.getBean(ConnectionWebhooks.class);
         var rows = beans.getBean(ProviderResourceOperationRepository.class);
         var references = beans.getBean(ProviderResourceOperationOwnerRepository.class);
+        var owners = beans.getBean(ProviderResourceOwners.class);
+        var organization = beans.getBean(ConnectionsOfOrganization.class);
         resources = ConnectionResourcesFixture.resources(
-                connections, webhooks, beans.getBean(CredentialReader.class), HeldResourcesFixture.ofEachKind(urls));
+                connections,
+                organization,
+                webhooks,
+                beans.getBean(CredentialReader.class),
+                HeldResourcesFixture.ofEachKind(urls));
         var adapters = new StaticListableBeanFactory();
         adapters.addBean("adapter", adapter.apply(resources));
         operations = transactional(withEntities(new ProviderResourceOperations(
-                rows, references, adapters.getBeanProvider(ProviderResourceAdapter.class), published::add, clock)));
-        cleanups = transactional(
-                withEntities(new ProviderResourceCleanups(rows, references, operations, published::add, clock)));
+                rows,
+                references,
+                owners,
+                adapters.getBeanProvider(ProviderResourceAdapter.class),
+                published::add,
+                clock)));
+        cleanups = transactional(withEntities(
+                new ProviderResourceCleanups(rows, references, owners, operations, published::add, clock)));
         adoption = transactional(new ProviderResourceAdoption(
-                connections, resources, operations, beans.getBean(WorkspaceSummaryQuery.class)));
+                connections, organization, resources, operations, beans.getBean(WorkspaceSummaryQuery.class)));
         registrations = transactional(withEntities(new ProviderResourceRegistrations(
                 connections,
                 webhooks,
@@ -80,7 +92,7 @@ public final class ProviderResourceCleanupServices {
                 adoption,
                 operations,
                 new ConnectionCleanupRequests(
-                        connections, resources, operations, cleanups, beans.getBean(EndingTokens.class)),
+                        connections, organization, resources, operations, cleanups, beans.getBean(EndingTokens.class)),
                 providerChanges)));
     }
 
@@ -92,7 +104,7 @@ public final class ProviderResourceCleanupServices {
             InstanceWebhooks providerChanges, RestoreHold restoreHold, MeterRegistry metrics) {
         return withEntities(new ProviderResourceCleanupDispatcher(
                 beans.getBean(ProviderResourceOperationRepository.class),
-                beans.getBean(ProviderResourceOperationOwnerRepository.class),
+                beans.getBean(ProviderResourceOwners.class),
                 operations,
                 cleanups,
                 providerChanges,

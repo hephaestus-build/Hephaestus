@@ -10,6 +10,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
+import org.springframework.util.ReflectionUtils;
 
 /** The scheduler lock covers the full pass. Each organization gets a separate transaction inside it. */
 @Aspect
@@ -29,6 +30,20 @@ public class OrganizationJobAspect {
     @Before(DELIVERIES)
     public void requirePublisher() {
         OrganizationJobs.requireCurrent();
+    }
+
+    /**
+     * A publication stores its organization and its event, so a redelivery starts without the workspace of the publisher.
+     * The event names it. A listener that is already in a workspace keeps that one.
+     */
+    @Around("@annotation(org.springframework.modulith.events.ApplicationModuleListener) && args(event)")
+    public @Nullable Object inWorkspaceOfEvent(ProceedingJoinPoint delivery, Object event) throws Throwable {
+        var named = ReflectionUtils.findMethod(event.getClass(), "workspaceId");
+        if (named == null || OrganizationJobs.bound().isPresent()) return delivery.proceed();
+        ReflectionUtils.makeAccessible(named);
+        return ReflectionUtils.invokeMethod(named, event) instanceof Long workspace
+                ? OrganizationJobs.workspace(workspace).call(delivery::proceed)
+                : delivery.proceed();
     }
 
     @Around("@annotation(job)")

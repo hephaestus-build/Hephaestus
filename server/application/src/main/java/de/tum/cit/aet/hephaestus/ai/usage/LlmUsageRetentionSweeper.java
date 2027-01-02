@@ -6,7 +6,10 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -26,6 +29,7 @@ public class LlmUsageRetentionSweeper {
     private static final Logger log = LoggerFactory.getLogger(LlmUsageRetentionSweeper.class);
 
     private final LlmUsageEventRepository repository;
+    private final LedgerPlaces places;
     private final LlmUsageProperties properties;
     private final Clock clock;
     private final BoundedBatchPass pass;
@@ -34,11 +38,13 @@ public class LlmUsageRetentionSweeper {
 
     public LlmUsageRetentionSweeper(
             LlmUsageEventRepository repository,
+            LedgerPlaces places,
             LlmUsageProperties properties,
             Clock clock,
             TransactionTemplate transactionTemplate,
             CleanupRuns runs) {
         this.repository = repository;
+        this.places = places;
         this.properties = properties;
         this.clock = clock;
         this.pass = new BoundedBatchPass(clock);
@@ -59,21 +65,28 @@ public class LlmUsageRetentionSweeper {
 
     /** @return the number of ledger rows this pass deleted */
     public long sweepNow() {
+        var deleted = new AtomicLong();
+        var truncated = new AtomicBoolean();
         try {
-            BoundedBatchPass.Result result = deleteExpiredInBatches();
-            cleanup.ended(result.affected(), !result.truncated());
-            return result.affected();
+            places.visit(workspaceId -> {
+                BoundedBatchPass.Result result = deleteExpiredInBatches(workspaceId);
+                deleted.addAndGet(result.affected());
+                if (result.truncated()) truncated.set(true);
+            });
+            // A truncated pass leaves expired personal data in place, which is why it is not a success.
+            cleanup.ended(deleted.get(), !truncated.get());
+            return deleted.get();
         } catch (RuntimeException e) {
-            cleanup.failed(0);
+            cleanup.failed(deleted.get());
             throw e;
         }
     }
 
-    /** A truncated pass leaves expired personal data in place, which is why it is not a success. */
-    private BoundedBatchPass.Result deleteExpiredInBatches() {
+    private BoundedBatchPass.Result deleteExpiredInBatches(@Nullable Long workspaceId) {
         Instant cutoff = clock.instant().minus(properties.retention());
         BoundedBatchPass.Result result = pass.run(log, "LLM usage", () -> {
-            Integer deleted = transactionTemplate.execute(status -> repository.deleteExpired(cutoff, pass.batchSize()));
+            Integer deleted = transactionTemplate.execute(
+                    status -> repository.deleteExpired(workspaceId, cutoff, pass.batchSize()));
             return deleted != null ? deleted : 0;
         });
         if (result.affected() > 0) {

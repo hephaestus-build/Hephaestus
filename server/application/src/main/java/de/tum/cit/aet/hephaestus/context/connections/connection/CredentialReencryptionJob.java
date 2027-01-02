@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.context.connections.connection;
 
-import static de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks.afterCommit;
-
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository.CredentialToRotate;
 import de.tum.cit.aet.hephaestus.context.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -9,19 +7,21 @@ import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.platform.security.SecurityProperties;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
-import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 @ConditionalOnServerRole
@@ -34,6 +34,7 @@ public class CredentialReencryptionJob {
     private final CredentialBundleConverter converter;
     private final SecurityProperties properties;
     private final Clock clock;
+    private final TransactionTemplate transactions;
     private final Counter failureCounter;
 
     public CredentialReencryptionJob(
@@ -41,7 +42,9 @@ public class CredentialReencryptionJob {
             CredentialBundleConverter converter,
             SecurityProperties properties,
             Clock clock,
+            PlatformTransactionManager transactionManager,
             MeterRegistry meterRegistry) {
+        this.transactions = new TransactionTemplate(transactionManager);
         this.connectionRepository = connectionRepository;
         this.converter = converter;
         this.properties = properties;
@@ -51,17 +54,34 @@ public class CredentialReencryptionJob {
                 .register(meterRegistry);
     }
 
+    /** Each workspace has a transaction of its own. A failure in one is thrown after the others had their turn. */
     @OrganizationJob(OrganizationJob.Scope.INCLUDING_SUSPENDED)
     @Scheduled(fixedDelayString = "${hephaestus.security.credential-rotation-delay:PT1S}")
-    @Transactional
-    @WorkspaceAgnostic("Rotates integration credentials across all workspaces")
     public void rotateBatch() {
-        var batch = connectionRepository.lockCredentialRotationBatch(
-                converter.activeKeyVersion(), properties.credentialRotationBatchSize());
-        if (batch.isEmpty()) {
-            return;
+        int room = properties.credentialRotationBatchSize();
+        RuntimeException failure = null;
+        for (long workspaceId : connectionRepository.findWorkspaceIdsToReencrypt(converter.activeKeyVersion())) {
+            if (room <= 0) break;
+            int limit = room;
+            try {
+                room -= OrganizationJobs.workspace(workspaceId).call(() -> rotate(workspaceId, limit));
+            } catch (RuntimeException error) {
+                if (failure == null) failure = error;
+                else if (!failure.equals(error)) failure.addSuppressed(error);
+            }
         }
+        if (failure != null) throw failure;
+    }
+
+    private int rotate(long workspaceId, int limit) {
         List<Quarantined> quarantined = new ArrayList<>();
+        int rows = Objects.requireNonNull(transactions.execute(status -> reencrypt(workspaceId, limit, quarantined)));
+        if (rows > 0) report(rows - quarantined.size(), quarantined);
+        return rows;
+    }
+
+    private int reencrypt(long workspaceId, int limit, List<Quarantined> quarantined) {
+        var batch = connectionRepository.lockCredentialRotationBatch(workspaceId, converter.activeKeyVersion(), limit);
         for (CredentialToRotate stored : batch) {
             var context = Connection.encryptionContextOf(stored, stored.getKind());
             byte[] credential;
@@ -87,7 +107,7 @@ public class CredentialReencryptionJob {
                     CredentialBundleConverter.ALGORITHM_TAG,
                     converter.activeKeyVersion());
         }
-        afterCommit(() -> report(batch.size() - quarantined.size(), quarantined));
+        return batch.size();
     }
 
     private void report(int rotated, List<Quarantined> quarantined) {
