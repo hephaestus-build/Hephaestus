@@ -18,7 +18,6 @@
 - [ADR 0063](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0063-each-practice-is-staged-when-it-ends.md): the fence of a stage write.
 - [ADR 0068](0068-reviews-and-heph-run-on-one-agent-runtime.md): the placement (W′), the attempt contract, coverage authority, capacity and decisions B, G and J.
 - [ADR 0069](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md): where the feedback composer runs.
-- [ADR 0073](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0073-product-feedback-is-worked-on-in-github.md): the filing lease.
 - [ADR 0074](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0074-a-reviews-width-and-count-follow-the-provider.md): the worker and the chart in § Capacity.
 
 **Amends:** [ADR 0070](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0070-1-0-is-a-cutover-release.md): the cutover steps that name the worker.
@@ -27,7 +26,6 @@ Each ADR above has an update block, dated 2026-11-09, that names the sections th
 
 **Amended by:**
 
-- [ADR 0097](0097-product-feedback-becomes-a-github-issue-and-only-the-reporters-tick-and-a-code-gate-make-it-public.md)
 - [ADR 0120](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md)
 - [ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md)
 - [ADR 0122](0122-a-copy-on-the-work-that-misses-its-deadline-is-withheld.md)
@@ -48,14 +46,13 @@ On 2026-11-09 the maintainer set the goal for 1.0: one agent system, and Postgre
 An inventory of `origin/main` at `291b3d02b9` found one model for each kind of agent work, not one model for all of them.
 Java paths below start at `server/application/src/main/java/de/tum/cit/aet/hephaestus/`.
 
-**Six claim and lease systems, with four kinds of clock:**
+**Five claim and lease systems, with four kinds of clock:**
 
 | Work | Claim and lease | Clock | Renewed by |
 |---|---|---|---|
 | Review | `agent/job/ReviewJobRepository` (`SKIP LOCKED`), `ReviewJobClaimService`: `lease_id`, `leased_until` | Database, in SQL | The worker and the review loop |
 | Conversation turn | `mentor/MentorTurnRepository` (`SKIP LOCKED`), `MentorTurnService` | A database reading plus a JVM duration | `agent/mentor/host/HephTurnDispatcher` |
 | Feedback send | `practices/feedback/FeedbackSendRepository` (compare-and-set): `lease_owner`, `lease_expires_at` | JVM, 2 minutes | Nothing |
-| Product feedback filing | `productfeedback/ProductFeedbackFilingRepository` (`SKIP LOCKED` and an advisory lock), `FilingService` | JVM | Nothing |
 | Worker liveness | `worker_registry`: `agent/job/WorkerLivenessReporter`, `agent/sandbox/kubernetes/KubernetesLiveWorkers` | Database heartbeat | Each worker |
 | Call permit | `llm_call_permit`: `agent/proxy/LlmCallPermits` | Database heartbeat | The worker that makes the call |
 
@@ -74,23 +71,21 @@ ADR 0068's update of 2026-11-08 splits the time between them.
 
 - `server/application/src/main/resources/agent/heph-host.ts`: one Node process for each worker that runs every conversation turn of that worker.
 - `server/application/src/main/resources/agent/pi-runner.ts`: the review loop.
-- The JVM composer: `agent/composer/WorkerFeedbackComposer`, `ModelSession` and `ReviewCompositionTurn`. Product feedback drafting builds another `ModelSession` in `agent/productfeedback/ProductFeedbackModelAdapter`.
+- The JVM composer: `agent/composer/WorkerFeedbackComposer`, `ModelSession` and `ReviewCompositionTurn`.
 
-**Three outboxes, and the event publication registry for email:**
+**Two outboxes, and the event publication registry for email:**
 
 - `feedback_send`, with `FeedbackSendStateMachine` and `FeedbackSendRecovery`.
 - The Slack reply state on `mentor_entry.slack_delivery`, with `MentorSlackDelivery`, `SlackMentorPoster` and `SlackMentorReconciler`.
-- `product_feedback_filing`, with `FilingService` and `FilingLifecycle`.
 - Email, as Spring Modulith `event_publication` rows (ADR 0044).
 
-**Two model calls that bypass the proxy:**
-`ProductFeedbackModelAdapter` calls the provider's base URL with its own `WebClient`.
-`agent/catalog/LlmModelCapabilityProbe` calls it with its own `RestClient`.
+**One model call that bypasses the proxy:**
+`agent/catalog/LlmModelCapabilityProbe` calls the provider with its own `RestClient`.
 `agent/proxy/ReviewModelGateway` calls the proxy service in the JVM, not over HTTP.
 
 **Five usage tables:**
 `llm_usage_event`, `review_job_attempt_usage`, `review_job_attempt_charge`, `review_job_script_usage` and `mentor_turn_attempt_usage`.
-`mentor_turn` and `product_feedback_filing` also keep token counters.
+`mentor_turn` also keeps token counters.
 
 **Capacity numbers in three places:**
 
@@ -155,7 +150,7 @@ The maintainer gave these assumptions on 2026-11-09:
 Placement of the converged v1 target of 2026-11-08:
 
 - A review agent Pod for each review attempt, as a Job with its tools sidecar (ADR 0068).
-- A shared loop host for turns, composition and report drafts.
+- A shared loop host for turns and composition.
 - A tools Pod with no credential and no egress for model-chosen code.
 
 The contract (one lease, one claim, one reaper) was the same as the final design.
@@ -308,7 +303,7 @@ A **subject** is the thing that a sandbox serves. Its key is the concurrency key
 |---|---|---|
 | `review` | `review:<id>` | `shutdownTime` is the review's deadline. The sandbox measures, then composes. |
 | `conversation` | `conversation:<id>` | While the conversation is in use. The reaper deletes it after the idle limit. `shutdownTime` is a ceiling from the capacity home, so its token also expires. |
-| `action` | `action:<id>` | Short. One action task, such as a product feedback draft. |
+| `action` | `action:<id>` | Short. One action task. |
 
 Each kind has one `SandboxTemplate` and one `SandboxWarmPool` with `replicas: 0`.
 A v1beta1 claim requires `warmPoolRef`, so the server creates a sandbox with a `SandboxClaim` that names the pool of its kind. The pool holds no started sandbox.
@@ -360,7 +355,7 @@ No sandbox is started before its claim. The claim's `env` forces a cold start fr
 ### Data model
 
 Every new table carries `workspace_id` from its first migration, with composite foreign keys.
-The one exception is an instance-level action, such as an account email, which has no workspace. Its `workspace_id` is null, as on `product_feedback`.
+The one exception is an instance-level action, such as an account email, which has no workspace. Its `workspace_id` is null.
 
 ```mermaid
 erDiagram
@@ -409,15 +404,15 @@ erDiagram
 **`agent_run`** leases one unit of agent work.
 
 - **Columns:** `id`, `workspace_id`, `kind`, `band`, `concurrency_key` (the subject key), `state`, `attempt`, `lease_epoch`, `leased_until`, `available_at`, `deadline`, `stop_reason`, and the created, started and ended times.
-- **Kinds:** `review_measure`, `review_compose`, `turn`, `report_draft` and `digest` (see [Interactive and proactive work](#interactive-and-proactive-work)). A new kind of work is a new value, not a new table.
+- **Kinds:** `review_measure`, `review_compose`, `turn` and `digest` (see [Interactive and proactive work](#interactive-and-proactive-work)). A new kind of work is a new value, not a new table.
 - **Bands:** `interactive`, `batch` and `background`. The kind and the origin set the band. This is the default, and the implementation can change it:
-  - `turn` and `report_draft`: `interactive`. A person waits.
+  - `turn`: `interactive`. A person waits.
   - `review_measure` and `review_compose` of an event or a request: `batch`.
   - A scheduled or backfill review, and `digest`: `background`.
 - **States:** `QUEUED`, `LEASED` and `ENDED`. A claim goes from `QUEUED` to `LEASED`, and raises `attempt` and `lease_epoch`. A reap of a run that can try again goes from `LEASED` back to `QUEUED`. The database enforces the transitions (ADR 0078), and the epoch never goes down.
 - **Stop reasons:** `stop_reason` is a closed list that says why a run ended, such as completed, cancelled, attempts spent or deadline. The domain row keeps its own detailed reason.
 - A partial unique index on `(workspace_id, concurrency_key) WHERE state = 'LEASED'` lets one run of each subject run at a time.
-- **Domain rows:** a foreign key points from each domain row to its run. The domain rows are the review job, the conversation turn, the product feedback filing and the digest.
+- **Domain rows:** a foreign key points from each domain row to its run. The domain rows are the review job, the conversation turn and the digest.
   Their lifecycles stay on the domain rows.
 
 **`agent_sandbox`** is the single owner of each Kubernetes claim.
@@ -431,7 +426,7 @@ erDiagram
 **`agent_action`** is the one outbox.
 
 - **Columns:** `id`, `workspace_id`, `run_id` (null for an action that a person started), `kind`, `lane_key`, `idempotency_key` (unique), `state`, `attempts`, `next_attempt_at`, the lease, and a readback reference.
-- **Kinds:** `deliver_feedback`, `edit_feedback`, `retract_feedback`, `slack_post`, `email`, `file_issue` and `show_feedback`. A new kind is a new value.
+- **Kinds:** `deliver_feedback`, `edit_feedback`, `retract_feedback`, `slack_post`, `email` and `show_feedback`. A new kind is a new value.
 - **States:** `PROPOSED`, `ADMITTED`, `EXECUTING`, and then `DONE`, `UNCERTAIN`, `FAILED` or `CANCELLED`.
 - One executor runs on every server replica, with no leader. It claims only the head of each lane, so the actions of a lane run in order.
 - The executor records the start of a write before the provider call. No provider call runs inside a transaction (ADR 0075). Each adapter reads back by the marker of the action.
@@ -546,8 +541,8 @@ Capture stays a server step. The gateway serves only captured bytes and archives
 - `SandboxReconciler`, the Job path of `KubernetesSandboxBackend`, the sidecars, the Unix-socket tool protocol and the `setpriv` filter.
 - The JVM composer (`agent/composer`), `ReviewModelGateway` and `CompositionCapacity`.
 - The Java weekly digest: `agent/mentor/weeklydigest/WeeklyDigestComposer` and the Java composition that it does. A `digest` run replaces it.
-- The direct provider call of `ProductFeedbackModelAdapter`, the `DraftingService` loop, and the direct call of `LlmModelCapabilityProbe`. Every model call goes through the proxy.
-- The lease and outbox of `FeedbackSend*`, the delivery state of `MentorSlackDelivery`, `SlackMentorPoster` and `SlackMentorReconciler`, the filing lease, and email without an idempotency key.
+- The direct call of `LlmModelCapabilityProbe`. Every model call goes through the proxy.
+- The lease and outbox of `FeedbackSend*`, the delivery state of `MentorSlackDelivery`, `SlackMentorPoster` and `SlackMentorReconciler`, and email without an idempotency key.
 - The chart capacity helpers, `turn-admission.json`, the duplicated Pod size tables and the Java `auto` capacity constants.
 - The AI SDK `ToolLoopAgent`, the turn-context cache of each worker, and the second loop driver of `heph-host.ts` and `pi-runner.ts`.
 - `Recreate` and the single server replica.
@@ -672,7 +667,7 @@ The open item "Ordered provider events across server replicas" closes with that 
 
 ## Update — 2026-11-10: the JVM composer is gone
 
-The JVM composer, `ReviewModelGateway` and `CompositionCapacity` are removed, as § Decision says. A review's feedback is composed only in a `REVIEW_COMPOSE` run in the review's sandbox. [ADR 0061](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0061-review-seals-then-feedback-composes.md), update of 2026-11-10, has the details. `ModelSession` stays for product feedback drafting only.
+The JVM composer, `ReviewModelGateway` and `CompositionCapacity` are removed, as § Decision says. A review's feedback is composed only in a `REVIEW_COMPOSE` run in the review's sandbox. [ADR 0061](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0061-review-seals-then-feedback-composes.md), update of 2026-11-10, has the details.
 
 ## Update — 2026-11-11: compose deadlines and expired-run continuation
 
@@ -778,19 +773,11 @@ The sandbox's input archive has the same bytes on every server: entries in name 
 
 Old active reviews have no checkpoint. Their first upgrade requires the one-time drain in [Upgrade to 1.0](../admin/upgrade-to-1-0.mdx#drain-legacy-reviews-before-removing-gateway-affinity).
 
-## Update — 2026-11-23: the product feedback draft has no model loop in the JVM
-
-Decision 2 of [ADR 0145](./0145-pi-runs-every-agent-loop-behind-the-pi-runtime-interface.md) supersedes the outbox path described in this update.
-
-`ModelSession` is removed. The product feedback draft stays the outbox action `DRAFT_REPORT`. Its one tool-free call is written and read by the model proxy's draft gateway (`ProductFeedbackModelGateway`), so no server code outside the proxy speaks a model protocol.
-
-Three checks hold this. [The session factory](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/contributor/unified-pi-runtime.mdx#the-session-factory) in the contributor guide states the exact scope and the limits of each:
+Three checks control access to models. [The session factory](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/contributor/unified-pi-runtime.mdx#the-session-factory) in the contributor guide states the exact scope and the limits of each:
 
 - `ModelEgressConfig` guards every HTTP client that server code builds from the application's Spring builders. Such a client refuses a model request that the proxy did not send. The guard tells a model request by the shape of its JSON body, whatever content type the request declares. A vendor SDK's own transport, such as Slack's, is outside this check.
 - `ModelCallBoundaryArchTest` forbids server-built OkHttp clients, direct Reactor Netty requests, and reads of a resolved model's provider key outside the proxy.
 - `pi-session-dispatch.spec.ts` runs each run kind in the cases that the guide names. In those cases, a kind fails it when it builds a Pi session past `openRunSession` or a composer `ModelSession`. `REVIEW_COMPOSE` is exempt until CF-18.
-
-This replaces the last sentence of the update "the JVM composer is gone" of 2026-11-10.
 
 ## Update — 2026-12-02: no tool can read the sandbox token
 

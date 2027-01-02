@@ -47,13 +47,6 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                             "ai.usage.LlmUsageRepricingSweeper.reprice",
                             true)),
             Map.entry(
-                    "context.entities.items.scm.workspace.ExcludedRepositoryWithdrawalService.onExcludedFromWorkspaces",
-                    new Repair(
-                            RepairKind.POLL,
-                            "The saved destination is republished by the scheduled repair; each workspace rechecks the current exclusion under its own lock.",
-                            "operations.productfeedback.DestinationService.keepPrivateRepositoryOutOfWorkspaces",
-                            true)),
-            Map.entry(
                     "accounts.signin.webauthn.PasskeySecurityEvents.success",
                     new Repair(
                             RepairKind.ATOMIC,

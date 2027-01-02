@@ -589,7 +589,7 @@ class RestoreHoldsIntegrationTest extends BaseIntegrationTest {
         jdbc.update("""
                 INSERT INTO agent_action (id, kind, lane_key, idempotency_key, delivery_key, state, payload,
                     max_attempts, next_attempt_at, created_at, updated_at, wanted, seen)
-                VALUES (?, 'FILE_ISSUE', ?, ?, ?, 'ADMITTED', '{"wish": "FILE"}'::jsonb, 3,
+                VALUES (?, 'EMAIL', ?, ?, ?, 'ADMITTED', '{}'::jsonb, 3,
                     '2025-12-31T23:59:00Z', '2025-12-31T23:59:00Z', '2025-12-31T23:59:00Z', 'PRESENT', 'NOTHING')
                 """, id, "lane:" + id, "key:" + id, "delivery:" + id);
     }

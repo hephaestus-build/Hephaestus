@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -14,7 +13,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.ai.providers.runtime.SessionCallbacks;
 import de.tum.cit.aet.hephaestus.ai.providers.runtime.SessionCallbacks.Binding;
 import de.tum.cit.aet.hephaestus.ai.providers.runtime.SessionWaits;
-import de.tum.cit.aet.hephaestus.ai.providers.runtime.TextCallbacks;
 import de.tum.cit.aet.hephaestus.ai.usage.runtime.RuntimePayments;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
@@ -35,7 +33,6 @@ import tools.jackson.databind.node.JsonNodeFactory;
 class RuntimeControllerTest {
     private final ReviewOperations operations = mock(ReviewOperations.class);
     private final SessionCallbacks personal = mock(SessionCallbacks.class);
-    private final TextCallbacks texts = mock(TextCallbacks.class);
     private final RuntimeDirectory directory = mock();
     private final OrganizationJobs jobs = mock();
     private final OrganizationContext customer = new OrganizationContext(12, "second.example", false);
@@ -44,14 +41,12 @@ class RuntimeControllerTest {
             operations,
             new SessionOperations(
                     List.of(personal), mock(RuntimePayments.class), mock(ReviewRequestTransactions.class), waits),
-            new TextOperations(texts),
             new RuntimeOrganizations(directory, jobs));
     private final UUID run = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
     @BeforeEach
     void directory() {
         when(directory.workspace(7L)).thenReturn(Optional.of(12L));
-        when(directory.report(run)).thenReturn(Optional.of(12L));
         when(jobs.active(12L)).thenReturn(Optional.of(customer));
     }
 
@@ -188,66 +183,6 @@ class RuntimeControllerTest {
         var registered = ArgumentCaptor.forClass(UUID.class);
         verify(waits).register(eq(7L), eq("personal:7/4"), registered.capture(), eq(false));
         verify(waits).clear(7, "personal:7/4", registered.getValue());
-    }
-
-    private MockHttpServletRequest instance(
-            String owner, String principal, String audience, String generation, String op, String body) {
-        var request = new MockHttpServletRequest();
-        request.addHeader("X-Runtime-Workspace", "instance");
-        request.addHeader("X-Runtime-Owner", owner);
-        request.addHeader("X-Runtime-Principal", principal);
-        request.addHeader("X-Runtime-Audience", audience);
-        request.addHeader("X-Runtime-Generation", generation);
-        request.setContent("""
-            {"op":"%s","key":"1","workspace":"instance","body":%s}
-            """.formatted(op, body).getBytes(StandardCharsets.UTF_8));
-        return request;
-    }
-
-    private static final String DRAFT = "draft:00000000-0000-0000-0000-000000000001:1";
-    private static final String END = """
-        {"run":"%s","position":1,"kind":"text","state":"finished","text":"An answer"}\
-        """.formatted(DRAFT);
-
-    @Test
-    void shouldTakeTheScopeOfTheInstanceOnlyFromATextRunOfTheSystem() throws IOException {
-        for (var refused : List.of(
-                instance("run:" + DRAFT, "account:4", "OPERATIONAL", "1", "record", END),
-                instance("run:" + DRAFT, "system", "PERSONAL", "1", "record", END),
-                instance("run:" + DRAFT, "system", "OPERATIONAL", "2", "record", END),
-                instance("personal:4", "system", "OPERATIONAL", "1", "record", END),
-                instance("run:draft:2", "system", "OPERATIONAL", "1", "record", END)))
-            assertThat(controller.invoke("record", refused).path("reason").asString(""))
-                    .isEqualTo("denied");
-        for (String op : List.of("close", "read", "context"))
-            assertThat(controller
-                            .invoke(op, instance("run:" + DRAFT, "system", "OPERATIONAL", "1", op, """
-                                {"run":"%s","owner":{"kind":"run","id":"%s"}}\
-                                """.formatted(
-                                            DRAFT, DRAFT)))
-                            .path("ok")
-                            .asBoolean())
-                    .isFalse();
-        verifyNoInteractions(texts, operations, personal);
-
-        var accepted =
-                controller.invoke("record", instance("run:" + DRAFT, "system", "OPERATIONAL", "1", "record", END));
-        assertThat(accepted.at("/value/position").intValue()).isEqualTo(1);
-        verify(texts).ended(DRAFT, "An answer", null);
-    }
-
-    @Test
-    void shouldEndATextRunWithoutTheAnswerThatTheDatabaseCannotStore() throws IOException {
-        for (String text : List.of("", "A\\u0000B"))
-            controller.invoke(
-                    "record",
-                    instance("run:" + DRAFT, "system", "OPERATIONAL", "1", "record", END.replace("An answer", text)));
-        verify(texts, times(2)).ended(DRAFT, null, "INVALID_ANSWER");
-        controller.invoke(
-                "record", instance("run:" + DRAFT, "system", "OPERATIONAL", "1", "record", """
-                    {"run":"%s","position":1,"kind":"text","state":"failed","reason":"TIME_LIMIT"}\
-                    """.formatted(DRAFT)));
-        verify(texts).ended(DRAFT, null, "TIME_LIMIT");
     }
 
     @Test

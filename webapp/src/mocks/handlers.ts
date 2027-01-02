@@ -13,16 +13,14 @@ import type {
 	EmailStatus,
 	EmergencyStop,
 	FeedbackPlan,
-	OffsetPageDtoFeedbackItem,
+	InstanceTools,
 	PasskeyStatus,
 	PersonalAiReadiness,
 	Profile,
-	ProductFeedbackSharing,
 	ReviewAnswers,
 	ReviewCalls,
 	ReviewTrace,
 	WorkspacePasskeyPolicy,
-	InstanceTools,
 	WorkspaceSetup,
 	WorkCounts,
 	WorkDurations,
@@ -177,31 +175,10 @@ export const handlers = [
 		} satisfies Wire<AccountAiChoice>);
 	}),
 	http.get("*/user", () => HttpResponse.json(currentUser)),
-	// The app chrome reads these on every signed-in page. The defaults describe an instance with
-	// nothing configured and nothing waiting; a test of one of these surfaces installs its own answer.
-	http.get("*/admin/product-feedback", () =>
-		HttpResponse.json({
-			content: [],
-			page: 0,
-			size: 1,
-			totalElements: 0,
-			totalPages: 0,
-		} satisfies OffsetPageDtoFeedbackItem),
-	),
 	http.get("*/api/tools", () => HttpResponse.json({ available: [] } satisfies InstanceTools)),
 	http.get("*/contributors", () => HttpResponse.json([] satisfies Contributor[])),
-	// No public repository: the composer asks nothing, and settings shows no product feedback section.
-	http.get("*/product-feedback/sharing", () =>
-		HttpResponse.json({
-			filesToGitHub: false,
-			mention: false,
-		} satisfies Wire<ProductFeedbackSharing>),
-	),
-	http.get("*/product-feedback/mine", () => HttpResponse.json([])),
 	http.get("*/user/notification-preferences", () =>
 		HttpResponse.json({
-			productFeedback: false,
-			productFeedbackUpdates: true,
 			workspaceAlerts: false,
 			emailAvailable: true,
 			deliveryConfigured: true,

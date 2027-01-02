@@ -43,7 +43,6 @@ For a proposal with an implementation, the entry covers the part in use. The pro
 - [0094](0094-a-provider-mirror-changes-only-on-a-definitive-answer-and-a-tombstone-is-not-an-erasure.md) A provider mirror changes only on a definitive provider answer, and a tombstone is never an erasure.
 - [0095](0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) Each provider has one adapter behind neutral contracts.
 - [0096](0096-1-0-is-one-stopped-cutover-from-1-0-0-rc-1-and-keeps-nothing-for-0-x.md) Stop the previous release for the 1.0 upgrade. The upgrade floor is 1.0.0-rc.31.
-- [0097](0097-product-feedback-becomes-a-github-issue-and-only-the-reporters-tick-and-a-code-gate-make-it-public.md) Product feedback becomes a GitHub issue, and only the reporter's tick and a code gate make it public.
 - [0098](0098-each-email-is-one-outbox-action-and-is-sent-at-most-once.md) Each email is one outbox action that the deciding transaction enqueues, and Hephaestus sends it at most once.
 - [0099](0099-aggregates-own-their-lifecycle-and-module-boundaries.md) Each module owns its aggregates, declares its dependencies, and changes a lifecycle only through the aggregate.
 - [0100](0100-the-server-serves-the-web-app.md) The server serves the web app.

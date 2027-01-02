@@ -24,7 +24,6 @@ import type {
 	PracticeProposal,
 	PracticeStanding,
 	PracticeStandingCheck,
-	ProductFeedbackSharing,
 	ReviewedPractice,
 	Tool,
 	Workspace,
@@ -434,7 +433,6 @@ export const onboarding: WorkspaceOnboarding = {
 
 const aiChoice: Wire<AccountAiChoice> = { choice: "IN_HOUSE_ONLY", updatedAt: daysAgo(30) };
 const personalAi: PersonalAiReadiness = { readiness: "NOT_SET_UP" };
-const sharing: ProductFeedbackSharing = { filesToGitHub: false, mention: false };
 const passkeys: PasskeyStatus = {
 	assuranceEnforced: false,
 	protectionEnabled: false,
@@ -794,9 +792,6 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 				: reader,
 		),
 	),
-	http.get("*/admin/product-feedback", () =>
-		HttpResponse.json({ content: [], page: 0, size: 1, totalElements: 0, totalPages: 0 }),
-	),
 	http.get("*/admin/settings/silent-mode", () =>
 		HttpResponse.json({ engaged: false, etag: '"1"' }),
 	),
@@ -817,7 +812,6 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 	http.get("*/user/identities", () => HttpResponse.json([])),
 	http.get("*/user/person-data-deliveries", () => HttpResponse.json([])),
 	http.get("*/identity-providers", () => HttpResponse.json([])),
-	http.get("*/product-feedback/sharing", () => HttpResponse.json(sharing)),
 	// Never restored: no banner shows.
 	http.get("*/user/restore-notice", () => new HttpResponse(null, { status: 204 })),
 	http.get("*/workspaces", () => HttpResponse.json([workspace])),

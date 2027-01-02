@@ -14,11 +14,9 @@ import { InlineLink, OutboundMark } from "@/components/ui/inline-link";
 import { projectHost } from "@/domain/integrations/tool-navigation";
 import { SourceLabel } from "@/domain/items/SourceLabel";
 import {
-	BugIcon,
 	GitBranchIcon,
 	GitCommitHorizontalIcon,
 	GitPullRequestIcon,
-	LightbulbIcon,
 	MessagesSquareIcon,
 	TagIcon,
 } from "@/integrations/github/items/project-icons";
@@ -26,9 +24,7 @@ import { docUrl } from "@/lib/docs-url";
 import { buildText, type RunningBuild } from "@/lib/running-build";
 import {
 	branchPullRequestUrl,
-	BUG_REPORT_URL,
 	commitUrl,
-	IDEAS_URL,
 	isRelease,
 	releaseNotesUrl,
 	REPOSITORY_URL,
@@ -123,12 +119,6 @@ export function AboutPage({
 					<LinkCard icon={<MessagesSquareIcon />} title="Ask for help" href={SUPPORT_URL}>
 						Get help with setting up or using Hephaestus.
 					</LinkCard>
-					<LinkCard icon={<BugIcon />} title="Report a bug" href={BUG_REPORT_URL}>
-						Tell us what went wrong.
-					</LinkCard>
-					<LinkCard icon={<LightbulbIcon />} title="Suggest a feature" href={IDEAS_URL}>
-						Describe what you want to do and how the feature would help.
-					</LinkCard>
 					<LinkCard
 						icon={<GitPullRequestIcon />}
 						title="Contribute"
@@ -137,29 +127,7 @@ export function AboutPage({
 						Follow the contributor guide to make your first change.
 					</LinkCard>
 				</LinkCards>
-				<p className="text-sm text-muted-foreground">
-					Questions, bug reports and ideas are public on {projectHost.name}.
-					{reader !== "signed-out" && (
-						<>
-							{" "}
-							Without a {projectHost.name} account, you can{" "}
-							<InlineLink
-								tone="prose"
-								render={
-									<Link
-										to="."
-										search={(previous) => ({ ...previous, sendFeedback: true })}
-										replace
-										resetScroll={false}
-									/>
-								}
-							>
-								send feedback
-							</InlineLink>{" "}
-							here.
-						</>
-					)}
-				</p>
+				<p className="text-sm text-muted-foreground">Questions are public on {projectHost.name}.</p>
 			</Section>
 		</SiteDocument>
 	);

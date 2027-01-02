@@ -48,8 +48,6 @@ void test("deleted means gone, and who is deleted does not come back", async (co
 		}
 	};
 
-	const report = marker("report");
-	await developer.json("POST", `${place}/product-feedback`, { kind: "BUG", message: report });
 	// No answer that `readEverything` gets has the texts of a board, so only the search of the database looks for them.
 	const board = boardTexts();
 	const editor = await developer.inTheEditor(ids.accountId);
@@ -68,7 +66,6 @@ void test("deleted means gone, and who is deleted does not come back", async (co
 	const gone = {
 		...secrets,
 		onWork,
-		report,
 		title,
 		name: developer.name,
 		account: `"accountId":"${await accountOf(developer)}"`,
@@ -99,7 +96,6 @@ void test("deleted means gone, and who is deleted does not come back", async (co
 	const words = {
 		...secrets,
 		onWork,
-		report,
 		title,
 		...board,
 		name: developer.name,

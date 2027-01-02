@@ -20,12 +20,10 @@ beforeEach(() => {
 });
 
 const preferences = {
-	productFeedback: false,
-	productFeedbackUpdates: false,
 	workspaceAlerts: false,
 	emailAvailable: true,
 	deliveryConfigured: true,
-	etag: '"0-0-0"',
+	etag: '"0"',
 };
 
 describe("account email choices", () => {
@@ -42,7 +40,7 @@ describe("account email choices", () => {
 		);
 	});
 
-	it("sends the confirmed revision and keeps consent off until the server accepts it", async () => {
+	it("sends the confirmed revision and keeps alerts off until the server accepts it", async () => {
 		// The saving label waits a second and then stays half a second: the test moves the clock instead.
 		vi.useFakeTimers({ shouldAdvanceTime: true });
 		onTestFinished(() => {
@@ -58,24 +56,22 @@ describe("account email choices", () => {
 				body = await request.json();
 				etag = request.headers.get("If-Match");
 				await response.promise;
-				return HttpResponse.json({ ...preferences, workspaceAlerts: true, etag: '"0-1-0"' });
+				return HttpResponse.json({ ...preferences, workspaceAlerts: true, etag: '"1"' });
 			}),
 		);
 		renderRouteAt("/settings/notifications");
-		const product = await screen.findByRole(
+		const alerts = await screen.findByRole(
 			"switch",
 			{ name: "Connection alerts" },
 			ROUTE_RENDER_WAIT,
 		);
-		await user.click(product);
-		await waitFor(() => expect(etag).toBe('"0-0-0"'));
+		await user.click(alerts);
+		await waitFor(() => expect(etag).toBe('"0"'));
 		expect(body).toStrictEqual({
-			productFeedback: false,
-			productFeedbackUpdates: false,
 			workspaceAlerts: true,
 		});
-		expect(product.getAttribute("aria-checked")).toBe("false");
-		expect(product.getAttribute("aria-disabled")).toBe("true");
+		expect(alerts.getAttribute("aria-checked")).toBe("false");
+		expect(alerts.getAttribute("aria-disabled")).toBe("true");
 
 		expect(screen.queryByText("Saving email choices…")).toBeNull();
 		await vi.advanceTimersByTimeAsync(PENDING_SPINNER_DELAY_MS);
@@ -84,13 +80,13 @@ describe("account email choices", () => {
 		expect(saving.querySelector("svg")).not.toBeNull();
 
 		response.resolve();
-		await waitFor(() => expect(product.getAttribute("aria-checked")).toBe("true"));
+		await waitFor(() => expect(alerts.getAttribute("aria-checked")).toBe("true"));
 		await vi.advanceTimersByTimeAsync(PENDING_SPINNER_MIN_MS);
 		await waitFor(() => expect(screen.queryByText("Saving email choices…")).toBeNull());
-		expect(product.getAttribute("aria-disabled")).not.toBe("true");
+		expect(alerts.getAttribute("aria-disabled")).not.toBe("true");
 	});
 
-	it("cancels stale reads before and during a save so confirmed consent and its revision stay current", async () => {
+	it("cancels stale reads before and during a save so the confirmed choice and its revision stay current", async () => {
 		const user = userEvent.setup();
 		const heldRead = deferred();
 		const heldWrite = deferred();
@@ -112,7 +108,7 @@ describe("account email choices", () => {
 			}),
 		);
 		const queryClient = renderRouteAt("/settings/notifications");
-		const product = await screen.findByRole(
+		const alerts = await screen.findByRole(
 			"switch",
 			{ name: "Connection alerts" },
 			ROUTE_RENDER_WAIT,
@@ -122,7 +118,7 @@ describe("account email choices", () => {
 				queryKey: getNotificationPreferencesQueryKey(),
 			});
 			await waitFor(() => expect(reads).toBe(1));
-			await user.click(product);
+			await user.click(alerts);
 			await waitFor(() => expect(revisions).toHaveLength(1));
 			await beforeSave;
 			const duringSave = queryClient.refetchQueries({
@@ -130,22 +126,22 @@ describe("account email choices", () => {
 			});
 			await waitFor(() => expect(reads).toBe(2));
 			heldWrite.resolve();
-			await waitFor(() => expect(product.getAttribute("aria-checked")).toBe("true"));
+			await waitFor(() => expect(alerts.getAttribute("aria-checked")).toBe("true"));
 			await duringSave;
 			await act(async () => {
 				heldRead.resolve();
 				await Promise.all([beforeSave, duringSave]);
 			});
-			expect(product.getAttribute("aria-checked")).toBe("true");
+			expect(alerts.getAttribute("aria-checked")).toBe("true");
 			server.use(
 				http.put("*/user/notification-preferences", ({ request }) => {
 					revisions.push(request.headers.get("If-Match"));
 					return HttpResponse.json({ ...preferences, etag: '"3"' });
 				}),
 			);
-			await user.click(product);
+			await user.click(alerts);
 			await waitFor(() => expect(revisions).toStrictEqual([preferences.etag, '"2"']));
-			await waitFor(() => expect(product.getAttribute("aria-checked")).toBe("false"));
+			await waitFor(() => expect(alerts.getAttribute("aria-checked")).toBe("false"));
 		} finally {
 			heldRead.resolve();
 			heldWrite.resolve();
@@ -171,8 +167,6 @@ describe("account email choices", () => {
 					HttpResponse.json({
 						...preferences,
 						deliveryConfigured: false,
-						productFeedback: true,
-						productFeedbackUpdates: true,
 						workspaceAlerts: true,
 					}),
 				),
@@ -194,87 +188,6 @@ describe("account email choices", () => {
 			expect(writes).toStrictEqual([]);
 		},
 	);
-
-	it("lets a former instance administrator remove retained administrator opt-ins without re-enabling them", async () => {
-		const user = userEvent.setup();
-		const writes: unknown[] = [];
-		const retained = {
-			...preferences,
-			emailAvailable: false,
-			productFeedback: true,
-		};
-		server.use(
-			http.get("*/user", () =>
-				HttpResponse.json({ ...currentUser, appRole: "APP_USER", roles: ["ROLE_USER"] }),
-			),
-			http.get("*/user/notification-preferences", () => HttpResponse.json(retained)),
-			http.put("*/user/notification-preferences", async ({ request }) => {
-				writes.push(await request.json());
-				return HttpResponse.json({
-					...retained,
-					productFeedback: false,
-					productFeedbackUpdates: false,
-					etag: '"2"',
-				});
-			}),
-		);
-		renderRouteAt("/settings/notifications");
-		const feedback = await screen.findByRole(
-			"switch",
-			{ name: "Product feedback inbox" },
-			ROUTE_RENDER_WAIT,
-		);
-		expect(feedback.getAttribute("aria-checked")).toBe("true");
-		await user.click(feedback);
-		await waitFor(() =>
-			expect(screen.queryByRole("switch", { name: "Product feedback inbox" })).toBeNull(),
-		);
-		expect(writes).toStrictEqual([
-			{
-				productFeedback: false,
-				productFeedbackUpdates: false,
-				workspaceAlerts: false,
-			},
-		]);
-	});
-
-	it("lets a reporter unsubscribe and subscribe again while preserving other choices", async () => {
-		const user = userEvent.setup();
-		let current = { ...preferences, productFeedbackUpdates: true };
-		const writes: unknown[] = [];
-		server.use(
-			http.get("*/user/notification-preferences", () => HttpResponse.json(current)),
-			http.put("*/user/notification-preferences", async ({ request }) => {
-				writes.push(await request.json());
-				current = { ...current, productFeedbackUpdates: !current.productFeedbackUpdates };
-				return HttpResponse.json(current);
-			}),
-		);
-		renderRouteAt("/settings/notifications");
-		const updates = await screen.findByRole(
-			"switch",
-			{ name: "Updates on your product feedback" },
-			ROUTE_RENDER_WAIT,
-		);
-		expect(updates.getAttribute("aria-checked")).toBe("true");
-		await user.click(updates);
-		await waitFor(() => expect(updates.getAttribute("aria-checked")).toBe("false"));
-		await waitFor(() => expect(updates.getAttribute("aria-disabled")).not.toBe("true"));
-		await user.click(updates);
-		await waitFor(() => expect(updates.getAttribute("aria-checked")).toBe("true"));
-		expect(writes).toStrictEqual([
-			{
-				productFeedback: false,
-				workspaceAlerts: false,
-				productFeedbackUpdates: false,
-			},
-			{
-				productFeedback: false,
-				workspaceAlerts: false,
-				productFeedbackUpdates: true,
-			},
-		]);
-	});
 
 	it("reloads a conflicting choice instead of overwriting it or displaying the rejected toggle", async () => {
 		const user = userEvent.setup();
@@ -329,7 +242,6 @@ describe("account email choices", () => {
 			);
 			renderRouteAt("/settings/notifications");
 			await screen.findByRole("switch", { name: "Connection alerts" }, ROUTE_RENDER_WAIT);
-			expect(screen.queryByRole("switch", { name: "Product feedback inbox" })).toBeNull();
 			expect(
 				screen.getByRole("switch", { name: "Connection alerts" }).getAttribute("aria-disabled"),
 			).toBe("true");

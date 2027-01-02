@@ -2324,13 +2324,6 @@ CREATE FUNCTION public.guard_agent_action() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
 BEGIN
- IF NEW.announced_at IS DISTINCT FROM OLD.announced_at THEN
-  IF OLD.kind = 'FILE_ISSUE' AND OLD.wanted = 'GONE' AND OLD.ended_at IS NOT NULL AND OLD.announced_at IS NULL
-     AND (to_jsonb(OLD) - 'announced_at') = (to_jsonb(NEW) - 'announced_at') THEN
-   RETURN NEW;
-  END IF;
-  RAISE EXCEPTION 'only a removal that ended is announced, and once' USING ERRCODE='55000';
- END IF;
  IF NEW.subject_account_id IS DISTINCT FROM OLD.subject_account_id
     AND (to_jsonb(OLD) - 'subject_account_id') = (to_jsonb(NEW) - 'subject_account_id')
     AND EXISTS (SELECT 1 FROM public.account unclaimed, public.account claimed
@@ -2358,37 +2351,9 @@ BEGIN
   END IF;
   RAISE EXCEPTION 'a look at the provider only proves or disproves the effect' USING ERRCODE='55000';
  END IF;
- IF OLD.kind = 'FILE_ISSUE' AND OLD.wanted <> 'GONE' AND NEW.wanted = 'GONE'
-    AND NEW.wanted_revision = OLD.wanted_revision + 1 THEN
-  IF NEW.state = 'ADMITTED' AND NEW.attempts = 0 AND NEW.expires_at IS NOT NULL
-     AND NEW.subject_account_id IS NULL AND NEW.native_recipient IS NULL
-     AND ROW(NEW.id,NEW.workspace_id,NEW.kind,NEW.idempotency_key,NEW.delivery_key,NEW.lease_epoch)
-         IS NOT DISTINCT FROM ROW(OLD.id,OLD.workspace_id,OLD.kind,OLD.idempotency_key,OLD.delivery_key,OLD.lease_epoch)
-     AND starts_with(NEW.lane_key, OLD.lane_key || ':')
-     AND NEW.readback_ref IS NOT NULL AND NEW.readback_ref = COALESCE(OLD.readback_ref, NEW.readback_ref)
-     AND NEW.seen <> 'NOTHING' AND NEW.seen = (CASE WHEN (OLD.ended_at IS NULL AND OLD.write_started_at IS NOT NULL)
-       OR COALESCE(OLD.restore_outcome = 'PENDING' OR (OLD.restore_outcome = 'LOCATED'
-         AND (OLD.ended_at IS NULL OR OLD.readback_ref IS NOT NULL)), false) THEN 'UNKNOWN' ELSE OLD.seen END)
-     AND NEW.next_attempt_at >= COALESCE(OLD.leased_until, NEW.next_attempt_at) THEN
-   RETURN NEW;
-  END IF;
-  RAISE EXCEPTION 'a removal keeps the issue, the possible write and the running attempt, and no person' USING ERRCODE='55000';
- END IF;
- IF OLD.kind = 'FILE_ISSUE' AND OLD.state IN ('ADMITTED','EXECUTING') AND NEW.wanted_revision = OLD.wanted_revision + 1 THEN
-  IF OLD.wanted = 'PRESENT' AND NEW.wanted = 'PRESENT' AND NEW.state = 'ADMITTED' AND NEW.attempts = 0
-     AND NEW.restore_outcome IS DISTINCT FROM 'PENDING'
-     AND ROW(NEW.id,NEW.workspace_id,NEW.kind,NEW.lane_key,NEW.idempotency_key,NEW.delivery_key,NEW.subject_account_id,NEW.native_recipient,NEW.max_attempts,NEW.created_at,NEW.lease_epoch,NEW.readback_ref,NEW.expires_at,NEW.restore_outcome)
-         IS NOT DISTINCT FROM ROW(OLD.id,OLD.workspace_id,OLD.kind,OLD.lane_key,OLD.idempotency_key,OLD.delivery_key,OLD.subject_account_id,OLD.native_recipient,OLD.max_attempts,OLD.created_at,OLD.lease_epoch,OLD.readback_ref,OLD.expires_at,OLD.restore_outcome)
-     AND NEW.seen = (CASE WHEN OLD.write_started_at IS NOT NULL THEN 'UNKNOWN' ELSE OLD.seen END)
-     AND NEW.next_attempt_at >= COALESCE(OLD.leased_until, NEW.next_attempt_at) THEN
-   RETURN NEW;
-  END IF;
-  RAISE EXCEPTION 'a new wish keeps the issue, the possible write and the running attempt' USING ERRCODE='55000';
- END IF;
  IF OLD.state IN ('DONE','UNCERTAIN','FAILED','CANCELLED') AND NEW.wanted_revision = OLD.wanted_revision + 1 THEN
   IF NEW.state = 'ADMITTED' AND NEW.attempts = 0
-     AND NEW.readback_ref IS NOT DISTINCT FROM (CASE WHEN OLD.kind = 'FILE_ISSUE' THEN OLD.readback_ref END)
-     AND NOT (OLD.kind = 'FILE_ISSUE' AND OLD.wanted = 'GONE')
+     AND NEW.readback_ref IS NULL
      AND ROW(NEW.id,NEW.workspace_id,NEW.kind,NEW.idempotency_key,NEW.lease_epoch,NEW.seen)
          IS NOT DISTINCT FROM ROW(OLD.id,OLD.workspace_id,OLD.kind,OLD.idempotency_key,OLD.lease_epoch,OLD.seen)
      AND OLD.kind <> 'WORK_COMMENT'
@@ -3009,7 +2974,6 @@ CREATE TABLE public.llm_usage_event (
     cost_bound_usd numeric(18,6),
     call_failure jsonb,
     failed_at timestamp(6) with time zone,
-    action_id uuid,
     settle_after timestamp(6) with time zone,
     applied_instance_model_id bigint,
     payer_account_id bigint,
@@ -3032,15 +2996,15 @@ END IS TRUE)))),
     CONSTRAINT ck_llm_usage_event_initial_price CHECK (((initial_pricing_state)::text = ANY (ARRAY[('PRICED'::character varying)::text, ('NO_CHARGE'::character varying)::text, ('UNPRICED'::character varying)::text]))),
     CONSTRAINT ck_llm_usage_event_measurement_verification CHECK (((measurement_verification)::text = ANY (ARRAY[('UNKNOWN'::character varying)::text, ('VERIFIED'::character varying)::text, ('UNVERIFIABLE'::character varying)::text]))),
     CONSTRAINT ck_llm_usage_event_model_kind CHECK (((model_kind)::text = ANY (ARRAY[('CHAT'::character varying)::text, ('DECISION'::character varying)::text, ('EMBEDDING'::character varying)::text, ('RERANKING'::character varying)::text]))),
-    CONSTRAINT ck_llm_usage_event_open_call CHECK ((((call_state)::text <> 'OPEN'::text) OR (((source_type)::text = 'PROBE'::text) AND (settle_after IS NOT NULL)) OR (((source_type)::text = 'PERSONAL_CONVERSATION'::text) AND (settle_after IS NOT NULL) AND (lease_epoch IS NOT NULL) AND (payer_account_id IS NOT NULL) AND (cost_bound_usd IS NOT NULL)) OR (((source_type)::text = 'MENTOR_ATTEMPT'::text) AND (settle_after IS NOT NULL) AND (cost_bound_usd IS NOT NULL)) OR (((job_type)::text = 'RUNTIME_SESSION'::text) AND ((source_type)::text = 'CONVERSATION_TURN'::text) AND (workspace_id IS NOT NULL) AND (source_id IS NOT NULL) AND (review_id IS NULL)) OR (((job_type)::text = 'RUNTIME_REVIEW'::text) AND ((source_type)::text = 'REVIEW_JOB'::text) AND (workspace_id IS NOT NULL) AND (source_id IS NOT NULL) AND (review_id IS NOT NULL)) OR (((job_type)::text = 'REPORT_DRAFT'::text) AND ((source_type)::text = 'PRODUCT_FEEDBACK_DRAFT'::text) AND (workspace_id IS NULL) AND (source_id IS NOT NULL) AND (settle_after IS NOT NULL)))),
+    CONSTRAINT ck_llm_usage_event_open_call CHECK ((((call_state)::text <> 'OPEN'::text) OR (((source_type)::text = 'PROBE'::text) AND (settle_after IS NOT NULL)) OR (((source_type)::text = 'PERSONAL_CONVERSATION'::text) AND (settle_after IS NOT NULL) AND (lease_epoch IS NOT NULL) AND (payer_account_id IS NOT NULL) AND (cost_bound_usd IS NOT NULL)) OR (((source_type)::text = 'MENTOR_ATTEMPT'::text) AND (settle_after IS NOT NULL) AND (cost_bound_usd IS NOT NULL)) OR (((job_type)::text = 'RUNTIME_SESSION'::text) AND ((source_type)::text = 'CONVERSATION_TURN'::text) AND (workspace_id IS NOT NULL) AND (source_id IS NOT NULL) AND (review_id IS NULL)) OR (((job_type)::text = 'RUNTIME_REVIEW'::text) AND ((source_type)::text = 'REVIEW_JOB'::text) AND (workspace_id IS NOT NULL) AND (source_id IS NOT NULL) AND (review_id IS NOT NULL)))),
     CONSTRAINT ck_llm_usage_event_payer CHECK (((payer_account_id IS NULL) OR ((source_type)::text = 'PERSONAL_CONVERSATION'::text))),
     CONSTRAINT ck_llm_usage_event_pricing_state CHECK (((pricing_state)::text = ANY (ARRAY[('PRICED'::character varying)::text, ('NO_CHARGE'::character varying)::text, ('UNPRICED'::character varying)::text]))),
     CONSTRAINT ck_llm_usage_event_runtime_attempt CHECK ((jsonb_typeof(runtime_attempt) = 'object'::text)),
-    CONSTRAINT ck_llm_usage_event_scope CHECK (((((source_type)::text = 'PRODUCT_FEEDBACK_DRAFT'::text) AND (workspace_id IS NULL) AND ((funding_source)::text = 'INSTANCE'::text) AND ((model_kind)::text = 'CHAT'::text) AND (practice_id IS NULL) AND (review_id IS NULL)) OR (((source_type)::text = 'PROBE'::text) AND (lease_epoch IS NULL) AND (action_id IS NULL) AND (source_attempt = 0) AND ((model_kind)::text = 'CHAT'::text) AND (practice_id IS NULL) AND (review_id IS NULL) AND (((workspace_id IS NULL) AND ((funding_source)::text = 'INSTANCE'::text)) OR ((workspace_id IS NOT NULL) AND ((funding_source)::text = 'WORKSPACE'::text)))) OR (((((source_type)::text = 'PERSONAL_CONVERSATION'::text) AND (workspace_id IS NULL) AND ((funding_source)::text = 'INSTANCE'::text) AND (review_id IS NULL)) OR (((source_type)::text = 'MENTOR_ATTEMPT'::text) AND (workspace_id IS NOT NULL))) AND (action_id IS NULL) AND ((model_kind)::text = 'CHAT'::text) AND (practice_id IS NULL)) OR (((source_type)::text <> ALL ((ARRAY['PRODUCT_FEEDBACK_DRAFT'::character varying, 'PROBE'::character varying, 'PERSONAL_CONVERSATION'::character varying, 'MENTOR_ATTEMPT'::character varying])::text[])) AND (workspace_id IS NOT NULL)))),
+    CONSTRAINT ck_llm_usage_event_scope CHECK (((((source_type)::text = 'PROBE'::text) AND (lease_epoch IS NULL) AND (source_attempt = 0) AND ((model_kind)::text = 'CHAT'::text) AND (practice_id IS NULL) AND (review_id IS NULL) AND (((workspace_id IS NULL) AND ((funding_source)::text = 'INSTANCE'::text)) OR ((workspace_id IS NOT NULL) AND ((funding_source)::text = 'WORKSPACE'::text)))) OR (((((source_type)::text = 'PERSONAL_CONVERSATION'::text) AND (workspace_id IS NULL) AND ((funding_source)::text = 'INSTANCE'::text) AND (review_id IS NULL)) OR (((source_type)::text = 'MENTOR_ATTEMPT'::text) AND (workspace_id IS NOT NULL))) AND ((model_kind)::text = 'CHAT'::text) AND (practice_id IS NULL)) OR (((source_type)::text <> ALL ((ARRAY['PROBE'::character varying, 'PERSONAL_CONVERSATION'::character varying, 'MENTOR_ATTEMPT'::character varying])::text[])) AND (workspace_id IS NOT NULL)))),
     CONSTRAINT ck_llm_usage_event_session_account CHECK (((session_account_id IS NULL) OR (((job_type)::text = 'RUNTIME_SESSION'::text) AND ((source_type)::text = 'CONVERSATION_TURN'::text)))),
     CONSTRAINT ck_llm_usage_event_source CHECK (((source_id IS NOT NULL) OR (((source_type)::text = 'PERSONAL_CONVERSATION'::text) AND (payer_account_id IS NULL)))),
     CONSTRAINT ck_llm_usage_event_source_attempt CHECK ((source_attempt >= 0)),
-    CONSTRAINT ck_llm_usage_event_source_type CHECK (((source_type)::text = ANY (ARRAY[('REVIEW_JOB'::character varying)::text, ('CONVERSATION_TURN'::character varying)::text, ('PRACTICE_SCRIPT_DECISION'::character varying)::text, ('PRACTICE_SCRIPT_EMBEDDING'::character varying)::text, ('PRACTICE_SCRIPT_RERANKING'::character varying)::text, ('PRODUCT_FEEDBACK_DRAFT'::character varying)::text, ('PROBE'::character varying)::text, ('PERSONAL_CONVERSATION'::character varying)::text, ('MENTOR_ATTEMPT'::character varying)::text]))),
+    CONSTRAINT ck_llm_usage_event_source_type CHECK (((source_type)::text = ANY (ARRAY[('REVIEW_JOB'::character varying)::text, ('CONVERSATION_TURN'::character varying)::text, ('PRACTICE_SCRIPT_DECISION'::character varying)::text, ('PRACTICE_SCRIPT_EMBEDDING'::character varying)::text, ('PRACTICE_SCRIPT_RERANKING'::character varying)::text, ('PROBE'::character varying)::text, ('PERSONAL_CONVERSATION'::character varying)::text, ('MENTOR_ATTEMPT'::character varying)::text]))),
     CONSTRAINT ck_llm_usage_event_unpriced_has_no_cost CHECK ((((pricing_state)::text = 'UNPRICED'::text) = (cost_usd IS NULL))),
     CONSTRAINT ck_llm_usage_event_usage_provenance CHECK (((usage_provenance IS NULL) OR ((usage_provenance)::text = ANY (ARRAY[('RUNNER'::character varying)::text, ('PROXY'::character varying)::text, ('MERGED'::character varying)::text, ('NONE'::character varying)::text])))),
     CONSTRAINT ck_mentor_open_bounds CHECK ((((call_state)::text <> 'OPEN'::text) OR ((source_type)::text <> ALL ((ARRAY['PERSONAL_CONVERSATION'::character varying, 'MENTOR_ATTEMPT'::character varying])::text[])) OR ((settle_after IS NOT NULL) AND (cost_bound_usd IS NOT NULL) AND (((source_type)::text <> 'PERSONAL_CONVERSATION'::text) OR ((payer_account_id IS NOT NULL) AND (lease_epoch IS NOT NULL))))))
@@ -4729,7 +4693,7 @@ CREATE FUNCTION public.workspace_slug_assignable(label text) RETURNS boolean
             'github', 'gitlab', 'members', 'teams', 'outline', 'scm', 'slack', 'releases',
             'review', 'reviews', 'user', 'runs', 'work', 'practice-groups', 'assets',
             'static', 'cdn', 'traefik', 'grafana', 'prometheus', 'nats', 'postgres', 'registry',
-            'agents', 'config-audit', 'connections', 'contributors', 'internal', 'llm', 'practice-catalog', 'product-feedback',
+            'agents', 'config-audit', 'connections', 'contributors', 'internal', 'llm', 'practice-catalog',
             'sync', 'team', 'user-view', 'notifications', 'providers'
         );
 $_$;
@@ -5937,7 +5901,6 @@ CREATE TABLE public.agent_action (
     wanted character varying(16) NOT NULL,
     seen character varying(16) NOT NULL,
     wanted_revision integer DEFAULT 1 NOT NULL,
-    announced_at timestamp with time zone,
     operation character varying(16),
     CONSTRAINT ck_agent_action_action_source CHECK (jsonb_typeof(action_source) = 'object'),
     CONSTRAINT ck_agent_action_attempts CHECK (((attempts >= 0) AND (max_attempts >= 1) AND (attempts <= max_attempts))),
@@ -5967,7 +5930,7 @@ END)),
     CONSTRAINT ck_agent_action_wanted CHECK (wanted_revision >= 1 AND wanted IN ('PRESENT', 'GONE', 'NOT_SENT')
         AND (wanted <> 'NOT_SENT' OR (write_started_at IS NULL AND state IN ('EXECUTING','CANCELLED')))),
     CONSTRAINT ck_agent_action_work_comment CHECK ((((kind)::text = 'WORK_COMMENT'::text) = (operation IS NOT NULL))),
-    CONSTRAINT ck_agent_action_workspace CHECK (((workspace_id IS NOT NULL) OR ((kind)::text = ANY ((ARRAY['EMAIL'::character varying, 'FILE_ISSUE'::character varying])::text[])))),
+    CONSTRAINT ck_agent_action_workspace CHECK (((workspace_id IS NOT NULL) OR ((kind)::text = 'EMAIL'::text))),
     CONSTRAINT ck_agent_action_write CHECK (((write_started_at IS NULL) OR ((state)::text <> 'ADMITTED'::text)))
 );
 
@@ -6017,7 +5980,7 @@ CREATE TABLE public.auth_event (
     details text,
     elevated_via_instance_admin boolean DEFAULT false NOT NULL,
     emergency_access_id bigint,
-    CONSTRAINT ck_auth_event_event_type CHECK (((event_type)::text = ANY ((ARRAY['ORGANIZATION_CHANGED'::character varying, 'EMERGENCY_ACCESS_CHANGED'::character varying, 'INTEGRATION_APP_CHANGED'::character varying, 'FIRST_ADMIN_ASSIGNED'::character varying, 'WORKSPACE_REVIEW_PERMISSION'::character varying, 'ORGANIZATION_CREATED'::character varying, 'ORGANIZATION_ROLE_CHANGED'::character varying, 'LOGIN'::character varying, 'PASSKEY_CHANGED'::character varying, 'PASSKEY_VERIFIED'::character varying, 'LOGIN_FAILED'::character varying, 'LOGOUT'::character varying, 'TOKEN_REFRESH'::character varying, 'JWT_REVOKED'::character varying, 'IDENTITY_LINKED'::character varying, 'IDENTITY_UNLINKED'::character varying, 'IMPERSONATION_BEGIN'::character varying, 'IMPERSONATION_END'::character varying, 'ACCOUNT_DELETED'::character varying, 'EXPORT_REQUESTED'::character varying, 'PERSON_DATA_PREVIEWED'::character varying, 'PERSON_DATA_EXPORTED'::character varying, 'PERSON_DATA_ERASURE_REQUESTED'::character varying, 'APP_ROLE_CHANGED'::character varying, 'ACCOUNT_STATUS_CHANGED'::character varying, 'RESEARCH_CONSENT_REVOKED'::character varying, 'WORKSPACE_ELEVATION'::character varying, 'WORKSPACE_OWNER_CHANGE'::character varying, 'WORKSPACE_DELETION'::character varying, 'PROVIDER_RESOURCE_RELEASE'::character varying, 'WORKSPACE_LLM_CONNECTION_CHANGE'::character varying, 'LLM_CONNECTION_CREATED'::character varying, 'LLM_CONNECTION_UPDATED'::character varying, 'LLM_CONNECTION_DELETED'::character varying, 'LLM_MODEL_CREATED'::character varying, 'LLM_MODEL_UPDATED'::character varying, 'LLM_MODEL_DELETED'::character varying, 'LLM_MODEL_PRICE_CHANGED'::character varying, 'LLM_MODEL_SHARING_CHANGED'::character varying, 'LLM_SETTINGS_CHANGED'::character varying, 'LOGIN_PROVIDER_CREATED'::character varying, 'LOGIN_PROVIDER_UPDATED'::character varying, 'LOGIN_PROVIDER_DELETED'::character varying, 'SILENT_MODE_CHANGED'::character varying, 'PUBLIC_USAGE_CHANGED'::character varying, 'PRODUCT_FEEDBACK_DESTINATIONS_CHANGED'::character varying, 'PRODUCT_FEEDBACK_CLEANUP_CONFIRMED'::character varying, 'PRODUCT_FEEDBACK_FILED_BY_ADMIN'::character varying, 'RESEARCH_DATASET_RELEASED'::character varying, 'RESEARCH_REMOVAL_RECORDED'::character varying, 'MCP_CLIENT_APPROVED'::character varying, 'MCP_CLIENT_REFUSED'::character varying, 'MCP_CLIENT_REVOKED'::character varying, 'OPERATOR_STATEMENT_CHANGED'::character varying, 'PERSON_DATA_NAMESPACE_REMEDIED'::character varying, 'RESTORE_CHECKS_STOPPED'::character varying, 'RESTORE_HOLD_RAISED'::character varying, 'RESTORE_HOLD_CONFIRMED'::character varying, 'PUBLIC_ADDRESS_CONFIRMED'::character varying, 'PROVIDER_CHANGES_HELD'::character varying, 'RESEARCH_RESERVED_DAYS_CHANGED'::character varying, 'WORKSPACE_TOKEN_REPLACEMENT'::character varying, 'WORKSPACE_TOKEN_CONNECTION'::character varying, 'WORKSPACE_CREATION_WITH_TOKEN'::character varying, 'EMERGENCY_STOP_CHANGED'::character varying])::text[]))),
+    CONSTRAINT ck_auth_event_event_type CHECK (((event_type)::text = ANY ((ARRAY['ORGANIZATION_CHANGED'::character varying, 'EMERGENCY_ACCESS_CHANGED'::character varying, 'INTEGRATION_APP_CHANGED'::character varying, 'FIRST_ADMIN_ASSIGNED'::character varying, 'WORKSPACE_REVIEW_PERMISSION'::character varying, 'ORGANIZATION_CREATED'::character varying, 'ORGANIZATION_ROLE_CHANGED'::character varying, 'LOGIN'::character varying, 'PASSKEY_CHANGED'::character varying, 'PASSKEY_VERIFIED'::character varying, 'LOGIN_FAILED'::character varying, 'LOGOUT'::character varying, 'TOKEN_REFRESH'::character varying, 'JWT_REVOKED'::character varying, 'IDENTITY_LINKED'::character varying, 'IDENTITY_UNLINKED'::character varying, 'IMPERSONATION_BEGIN'::character varying, 'IMPERSONATION_END'::character varying, 'ACCOUNT_DELETED'::character varying, 'EXPORT_REQUESTED'::character varying, 'PERSON_DATA_PREVIEWED'::character varying, 'PERSON_DATA_EXPORTED'::character varying, 'PERSON_DATA_ERASURE_REQUESTED'::character varying, 'APP_ROLE_CHANGED'::character varying, 'ACCOUNT_STATUS_CHANGED'::character varying, 'RESEARCH_CONSENT_REVOKED'::character varying, 'WORKSPACE_ELEVATION'::character varying, 'WORKSPACE_OWNER_CHANGE'::character varying, 'WORKSPACE_DELETION'::character varying, 'PROVIDER_RESOURCE_RELEASE'::character varying, 'WORKSPACE_LLM_CONNECTION_CHANGE'::character varying, 'LLM_CONNECTION_CREATED'::character varying, 'LLM_CONNECTION_UPDATED'::character varying, 'LLM_CONNECTION_DELETED'::character varying, 'LLM_MODEL_CREATED'::character varying, 'LLM_MODEL_UPDATED'::character varying, 'LLM_MODEL_DELETED'::character varying, 'LLM_MODEL_PRICE_CHANGED'::character varying, 'LLM_MODEL_SHARING_CHANGED'::character varying, 'LLM_SETTINGS_CHANGED'::character varying, 'LOGIN_PROVIDER_CREATED'::character varying, 'LOGIN_PROVIDER_UPDATED'::character varying, 'LOGIN_PROVIDER_DELETED'::character varying, 'SILENT_MODE_CHANGED'::character varying, 'PUBLIC_USAGE_CHANGED'::character varying, 'RESEARCH_DATASET_RELEASED'::character varying, 'RESEARCH_REMOVAL_RECORDED'::character varying, 'MCP_CLIENT_APPROVED'::character varying, 'MCP_CLIENT_REFUSED'::character varying, 'MCP_CLIENT_REVOKED'::character varying, 'OPERATOR_STATEMENT_CHANGED'::character varying, 'PERSON_DATA_NAMESPACE_REMEDIED'::character varying, 'RESTORE_CHECKS_STOPPED'::character varying, 'RESTORE_HOLD_RAISED'::character varying, 'RESTORE_HOLD_CONFIRMED'::character varying, 'PUBLIC_ADDRESS_CONFIRMED'::character varying, 'PROVIDER_CHANGES_HELD'::character varying, 'RESEARCH_RESERVED_DAYS_CHANGED'::character varying, 'WORKSPACE_TOKEN_REPLACEMENT'::character varying, 'WORKSPACE_TOKEN_CONNECTION'::character varying, 'WORKSPACE_CREATION_WITH_TOKEN'::character varying, 'EMERGENCY_STOP_CHANGED'::character varying])::text[]))),
     CONSTRAINT ck_auth_event_result CHECK (((result)::text = ANY (ARRAY[('SUCCESS'::character varying)::text, ('FAILURE'::character varying)::text])))
 )
 PARTITION BY RANGE (occurred_at);
@@ -7354,7 +7317,7 @@ CREATE TABLE public.notification_subscription (
     kind character varying(32) NOT NULL,
     unsubscribe_token uuid NOT NULL,
     version bigint NOT NULL,
-    CONSTRAINT ck_notification_subscription_kind CHECK (((kind)::text = ANY (ARRAY[('PRODUCT_FEEDBACK'::character varying)::text, ('PRODUCT_FEEDBACK_UPDATES'::character varying)::text, ('WORKSPACE_ALERTS'::character varying)::text])))
+    CONSTRAINT ck_notification_subscription_kind CHECK (((kind)::text = ANY (ARRAY[('WORKSPACE_ALERTS'::character varying)::text])))
 );
 
 CREATE TABLE public.oauth_state_nonce (
@@ -7685,91 +7648,6 @@ CREATE TABLE public.problem (
     key text NOT NULL,
     CONSTRAINT ck_problem_about CHECK (((about_account_id IS NULL) = (about_role IS NULL))),
     CONSTRAINT ck_problem_key CHECK ((btrim(key) <> ''::text))
-);
-
-CREATE TABLE public.product_feedback (
-    id uuid NOT NULL,
-    account_id bigint NOT NULL,
-    workspace_id bigint,
-    kind character varying(16) NOT NULL,
-    message character varying(5000) NOT NULL,
-    page_path character varying(500),
-    created_at timestamp with time zone NOT NULL,
-    submission_minute timestamp with time zone NOT NULL,
-    app_version character varying(64),
-    resolved_at timestamp(6) with time zone,
-    resolved_by_account_id bigint,
-    CONSTRAINT ck_product_feedback_kind CHECK (((kind)::text = ANY (ARRAY[('BUG'::character varying)::text, ('FEEDBACK'::character varying)::text, ('IDEA'::character varying)::text])))
-);
-
-CREATE TABLE public.product_feedback_consent (
-    id uuid NOT NULL,
-    account_id bigint NOT NULL,
-    allow_public boolean NOT NULL,
-    mention boolean NOT NULL,
-    notice_version integer NOT NULL,
-    created_at timestamp with time zone NOT NULL
-);
-
-CREATE TABLE public.product_feedback_destination (
-    id smallint NOT NULL,
-    public_repository character varying(200),
-    private_repository character varying(200),
-    llm_model_id bigint,
-    daily_draft_limit integer NOT NULL,
-    paused boolean NOT NULL,
-    notice_version integer NOT NULL,
-    snapshot text,
-    snapshot_at timestamp with time zone,
-    updated_at timestamp with time zone NOT NULL,
-    updated_by_account_id bigint,
-    private_repository_native_id bigint
-);
-
-COMMENT ON COLUMN public.product_feedback_destination.private_repository_native_id IS 'ID of private_repository at GitHub. A rename keeps it. Null until the server has read it.';
-
-CREATE TABLE public.product_feedback_filing (
-    feedback_id uuid NOT NULL,
-    state character varying(16) NOT NULL,
-    route character varying(16),
-    reason character varying(32),
-    allow_public boolean NOT NULL,
-    mention_login character varying(39),
-    consent_id uuid,
-    risk_latch boolean NOT NULL,
-    attempt integer NOT NULL,
-    next_attempt_at timestamp with time zone NOT NULL,
-    filed_after timestamp with time zone,
-    prompt_input text,
-    answer text,
-    publish_requested_by character varying(39),
-    publish_requested_at timestamp with time zone,
-    page_route character varying(500),
-    draft text,
-    removed character varying(200),
-    drafted_at timestamp with time zone,
-    input_tokens bigint NOT NULL,
-    output_tokens bigint NOT NULL,
-    repository character varying(200),
-    repository_id bigint,
-    repository_node_id character varying(100),
-    installation_id bigint,
-    payload_hash character varying(64),
-    first_attempt_at timestamp with time zone,
-    issue_open boolean,
-    issue_state_reason character varying(32),
-    last_comment_id bigint,
-    followed_at timestamp with time zone,
-    created_at timestamp with time zone NOT NULL,
-    updated_at timestamp with time zone NOT NULL,
-    file_disclosed boolean NOT NULL,
-    draft_admitted_at timestamp(6) with time zone,
-    issue_title text,
-    issue_text text,
-    drafting_started_at timestamp(6) with time zone,
-    CONSTRAINT ck_product_feedback_filing_reason CHECK (((reason)::text = ANY (ARRAY[('ABOUT_PERSON'::character varying)::text, ('ABUSE'::character varying)::text, ('DESTINATION_CHANGED'::character varying)::text, ('DESTINATION_UNAVAILABLE'::character varying)::text, ('GITHUB_REFUSED'::character varying)::text, ('LOW_CONFIDENCE'::character varying)::text, ('NONE'::character varying)::text, ('NO_DRAFT'::character varying)::text, ('OPTED_OUT'::character varying)::text, ('REDACTION'::character varying)::text, ('SECURITY'::character varying)::text]))),
-    CONSTRAINT ck_product_feedback_filing_route CHECK (((route)::text = ANY (ARRAY[('ADMINS'::character varying)::text, ('PRIVATE'::character varying)::text, ('PUBLIC'::character varying)::text]))),
-    CONSTRAINT ck_product_feedback_filing_state CHECK (((state)::text = ANY ((ARRAY['DRAFT_QUEUED'::character varying, 'DRAFTING'::character varying, 'DRAFT_WAITING'::character varying, 'ANSWERED'::character varying, 'HELD'::character varying, 'QUEUED'::character varying, 'HANDED_OVER'::character varying, 'SAVED'::character varying, 'STOPPED'::character varying])::text[])))
 );
 
 CREATE TABLE public.provenance_signing_key (
@@ -9747,18 +9625,6 @@ ALTER TABLE ONLY public.privacy_journal_prune_floor
 ALTER TABLE ONLY public.problem
     ADD CONSTRAINT problem_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY public.product_feedback_consent
-    ADD CONSTRAINT "product_feedback_consentPK" PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.product_feedback_destination
-    ADD CONSTRAINT "product_feedback_destinationPK" PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.product_feedback_filing
-    ADD CONSTRAINT "product_feedback_filingPK" PRIMARY KEY (feedback_id);
-
-ALTER TABLE ONLY public.product_feedback
-    ADD CONSTRAINT product_feedback_pkey PRIMARY KEY (id);
-
 ALTER TABLE ONLY public.provenance_signing_key
     ADD CONSTRAINT "provenance_signing_keyPK" PRIMARY KEY (kid);
 
@@ -10010,9 +9876,6 @@ ALTER TABLE ONLY public.problem
 
 ALTER TABLE ONLY public.problem
     ADD CONSTRAINT uk_problem_workspace UNIQUE (id, workspace_id);
-
-ALTER TABLE ONLY public.product_feedback
-    ADD CONSTRAINT uk_product_feedback_rate_limit UNIQUE (account_id, submission_minute);
 
 ALTER TABLE ONLY public.research_disclosure_subject
     ADD CONSTRAINT uk_research_disclosure_subject_account UNIQUE (disclosure_id, account_id);
@@ -10493,8 +10356,6 @@ CREATE INDEX idx_agent_action_leased ON public.agent_action USING btree (leased_
 
 CREATE INDEX idx_agent_action_native_recipient_subject ON public.agent_action USING btree (((native_recipient ->> 'subject'::text))) WHERE (native_recipient IS NOT NULL);
 
-CREATE INDEX idx_agent_action_report_issues ON public.agent_action USING btree (split_part((lane_key)::text, ':'::text, 2)) WHERE ((kind)::text = 'FILE_ISSUE'::text);
-
 CREATE INDEX idx_agent_action_restore_pending ON public.agent_action USING btree (check_after, id) WHERE ((restore_outcome)::text = 'PENDING'::text);
 
 CREATE INDEX idx_agent_action_subject_account ON public.agent_action USING btree (subject_account_id);
@@ -10651,8 +10512,6 @@ CREATE INDEX idx_llm_model_grant_workspace ON public.llm_model_workspace_grant U
 
 CREATE INDEX idx_llm_model_price_model_from ON public.llm_model_price USING btree (model_id, effective_from);
 
-CREATE INDEX idx_llm_usage_action ON public.llm_usage_event USING btree (action_id);
-
 CREATE INDEX idx_llm_usage_occurred_at ON public.llm_usage_event USING btree (occurred_at);
 
 CREATE INDEX idx_llm_usage_open ON public.llm_usage_event USING btree (settle_after) WHERE ((call_state)::text = 'OPEN'::text);
@@ -10722,12 +10581,6 @@ CREATE INDEX idx_practice_version_use_version ON public.practice_version_use USI
 CREATE INDEX idx_practice_version_workflow ON public.practice_version USING btree (workflow_version_id, workspace_id);
 
 CREATE INDEX idx_problem_practice ON public.problem USING btree (workspace_id, practice_id);
-
-CREATE INDEX idx_product_feedback_consent_account ON public.product_feedback_consent USING btree (account_id, created_at);
-
-CREATE INDEX idx_product_feedback_created_at ON public.product_feedback USING btree (created_at);
-
-CREATE INDEX idx_product_feedback_filing_state ON public.product_feedback_filing USING btree (state, next_attempt_at);
 
 CREATE INDEX idx_provider_event_dead ON public.provider_event USING btree (workspace_id, id) WHERE ((state)::text = 'DEAD'::text);
 
@@ -11387,8 +11240,6 @@ CREATE TRIGGER practice_version_use_on_insert AFTER INSERT ON public.practice FO
 CREATE TRIGGER practice_version_use_on_update AFTER UPDATE ON public.practice FOR EACH ROW WHEN ((((new.state)::text <> 'DRAFT'::text) AND (((old.state)::text = 'DRAFT'::text) OR (old.current_version_id IS DISTINCT FROM new.current_version_id)))) EXECUTE FUNCTION public.record_practice_version_use();
 
 CREATE TRIGGER problem_facts AFTER UPDATE ON public.problem FOR EACH ROW EXECUTE FUNCTION public.guard_problem();
-
-CREATE TRIGGER product_feedback_filing_maintenance_barrier AFTER UPDATE OF attempt, next_attempt_at ON public.product_feedback_filing FOR EACH ROW WHEN (((new.attempt > old.attempt) AND (new.next_attempt_at > old.next_attempt_at) AND ((new.state)::text = (old.state)::text) AND (NOT (new.drafting_started_at IS DISTINCT FROM old.drafting_started_at)))) EXECUTE FUNCTION public.refuse_lease_during_migration();
 
 CREATE TRIGGER provider_event_maintenance_barrier AFTER UPDATE OF lease_epoch, state ON public.provider_event FOR EACH ROW WHEN (((new.lease_epoch > old.lease_epoch) OR (((new.state)::text = 'LEASED'::text) AND ((old.state)::text <> 'LEASED'::text)))) EXECUTE FUNCTION public.refuse_lease_during_migration();
 
@@ -12439,18 +12290,6 @@ ALTER TABLE ONLY public.problem
 
 ALTER TABLE ONLY public.problem
     ADD CONSTRAINT sfk_problem_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE RESTRICT;
-
-ALTER TABLE ONLY public.product_feedback
-    ADD CONSTRAINT sfk_product_feedback_account FOREIGN KEY (account_id) REFERENCES public.account(id) ON DELETE RESTRICT;
-
-ALTER TABLE ONLY public.product_feedback_filing
-    ADD CONSTRAINT sfk_product_feedback_filing_feedback FOREIGN KEY (feedback_id) REFERENCES public.product_feedback(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.product_feedback
-    ADD CONSTRAINT sfk_product_feedback_resolver FOREIGN KEY (resolved_by_account_id) REFERENCES public.account(id) ON DELETE SET NULL;
-
-ALTER TABLE ONLY public.product_feedback
-    ADD CONSTRAINT sfk_product_feedback_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE RESTRICT;
 
 ALTER TABLE ONLY public.provider_credential_pause
     ADD CONSTRAINT sfk_provider_credential_pause_connection_workspace FOREIGN KEY (connection_id, workspace_id) REFERENCES public.connection(id, workspace_id);
@@ -13889,7 +13728,7 @@ ALTER TABLE public.llm_usage_event
     ADD FOREIGN KEY (organization_id) REFERENCES public.organization(id),
     ADD CONSTRAINT ck_llm_usage_owner CHECK (organization_id IS NOT NULL OR
         (workspace_id IS NULL AND payer_account_id IS NULL AND session_account_id IS NULL
-         AND source_type IN ('PROBE','PRODUCT_FEEDBACK_DRAFT')));
+         AND source_type = 'PROBE'));
 ALTER TABLE public.llm_call_permit
     ALTER COLUMN organization_id SET DEFAULT public.current_organization(),
     ADD FOREIGN KEY (organization_id) REFERENCES public.organization(id),
@@ -15815,8 +15654,6 @@ BEGIN
                 THEN format('EXISTS (SELECT FROM public.account parent WHERE parent.id = %I.account_id)', t.table_name)
             WHEN 'connection_id'=ANY(t.required)
                 THEN 'connection_id IN (SELECT id FROM public.connection)'
-            WHEN t.relation='public.product_feedback_filing'::regclass
-                THEN 'EXISTS (SELECT FROM public.product_feedback parent WHERE parent.id = product_feedback_filing.feedback_id)'
             WHEN t.relation='public.provider_event_step'::regclass
                 THEN 'EXISTS (SELECT FROM public.provider_event parent WHERE parent.id = provider_event_step.event_id)'
             WHEN 'server_id'=ANY(t.required)
@@ -16007,7 +15844,7 @@ $$;
 REVOKE ALL ON FUNCTION public.lift_restore_barrier() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.lift_restore_barrier() TO hephaestus_app;
 
--- The authenticated runtime addresses a workspace or a draft before it can open an organization transaction.
+-- The authenticated runtime addresses a workspace before it can open an organization transaction.
 CREATE FUNCTION public.runtime_workspace_organization(p_workspace bigint) RETURNS bigint
     LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
     SELECT organization_id FROM public.workspace
@@ -16015,15 +15852,8 @@ CREATE FUNCTION public.runtime_workspace_organization(p_workspace bigint) RETURN
         AND current_setting('hephaestus.runtime_callback', true) = 'on'
 $$;
 
-CREATE FUNCTION public.runtime_report_organization(p_feedback uuid) RETURNS bigint
-    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-    SELECT a.organization_id FROM public.product_feedback f JOIN public.account a ON a.id = f.account_id
-    WHERE f.id = p_feedback AND public.current_organization() IS NULL
-        AND current_setting('hephaestus.runtime_callback', true) = 'on'
-$$;
-
-REVOKE ALL ON FUNCTION public.runtime_workspace_organization(bigint), public.runtime_report_organization(uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.runtime_workspace_organization(bigint), public.runtime_report_organization(uuid) TO hephaestus_app;
+REVOKE ALL ON FUNCTION public.runtime_workspace_organization(bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.runtime_workspace_organization(bigint) TO hephaestus_app;
 
 -- The restore receipt outlives the organization. It carries no host, account or display name.
 CREATE TABLE public.organization_erasure (

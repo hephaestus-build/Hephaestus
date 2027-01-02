@@ -1225,16 +1225,12 @@ export async function columnsOfBytes(): Promise<string[]> {
 	return columns.map(({ name }) => String(name));
 }
 
-/**
- * Lets nobody change the reports to the maintainers until the returned function is called. The erasure of a person gets
- * to them late, so it stops there with a part done.
- */
-export async function holdReports(): Promise<() => Promise<void>> {
+export async function holdMemberships(): Promise<() => Promise<void>> {
 	const client = new Client();
 	await client.connect();
 	await client.query("BEGIN");
 	// This lock gives the transaction no ID. An erasure waits before its first step for each transaction with one.
-	await client.query("LOCK TABLE product_feedback IN SHARE MODE");
+	await client.query("LOCK TABLE membership IN SHARE MODE");
 	return async () => client.end();
 }
 

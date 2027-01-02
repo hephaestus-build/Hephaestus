@@ -63,7 +63,6 @@ const INSTANCE_DESTINATIONS: Destination[] = [
 	["/admin/catalog", "Practice catalog"],
 	["/admin/models", "AI models"],
 	["/admin/usage", "AI models"],
-	["/admin/feedback", "Product feedback"],
 	["/admin/settings", "Settings"],
 	["/admin/provider-resource-cleanup", "Settings"],
 	["/admin/research", "Research"],

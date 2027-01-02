@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 
-import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.clients.authorization.McpClientGrantRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
@@ -293,7 +292,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     attempt, state, acquired_at, renewed_at, granted_at, closed_at, requests, tokens)
                 SELECT ?, id, 'worker', 'BATCH', ?, ?, 0, 'CLOSED', now(), now(), now(), now(), 1, 0 FROM pool
                 """, "purge-" + UUID.randomUUID(), UUID.randomUUID(), ws, UUID.randomUUID());
-        seedProductFeedback(ws, accountId);
         insertMessage(ws, "520.1", "520.1", Instant.now());
         seedAggregates(removed, "C1", "520.1");
         UUID session = UUID.randomUUID();
@@ -585,18 +583,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         slackMonitoredChannelRepository.saveAndFlush(channel);
     }
 
-    private UUID seedProductFeedback(long workspaceId, long accountId) {
-        UUID feedback = UUID.randomUUID();
-        jdbcTemplate.update(
-                "INSERT INTO product_feedback (id, account_id, workspace_id, kind, message,"
-                        + " app_version, created_at, submission_minute) VALUES (?, ?, ?,"
-                        + " 'FEEDBACK', 'From the purged workspace', 'test', now(), now())",
-                feedback,
-                accountId,
-                workspaceId);
-        return feedback;
-    }
-
     private void seedRemovalRecords(long workspaceId, long connectionId) {
         UUID repair = UUID.randomUUID();
         jdbcTemplate.update("""
@@ -768,20 +754,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Nested
     class DataCleanup {
-
-        @Test
-        void purgeRemovesProductFeedbackFromTheWorkspace() {
-            Workspace workspace = createGitLabWorkspaceWithData("product-rows");
-            Long workspaceId = workspace.getId();
-            long accountId = Objects.requireNonNull(
-                    accountRepository.save(new Account("Product purge")).getId());
-            UUID feedback = seedProductFeedback(workspaceId, accountId);
-
-            purgeIdle(workspaceLifecycleService, workspace.getWorkspaceSlug());
-
-            assertThat(jdbcTemplate.queryForList("SELECT id FROM product_feedback WHERE id = ?", UUID.class, feedback))
-                    .isEmpty();
-        }
 
         @Test
         void purgeDeletesAllWorkspaceScopedData() {

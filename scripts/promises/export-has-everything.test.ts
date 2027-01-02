@@ -1,5 +1,5 @@
 /**
- * The export has everything: a question, a goal, a board and a report of a person, the results of their reviews
+ * The export has everything: a question, a goal and a board of a person, the results of their reviews
  * and the feedback are in the export that they make or in the records that an instance admin sends them. Neither has a word of anybody
  * else, and the admin sees none of it.
  */
@@ -21,8 +21,6 @@ void test("the export has everything", async () => {
 	const base = await reviewedWorkspace();
 	const { people, place, secrets, onWork, ids } = base;
 	const { developer, colleague, owner, instanceAdmin } = people;
-	const report = marker("report");
-	await developer.json("POST", `${place}/product-feedback`, { kind: "BUG", message: report });
 	const board = boardTexts();
 	const editor = await developer.inTheEditor(ids.accountId);
 	await reviewedBoard(place, editor, await boardReviews(base), board);
@@ -33,7 +31,7 @@ void test("the export has everything", async () => {
 		requestId: randomUUID(),
 		text: theirs.question,
 	});
-	const own = { ...secrets, onWork, report, ...board };
+	const own = { ...secrets, onWork, ...board };
 	const others = { ...theirs, colleague: colleague.name, owner: owner.name };
 
 	const made = await exportOf(developer);

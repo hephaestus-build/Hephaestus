@@ -180,7 +180,7 @@ class InstallationSpendDatabaseTest {
         jdbc.getJdbcOperations().execute("""
                 INSERT INTO account(id, display_name) VALUES (980001, 'First'), (980002, 'Second');
                 """);
-        // Each batch has 100 instance calls. Only closed drafts can have no run.
+        // Each batch has 100 instance calls.
         int inserted = jdbc.update("""
                 WITH calls(source, workspace, payer, state, cost, bound, funding, booked) AS (
                     SELECT source, workspace, payer, state, cost, bound, 'INSTANCE',
@@ -192,10 +192,9 @@ class InstallationSpendDatabaseTest {
                         ('MENTOR_ATTEMPT',        980000, NULL, 'SETTLED', NULL, 0.04,  1),
                         ('MENTOR_ATTEMPT',        980000, NULL, 'ENDED',   NULL, NULL,  1),
                         ('REVIEW_JOB', 980001 + batch % 100, NULL, 'ENDED', 0.01, 0.04, 48),
-                        ('PROBE',                   NULL, NULL, 'ENDED',   0.01, 0.04,  1),
+                        ('PROBE',                   NULL, NULL, 'ENDED',   0.01, 0.04,  2),
                         ('PROBE',                   NULL, NULL, 'OPEN',    0.00, 0.02,  1),
-                        ('PRODUCT_FEEDBACK_DRAFT',  NULL, NULL, 'ENDED',   0.01, 0.04,  1),
-                        ('PRODUCT_FEEDBACK_DRAFT',  NULL, NULL, 'SETTLED', NULL, 0.04,  1),
+                        ('PROBE',                   NULL, NULL, 'SETTLED', NULL, 0.04,  1),
                         ('PERSONAL_CONVERSATION', NULL, 980001, 'ENDED',   0.01, 0.04,  4),
                         ('PERSONAL_CONVERSATION', NULL, 980001, 'OPEN',    0.00, 0.02,  1),
                         ('PERSONAL_CONVERSATION', NULL, 980002, 'ENDED',   0.01, 0.04,  1),

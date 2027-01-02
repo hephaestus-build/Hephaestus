@@ -13,7 +13,6 @@ import {
 	workspaceAdminEntries,
 } from "@/app/shell/commands/admin-pages";
 import { memberEntries, nonMemberEntries } from "@/app/shell/commands/member-pages";
-import { reportsWaiting } from "@/app/shell/commands/reports-waiting";
 import { AccountMenu } from "@/app/shell/layout/AccountMenu";
 import { AppShell } from "@/app/shell/layout/AppShell";
 import { PhoneNavigationButton } from "@/app/shell/layout/PhoneNavigationButton";
@@ -25,14 +24,11 @@ import { InstanceNavigation } from "@/app/shell/sidebar/InstanceNavigation";
 import { LoginDialog } from "@/areas/accounts/signin/LoginDialog";
 import { WorkCharts } from "@/areas/context/items/overview/WorkCharts";
 import { WorkPage } from "@/areas/context/items/WorkPage";
-import { AdminFeedbackList } from "@/areas/operations/productfeedback/admin/AdminFeedbackList";
-import { openFeedback } from "@/areas/operations/productfeedback/admin/fixtures";
 import { LineTabsRail, PageTabLink } from "@/components/patterns/details/LineTabsRail";
 import { PageSectionContext } from "@/components/patterns/page/page-section";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { PageSkeleton } from "@/components/patterns/page/PageSkeleton";
-import { Section } from "@/components/patterns/page/Section";
 import { StandardPageSurface } from "@/components/patterns/page/StandardPageSurface";
 import { NoWorkspace, type WorkspaceCreation } from "@/components/patterns/status/NoWorkspace";
 import { currentEntry, type NavigationEntry } from "@/domain/navigation/navigation-entry";
@@ -74,7 +70,6 @@ export interface ShellExampleProps {
 	reader: "signed-out" | "member" | "admin" | "owner";
 	isAppAdmin?: boolean;
 	isOrganizationAdmin?: boolean;
-	waitingReports?: number;
 	conversationUnread?: boolean;
 	/** Production where it is absent. */
 	environmentName?: string;
@@ -99,7 +94,6 @@ export function ShellExample({
 	reader,
 	isAppAdmin = false,
 	isOrganizationAdmin = false,
-	waitingReports = 0,
 	conversationUnread = false,
 	environmentName,
 	build = RELEASE,
@@ -146,7 +140,6 @@ export function ShellExample({
 				organization={organization}
 				isOrganizationAdmin={isOrganizationAdmin}
 				workspaceSlug={slug}
-				waitingReports={waitingReports}
 			/>
 		);
 	} else if (active !== undefined) {
@@ -172,14 +165,7 @@ export function ShellExample({
 		<AppShell
 			sidebarOpen={sidebarOpen}
 			onSidebarOpenChange={setSidebarOpen}
-			header={
-				narrow && (
-					<PhoneNavigationButton
-						ref={menuButton}
-						waiting={waitingReports > 0 ? reportsWaiting(waitingReports) : undefined}
-					/>
-				)
-			}
+			header={narrow && <PhoneNavigationButton ref={menuButton} />}
 			sidebar={
 				<AppSidebar
 					workspaceAccount={AccountRef}
@@ -201,13 +187,11 @@ export function ShellExample({
 							email={account ? `${account.username}@example.org` : "ada@example.org"}
 							workspaceSlug={slug}
 							isAppAdmin={isAppAdmin}
-							waitingReports={waitingReports}
 							help={{
 								isAdmin: isAdmin || isAppAdmin,
 								build,
 								onShowKeyboardShortcuts: fn(),
 							}}
-							onSendFeedback={fn()}
 							onSignOut={fn()}
 						/>
 					}
@@ -311,31 +295,6 @@ function ExamplePage({
 	slug: string | undefined;
 	workspaceCreation: WorkspaceCreation;
 }) {
-	if (pathname === "/admin/feedback") {
-		return (
-			<PageLayout>
-				<PageHeader
-					title={PAGE_LABELS.reports}
-					description="Review reports from users and choose where Hephaestus sends them."
-				/>
-				<Section title="Reports" description="Resolving a report does not notify the sender.">
-					<AdminFeedbackList
-						state={{
-							status: "ready",
-							items: openFeedback,
-							filter: "OPEN",
-							page: 0,
-							totalPages: 1,
-							onPageChange: fn(),
-						}}
-						pendingIds={new Set()}
-						onTriage={fn()}
-						onFile={fn()}
-					/>
-				</Section>
-			</PageLayout>
-		);
-	}
 	if (pathname === "/" && slug === undefined) {
 		return <NoWorkspace creation={workspaceCreation} memberships={memberships} />;
 	}

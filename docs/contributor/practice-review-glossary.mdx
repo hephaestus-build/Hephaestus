@@ -360,7 +360,7 @@ The catalog grants no access to the underlying decision.
 | **Workflow package** | The versioned files of a practice workflow and any child workflows. See the [catalog guide](./practice-catalog.mdx#workflow-packages). | `workflow_version` |
 | **Session** | A durable object of the workflow runtime with one address, a journal, notes and conversations. A personal session belongs to one person in one workspace. A shared session concerns one item, or one Slack channel with its threads. See [Conversation runtime](./unified-pi-runtime.mdx#sessions). | session |
 | **Turn** | One run of a session for one question, or for what arrived in its inbox. It ends with an answer or with a reason for no answer. | Turn in `journal.ts` |
-| **Installation budget**        | The monthly USD limit for instance model tests and product feedback drafts. It excludes workspace calls and personal conversations. | llm_budget |
+| **Installation budget**        | The monthly USD limit for instance model tests. It excludes workspace calls and personal conversations. | llm_budget |
 | **Call pool**                  | Provider capacity that the models in it share, whichever workspace calls them: a learned limit of calls in flight, an interactive reserve and a cooldown. Every model has one. | llm_call_pool |
 | **Learned limit**              | The calls in flight that a call pool thinks its provider serves. It rises while served calls fill it, and falls when the provider refuses or queues. | llm_call_pool.learned_limit |
 | **Interactive reserve**        | The part of a call pool's limit that only interactive calls, such as a conversation turn's, may use: a quarter, rounded up. | LlmCallLimit.reserve |
@@ -371,7 +371,7 @@ The catalog grants no access to the underlying decision.
 | **Run** | One execution of a workflow for a review. It judges one or more targets. | review_assignment, ReviewRun |
 | **Target** | One practice and one person, or the work itself, that a run must judge. | review_target, ReviewTarget |
 | **Pin** | The revision of the item that a Review uses. Each read of a mutable part also has its own version. | `PinnedEvidence` |
-| **Action**                     | One side effect that the server executes for a run or for a person, such as an email or a product-feedback issue. It has an idempotency key. Its adapter reads it back, or sends it at most once. | agent_action |
+| **Action**                     | One side effect that the server executes for a run or for a person, such as an email. It has an idempotency key. Its adapter reads it back, or sends it at most once. | agent_action |
 | **Declared action**            | An action that an integration declares for its tool: its name there, its target, its account, its inputs and how Hephaestus proves that it happened. A session gets it as a tool. A workspace can switch it off. See [Declare an action of a tool](./outbox.mdx#declare-an-action-of-a-tool). | ActionDeclaration, tool_action |
 
 The [Conversation runtime](./unified-pi-runtime.mdx) owns sessions and their turns.

@@ -12,14 +12,6 @@ import org.jspecify.annotations.Nullable;
  * <p>Each method joins the transaction of its caller. Only {@link #follow} and {@link #followFirst} take locks.
  */
 public interface ConnectedRepositories {
-    /**
-     * Whether no workspace may start to follow this repository. Its name or its ID is enough. The answer can change
-     * while the server runs.
-     *
-     * @param nativeId null while the caller has only the name
-     */
-    boolean isExcluded(String nameWithOwner, @Nullable Long nativeId);
-
     /** Also a repository that the provider reported as missing. */
     Set<Long> followedIds(long workspaceId, long connectionId);
 

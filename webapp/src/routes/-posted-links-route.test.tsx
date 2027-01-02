@@ -83,9 +83,7 @@ const POSTED_LINKS: readonly PostedLink[] = [
 		search: {},
 		destination: { href: "/w/acme/work/items/101#reviews" },
 	},
-	{ url: "/admin/feedback", heading: "Product feedback", search: {} },
 	{ url: "/admin/audit", heading: "Settings", search: {} },
-	{ url: "/product-feedback", heading: "Feedback you sent", search: {} },
 	{ url: "/settings", heading: "Settings", level: 2, search: {} },
 	{
 		url: "/unsubscribe?token=t0",

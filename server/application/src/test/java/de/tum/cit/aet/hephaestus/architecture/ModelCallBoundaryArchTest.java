@@ -128,8 +128,8 @@ class ModelCallBoundaryArchTest extends HephaestusArchitectureTest {
     /** Classes that call a model with their own client, past the proxy. */
     static final class OwnModelClient {
         @Nullable
-        String authorization(LlmModelResolver.InstanceModel model) {
-            return model.credential().apiKey();
+        String authorization(LlmModelResolver.ProxyCredential credential) {
+            return credential.apiKey();
         }
     }
 

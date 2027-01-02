@@ -55,14 +55,6 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
             "operations.installation.settings.PublicUsagePolicyService",
             "operations.installation.configuration.ConfigurationReadinessEvaluator",
             "operations.releases.RunningRelease",
-            // Product feedback ports for erasure, purge and the workspace and issue adapters.
-            "operations.productfeedback.DestinationSettings",
-            "operations.productfeedback.FeedbackRefs",
-            "operations.productfeedback.FileIssueQueue",
-            "operations.productfeedback.GitHubLogins",
-            "operations.productfeedback.IssueErasure",
-            "operations.productfeedback.ProductFeedbackMeters",
-            "operations.productfeedback.ReportIssues",
             // Connection readers check each person's AI choice before they return work.
             "accounts.privacy.LinkedPersonAiChoices",
             // Configuration changes need an audit actor in each role.

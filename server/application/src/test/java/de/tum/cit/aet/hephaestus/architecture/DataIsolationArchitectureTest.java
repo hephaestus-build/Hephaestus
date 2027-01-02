@@ -109,7 +109,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "ProviderEventRow", // workspace-owned events; installation events have no workspace yet
             "RestoreTargetRead", // direct workspace_id scalar
             "ConnectionAudit", // direct workspace_id scalar, equal to its connection's by foreign key
-            // Product feedback and copies each carry the tenant independently.
+            // Copies carry the tenant independently.
             "Feedback", // direct workspace_id scalar
             "CommentPlacement",
             "FeedbackCopy", // direct workspace_id scalar
@@ -152,9 +152,6 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "LlmModelPrice", // Instance model price history; global pricing authority
             "LlmCallPool", // Provider capacity shared by the workspaces whose models are in it
             "LlmCallPermit", // Admission metadata; WorkspaceTableColumnIntegrationTest says why it has a workspace_id
-            "ProductFeedbackDestination", // Instance product feedback destination singleton
-            "ProductFeedbackFiling", // A report's way to GitHub; owned by its product_feedback row, not a workspace
-            "ProductFeedbackConsent", // A person's public-issue choices; account-owned, erased with the account
             "InstanceLlmSettings", // Instance LLM settings singleton (egress allowlist + BYO enable + default policy);
             // global
             "PersonalModelAssignment", // The instance model for personal conversations, one per tier; global

@@ -102,7 +102,7 @@ AS $function$
 $function$;
 
 -- The model calls of reviews and their practice scripts that started since the given time (llm_usage_event). The
--- table also holds the calls of conversations, mentor attempts, product feedback drafts and probes, which a diagnosis
+-- table also holds the calls of conversations, mentor attempts and probes, which a diagnosis
 -- of reviews has no purpose for, so only these four source types pass. The model, the costs, the payer and the pricing
 -- stay closed.
 -- PostgreSQL cannot replace a function whose columns changed.

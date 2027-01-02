@@ -10,11 +10,6 @@ public enum UsageSourceType {
     PRACTICE_SCRIPT_DECISION,
     PRACTICE_SCRIPT_EMBEDDING,
     PRACTICE_SCRIPT_RERANKING,
-    /**
-     * A model call of a report draft run. Its source is the report and its source attempt is the report's generation.
-     * The call belongs to the instance and its tokens count on the report.
-     */
-    PRODUCT_FEEDBACK_DRAFT,
     /** Synthetic capability checks; source_id groups the baseline and forced-choice calls, without a run. */
     PROBE,
     /**

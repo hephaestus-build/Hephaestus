@@ -63,7 +63,7 @@ class ModuleBordersArchTest extends HephaestusArchitectureTest {
         assertThat(parts.refuses(use("reviews.runs.A", "reviews.checks.B"))).isFalse();
         assertThat(parts.refuses(use("operations.releases.A", "operations.health.B")))
                 .isFalse();
-        assertThat(parts.refuses(use("operations.productfeedback.A", "operations.installation.B")))
+        assertThat(parts.refuses(use("operations.releases.A", "operations.installation.B")))
                 .isTrue();
         assertThat(parts.refuses(use("operations.health.A", "operations.releases.B")))
                 .isTrue();

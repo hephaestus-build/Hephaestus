@@ -301,12 +301,6 @@
 			"reason": "The administrator can search the workspace list, appoint an owner and inspect the history of emergency access. This page loads the table and the access history."
 		},
 		{
-			"load": "src/routes/_authenticated/product-feedback.tsx?tsr-split=component",
-			"growthBytes": 6107,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Names the GitHub issue of a report with GitHub's own reference and icons."
-		},
-		{
 			"load": "src/routes/_authenticated/settings.tsx?tsr-split=component",
 			"growthBytes": 22062,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",

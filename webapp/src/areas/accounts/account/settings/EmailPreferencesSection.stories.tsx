@@ -10,8 +10,6 @@ import { EmailPreferencesSection } from "./EmailPreferencesSection";
 const ready = {
 	status: "ready",
 	preferences: {
-		productFeedback: false,
-		productFeedbackUpdates: true,
 		workspaceAlerts: true,
 		emailAvailable: true,
 		deliveryConfigured: true,
@@ -24,7 +22,7 @@ const OBLIGATORY_EMAILS = /are not optional\.$/u;
 
 const meta = preview.meta({
 	component: EmailPreferencesSection,
-	args: { state: ready, isAppAdmin: false },
+	args: { state: ready },
 	render: (args) => {
 		const { state } = args;
 		if (state.status !== "ready") {
@@ -64,58 +62,6 @@ export const Default = meta.story({
 	},
 });
 
-export const ReporterUpdates = meta.story({
-	play: async ({ canvas }) => {
-		const updates = canvas.getByRole("switch", { name: "Updates on your product feedback" });
-		await expect(updates).toBeChecked();
-		await userEvent.click(updates);
-		await expect(updates).not.toBeChecked();
-		await expect(ready.onChange).toHaveBeenCalledWith({ productFeedbackUpdates: false });
-		await userEvent.click(updates);
-		await expect(updates).toBeChecked();
-		await expect(ready.onChange).toHaveBeenCalledWith({ productFeedbackUpdates: true });
-	},
-});
-
-export const InstanceAdmin = meta.story({
-	play: async ({ canvas }) => {
-		const inbox = canvas.getByRole("switch", { name: "Product feedback inbox" });
-		await expect(inbox).toBeChecked();
-		await userEvent.click(inbox);
-		await expect(ready.onChange).toHaveBeenCalledWith({ productFeedback: false });
-		await expect(
-			canvas.getByRole("switch", { name: "Updates on your product feedback" }),
-		).toBeChecked();
-	},
-	args: {
-		isAppAdmin: true,
-		state: {
-			...ready,
-			preferences: {
-				...ready.preferences,
-				productFeedback: true,
-			},
-		},
-	},
-});
-
-export const FormerInstanceAdmin = meta.story({
-	args: {
-		state: {
-			...ready,
-			preferences: {
-				...ready.preferences,
-				emailAvailable: false,
-				productFeedback: true,
-			},
-		},
-	},
-	play: async ({ canvas }) => {
-		await userEvent.click(canvas.getByRole("switch", { name: "Product feedback inbox" }));
-		await expect(canvas.queryByRole("switch", { name: "Product feedback inbox" })).toBeNull();
-	},
-});
-
 export const Unsubscribed = meta.story({
 	args: {
 		state: {
@@ -138,22 +84,20 @@ export const NoVerifiedAddress = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText(OBLIGATORY_EMAILS)).toBeNull();
-		const product = canvas.getByRole("switch", { name: "Connection alerts" });
-		await userEvent.click(product);
-		await expect(product).not.toBeChecked();
-		await expectUnavailable(product);
+		const alerts = canvas.getByRole("switch", { name: "Connection alerts" });
+		await userEvent.click(alerts);
+		await expect(alerts).not.toBeChecked();
+		await expectUnavailable(alerts);
 	},
 });
 
 export const DeliveryNotConfigured = meta.story({
 	args: {
-		isAppAdmin: true,
 		state: {
 			...ready,
 			preferences: {
 				...ready.preferences,
 				deliveryConfigured: false,
-				productFeedback: true,
 			},
 		},
 	},
@@ -196,7 +140,6 @@ export const LoadError = meta.story({
 
 export const NarrowDark = meta.story({
 	args: {
-		isAppAdmin: true,
 		state: { ...ready, preferences: { ...ready.preferences, emailAvailable: false } },
 	},
 	globals: { viewport: { value: "reflow" }, theme: "dark" },

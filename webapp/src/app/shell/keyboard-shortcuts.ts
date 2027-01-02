@@ -24,19 +24,10 @@ export const COMMAND_PALETTE_SHORTCUT = { keys: ["mod+k"] } as const satisfies K
 export const SIDEBAR_SHORTCUT = {
 	keys: ["mod+b ctrl+b meta+b"],
 } as const satisfies KeyboardShortcut;
-export const FEEDBACK_SHORTCUT = {
-	keys: ["mod+shift+f ctrl+shift+f meta+shift+f"],
-} as const satisfies KeyboardShortcut;
-/** On touch screens Enter starts a new line. A hardware keyboard can still send with Ctrl or Command. */
 export function useMessageSubmitShortcut() {
 	return useMediaQuery("(pointer: coarse)") ? "mod+enter" : "enter";
 }
 
-/** Sends feedback with either modifier on every platform. */
-export const SEND_SHORTCUT = {
-	keys: ["mod+enter ctrl+enter meta+enter"],
-} as const satisfies KeyboardShortcut;
-/** Opens the sheet that lists every shortcut. */
 export const SHORTCUTS_SHEET_SHORTCUT = { keys: ["?"] } as const satisfies KeyboardShortcut;
 
 /** G, then the page's letter: the style of GitHub and Linear. */

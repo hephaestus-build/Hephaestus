@@ -26,7 +26,7 @@ import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
 /**
- * One model call of a review, session, report draft or synthetic probe, for spending totals and budget caps ({@link LlmUsageRecorder}). The proxy writes the
+ * One model call of a review, session or synthetic probe, for spending totals and budget caps ({@link LlmUsageRecorder}). The proxy writes the
  * row {@link UsageCallState#OPEN} before the call leaves, and the call's end measures it. Source identity, model,
  * funding source, rates and date stay frozen; an operator can price an unpriced row. Rows written before calls had
  * rows of their own hold one job attempt, practice script model kind or turn attempt each, and keep
@@ -44,7 +44,6 @@ import tools.jackson.databind.JsonNode;
             // The retention sweep filters on age alone, which the composite above cannot serve: its
             // leading column is absent from that predicate.
             @Index(name = "idx_llm_usage_occurred_at", columnList = "occurred_at"),
-            @Index(name = "idx_llm_usage_action", columnList = "action_id"),
             @Index(name = "idx_llm_usage_runtime_pool", columnList = "runtime_pool_id,call_state,occurred_at")
         },
         uniqueConstraints = {
@@ -111,11 +110,6 @@ public class LlmUsageEvent {
     @Nullable
     @Column(name = "review_id", updatable = false)
     private UUID reviewId;
-
-    /** Soft ownership: accounting survives outbox retention and report erasure. */
-    @Nullable
-    @Column(name = "action_id", updatable = false)
-    private UUID actionId;
 
     @Nullable
     @Column(name = "settle_after", updatable = false)

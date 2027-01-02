@@ -234,8 +234,7 @@ public class GitHubRepositorySyncService {
             // and the ID are checked here, before anything of the repository is stored.
             String answeredName = repoData.getNameWithOwner();
             if (answeredName != null
-                    && scopeFilters.stream()
-                            .anyMatch(filter -> !filter.isRepositoryAllowed(answeredName, githubDatabaseId))) {
+                    && scopeFilters.stream().anyMatch(filter -> !filter.isRepositoryAllowed(answeredName))) {
                 syncTargets.forEach(
                         targets -> targets.reconcileSyncTargetsForRepository(serverId, githubDatabaseId, answeredName));
                 log.info(

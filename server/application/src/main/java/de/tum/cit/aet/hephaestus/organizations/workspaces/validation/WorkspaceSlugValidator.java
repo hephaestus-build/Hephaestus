@@ -110,7 +110,6 @@ public class WorkspaceSlugValidator implements ConstraintValidator<WorkspaceSlug
             "internal",
             "llm",
             "practice-catalog",
-            "product-feedback",
             "sync",
             "team",
             "notifications",

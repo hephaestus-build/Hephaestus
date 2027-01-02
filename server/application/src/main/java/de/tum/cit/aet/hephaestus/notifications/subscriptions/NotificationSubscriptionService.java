@@ -7,11 +7,9 @@ import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -33,13 +31,7 @@ public class NotificationSubscriptionService {
         return subscriptions
                 .findByAccountIdAndKind(accountId, kind)
                 .map(NotificationSubscription::isEnabled)
-                .orElse(kind.enabledByDefault());
-    }
-
-    @Transactional
-    public boolean prepareProductFeedbackUpdates(long accountId) {
-        subscriptions.insertEnabled(accountId, NotificationSubscriptionKind.PRODUCT_FEEDBACK_UPDATES.name());
-        return isEnabled(accountId, NotificationSubscriptionKind.PRODUCT_FEEDBACK_UPDATES);
+                .orElse(true);
     }
 
     /**
@@ -51,10 +43,6 @@ public class NotificationSubscriptionService {
         if (!contacts.lockForNotification(accountId, true)) return false;
         subscriptions.insertEnabled(accountId, NotificationSubscriptionKind.WORKSPACE_ALERTS.name());
         return true;
-    }
-
-    public List<Long> subscribedAccountIds(NotificationSubscriptionKind kind) {
-        return subscriptions.subscribedAccountIds(kind);
     }
 
     /** A later opt-in must not revive an older optional request. */
@@ -84,62 +72,37 @@ public class NotificationSubscriptionService {
 
     @Transactional
     public NotificationPreferencesDTO update(
-            long accountId,
-            UpdateNotificationPreferencesDTO update,
-            EntityTagPrecondition precondition,
-            boolean admin) {
+            long accountId, UpdateNotificationPreferencesDTO update, EntityTagPrecondition precondition) {
         List<NotificationSubscription> rows = new ArrayList<>(subscriptions.findForUpdate(accountId));
-        boolean enablingEmail = Arrays.stream(NotificationSubscriptionKind.values())
-                .anyMatch(kind -> requested(update, rows, kind) && !enabled(rows, kind));
+        var kind = NotificationSubscriptionKind.WORKSPACE_ALERTS;
+        boolean enablingEmail = update.workspaceAlerts() && !enabled(rows, kind);
         if (enablingEmail && contacts.activeVerifiedPrimaryEmail(accountId).isEmpty()) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT, "The account must be active and have a verified email address.");
-        }
-        if (update.productFeedback() && !admin && !enabled(rows, NotificationSubscriptionKind.PRODUCT_FEEDBACK)) {
-            throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN, "Only an instance admin can turn on product feedback notifications.");
         }
         if (!precondition.matches(version(rows))) {
             throw new ResponseStatusException(
                     HttpStatus.PRECONDITION_FAILED,
                     "The notification preferences changed. Reload them before you save.");
         }
-        for (NotificationSubscriptionKind kind : NotificationSubscriptionKind.values()) {
-            boolean requested = requested(update, rows, kind);
-            NotificationSubscription row =
-                    rows.stream().filter(s -> s.getKind() == kind).findFirst().orElse(null);
-            if (row == null) {
-                row = new NotificationSubscription(accountId, kind);
-                rows.add(row);
-            }
-            row.setEnabled(requested, clock.instant());
+
+        NotificationSubscription row =
+                rows.stream().filter(s -> s.getKind() == kind).findFirst().orElse(null);
+        if (row == null) {
+            row = new NotificationSubscription(accountId, kind);
+            rows.add(row);
         }
+        row.setEnabled(update.workspaceAlerts(), clock.instant());
         subscriptions.saveAllAndFlush(rows);
         return view(accountId, rows);
     }
 
     private NotificationPreferencesDTO view(long accountId, List<NotificationSubscription> rows) {
         return new NotificationPreferencesDTO(
-                enabled(rows, NotificationSubscriptionKind.PRODUCT_FEEDBACK),
                 contacts.activeVerifiedPrimaryEmail(accountId).isPresent(),
                 emailAvailability.configured(),
                 enabled(rows, NotificationSubscriptionKind.WORKSPACE_ALERTS),
-                EntityTagPrecondition.format(version(rows)),
-                enabled(rows, NotificationSubscriptionKind.PRODUCT_FEEDBACK_UPDATES));
-    }
-
-    private static boolean requested(
-            UpdateNotificationPreferencesDTO update,
-            List<NotificationSubscription> rows,
-            NotificationSubscriptionKind kind) {
-        return switch (kind) {
-            case PRODUCT_FEEDBACK -> update.productFeedback();
-            case WORKSPACE_ALERTS -> update.workspaceAlerts();
-            case PRODUCT_FEEDBACK_UPDATES -> {
-                Boolean updates = update.productFeedbackUpdates();
-                yield updates == null ? enabled(rows, kind) : updates;
-            }
-        };
+                EntityTagPrecondition.format(version(rows)));
     }
 
     private static boolean enabled(List<NotificationSubscription> rows, NotificationSubscriptionKind kind) {
@@ -147,16 +110,10 @@ public class NotificationSubscriptionService {
                 .filter(s -> s.getKind() == kind)
                 .findFirst()
                 .map(NotificationSubscription::isEnabled)
-                .orElse(kind.enabledByDefault());
+                .orElse(true);
     }
 
     private static String version(List<NotificationSubscription> rows) {
-        return Arrays.stream(NotificationSubscriptionKind.values())
-                .map(kind -> rows.stream()
-                        .filter(s -> s.getKind() == kind)
-                        .map(s -> Long.toString(s.getVersion()))
-                        .findFirst()
-                        .orElse("-1"))
-                .collect(Collectors.joining("."));
+        return rows.stream().map(s -> Long.toString(s.getVersion())).findFirst().orElse("-1");
     }
 }

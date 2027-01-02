@@ -65,13 +65,6 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
      */
     private static final Map<String, Escape> ESCAPES = Map.ofEntries(
             Map.entry(
-                    "ai.usage.productfeedback.ReportDraftRuns.start(ai.usage.productfeedback.ReportDraftRuns$Start)",
-                    new Escape(
-                            Set.of("operations.productfeedback.FilingLifecycle$IllegalTransition"),
-                            "DraftingService.ended locks the report and ends only one that still waits for a draft, and"
-                                    + " FilingLifecycle lets a draft end from each of those states. The walk sees the"
-                                    + " refusal of any other state, which no report can reach here")),
-            Map.entry(
                     "context.connections.connection.ActivationChecks.on(context.connections.connection.ConnectionLifecycleEvent$Activated)",
                     new Escape(
                             Set.of(

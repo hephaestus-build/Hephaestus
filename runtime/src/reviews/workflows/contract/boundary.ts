@@ -13,7 +13,6 @@ import type {
 	Pin,
 	Question,
 	Read,
-	Reason,
 	Ref,
 	ReviewCheck,
 	Some,
@@ -44,14 +43,6 @@ interface Session {
 }
 type Owner = Run | Durable | Session;
 type Status = "queued" | "running" | "waiting" | "finished" | "failed" | "canceled";
-/** One model call without tools, sources or a workspace. Only this start uses the scope `instance`. */
-interface TextStart {
-	mode: "text";
-	run: string;
-	system: string;
-	prompt: string;
-	deadline: string;
-}
 // What started a run: an event, a person or another look, and when.
 type ReviewStart = Assignment & {
 	review: string;
@@ -73,12 +64,7 @@ type CriteriaStart = Omit<ReviewStart, "targets" | "mode" | "trial" | "session">
 	mode: "official";
 	questions: Questions;
 };
-type Start = ReviewStart | CriteriaStart | TextStart;
-/** The one record of a text run. */
-type TextEnd = { run: string; position: 1; kind: "text" } & (
-	| { state: "finished"; text: string }
-	| { state: "failed"; reason: Reason }
-);
+type Start = ReviewStart | CriteriaStart;
 interface Change {
 	kind: "reply" | "revision";
 	pin: Pin;
@@ -375,7 +361,7 @@ export interface Java extends WorkCalls {
 			),
 		{ recorded: true }
 	>;
-	record: Pair<RunEvent | TextEnd, { position: number }>;
+	record: Pair<RunEvent, { position: number }>;
 	close: Pair<
 		Closure,
 		| { kind: "official"; closure: Exclude<Closure, { kind: "check" }> | ReviewCheck }

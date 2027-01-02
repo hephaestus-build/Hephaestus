@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.platform.runtime;
 
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -22,8 +21,6 @@ import tools.jackson.databind.node.JsonNodeFactory;
 @ConditionalOnServerRole
 @ConditionalOnProperty("hephaestus.runtime.url")
 public class RuntimeClient {
-    /** The scope of a text run. It takes the place of the workspace id. */
-    public static final String INSTANCE = "instance";
 
     private final RestClient client;
 
@@ -129,25 +126,6 @@ public class RuntimeClient {
     public JsonNode post(String op, long workspace, String owner, String principal, String key, JsonNode body) {
         String audience = owner.startsWith("session:personal:") ? "PERSONAL" : "OPERATIONAL";
         return send(op, Long.toString(workspace), owner, principal, 1, audience, key, body);
-    }
-
-    /** Starts one model call for the instance. Only this start and its erase use the scope of the instance. */
-    public JsonNode startText(String run, String system, String prompt, Instant deadline) {
-        var body = JsonNodeFactory.instance
-                .objectNode()
-                .put("mode", "text")
-                .put("run", run)
-                .put("system", system)
-                .put("prompt", prompt)
-                .put("deadline", deadline.toString());
-        return send("start", INSTANCE, "run:" + run, "system", 1, "OPERATIONAL", run, body);
-    }
-
-    /** Ends the text run if it still runs, and removes its messages and its answer. */
-    public JsonNode eraseText(String run) {
-        var body = JsonNodeFactory.instance.objectNode().put("op", "erase").put("generation", 1);
-        body.putObject("owner").put("kind", "run").put("id", run);
-        return send("control", INSTANCE, "run:" + run, "system", 1, "OPERATIONAL", run + "/erase/1", body);
     }
 
     private JsonNode send(

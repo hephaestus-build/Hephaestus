@@ -36,9 +36,7 @@ public record ProvenanceRecord(
     @NamedInterface("provenance")
     public enum Kind {
         /** Practice feedback. Today only the copies on GitHub and GitLab carry the record (ADR 0105). */
-        FEEDBACK,
-        /** A product-feedback issue that a model drafted. */
-        ISSUE
+        FEEDBACK
     }
 
     /** Whether {@code text} is the text this record marks, up to {@link ProvenanceText#canonical}. */

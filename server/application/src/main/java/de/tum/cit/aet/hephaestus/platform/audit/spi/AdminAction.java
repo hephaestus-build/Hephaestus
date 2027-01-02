@@ -45,19 +45,6 @@ public sealed interface AdminAction {
 
     record NewWorkspaceBudgetChanged(@Nullable BigDecimal monthlyBudgetUsd, boolean unlimited) implements AdminAction {}
 
-    record DestinationsChanged(
-            long actor,
-            @Nullable String publicRepository,
-            @Nullable String privateRepository,
-            @Nullable Long privateRepositoryNativeId,
-            boolean paused,
-            int noticeVersion)
-            implements AdminAction {}
-
-    record CleanupConfirmed(long actor, UUID cleanupId, String step, String repository) implements AdminAction {}
-
-    record FeedbackFiled(long actor, UUID feedbackId) implements AdminAction {}
-
     /** Only the minimum that the release met may appear here. No participant count or identifier. */
     record DatasetReleased(long actor, long workspaceId, UUID disclosureId, int schemaVersion, int minimumParticipants)
             implements AdminAction {}

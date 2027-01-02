@@ -1,5 +1,4 @@
 import { organizationEntries, instanceEntries } from "@/app/shell/commands/admin-pages";
-import { reportsWaiting } from "@/app/shell/commands/reports-waiting";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 
 import { NavEntries } from "./NavEntries";
@@ -10,7 +9,6 @@ export interface InstanceNavigationProps {
 	organization?: boolean;
 	/** An instance admin without this role has the audit log among the pages of the instance. */
 	isOrganizationAdmin: boolean;
-	waitingReports?: number;
 }
 
 /** The entries of instance administration, which take the place of the workspace's in the sidebar. */
@@ -18,7 +16,6 @@ export function InstanceNavigation({
 	organization = false,
 	isOrganizationAdmin,
 	workspaceSlug,
-	waitingReports = 0,
 }: InstanceNavigationProps) {
 	return (
 		<NavEntries
@@ -27,11 +24,6 @@ export function InstanceNavigation({
 				organization
 					? organizationEntries(workspaceSlug)
 					: instanceEntries({ isOrganizationAdmin }, workspaceSlug)
-			}
-			mark={
-				waitingReports > 0
-					? { id: "reports", label: reportsWaiting(waitingReports), count: waitingReports }
-					: undefined
 			}
 		/>
 	);

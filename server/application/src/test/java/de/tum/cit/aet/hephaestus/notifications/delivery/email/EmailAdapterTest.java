@@ -190,7 +190,7 @@ class EmailAdapterTest extends BaseUnitTest {
     @Test
     void shouldRefuseOptionalMailWithoutAnUnsubscribeCapability() {
         assertThatThrownBy(() -> EmailMessage.of(
-                        EmailKind.PRODUCT_FEEDBACK, "dev@example.org", new RenderedEmail("subject", "text", "html")))
+                        EmailKind.WORKSPACE_ALERT, "dev@example.org", new RenderedEmail("subject", "text", "html")))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

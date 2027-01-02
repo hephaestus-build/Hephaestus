@@ -169,7 +169,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         @Override
         public ActionResult execute(ActionAttempt attempt) {
             if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
-            if (!guard().deliveryAllowed("file-issue")) return new ActionResult.Cancelled(ActionStopReason.SILENCED);
+            if (!guard().deliveryAllowed("slack-notice")) return new ActionResult.Cancelled(ActionStopReason.SILENCED);
             executed.add(attempt.id());
             seenDeliveryKeys.add(attempt.deliveryKey());
             return new ActionResult.Done(null);
@@ -200,7 +200,6 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     private List<ActionAdapter> adapters() {
         var scripted = List.<ActionAdapter>of(
-                new Scripted(IssueActions.KIND),
                 new Scripted(EmailAdapter.KIND),
                 new Scripted(FeedbackSendAdapter.KIND),
                 new Scripted(SlackMessageAdapter.NOTICE));
@@ -267,22 +266,23 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     @UnboundEntryPoint
     @Test
     void shouldHoldEveryClaimAndCheckEachPendingActionWhileTheBarrierIsUp() {
-        UUID found = enqueue(IssueActions.KIND, "lane:" + UUID.randomUUID(), "found");
-        UUID absent = enqueue(IssueActions.KIND, "lane:" + UUID.randomUUID(), "absent");
-        script.put("found", new CheckResult.Found("issue-1"));
+        UUID found = enqueue(SlackMessageAdapter.NOTICE, "lane:" + UUID.randomUUID(), "found");
+        UUID absent = enqueue(SlackMessageAdapter.NOTICE, "lane:" + UUID.randomUUID(), "absent");
+        script.put("found", new CheckResult.Found("message-1"));
         script.put("absent", new CheckResult.Absent());
         raise(List.of(found, absent));
 
         assertThat(store.claim(16, LEASE)).isEmpty();
         assertThat(store.claim(found, LEASE)).isEmpty();
-        assertThatThrownBy(() -> store.start(request(IssueActions.KIND, "lane:" + UUID.randomUUID(), "x"), LEASE))
+        assertThatThrownBy(
+                        () -> store.start(request(SlackMessageAdapter.NOTICE, "lane:" + UUID.randomUUID(), "x"), LEASE))
                 .isInstanceOf(SendingHeldException.class);
         assertThat(barrier.isUp()).isTrue();
 
         restoreChecks().runDue();
 
         assertThat(row(found)).containsEntry("state", "DONE").containsEntry("restore_outcome", "FOUND");
-        assertThat(row(found)).containsEntry("readback_ref", "issue-1");
+        assertThat(row(found)).containsEntry("readback_ref", "message-1");
         assertThat(ends).anyMatch(ended -> ended.id().equals(found) && ended.state() == ActionState.DONE);
         assertThat(row(absent)).containsEntry("state", "ADMITTED").containsEntry("restore_outcome", "ABSENT");
         assertThat(executed).isEmpty();
@@ -415,7 +415,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         String identity = UUID.randomUUID().toString();
         String key = "task:v1:" + identity;
         UUID action = actions.enqueue(new ActionRequest(
-                IssueActions.KIND,
+                SlackMessageAdapter.NOTICE,
                 workspace(),
                 "lane:" + identity,
                 "restore:" + identity + ":KNOWN",
@@ -425,7 +425,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                 3,
                 null,
                 null,
-                fixtureScope(IssueActions.KIND)));
+                fixtureScope(SlackMessageAdapter.NOTICE)));
         script.put("absent", new CheckResult.Absent());
         raise(List.of(action));
 
@@ -444,8 +444,8 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     @Test
     void shouldCheckTwoPendingActionsOfOneLaneAtOnce() {
         String lane = "lane:" + UUID.randomUUID();
-        UUID first = enqueue(IssueActions.KIND, lane, "absent");
-        UUID second = enqueue(IssueActions.KIND, lane, "found");
+        UUID first = enqueue(SlackMessageAdapter.NOTICE, lane, "absent");
+        UUID second = enqueue(SlackMessageAdapter.NOTICE, lane, "found");
         script.put("found", new CheckResult.Found(null));
         script.put("absent", new CheckResult.Absent());
         raise(List.of(first, second));
@@ -459,7 +459,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     @UnboundEntryPoint
     @Test
     void shouldKeepAnUnreadableCheckPendingWithoutSpendingAnAttempt() {
-        UUID id = enqueue(IssueActions.KIND, "lane:" + UUID.randomUUID(), "unreadable");
+        UUID id = enqueue(SlackMessageAdapter.NOTICE, "lane:" + UUID.randomUUID(), "unreadable");
         raise(List.of(id));
 
         restoreChecks().runDue();
@@ -575,7 +575,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     void shouldCheckAnActionOfACheckedKindThatWasAdmittedWhileTheBarrierWasUp() {
         raise(List.of());
         Instant heldSince = databaseTime("SELECT held_since FROM restore_barrier WHERE id = 1");
-        UUID id = enqueueScoped(null, new RestoreScope.SourceTime(heldSince.plusSeconds(1)), "found");
+        UUID id = enqueueScoped(workspace(), new RestoreScope.SourceTime(heldSince.plusSeconds(1)), "found");
 
         assertThat(row(id)).containsEntry("restore_outcome", "PENDING");
     }
@@ -584,7 +584,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     @UnboundEntryPoint
     @Test
     void shouldCheckAnActionThatCommitsPendingAfterTheLift() {
-        UUID id = enqueue(IssueActions.KIND, "lane:" + UUID.randomUUID(), "found");
+        UUID id = enqueue(SlackMessageAdapter.NOTICE, "lane:" + UUID.randomUUID(), "found");
         raise(List.of());
         restoreChecks().runDue();
         assertThat(ActionTestSupport.confirmBarrier(context)).isTrue();
@@ -607,7 +607,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         Instant heldSince = raiseAndLift();
         var lift = jdbc.queryForMap("SELECT lifted_at, lift_counts FROM restore_barrier WHERE id = 1");
 
-        UUID id = enqueueScoped(null, new RestoreScope.SourceTime(heldSince.minusSeconds(1)), "found");
+        UUID id = enqueueScoped(workspace(), new RestoreScope.SourceTime(heldSince.minusSeconds(1)), "found");
 
         assertThat(row(id)).containsEntry("restore_outcome", "PENDING");
         assertThat(store.claim(id, LEASE)).isEmpty();
@@ -622,14 +622,13 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     void shouldSkipTheCheckWhenTheSourceIsAfterTheBarrier() {
         Instant heldSince = raiseAndLift();
 
-        UUID id = enqueueScoped(null, new RestoreScope.SourceTime(heldSince.plusSeconds(1)), "found");
+        UUID id = enqueueScoped(workspace(), new RestoreScope.SourceTime(heldSince.plusSeconds(1)), "found");
 
         assertThat(row(id)).containsEntry("restore_outcome", null);
     }
 
     @ParameterizedTest
     @CsvSource({
-        "FILE_ISSUE, SOURCE_TIME, false,",
         "SLACK_NOTICE, SOURCE_TIME, false,",
         "SLACK_CONSENT, SOURCE_TIME, false,",
         "WORK_COMMENT, TARGET, false, POST",
@@ -742,7 +741,8 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     @Test
     void shouldRefuseASynchronousStartWhenTheSourceNeedsACheck() {
         Instant earlier = raiseAndLift().minusSeconds(1);
-        var request = scopedRequest(IssueActions.KIND, null, new RestoreScope.SourceTime(earlier), "found", null);
+        var request = scopedRequest(
+                SlackMessageAdapter.NOTICE, workspace(), new RestoreScope.SourceTime(earlier), "found", null);
 
         assertThatThrownBy(() -> store.start(request, LEASE)).isInstanceOf(SendingHeldException.class);
         assertThat(repository.findKeptByIdempotencyKey(request.idempotencyKey()))
@@ -794,7 +794,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     @Test
     void shouldSkipTheCheckWhenNoBarrierHasBeenRaised() {
-        UUID source = enqueueScoped(null, new RestoreScope.SourceTime(Instant.EPOCH), "found");
+        UUID source = enqueueScoped(workspace(), new RestoreScope.SourceTime(Instant.EPOCH), "found");
         UUID target = enqueueScoped(
                 workspace(), new RestoreScope.Target("work:" + UUID.randomUUID(), Instant.EPOCH), "found");
 
@@ -880,7 +880,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         long workspaceId = workspace();
         String target = "work:" + UUID.randomUUID();
         UUID id = enqueueScoped(workspaceId, new RestoreScope.Target(target, Instant.EPOCH), "late");
-        script.put("late", new CheckResult.WithFollowUp(new CheckResult.Found("issue-1"), new ReadTarget(target)));
+        script.put("late", new CheckResult.WithFollowUp(new CheckResult.Found("message-1"), new ReadTarget(target)));
         raise(List.of(id));
         Instant heldSince = databaseTime("SELECT held_since FROM restore_barrier WHERE id = 1");
         var claim = claimCheck(id);
@@ -906,9 +906,9 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     @Test
     void shouldEndACheckUnprovenWhenItsAdapterCannotRecordTheData() {
         Instant heldSince = raiseAndLift();
-        UUID id = enqueueScoped(null, new RestoreScope.SourceTime(heldSince.minusSeconds(1)), "follow-up");
+        UUID id = enqueueScoped(workspace(), new RestoreScope.SourceTime(heldSince.minusSeconds(1)), "follow-up");
         script.put("follow-up", new CheckResult.WithFollowUp(new CheckResult.Absent(), new ReadTarget("work:1")));
-        var scripted = new Scripted(IssueActions.KIND);
+        var scripted = new Scripted(SlackMessageAdapter.NOTICE);
         ActionAdapter recordsNothing = new ActionAdapter() {
             @Override
             public ActionKind kind() {
@@ -944,7 +944,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
             }
         };
         var adapters = Stream.concat(
-                        adapters().stream().filter(adapter -> !adapter.kind().equals(IssueActions.KIND)),
+                        adapters().stream().filter(adapter -> !adapter.kind().equals(SlackMessageAdapter.NOTICE)),
                         Stream.of(recordsNothing))
                 .toList();
 
@@ -960,7 +960,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     @Test
     void shouldEndAnUnprovableCheckImmediatelyWithItsReason() {
         Instant heldSince = raiseAndLift();
-        UUID id = enqueueScoped(null, new RestoreScope.SourceTime(heldSince.minusSeconds(1)), "unprovable");
+        UUID id = enqueueScoped(workspace(), new RestoreScope.SourceTime(heldSince.minusSeconds(1)), "unprovable");
         script.put("unprovable", new CheckResult.Unprovable("history-hidden"));
 
         restoreChecks().runDue();
@@ -999,7 +999,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         jdbc.update("""
             INSERT INTO agent_action (id, kind, lane_key, idempotency_key, delivery_key, state, payload, max_attempts,
                 next_attempt_at, created_at, updated_at, restore_barrier_at, restore_outcome, check_after, wanted, seen)
-            SELECT ?, 'FILE_ISSUE', ?, ?, ?, 'ADMITTED', '{}', 3, now(), held_since - interval '1 day',
+            SELECT ?, 'EMAIL', ?, ?, ?, 'ADMITTED', '{}', 3, now(), held_since - interval '1 day',
                    now(), held_since, 'PENDING', now() + interval '15 minutes', 'PRESENT', 'NOTHING'
               FROM restore_barrier WHERE id = 1
             """, old, "lane:" + old, "restore:" + old + ":KNOWN", "task:v1:" + old);
@@ -1074,7 +1074,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     @UnboundEntryPoint
     @Test
     void shouldLiftWhenAnErasureDeletesAPendingAction() {
-        UUID id = enqueue(IssueActions.KIND, "lane:" + UUID.randomUUID(), "unreadable");
+        UUID id = enqueue(SlackMessageAdapter.NOTICE, "lane:" + UUID.randomUUID(), "unreadable");
         raise(List.of(id));
 
         jdbc.update("DELETE FROM agent_action WHERE id = ?", id);
@@ -1088,7 +1088,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     @Test
     void shouldRefuseAnEndedActionThatStillWaitsForItsCheck() {
-        UUID id = enqueue(IssueActions.KIND, "lane:" + UUID.randomUUID(), "found");
+        UUID id = enqueue(SlackMessageAdapter.NOTICE, "lane:" + UUID.randomUUID(), "found");
         raise(List.of(id));
 
         assertThatThrownBy(() -> jdbc.update(
@@ -1100,7 +1100,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     @Test
     void shouldRefuseAClaimOfAnActionThatWaitsForItsCheck() {
-        UUID id = enqueue(IssueActions.KIND, "lane:" + UUID.randomUUID(), "found");
+        UUID id = enqueue(SlackMessageAdapter.NOTICE, "lane:" + UUID.randomUUID(), "found");
         raise(List.of(id));
 
         // An older release does not know the barrier; the database still refuses its claim.
@@ -1113,7 +1113,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     @Test
     void shouldEndAnActionThatHasNotStartedOnlyThroughARestoreCheck() {
-        UUID id = enqueue(IssueActions.KIND, "lane:" + UUID.randomUUID(), "found");
+        UUID id = enqueue(SlackMessageAdapter.NOTICE, "lane:" + UUID.randomUUID(), "found");
 
         assertThatThrownBy(() -> jdbc.update(
                         "UPDATE agent_action SET state = 'DONE', seen = wanted, stop_reason = 'COMPLETED', payload = NULL,"
@@ -1145,7 +1145,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     @UnboundEntryPoint
     @Test
     void shouldSettleFoundWhenAWriteStartedBeforeTheRaiseSucceeds() {
-        UUID id = enqueue(IssueActions.KIND, "lane:" + UUID.randomUUID(), "found");
+        UUID id = enqueue(SlackMessageAdapter.NOTICE, "lane:" + UUID.randomUUID(), "found");
         ActionStore.Claim attempt = beginWrite(id);
         raise(List.of(id));
 
@@ -1156,13 +1156,13 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         assertThat(row(id)).containsEntry("restore_outcome", "PENDING").containsEntry("checks", 0);
         assertThat(barrier.isUp()).isTrue();
 
-        assertThat(store.settle(attempt, new ActionResult.Done("issue-1"), ends::add))
+        assertThat(store.settle(attempt, new ActionResult.Done("message-1"), ends::add))
                 .isPresent();
 
         assertThat(row(id))
                 .containsEntry("state", "DONE")
                 .containsEntry("restore_outcome", "FOUND")
-                .containsEntry("readback_ref", "issue-1")
+                .containsEntry("readback_ref", "message-1")
                 .containsEntry("attempts", 1)
                 .containsEntry("checks", 0);
         restoreChecks().runDue();
@@ -1175,7 +1175,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     @Test
     void shouldSendOnceAfterTheLiftWhenTheBarrierRefusesTheWrite() {
-        UUID id = enqueue(IssueActions.KIND, "lane:" + UUID.randomUUID(), "absent");
+        UUID id = enqueue(SlackMessageAdapter.NOTICE, "lane:" + UUID.randomUUID(), "absent");
         ActionStore.Claim attempt = claimNow(id);
         raise(List.of(id));
 
@@ -1200,12 +1200,12 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     @MethodSource("unconfirmedResults")
     void shouldCheckThenSendOnceWhenTheLastAttemptCannotConfirmDelivery(ActionResult result, boolean marked) {
         UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(
-                IssueActions.KIND,
-                null,
+                SlackMessageAdapter.NOTICE,
+                workspace(),
                 "lane:" + UUID.randomUUID(),
                 "restore:" + UUID.randomUUID() + ":KNOWN",
                 payload("absent"),
-                new ActionRequest.Options(null, 1, null, null, fixtureScope(IssueActions.KIND))));
+                new ActionRequest.Options(null, 1, null, null, fixtureScope(SlackMessageAdapter.NOTICE))));
         ActionStore.Claim attempt = beginWrite(id);
         raise(List.of(id));
 
@@ -1216,7 +1216,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     @Test
     void shouldTellACheckThatAnUnknownRowMayHaveWrittenWhenItHasNoMark() {
-        UUID id = enqueue(IssueActions.KIND, "lane:" + UUID.randomUUID(), "found");
+        UUID id = enqueue(SlackMessageAdapter.NOTICE, "lane:" + UUID.randomUUID(), "found");
         jdbc.update("UPDATE agent_action SET seen = 'UNKNOWN' WHERE id = ?", id);
         raise(List.of(id));
 
@@ -1268,7 +1268,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     @ParameterizedTest
     @CsvSource({"RETRY, ADMITTED", "REREAD, EXECUTING"})
     void shouldKeepTheNormalWaitWhenAnotherAttemptRemains(String result, String state) {
-        UUID id = enqueue(IssueActions.KIND, "lane:" + UUID.randomUUID(), "found");
+        UUID id = enqueue(SlackMessageAdapter.NOTICE, "lane:" + UUID.randomUUID(), "found");
         ActionStore.Claim attempt = beginWrite(id);
         raise(List.of(id));
         ActionResult wait = "RETRY".equals(result)
@@ -1289,7 +1289,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     @Test
     void shouldEndOnceWhenALateConfirmationBeatsTheClaimedCheck() {
-        UUID id = enqueue(IssueActions.KIND, "lane:" + UUID.randomUUID(), "found");
+        UUID id = enqueue(SlackMessageAdapter.NOTICE, "lane:" + UUID.randomUUID(), "found");
         ActionStore.Claim attempt = beginWrite(id);
         raise(List.of(id));
         jdbc.update("UPDATE agent_action SET leased_until = now() - interval '1 second' WHERE id = ?", id);
@@ -1315,8 +1315,8 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     @UnboundEntryPoint
     @Test
     void shouldCheckALeaseThatTheRestoreBroughtBackOnlyOnceItRunsOut() {
-        UUID id = enqueue(IssueActions.KIND, "lane:" + UUID.randomUUID(), "found");
-        script.put("found", new CheckResult.Found("issue-1"));
+        UUID id = enqueue(SlackMessageAdapter.NOTICE, "lane:" + UUID.randomUUID(), "found");
+        script.put("found", new CheckResult.Found("message-1"));
         // The restored attempt is gone: nothing ends the action under this lease.
         claimNow(id);
         raise(List.of(id));
@@ -1333,7 +1333,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         assertThat(row(id))
                 .containsEntry("state", "DONE")
                 .containsEntry("restore_outcome", "FOUND")
-                .containsEntry("readback_ref", "issue-1")
+                .containsEntry("readback_ref", "message-1")
                 .containsEntry("checks", 1);
         assertThat(executed).isEmpty();
     }
@@ -1341,7 +1341,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     @UnboundEntryPoint
     @Test
     void shouldCheckARereadOnlyAfterItsWait() {
-        UUID id = enqueue(IssueActions.KIND, "lane:" + UUID.randomUUID(), "absent");
+        UUID id = enqueue(SlackMessageAdapter.NOTICE, "lane:" + UUID.randomUUID(), "absent");
         script.put("absent", new CheckResult.Absent());
         ActionStore.Claim attempt = claimNow(id);
         assertThat(store.settle(attempt, new ActionResult.Reread(Duration.ofMinutes(5)), ended -> {}))
@@ -1386,7 +1386,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     @Test
     void shouldRefuseACheckThatEndsAnActionUnderALiveLease() {
-        UUID id = enqueue(IssueActions.KIND, "lane:" + UUID.randomUUID(), "found");
+        UUID id = enqueue(SlackMessageAdapter.NOTICE, "lane:" + UUID.randomUUID(), "found");
         claimNow(id);
         raise(List.of(id));
         // A check claimed by a release without the lease rule holds a token.
@@ -1416,7 +1416,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         ActionStore.Claim attempt = claimNow(id);
         assertThat(store.beginWrite(attempt, ActionExecutor.WRITE_MARGIN, () -> true, () -> true))
                 .isTrue();
-        guard().requireDeliveryAllowed("file-issue");
+        guard().requireDeliveryAllowed("slack-notice");
         return attempt;
     }
 
@@ -1426,9 +1426,13 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         return store.claim(id, LEASE).orElseThrow();
     }
 
-    private UUID enqueueScoped(@Nullable Long workspaceId, RestoreScope scope, String n) {
+    private UUID enqueueScoped(long workspaceId, RestoreScope scope, String n) {
         return actions.enqueue(scopedRequest(
-                workspaceId == null ? IssueActions.KIND : FeedbackSendAdapter.KIND, workspaceId, scope, n, null));
+                scope instanceof RestoreScope.SourceTime ? SlackMessageAdapter.NOTICE : FeedbackSendAdapter.KIND,
+                workspaceId,
+                scope,
+                n,
+                null));
     }
 
     private static ActionRequest scopedRequest(
@@ -1497,13 +1501,13 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     void shouldEndAnUnreadableCheckAndSendItsValidNeighbourAfterTheLift() {
         var payload = JsonNodeFactory.instance.objectNode().put("choice", "RETIRED_VALUE");
         var unreadable = actions.enqueue(ActionRequest.keyedByIdempotency(
-                IssueActions.KIND,
-                null,
+                SlackMessageAdapter.NOTICE,
+                workspace(),
                 "unreadable:" + UUID.randomUUID(),
                 "unreadable:" + UUID.randomUUID(),
                 payload,
-                new ActionRequest.Options(null, 3, null, null, fixtureScope(IssueActions.KIND))));
-        var valid = actions.enqueue(request(IssueActions.KIND, "valid:" + UUID.randomUUID(), "absent"));
+                new ActionRequest.Options(null, 3, null, null, fixtureScope(SlackMessageAdapter.NOTICE))));
+        var valid = actions.enqueue(request(SlackMessageAdapter.NOTICE, "valid:" + UUID.randomUUID(), "absent"));
         script.put("absent", new CheckResult.Absent());
         raise(List.of(unreadable, valid));
 
@@ -1529,7 +1533,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     private ActionRequest request(ActionKind kind, String lane, String n) {
         return ActionRequest.keyedByIdempotency(
                 kind,
-                null,
+                kind.instanceLevel() ? null : workspace(),
                 lane,
                 "restore:" + UUID.randomUUID() + ":KNOWN",
                 payload(n),

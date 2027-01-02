@@ -89,7 +89,7 @@ Several calls can meet the same refusal. The limit falls once for them.
 `max_concurrent_calls` is a ceiling on the limit.
 A pool can also have limits for requests and tokens each minute.
 
-Reviews leave a quarter of the limit, rounded up, for conversations and report drafts.
+Reviews leave a quarter of the limit, rounded up, for conversations.
 A review that waits has a row in `llm_call_permit`, which it renews.
 The next place goes to the workspace with the fewest calls in flight, then to its run with the fewest.
 

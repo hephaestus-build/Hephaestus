@@ -94,17 +94,7 @@ areas/mentoring/sessions/activity/HephaestusActivityPage.tsx has no area part | 
 areas/mentoring/sessions/activity/PersonalNotes.stories.tsx has no area part | Move this file into its feature when the area takes its route logic.
 areas/mentoring/sessions/activity/PersonalNotes.tsx has no area part | Move this file into its feature when the area takes its route logic.
 areas/mentoring/sessions/activity/fixtures.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/operations/hooks/use-my-product-feedback.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/operations/hooks/use-product-feedback.test.tsx has no area part | Move this file into its feature when the area takes its route logic.
-areas/operations/hooks/use-product-feedback.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/operations/hooks/use-public-usage-published.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/operations/hooks/use-waiting-product-feedback.test.tsx has no area part | Move this file into its feature when the area takes its route logic.
-areas/operations/hooks/use-waiting-product-feedback.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/operations/productfeedback/ProductFeedbackDialog.tsx imports app/shell/keyboard-shortcuts.ts | Pass the shell dependency from the route.
-areas/operations/productfeedback/ReportStatusLine.tsx imports integrations/github/components/Reference.tsx | Keep tool details behind the integration lookup or connection controls.
-areas/operations/productfeedback/admin/AdminFeedbackList.tsx imports integrations/github/components/Reference.tsx | Keep tool details behind the integration lookup or connection controls.
-areas/operations/productfeedback/admin/AdminProductFeedbackDestinationsCard.tsx imports integrations/github/scope.ts | Keep tool details behind the integration lookup or connection controls.
-areas/operations/productfeedback/admin/AdminProductFeedbackNeedsActionList.tsx imports integrations/github/components/Reference.tsx | Keep tool details behind the integration lookup or connection controls.
 areas/reviews/hooks/review-refetch-interval.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/reviews/hooks/use-check-controller.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/reviews/hooks/use-feedback-controller.ts has no area part | Move this file into its feature when the area takes its route logic.

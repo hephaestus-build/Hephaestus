@@ -30,7 +30,7 @@ The new installation starts without these records:
 - **Conversations**: messages, notes, learning goals, preferences and mentoring plans.
 - **Connections**: workspaces, GitHub, GitLab, Slack and Outline connections, their tokens and webhooks, and MCP clients.
 - **AI setup**: providers, keys, models, prices, budgets and usage.
-- **Records**: audit logs, research datasets and their removals, product feedback and the privacy journal.
+- **Records**: audit logs, research datasets and their removals and the privacy journal.
 
 The providers keep the original work, so a sync imports it again.
 They also keep the comments that the earlier installation posted.
@@ -75,7 +75,11 @@ Do these steps in the earlier installation while it still runs.
    Only the earlier installation can tell you where they are.
 6. Write down the settings you want to enter again.
    Examples are the review scope, feedback modes, hidden people and blocked accounts.
-7. Stop the earlier installation, and revoke its access, as [Decommission an instance](./decommission) describes.
+7. If a private repository holds reports from the earlier installation, remove it from the GitHub App installation before you upgrade.
+   If the installation has access to all repositories, select only the repositories to sync.
+   By default, a workspace that uses the installation can sync each repository that GitHub grants to the App.
+   No separate selection in Hephaestus is necessary.
+8. Stop the earlier installation, and revoke its access, as [Decommission an instance](./decommission) describes.
    Keep a GitHub App or another app that the new installation uses again.
    Keep the old database and its backups only as long as your retention rules permit.
 

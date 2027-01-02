@@ -14,7 +14,7 @@ import { NoWorkspaceContainer } from "./-NoWorkspaceContainer";
 export const Route = createFileRoute("/")({
 	head: pageHead("An open-source AI mentor for learning through real project work"),
 	staticData: { surface: "bleed" },
-	beforeLoad: async ({ context, location, search: { settings, sendFeedback } }) => {
+	beforeLoad: async ({ context, location, search: { settings } }) => {
 		const user = await resolveCurrentUser(context.queryClient);
 		if (!user || user.organizationSuspended === true) {
 			return;
@@ -37,7 +37,7 @@ export const Route = createFileRoute("/")({
 				to: "/w/$workspaceSlug",
 				params: { workspaceSlug },
 				// A link can ask for the settings or the feedback form.
-				search: { settings, sendFeedback },
+				search: { settings },
 				replace: true,
 			});
 		}

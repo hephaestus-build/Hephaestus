@@ -220,7 +220,7 @@ These chart values hold deployment facts:
 
 ### Installation budget
 
-The installation budget covers every call of a shared model: workspaces, personal questions, model tests and [product feedback drafts](./product-feedback).
+The installation budget covers every call of a shared model: workspaces, personal questions and model tests.
 It does not count the calls that a workspace makes on its own provider.
 An instance admin sets it in **Instance administration → AI models → Usage and budget**.
 The page shows the cost of each UTC calendar month, and the cost of each organization.
@@ -228,12 +228,12 @@ The page shows the cost of each UTC calendar month, and the cost of each organiz
 An upgrade sets no monthly limit if the installation already has accounts, models or usage.
 The API identifies this setting as `UPGRADE`.
 A new installation starts with `NOT_CHOSEN`.
-Both settings allow paid model tests and report drafts without a monthly limit.
+Both settings allow paid model tests without a monthly limit.
 
 When a monthly amount is set, each paid call must fit within it, including the upper bounds of calls in progress.
 An unknown cost or a missing upper bound blocks paid calls under a finite budget.
 Models with **No metered API cost** can still run.
-A blocked test keeps the previous result. A blocked draft leaves the report to follow its usual route without a draft.
+A blocked test keeps the previous result.
 
 ### Organization limit
 

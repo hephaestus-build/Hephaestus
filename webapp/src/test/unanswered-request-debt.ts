@@ -11,8 +11,6 @@ export const unansweredRequestDebt: ReadonlySet<string> = new Set([
 	"src/routes/-conversation-panel-availability-route.test.tsx",
 	"src/routes/-conversation-panel-failure.test.tsx",
 	"src/routes/-passkey-challenge-route.test.tsx",
-	"src/routes/-product-feedback-composer-route.test.tsx",
-	"src/routes/-product-feedback-route.test.tsx",
 	"src/routes/-workspace-root-route.test.tsx",
 	"src/routes/_authenticated/-admin-audit-identity-route.test.tsx",
 	"src/routes/_authenticated/-admin-audit-route.test.tsx",

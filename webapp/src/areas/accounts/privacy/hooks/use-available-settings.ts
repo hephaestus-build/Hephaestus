@@ -4,7 +4,6 @@ import { loginProvider } from "@/domain/integrations/login";
 import {
 	getAccountAiChoiceOptions,
 	getConsentStatusOptions,
-	getProductFeedbackSharingOptions,
 } from "@/api/@tanstack/react-query.gen";
 import { useBrowserAssistantSetting } from "@/areas/accounts/privacy/hooks/use-browser-assistant-setting";
 import { SETTINGS, type SettingId } from "@/domain/navigation/settings-pages";
@@ -17,7 +16,6 @@ const SETTING_IDS = Object.keys(SETTINGS).filter((id): id is SettingId => id in 
 /** The settings that apply to this account on this server. The others are neither shown nor found. */
 export function useAvailableSettings() {
 	const consent = useQuery(getConsentStatusOptions({}));
-	const sharing = useQuery(getProductFeedbackSharingOptions());
 	const aiChoice = useQuery(getAccountAiChoiceOptions({}));
 	const browserAssistant = useBrowserAssistantSetting(aiChoice.data);
 	const { linkedIdentitiesQuery, identityProvidersQuery } = useConnectedAccounts();
@@ -42,9 +40,6 @@ export function useAvailableSettings() {
 	}
 	if (!hasResearch) {
 		absent.add("research");
-	}
-	if (!sharing.isError && !hasText(sharing.data?.publicRepository)) {
-		absent.add("product-feedback");
 	}
 	if (browserAssistant === undefined) {
 		absent.add("browser-assistant");

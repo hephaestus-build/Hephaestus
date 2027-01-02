@@ -46,7 +46,7 @@ It must also hold for an operator who uses a hosted model API, which offers no c
 4. **Where it goes.**
    - On GitHub and GitLab: a hidden line `<!-- hephaestus-provenance:1 <jws> -->` among the trailing markers. Copy comparison ignores it, as it ignores the footer, and a withdrawn copy drops it.
      An edit replaces it with the record of the new words.
-   - The practice page, the conversation, Slack, product-feedback issues and exports follow in later changes. They carry the same string in their own form.
+   - The practice page, the conversation, Slack and exports follow in later changes. They carry the same string in their own form.
 5. **No switch.** No property, setting or role turns the records off.
 
 ## Consequences

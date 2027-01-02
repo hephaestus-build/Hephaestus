@@ -117,7 +117,6 @@ export function instanceEntries(
 	const overview = linkOptions({ to: "/admin", search });
 	const catalog = linkOptions({ to: "/admin/catalog", search });
 	const models = linkOptions({ to: "/admin/models", search });
-	const feedback = linkOptions({ to: "/admin/feedback", search });
 	const settings = linkOptions({ to: "/admin/settings", search });
 	const research = linkOptions({ to: "/admin/research", search });
 	return [
@@ -143,11 +142,6 @@ export function instanceEntries(
 					keywords: ["AI usage", "cost"],
 				},
 			],
-		},
-		{
-			id: "reports",
-			link: feedback,
-			pages: [{ id: "reports", link: feedback, keywords: ["reports", "bug reports"] }],
 		},
 		{
 			id: "research-datasets",

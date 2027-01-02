@@ -8,6 +8,7 @@ import {
 import {
 	DropdownMenuGroup,
 	DropdownMenuItem,
+	DropdownMenuLabel,
 	DropdownMenuSeparator,
 	DropdownMenuShortcut,
 } from "@/components/ui/dropdown-menu";
@@ -15,7 +16,7 @@ import { OutboundMark } from "@/components/ui/inline-link";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { docUrl } from "@/lib/docs-url";
 import { type RunningBuild, shortVersion } from "@/lib/running-build";
-import { releaseNotesUrl } from "@/lib/source-links";
+import { BUG_REPORT_URL, IDEAS_URL, releaseNotesUrl } from "@/lib/source-links";
 
 export interface HelpEntriesProps {
 	/** An admin of the workspace or of the instance also gets the Admin guide. */
@@ -40,6 +41,14 @@ export function HelpEntries({ isAdmin, build, onShowKeyboardShortcuts }: HelpEnt
 					<Keys shortcut={SHORTCUTS_SHEET_SHORTCUT} />
 				</DropdownMenuItem>
 				<OutboundItem href={releaseNotesUrl()}>What’s new</OutboundItem>
+			</DropdownMenuGroup>
+			<DropdownMenuSeparator />
+			<DropdownMenuGroup>
+				<DropdownMenuLabel className="whitespace-normal">
+					What you post on GitHub is public.
+				</DropdownMenuLabel>
+				<OutboundItem href={BUG_REPORT_URL}>Report a bug</OutboundItem>
+				<OutboundItem href={IDEAS_URL}>Suggest an idea</OutboundItem>
 			</DropdownMenuGroup>
 			<DropdownMenuSeparator />
 			<DropdownMenuGroup>
@@ -71,7 +80,7 @@ function OutboundItem({ href, children }: { href: string; children: string }) {
 }
 
 /** The keys of an entry, for a person who has a keyboard. */
-export function Keys({ shortcut }: { shortcut: KeyboardShortcut }) {
+function Keys({ shortcut }: { shortcut: KeyboardShortcut }) {
 	return (
 		<DropdownMenuShortcut className="pointer-coarse:hidden">
 			{shortcutLabel(shortcut)}

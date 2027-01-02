@@ -43,7 +43,6 @@ function Chrome() {
 						isAppAdmin
 						workspaceSlug={active.chromeWorkspaceSlug}
 						help={{ isAdmin: true, build: { version: "1.0.0" }, onShowKeyboardShortcuts: vi.fn() }}
-						onSendFeedback={vi.fn()}
 						onSignOut={vi.fn()}
 					/>
 				}

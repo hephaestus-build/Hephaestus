@@ -70,7 +70,6 @@ export const RESTORE_OUTCOME_DEFS = {
 /** What a held send would do, in the words of the person who reads the list. Read it with `restoreSendLabel`. */
 const RESTORE_SEND_KIND_LABELS = {
 	EMAIL: "Email",
-	FILE_ISSUE: "Product feedback issue",
 	WORK_COMMENT: "Feedback on the work",
 	REVIEW_COMMAND_REPLY: "Answer to a review command",
 	SLACK_REMOVE: "Removal of a Slack reply",

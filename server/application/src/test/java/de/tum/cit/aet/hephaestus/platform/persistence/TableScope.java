@@ -108,8 +108,6 @@ enum TableScope {
                         "privacy_journal",
                         "privacy_journal_backup_horizon",
                         "privacy_journal_prune_floor",
-                        "product_feedback_destination",
-                        "product_feedback_filing",
                         "provenance_signing_key",
                         "provider_event_step",
                         "provider_resource_operation",
@@ -276,12 +274,10 @@ enum TableScope {
                         "passkey_recovery_code",
                         "learning_goal",
                         "feedback_preference",
-                        "own_note",
-                        "product_feedback_consent");
+                        "own_note");
             // A challenge for passkey sign-in starts before anyone is known. Each other challenge names its account.
             case INSTANCE_OR_PERSON -> Set.of("passkey_challenge");
-            case INSTANCE_OR_WORKSPACE ->
-                Set.of("agent_action", "config_audit_event", "llm_budget", "product_feedback", "provider_event");
+            case INSTANCE_OR_WORKSPACE -> Set.of("agent_action", "config_audit_event", "llm_budget", "provider_event");
             case INSTANCE_WORKSPACE_OR_PERSON -> Set.of("llm_usage_event");
         };
     }

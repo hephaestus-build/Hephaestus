@@ -34,8 +34,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connect
 import de.tum.cit.aet.hephaestus.context.sync.webhook.WebhookController;
 import de.tum.cit.aet.hephaestus.notifications.subscriptions.NotificationPreferencesController;
 import de.tum.cit.aet.hephaestus.operations.installation.usage.PublicUsageController;
-import de.tum.cit.aet.hephaestus.operations.productfeedback.InstanceFeedbackController;
-import de.tum.cit.aet.hephaestus.operations.productfeedback.MyProductFeedbackController;
 import de.tum.cit.aet.hephaestus.organizations.membership.onboarding.AccountAiChoiceController;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceJoinController;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRegistryController;
@@ -311,11 +309,9 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             // also before they join a workspace.
             OperatorStatementController.class,
             // The caller's own account or membership: their notification choices across their memberships, their own
-            // product feedback reports (to read them, and to count them for the rate limit of a new one), and their own
             // membership row in the public workspace that the path's slug names, which must be opted in and ACTIVE
             // (ActivityControllerIntegrationTest).
             NotificationPreferencesController.class,
-            MyProductFeedbackController.class,
             // The caller's own memberships: the workspaces come from their active membership rows, and each one is
             // read through its own context and membership check (WorkAcrossWorkspacesIntegrationTest).
             WorkAcrossWorkspacesController.class,
@@ -323,7 +319,6 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             // the account that its preview froze, across every workspace, and 404 to anyone else
             // (PersonDataDeliveryIntegrationTest).
             PersonDataDeliveryController.class,
-            InstanceFeedbackController.class,
             // Create and list workspaces, and check a GitLab token, before a workspace exists.
             WorkspaceRegistryController.class,
             // A nonmember proves the slug and token together under lock (WorkspaceInvitationIntegrationTest).
@@ -647,14 +642,6 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                                         // explicitly
                                         "ConnectionProblemChangedEvent", // Carries an explicit workspaceId and
                                         // connectionId
-                                        "ProductFeedbackSubmittedEvent", // Instance-admin fan-out; submission UUID
-                                        "ProductFeedbackCleanupNeedsActionEvent", // Instance-admin fan-out; cleanup
-                                        // UUID
-                                        "RepositoryExcludedFromWorkspacesEvent", // Instance policy fans out to every
-                                        // workspace holding the configured private destination
-                                        "ProductFeedbackUpdatedEvent", // The reporter's own report; feedback UUID and
-                                        // account
-                                        // covers instance or workspace feedback
                                         // ConnectionLifecycleEvent.Activated / .Deactivated carry workspaceId directly
                                         // (published from ConnectionLifecycle; consumed by vendor adapters).
                                         "Activated",

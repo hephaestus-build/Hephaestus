@@ -30,8 +30,6 @@ passkey_recovery_code
 practice
 practice_group
 practice_version
-product_feedback
-product_feedback_consent
 provider_credential_pause
 provider_event
 github.connected_repository

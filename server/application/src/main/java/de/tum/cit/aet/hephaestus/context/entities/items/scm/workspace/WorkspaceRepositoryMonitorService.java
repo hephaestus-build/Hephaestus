@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.context.connections.connection.InstallationConnections;
-import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.AuthMode;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.repository.events.RepositoryDeletedInToolEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.MonitoredRepositoriesConfirmedEvent;
@@ -13,8 +12,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitoring
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRuns;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.event.RepositoryExcludedFromWorkspacesEvent;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLookup;
@@ -59,7 +56,6 @@ public class WorkspaceRepositoryMonitorService {
     private final ApplicationEventPublisher eventPublisher;
 
     private final ActiveConnections sources;
-    private final RecordedConnections recorded;
     private final ConnectionLocks locks;
     private final ProjectStops stops;
     private final InstallationConnections installations;
@@ -133,7 +129,7 @@ public class WorkspaceRepositoryMonitorService {
                     LoggingUtils.sanitizeForLog(nameWithOwner),
                     workspace.id());
 
-            MonitorRemoval removal = removalOf(stopping, false);
+            MonitorRemoval removal = removalOf(stopping);
             unusedRepositories.lockForRemoval(removal.repositoryIds());
             if (retainIndex) {
                 if (!stops.stop(workspace.id(), connectionId, stopping.nativeId(), UUID.randomUUID())) {
@@ -166,7 +162,7 @@ public class WorkspaceRepositoryMonitorService {
         removeMonitors(
                 workspaceId,
                 monitors.find(workspaceId, source.connectionId(), nativeId).stream()
-                        .map(monitor -> removalOf(monitor, false))
+                        .map(this::removalOf)
                         .toList());
         eventPublisher.publishEvent(new RepositoryDeletedInToolEvent(workspaceId, serverId, nativeId));
     }
@@ -220,7 +216,7 @@ public class WorkspaceRepositoryMonitorService {
         List<MonitorRemoval> removals = nativeIds.stream()
                 .flatMap(nativeId ->
                         monitors.find(workspaceId, installation.orElseThrow().connectionId(), nativeId).stream())
-                .map(monitor -> removalOf(monitor, false))
+                .map(this::removalOf)
                 .toList();
         if (removals.size() < nativeIds.size()) {
             log.debug(
@@ -231,16 +227,11 @@ public class WorkspaceRepositoryMonitorService {
         removeMonitors(workspaceId, removals);
     }
 
-    /**
-     * A monitor to remove and the mirrored repositories that can lose their last use by it. A withdrawal, unlike a
-     * stopped monitor, also removes the history, so the workspace keeps nothing of the repository.
-     */
-    private record MonitorRemoval(long monitorId, long connectionId, List<Long> repositoryIds, boolean withdrawal) {}
+    private record MonitorRemoval(long monitorId, long connectionId, List<Long> repositoryIds) {}
 
-    private MonitorRemoval removalOf(RepositoryMonitor monitor, boolean withdrawal) {
+    private MonitorRemoval removalOf(RepositoryMonitor monitor) {
         long monitorId = monitor.id();
-        return new MonitorRemoval(
-                monitorId, monitor.connectionId(), monitors.removalRepositoryIds(monitorId), withdrawal);
+        return new MonitorRemoval(monitorId, monitor.connectionId(), monitors.removalRepositoryIds(monitorId));
     }
 
     /** A caller passes all removals of its transaction in one call: {@link UnusedRepositories#lockForRemoval}. */
@@ -249,27 +240,9 @@ public class WorkspaceRepositoryMonitorService {
                 .flatMap(removal -> removal.repositoryIds().stream())
                 .toList());
         for (MonitorRemoval removal : removals) {
-            if (removal.withdrawal()) {
-                eventPublisher.publishEvent(new RepositoryWithdrawnFromWorkspaceEvent(
-                        workspaceId, removal.connectionId(), removal.repositoryIds()));
-            }
             deleteRepositoryMonitor(workspaceId, removal, false);
             removal.repositoryIds().forEach(unusedRepositories::deleteIfUnused);
         }
-    }
-
-    void withdrawExcludedRepository(long workspaceId, RepositoryExcludedFromWorkspacesEvent event) {
-        long nativeId = event.nativeId();
-        // A workspace deleted since the caller looked keeps nothing.
-        if (workspaceLocks.lock(workspaceId).isEmpty()) return;
-        // Asked again under the workspace lock: the destination may have been replaced since the caller looked.
-        if (!ExcludedRepositoryWithdrawalService.stillExcluded(workspaceScopeFilter, event)) return;
-        var removals = recorded.findAll(workspaceId).stream()
-                .filter(source -> source.kind().equals(event.kind()) && source.isAt(event.serverUrl()))
-                .flatMap(source -> monitors.find(workspaceId, source.connectionId(), nativeId).stream())
-                .map(monitor -> removalOf(monitor, true))
-                .toList();
-        if (!removals.isEmpty()) removeMonitors(workspaceId, removals);
     }
 
     @Transactional
@@ -281,7 +254,7 @@ public class WorkspaceRepositoryMonitorService {
                 .ifPresent(grant -> {
                     var removals = monitors.ofWorkspace(workspace.id()).stream()
                             .filter(monitor -> monitor.connectionId() == grant.connectionId())
-                            .map(monitor -> removalOf(monitor, false))
+                            .map(this::removalOf)
                             .toList();
                     if (deleteRepositories) {
                         removeMonitors(workspace.id(), removals);
@@ -292,13 +265,9 @@ public class WorkspaceRepositoryMonitorService {
         return workspaceOpt;
     }
 
-    /** The caller holds the workspace and connection locks. An exclusion also withdraws the indexed work. */
-    public void removeUnlisted(long workspaceId, List<RepositoryMonitor> unlisted, Set<Long> excludedIds) {
-        removeMonitors(
-                workspaceId,
-                unlisted.stream()
-                        .map(monitor -> removalOf(monitor, excludedIds.contains(monitor.nativeId())))
-                        .toList());
+    /** The caller holds the workspace and connection locks. */
+    public void removeUnlisted(long workspaceId, List<RepositoryMonitor> unlisted) {
+        removeMonitors(workspaceId, unlisted.stream().map(this::removalOf).toList());
     }
 
     private void persistRepositoryMonitor(
@@ -318,7 +287,7 @@ public class WorkspaceRepositoryMonitorService {
         }
         var source = sources.findActive(monitor.workspaceId(), monitor.connectionId())
                 .orElse(null);
-        if (source != null && workspaceScopeFilter.mayMonitor(source, monitor.path(), monitor.nativeId())) {
+        if (source != null && workspaceScopeFilter.isRepositoryAllowed(monitor.path())) {
             eventPublisher.publishEvent(new SyncRuns.SourceAdded(workspace.id(), source.connectionId(), source.kind()));
         } else {
             log.debug(

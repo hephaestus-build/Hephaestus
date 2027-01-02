@@ -61,9 +61,6 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.context.integrations.gitlab.commands.feedback.GitLabNotesApi";
 
     /** Package-private, like the notes API. */
-    private static final String PRODUCT_FEEDBACK_API =
-            "de.tum.cit.aet.hephaestus.context.integrations.github.commands.productfeedback.GitHubProductFeedbackApi";
-
     private static final DescribedPredicate<JavaMethodCall> ASKS = DescribedPredicate.describe(
             "ask the writer's guard",
             call -> call.getTargetOwner().isAssignableTo(ProviderWriteGuard.class)
@@ -143,9 +140,6 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .beAssignableTo(ScmCommentReplySink.class)
                 .orShould()
                 .haveFullyQualifiedName(GITLAB_NOTES_API)
-                // The App transport that files product feedback; it defers a write that the guard refuses.
-                .orShould()
-                .haveFullyQualifiedName(PRODUCT_FEEDBACK_API)
                 // The calls of the declared actions in each tool. Package-private, so named by their full names.
                 .orShould()
                 .haveFullyQualifiedName(
@@ -161,7 +155,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .orShould()
                 .haveFullyQualifiedName(EmailAdapter.class.getName())
                 .because(
-                        "gateway status is limited to the reviewed SPI, GitLab notes, product feedback, declared action, Slack and email client surfaces");
+                        "gateway status is limited to the reviewed SPI, GitLab notes, declared action, Slack and email client surfaces");
 
         rule.check(classes);
     }
@@ -492,10 +486,6 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                         return type.getMethodCallsFromSelf().stream().anyMatch(TAKES_A_WRITING_GRAPHQL_CLIENT);
                     }
                 })
-                .and()
-                // It holds its own write as ProductFeedbackIssues.Held, which carries no feedback about a person's
-                // work.
-                .doNotHaveFullyQualifiedName(PRODUCT_FEEDBACK_API)
                 .should()
                 .callMethodWhere(target(owner(type(GraphQlWrite.class))).and(target(name("send"))))
                 .because("a refused write must reach its record as held, not as a failed transport")

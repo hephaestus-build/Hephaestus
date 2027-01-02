@@ -6,13 +6,11 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.RepositorySelectio
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.ManualMonitorGrants;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.ManualRepositoryMonitor;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.RepositoryAlreadyMonitoredException;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.RepositoryExcludedFromWorkspacesException;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.RepositoryProviderNotConnectedException;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.RepositorySelectionChangedException;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitor;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.ActiveGitLabStops;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.Objects;
@@ -31,7 +29,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 @WorkspaceAgnostic("Coordinates workspace repository mapping grants against their own provider authority")
 public class GitLabManualRepositoryMonitor implements ManualRepositoryMonitor {
     private final ManualMonitorGrants grants;
-    private final WorkspaceScopeFilter scope;
     private final ConnectedProjectRepository connected;
     private final ActiveGitLabStops stops;
     private final GitLabRepositorySelectionService selection;
@@ -54,16 +51,13 @@ public class GitLabManualRepositoryMonitor implements ManualRepositoryMonitor {
             throw new RepositoryAlreadyMonitoredException(nameWithOwner);
         }
         // Resolve an explicit Add against GitLab before taking the write lock. The id always comes from GitLab: a path
-        // alone cannot tell which excluded project it is or whether it was reused, and a mirror another workspace
+        // alone cannot tell whether it was reused, and a mirror another workspace
         // recorded at this path names a project without granting it to this one.
         long nativeId = grants.confirmWithOwnCredential(
                         source.fencingToken(), workspace, nameWithOwner, expectedNativeId)
                 .nativeId();
         RepositoryMonitor monitor = transactionTemplate.execute(status -> {
             var current = grants.lockAnsweringConnection(workspaceId, source.fencingToken());
-            if (scope.refusesNew(nameWithOwner, nativeId, source)) {
-                throw new RepositoryExcludedFromWorkspacesException(nameWithOwner);
-            }
             if (!selected
                     && selection.storedSelection(workspaceId, source.connectionId()) == RepositorySelection.SELECTED) {
                 throw new RepositorySelectionChangedException();

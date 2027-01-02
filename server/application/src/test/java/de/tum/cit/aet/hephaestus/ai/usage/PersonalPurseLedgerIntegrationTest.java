@@ -13,12 +13,10 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceInteg
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
-import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.math.BigDecimal;
@@ -30,8 +28,6 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
@@ -319,74 +315,6 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
         inTransaction(() -> store.erase(store.select(scope), scope));
 
         assertThat(column(probe, "source_id")).isEqualTo(source.toString());
-    }
-
-    @Test
-    void shouldLockPersonalCallsBeforeAnErasureSettlesADraft() throws Exception {
-        long account = accountId(persistUser("purse-draft-owner"));
-        UUID call = personal(account, "OPEN", "UNPRICED", null, "0.50", Instant.now());
-        UUID report = UUID.randomUUID();
-        fixtureRows.update("""
-                INSERT INTO product_feedback(id,account_id,kind,message,submission_minute,created_at)
-                VALUES (?,?,'BUG','Synthetic report',clock_timestamp(),clock_timestamp())
-                """, report, account);
-        UUID draft = UUID.randomUUID();
-        fixtureRows.update("""
-                INSERT INTO llm_usage_event(id,job_type,source_type,source_id,source_attempt,model_kind,funding_source,
-                    settle_after,initial_pricing_state,pricing_state,call_state,cost_bound_usd,occurred_at,started_at)
-                VALUES (?,'REPORT_DRAFT','PRODUCT_FEEDBACK_DRAFT',?,1,'CHAT','INSTANCE',
-                    clock_timestamp()+interval '10 minutes','PRICED','UNPRICED',
-                    'OPEN',0.25,clock_timestamp(),clock_timestamp())
-                """, draft, report);
-        var scope = new PersonScope(account, List.of(), List.of());
-        var store = ledgerStore();
-        var selection = inTransaction(() -> store.select(scope));
-        var transactions = new TransactionTemplate(transactionManager);
-        // Recovery can settle both a personal call and an instance probe in one statement.
-        var recovery = HeldTransaction.holdIn(
-                transactions,
-                jdbc,
-                () -> assertThat(ledger.lockCall(call, null)).isPresent(),
-                () -> assertThat(fixtureRows.queryForObject(
-                                "SELECT purse FROM llm_budget WHERE workspace_id IS NULL AND purse = 'INSTALLATION' FOR UPDATE NOWAIT",
-                                String.class))
-                        .isEqualTo("INSTALLATION"));
-        var removal = CompletableFuture.runAsync(
-                OrganizationJobs.capture(() -> transactions.executeWithoutResult(tx -> store.erase(selection, scope))),
-                Thread::startVirtualThread);
-        recovery.commitAfter(removal, () -> assertThat(removal).isNotDone());
-        removal.get(20, TimeUnit.SECONDS);
-
-        assertThat(column(draft, "call_state")).isEqualTo("SETTLED");
-        assertThat(column(call, "call_state")).isEqualTo("SETTLED");
-        assertThat(column(call, "payer_account_id")).isNull();
-    }
-
-    @Test
-    void shouldKeepAPersonalCallOutOfAnotherAccountsReportExportAndErasure() {
-        long reporter = accountId(persistUser("purse-report-owner"));
-        long payer = accountId(persistUser("purse-report-other-payer"));
-        UUID call = personal(payer, "OPEN", "UNPRICED", null, "0.75", at(YearMonth.of(2031, 9), 2));
-        UUID source = UUID.fromString(column(call, "source_id"));
-        fixtureRows.update("""
-                INSERT INTO product_feedback(id,account_id,kind,message,submission_minute,created_at)
-                VALUES (?,?,'BUG','Synthetic report',clock_timestamp(),clock_timestamp())
-                """, source, reporter);
-        var scope = new PersonScope(reporter, List.of(), List.of());
-        var store = ledgerStore();
-
-        var selection = inTransaction(() -> store.select(scope));
-        var exported = PersonDataBundles.records(store, selection, scope);
-        inTransaction(() -> store.erase(selection, scope));
-
-        assertSoftly(softly -> {
-            softly.assertThat(exported.toString())
-                    .as("the reporter's export excludes the other payer's personal call")
-                    .doesNotContain(call.toString());
-            softly.assertThat(column(call, "source_id"))
-                    .as("erasing the reporter preserves the other payer's attempt ID")
-                    .isEqualTo(source.toString());
-        });
     }
 
     @Test

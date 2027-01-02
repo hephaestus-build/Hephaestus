@@ -379,18 +379,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /admin/product-feedback",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /admin/product-feedback/destinations",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /admin/product-feedback/needs-action",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /admin/provider-resource-cleanup",
 		"access": "internal"
 	},
@@ -485,14 +473,6 @@
 	},
 	{
 		"operation": "GET /operator",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /product-feedback/mine",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /product-feedback/sharing",
 		"access": "internal"
 	},
 	{
@@ -1401,10 +1381,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "PATCH /admin/product-feedback/{feedbackId}",
-		"access": "internal"
-	},
-	{
 		"operation": "PATCH /admin/settings/silent-mode",
 		"access": "public",
 		"callers": [
@@ -1576,22 +1552,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "POST /admin/product-feedback/cleanups/{cleanupId}/confirm",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /admin/product-feedback/file-saved",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /admin/product-feedback/{feedbackId}/file",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /admin/product-feedback/{feedbackId}/retry",
-		"access": "internal"
-	},
-	{
 		"operation": "POST /admin/provider-resource-cleanup/{cleanupId}/release",
 		"access": "internal"
 	},
@@ -1734,18 +1694,6 @@
 			"webapp",
 			"automation"
 		]
-	},
-	{
-		"operation": "POST /product-feedback",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /product-feedback/{feedbackId}/keep-private",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /product-feedback/{feedbackId}/make-private",
-		"access": "internal"
 	},
 	{
 		"operation": "POST /user/exports",
@@ -2057,10 +2005,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "POST /workspaces/{workspaceSlug}/product-feedback",
-		"access": "internal"
-	},
-	{
 		"operation": "POST /workspaces/{workspaceSlug}/profile/goals",
 		"access": "internal"
 	},
@@ -2132,10 +2076,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "PUT /admin/product-feedback/destinations",
-		"access": "internal"
-	},
-	{
 		"operation": "PUT /admin/settings/operator",
 		"access": "internal"
 	},
@@ -2157,18 +2097,6 @@
 	},
 	{
 		"operation": "PUT /mcp/oauth/requests/{requestId}/approval",
-		"access": "internal"
-	},
-	{
-		"operation": "PUT /product-feedback/sharing",
-		"access": "internal"
-	},
-	{
-		"operation": "PUT /product-feedback/{feedbackId}/allow-public",
-		"access": "internal"
-	},
-	{
-		"operation": "PUT /product-feedback/{feedbackId}/draft",
 		"access": "internal"
 	},
 	{

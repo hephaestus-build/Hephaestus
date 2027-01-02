@@ -55,9 +55,9 @@ class FailoverDrillIntegrationTest extends BaseIntegrationTest {
     /** What the provider holds: one entry per write, by the action that wrote it. */
     private final Map<UUID, AtomicInteger> provider = new ConcurrentHashMap<>();
 
-    /** A provider with readback, such as an issue found by its marker. */
+    /** A provider with readback, such as a message found by its marker. */
     private ActionAdapter readingBack(Runnable afterWrite) {
-        return ActionTestSupport.adapter(IssueActions.KIND, attempt -> {
+        return ActionTestSupport.adapter(SlackMessageAdapter.NOTICE, attempt -> {
             if (attempt.writeStarted()) {
                 AtomicInteger written = provider.get(attempt.id());
                 return written == null ? new ActionResult.Retry(Duration.ZERO) : new ActionResult.Done("found");
@@ -135,24 +135,26 @@ class FailoverDrillIntegrationTest extends BaseIntegrationTest {
         UUID id = enqueue(lane);
         var cut = new boolean[1];
         var fenced = new boolean[1];
-        var executor = ActionTestSupport.withAdapter(context, ActionTestSupport.adapter(IssueActions.KIND, attempt -> {
-            try {
-                outage(true);
-                cut[0] = !canLogIn();
-            } catch (SQLException failed) {
-                throw new IllegalStateException(failed);
-            }
-            fenced[0] = true;
-            boolean admitted;
-            try {
-                admitted = attempt.fence().beginWrite();
-            } catch (RuntimeException refused) {
-                admitted = false;
-            }
-            if (!admitted) return new ActionResult.Abandoned();
-            provider.computeIfAbsent(attempt.id(), key -> new AtomicInteger()).incrementAndGet();
-            return new ActionResult.Done(null);
-        }));
+        var executor = ActionTestSupport.withAdapter(
+                context, ActionTestSupport.adapter(SlackMessageAdapter.NOTICE, attempt -> {
+                    try {
+                        outage(true);
+                        cut[0] = !canLogIn();
+                    } catch (SQLException failed) {
+                        throw new IllegalStateException(failed);
+                    }
+                    fenced[0] = true;
+                    boolean admitted;
+                    try {
+                        admitted = attempt.fence().beginWrite();
+                    } catch (RuntimeException refused) {
+                        admitted = false;
+                    }
+                    if (!admitted) return new ActionResult.Abandoned();
+                    provider.computeIfAbsent(attempt.id(), key -> new AtomicInteger())
+                            .incrementAndGet();
+                    return new ActionResult.Done(null);
+                }));
 
         ActionTestSupport.runLane(executor, jdbc, lane);
         recover();
@@ -220,11 +222,17 @@ class FailoverDrillIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID enqueue(String lane) {
+        long workspace = 997965L;
+        jdbc.update("""
+ INSERT INTO workspace (id, slug, display_name, account_login, account_type, status)
+ VALUES (?, 'drill-notices', 'Drill', 'drill-notices', 'ORG', 'ACTIVE')
+ ON CONFLICT (id) DO NOTHING
+ """, workspace);
         return fixtureSql
                 .asCaller(actions)
                 .enqueue(ActionRequest.keyedByIdempotency(
-                        IssueActions.KIND,
-                        null,
+                        SlackMessageAdapter.NOTICE,
+                        workspace,
                         lane,
                         lane + ":" + UUID.randomUUID(),
                         JsonNodeFactory.instance.objectNode(),

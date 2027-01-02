@@ -50,7 +50,6 @@ function renderMobileSidebar(onOpenSearch = vi.fn()) {
 								build: { version: "1.0.0" },
 								onShowKeyboardShortcuts: vi.fn(),
 							}}
-							onSendFeedback={vi.fn()}
 							onSignOut={vi.fn()}
 						/>
 					}

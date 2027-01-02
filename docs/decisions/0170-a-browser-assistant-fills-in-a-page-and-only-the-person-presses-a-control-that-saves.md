@@ -139,7 +139,7 @@ A value that a browser assistant sets is not an action of ADR 0148: it writes no
 
 Partly enforced, by the lint rules and the tests below.
 The flag `PAGE_TOOLS` stays off until the existing controls that save on a change carry their marks.
-Examples are research participation, product feedback sharing, practice feedback, login providers, the passkey policy and the conversation drawer.
+Examples are research participation, practice feedback, login providers, the passkey policy and the conversation drawer.
 It also stays off until the app offers the undo of decision 8. No code calls `undoSource` or clears the history yet.
 
 - `no-restricted-imports` refuses `@ui-sdk/*/agent` outside `src/lib/page-tools/`. In `extension/`, a rule refuses `@ui-sdk/*/agent` and `modelContext`.

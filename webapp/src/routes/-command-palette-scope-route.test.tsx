@@ -18,7 +18,7 @@ import { ConversationFake } from "@/test/conversation-server";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
 beforeAll(async () => {
-	await loadRouteCode("/product-feedback", "/w/acme/people", "/w/acme/conversation");
+	await loadRouteCode("/our-work", "/w/acme/people", "/w/acme/conversation");
 	await import("@/app/shell/CommandPaletteContainer");
 }, ROUTE_RENDER_WAIT.timeout);
 
@@ -99,7 +99,7 @@ describe("practices by name", () => {
 	it("finds a member's practice while they type, and opens its practice page", async () => {
 		mockWorkspace({ practicesEnabled: true });
 		const user = userEvent.setup();
-		const { router } = renderRouteAtWithRouter("/product-feedback");
+		const { router } = renderRouteAtWithRouter("/our-work");
 		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
 
 		const field = await openPalette();
@@ -125,7 +125,7 @@ describe("practices by name", () => {
 		mockWorkspace({ role: "ADMIN" });
 		server.use(http.get("*/workspaces/:workspaceSlug/practices", () => HttpResponse.json([])));
 		const user = userEvent.setup();
-		const { router } = renderRouteAtWithRouter("/product-feedback");
+		const { router } = renderRouteAtWithRouter("/our-work");
 		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
 
 		await user.type(await openPalette(), "ada");
@@ -150,7 +150,7 @@ describe("recent pages", () => {
 			JSON.stringify(["members"]),
 		);
 		const user = userEvent.setup();
-		const { router } = renderRouteAtWithRouter("/product-feedback");
+		const { router } = renderRouteAtWithRouter("/our-work");
 		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
 
 		await openPalette();
@@ -228,7 +228,7 @@ describe("Ask Hephaestus from the search", () => {
 	it("opens the conversation page with the draft where the panel does not show", async () => {
 		const conversation = mockWorkspace();
 		const user = userEvent.setup();
-		const { router } = renderRouteAtWithRouter("/product-feedback");
+		const { router } = renderRouteAtWithRouter("/our-work");
 		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
 
 		await user.type(await openPalette(), "what is a practice?");
@@ -262,7 +262,7 @@ describe("Ask Hephaestus from the search", () => {
 	])("is not offered under %s", async (_, onboarding) => {
 		mockWorkspace({ onboarding });
 		const user = userEvent.setup();
-		renderRouteAtWithRouter("/product-feedback");
+		renderRouteAtWithRouter("/our-work");
 		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
 
 		await user.type(await openPalette(), "quarterly bonus");
@@ -506,7 +506,7 @@ describe("places by name", () => {
 			),
 		);
 		const user = userEvent.setup();
-		const { router } = renderRouteAtWithRouter("/product-feedback");
+		const { router } = renderRouteAtWithRouter("/our-work");
 		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
 
 		await user.type(await openPalette(), "web");
@@ -539,7 +539,7 @@ describe("places by name", () => {
 			}),
 		);
 		const user = userEvent.setup();
-		renderRouteAtWithRouter("/product-feedback");
+		renderRouteAtWithRouter("/our-work");
 		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
 
 		await user.type(await openPalette(), "nothing has this name");

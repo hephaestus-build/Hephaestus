@@ -107,7 +107,7 @@ Cancel an unsent copy. The receipt gives the outcome and reason, including when 
 [ADR 0134](0134-the-authorization-recheck-runs-at-three-boundaries-with-two-authorization-generations.md) and [ADR 0151](0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md)
 
 **R12. One server decision contract.** The trust boundary is the data and operations that the Hephaestus server controls.
-Apply the same check for the web app, extension, Slack, MCP, hosts, and product-feedback drafting.
+Apply the same check for the web app, extension, Slack, MCP and hosts.
 Check egress to processors, embedding and retrieval, tool use and actions, and disclosure of derived data. Refuse any operation for which the server cannot verify permission.
 
 Label a browser assistant's own model and on-device inference as outside the boundary. Refuse server release of data to them without verified permission.
@@ -149,7 +149,7 @@ The table maps personal settings to the personal scope only. It never applies No
 - Declare each Slack and browser grant's processing reach (ADRs 0161 and 0170). Ordinary Slack DMs use the workspace rules and omit personal context until the ADR 0161 grant exists.
 - Host grants authenticate the team. Keep checks for every subject at review and proxy (ADRs 0166 and 0175).
 - MCP scopes declare whether they process a person's content. Aggregate reads process none. `reviews:explain` checks each subject under R4 (ADRs 0172 and 0196).
-- Product-feedback drafting uses only the reporter's own report and follows their ceiling. Processing assessment sources follows R1–R5 (ADR 0176 and the open question in Part B).
+- Processing assessment sources follows R1–R5 (ADR 0176 and the open question in Part B).
 
 ## Confirmation
 

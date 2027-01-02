@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.notifications.subscriptions;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -39,7 +38,7 @@ class NotificationPreferencesControllerAdviceTest extends BaseUnitTest {
     @MethodSource("lostRaces")
     void shouldAskForAReloadWhenAnotherWriteSavedThePreferencesFirst(RuntimeException lost) throws Exception {
         var subscriptions = mock(NotificationSubscriptionService.class);
-        when(subscriptions.update(anyLong(), any(), any(), anyBoolean())).thenThrow(lost);
+        when(subscriptions.update(anyLong(), any(), any())).thenThrow(lost);
         var person = new JwtAuthenticationToken(
                 Jwt.withTokenValue("token").header("alg", "none").subject("7").build());
         SecurityContextHolder.getContext().setAuthentication(person);
@@ -49,7 +48,7 @@ class NotificationPreferencesControllerAdviceTest extends BaseUnitTest {
                         .principal(person)
                         .header("If-Match", "\"1\"")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"productFeedback\":false,\"workspaceAlerts\":true}"))
+                        .content("{\"workspaceAlerts\":true}"))
                 .andExpect(status().isPreconditionFailed())
                 .andExpect(jsonPath("$.detail")
                         .value("The notification preferences changed. Reload them before you save."));

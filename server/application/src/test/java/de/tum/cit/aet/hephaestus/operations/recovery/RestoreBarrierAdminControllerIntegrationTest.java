@@ -185,7 +185,7 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
         jdbc.update("""
                 INSERT INTO agent_action (id, kind, lane_key, idempotency_key, delivery_key, state, payload, max_attempts,
                   next_attempt_at, created_at, updated_at, wanted, seen)
-                VALUES (gen_random_uuid(), 'FILE_ISSUE', 'lane:unmarked', 'key:unmarked', 'delivery:unmarked',
+                VALUES (gen_random_uuid(), 'EMAIL', 'lane:unmarked', 'key:unmarked', 'delivery:unmarked',
                   'ADMITTED', '{}'::jsonb, 3, now(), clock_timestamp(), now(), 'PRESENT', 'NOTHING')
                 """);
         UUID unproven = ended(SlackChannelJoinActions.KIND, team.getId(), "UNCERTAIN", "RESTORE_UNPROVEN", "UNPROVEN");

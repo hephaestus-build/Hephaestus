@@ -76,6 +76,8 @@ Do not close issues because they are old.
 
 Milestones hold selected release commitments.
 ADRs retain accepted decisions.
+[Suggest an idea](https://github.com/hephaestus-build/Hephaestus/discussions/new?category=ideas) in GitHub Discussions.
+Use the feature issue form when the work is ready to implement.
 Discussions hold future direction and evidence links, not another task backlog.
 Native operational controls, such as the dependency-approval dashboard, are exceptions.
 

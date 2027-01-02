@@ -62,12 +62,11 @@ class GitHubInstalledRepositoriesTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldAddNoRepositoryThatTheScopeRefusesByItsId() {
+    void shouldAddOnlyRepositoriesOnTheAllowlist() {
         var refused = new FirstRepository(8L, "acme/renamed", "renamed", true, Instant.EPOCH);
         var added = new FirstRepository(9L, "acme/course", "course", true, Instant.EPOCH);
-        when(scopeFilter.isRepositoryAllowed("acme/renamed")).thenReturn(true);
+        when(scopeFilter.isRepositoryAllowed("acme/renamed")).thenReturn(false);
         when(scopeFilter.isRepositoryAllowed("acme/course")).thenReturn(true);
-        when(scopeFilter.refusesNew("acme/renamed", 8L)).thenReturn(true);
         List<InstallationRepository> monitored = new ArrayList<>();
         doAnswer(invocation -> {
                     monitored.add(invocation.getArgument(3));

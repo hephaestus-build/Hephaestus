@@ -167,7 +167,7 @@ Not enforced. The implementing issues add the checks below, and review of each i
 - **Decision 8, last bullet.** The authorized admin who runs an export receives its dataset, under the safe fields of decision 11. No other staff role calls the function or reads the bytes.
 - **The ADR 0096 line** in § What this changes no longer applies: the admin downloads a released dataset.
 - **Decision 10.** The steward and the dual approval are not 1.0 scope for ordinary exports.
-- **Research stays apart from support and quality work.** A researcher has no account role and no read path in Hephaestus beyond a released dataset. These never permit research use: a flag, a product feedback report and a quality case.
+- **Research stays apart from support and quality work.** A researcher has no account role and no read path in Hephaestus beyond a released dataset. These never permit research use: a flag and a quality case.
 - **Evaluation cases.** An evaluation case from a real conversation needs its own permission for that one case. The candidate rule: the case is a synthetic rewrite and keeps no production text.
 - **The checks stay.** Every release keeps the floor of decision 2, the consent and removal checks, and the safe fields of decision 11.
 - **No basis is declared here.** Hephaestus records the basis that the institution names. It never declares a legal basis, authorizes real data use or changes the consent of an experiment.

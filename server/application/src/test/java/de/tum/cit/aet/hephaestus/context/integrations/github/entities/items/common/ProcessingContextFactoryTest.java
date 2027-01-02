@@ -81,12 +81,12 @@ class ProcessingContextFactoryTest {
         void returnsEmpty_whenRepositoryFiltered() {
             String repoFullName = "ls1intum/artemis-ansible-collection";
             GitHubWebhookEvent event = createEventWithRepo(repoFullName);
-            when(repositoryScopeFilter.isRepositoryAllowed(repoFullName, 1L)).thenReturn(false);
+            when(repositoryScopeFilter.isRepositoryAllowed(repoFullName)).thenReturn(false);
 
             Optional<ProcessingContext> result = factory.forWebhookEvent(DELIVERY, event);
 
             assertThat(result).isEmpty();
-            verify(repositoryScopeFilter).isRepositoryAllowed(repoFullName, 1L);
+            verify(repositoryScopeFilter).isRepositoryAllowed(repoFullName);
             verifyNoInteractions(repositoryRepository); // Should NOT query DB for filtered repos
         }
 
@@ -94,7 +94,7 @@ class ProcessingContextFactoryTest {
         void shouldReturnNoContextWhenTheGitHubProviderIsUnavailable() {
             String repoFullName = "ls1intum/Hephaestus";
             GitHubWebhookEvent event = createEventWithRepo(repoFullName);
-            when(repositoryScopeFilter.isRepositoryAllowed(repoFullName, 1L)).thenReturn(true);
+            when(repositoryScopeFilter.isRepositoryAllowed(repoFullName)).thenReturn(true);
             when(identityProviders.findId(IdentityProviderType.GITHUB, PersonSourceNamespace.GITHUB_DEFAULT_URL))
                     .thenReturn(Optional.empty());
 
@@ -106,7 +106,7 @@ class ProcessingContextFactoryTest {
         void returnsEmpty_whenRepositoryNotInDatabase() {
             String repoFullName = "ls1intum/Hephaestus";
             GitHubWebhookEvent event = createEventWithRepo(repoFullName);
-            when(repositoryScopeFilter.isRepositoryAllowed(repoFullName, 1L)).thenReturn(true);
+            when(repositoryScopeFilter.isRepositoryAllowed(repoFullName)).thenReturn(true);
             when(repositoryRepository.findByNativeIdAndServerId(1L, GITHUB_PROVIDER_ID))
                     .thenReturn(Optional.empty());
 
@@ -122,7 +122,7 @@ class ProcessingContextFactoryTest {
             Repository repository = GitHubTestEntities.repository(1L, repoFullName);
             repository.setOrganization(null);
 
-            when(repositoryScopeFilter.isRepositoryAllowed(repoFullName, 1L)).thenReturn(true);
+            when(repositoryScopeFilter.isRepositoryAllowed(repoFullName)).thenReturn(true);
             when(repositoryRepository.findByNativeIdAndServerId(1L, GITHUB_PROVIDER_ID))
                     .thenReturn(Optional.of(repository));
 
@@ -138,7 +138,7 @@ class ProcessingContextFactoryTest {
             String name = "shared/project";
             var repository = GitHubTestEntities.repository(1L, name);
             repository.setOrganization(GitHubTestEntities.organization(1L, "shared"));
-            when(repositoryScopeFilter.isRepositoryAllowed(name, 1L)).thenReturn(true);
+            when(repositoryScopeFilter.isRepositoryAllowed(name)).thenReturn(true);
             when(repositoryRepository.findByNativeIdAndServerId(1L, GITHUB_PROVIDER_ID))
                     .thenReturn(Optional.of(repository));
             var installation = new Event("github", "fixture", null, Instant.EPOCH, "", null, null);
@@ -160,11 +160,11 @@ class ProcessingContextFactoryTest {
         void checksFilterBeforeDatabase() {
             String repoFullName = "ls1intum/some-repo";
             GitHubWebhookEvent event = createEventWithRepo(repoFullName);
-            when(repositoryScopeFilter.isRepositoryAllowed(repoFullName, 1L)).thenReturn(false);
+            when(repositoryScopeFilter.isRepositoryAllowed(repoFullName)).thenReturn(false);
 
             factory.forWebhookEvent(DELIVERY, event);
 
-            verify(repositoryScopeFilter).isRepositoryAllowed(repoFullName, 1L);
+            verify(repositoryScopeFilter).isRepositoryAllowed(repoFullName);
             verifyNoInteractions(repositoryRepository);
         }
 
@@ -202,8 +202,7 @@ class ProcessingContextFactoryTest {
             String repoFullName = "ls1intum/Artemis";
             Repository named = GitHubTestEntities.repository(2L, repoFullName);
             named.setOrganization(null);
-            when(repositoryScopeFilter.isRepositoryAllowed(repoFullName, nativeId))
-                    .thenReturn(true);
+            when(repositoryScopeFilter.isRepositoryAllowed(repoFullName)).thenReturn(true);
             if (nativeId == null) {
                 when(repositoryRepository.findByNameWithOwnerAndServerId(repoFullName, GITHUB_PROVIDER_ID))
                         .thenReturn(Optional.of(named));

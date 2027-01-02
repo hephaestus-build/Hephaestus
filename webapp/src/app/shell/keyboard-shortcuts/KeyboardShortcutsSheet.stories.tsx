@@ -108,9 +108,6 @@ export const AppleKeys = meta.story({
 		await expect(within(dialog).getByText("Send a message").nextElementSibling).toHaveTextContent(
 			"↩",
 		);
-		await expect(
-			within(dialog).getByText("Send feedback draft").nextElementSibling,
-		).toHaveTextContent("⌘↩");
 	},
 });
 

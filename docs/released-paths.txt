@@ -46,7 +46,6 @@
 /admin/practice-scans
 /admin/practice-scripts
 /admin/private-network
-/admin/product-feedback
 /admin/production-operations-runbook
 /admin/production-setup
 /admin/public-activity
@@ -110,7 +109,6 @@
 /contributor/practice-review-runtime
 /contributor/practice-script-runner
 /contributor/practice-visuals
-/contributor/product-feedback
 /contributor/provider-resource-repair
 /contributor/read-and-write-the-database
 /contributor/recover-a-published-release
@@ -142,7 +140,6 @@
 /user/practice-profile
 /user/practices-across-the-workspace
 /user/privacy
-/user/product-feedback
 /user/public-activity
 /user/user-settings
 /user/workspace
@@ -163,7 +160,6 @@
 /admin/legal-pages#browser-fault-reports
 /admin/legal-pages#deployment-specific-overrides
 /admin/legal-pages#page-experience
-/admin/legal-pages#product-feedback-on-github
 /admin/legal-pages#the-optional-research-question
 /admin/maintenance#database-maintenance
 /admin/maintenance#planned-node-maintenance

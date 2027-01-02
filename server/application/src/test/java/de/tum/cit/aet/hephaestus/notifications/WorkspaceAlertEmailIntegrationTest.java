@@ -108,9 +108,8 @@ class WorkspaceAlertEmailIntegrationTest extends AbstractWorkspaceIntegrationTes
         long admin = member(WorkspaceRole.ADMIN);
         subscriptions.update(
                 admin,
-                new UpdateNotificationPreferencesDTO(false, false, null),
-                EntityTagPrecondition.parse(subscriptions.get(admin).etag()),
-                false);
+                new UpdateNotificationPreferencesDTO(false),
+                EntityTagPrecondition.parse(subscriptions.get(admin).etag()));
 
         refuse();
 

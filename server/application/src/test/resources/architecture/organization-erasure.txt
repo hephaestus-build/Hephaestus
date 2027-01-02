@@ -135,8 +135,6 @@ practice_version_use
 privacy_journal
 problem
 problem_absence
-product_feedback
-product_feedback_filing
 provider_event_step
 provider_resource_operation_owner
 public_usage_policy

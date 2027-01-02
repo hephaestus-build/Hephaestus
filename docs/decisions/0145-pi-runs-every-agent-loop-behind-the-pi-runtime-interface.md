@@ -14,7 +14,6 @@
 
 Main runs reviews and conversation turns on Pi in the sandbox ([Unified Pi runtime](../contributor/unified-pi-runtime.mdx)).
 Two other model loops remain.
-The product feedback draft runs on `ModelSession` in the JVM.
 The composer of `REVIEW_COMPOSE` has its own model client.
 Each loop has its own retry rules, its own usage count and its own upgrade path.
 
@@ -47,7 +46,7 @@ Option 6.
    - Every discovery switch is off: no context files, skills, prompt templates or themes.
    - The shell environment holds only `PATH`, `HOME`, `LANG` and `TZ`.
    - No provider credentials enter the sandbox. Every model call goes through the server's LLM proxy.
-2. **`ModelSession` and the composer's own model client go.** The product feedback draft becomes a report-draft run. Its cold start of up to 6 seconds is accepted, because the draft is asynchronous.
+2. **`ModelSession` and the composer's own model client go.**
 3. **The server keeps every permission.** A run descriptor gives each session its model, its prompt and its tools, each with a digest. It also gives the limits and the compaction mode. A descriptor that does not parse, or names an unknown tool, ends the run with no model call.
 4. **Tools follow the place kind.**
    - A turn on a private thread keeps main's local tools: `read`, the shell tool and `load_context`.
@@ -63,14 +62,12 @@ Option 6.
 
 ### What this changes in other ADRs
 
-- [ADR 0079](0079-one-agent-system.md) § Update — 2026-11-10 says that `ModelSession` stays for product feedback drafting. `ModelSession` now goes, and a report-draft run takes its place.
 
 ## Consequences
 
 - Good: one loop, one retry owner and one usage count for every model call.
 - Good: the server sees every tool of every run, and a confused loop cannot widen it.
 - Good: the second loop proves that an exit from Pi is possible.
-- Bad: a product feedback draft waits for a sandbox, up to 6 seconds cold.
 - Bad: the minimal second loop is code that only tests use.
 - Bad: Pi's own features, such as sub-agents and discovery, stay unused.
 

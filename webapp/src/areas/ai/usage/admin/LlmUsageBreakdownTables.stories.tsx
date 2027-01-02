@@ -187,7 +187,7 @@ export const SubCentAveragePerRun = meta.story({
 				pullRequestReviewRow,
 				{
 					...pullRequestReviewRow,
-					jobType: "REPORT_DRAFT",
+					jobType: "CONVERSATION_TURN",
 					events: 40,
 					totalCalls: 40,
 					instanceTotalCostUsd: 0.02,
@@ -197,7 +197,7 @@ export const SubCentAveragePerRun = meta.story({
 	},
 	play: async ({ canvas }) => {
 		const table = within(await canvas.findByRole("table", { name: "AI spend by use" }));
-		const averages = [/^Practice review/u, /^Product feedback draft/u, /^Total/u].map((name) =>
+		const averages = [/^Practice review/u, /^Conversation answer/u, /^Total/u].map((name) =>
 			within(table.getByRole("row", { name }))
 				.getAllByRole("cell")
 				.map((cell) => cell.textContent)

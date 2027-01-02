@@ -21,7 +21,6 @@ The architecture tests enforce this boundary.
 
 A durable effect is one action in the `agent_action` table.
 Email uses `EMAIL`.
-Product-feedback issues use `FILE_ISSUE`: one action for each GitHub issue of a report ([Issues of a report](#issues-of-a-report)).
 Feedback on the reviewed work uses `WORK_COMMENT`.
 The column `operation` says what such an action does: `POST`, `EDIT`, `READBACK` or `RETRACT`.
 Each other kind has no operation.
@@ -173,7 +172,7 @@ Each adapter answers `whileInactive` for its action. The executor asks before th
 | --- | --- | --- |
 | `WITHHELD` | A Slack post or notice, feedback on the work and its edit, and the reply to a review command | With a write marker, the adapter decides whether it can read back the result. Without a marker, a Slack answer with an unconfirmed first post ends `UNCERTAIN` with `WRITE_UNCONFIRMED`, including when the second post is reserved. Other due actions end `CANCELLED` with `WORKSPACE_INACTIVE`. A later resume does not send them. |
 | `WAITS` | A channel join, a consent announcement, the removal of feedback from the work and a declared action that the server takes back | The action waits for the resume and spends no attempt. If its write may have started, it keeps its fence, and it reads back after the resume. This also holds when a readback found the write. |
-| `ADAPTER_DECIDES` | A deletion for an erasure, an effect of a conversation, an email, and a private report | The action runs. |
+| `ADAPTER_DECIDES` | A deletion for an erasure, an effect of a conversation, and an email | The action runs. |
 
 A `WITHHELD` action without a write marker also ends when silent mode was on after the action was queued.
 It ends `CANCELLED` with `SILENCED`, also when it is first due after silent mode went off (`ActionStore.silencedSinceQueued`).
@@ -208,7 +207,6 @@ Until then, this stops an attempt that would start a write:
 | A Slack notice, the reply to a review command | The workspace is closed before its purge starts (`WITHHELD`) |
 | An email | Nothing. It names its own recipients, and an email that was sent a moment earlier is the same |
 | The deletion of a reply in Slack | Nothing. It only takes back what Hephaestus posted |
-| A private report | It belongs to the instance and not to a workspace |
 
 ### A tool that its provider suspends
 
@@ -266,14 +264,12 @@ So a change of the domain that holds its row can cancel, repeat or delete an act
 
 | Kind | The write starts only while |
 |---|---|
-| `FILE_ISSUE` that files a report | the report still waits for this hand-over, and its reporter still allows the public issue and the mention that it carries (locks the report) |
-| `FILE_ISSUE` that publishes a report | its reporter still allows a public issue (locks the report; the proof of the create; a refusal gets a comment) |
 | `REVIEW_COMMAND_REPLY` | Mentoring still wants the reply (`MessageOwner`): the workspace monitors the work. The connection that the reply was queued under is active (locks the connection) |
 | `EMAIL` | the notice still sends to the address of the composed email (the proof of the write, no lock) |
 | `SLACK_JOIN`, `SLACK_CONSENT` | the channel setup or its activation is still the current one (locks the channel) |
 | `SLACK_NOTICE` | Silent Mode is off |
 | `WORK_COMMENT` | its own proof holds, which the adapter passes to `beginWrite` |
-| `SLACK_REMOVE`, `FILE_ISSUE` that removes an issue or moves it to private | no check: nothing takes the erasure or the move to private back |
+| `SLACK_REMOVE` | no check: nothing takes the erasure back |
 
 For a new Slack notice, admission runs after credential lookup and connection setup, immediately before the HTTP write.
 The write transaction checks the source, and after that Silent Mode.
@@ -315,7 +311,6 @@ After the fence, it counts as `Reread` for a kind that reads back, and as `Uncer
 
 `ActionAdapter.ended` gets each action of its kind that ended, in the transaction that ended it.
 An attempt, an expiry, the reaper, a restore check or a restore suppression can end an action, and each one calls it.
-For example, use it to record the first issue or move a report to `STOPPED`.
 It writes to the database only and never calls a provider.
 
 ## Read back or send at most once
@@ -534,163 +529,6 @@ The history window can start earlier to include a previous notice or to allow fo
   **Retry activation** puts the current text in the channel.
 
 The existing channel join check reads the app's Slack membership.
-
-### Issues of a report
-
-Each GitHub issue of a report is one `FILE_ISSUE` action, and the action stays as long as the report.
-Its key holds the marker that the issue body carries:
-
-- The first issue of a report has the key `issue:<report id>`.
-- Each publication has the key `issue:<promotion marker>`. The marker derives from the private issue that it starts from (`IssueRenderer.promotionMarker`), so no two publications share one.
-- A private issue that the migration to 1.0 took over can have an unknown marker. Its key is `issue:<report id>#<number>`.
-
-The payload says what the action does: file, publish, move to private, or remove.
-A move to private is a new revision of the action of the issue that moves, because the issue keeps its marker.
-So a report that is filed, published, made private and published again has three actions.
-
-**Make private** can come while the publication of the issue still has to comment on the private issue and close it.
-Then the move replaces that wish on the same action (`ReportIssues.replace`), in the transaction that ends the `/publish` request:
-
-- The action keeps its lane, its place and what is known about an earlier write. Only the wish and its revision change.
-- The old attempt can no longer write or end the action.
-- If an attempt still holds the action, the move starts one minute after the lease, so that a request on its way can arrive.
-- The guard trigger refuses a new wish that forgets a possible write or that starts before the lease ends.
-
-**Pause** does not hold a move back.
-
-`readback_ref` says where the issue is: its repository, its number and the time from which a search reads.
-An attempt that can make an issue records the repository in the transaction that starts its write.
-A GitHub response that shows the issue sets `confirmed` in the place.
-A timeout on a comment or close of the private issue leaves the public issue confirmed.
-A move clears the mark in the transaction that starts the transfer.
-If the attempt wrote nothing and no earlier write is in doubt, the action restores the previous place.
-While the result is unclear, only the admin sees the last known link.
-Two actions can have a write without a place: one whose write is the comment that refuses a `/publish`, and one that a restored backup holds from before its first write.
-The issue that a report has now is the last action, by id, that wants an issue and has a number (`ReportIssues.current`).
-
-A lane runs one action at a time. All writes about a report share the lane `file_issue:<report id>`.
-Each removal has a lane of its own, so an issue that GitHub does not let go holds back no other one.
-This is the only kind whose removal changes the lane. The guard trigger of the table allows that only for `FILE_ISSUE`.
-
-The retention of the outbox keeps the action of an issue, and also a removal that waits for an instance admin.
-It deletes only a removal that ended because a complete search showed that nothing is left.
-
-### Removal of the issues of a report
-
-The erasure of a reporter or a workspace turns each action that can have an issue into its removal, in one transaction.
-It locks the filings first and then the actions, both in the order of their IDs ([Lock in one order](./transactions.mdx#lock-in-one-order)).
-The removal has no account and no text. It keeps the place, and it starts at once.
-If an attempt still holds the action, the removal starts one minute after the lease, so that a request on its way can arrive.
-If the action already waits longer, for example after a move took the lease from an attempt, the removal keeps that wait.
-The erasure deletes an action that never wrote.
-
-A restored backup can hold such an action although its issue exists, and the recovery erases before the barrier marks an action.
-If no action owns the first issue, `IssueErasure` queues a search by the report’s marker.
-Before handover, only an erasure replay queues this search. It uses the public destination when available.
-That search also checks the private destination.
-With only a private destination, it searches there. After handover, the report keeps the repository for the search.
-The search starts at the creation time of the report. Sending a saved report to GitHub restarts only the filing clock.
-If a restore barrier marks the search, the restore check decides about it.
-
-A removal looks for its issue by the marker, unless it knows the number.
-It moves a public issue to the private destination, replaces the text and closes the issue.
-It reads the issue by its node ID. Only a read that confirms the close lets the removal end `DONE`.
-An admin then deletes the issue and its history on GitHub.
-If it does not finish in 30 days, or GitHub refuses it, it ends unfinished, and an admin takes over.
-If a write can have made the issue, a removal that finds none tries again until its 30 days end.
-Otherwise one complete search ends it:
-
-- The search for a private first issue ends unfinished if no issue has the marker and the report has a later issue. Then the first issue existed, so an admin looks for it. If the issue of another action has the marker, the search ends without a step.
-- Any other search ends without a step, because most reports have no such issue.
-
-The scrub of an issue with an unknown marker removes the marker that the search for the first issue reads.
-So its first attempt looks for that marker before it writes. If its own issue has the marker, it deletes the search (`IssueRemoval.endSearchForThis`).
-If that look fails, the scrub does not wait for it, and the search can leave a step that proves unnecessary.
-
-Each private issue can lead to a public one that has no action, because a restore can lose a publication.
-So a removal that has a private issue adds the removals of the two issues that can follow it: under the promotion marker and under the earlier promotion marker.
-If they find an issue that is private now, it leads to the next one in the same way (`ReportIssues.addSuccessors`).
-
-Two issues that carry one marker are no answer. A removal without a number takes neither and tries again.
-
-### Product-feedback restore checks
-
-Product feedback writes only to GitHub, so each check reads the GitHub issues of the instance app by their marker.
-A read that fails, or a repository that the app cannot reach, proves nothing: the action stays `PENDING`.
-
-| `FILE_ISSUE` that | The check reads | Result |
-| --- | --- | --- |
-| files a report | The report's marker in its repository. For a public report, also in the private destination, because a move keeps the marker. | `FOUND`, or `ABSENT`. After a possible write, `UNPROVEN` instead of `ABSENT`. An issue found in the private destination moves the filing there. |
-| moves an issue | The marker of the moved issue in the target repository. If no issue has it, also the earlier promotion marker. | `FOUND`, or `ABSENT`, also after a possible write. `UNPROVEN` if an issue there has the earlier promotion marker. |
-| publishes a report | The promotion marker in the frozen recipient, else in the public destination, then in the private destination. In the public repository, also the earlier promotion marker. | `LOCATED`: the check freezes the recipient, and the comment and the close run after the lift. Else `ABSENT`, or `UNPROVEN` after a possible create. A report that is already public is `LOCATED` without a read. |
-| removes an issue | For a public issue, its marker in the private destination, then in its own repository. A place without repository IDs first resolves its name. | `LOCATED`: the action keeps where the issue is, and the scrub repeats after the lift. A known number that cannot have moved needs no read. Else `UNPROVEN` with `MARKER_REMOVED`. |
-
-A possible write is a set fence, or `seen` `UNKNOWN`.
-After a possible create, a read that finds nothing proves nothing, because GitHub can list a new issue late. The check then ends `UNPROVEN` with `WRITE_UNCONFIRMED`.
-The attempts that file or publish follow the same rule: after a possible create they create nothing more, and if no read finds the issue, the last attempt ends `UNCERTAIN`.
-
-A move of one issue cannot make a second issue.
-So each attempt to move first reads, and sends the move when it finds no moved issue, also after a possible write.
-
-The check of a filing does not read the promotion marker.
-A report that was filed and published in the lost interval is found by its private issue, which stays where it was filed.
-So the filing records the closed private issue.
-
-The follow-up reads the `/publish` comment on it again and queues the publication again.
-While the report is private, each attempt of a publication reads its promotion marker before it writes, from the filing's first attempt on.
-It reads the current public destination, then the private destination.
-So the new command finds the public issue and records it, and it creates no second public issue.
-
-Recovery replays erasures before a follow-up can read the command.
-The [removals](#removal-of-the-issues-of-a-report) search by marker even if the backup has no command or first action.
-Before a move, the removal checks whether the issue is already in the private repository.
-Each private issue that it finds leads to the next publication.
-
-Each search keeps the destination name that it had when the erasure queued it.
-If the destinations changed after the backup, follow step 8 of [Recover the live installation](../admin/backup-restore#recover-the-live-installation).
-A later change to the destinations cannot redirect a queued search.
-
-A report in `HELD` or `QUEUED` at the backup can already have an issue when the server starts again.
-Its next handover can create a second issue.
-
-A follow-up for a report that still exists needs the `/publish` comment and access to the repository.
-A deleted comment or an unreachable repository can prevent the follow-up from linking the issue.
-If the destination changed, check for an existing publication before another `/publish`.
-After a move and another publication, the follow-up must read the later command to link its issue.
-
-A publication never moves the private issue: GitHub cannot transfer an issue from a private repository to a public one.
-So when the reporter makes a published issue private and then allows public again, `/publish` creates a new public issue.
-An issue that the command finds in the private destination is never the filing's own issue, because that one carries another marker.
-It is a publication and a move to private that a restore lost.
-
-The filing takes that issue, and its action ends `DONE` with the private place.
-The filing also takes the result of the move: the reporter does not allow public, as after each **Make private**.
-The command goes on as the publication of that issue, so it refuses, and the reporter can allow public again.
-It posts this refusal on the found issue, not on the issue where the maintainer commented.
-
-An issue that `/publish` created before 1.0 carries the earlier promotion marker, derived only from the report's id (`IssueRenderer.earlierPromotionMarker`).
-Every publication of a report shared it, and a move to private keeps it.
-These reads use it:
-
-- A `/publish` attempt reads it in the frozen recipient, else in the public destination.
-- An erasure or a removal that knows a private issue adds one search under it in the public destination.
-
-After an unclear answer, **Make private** of such an issue finds no moved copy, so it sends the move again.
-If GitHub moves the issue, the move ends `DONE`.
-If GitHub moved it before, GitHub refuses, and the last attempt ends the move `UNCERTAIN`. The report then shows **Visibility unknown**.
-A new **Make private** names the same issue, so it meets the same refusal.
-
-If the private destination does not resolve, a `/publish` attempt cannot prove that no move exists.
-A command that is refused for another reason posts that refusal at once, because a refusal writes nothing public.
-Otherwise the attempt retries. If no create can have started, the last attempt posts that the report cannot be published now because the private repository is unreachable.
-A maintainer can then comment `/publish` again.
-In a restore check, an unreachable private destination keeps an action that publishes or removes an issue `PENDING`, so it holds the barrier until access returns.
-
-The edit and the close of a removal are safe to repeat, so a known issue that cannot have moved is `LOCATED` with no read.
-The scrub removes the marker, and the restore can lose the issue number that the removal kept.
-So a removal whose issue no repository shows ends `UNPROVEN` with `MARKER_REMOVED`, with or without a known number.
-A maintainer then finishes it from its place, as for an unfinished scrub.
-A removal whose issue was never created also goes to a maintainer, because no read can tell the two cases apart.
 
 ## Observe it
 

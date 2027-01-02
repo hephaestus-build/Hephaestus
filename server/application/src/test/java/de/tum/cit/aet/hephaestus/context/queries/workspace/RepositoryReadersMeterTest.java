@@ -94,7 +94,7 @@ class RepositoryReadersMeterTest {
                         List.of(tool),
                         accounts,
                         sources,
-                        new WorkspaceScopeFilter(properties, List.of()),
+                        new WorkspaceScopeFilter(properties),
                         registry)
                 .measure();
     }

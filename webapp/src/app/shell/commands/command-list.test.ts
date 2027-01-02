@@ -32,7 +32,6 @@ const ADMIN = [
 ];
 const EVERYONE = [
 	"toggle-sidebar",
-	"send-product-feedback",
 	"keyboard-shortcuts",
 	"theme-light",
 	"theme-dark",
@@ -72,11 +71,7 @@ describe("commandList", () => {
 		expect(idsIn(commands, "Admin")).toStrictEqual([]);
 		expect(idsIn(commands, "Instance administration")).toStrictEqual([]);
 		// In a workspace, the goals and the plans are tabs of Mentoring.
-		expect(idsIn(commands, "Your account")).toStrictEqual([
-			"user-settings",
-			"feedback-history",
-			"ai-choice",
-		]);
+		expect(idsIn(commands, "Your account")).toStrictEqual(["user-settings", "ai-choice"]);
 		expect([...idsIn(commands, "Actions"), ...idsIn(commands, "Change theme")]).toStrictEqual(
 			EVERYONE,
 		);
@@ -139,7 +134,6 @@ describe("commandList", () => {
 			"practice-catalog",
 			"instance-ai-models",
 			"instance-ai-usage",
-			"reports",
 			"research-datasets",
 			"instance-settings",
 			"provider-resource-cleanup",
@@ -182,9 +176,8 @@ describe("commandList", () => {
 		expect(commands.map((command) => command.id)).toStrictEqual([
 			"user-settings",
 			"personal-goal",
-			"feedback-history",
 			"ai-choice",
-			...EVERYONE.slice(0, 3),
+			...EVERYONE.slice(0, 2),
 			"user-guide",
 			"admin-guide",
 			"whats-new",
@@ -192,7 +185,7 @@ describe("commandList", () => {
 			"imprint",
 			"accessibility",
 			"about",
-			...EVERYONE.slice(3),
+			...EVERYONE.slice(2),
 		]);
 	});
 
@@ -223,7 +216,6 @@ describe("commandList", () => {
 		["teams", "Groups"],
 		["teams", "Directory"],
 		["workspace-activity", "Group activity"],
-		["feedback-history", "Feedback you sent"],
 		["user-settings", "User settings"],
 		["all-reviews", "Practice reviews"],
 		["practice-reviews", "Review overview"],
@@ -288,7 +280,6 @@ describe("commandList", () => {
 				)
 				.map((command) => command.id);
 		expect(found("imprint")).toStrictEqual(["imprint"]);
-		expect(found("bug")).toStrictEqual(["send-product-feedback"]);
 		expect(found("docs")).toStrictEqual(["user-guide"]);
 		expect(found("version")).toStrictEqual(["whats-new", "about"]);
 	});
@@ -349,8 +340,8 @@ describe("shortcutSheet", () => {
 			entries.map((entry) => entry.id),
 		]);
 		expect(sheet).toStrictEqual([
-			["General", ["search", "toggle-sidebar", "send-product-feedback"]],
-			["Writing", ["send-message", "send"]],
+			["General", ["search", "toggle-sidebar"]],
+			["Writing", ["send-message"]],
 			["Navigation", [...destinations, "keyboard-shortcuts"]],
 		]);
 	});

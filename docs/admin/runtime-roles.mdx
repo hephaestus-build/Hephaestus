@@ -47,16 +47,6 @@ The runtime runs the code of at most four workflows at once, and four more that 
 Other workflows wait in the runtime.
 The [call pool](#call-pools) of the model limits the model calls.
 
-## Report drafts
-
-The runtime drafts a product feedback report with one call to the instance model.
-Each draft has ten minutes from the moment the report starts to wait.
-If the deadline passes or the model fails, the server routes the report without a draft.
-Without the runtime, the server routes new reports without a draft.
-
-To investigate failed drafts, read `product_feedback_steps_total{step="draft"}` by `outcome`.
-The [product feedback console](./product-feedback#troubleshooting) lists the checks for repeated failures.
-
 ## Database migrations
 
 The `migrate` run mode applies the database migration of a release, then exits.
@@ -103,7 +93,7 @@ Each server shows in the gauge `maintenance_barrier_raised` whether a migration 
 While the barrier is up, a server starts no new work of these kinds:
 
 - It starts no practice review, claims no outbox action or provider event, and reserves no sync job.
-- It starts no repository lookup for product feedback, and no registration or removal of a provider resource.
+- It starts no registration or removal of a provider resource.
 - It finishes no connection that a person starts at GitHub or Slack. The person starts it again after the migration.
 - A request that must send an outbox action at once gets `503` with `Retry-After: 60`, and sends nothing.
   A test email and a move of a report's issue are such requests. Try them again after the migration.
@@ -121,7 +111,7 @@ The rest keeps running:
   A change set can also hold the sync table. Then the sync ends as cancelled, with the reason *Hephaestus could not start this sync because its database was busy*.
   The next scheduled sync runs as usual.
 - Jobs that hold no lease still run, because each of their writes is one transaction.
-  Item event processing, privacy jobs and the follow-up of product feedback issues are such jobs.
+  Item event processing and privacy jobs are such jobs.
   Provider reads without a sync job are such jobs too.
   The provider reads include the history backfill and the targeted Slack and Outline refreshes.
 

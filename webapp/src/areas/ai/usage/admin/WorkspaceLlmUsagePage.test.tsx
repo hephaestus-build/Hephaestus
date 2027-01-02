@@ -75,7 +75,9 @@ describe("WorkspaceLlmUsagePage", () => {
 		within(byJobType).getByRole("columnheader", { name: "Own provider" });
 		within(byJobType).getByRole("columnheader", { name: "Unavailable cost" });
 		within(byJobType).getByText("$8.20");
-		within(byJobType).getByText("$1.92");
+		within(within(byJobType).getByRole("row", { name: /^Conversation answer/u })).getByText(
+			"$2.40",
+		);
 
 		const byDay = screen.getByRole("table", { name: "AI spend by day" });
 		within(byDay).getByRole("columnheader", { name: "Shared models" });
@@ -128,7 +130,7 @@ describe("WorkspaceLlmUsagePage", () => {
 				.getAllByRole("cell")
 				.slice(1, 5)
 				.map((cell) => cell.textContent),
-		).toStrictEqual(["$3.84", "$0.06", "$1.92", "$0.03"]);
+		).toStrictEqual(["$5.28", "$0.07", "$2.40", "$0.03"]);
 	});
 
 	it("names the practice reviews this month ran, beside the figures they used", async () => {

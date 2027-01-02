@@ -60,7 +60,7 @@ Option 3.
    Other modules use the module's named interfaces: queries that return records (ADR 0076) and commands that call the aggregate.
    An entity refers to an aggregate of another module by its id, not by a JPA association.
    Exception: the SCM kernel and its adapters, which write the shared mirror (ADR 0095).
-6. **Every module declares `allowedDependencies`** by module and named interface. A module is `Type.OPEN` only with a reason in an ADR. Today that is the five integration modules of ADR 0095. `config` is closed. `integration` and `productfeedback` carry `@ApplicationModule`.
+6. **Every module declares `allowedDependencies`** by module and named interface. A module is `Type.OPEN` only with a reason in an ADR. Today that is the five integration modules of ADR 0095. `config` is closed. `integration` carries `@ApplicationModule`.
 7. **An after-commit listener names its repair.** A side effect that no poll repairs is an `@ApplicationModuleListener` (ADR 0075).
 8. **The context map is generated.** The architecture tier writes the Spring Modulith documentation, and CI keeps it as an artifact. `system-design.mdx` names each module's relationship (Shared Kernel, Conformist, Anticorruption Layer, Customer/Supplier) once.
 9. **We do not use** jMolecules, Spring Data `@DomainEvents` or `AbstractAggregateRoot`, a typed workspace id, Context Mapper, or `@Externalized`.

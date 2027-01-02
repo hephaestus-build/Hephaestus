@@ -6,7 +6,6 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaCodeUnit;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import de.tum.cit.aet.hephaestus.ai.providers.runtime.SessionCallbacks;
-import de.tum.cit.aet.hephaestus.ai.providers.runtime.TextCallbacks;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
@@ -22,7 +21,6 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.platform.commons.annotation.Testable;
@@ -34,6 +32,7 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
+import tools.jackson.databind.JsonNode;
 
 /** Discover entry points by their Spring contract and the runtime interfaces, including composed annotations. */
 @Tag("architecture")
@@ -118,9 +117,7 @@ class OrganizationJobArchitectureTest extends HephaestusArchitectureTest {
     }
 
     private static boolean independent(Method method) {
-        if (AnnotatedElementUtils.hasAnnotation(method, Scheduled.class)
-                || callback(method, SessionCallbacks.class)
-                || callback(method, TextCallbacks.class)) return true;
+        if (AnnotatedElementUtils.hasAnnotation(method, Scheduled.class) || callback(method)) return true;
         var listener = AnnotatedElementUtils.findMergedAnnotation(method, TransactionalEventListener.class);
         if (listener != null && listener.phase() == TransactionPhase.AFTER_COMMIT) return true;
         return switch (method.getDeclaringClass().getSimpleName()) {
@@ -174,10 +171,11 @@ class OrganizationJobArchitectureTest extends HephaestusArchitectureTest {
                 && (Arrays.asList(event.classes()).contains(ApplicationReadyEvent.class)
                         || Arrays.asList(method.getParameterTypes()).contains(ApplicationReadyEvent.class)))
             return true;
-        return callback(method, SessionCallbacks.class) || callback(method, TextCallbacks.class);
+        return callback(method);
     }
 
-    private static boolean callback(Method method, Class<?> contract) {
+    private static boolean callback(Method method) {
+        var contract = SessionCallbacks.class;
         return contract.isAssignableFrom(method.getDeclaringClass())
                 && Arrays.stream(contract.getMethods())
                         .anyMatch(operation -> operation.getParameterCount() > 0
@@ -208,18 +206,18 @@ class OrganizationJobArchitectureTest extends HephaestusArchitectureTest {
         deliveries.setExpression(OrganizationJobAspect.DELIVERIES);
         for (Method method : new Method[] {
             Unbound.class.getDeclaredMethod("tick"),
-            Unbound.class.getDeclaredMethod("ended", String.class, String.class, String.class)
+            Unbound.class.getDeclaredMethod("invoke", SessionCallbacks.Binding.class, String.class, JsonNode.class)
         }) {
             assertThat(entry(method)).isTrue();
             assertThat(covered(method, deliveries)).isFalse();
         }
     }
 
-    abstract static class Unbound implements TextCallbacks {
+    abstract static class Unbound implements SessionCallbacks {
         @Scheduled(fixedDelay = 1000)
         void tick() {}
 
         @Override
-        public abstract void ended(String run, @Nullable String answer, @Nullable String reason);
+        public abstract JsonNode invoke(Binding binding, String op, JsonNode body);
     }
 }

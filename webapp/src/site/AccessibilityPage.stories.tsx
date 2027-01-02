@@ -18,7 +18,7 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByRole("link", { name: /^Open a public issue on GitHub/u }),
+			canvas.getByRole("link", { name: /^Project accessibility statement/u }),
 		).toHaveAttribute("target", "_blank");
 	},
 });

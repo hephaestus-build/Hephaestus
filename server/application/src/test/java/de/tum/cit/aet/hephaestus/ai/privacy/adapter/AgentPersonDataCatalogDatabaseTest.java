@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCopyCl
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.adapter.SlackThreadImports;
 import de.tum.cit.aet.hephaestus.mentoring.together.ErasedPlanWords;
-import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ReportPersonalSources;
 import de.tum.cit.aet.hephaestus.platform.persistence.PracticeDatabase;
 import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
@@ -125,8 +124,7 @@ class AgentPersonDataCatalogDatabaseTest {
 
         var lateFeedback = mock(FeedbackCheckErasure.class);
         var products = products(jdbc, mapper, lateFeedback);
-        var runtime = new AgentPersonDataCatalog(
-                jdbc, mapper, new ReviewPersonalSources(jdbc, sources(jdbc)), new ReportPersonalSources(jdbc));
+        var runtime = new AgentPersonDataCatalog(jdbc, mapper, new ReviewPersonalSources(jdbc, sources(jdbc)));
         var stores = new ArrayList<PersonDataContributor>(runtime.contributors());
         stores.addAll(products.contributors());
         var frozen = stores.stream()
@@ -151,94 +149,6 @@ class AgentPersonDataCatalogDatabaseTest {
                         eq(992101L),
                         eq(Set.of()),
                         argThat(ids -> ids.contains(UUID.fromString("00000000-0000-0000-0000-000000992161"))));
-    }
-
-    @Test
-    void shouldExportAndDetachOnlyThePersonsCallsIncludingADraftOpenedAfterPreview() throws Exception {
-        var database = PracticeDatabase.withHistory("prod");
-        var jdbc = new NamedParameterJdbcTemplate(
-                new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
-        var plain = jdbc.getJdbcTemplate();
-        var catalog = catalog(jdbc, sources(jdbc));
-        var person = new PersonScope(992106L, List.of(), List.of(), List.of(), List.of(), reviewedSources(jdbc));
-        UUID report = UUID.randomUUID();
-        UUID settled = UUID.randomUUID();
-        UUID unused = UUID.randomUUID();
-        UUID other = UUID.randomUUID();
-        plain.update("""
-            INSERT INTO product_feedback(id,account_id,kind,message,submission_minute,created_at)
-            VALUES (?,992106,'BUG','Open',now(),now()), (?,992106,'BUG','Settled',now()-interval '1 minute',now()),
-                   (?,992106,'BUG','Unused',now()-interval '2 minutes',now()), (?,992107,'BUG','Other',now(),now())
-            """, report, settled, unused, other);
-        UUID personal = UUID.randomUUID();
-        UUID otherCall = UUID.randomUUID();
-        UUID copiedReview = UUID.fromString("00000000-0000-0000-0000-000000992112");
-        UUID copiedRun = UUID.randomUUID();
-        plain.update("""
-            INSERT INTO llm_usage_event(id,workspace_id,job_type,source_type,source_id,model_kind,
-                call_state,review_id,payer_account_id,occurred_at,started_at)
-            VALUES (gen_random_uuid(),NULL,'REPORT_DRAFT','PRODUCT_FEEDBACK_DRAFT',?,'CHAT','SETTLED',NULL,NULL,now(),now()),
-                   (gen_random_uuid(),NULL,'REPORT_DRAFT','PRODUCT_FEEDBACK_DRAFT',?,'CHAT','SETTLED',NULL,NULL,now(),now()),
-                   (gen_random_uuid(),992101,'PRACTICE_REVIEW','REVIEW_JOB',?,'CHAT','ENDED',?,NULL,now(),now()),
-                   (?,NULL,'PERSONAL_CONVERSATION','PERSONAL_CONVERSATION',gen_random_uuid(),'CHAT','ENDED',NULL,992106,now(),now()),
-                   (?,NULL,'PERSONAL_CONVERSATION','PERSONAL_CONVERSATION',?,'CHAT','ENDED',NULL,992107,now(),now())
-            """, settled, other, copiedRun, copiedReview, personal, otherCall, report);
-        var ledger = catalog.contributors().stream()
-                .filter(store -> store.store().equals("llm_usage_event"))
-                .findFirst()
-                .orElseThrow();
-        var withoutAccount = new PersonScope(null, List.of(), List.of(), List.of(), List.of(), person.scmArtifactIds());
-        var copiedSource = Map.of("source_id", copiedRun.toString(), "workspace_id", "992101");
-        assertThat(ledger.select(withoutAccount).rows()).containsExactly(new PersonDataSelection.RowKey(copiedSource));
-        var preview = ledger.select(person);
-        assertThat(preview.rows())
-                .extracting(PersonDataSelection.RowKey::columns)
-                .containsExactlyInAnyOrder(
-                        copiedSource,
-                        Map.of("source_id", report.toString()),
-                        Map.of("source_id", settled.toString()),
-                        Map.of("source_id", unused.toString()),
-                        Map.of("personal_call_id", personal.toString()));
-        UUID call = UUID.randomUUID();
-        plain.update("""
-            INSERT INTO llm_usage_event(id,job_type,source_type,source_id,source_attempt,model_kind,funding_source,
-                settle_after,initial_pricing_state,pricing_state,call_state,occurred_at,started_at)
-            VALUES (?,'REPORT_DRAFT','PRODUCT_FEEDBACK_DRAFT',?,1,'CHAT','INSTANCE',
-                clock_timestamp()+interval '10 minutes','UNPRICED','UNPRICED','OPEN',
-                clock_timestamp(),clock_timestamp())
-            """, call, report);
-        assertThat(PersonDataBundles.records(ledger, preview, person)).anySatisfy(row -> {
-            assertThat(row.path("source_id").asString()).isEqualTo(report.toString());
-            assertThat(row.path("calls").get(0).path("id").asString()).isEqualTo(call.toString());
-        });
-        assertThat(ledger.select(person)).isEqualTo(preview);
-        assertThat(ledger.erase(preview, person)).isEqualTo(5);
-        assertThat(plain.queryForList(
-                        "SELECT source_id FROM llm_usage_event WHERE source_id IN (?,?,?,?)",
-                        UUID.class,
-                        copiedRun,
-                        settled,
-                        report,
-                        other))
-                .containsExactlyInAnyOrder(other, report);
-        assertThat(plain.queryForMap("SELECT source_id, payer_account_id FROM llm_usage_event WHERE id=?", otherCall))
-                .containsEntry("source_id", report)
-                .containsEntry("payer_account_id", 992107L);
-        assertThat(plain.queryForMap("SELECT source_id, payer_account_id FROM llm_usage_event WHERE id=?", personal))
-                .containsEntry("source_id", null)
-                .containsEntry("payer_account_id", null);
-        assertThat(plain.queryForObject("SELECT call_state FROM llm_usage_event WHERE id=?", String.class, call))
-                .isEqualTo("SETTLED");
-        assertThat(plain.queryForObject(
-                        "SELECT measurement_verification FROM llm_usage_event WHERE id=?", String.class, call))
-                .isEqualTo("UNVERIFIABLE");
-        assertThat(plain.queryForObject("SELECT unreported_calls FROM llm_usage_event WHERE id=?", Integer.class, call))
-                .isEqualTo(1);
-        assertThat(plain.queryForObject("SELECT source_id FROM llm_usage_event WHERE id=?", UUID.class, call))
-                .isNotEqualTo(report);
-        plain.update("UPDATE llm_usage_event SET call_state='ENDED',input_tokens=11 WHERE id=?", call);
-        assertThat(plain.queryForObject("SELECT input_tokens FROM llm_usage_event WHERE id=?", Long.class, call))
-                .isEqualTo(11);
     }
 
     /**
@@ -370,8 +280,7 @@ class AgentPersonDataCatalogDatabaseTest {
 
     private static AgentPersonDataCatalog catalog(NamedParameterJdbcTemplate jdbc, SourceItems sources) {
         var mapper = JsonMapper.builder().findAndAddModules().build();
-        return new AgentPersonDataCatalog(
-                jdbc, mapper, new ReviewPersonalSources(jdbc, sources), new ReportPersonalSources(jdbc));
+        return new AgentPersonDataCatalog(jdbc, mapper, new ReviewPersonalSources(jdbc, sources));
     }
 
     private static List<UUID> reviewIds(Integer... numbers) {

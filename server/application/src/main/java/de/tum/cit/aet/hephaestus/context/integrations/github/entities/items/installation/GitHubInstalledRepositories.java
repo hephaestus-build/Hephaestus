@@ -90,8 +90,7 @@ public class GitHubInstalledRepositories implements InstalledRepositories {
 
     private void monitor(long workspaceId, long connectionId, long installationId, List<FirstRepository> repositories) {
         var allowed = repositories.stream()
-                .filter(repository -> scopeFilter.isRepositoryAllowed(repository.nameWithOwner())
-                        && !scopeFilter.refusesNew(repository.nameWithOwner(), repository.id()))
+                .filter(repository -> scopeFilter.isRepositoryAllowed(repository.nameWithOwner()))
                 .toList();
         if (allowed.size() < repositories.size()) {
             log.debug(

@@ -254,7 +254,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     /**
      * Starts a new revision of an action that ended in one of {@code ended}, as {@link #insertAdmitted} would write it,
      * also with its restore check. The row keeps its id, its lease epoch and what was seen, so a late result of an
-     * earlier revision changes nothing, and the new one looks before it writes. An issue also keeps its place. A live
+     * earlier revision changes nothing, and the new one looks before it writes. A live
      * action stays as it is.
      */
     @Query(value = """
@@ -268,7 +268,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
                      next_attempt_at = clock_timestamp() + make_interval(secs => :#{#r.delay()}),
                      expires_at = CAST(:#{#r.expiresAt()} AS timestamptz), created_at = clock_timestamp(),
                      updated_at = clock_timestamp(), ended_at = NULL, stop_reason = NULL, write_started_at = NULL,
-                     readback_ref = CASE WHEN a.kind = 'FILE_ISSUE' THEN a.readback_ref END,
+                     readback_ref = NULL,
                      restore_barrier_at = b.held_since,
                      restore_outcome = CASE WHEN b.held_since IS NOT NULL THEN 'PENDING' END, restore_reason = NULL,
                      check_after = CASE WHEN b.held_since IS NOT NULL THEN clock_timestamp() END,
@@ -1108,10 +1108,6 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             """, nativeQuery = true)
     void deleteEndedByKeys(@Param("workspaceId") long workspaceId, @Param("keys") Collection<String> keys);
 
-    /**
-     * A report keeps its issue action until an instance admin finishes the erasure step.
-     * Only a removal whose search showed that nothing is left goes.
-     */
     @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("The retention sweep deletes ended actions of every workspace")
     @Modifying
@@ -1119,7 +1115,6 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             DELETE FROM agent_action
              WHERE ended_at < clock_timestamp() - make_interval(days => :days)
                AND NOT (kind='INTEGRATION' AND state='UNCERTAIN' AND uncertainty_resolution IS NULL)
-               AND (kind <> 'FILE_ISSUE' OR COALESCE(wanted = 'GONE' AND stop_reason = 'ABSENT', false))
                AND NOT (""" + UNRESOLVED_WORK_WRITE + """
                )
             """, nativeQuery = true)

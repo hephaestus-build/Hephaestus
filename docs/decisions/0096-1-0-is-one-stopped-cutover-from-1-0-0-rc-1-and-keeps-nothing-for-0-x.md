@@ -172,7 +172,7 @@ Rule 1 stops every role, but nothing in the database refused a role that still r
   A start takes the lock shared for the transaction that records it, without waiting, before it writes.
   A sandbox whose row committed before the migration can still start during it. It leases nothing until the migration ends.
   While the barrier is up, a database trigger refuses every new lease that a statement takes.
-  It guards runs, actions, provider events, syncs, product feedback lookups and provider resource registrations and removals.
+  It guards runs, actions, provider events, syncs and provider resource registrations and removals.
   The migration's own session passes it.
   A holder still renews, requeues and ends its lease, so the work in flight finishes.
   The barrier applies to every migration, not only to the cutover.

@@ -9,7 +9,7 @@ PostgreSQL holds the work, the reviews, the results and the feedback.
 
 The server receives provider events, syncs the work and decides what a review covers. The runtime runs the workflows and calls the models.
 The runtime has no credential for a provider or for PostgreSQL. It reaches the data of a workspace only through the server.
-The server delivers feedback, Hephaestus's Slack answers, email, and product feedback issues through one outbox.
+The server delivers feedback, Hephaestus's Slack answers and email through one outbox.
 
 [Runtime roles](/admin/runtime-roles) describes the roles of the server.
 
@@ -107,7 +107,7 @@ Each interface carries the name of its Java type or route. "Provider SPI" is the
 | Review pipeline | Selection, capture, admission, feedback and delivery ([Practice review pipeline](./practice-review-pipeline.mdx)). It captures each item through `ItemDescriptor`. Its `FeedbackSendAdapter` delivers each copy for the outbox and reads it back. | `learning`, `reviews`, `mentoring.conversations.feedback` |
 | Conversation | The sessions in the runtime: what goes to them, what they ask of the server, and the live streams. It also owns the profile of each person ([Conversation runtime](./unified-pi-runtime)). | `mentoring.sessions`, `mentoring.conversations.web`, `profile` |
 | Runtime connection | `RuntimeClient` sends commands to the runtime. `/internal/runtime` on port 8098 takes its requests: `RuntimeController` checks each one and passes it to the reviews or to a `SessionCallbacks` ([Practice review runtime](./practice-review-runtime.mdx#authority)). | `platform.runtime`, `ai.providers.runtime`, `reviews.runs` |
-| Action outbox | The `agent_action` table behind `AgentActions`, and its executor: every effect on the outside world ([The outbox](./outbox.mdx)). The view leaves out the `ActionAdapter` for email (`EmailAdapter`) and those for product feedback. | `context.commands.action`, `notifications.delivery.email` |
+| Action outbox | The `agent_action` table behind `AgentActions`, and its executor: every effect on the outside world ([The outbox](./outbox.mdx)). The view leaves out the `ActionAdapter` for email (`EmailAdapter`). | `context.commands.action`, `notifications.delivery.email` |
 
 Every part stores its state in PostgreSQL, so the view leaves that connection out.
 
@@ -422,10 +422,6 @@ The account service owns the `account` update and the token revocation. It write
 
 `startErasureOnce` skips a deleting or deleted account. It keeps an existing deletion time and revokes tokens only when the update changes the row.
 
-For a report about Hephaestus, the AI module defines `ProductFeedbackDrafts` and `ProductFeedbackDraftCalls`.
-The report service owns the draft and decides whether to file it.
-The module `notifications` uses `ProductFeedbackNotificationQuery` to check the report again before an email retry.
-
 | Module | Responsibility | Relationship | Decision |
 | --- | --- | --- | --- |
 | `platform` | Tenant isolation, access controls, persistence, telemetry and privacy contracts | Shared Kernel for all modules | [ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-each-server-module-uses-only-lower-modules.md) |
@@ -439,7 +435,7 @@ The module `notifications` uses `ProductFeedbackNotificationQuery` to check the 
 | `profile` | Personal goals, feedback preferences and reflections | Customer/Supplier. It supplies preferences to Mentoring. | [ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-each-server-module-uses-only-lower-modules.md) |
 | `mentoring` | Conversations, sessions and plans | Customer/Supplier. It uses review results and the preferences of the person. | [ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-each-server-module-uses-only-lower-modules.md) |
 | `evaluation` | Cases, trial runs, judgments and research disclosures | Customer/Supplier. Its research export reads data from Reviews, Mentoring, Learning and Context. | [ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-each-server-module-uses-only-lower-modules.md) |
-| `operations` | Installation, releases, health, recovery and product feedback | Customer/Supplier. It supplies release information to Evaluation. | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
+| `operations` | Installation, releases, health and recovery | Customer/Supplier. It supplies release information to Evaluation. | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
 
 Each provider adapter is the folder `context.integrations.<tool>`: GitHub, GitLab, Slack, Outline and Figma each have one.
 Mentoring has a Slack folder of its own, `mentoring.integrations.slack`, for the conversation and the messages of channels.

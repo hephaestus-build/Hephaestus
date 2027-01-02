@@ -358,7 +358,7 @@ It refuses images, audio, files and provider-stored input because request bytes 
 
 `InstallationSpendDatabaseTest` checks the sums for 20,000 instance-funded calls in one UTC month.
 The timed run uses 500,000 calls instead.
-These include calls in 101 workspaces, model tests, report drafts and personal calls.
+These include calls in 101 workspaces, model tests and personal calls.
 Separate rows check the workspace's own provider and both month boundaries.
 
 Run the measurement from `server/` on the build host.
@@ -392,7 +392,7 @@ The workspace hold now reads the stored balance under the budget lock.
 
 ## Rule 12 — The installation budget covers every call of a shared model
 
-The installation budget counts every instance-funded call (`llm_charge`): workspaces, personal questions, probes and product feedback drafts.
+The installation budget counts every instance-funded call (`llm_charge`): workspaces, personal questions and probes.
 Never add the workspace totals to the installation total.
 
 If the installation budget row exists, the proxy locks it before it locks the model.

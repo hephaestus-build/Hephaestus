@@ -52,43 +52,43 @@ class WaitingWorkTest extends BaseUnitTest {
     @ParameterizedTest(name = "{0} attempt {1}, mark {2}, {3}")
     @CsvSource(textBlock = """
             # Refused, or not now, before any write
-            FILE_ISSUE,           1, NONE,    NOT_WRITTEN,      wait
-            FILE_ISSUE,           1, NONE,    DEFER,            wait
-            FILE_ISSUE,           1, NONE,    RETRY,            wait spent
+            SLACK_NOTICE,           1, NONE,    NOT_WRITTEN,      wait
+            SLACK_NOTICE,           1, NONE,    DEFER,            wait
+            SLACK_NOTICE,           1, NONE,    RETRY,            wait spent
             EMAIL,                1, NONE,    DEFER,            wait
             # The provider refused the write of this attempt, which proves that it holds nothing
-            FILE_ISSUE,           1, NOW,     NOT_WRITTEN,      wait
-            FILE_ISSUE,           1, NOW,     RETRY,            wait spent
+            SLACK_NOTICE,           1, NOW,     NOT_WRITTEN,      wait
+            SLACK_NOTICE,           1, NOW,     RETRY,            wait spent
             EMAIL,                1, NOW,     NOT_WRITTEN,      wait
             EMAIL,                1, NOW,     RETRY,            wait spent
             # A wait after a write that may exist: also when a first call went out and the second was held
-            FILE_ISSUE,           1, NOW,     DEFER,            wait read
-            FILE_ISSUE,           1, EARLIER, DEFER,            wait read
+            SLACK_NOTICE,           1, NOW,     DEFER,            wait read
+            SLACK_NOTICE,           1, EARLIER, DEFER,            wait read
             EMAIL,                1, NOW,     DEFER,            UNCERTAIN WRITE_UNCONFIRMED
-            FILE_ISSUE,           1, NOW,     REREAD,           wait read spent
+            SLACK_NOTICE,           1, NOW,     REREAD,           wait read spent
             # A refusal says nothing about an earlier attempt
-            FILE_ISSUE,           2, EARLIER, NOT_WRITTEN,      wait read
-            FILE_ISSUE,           2, EARLIER, RETRY,            wait read spent
+            SLACK_NOTICE,           2, EARLIER, NOT_WRITTEN,      wait read
+            SLACK_NOTICE,           2, EARLIER, RETRY,            wait read spent
             # An empty read clears the earlier write for a channel join
             SLACK_JOIN,           2, EARLIER, ABSENT_SPENT,     wait spent
             # A command reply keeps its mark and reads again
             REVIEW_COMMAND_REPLY, 2, EARLIER, ABSENT,           wait read spent
             # The last attempt
-            FILE_ISSUE,           3, NOW,     NOT_WRITTEN,      wait
-            FILE_ISSUE,           3, NOW,     DEFER,            wait read
-            FILE_ISSUE,           3, NONE,    RETRY,            FAILED ATTEMPTS_EXHAUSTED
-            FILE_ISSUE,           3, NOW,     RETRY,            FAILED ATTEMPTS_EXHAUSTED
-            FILE_ISSUE,           3, EARLIER, RETRY,            UNCERTAIN WRITE_UNCONFIRMED
-            FILE_ISSUE,           3, NOW,     REREAD,           UNCERTAIN WRITE_UNCONFIRMED
+            SLACK_NOTICE,           3, NOW,     NOT_WRITTEN,      wait
+            SLACK_NOTICE,           3, NOW,     DEFER,            wait read
+            SLACK_NOTICE,           3, NONE,    RETRY,            FAILED ATTEMPTS_EXHAUSTED
+            SLACK_NOTICE,           3, NOW,     RETRY,            FAILED ATTEMPTS_EXHAUSTED
+            SLACK_NOTICE,           3, EARLIER, RETRY,            UNCERTAIN WRITE_UNCONFIRMED
+            SLACK_NOTICE,           3, NOW,     REREAD,           UNCERTAIN WRITE_UNCONFIRMED
             SLACK_JOIN,           3, EARLIER, ABSENT_SPENT,     FAILED ATTEMPTS_EXHAUSTED
             REVIEW_COMMAND_REPLY, 3, EARLIER, ABSENT,           UNCERTAIN WRITE_UNCONFIRMED
             # What an adapter ends
-            FILE_ISSUE,           1, NOW,     DONE,             DONE COMPLETED
-            FILE_ISSUE,           1, NOW,     UNCERTAIN,        UNCERTAIN WRITE_UNCONFIRMED
-            FILE_ISSUE,           1, NOW,     FAILED,           FAILED REJECTED
-            FILE_ISSUE,           1, NONE,    CANCELLED,        CANCELLED WITHDRAWN
+            SLACK_NOTICE,           1, NOW,     DONE,             DONE COMPLETED
+            SLACK_NOTICE,           1, NOW,     UNCERTAIN,        UNCERTAIN WRITE_UNCONFIRMED
+            SLACK_NOTICE,           1, NOW,     FAILED,           FAILED REJECTED
+            SLACK_NOTICE,           1, NONE,    CANCELLED,        CANCELLED WITHDRAWN
             # Another attempt holds the message now
-            FILE_ISSUE,           1, NOW,     ABANDONED,        nothing
+            SLACK_NOTICE,           1, NOW,     ABANDONED,        nothing
             """)
     void shouldDecideTheStepAfterAnAttempt(
             @ConvertWith(StoredKind.class) ActionKind kind, int attempts, Mark mark, Answer answer, String expected) {
@@ -114,7 +114,7 @@ class WaitingWorkTest extends BaseUnitTest {
             3, NOW,     REREAD,       check read
             """)
     void shouldLeaveAnUnconfirmedMessageToItsRestoreCheck(int attempts, Mark mark, Answer answer, String expected) {
-        var pending = message(IssueActions.KIND, Wanted.PRESENT, attempts, mark, null, null, Restore.PENDING);
+        var pending = message(SlackMessageAdapter.NOTICE, Wanted.PRESENT, attempts, mark, null, null, Restore.PENDING);
 
         assertThat(shown(MessageRule.after(pending, answer.result()))).isEqualTo(expected);
     }
@@ -122,30 +122,30 @@ class WaitingWorkTest extends BaseUnitTest {
     /** No attempt reports: the message waits for its first attempt, or its process stopped and the lease ran out. */
     @ParameterizedTest(name = "{0} {1} attempt {2}, mark {3}, lease {4}, start before {5}, restore {6}")
     @CsvSource(textBlock = """
-            FILE_ISSUE, PRESENT, 0, NONE,    NONE, NONE,   NONE,    write
-            FILE_ISSUE, PRESENT, 0, NONE,    NONE, AHEAD,  NONE,    write
-            FILE_ISSUE, PRESENT, 0, NONE,    NONE, PASSED, NONE,    CANCELLED EXPIRED
-            FILE_ISSUE, PRESENT, 0, NONE,    NONE, PASSED, DECIDED, CANCELLED RESTORE_HELD
-            FILE_ISSUE, PRESENT, 1, NONE,    LIVE, PASSED, NONE,    wait spent
-            FILE_ISSUE, PRESENT, 1, EARLIER, LIVE, NONE,   PENDING, wait read spent
-            FILE_ISSUE, PRESENT, 1, NONE,    LOST, NONE,   NONE,    write
-            FILE_ISSUE, PRESENT, 1, NONE,    LOST, PASSED, NONE,    CANCELLED EXPIRED
-            FILE_ISSUE, PRESENT, 3, NONE,    LOST, NONE,   NONE,    FAILED ATTEMPTS_EXHAUSTED
-            FILE_ISSUE, PRESENT, 3, NONE,    LOST, PASSED, NONE,    CANCELLED EXPIRED
-            FILE_ISSUE, PRESENT, 1, EARLIER, LOST, NONE,   NONE,    read
-            FILE_ISSUE, PRESENT, 1, EARLIER, LOST, PASSED, NONE,    read
-            FILE_ISSUE, PRESENT, 3, EARLIER, LOST, NONE,   NONE,    UNCERTAIN LEASE_LOST_AFTER_WRITE
-            FILE_ISSUE, PRESENT, 3, EARLIER, LOST, NONE,   PENDING, check read
-            FILE_ISSUE, PRESENT, 0, NONE,    NONE, PASSED, PENDING, check
+            SLACK_NOTICE, PRESENT, 0, NONE,    NONE, NONE,   NONE,    write
+            SLACK_NOTICE, PRESENT, 0, NONE,    NONE, AHEAD,  NONE,    write
+            SLACK_NOTICE, PRESENT, 0, NONE,    NONE, PASSED, NONE,    CANCELLED EXPIRED
+            SLACK_NOTICE, PRESENT, 0, NONE,    NONE, PASSED, DECIDED, CANCELLED RESTORE_HELD
+            SLACK_NOTICE, PRESENT, 1, NONE,    LIVE, PASSED, NONE,    wait spent
+            SLACK_NOTICE, PRESENT, 1, EARLIER, LIVE, NONE,   PENDING, wait read spent
+            SLACK_NOTICE, PRESENT, 1, NONE,    LOST, NONE,   NONE,    write
+            SLACK_NOTICE, PRESENT, 1, NONE,    LOST, PASSED, NONE,    CANCELLED EXPIRED
+            SLACK_NOTICE, PRESENT, 3, NONE,    LOST, NONE,   NONE,    FAILED ATTEMPTS_EXHAUSTED
+            SLACK_NOTICE, PRESENT, 3, NONE,    LOST, PASSED, NONE,    CANCELLED EXPIRED
+            SLACK_NOTICE, PRESENT, 1, EARLIER, LOST, NONE,   NONE,    read
+            SLACK_NOTICE, PRESENT, 1, EARLIER, LOST, PASSED, NONE,    read
+            SLACK_NOTICE, PRESENT, 3, EARLIER, LOST, NONE,   NONE,    UNCERTAIN LEASE_LOST_AFTER_WRITE
+            SLACK_NOTICE, PRESENT, 3, EARLIER, LOST, NONE,   PENDING, check read
+            SLACK_NOTICE, PRESENT, 0, NONE,    NONE, PASSED, PENDING, check
             EMAIL,      PRESENT, 1, NONE,    LOST, NONE,   NONE,    write
             EMAIL,      PRESENT, 1, EARLIER, LOST, NONE,   NONE,    UNCERTAIN LEASE_LOST_AFTER_WRITE
             # A removal deletes again, but never after its last time
-            FILE_ISSUE,    GONE, 1, EARLIER, LOST, AHEAD,  NONE, read
-            FILE_ISSUE,    GONE, 1, EARLIER, LOST, PASSED, NONE, UNCERTAIN LEASE_LOST_AFTER_WRITE
+            SLACK_REMOVE,  GONE, 1, EARLIER, LOST, AHEAD,  NONE, read
+            SLACK_REMOVE,  GONE, 1, EARLIER, LOST, PASSED, NONE, UNCERTAIN LEASE_LOST_AFTER_WRITE
             # Its owner withdrew it before the write, so no attempt follows
-            FILE_ISSUE, NOT_SENT, 1, NONE,   LIVE, NONE,   NONE, wait spent
-            FILE_ISSUE, NOT_SENT, 1, NONE,   LOST, NONE,   NONE, CANCELLED WITHDRAWN
-            FILE_ISSUE, NOT_SENT, 3, NONE,   LOST, PASSED, NONE, CANCELLED WITHDRAWN
+            SLACK_NOTICE, NOT_SENT, 1, NONE,   LIVE, NONE,   NONE, wait spent
+            SLACK_NOTICE, NOT_SENT, 1, NONE,   LOST, NONE,   NONE, CANCELLED WITHDRAWN
+            SLACK_NOTICE, NOT_SENT, 3, NONE,   LOST, PASSED, NONE, CANCELLED WITHDRAWN
             """)
     void shouldDecideTheStepOfAMessageThatNoAttemptReportsOn(
             @ConvertWith(StoredKind.class) ActionKind kind,
@@ -164,11 +164,11 @@ class WaitingWorkTest extends BaseUnitTest {
     /** An adapter threw. */
     @ParameterizedTest(name = "{0}, may have written {1}, limit of {2} s")
     @CsvSource(textBlock = """
-            FILE_ISSUE, false,    , RETRY 60
-            FILE_ISSUE, false, 300, DEFER 300
-            FILE_ISSUE, true,     , REREAD 60
-            FILE_ISSUE, true,  300, REREAD 300
-            FILE_ISSUE, true,   10, REREAD 60
+            SLACK_NOTICE, false,    , RETRY 60
+            SLACK_NOTICE, false, 300, DEFER 300
+            SLACK_NOTICE, true,     , REREAD 60
+            SLACK_NOTICE, true,  300, REREAD 300
+            SLACK_NOTICE, true,   10, REREAD 60
             EMAIL,      false,    , RETRY 60
             EMAIL,      true,  300, UNCERTAIN
             """)
@@ -205,25 +205,25 @@ class WaitingWorkTest extends BaseUnitTest {
      */
     @ParameterizedTest(name = "{0} attempt {1}, mark {2}, before {3}, {4}")
     @CsvSource(textBlock = """
-            FILE_ISSUE,          1, NOW,     NOTHING, DONE,         PRESENT
+            SLACK_NOTICE,          1, NOW,     NOTHING, DONE,         PRESENT
             WORK_COMMENT,        1, NOW,     NOTHING, DONE,         PRESENT
             # The provider refused the only write, so nothing is there
-            FILE_ISSUE,          1, NOW,     NOTHING, RETRY,        NOTHING
-            FILE_ISSUE,          1, NOW,     NOTHING, NOT_WRITTEN,  NOTHING
-            FILE_ISSUE,          1, NOW,     NOTHING, FAILED,       NOTHING
-            FILE_ISSUE,          3, NOW,     NOTHING, RETRY,        NOTHING
+            SLACK_NOTICE,          1, NOW,     NOTHING, RETRY,        NOTHING
+            SLACK_NOTICE,          1, NOW,     NOTHING, NOT_WRITTEN,  NOTHING
+            SLACK_NOTICE,          1, NOW,     NOTHING, FAILED,       NOTHING
+            SLACK_NOTICE,          3, NOW,     NOTHING, RETRY,        NOTHING
             # The refusal says nothing about an earlier attempt or an earlier revision
-            FILE_ISSUE,          2, EARLIER, UNKNOWN, RETRY,        UNKNOWN
-            FILE_ISSUE,          2, EARLIER, UNKNOWN, FAILED,       UNKNOWN
+            SLACK_NOTICE,          2, EARLIER, UNKNOWN, RETRY,        UNKNOWN
+            SLACK_NOTICE,          2, EARLIER, UNKNOWN, FAILED,       UNKNOWN
             SLACK_NOTICE,        1, NOW,     UNKNOWN, NOT_WRITTEN,  UNKNOWN
             SLACK_NOTICE,        1, NOW,     UNKNOWN, FAILED,       UNKNOWN
             SLACK_NOTICE,        1, NONE,    UNKNOWN, CANCELLED,    UNKNOWN
             # Nobody knows
-            FILE_ISSUE,          1, NOW,     NOTHING, DEFER,        UNKNOWN
-            FILE_ISSUE,          1, NOW,     NOTHING, REREAD,       UNKNOWN
-            FILE_ISSUE,          1, NOW,     NOTHING, UNCERTAIN,    UNKNOWN
+            SLACK_NOTICE,          1, NOW,     NOTHING, DEFER,        UNKNOWN
+            SLACK_NOTICE,          1, NOW,     NOTHING, REREAD,       UNKNOWN
+            SLACK_NOTICE,          1, NOW,     NOTHING, UNCERTAIN,    UNKNOWN
             EMAIL,               1, NOW,     NOTHING, DEFER,        UNKNOWN
-            FILE_ISSUE,          1, NONE,    NOTHING, DEFER,        NOTHING
+            SLACK_NOTICE,          1, NONE,    NOTHING, DEFER,        NOTHING
             SLACK_JOIN,          3, EARLIER, UNKNOWN, ABSENT_SPENT, NOTHING
             REVIEW_COMMAND_REPLY, 2, EARLIER, UNKNOWN, ABSENT,      UNKNOWN
             """)
@@ -278,7 +278,7 @@ class WaitingWorkTest extends BaseUnitTest {
     @ParameterizedTest
     @EnumSource(Answer.class)
     void shouldEndAWithdrawnMessageWhateverItsAttemptReports(Answer answer) {
-        var withdrawn = message(IssueActions.KIND, Wanted.NOT_SENT, 1, Mark.NONE, null, null, Restore.NONE);
+        var withdrawn = message(SlackMessageAdapter.NOTICE, Wanted.NOT_SENT, 1, Mark.NONE, null, null, Restore.NONE);
 
         assertThat(MessageRule.after(withdrawn, answer.result()))
                 .isEqualTo(
@@ -442,11 +442,6 @@ class WaitingWorkTest extends BaseUnitTest {
     private static final List<Work> WORK = Stream.of(
                     new Sent(EmailAdapter.KIND, "email:<notice>:<address>")
                             .lost(0, "UNCERTAIN LEASE_LOST_AFTER_WRITE")
-                            .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED),
-                    new Sent(IssueActions.KIND, "issue:<marker>")
-                            // A read that finds nothing proves nothing, so the next attempt reads again.
-                            .notFound(new ActionResult.Reread(WAIT))
-                            .lost(0, UNCONFIRMED)
                             .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED),
                     // Its copies record a refusal and an absence. The action only says that the send is over.
                     new Sent(FeedbackSendAction.POST, "work:v1:<developer>:<work>:<problems>:<generation>")

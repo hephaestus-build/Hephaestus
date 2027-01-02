@@ -139,7 +139,7 @@ organizations.workspaces.spi.ReviewCadence	Reviews
 # web	learning	competencies material catalog	learning
 # web	mentoring	conversations plans	feedback
 # web	notifications	subscriptions delivery	-
-# web	operations	installation releases health recovery productfeedback	-
+# web	operations	installation releases health recovery	-
 # web	organizations	organization workspaces membership	workspaces
 # web	platform	audit	navigation
 # web	profile	overview goals reflections preferences	-
@@ -157,7 +157,7 @@ organizations.workspaces.spi.ReviewCadence	Reviews
 # server	profile	goals,preferences,reflections insights privacy	platform accounts organizations learning
 # server	mentoring	conversations sessions plans privacy	platform accounts organizations ai context learning reviews profile
 # server	evaluation	traces,cases configurations runs judgments studies privacy	platform accounts organizations ai context learning reviews mentoring
-# server	operations	installation,health,recovery,contributors,releases+health,productfeedback+health privacy	platform accounts organizations ai context notifications learning reviews profile mentoring evaluation
+# server	operations	installation,health,recovery,contributors,releases+health privacy	platform accounts organizations ai context notifications learning reviews profile mentoring evaluation
 # entry	profile/ProfileChanges.java
 # entry	profile/ProfileController.java
 # entry	profile/ProfileDTO.java

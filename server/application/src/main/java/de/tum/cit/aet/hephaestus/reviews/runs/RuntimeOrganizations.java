@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
-import de.tum.cit.aet.hephaestus.ai.usage.productfeedback.drafting.ProductFeedbackDrafts;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
@@ -23,12 +22,6 @@ class RuntimeOrganizations {
         return resolve(directory.workspace(workspace))
                 .bind()
                 .call(() -> OrganizationJobs.workspace(workspace).call(callback::get));
-    }
-
-    OrganizationContext report(String run) {
-        var subject = ProductFeedbackDrafts.Subject.fromKey(run);
-        if (!subject.key().equals(run) || subject.generation() <= 0) throw new SecurityException("denied");
-        return resolve(directory.report(subject.feedbackId()));
     }
 
     private OrganizationContext resolve(Optional<Long> owner) {

@@ -9,11 +9,9 @@ import type { EmailPreferencesSectionProps } from "@/areas/accounts/account/sett
 import { readRetry } from "@/lib/panel-state";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
-import { useAuth } from "@/runtime/auth/AuthContext";
 
 export function useEmailPreferences(): EmailPreferencesSectionProps {
 	const queryClient = useQueryClient();
-	const { isAppAdmin } = useAuth();
 	const preferencesQuery = useQuery(getNotificationPreferencesOptions());
 	const preferencesMutation = useMutation({
 		...updateNotificationPreferencesMutation(),
@@ -33,22 +31,14 @@ export function useEmailPreferences(): EmailPreferencesSectionProps {
 			);
 		},
 	});
-	// The one writer of the notification preferences: the email choices share one ETag, so a second
-	// writer would send a stale one.
-	const updatePreferences = (patch: Partial<UpdateNotificationPreferences>) => {
+	const updatePreferences = (body: UpdateNotificationPreferences) => {
 		const current = preferencesQuery.data;
 		if (current === undefined || preferencesMutation.isPending) {
 			return;
 		}
-		const { productFeedback, productFeedbackUpdates, workspaceAlerts } = current;
 		preferencesMutation.mutate({
 			headers: { "If-Match": current.etag },
-			body: {
-				productFeedback,
-				productFeedbackUpdates,
-				workspaceAlerts,
-				...patch,
-			},
+			body,
 		});
 	};
 	const preferences = preferencesQuery.data;
@@ -67,5 +57,5 @@ export function useEmailPreferences(): EmailPreferencesSectionProps {
 			onChange: updatePreferences,
 		};
 	}
-	return { isAppAdmin, state: emailPreferencesState };
+	return { state: emailPreferencesState };
 }

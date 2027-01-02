@@ -209,7 +209,18 @@ class ActionExecutorTest extends BaseUnitTest {
                     throw new IllegalStateException("socket closed");
                 })
                 .run(new ActionStore.Claim(
-                        ID, null, IssueActions.KIND, "key", "v0:key", "{}", 2, 7L, true, Seen.UNKNOWN, null, null));
+                        ID,
+                        42L,
+                        SlackMessageAdapter.CONSENT,
+                        "key",
+                        "v0:key",
+                        "{}",
+                        2,
+                        7L,
+                        true,
+                        Seen.UNKNOWN,
+                        null,
+                        null));
 
         assertThat(result).isEqualTo(new ActionResult.Reread(ActionExecutor.backoff(2)));
     }
@@ -235,7 +246,18 @@ class ActionExecutorTest extends BaseUnitTest {
                     throw new ThrottleException(Instant.now().plusSeconds(7200));
                 })
                 .run(new ActionStore.Claim(
-                        ID, null, IssueActions.KIND, "key", "v0:key", "{}", 2, 7L, true, Seen.UNKNOWN, null, null));
+                        ID,
+                        42L,
+                        SlackMessageAdapter.CONSENT,
+                        "key",
+                        "v0:key",
+                        "{}",
+                        2,
+                        7L,
+                        true,
+                        Seen.UNKNOWN,
+                        null,
+                        null));
 
         assertThat(result)
                 .isInstanceOfSatisfying(
@@ -256,12 +278,12 @@ class ActionExecutorTest extends BaseUnitTest {
                 ActionExecutor.LEASE);
         when(store.claim(anyInt(), any()))
                 .thenReturn(List.of(claim(SlackMessageAdapter.NOTICE)))
-                .thenReturn(List.of(claim(IssueActions.KIND)));
+                .thenReturn(List.of(claim(SlackMessageAdapter.CONSENT)));
 
         var notice = executor.startDue();
-        var filing = executor.startDue();
+        var announcement = executor.startDue();
 
-        assertThat(filing)
+        assertThat(announcement)
                 .singleElement()
                 .satisfies(
                         attempt -> assertThat(attempt.get(5, TimeUnit.SECONDS)).isEqualTo(new ActionResult.Done(null)));
@@ -338,7 +360,7 @@ class ActionExecutorTest extends BaseUnitTest {
     @Test
     void shouldClaimAgainWhenStartedAfterAStop() throws Exception {
         var executor = executor(attempt -> new ActionResult.Done(null));
-        when(store.claim(anyInt(), any())).thenReturn(List.of(claim(IssueActions.KIND)));
+        when(store.claim(anyInt(), any())).thenReturn(List.of(claim(SlackMessageAdapter.CONSENT)));
 
         executor.stop();
         assertThat(executor.startDue()).isEmpty();
@@ -439,7 +461,18 @@ class ActionExecutorTest extends BaseUnitTest {
 
     private static ActionStore.Claim claim(ActionKind kind) {
         return new ActionStore.Claim(
-                UUID.randomUUID(), null, kind, "key", "v0:key", "{}", 1, 7L, false, Seen.NOTHING, null, null);
+                UUID.randomUUID(),
+                kind.instanceLevel() ? null : 42L,
+                kind,
+                "key",
+                "v0:key",
+                "{}",
+                1,
+                7L,
+                false,
+                Seen.NOTHING,
+                null,
+                null);
     }
 
     private static void awaitQuietly(CountDownLatch latch) {

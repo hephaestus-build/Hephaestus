@@ -5,8 +5,6 @@ import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import org.jspecify.annotations.NonNull;
 
 public record NotificationPreferencesDTO(
-        @Schema(requiredMode = RequiredMode.REQUIRED) boolean productFeedback,
-
         @Schema(requiredMode = RequiredMode.REQUIRED, description = "The account has an active verified email address")
         boolean emailAvailable,
 
@@ -17,6 +15,4 @@ public record NotificationPreferencesDTO(
 
         @Schema(requiredMode = RequiredMode.REQUIRED) boolean workspaceAlerts,
 
-        @NonNull String etag,
-
-        @Schema(requiredMode = RequiredMode.REQUIRED) boolean productFeedbackUpdates) {}
+        @NonNull String etag) {}

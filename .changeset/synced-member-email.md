@@ -2,4 +2,4 @@
 "hephaestus": patch
 ---
 
-A person whose account came from a member sync can now get email from Hephaestus, such as security notices, role changes and product feedback updates. When they sign in with GitHub or OpenID Connect, Hephaestus saves the address that the provider verified, unless another account has it. An account that already signed in without an address gets it at its next such sign-in.
+A person whose account came from a member sync can now get email from Hephaestus, such as security notices and role changes. When they sign in with GitHub or OpenID Connect, Hephaestus saves the address that the provider verified, unless another account has it. An account that already signed in without an address gets it at its next such sign-in.

@@ -13,9 +13,8 @@ public class NotificationPreferencesExportAdapter {
 
     public Preferences preferences(long accountId) {
         var preferences = subscriptions.get(accountId);
-        return new Preferences(
-                preferences.productFeedback(), preferences.workspaceAlerts(), preferences.productFeedbackUpdates());
+        return new Preferences(preferences.workspaceAlerts());
     }
 
-    public record Preferences(boolean productFeedback, boolean workspaceAlerts, boolean productFeedbackUpdates) {}
+    public record Preferences(boolean workspaceAlerts) {}
 }

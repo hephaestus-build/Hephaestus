@@ -105,7 +105,7 @@ class PersonDataRecoveryStartupIntegrationTest {
             rows.update("""
                     INSERT INTO agent_action (organization_id, id, kind, lane_key, idempotency_key, delivery_key,
                         state, payload, max_attempts, next_attempt_at, created_at, updated_at, wanted, seen)
-                    VALUES (?, ?, 'FILE_ISSUE', ?, ?, ?, 'ADMITTED', '{"wish":"FILE"}'::jsonb,
+                    VALUES (?, ?, 'EMAIL', ?, ?, ?, 'ADMITTED', '{}'::jsonb,
                         3, now(), now(), now(), 'PRESENT', 'NOTHING')
                     """, owner, id, "lane:" + id, "key:" + id, "delivery:" + id);
         }

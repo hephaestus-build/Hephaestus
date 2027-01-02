@@ -48,7 +48,6 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.finish_organization_erasure()",
             "public.forget_passkeys(p_organization bigint)",
             "public.runtime_workspace_organization(p_workspace bigint)",
-            "public.runtime_report_organization(p_feedback uuid)",
             "public.matching_items(ws bigint, source bigint, terms text)",
             "public.feedback_preferences_on_item(ws bigint, p_item bigint)",
             "public.evaluation_owners()",
@@ -186,8 +185,8 @@ class DefinerFunctionAllowlistDatabaseTest {
                         .replaceAll("\\s+", " ");
                 var guard = assertThat(body).as("organization guard in %s", name);
                 switch (name) {
-                    // These routes identify the owner before the worker or callback can bind it.
-                    case "public.runtime_report_organization", "public.runtime_workspace_organization" ->
+                    // The callback must identify the workspace owner before it can bind it.
+                    case "public.runtime_workspace_organization" ->
                         guard.contains(
                                 "public.current_organization() is null",
                                 "current_setting('hephaestus.runtime_callback'");
