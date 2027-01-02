@@ -426,6 +426,65 @@ function ResolvedPerson({
 	);
 }
 
+function storeCountOf({ stores }: PersonDataRequest) {
+	return `${stores.length} ${stores.length === 1 ? "store" : "stores"}`;
+}
+
+function isProcessed({ state }: PersonDataRequest) {
+	return state !== "PREVIEW" && state !== "EXPIRED";
+}
+
+function RequestHeader({ request }: { request: PersonDataRequest }) {
+	const processed = isProcessed(request);
+	const doneStores = request.stores.filter((store) => store.state === "DONE").length;
+	const storeCount = storeCountOf(request);
+	const waitingForWrites = request.state === "ERASING" && request.waitingFor === "OPEN_WRITES";
+	const waitingForSlack =
+		request.state === "ERASING" && request.waitingFor === "SLACK_REPLY_DELETION";
+	const waitingForAnswer =
+		request.state === "FAILED" &&
+		doneStores === request.stores.length &&
+		request.externalDeliveries.some((delivery) => delivery.addedAfterConfirmation);
+
+	return (
+		<CardHeader>
+			<CardTitle>
+				{waitingForWrites && "Waiting for earlier changes to finish"}
+				{waitingForSlack && "Waiting for Slack to confirm deletion"}
+				{waitingForAnswer && "Data erased, new copies need your answer"}
+				{!waitingForWrites &&
+					!waitingForSlack &&
+					!waitingForAnswer &&
+					REQUEST_STATE_TITLES[request.state]}
+			</CardTitle>
+			<CardDescription>
+				{processed
+					? `Done in ${doneStores} of ${storeCount}. `
+					: `An erasure covers ${storeCount}. `}
+				{request.state === "PREVIEW" && (
+					<>
+						A delivery covers only records that this preview found. An erasure searches for the data
+						again. This preview expires <RelativeTime value={request.expiresAt} upcoming />.
+					</>
+				)}
+				{waitingForWrites &&
+					"Some changes that started before this erasure are still being saved. Hephaestus waits for them, because they can include data about this person. "}
+				{waitingForSlack &&
+					"Hephaestus is deleting its own Slack replies. Slack can take up to 24 hours to answer every delete. "}
+				{request.state === "ERASING" && "This page refreshes until the job finishes."}
+				{waitingForAnswer &&
+					"Hephaestus erased this person’s data. Copies outside Hephaestus appeared during the erasure, so the request stays open. Resume to say what happened to them."}
+				{request.state === "FAILED" &&
+					!waitingForAnswer &&
+					`Stores already erased stay erased. Resume to finish the rest (failure code ${request.failureCode ?? "unknown"}).`}
+				{request.state === "COMPLETE" &&
+					"Some stores keep a limited record on purpose, for example the provider user ID, which marks the person as erased. The audit record keeps the request and the acting admin, not erased content or identities. Provider records that still exist upstream can be mirrored again, but Hephaestus does not process them."}
+				{request.state === "EXPIRED" && "Preview again to deliver or erase."}
+			</CardDescription>
+		</CardHeader>
+	);
+}
+
 function RequestCard({
 	AccountRef,
 	ProviderLink,
@@ -442,13 +501,9 @@ function RequestCard({
 		state.actionError === undefined ? null : (
 			<QueryErrorAlert error={state.actionError} title="The request was not accepted" />
 		);
-	const processed = request.state !== "PREVIEW" && request.state !== "EXPIRED";
-	const doneStores = request.stores.filter((store) => store.state === "DONE").length;
-	const storeCount = `${request.stores.length} ${request.stores.length === 1 ? "store" : "stores"}`;
+	const processed = isProcessed(request);
+	const storeCount = storeCountOf(request);
 	const canErase = request.state === "PREVIEW" || request.state === "FAILED";
-	const waitingForWrites = request.state === "ERASING" && request.waitingFor === "OPEN_WRITES";
-	const waitingForSlack =
-		request.state === "ERASING" && request.waitingFor === "SLACK_REPLY_DELETION";
 	const adminCopies = request.externalDeliveries.filter(
 		(delivery) => delivery.handler !== "HEPHAESTUS",
 	);
@@ -459,34 +514,7 @@ function RequestCard({
 
 	return (
 		<Card>
-			<CardHeader>
-				<CardTitle>
-					{waitingForWrites && "Waiting for earlier changes to finish"}
-					{waitingForSlack && "Waiting for Slack to confirm deletion"}
-					{!waitingForWrites && !waitingForSlack && REQUEST_STATE_TITLES[request.state]}
-				</CardTitle>
-				<CardDescription>
-					{processed
-						? `Done in ${doneStores} of ${storeCount}. `
-						: `An erasure covers ${storeCount}. `}
-					{request.state === "PREVIEW" && (
-						<>
-							A delivery covers only records that this preview found. An erasure searches for the
-							data again. This preview expires <RelativeTime value={request.expiresAt} upcoming />.
-						</>
-					)}
-					{waitingForWrites &&
-						"Some changes that started before this erasure are still being saved. Hephaestus waits for them, because they can include data about this person. "}
-					{waitingForSlack &&
-						"Hephaestus is deleting its own Slack replies. Slack can take up to 24 hours to answer every delete. "}
-					{request.state === "ERASING" && "This page refreshes until the job finishes."}
-					{request.state === "FAILED" &&
-						`Stores already erased stay erased. Resume to finish the rest (failure code ${request.failureCode ?? "unknown"}).`}
-					{request.state === "COMPLETE" &&
-						"Some stores keep a limited record on purpose, for example the provider user ID, which marks the person as erased. The audit record keeps the request and the acting admin, not erased content or identities. Provider records that still exist upstream can be mirrored again, but Hephaestus does not process them."}
-					{request.state === "EXPIRED" && "Preview again to deliver or erase."}
-				</CardDescription>
-			</CardHeader>
+			<RequestHeader request={request} />
 			<CardContent className="space-y-6">
 				<AlertRegion>{actionConflict && actionError}</AlertRegion>
 				{!actionConflict && actionError}
@@ -536,6 +564,7 @@ function RequestCard({
 							<ul className="mt-2 space-y-1">
 								{adminCopies.map((delivery) => (
 									<li key={`${delivery.workspaceId}:${delivery.locator}`} className="break-all">
+										{delivery.addedAfterConfirmation && "Added after the confirmation. "}
 										{delivery.handler === "DELETE_FAILED" &&
 											"Hephaestus could not delete this reply. "}
 										<UnconfirmedAnswers locator={delivery.locator} />

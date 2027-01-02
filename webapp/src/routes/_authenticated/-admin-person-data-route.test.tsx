@@ -21,6 +21,7 @@ const reply: ExternalDelivery = {
 	workspaceId: 7,
 	locator: "https://gitlab.example.com/acme/api/-/merge_requests/12#note_345",
 	handler: "ADMINISTRATOR",
+	addedAfterConfirmation: false,
 };
 
 function preview(externalDeliveries: ExternalDelivery[]): Wire<PersonDataRequest> {

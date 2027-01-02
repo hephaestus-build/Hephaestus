@@ -208,12 +208,14 @@ export const ProviderCopies = meta.story({
 						workspaceId: 7,
 						locator: "https://gitlab.example.com/acme/api/-/merge_requests/12#note_345",
 						handler: "ADMINISTRATOR",
+						addedAfterConfirmation: false,
 					},
 					{
 						workspaceId: 7,
 						locator:
 							"slack:T12345/C123?after=1700000000.000100&question=0b1c2d3e-0000-4000-8000-000000000001",
 						handler: "ADMINISTRATOR",
+						addedAfterConfirmation: false,
 					},
 				],
 			},
@@ -247,8 +249,14 @@ export const UnresolvedProviderWrite = meta.story({
 						workspaceId: 7,
 						locator: "https://gitlab.example.com/acme/api/-/merge_requests/12#note_345",
 						handler: "ADMINISTRATOR",
+						addedAfterConfirmation: false,
 					},
-					{ workspaceId: 7, locator: unresolvedCopy, handler: "ADMINISTRATOR" },
+					{
+						workspaceId: 7,
+						locator: unresolvedCopy,
+						handler: "ADMINISTRATOR",
+						addedAfterConfirmation: false,
+					},
 				],
 			},
 		},
@@ -282,11 +290,13 @@ export const UncheckedCopies = meta.story({
 						locator:
 							"feedback-copy:22222222-2222-2222-2222-222222222222?on=https://github.com/acme/api/pull/12",
 						handler: "ADMINISTRATOR",
+						addedAfterConfirmation: false,
 					},
 					{
 						workspaceId: 7,
 						locator: "feedback-copy:33333333-3333-3333-3333-333333333333",
 						handler: "ADMINISTRATOR",
+						addedAfterConfirmation: false,
 					},
 				],
 			},
@@ -306,6 +316,45 @@ export const UncheckedCopies = meta.story({
 	},
 });
 
+/** The data is gone, and only the place that nobody confirmed still needs the administrator. */
+export const PlaceAddedDuringTheErasure = meta.story({
+	args: {
+		state: {
+			...ready,
+			request: {
+				...request,
+				state: "FAILED",
+				stores: stores("DONE"),
+				failureCode: "EXTERNAL_COPIES_REQUIRE_REMOVAL",
+				externalDeliveries: [
+					{
+						workspaceId: 7,
+						locator: "https://gitlab.example.com/acme/api/-/merge_requests/12",
+						handler: "ADMINISTRATOR",
+						addedAfterConfirmation: false,
+					},
+					{
+						workspaceId: 7,
+						locator: "https://gitlab.example.com/acme/api/-/merge_requests/14",
+						handler: "ADMINISTRATOR",
+						addedAfterConfirmation: true,
+					},
+				],
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Data erased, new copies need your answer")).toBeVisible();
+		await expect(canvas.queryByText("Erasure stopped")).not.toBeInTheDocument();
+		const [confirmed, added] = canvas
+			.getAllByRole("listitem")
+			.filter((line) => line.textContent.includes("/merge_requests/"));
+		await expect(confirmed).not.toHaveTextContent("Added after the confirmation.");
+		await expect(added).toHaveTextContent("Added after the confirmation.");
+		await expect(canvas.getByRole("button", { name: "Resume erasure…" })).toBeEnabled();
+	},
+});
+
 const reply = "slack:T12345/D123/1700000000.000100?question=0b1c2d3e-0000-4000-8000-000000000001";
 
 /** Hephaestus deletes its own reply; only the provider comment is the administrator's. */
@@ -320,8 +369,9 @@ export const HephaestusDeletesReplies = meta.story({
 						workspaceId: 7,
 						locator: "https://gitlab.example.com/acme/api/-/merge_requests/12#note_345",
 						handler: "ADMINISTRATOR",
+						addedAfterConfirmation: false,
 					},
-					{ workspaceId: 7, locator: reply, handler: "HEPHAESTUS" },
+					{ workspaceId: 7, locator: reply, handler: "HEPHAESTUS", addedAfterConfirmation: false },
 				],
 			},
 		},
@@ -365,7 +415,9 @@ export const WaitingForSlack = meta.story({
 				state: "ERASING",
 				waitingFor: "SLACK_REPLY_DELETION",
 				stores: stores("NOT_DONE", ["practice_result"]),
-				externalDeliveries: [{ workspaceId: 7, locator: reply, handler: "HEPHAESTUS" }],
+				externalDeliveries: [
+					{ workspaceId: 7, locator: reply, handler: "HEPHAESTUS", addedAfterConfirmation: false },
+				],
 			},
 		},
 	},
@@ -390,7 +442,14 @@ export const ReplyNotDeleted = meta.story({
 				state: "FAILED",
 				failureCode: "EXTERNAL_COPIES_REQUIRE_REMOVAL",
 				stores: stores("NOT_CONFIRMED", ["practice_result"]),
-				externalDeliveries: [{ workspaceId: 7, locator: reply, handler: "DELETE_FAILED" }],
+				externalDeliveries: [
+					{
+						workspaceId: 7,
+						locator: reply,
+						handler: "DELETE_FAILED",
+						addedAfterConfirmation: false,
+					},
+				],
 			},
 		},
 	},
@@ -419,11 +478,13 @@ export const UnconfirmedAnswers = meta.story({
 						workspaceId: 7,
 						locator: "slack:T12345/D123?after=1700000000.000100&answers=3",
 						handler: "ADMINISTRATOR",
+						addedAfterConfirmation: false,
 					},
 					{
 						workspaceId: 7,
 						locator: "slack:T12345/D456?after=1700500000.000100&answers=1",
 						handler: "ADMINISTRATOR",
+						addedAfterConfirmation: false,
 					},
 				],
 			},
