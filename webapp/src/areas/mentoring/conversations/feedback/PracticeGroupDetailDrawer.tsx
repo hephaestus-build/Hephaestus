@@ -16,8 +16,8 @@ import { ALL_PRACTICE_GROUPS } from "@/domain/learning/practice-group-text";
 import {
 	openLevelId,
 	type PracticeProfileDetailLevelKind,
-	REVIEWS_OF_YOUR_WORK,
 } from "@/domain/navigation/practice-profile-address";
+import { REVIEWS_OF_YOUR_WORK } from "@/domain/reviews/review-status-defs";
 import type { LoadState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 import type { PracticeGroupDetail } from "./use-practice-group-detail";

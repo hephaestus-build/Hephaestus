@@ -412,3 +412,6 @@ export function reviewProgressWords(
 	const noun = progress.practicesTotal === 1 ? "practice" : "practices";
 	return `${progress.practicesEnded} of ${progress.practicesTotal} ${noun} finished`;
 }
+
+/** The list of the reader's own reviews, by the name that every way to it uses. */
+export const REVIEWS_OF_YOUR_WORK = "Reviews of your work";

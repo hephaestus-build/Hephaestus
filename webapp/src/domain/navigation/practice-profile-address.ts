@@ -46,8 +46,6 @@ export function openLevelId(
 	return stack.find((entry) => entry.kind === kind)?.id;
 }
 
-export const REVIEWS_OF_YOUR_WORK = "Reviews of your work";
-
 export const REVIEWS_LEVEL: DetailStackEntry<PracticeProfileDetailLevelKind> = {
 	kind: "reviews",
 	id: "all",

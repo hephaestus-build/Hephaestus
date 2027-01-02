@@ -24,8 +24,11 @@ import { workKindFilterLabel } from "@/domain/items/item-kinds";
 import { refText } from "@/domain/items/ladder";
 import { type WorkOption, useWorkOptions } from "@/domain/items/work-options";
 import { WorkTypeLabel } from "@/domain/items/WorkTypeLabel";
-import { REVIEWS_OF_YOUR_WORK } from "@/domain/navigation/practice-profile-address";
-import { OWN_REVIEW_STATUS_DEFS, type ReviewStatus } from "@/domain/reviews/review-status-defs";
+import {
+	OWN_REVIEW_STATUS_DEFS,
+	REVIEWS_OF_YOUR_WORK,
+	type ReviewStatus,
+} from "@/domain/reviews/review-status-defs";
 
 import type { PanelState } from "@/lib/panel-state";
 import { nonEmpty } from "@/lib/search-params";
