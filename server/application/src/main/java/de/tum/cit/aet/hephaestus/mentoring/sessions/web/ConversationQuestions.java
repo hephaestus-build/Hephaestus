@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.mentoring.conversations.web;
+package de.tum.cit.aet.hephaestus.mentoring.sessions.web;
 
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationAgentProperties;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalSessionOperations;

@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.mentoring.conversations.web;
+package de.tum.cit.aet.hephaestus.mentoring.sessions.web;
 
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimitExempt;
@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.signin.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationEntryDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationReadDTO;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationRoute;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationThreadDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationTurnDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.ConversationScopeEpoch;

@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.mentoring.conversations.web;
+package de.tum.cit.aet.hephaestus.mentoring.sessions.web;
 
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationTurnDTO;
 import io.swagger.v3.oas.annotations.media.Schema;

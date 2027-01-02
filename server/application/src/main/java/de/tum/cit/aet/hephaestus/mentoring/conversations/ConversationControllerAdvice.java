@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations;
 
 import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.exception.ConversationRefusedException;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.web.ConversationRoute;
 import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;

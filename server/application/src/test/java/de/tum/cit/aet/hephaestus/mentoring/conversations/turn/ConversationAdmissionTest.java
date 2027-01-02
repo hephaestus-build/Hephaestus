@@ -25,12 +25,12 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.settings.Conversations;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.settings.MentoringPermission;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.settings.MentoringSwitchFixtures;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.settings.SwitchLevel;
-import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalSessionRuntime;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberAiPreferences;
 import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
 import de.tum.cit.aet.hephaestus.platform.egress.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
@@ -40,10 +40,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 class ConversationAdmissionTest extends BaseUnitTest {
-    private final PersonalSessionRuntime runtime = mock(PersonalSessionRuntime.class);
+    private final DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
     private final RunModelRoutes routes = mock(RunModelRoutes.class);
     private final MemberAiPreferences preferences = mock(MemberAiPreferences.class);
     private final RunModelStarts models = mock(RunModelStarts.class);
@@ -53,7 +54,16 @@ class ConversationAdmissionTest extends BaseUnitTest {
     private final EmergencyStop stop = mock(EmergencyStop.class);
     private final MentoringPermission permission = MentoringSwitchFixtures.allOn();
     private final ConversationAdmission admission = new ConversationAdmission(
-            runtime, routes, preferences, mock(Removals.class), models, budgets, meters, stop, permission, restore);
+            beans.getBeanProvider(RuntimeClient.class),
+            routes,
+            preferences,
+            mock(Removals.class),
+            models,
+            budgets,
+            meters,
+            stop,
+            permission,
+            restore);
 
     private static final ModelTarget TARGET = new ModelTarget(UsageFundingSource.WORKSPACE, 8L, 9L, 1L);
     private static final ModelRoute ROUTE =
@@ -72,13 +82,13 @@ class ConversationAdmissionTest extends BaseUnitTest {
 
     @BeforeEach
     void hasARuntime() {
-        lenient().when(runtime.isPresent()).thenReturn(true);
+        beans.registerSingleton("runtime", mock(RuntimeClient.class));
     }
 
     /** The page then says that Hephaestus is not set up. It must not take a question that nothing can answer. */
     @Test
     void shouldReportHephaestusUnavailableWhenTheServerHasNoRuntime() {
-        when(runtime.isPresent()).thenReturn(false);
+        beans.destroySingleton("runtime");
         lenient().when(routes.route(1L, RunModelUse.CONVERSATION, 20L)).thenReturn(Optional.of(ROUTE));
 
         assertThat(admission.refusal(1L, 20L)).contains(ConversationRefusal.UNAVAILABLE);

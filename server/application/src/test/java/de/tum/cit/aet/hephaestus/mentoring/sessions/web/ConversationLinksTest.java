@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.mentoring.conversations.web;
+package de.tum.cit.aet.hephaestus.mentoring.sessions.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;

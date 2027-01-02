@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.mentoring.conversations.web;
+package de.tum.cit.aet.hephaestus.mentoring.conversations;
 
 import java.lang.annotation.Documented;
 import java.lang.annotation.ElementType;

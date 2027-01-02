@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelStarts;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.settings.MentoringSwitchFixtures;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.ConversationRefusal;
-import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalSessionRuntime;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceKind;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
@@ -32,6 +31,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberAiPreference
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceAiAvailability;
 import de.tum.cit.aet.hephaestus.platform.egress.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.EmergencyStops;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
@@ -53,6 +53,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.test.util.ReflectionTestUtils;
 
 class MemberAiRoutingAdapterTest extends BaseUnitTest {
@@ -530,10 +531,10 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
     void shouldReportAskUnavailableWhenOnlyTheUndeclaredSharedWorkModelIsReady() {
         useUndeclaredSharedWorkModel();
         choseNothing();
-        var runtime = mock(PersonalSessionRuntime.class);
-        when(runtime.isPresent()).thenReturn(true);
+        var beans = new DefaultListableBeanFactory();
+        beans.registerSingleton("runtime", mock(RuntimeClient.class));
         var admission = new ConversationAdmission(
-                runtime,
+                beans.getBeanProvider(RuntimeClient.class),
                 new RunModelRoutesAdapter(routing, models),
                 preferences,
                 removals,

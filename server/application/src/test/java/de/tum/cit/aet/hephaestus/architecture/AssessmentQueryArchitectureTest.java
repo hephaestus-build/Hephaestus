@@ -46,7 +46,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
     static final DescribedPredicate<JavaClass> CONSUMER = MentoringModules.CODE
             // Feedback and provenance moved under conversations. They produce the assessment that a conversation reads.
-            .or(resideInAnyPackage("..conversation..", "..mentoring.conversations..")
+            .or(resideInAnyPackage("..conversation..", "..mentoring.conversations..", "..mentoring.sessions.web..")
                     .and(not(resideInAnyPackage(
                             "..mentoring.conversations.feedback..", "..mentoring.conversations.provenance.."))))
             .or(assignableTo(ItemParts.class));

@@ -8,12 +8,12 @@ import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorR
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.context.queries.ItemRefDTO;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.DeliveredAnswers;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.DeliveredWorkFeedbackCopyDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.CommentRemovals;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans.Delivery;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Place;
-import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalSessionOperations;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.checks.feedback.dto.OwnFeedbackCopyRefDTO;
@@ -31,7 +31,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -42,7 +41,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-import tools.jackson.databind.ObjectMapper;
 
 /** The person reads the standing message. A plan alone, or a comment the provider no longer shows, supplies no text. */
 @Service
@@ -51,12 +49,11 @@ import tools.jackson.databind.ObjectMapper;
 public class DeliveredFeedback {
     private final CurrentDeveloperLookup developer;
     private final ItemPlans plans;
-    private final Optional<PersonalSessionOperations> sessions;
+    private final DeliveredAnswers answers;
     private final SessionComments comments;
     private final ProductReferenceQuery items;
     private final CheckFactsQuery checks;
     private final CheckVisibilityPolicy visibility;
-    private final ObjectMapper json;
     private final CommentRemovals removals;
     private final ItemDescriptorRegistry descriptors;
 
@@ -159,7 +156,8 @@ public class DeliveredFeedback {
             if (point.key().place() == Place.PRIVATE) {
                 var message = messages.get(point.receipt());
                 if (message != null && point.finding() != null)
-                    proofs.add(new Proof(point, point.finding(), null, null, message));
+                    proofs.add(new Proof(
+                            point, point.finding(), null, null, new Message(message.text(), message.at(), null)));
                 continue;
             }
             for (var comment : shared.computeIfAbsent(point.item(), item -> comments.delivered(workspace, item))) {
@@ -265,8 +263,7 @@ public class DeliveredFeedback {
                 && "AVAILABLE".equals(visible.availability());
     }
 
-    private Map<String, Message> answers(long workspace, long account, List<Delivery> deliveries) {
-        if (sessions.isEmpty()) return Map.of();
+    private Map<String, DeliveredAnswers.Answer> answers(long workspace, long account, List<Delivery> deliveries) {
         var ids = deliveries.stream()
                 .filter(d -> d.key().place() == Place.PRIVATE
                         && d.finding() != null
@@ -274,27 +271,6 @@ public class DeliveredFeedback {
                 .map(Delivery::receipt)
                 .distinct()
                 .toList();
-        var messages = new HashMap<String, Message>();
-        for (int start = 0; start < ids.size(); start += 50) {
-            var batch = ids.subList(start, Math.min(start + 50, ids.size()));
-            var query = json.createObjectNode().put("op", "timeline").put("section", "entries");
-            query.set("ids", json.valueToTree(batch));
-            var timeline = sessions.orElseThrow().inspect(workspace, account, query);
-            for (var row : timeline.required("entries")) {
-                var id = row.required("id").asString();
-                if (batch.contains(id)
-                        && "ANSWER".equals(row.path("kind").asString(""))
-                        && "APP".equals(row.path("surface").asString(""))
-                        && !row.path("deleted").asBoolean(true)
-                        && !row.path("text").asString("").isBlank())
-                    messages.put(
-                            id,
-                            new Message(
-                                    row.required("text").asString(),
-                                    Instant.parse(row.required("createdAt").asString()),
-                                    null));
-            }
-        }
-        return messages;
+        return answers.read(workspace, account, ids);
     }
 }

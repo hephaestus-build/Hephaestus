@@ -17,11 +17,11 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationLlmConfig;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.settings.Conversations;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.settings.MentoringPermission;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.exception.ConversationRefusedException;
-import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalSessionRuntime;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberAiPreferences;
 import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
 import de.tum.cit.aet.hephaestus.platform.egress.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
 import java.util.Objects;
@@ -29,6 +29,7 @@ import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 
@@ -41,7 +42,7 @@ import org.springframework.stereotype.Service;
 @NamedInterface(name = "conversation-turn")
 public class ConversationAdmission {
 
-    private final PersonalSessionRuntime runtime;
+    private final ObjectProvider<RuntimeClient> runtime;
     private final RunModelRoutes routes;
     private final MemberAiPreferences memberAiPreferences;
     private final Removals removals;
@@ -116,7 +117,7 @@ public class ConversationAdmission {
         if (stop.isOn() || restore.isUp()) throw new ConversationRefusedException(ConversationRefusal.PAUSED);
         if (permission.off(workspaceId, null, Conversations.PRIVATE).isPresent())
             throw new ConversationRefusedException(ConversationRefusal.OFF);
-        if (!runtime.isPresent()) throw new ConversationRefusedException(ConversationRefusal.UNAVAILABLE);
+        if (runtime.getIfAvailable() == null) throw new ConversationRefusedException(ConversationRefusal.UNAVAILABLE);
         return routes.route(workspaceId, RunModelUse.CONVERSATION, accountId)
                 .orElseThrow(() -> new ConversationRefusedException(refusalWithoutModel(workspaceId, accountId)));
     }

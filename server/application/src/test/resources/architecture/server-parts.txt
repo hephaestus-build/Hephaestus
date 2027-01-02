@@ -748,13 +748,6 @@ learning.version.dto.VersionWorkflowDTO -> learning.contract.WorkflowContentDTO 
 learning.version.dto.WorkflowPackageDTO -> learning.contract.PinnedWorkflow | Learning
 learning.version.dto.WorkflowPackageDTO -> learning.contract.WorkflowContentDTO | Learning
 learning.version.dto.WorkflowPackageDTO -> learning.contract.WorkflowMetaDTO | Learning
-mentoring.conversations.ConversationContextLockRepository -> mentoring.sessions.SessionRecord | Mentoring
-mentoring.conversations.feedback.DeliveredFeedback -> mentoring.sessions.PersonalSessionOperations | Mentoring
-mentoring.conversations.turn.ConversationAdmission -> mentoring.sessions.PersonalSessionRuntime | Mentoring
-mentoring.conversations.web.ConversationLinks -> mentoring.sessions.PersonalSessionOperations | Mentoring
-mentoring.conversations.web.ConversationMessagesController -> mentoring.sessions.PersonalSessionOperations | Mentoring
-mentoring.conversations.web.ConversationQuestions -> mentoring.sessions.PersonalSessionOperations | Mentoring
-mentoring.conversations.web.ConversationTimeline -> mentoring.sessions.PersonalSessionOperations | Mentoring
 mentoring.integrations.slack.adapter.PersonalMessageData -> mentoring.privacy.export.ConversationAccountErasure | Mentoring
 mentoring.integrations.slack.adapter.PersonalMessageData -> mentoring.privacy.export.ConversationContent | Mentoring
 mentoring.integrations.slack.adapter.SlackDirectMessageErasureAdapter -> mentoring.privacy.export.ConversationAccountErasure | Mentoring

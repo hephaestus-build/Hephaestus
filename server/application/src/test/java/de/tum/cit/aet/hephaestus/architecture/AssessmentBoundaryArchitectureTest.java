@@ -158,6 +158,7 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
                     BASE_PACKAGE + ".accounts..",
                     BASE_PACKAGE + ".context..",
                     BASE_PACKAGE + ".mentoring.conversations..",
+                    BASE_PACKAGE + ".mentoring.sessions.web..",
                     BASE_PACKAGE + ".profile..",
                     BASE_PACKAGE + ".plans..",
                     BASE_PACKAGE + ".mentoring.sessions.relationship..",
