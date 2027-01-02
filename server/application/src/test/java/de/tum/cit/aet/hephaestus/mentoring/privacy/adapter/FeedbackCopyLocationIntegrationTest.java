@@ -480,8 +480,8 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
         var selected = asPerson(person, () -> copies().select(person));
 
         var erasure = HeldTransaction.holdIn(transactions, jdbc, () -> copies().erase(selected, person));
-        var claim = CompletableFuture.runAsync(
-                OrganizationJobs.capture(() -> absorption.absorbUnclaimed(verifiedClaim(claiming, developer, identity))));
+        var claim = CompletableFuture.runAsync(OrganizationJobs.capture(
+                () -> absorption.absorbUnclaimed(verifiedClaim(claiming, developer, identity))));
         erasure.commitAfter(
                 claim,
                 () -> assertThat(erasure.blockedStatements())

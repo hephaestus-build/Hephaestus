@@ -14,8 +14,8 @@ import de.tum.cit.aet.hephaestus.accounts.signin.webauthn.PasskeyRequiredExcepti
 import de.tum.cit.aet.hephaestus.accounts.signin.webauthn.PasskeyService;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
-import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthDatasource;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;

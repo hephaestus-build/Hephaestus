@@ -143,8 +143,8 @@ import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
 import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
 import de.tum.cit.aet.hephaestus.testconfig.SessionStores;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
-import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -2084,8 +2084,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
             "session_person");
 
     @Test
-    void shouldEraseAgainTheFeedbackPlanTheCasesAndTheDecisionsOfAPerson()
-            throws Exception {
+    void shouldEraseAgainTheFeedbackPlanTheCasesAndTheDecisionsOfAPerson() throws Exception {
         long account = signedInMember(persistUser("restore-planned-" + System.nanoTime()));
         long other = signedInMember(persistUser("restore-planned-colleague-" + System.nanoTime()));
         var author = identityOf(persistUser("restore-planned-author-" + System.nanoTime()));
@@ -2302,8 +2301,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     @EnumSource(
             value = IdentityProviderType.class,
             names = {"GITHUB", "GITLAB"})
-    void shouldEraseAgainWhatOnlyACompleteSyncWritesAboutAPerson(
-            IdentityProviderType tool) throws Exception {
+    void shouldEraseAgainWhatOnlyACompleteSyncWritesAboutAPerson(IdentityProviderType tool) throws Exception {
         boolean gitHub = tool == IdentityProviderType.GITHUB;
         var stores = gitHub ? GITHUB_STORES : GITLAB_STORES;
         var developer = syncedUser(tool, "restore-synced-" + System.nanoTime());
@@ -2578,9 +2576,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** The next sync still lists the person, and the person links the same identity again. */
     @Test
     void shouldKeepAPersonOutOfAWorkspaceThatTheyLeftAfterTheyLinkedAnIdentity(
-            @Autowired ProviderSyncLocks locks,
-            @Autowired ProviderMembers providerMembers)
-            throws Exception {
+            @Autowired ProviderSyncLocks locks, @Autowired ProviderMembers providerMembers) throws Exception {
         var developer = persistUser("restore-left-" + System.nanoTime());
         ensureMembership(workspace, developer, Membership.WorkspaceRole.MEMBER);
         long unclaimed = accountId(developer);
@@ -2613,9 +2609,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** The next sync lists the person as a member, so they come back as one, without the role that a person gave them. */
     @Test
     void shouldNotGiveBackTheAdminRoleThatARemovalEndedAfterThePersonLinkedAnIdentity(
-            @Autowired ProviderSyncLocks locks,
-            @Autowired ProviderMembers providerMembers)
-            throws Exception {
+            @Autowired ProviderSyncLocks locks, @Autowired ProviderMembers providerMembers) throws Exception {
         var developer = persistUser("restore-admin-" + System.nanoTime());
         ensureMembership(workspace, developer, Membership.WorkspaceRole.MEMBER);
         long unclaimed = accountId(developer);

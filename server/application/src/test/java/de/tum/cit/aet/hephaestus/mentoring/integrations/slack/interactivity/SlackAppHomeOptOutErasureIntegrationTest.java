@@ -97,7 +97,6 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private VerifiedAccountAbsorption verifiedClaims;
 
-
     private static final String TEAM = "T1";
     private static final String CHANNEL = "C1";
     private static final String OPTING_OUT_SLACK_USER = "UME";

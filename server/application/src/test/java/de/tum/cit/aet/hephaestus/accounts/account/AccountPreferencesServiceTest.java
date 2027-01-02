@@ -17,8 +17,8 @@ class AccountPreferencesServiceTest extends BaseUnitTest {
 
     private final AccountRepository accounts = mock(AccountRepository.class);
     private final Account account = new Account("Octocat");
-    private final AccountDirectoryService directory = new AccountDirectoryService(
-            accounts, Clock.systemUTC(), event -> {}, (kind, refs) -> {});
+    private final AccountDirectoryService directory =
+            new AccountDirectoryService(accounts, Clock.systemUTC(), event -> {}, (kind, refs) -> {});
     private final AccountPreferencesService service = new AccountPreferencesService(directory, directory);
 
     AccountPreferencesServiceTest() {

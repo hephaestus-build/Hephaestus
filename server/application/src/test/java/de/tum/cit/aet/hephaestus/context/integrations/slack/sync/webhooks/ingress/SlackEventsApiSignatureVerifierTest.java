@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.apps.WebhookRegistrations;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.VerifiedEvent.Team;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.VerifiedEvent;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.VerifiedEvent.Team;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSignatureVerifier.VerificationResult;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSignatureVerifier.WebhookRequest;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;

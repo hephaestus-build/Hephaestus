@@ -9,8 +9,8 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account.Status;
-import de.tum.cit.aet.hephaestus.accounts.account.people.People.AccountView;
 import de.tum.cit.aet.hephaestus.accounts.account.people.People;
+import de.tum.cit.aet.hephaestus.accounts.account.people.People.AccountView;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.TogetherCalls;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;

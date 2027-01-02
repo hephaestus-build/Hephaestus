@@ -24,8 +24,8 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBund
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResource;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookRoutingProperties;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSet;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.client.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.client.OutlineClientFixture;

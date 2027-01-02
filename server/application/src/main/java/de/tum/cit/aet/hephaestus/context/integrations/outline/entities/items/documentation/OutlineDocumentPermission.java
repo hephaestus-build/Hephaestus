@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.documentation;
 
 import de.tum.cit.aet.hephaestus.accounts.account.people.People;
-import de.tum.cit.aet.hephaestus.context.access.spi.ItemReadRule.Identity;
 import de.tum.cit.aet.hephaestus.context.access.spi.ItemReadRule;
+import de.tum.cit.aet.hephaestus.context.access.spi.ItemReadRule.Identity;
 import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceReadAudience;
-import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.Outline.Server;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.Outline;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.Outline.Server;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;

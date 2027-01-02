@@ -37,11 +37,7 @@ import org.springframework.transaction.annotation.Transactional;
 @WorkspaceAgnostic("Account status and choices span all workspaces")
 @RequiredArgsConstructor
 public class AccountDirectoryService
-        implements AccountDirectory,
-                AccountStandings,
-                CommittedConsentQuery,
-                People,
-                PersonalAiScope {
+        implements AccountDirectory, AccountStandings, CommittedConsentQuery, People, PersonalAiScope {
     /** The zone ids this runtime knows. A stored id can be unknown after a time zone data update. */
     private static final Set<String> KNOWN_ZONES = Set.copyOf(ZoneId.getAvailableZoneIds());
 

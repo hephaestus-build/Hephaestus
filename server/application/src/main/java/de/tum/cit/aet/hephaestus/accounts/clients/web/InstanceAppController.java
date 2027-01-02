@@ -6,8 +6,8 @@ import de.tum.cit.aet.hephaestus.accounts.identities.apps.AppRegistrations.AppRe
 import de.tum.cit.aet.hephaestus.accounts.identities.apps.AppRegistrations.IntegrationAppDTO;
 import de.tum.cit.aet.hephaestus.accounts.identities.apps.AppRegistrations.RegisterAppDTO;
 import de.tum.cit.aet.hephaestus.accounts.identities.apps.AppRegistrations.UpdateAppDTO;
-import de.tum.cit.aet.hephaestus.accounts.identities.provider.IntegrationAppService.Administration;
 import de.tum.cit.aet.hephaestus.accounts.identities.provider.IntegrationAppService;
+import de.tum.cit.aet.hephaestus.accounts.identities.provider.IntegrationAppService.Administration;
 import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
 import de.tum.cit.aet.hephaestus.platform.audit.Audited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;

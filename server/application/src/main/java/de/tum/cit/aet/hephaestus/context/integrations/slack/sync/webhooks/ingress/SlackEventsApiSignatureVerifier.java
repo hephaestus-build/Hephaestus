@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.slack.sync.webhooks.ingress;
 
-import de.tum.cit.aet.hephaestus.accounts.identities.apps.WebhookRegistrations.Registration;
 import de.tum.cit.aet.hephaestus.accounts.identities.apps.WebhookRegistrations;
+import de.tum.cit.aet.hephaestus.accounts.identities.apps.WebhookRegistrations.Registration;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;

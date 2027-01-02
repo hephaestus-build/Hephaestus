@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.figma.connections.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.identities.apps.WorkspaceApps.Registration;
 import de.tum.cit.aet.hephaestus.accounts.identities.apps.WorkspaceApps;
+import de.tum.cit.aet.hephaestus.accounts.identities.apps.WorkspaceApps.Registration;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.oauth.OAuthStates;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectFailure;

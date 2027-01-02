@@ -65,7 +65,6 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
     @Autowired
     private VerifiedAccountAbsorption absorption;
 
-
     private static final String CONFIRMED = "2026-01-02T03:04:05.678Z";
 
     /** Older than every record that these tests store. */

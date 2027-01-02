@@ -36,6 +36,7 @@ public class McpClientGrant {
 
     /** The client's resource URIs are URLs, and URLs on the web are capped near this length in practice. */
     public static final int URL_LENGTH = 2048;
+
     public static final int CLIENT_NAME_LENGTH = 80;
 
     /**

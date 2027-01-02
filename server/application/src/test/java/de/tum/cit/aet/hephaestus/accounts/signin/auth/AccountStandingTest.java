@@ -22,8 +22,7 @@ class AccountStandingTest extends BaseUnitTest {
     void settingsWaitForTheActingAccountBeforeCheckingItsStanding(@Nullable String status) {
         var accounts = mock(AccountRepository.class);
         when(accounts.lockStatusForShare(42L)).thenReturn(Optional.ofNullable(status));
-        var holds = new SessionIssuanceHolds(
-                accounts, mock(IssuedJwtRepository.class), Clock.systemUTC());
+        var holds = new SessionIssuanceHolds(accounts, mock(IssuedJwtRepository.class), Clock.systemUTC());
 
         assertThat(holds.holdActiveAccount(42L)).isEqualTo("ACTIVE".equals(status));
         verify(accounts).lockStatusForShare(42L);
