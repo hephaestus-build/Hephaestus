@@ -6,12 +6,13 @@ import { WEBAPP_ROOT } from "./owned-interaction.ts";
 
 /**
  * The reads whose answer holds text from a person's work. The generated types show a `quote` in
- * each, and the test of this rule compares them with this list. `getEvidence` answers with the
- * text itself, so the types cannot show it.
+ * each, and the test of this rule compares them with this list. `getEvidence`, `getMyRunStep`
+ * and `getStep` answer with the text itself, so the types cannot show it.
  */
 export const QUOTE_READS = [
 	"getBoardEvidence",
 	"getEvidence",
+	"getMyRunStep",
 	"getOwnCheck",
 	"getOwnEvidence",
 	"getPracticeComparison",
@@ -20,6 +21,7 @@ export const QUOTE_READS = [
 	"getReviewCall",
 	"getReviewCheck",
 	"getReviewProblem",
+	"getStep",
 ];
 
 /**

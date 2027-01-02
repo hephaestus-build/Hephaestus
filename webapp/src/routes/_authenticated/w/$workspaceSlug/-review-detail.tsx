@@ -11,6 +11,7 @@ import { useQuery } from "@tanstack/react-query";
 import { listReviewedPracticesOptions } from "@/api/@tanstack/react-query.gen";
 import { ProfileReviewLevel } from "@/areas/reviews/checks/summary/ProfileReviewLevel";
 import { usePracticeProfileReviews } from "@/areas/reviews/hooks/use-practice-profile-reviews";
+import type { ReviewPlace } from "@/areas/reviews/runs/live-review/review-place";
 import type { ReviewPracticeFilters } from "@/areas/reviews/runs/trace/ReviewPracticeTable";
 import { ROW_LINK_CLASS, RowLinkArrow } from "@/areas/reviews/vocabulary/PracticeTable";
 import { useDetailLink } from "@/components/patterns/details/detail-link";
@@ -19,7 +20,6 @@ import { InlineLink } from "@/components/ui/inline-link";
 
 import { LiveReviewContent } from "./-LiveReviewContent";
 import { OwnCheckDetail } from "./-OwnCheckDetail";
-import type { ReviewPlace } from "./-review-search";
 
 /** Only an admin opens the workspace view of a review. */
 const ReviewLevelRead = lazyRouteComponent(

@@ -8,27 +8,31 @@ import {
 	getReviewAnswersQueryKey,
 	withdrawReviewDisputeMutation,
 } from "@/api/@tanstack/react-query.gen";
-import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
-import { ReviewAnswers } from "@/areas/reviews/checks/ReviewAnswers";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { practiceLevel } from "@/domain/navigation/practice-profile-address";
 import { problemDetailOf, problemIsRetryable, problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 import { useEvidenceRead } from "@/runtime/tanstack-query/use-evidence-read";
+import { ReviewAnswers } from "./ReviewAnswers";
 
-interface ReviewAnswersSectionProps {
+interface ReviewAnswersContainerProps {
 	workspaceSlug: string;
 	reviewId: string;
+	/** Whether the reader is an admin of the workspace, who decides a dispute. */
+	isAdmin: boolean;
 }
 
 /**
  * The answers of a review that asked questions. A review that asked none shows nothing here, and
  * neither does one of work that the reader cannot open.
  */
-export function ReviewAnswersSection({ workspaceSlug, reviewId }: ReviewAnswersSectionProps) {
+export function ReviewAnswersContainer({
+	workspaceSlug,
+	reviewId,
+	isAdmin,
+}: ReviewAnswersContainerProps) {
 	const client = useQueryClient();
-	const { isAdmin } = useWorkspaceAccess();
 	const path = { workspaceSlug, reviewId };
 	// An answer holds quotes from the work.
 	const answers = useEvidenceRead(getReviewAnswersOptions({ path }));

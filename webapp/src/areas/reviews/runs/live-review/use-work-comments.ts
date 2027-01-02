@@ -8,8 +8,6 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type { FeedbackPlan } from "@/api/types.gen";
 import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/runs/admin/review-search";
-import type { LiveReviewData } from "@/areas/reviews/runs/live-review/live-review";
-import { workComments } from "@/areas/reviews/runs/live-review/live-review-data";
 import { readRetry } from "@/lib/panel-state";
 import {
 	problemDetailOf,
@@ -18,6 +16,8 @@ import {
 	type StepUpChallenge,
 	stepUpChallengeOf,
 } from "@/lib/problem-detail";
+import type { LiveReviewData } from "./live-review";
+import { workComments } from "./live-review-data";
 
 /**
  * What Hephaestus says on a piece of work. Only its author and the workspace admins may read it, so a

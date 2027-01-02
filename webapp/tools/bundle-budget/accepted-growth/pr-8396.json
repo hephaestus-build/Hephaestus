@@ -325,7 +325,7 @@
 			"reason": "The list of Outline documents loads the controls and counts for work in Outline when a reader opens that list."
 		},
 		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/-LiveReviewRecord.tsx",
+			"load": "src/areas/reviews/runs/live-review/LiveReviewRecordContainer.tsx",
 			"growthBytes": 74682,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New: the stored record of a check or step loads when the reader opens one."

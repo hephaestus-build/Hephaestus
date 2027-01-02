@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
 	getEvidenceOptions,
@@ -8,12 +7,9 @@ import {
 	getStepOptions,
 } from "@/api/@tanstack/react-query.gen";
 import type { RunEvent } from "@/api/types.gen";
-import type { LiveReviewAddress } from "@/areas/reviews/hooks/use-live-review";
 import { resultHistory } from "@/areas/reviews/runs/admin/CheckLevel";
 import { SheetHistory } from "@/areas/reviews/runs/admin/RecordSheet";
 import { feedbackLevel } from "@/areas/reviews/runs/admin/review-levels";
-import type { Check, Selection } from "@/areas/reviews/runs/live-review/live-review";
-import type { RunFeed } from "@/areas/reviews/runs/live-review/live-review-data";
 import { CheckEvidence } from "@/areas/reviews/vocabulary/CheckEvidence";
 import { deliveryOutcome, withdrawalMark } from "@/areas/reviews/vocabulary/delivery-state-defs";
 import { readCoverage } from "@/areas/reviews/workflows/admin/run-evidence";
@@ -28,10 +24,13 @@ import { additionalEvidence } from "@/domain/evidence/CitationEvidence";
 import { FEEDBACK_DESTINATION_DEFS } from "@/domain/feedback/feedback-destination-defs";
 import { practiceLevel } from "@/domain/navigation/practice-profile-address";
 import { useEvidenceRead } from "@/runtime/tanstack-query/use-evidence-read";
+import type { Check, Selection } from "./live-review";
+import type { RunFeed } from "./live-review-data";
+import type { LiveReviewAddress } from "./use-live-review";
 
 type Address = Pick<LiveReviewAddress, "workspaceSlug" | "reviewId" | "own">;
 
-interface LiveReviewRecordProps extends Address {
+interface LiveReviewRecordContainerProps extends Address {
 	feed: RunFeed;
 	/** The open check or step. */
 	selected: Selection | undefined;
@@ -46,7 +45,7 @@ interface LiveReviewRecordProps extends Address {
  * The stored record of the open check or step. The live page loads this module when the reader opens one, because
  * a review opens without it.
  */
-export function LiveReviewRecord({
+export function LiveReviewRecordContainer({
 	workspaceSlug,
 	reviewId,
 	own,
@@ -55,7 +54,7 @@ export function LiveReviewRecord({
 	current,
 	check,
 	checkId,
-}: LiveReviewRecordProps) {
+}: LiveReviewRecordContainerProps) {
 	return (
 		<>
 			{checkId !== undefined && check && (
@@ -200,17 +199,13 @@ function StoredRecord({
 	const selection = useStepRecords(events, feed.graph?.sequence, check?.outcome !== undefined);
 	const enabled = selection.id !== undefined;
 	const stepPath = selection.id ?? "";
-	const mine = useQuery({
+	const mine = useEvidenceRead({
 		...getMyRunStepOptions({ path: { workspaceSlug, review: reviewId, run, path: stepPath } }),
 		enabled: own && enabled,
-		gcTime: 0,
-		retry: false,
 	});
-	const other = useQuery({
+	const other = useEvidenceRead({
 		...getStepOptions({ path: { workspaceSlug, run, path: stepPath } }),
 		enabled: !own && enabled,
-		gcTime: 0,
-		retry: false,
 	});
 	const detail = own ? mine : other;
 	const published = own ? undefined : workflowGraph.safeParse(feed.graph).data;
@@ -250,8 +245,8 @@ function StoredRecord({
 					practice={check !== undefined}
 					events={events}
 					selection={selection}
-					loading={detail.isLoading}
-					detail={detail.isError ? undefined : detail.data}
+					loading={enabled && detail.status === "loading"}
+					detail={detail.status === "ready" ? detail.data : undefined}
 				/>
 			)}
 		</>
