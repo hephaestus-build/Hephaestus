@@ -18,7 +18,6 @@ import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
@@ -31,7 +30,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class LearningCatalogService {
     private final LearningCatalog catalog;
     private final CatalogLock lock;
-    private final JdbcClient jdbc;
+    private final LearningCatalogRepository stored;
     private final JsonMapper json;
     private final AuditLog audit;
 
@@ -55,30 +54,12 @@ public class LearningCatalogService {
         var released = before == null ? null : before.released();
         if (content.equals(released)) return restore(Objects.requireNonNull(before));
         // An entry that a release dropped can leave a row with its kind, its place and its exclusion.
-        if (before == null)
-            jdbc.sql("DELETE FROM public.learning_catalog_entry WHERE key=:key")
-                    .param("key", key)
-                    .update();
-        jdbc.sql("""
-                INSERT INTO public.learning_catalog_entry(key,kind,content,base,position)
-                SELECT :key,:kind,CAST(:content AS jsonb),CAST(:base AS jsonb),CAST(:position AS integer)
-                ON CONFLICT (key) DO UPDATE SET content=excluded.content,
-                    base=coalesce(learning_catalog_entry.base,excluded.base),updated_at=now()
-                """)
-                .param("key", key)
-                .param("kind", kind.name())
-                .param("content", json.writeValueAsString(content))
-                .param("base", released == null ? null : json.writeValueAsString(released))
-                .param(
-                        "position",
-                        before != null || kind != LearningKind.COMPETENCY
-                                ? null
-                                : catalog.entries().stream()
-                                                .mapToInt(Entry::position)
-                                                .max()
-                                                .orElse(0)
-                                        + 1)
-                .update();
+        if (before == null) stored.delete(key);
+        @Nullable
+        Integer position = before != null || kind != LearningKind.COMPETENCY
+                ? null
+                : catalog.entries().stream().mapToInt(Entry::position).max().orElse(0) + 1;
+        stored.save(key, kind, content, released, position);
         return record(key, before);
     }
 
@@ -107,10 +88,7 @@ public class LearningCatalogService {
         var released = before.released();
         if (before.state() != State.RELEASE_WAITING || released == null)
             throw new InvalidInputException("There is no newer text to decline.");
-        jdbc.sql("UPDATE public.learning_catalog_entry SET base=CAST(:base AS jsonb),updated_at=now() WHERE key=:key")
-                .param("key", key)
-                .param("base", json.writeValueAsString(released))
-                .update();
+        stored.setBase(key, released);
         return record(key, before);
     }
 
@@ -126,17 +104,13 @@ public class LearningCatalogService {
             if (entry.content().material().contains(key))
                 throw new InvalidInputException(
                         "“" + entry.content().text().name() + "” still names this entry. Remove it there first.");
-        jdbc.sql("DELETE FROM public.learning_catalog_entry WHERE key=:key")
-                .param("key", key)
-                .update();
+        stored.delete(key);
         audit.record(
                 ConfigAuditEntry.instanceDeleted(ConfigAuditEntityType.LEARNING_CATALOG_ENTRY, key, snapshot(before)));
     }
 
     private Entry restore(Entry before) {
-        jdbc.sql("UPDATE public.learning_catalog_entry SET content=NULL,base=NULL,updated_at=now() WHERE key=:key")
-                .param("key", before.key())
-                .update();
+        stored.restore(before.key());
         return record(before.key(), before);
     }
 
@@ -146,15 +120,7 @@ public class LearningCatalogService {
         var before = catalog.entry(key).orElse(null);
         if (before != null && before.offered() == offered) return before;
         before = requireSame(before, key, tag);
-        jdbc.sql("""
-                INSERT INTO public.learning_catalog_entry(key,kind,excluded_at)
-                VALUES (:key,:kind,CASE WHEN :offered THEN NULL ELSE now() END)
-                ON CONFLICT (key) DO UPDATE SET excluded_at=excluded.excluded_at,updated_at=now()
-                """)
-                .param("key", key)
-                .param("kind", before.kind().name())
-                .param("offered", offered)
-                .update();
+        stored.setOffered(key, before.kind(), offered);
         return record(key, before);
     }
 
@@ -169,11 +135,7 @@ public class LearningCatalogService {
         if (!now.equals(from)) throw changed();
         if (to.size() != now.size() || !new HashSet<>(to).equals(new HashSet<>(now)))
             throw new InvalidInputException("Name every competency once in the new order.");
-        for (int place = 0; place < to.size(); place++)
-            jdbc.sql("""
-                    INSERT INTO public.learning_catalog_entry(key,kind,position) VALUES (:key,'COMPETENCY',:place)
-                    ON CONFLICT (key) DO UPDATE SET position=excluded.position,updated_at=now()
-                    """).param("key", to.get(place)).param("place", place).update();
+        stored.setOrder(to);
     }
 
     private static Entry requireSame(@Nullable Entry entry, String key, String tag) {
@@ -199,7 +161,6 @@ public class LearningCatalogService {
 
     private LearningCatalogSnapshot snapshot(Entry entry) {
         return new LearningCatalogSnapshot(
-                entry.key(),
                 entry.kind(),
                 entry.content().text().name(),
                 CanonicalDigest.sha256Hex(json.writeValueAsString(entry.content())),

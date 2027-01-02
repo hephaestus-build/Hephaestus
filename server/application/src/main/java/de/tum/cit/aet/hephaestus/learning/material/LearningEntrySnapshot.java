@@ -8,14 +8,14 @@ import org.jspecify.annotations.Nullable;
 
 /** The version stays readable by its number, so the audit does not repeat its words. */
 public record LearningEntrySnapshot(
-        String key,
+        String entry,
         LearningKind kind,
         LearningState state,
         String name,
         @Nullable Integer version,
         @Nullable String icon,
         @Nullable String color,
-        @Nullable String catalogKey,
+        @Nullable String catalogEntry,
         List<String> material,
         List<String> competencies)
         implements ConfigAuditSnapshot {}

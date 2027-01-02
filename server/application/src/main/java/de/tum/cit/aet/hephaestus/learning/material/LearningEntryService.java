@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.learning.material.dto.LearningDraftDTO;
 import de.tum.cit.aet.hephaestus.learning.material.dto.LearningVersionDTO;
 import de.tum.cit.aet.hephaestus.learning.material.dto.LearningVersionTextDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntry;
@@ -33,7 +32,6 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Writes the entries of Learning. An admin edits a draft, and people see its words only after a publication. */
@@ -43,14 +41,14 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class LearningEntryService {
     private final LearningEntryRepository entries;
-    private final WorkspaceQueries workspaces;
+    private final LearningChanges changes;
     private final OwnerScope owners;
     private final AccountReferenceService accounts;
     private final AuditLog audit;
 
     @Transactional
     public void create(WorkspaceContext ctx, CreateLearningEntryRequestDTO request) {
-        lock(ctx);
+        changes.lock(ctx);
         LearningTextRules.checkDraft(request.content());
         boolean competency = request.kind() == LearningKind.COMPETENCY;
         if (competency && !request.competencies().isEmpty())
@@ -120,7 +118,7 @@ public class LearningEntryService {
 
     @Transactional
     public void publish(WorkspaceContext ctx, String key, int expectedRevision) {
-        change(ctx, key, entry -> {
+        changes.change(ctx, key, entry -> {
             var draft = expected(ctx, entries.draft(ctx.id(), entry.id()).orElse(null), expectedRevision);
             LearningTextRules.checkPublished(entry.kind(), draft.content());
             entries.publish(ctx.id(), draft.id());
@@ -175,7 +173,7 @@ public class LearningEntryService {
      */
     @Transactional
     public void use(WorkspaceContext ctx, String key, int number, int currentVersion) {
-        change(ctx, key, entry -> {
+        changes.change(ctx, key, entry -> {
             // A client that lost the answer sends the same choice again.
             if (Objects.equals(entry.currentVersion(), number)) return;
             var chosen = published(ctx, entry, number);
@@ -195,7 +193,7 @@ public class LearningEntryService {
     /** Archives an entry or brings it back. */
     @Transactional
     public void setState(WorkspaceContext ctx, String key, LearningState state) {
-        change(ctx, key, entry -> {
+        changes.change(ctx, key, entry -> {
             if (state == LearningState.DRAFT)
                 throw new InvalidInputException("A published entry does not become a draft again. Archive it.");
             if (entry.state() == LearningState.DRAFT)
@@ -230,12 +228,12 @@ public class LearningEntryService {
     /** Says which competencies a material explains. It comes last in each new one. */
     @Transactional
     public void setCompetencies(WorkspaceContext ctx, String key, List<String> from, List<String> to) {
-        change(ctx, key, material -> {
+        changes.change(ctx, key, material -> {
             if (material.kind() == LearningKind.COMPETENCY) throw new EntityNotFoundException("Practice", key);
             var now = new HashSet<>(entries.competenciesOf(ctx.id(), material.id()));
             var wanted = new HashSet<>(to);
             if (now.equals(wanted)) return;
-            requireSame(now, new HashSet<>(from));
+            LearningChanges.requireSame(now, new HashSet<>(from));
             var gone = new HashSet<>(now);
             gone.removeAll(wanted);
             entries.explainNoMore(ctx.id(), material.id(), gone);
@@ -249,43 +247,9 @@ public class LearningEntryService {
             throw new InvalidInputException("One of the competencies does not exist. Load the list again.");
     }
 
-    /** What an admin saw is still true, or the change is refused. */
-    public static void requireSame(Object now, Object seen) {
-        if (!now.equals(seen))
-            throw ProblemType.CHANGED_SINCE_SHOWN.conflict("Somebody changed this list after you opened it.", null);
-    }
-
-    /** One change of a published fact of an entry. */
-    @FunctionalInterface
-    public interface Change {
-        void apply(Entry entry);
-    }
-
-    /** Runs one change under the lock of the workspace and records it in the audit. */
-    @Transactional(propagation = Propagation.REQUIRED)
-    public void change(WorkspaceContext ctx, String key, Change change) {
-        var entry = lock(ctx, key);
-        var before = entries.snapshot(ctx.id(), entry.id());
-        change.apply(entry);
-        audit.record(ConfigAuditEntry.updated(
-                ConfigAuditEntityType.LEARNING_ENTRY,
-                entry.id(),
-                ctx.id(),
-                before,
-                entries.snapshot(ctx.id(), entry.id())));
-    }
-
     private Entry lock(WorkspaceContext ctx, String key) {
-        lock(ctx);
+        changes.lock(ctx);
         return require(ctx, key);
-    }
-
-    /** Binds the workspace and holds its lock: no second admin changes its entries until this transaction ends. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void lock(WorkspaceContext ctx) {
-        owners.ofWorkspaceJob(ctx.id());
-        if (workspaces.findByIdForUpdate(ctx.id()).isEmpty())
-            throw new EntityNotFoundException("Workspace", ctx.slug());
     }
 
     private Entry require(WorkspaceContext ctx, String key) {

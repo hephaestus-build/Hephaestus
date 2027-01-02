@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.learning.competencies;
 
+import de.tum.cit.aet.hephaestus.learning.material.LearningChanges;
 import de.tum.cit.aet.hephaestus.learning.material.LearningEntryRepository.Entry;
-import de.tum.cit.aet.hephaestus.learning.material.LearningEntryService;
 import de.tum.cit.aet.hephaestus.learning.material.contract.LearningKind;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -20,14 +20,14 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class CompetencyService {
     private final CompetencyRepository competencies;
-    private final LearningEntryService entries;
+    private final LearningChanges changes;
 
     @Transactional
     public void setOrder(WorkspaceContext ctx, List<String> from, List<String> to) {
-        entries.lock(ctx);
+        changes.lock(ctx);
         var now = competencies.order(ctx.id());
         if (now.equals(to)) return;
-        LearningEntryService.requireSame(now, from);
+        LearningChanges.requireSame(now, from);
         if (to.size() != now.size() || !new HashSet<>(to).equals(new HashSet<>(now)))
             throw new InvalidInputException("Name every competency once in the new order.");
         competencies.setOrder(ctx.id(), to);
@@ -35,11 +35,11 @@ public class CompetencyService {
 
     @Transactional
     public void setMaterial(WorkspaceContext ctx, String key, List<String> from, List<String> to) {
-        entries.change(ctx, key, entry -> {
+        changes.change(ctx, key, entry -> {
             requireCompetency(entry);
             var now = competencies.material(ctx.id(), entry.id());
             if (now.equals(to)) return;
-            LearningEntryService.requireSame(now, from);
+            LearningChanges.requireSame(now, from);
             if (new HashSet<>(to).size() != to.size()) throw new InvalidInputException("Name each material once.");
             if (competencies.setMaterial(ctx.id(), entry.id(), to) != to.size())
                 throw new InvalidInputException("Some of this material does not exist. Load the list again.");
@@ -48,7 +48,7 @@ public class CompetencyService {
 
     @Transactional
     public void setLook(WorkspaceContext ctx, String key, @Nullable String icon, @Nullable String color) {
-        entries.change(ctx, key, entry -> {
+        changes.change(ctx, key, entry -> {
             requireCompetency(entry);
             competencies.setLook(ctx.id(), entry.id(), icon, color);
         });

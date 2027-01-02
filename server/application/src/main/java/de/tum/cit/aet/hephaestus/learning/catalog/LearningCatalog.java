@@ -18,7 +18,6 @@ import java.util.TreeSet;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
@@ -29,7 +28,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class LearningCatalog implements OfferedTexts {
-    private final JdbcClient jdbc;
+    private final LearningCatalogRepository stored;
     private final JsonMapper json;
     private final BundledLearning bundled;
 
@@ -62,27 +61,9 @@ public class LearningCatalog implements OfferedTexts {
             State state,
             String tag) {}
 
-    private record Row(
-            LearningKind kind,
-            @Nullable CatalogContentDTO content,
-            @Nullable CatalogContentDTO base,
-            @Nullable Integer position,
-            boolean offered) {}
-
     /** The competencies in their order, then the material by its name. */
     public List<Entry> entries() {
-        var rows = new HashMap<String, Row>();
-        jdbc.sql(
-                        "SELECT key,kind,content,base,position,excluded_at IS NULL AS offered FROM public.learning_catalog_entry")
-                .query((row, _) -> rows.put(
-                        row.getString("key"),
-                        new Row(
-                                LearningKind.valueOf(row.getString("kind")),
-                                content(row.getString("content")),
-                                content(row.getString("base")),
-                                row.getObject("position", Integer.class),
-                                row.getBoolean("offered"))))
-                .list();
+        var rows = stored.all();
         var places = new HashMap<String, Integer>();
         for (var key : bundled.entries().keySet()) places.put(key, places.size());
 
@@ -151,9 +132,5 @@ public class LearningCatalog implements OfferedTexts {
                 .collect(Collectors.toMap(
                         entry -> new Ref(entry.kind(), entry.key()),
                         entry -> entry.content().text()));
-    }
-
-    private @Nullable CatalogContentDTO content(@Nullable String stored) {
-        return stored == null ? null : json.readValue(stored, CatalogContentDTO.class);
     }
 }

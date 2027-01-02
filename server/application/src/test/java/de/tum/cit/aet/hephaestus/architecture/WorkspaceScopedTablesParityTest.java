@@ -35,6 +35,9 @@ import org.junit.jupiter.api.Test;
 @DisplayName("Tenancy SSOT Parity")
 class WorkspaceScopedTablesParityTest extends HephaestusArchitectureTest {
 
+    /** A JDBC repository maps these tables, so no entity has them. */
+    private static final Set<String> WITHOUT_ENTITY = Set.of("learning_catalog_entry");
+
     @Test
     @DisplayName("GLOBAL_TABLES (prod) and GLOBAL_ENTITIES (arch) describe the same set")
     void productionAndArchAllowlistsMatch() {
@@ -45,6 +48,7 @@ class WorkspaceScopedTablesParityTest extends HephaestusArchitectureTest {
         Set<String> productionTablesExcludingLiquibase = WorkspaceScopedTables.GLOBAL_TABLES.stream()
                 .filter(t -> !t.equals("databasechangelog"))
                 .filter(t -> !t.equals("databasechangeloglock"))
+                .filter(t -> !WITHOUT_ENTITY.contains(t))
                 .collect(Collectors.toUnmodifiableSet());
 
         assertThat(productionTablesExcludingLiquibase)

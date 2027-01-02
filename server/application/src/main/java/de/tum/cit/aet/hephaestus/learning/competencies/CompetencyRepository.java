@@ -16,7 +16,7 @@ class CompetencyRepository {
     private final JdbcClient jdbc;
 
     /** Every competency in every state, in the order of the workspace. */
-    List<String> order(long workspace) {
+    public List<String> order(long workspace) {
         return jdbc.sql("""
                 SELECT key FROM public.learning_entry WHERE workspace_id=:workspace AND kind='COMPETENCY'
                 ORDER BY position,key
@@ -26,7 +26,7 @@ class CompetencyRepository {
                 .list();
     }
 
-    void setOrder(long workspace, List<String> keys) {
+    public void setOrder(long workspace, List<String> keys) {
         jdbc.sql("""
                 UPDATE public.learning_entry e SET position=o.place-1
                 FROM unnest(CAST(:keys AS text[])) WITH ORDINALITY AS o(key,place)
@@ -37,7 +37,7 @@ class CompetencyRepository {
                 .update();
     }
 
-    List<String> material(long workspace, long competency) {
+    public List<String> material(long workspace, long competency) {
         return jdbc.sql("""
                 SELECT m.key FROM public.competency_material l
                 JOIN public.learning_entry m ON m.id=l.material_id AND m.workspace_id=l.workspace_id
@@ -50,7 +50,7 @@ class CompetencyRepository {
     }
 
     /** Replaces the material of a competency. Answers how many of these keys are material of the workspace. */
-    int setMaterial(long workspace, long competency, List<String> keys) {
+    public int setMaterial(long workspace, long competency, List<String> keys) {
         jdbc.sql("DELETE FROM public.competency_material WHERE workspace_id=:workspace AND competency_id=:competency")
                 .param("workspace", workspace)
                 .param("competency", competency)
@@ -67,7 +67,7 @@ class CompetencyRepository {
                 .update();
     }
 
-    void setLook(long workspace, long competency, @Nullable String icon, @Nullable String color) {
+    public void setLook(long workspace, long competency, @Nullable String icon, @Nullable String color) {
         jdbc.sql("UPDATE public.learning_entry SET icon=:icon,color=:color WHERE workspace_id=:workspace AND id=:id")
                 .param("workspace", workspace)
                 .param("id", competency)
