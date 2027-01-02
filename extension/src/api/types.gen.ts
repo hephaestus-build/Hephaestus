@@ -562,8 +562,6 @@ export type AuthEventEventType =
 	| "LOGIN_PROVIDER_DELETED"
 	| "MENTORING_CHANGED"
 	| "REVIEWS_CHANGED"
-	| "SILENT_MODE_CHANGED"
-	| "EMERGENCY_STOP_CHANGED"
 	| "RESTORE_CHECKS_STOPPED"
 	| "RESTORE_HOLD_RAISED"
 	| "RESTORE_HOLD_CONFIRMED"
@@ -2364,7 +2362,7 @@ export type ConversationEntry = {
 	 */
 	seq: number;
 	/**
-	 * Only on a question asked in Slack: whether Hephaestus's reply reached Slack. FAILED means Slack does not show the whole reply: it is not there, or a stream showed only part of it before Slack or Silent Mode refused the rest; the full reply is in the app. UNCERTAIN means Slack cannot tell.
+	 * Only on a question asked in Slack: whether Hephaestus's reply reached Slack. FAILED means Slack does not show the whole reply: it is not there, or a stream showed only part of it before Slack or the restore hold refused the rest; the full reply is in the app. UNCERTAIN means Slack cannot tell.
 	 */
 	slackDelivery?: ConversationEntrySlackDelivery;
 	/**
@@ -3669,7 +3667,7 @@ export type EmailDeliveryResultOutcome =
 	| "SENT"
 	| "EXPIRED"
 	| "NOT_CONFIGURED"
-	| "SILENT_MODE"
+	| "RESTORE_HOLD"
 	| "NO_RECIPIENT"
 	| "UNSUBSCRIBED"
 	| "INVALID_ADDRESS"
@@ -3733,18 +3731,6 @@ export type EmergencyGrant = {
 	reason?: string;
 	startedAt: string;
 	workspaceId: number;
-};
-
-export type EmergencyStop = {
-	engaged: boolean;
-	/**
-	 * The value that a release names in If-Match
-	 */
-	etag: string;
-	/**
-	 * When an admin stopped the instance last, also after the release
-	 */
-	stoppedAt?: string;
 };
 
 export type EmergencyVisit = {
@@ -10432,6 +10418,10 @@ export type ResourceCounts = {
 export type RestoreBarrier = {
 	counts: Array<RestoreOutcomeCount>;
 	/**
+	 * Listed emails that expired during the hold
+	 */
+	expiredEmails: number;
+	/**
 	 * When the barrier was raised, to the microsecond. It names the barrier: send it back as read. A date type that keeps milliseconds only changes it.
 	 */
 	heldSince?: string;
@@ -10449,6 +10439,10 @@ export type RestoreBarrier = {
 	 */
 	someNotListed: boolean;
 	state: RestoreBarrierState;
+	/**
+	 * Security notices queued during this hold
+	 */
+	waitingSecurityEmails: number;
 };
 
 /**
@@ -12201,17 +12195,6 @@ export type ShownText = {
 };
 
 /**
- * Silent mode with the tag that a request to turn it off must name in <code>If-Match</code>.
- */
-export type SilentMode = {
-	changedAt?: string;
-	changedByAccountId?: number;
-	engaged: boolean;
-	etag: string;
-	reason?: string;
-};
-
-/**
  * A channel that Hephaestus reads and in which you can read threads
  */
 export type SlackChannel = {
@@ -13509,11 +13492,6 @@ export type UpdateReviewSettingsRequest = {
 	 * Replaces repository and person coverage wholesale. Null leaves it unchanged.
 	 */
 	reviewScope?: WorkspaceReviewScope;
-};
-
-export type UpdateSilentModeRequest = {
-	engaged: boolean;
-	reason?: string;
 };
 
 export type UpdateSlackUserPreferencesRequest = {
@@ -19757,7 +19735,7 @@ export type AdminConfirmRestoreHoldData = {
 
 export type AdminConfirmRestoreHoldErrors = {
 	/**
-	 * The hold changed or checks are pending
+	 * The hold changed, a check is pending or an attempt is still active
 	 */
 	409: ProblemDetail;
 	/**
@@ -19864,113 +19842,6 @@ export type AdminStopRestoreChecksResponses = {
 
 export type AdminStopRestoreChecksResponse =
 	AdminStopRestoreChecksResponses[keyof AdminStopRestoreChecksResponses];
-
-export type AdminReleaseEmergencyStopData = {
-	body?: never;
-	headers?: {
-		/**
-		 * ETag of the last read
-		 */
-		"If-Match"?: string;
-	};
-	path?: never;
-	query?: never;
-	url: "/admin/settings/emergency-stop";
-};
-
-export type AdminReleaseEmergencyStopErrors = {
-	/**
-	 * The supplied ETag is stale
-	 */
-	412: ProblemDetail;
-	/**
-	 * If-Match is required
-	 */
-	428: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type AdminReleaseEmergencyStopError =
-	AdminReleaseEmergencyStopErrors[keyof AdminReleaseEmergencyStopErrors];
-
-export type AdminReleaseEmergencyStopResponses = {
-	/**
-	 * The emergency stop is off
-	 */
-	200: EmergencyStop;
-};
-
-export type AdminReleaseEmergencyStopResponse =
-	AdminReleaseEmergencyStopResponses[keyof AdminReleaseEmergencyStopResponses];
-
-export type AdminGetEmergencyStopData = {
-	body?: never;
-	path?: never;
-	query?: never;
-	url: "/admin/settings/emergency-stop";
-};
-
-export type AdminGetEmergencyStopErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type AdminGetEmergencyStopError =
-	AdminGetEmergencyStopErrors[keyof AdminGetEmergencyStopErrors];
-
-export type AdminGetEmergencyStopResponses = {
-	/**
-	 * OK
-	 */
-	200: EmergencyStop;
-};
-
-export type AdminGetEmergencyStopResponse =
-	AdminGetEmergencyStopResponses[keyof AdminGetEmergencyStopResponses];
-
-export type AdminTurnOnEmergencyStopData = {
-	body?: never;
-	path?: never;
-	query?: never;
-	url: "/admin/settings/emergency-stop";
-};
-
-export type AdminTurnOnEmergencyStopErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type AdminTurnOnEmergencyStopError =
-	AdminTurnOnEmergencyStopErrors[keyof AdminTurnOnEmergencyStopErrors];
-
-export type AdminTurnOnEmergencyStopResponses = {
-	/**
-	 * OK
-	 */
-	200: EmergencyStop;
-};
-
-export type AdminTurnOnEmergencyStopResponse =
-	AdminTurnOnEmergencyStopResponses[keyof AdminTurnOnEmergencyStopResponses];
 
 export type AdminGetMentoringData = {
 	body?: never;
@@ -20407,85 +20278,6 @@ export type AdminUpdateReviewsResponses = {
 
 export type AdminUpdateReviewsResponse =
 	AdminUpdateReviewsResponses[keyof AdminUpdateReviewsResponses];
-
-export type AdminGetSilentModeData = {
-	body?: never;
-	path?: never;
-	query?: never;
-	url: "/admin/settings/silent-mode";
-};
-
-export type AdminGetSilentModeErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type AdminGetSilentModeError = AdminGetSilentModeErrors[keyof AdminGetSilentModeErrors];
-
-export type AdminGetSilentModeResponses = {
-	/**
-	 * OK
-	 */
-	200: SilentMode;
-};
-
-export type AdminGetSilentModeResponse =
-	AdminGetSilentModeResponses[keyof AdminGetSilentModeResponses];
-
-export type AdminUpdateSilentModeData = {
-	body: UpdateSilentModeRequest;
-	headers?: {
-		/**
-		 * ETag of the last read; required when releasing Silent Mode
-		 */
-		"If-Match"?: string;
-	};
-	path?: never;
-	query?: never;
-	url: "/admin/settings/silent-mode";
-};
-
-export type AdminUpdateSilentModeErrors = {
-	/**
-	 * The emergency stop is on, so silent mode cannot be turned off
-	 */
-	409: ProblemDetail;
-	/**
-	 * The supplied ETag is stale
-	 */
-	412: ProblemDetail;
-	/**
-	 * If-Match is required when releasing Silent Mode
-	 */
-	428: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type AdminUpdateSilentModeError =
-	AdminUpdateSilentModeErrors[keyof AdminUpdateSilentModeErrors];
-
-export type AdminUpdateSilentModeResponses = {
-	/**
-	 * Silent Mode updated
-	 */
-	200: SilentMode;
-};
-
-export type AdminUpdateSilentModeResponse =
-	AdminUpdateSilentModeResponses[keyof AdminUpdateSilentModeResponses];
 
 export type AdminListUsersData = {
 	body?: never;

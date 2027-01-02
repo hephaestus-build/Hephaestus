@@ -1097,8 +1097,6 @@ export const AuthEventEventTypeSchema = {
 		"LOGIN_PROVIDER_DELETED",
 		"MENTORING_CHANGED",
 		"REVIEWS_CHANGED",
-		"SILENT_MODE_CHANGED",
-		"EMERGENCY_STOP_CHANGED",
 		"RESTORE_CHECKS_STOPPED",
 		"RESTORE_HOLD_RAISED",
 		"RESTORE_HOLD_CONFIRMED",
@@ -4713,7 +4711,7 @@ export const ConversationEntrySchema = {
 		slackDelivery: {
 			$ref: "#/components/schemas/ConversationEntrySlackDelivery",
 			description:
-				"Only on a question asked in Slack: whether Hephaestus's reply reached Slack. FAILED means Slack does not show the whole reply: it is not there, or a stream showed only part of it before Slack or Silent Mode refused the rest; the full reply is in the app. UNCERTAIN means Slack cannot tell.",
+				"Only on a question asked in Slack: whether Hephaestus's reply reached Slack. FAILED means Slack does not show the whole reply: it is not there, or a stream showed only part of it before Slack or the restore hold refused the rest; the full reply is in the app. UNCERTAIN means Slack cannot tell.",
 		},
 		surface: {
 			$ref: "#/components/schemas/ConversationEntrySurface",
@@ -6992,7 +6990,7 @@ export const EmailDeliveryResultOutcomeSchema = {
 		"SENT",
 		"EXPIRED",
 		"NOT_CONFIGURED",
-		"SILENT_MODE",
+		"RESTORE_HOLD",
 		"NO_RECIPIENT",
 		"UNSUBSCRIBED",
 		"INVALID_ADDRESS",
@@ -7097,25 +7095,6 @@ export const EmergencyGrantSchema = {
 		},
 	},
 	required: ["expiresAt", "id", "startedAt", "workspaceId"],
-} as const;
-
-export const EmergencyStopSchema = {
-	type: "object",
-	properties: {
-		engaged: {
-			type: "boolean",
-		},
-		etag: {
-			type: "string",
-			description: "The value that a release names in If-Match",
-		},
-		stoppedAt: {
-			type: "string",
-			format: "date-time",
-			description: "When an admin stopped the instance last, also after the release",
-		},
-	},
-	required: ["engaged", "etag"],
 } as const;
 
 export const EmergencyVisitSchema = {
@@ -21126,6 +21105,11 @@ export const RestoreBarrierSchema = {
 				$ref: "#/components/schemas/RestoreOutcomeCount",
 			},
 		},
+		expiredEmails: {
+			type: "integer",
+			format: "int64",
+			description: "Listed emails that expired during the hold",
+		},
 		heldSince: {
 			type: "string",
 			description:
@@ -21152,8 +21136,13 @@ export const RestoreBarrierSchema = {
 		state: {
 			$ref: "#/components/schemas/RestoreBarrierState",
 		},
+		waitingSecurityEmails: {
+			type: "integer",
+			format: "int64",
+			description: "Security notices queued during this hold",
+		},
 	},
-	required: ["counts", "sends", "someNotListed", "state"],
+	required: ["counts", "expiredEmails", "sends", "someNotListed", "state", "waitingSecurityEmails"],
 } as const;
 
 export const RestoreBarrierStateSchema = {
@@ -24444,7 +24433,7 @@ export const ReviewStopReasonSchema = {
 		"BUDGET",
 		"DEADLINE",
 		"CANCELLED",
-		"EMERGENCY_STOP",
+		"RESTORE_HOLD",
 		"ENGINE_CHANGED",
 		"MODEL_UNAVAILABLE",
 		"CONTRACT_CHANGED",
@@ -26405,32 +26394,6 @@ export const ShownTextSchema = {
 		},
 	},
 	required: ["name", "page", "pictures", "summary"],
-} as const;
-
-export const SilentModeSchema = {
-	type: "object",
-	description:
-		"Silent mode with the tag that a request to turn it off must name in <code>If-Match</code>.",
-	properties: {
-		changedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		changedByAccountId: {
-			type: "integer",
-			format: "int64",
-		},
-		engaged: {
-			type: "boolean",
-		},
-		etag: {
-			type: "string",
-		},
-		reason: {
-			type: "string",
-		},
-	},
-	required: ["engaged", "etag"],
 } as const;
 
 export const SlackChannelSchema = {
@@ -28833,21 +28796,6 @@ export const UpdateReviewSettingsRequestSchema = {
 			description: "Replaces repository and person coverage wholesale. Null leaves it unchanged.",
 		},
 	},
-} as const;
-
-export const UpdateSilentModeRequestSchema = {
-	type: "object",
-	properties: {
-		engaged: {
-			type: "boolean",
-		},
-		reason: {
-			type: "string",
-			maxLength: 500,
-			minLength: 0,
-		},
-	},
-	required: ["engaged"],
 } as const;
 
 export const UpdateSlackUserPreferencesRequestSchema = {

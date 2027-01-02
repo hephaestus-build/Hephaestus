@@ -94,9 +94,6 @@ import type {
 	AdminGetConfigurationReadinessData,
 	AdminGetConfigurationReadinessErrors,
 	AdminGetConfigurationReadinessResponses,
-	AdminGetEmergencyStopData,
-	AdminGetEmergencyStopErrors,
-	AdminGetEmergencyStopResponses,
 	AdminGetLlmSettingsData,
 	AdminGetLlmSettingsErrors,
 	AdminGetLlmSettingsResponses,
@@ -130,9 +127,6 @@ import type {
 	AdminGetReviewsData,
 	AdminGetReviewsErrors,
 	AdminGetReviewsResponses,
-	AdminGetSilentModeData,
-	AdminGetSilentModeErrors,
-	AdminGetSilentModeResponses,
 	AdminHoldProviderChangesData,
 	AdminHoldProviderChangesErrors,
 	AdminHoldProviderChangesResponses,
@@ -184,9 +178,6 @@ import type {
 	AdminProbeLlmModelCapabilitiesData,
 	AdminProbeLlmModelCapabilitiesErrors,
 	AdminProbeLlmModelCapabilitiesResponses,
-	AdminReleaseEmergencyStopData,
-	AdminReleaseEmergencyStopErrors,
-	AdminReleaseEmergencyStopResponses,
 	AdminRevokeUserSessionsData,
 	AdminRevokeUserSessionsErrors,
 	AdminRevokeUserSessionsResponses,
@@ -196,9 +187,6 @@ import type {
 	AdminStopRestoreChecksData,
 	AdminStopRestoreChecksErrors,
 	AdminStopRestoreChecksResponses,
-	AdminTurnOnEmergencyStopData,
-	AdminTurnOnEmergencyStopErrors,
-	AdminTurnOnEmergencyStopResponses,
 	AdminUpdateInstallationLlmBudgetData,
 	AdminUpdateInstallationLlmBudgetErrors,
 	AdminUpdateInstallationLlmBudgetResponses,
@@ -235,9 +223,6 @@ import type {
 	AdminUpdateReviewsData,
 	AdminUpdateReviewsErrors,
 	AdminUpdateReviewsResponses,
-	AdminUpdateSilentModeData,
-	AdminUpdateSilentModeErrors,
-	AdminUpdateSilentModeResponses,
 	AdminUpdateUserData,
 	AdminUpdateUserErrors,
 	AdminUpdateUserResponses,
@@ -4730,80 +4715,6 @@ export const adminStopRestoreChecks = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Release the emergency stop
- *
- * Reviews that wait can start. Nothing that the stop ended or held back comes back. Silent mode stays on.
- */
-export const adminReleaseEmergencyStop = <ThrowOnError extends boolean = false>(
-	options?: Options<AdminReleaseEmergencyStopData, ThrowOnError>,
-): RequestResult<
-	AdminReleaseEmergencyStopResponses,
-	AdminReleaseEmergencyStopErrors,
-	ThrowOnError
-> =>
-	(options?.client ?? client).delete<
-		AdminReleaseEmergencyStopResponses,
-		AdminReleaseEmergencyStopErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/settings/emergency-stop",
-		...options,
-	});
-
-/**
- * Get the emergency stop of the instance
- */
-export const adminGetEmergencyStop = <ThrowOnError extends boolean = false>(
-	options?: Options<AdminGetEmergencyStopData, ThrowOnError>,
-): RequestResult<AdminGetEmergencyStopResponses, AdminGetEmergencyStopErrors, ThrowOnError> =>
-	(options?.client ?? client).get<
-		AdminGetEmergencyStopResponses,
-		AdminGetEmergencyStopErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/settings/emergency-stop",
-		...options,
-	});
-
-/**
- * Stop reviews, model calls and sends in every workspace
- *
- * Running reviews end and keep the results that they have. Hephaestus never starts them again by itself. Silent mode goes on too.
- */
-export const adminTurnOnEmergencyStop = <ThrowOnError extends boolean = false>(
-	options?: Options<AdminTurnOnEmergencyStopData, ThrowOnError>,
-): RequestResult<AdminTurnOnEmergencyStopResponses, AdminTurnOnEmergencyStopErrors, ThrowOnError> =>
-	(options?.client ?? client).put<
-		AdminTurnOnEmergencyStopResponses,
-		AdminTurnOnEmergencyStopErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/settings/emergency-stop",
-		...options,
-	});
-
-/**
  * Get whether Mentoring is on for this organization
  */
 export const adminGetMentoring = <ThrowOnError extends boolean = false>(
@@ -5092,54 +5003,6 @@ export const adminUpdateReviews = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/admin/settings/reviews",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Get the silent mode of this organization
- */
-export const adminGetSilentMode = <ThrowOnError extends boolean = false>(
-	options?: Options<AdminGetSilentModeData, ThrowOnError>,
-): RequestResult<AdminGetSilentModeResponses, AdminGetSilentModeErrors, ThrowOnError> =>
-	(options?.client ?? client).get<
-		AdminGetSilentModeResponses,
-		AdminGetSilentModeErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/settings/silent-mode",
-		...options,
-	});
-
-/**
- * Engage or release the silent mode of this organization
- */
-export const adminUpdateSilentMode = <ThrowOnError extends boolean = false>(
-	options: Options<AdminUpdateSilentModeData, ThrowOnError>,
-): RequestResult<AdminUpdateSilentModeResponses, AdminUpdateSilentModeErrors, ThrowOnError> =>
-	(options.client ?? client).patch<
-		AdminUpdateSilentModeResponses,
-		AdminUpdateSilentModeErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/settings/silent-mode",
 		...options,
 		headers: {
 			"Content-Type": "application/json",

@@ -120,10 +120,6 @@ export {
 	adminGetConfigurationReadinessQueryKey,
 } from "./react-query/adminGetConfigurationReadiness.gen";
 export {
-	adminGetEmergencyStopOptions,
-	adminGetEmergencyStopQueryKey,
-} from "./react-query/adminGetEmergencyStop.gen";
-export {
 	adminGetLlmSettingsOptions,
 	adminGetLlmSettingsQueryKey,
 } from "./react-query/adminGetLlmSettings.gen";
@@ -163,10 +159,6 @@ export {
 	adminGetRestoreBarrierQueryKey,
 } from "./react-query/adminGetRestoreBarrier.gen";
 export { adminGetReviewsOptions, adminGetReviewsQueryKey } from "./react-query/adminGetReviews.gen";
-export {
-	adminGetSilentModeOptions,
-	adminGetSilentModeQueryKey,
-} from "./react-query/adminGetSilentMode.gen";
 export { adminHoldProviderChangesMutation } from "./react-query/adminHoldProviderChanges.gen";
 export { adminHoldRestoreSendsMutation } from "./react-query/adminHoldRestoreSends.gen";
 export {
@@ -225,11 +217,9 @@ export { adminPreviewPersonDataMutation } from "./react-query/adminPreviewPerson
 export { adminProbeLlmConnectionMutation } from "./react-query/adminProbeLlmConnection.gen";
 export { adminProbeLlmConnectionDraftMutation } from "./react-query/adminProbeLlmConnectionDraft.gen";
 export { adminProbeLlmModelCapabilitiesMutation } from "./react-query/adminProbeLlmModelCapabilities.gen";
-export { adminReleaseEmergencyStopMutation } from "./react-query/adminReleaseEmergencyStop.gen";
 export { adminRevokeUserSessionsMutation } from "./react-query/adminRevokeUserSessions.gen";
 export { adminSendTestEmailMutation } from "./react-query/adminSendTestEmail.gen";
 export { adminStopRestoreChecksMutation } from "./react-query/adminStopRestoreChecks.gen";
-export { adminTurnOnEmergencyStopMutation } from "./react-query/adminTurnOnEmergencyStop.gen";
 export { adminUpdateInstallationLlmBudgetMutation } from "./react-query/adminUpdateInstallationLlmBudget.gen";
 export { adminUpdateLlmConnectionMutation } from "./react-query/adminUpdateLlmConnection.gen";
 export { adminUpdateLlmModelMutation } from "./react-query/adminUpdateLlmModel.gen";
@@ -242,7 +232,6 @@ export { adminUpdateNewWorkspaceLlmBudgetMutation } from "./react-query/adminUpd
 export { adminUpdateOperatorStatementMutation } from "./react-query/adminUpdateOperatorStatement.gen";
 export { adminUpdatePersonalAiSettingsMutation } from "./react-query/adminUpdatePersonalAiSettings.gen";
 export { adminUpdateReviewsMutation } from "./react-query/adminUpdateReviews.gen";
-export { adminUpdateSilentModeMutation } from "./react-query/adminUpdateSilentMode.gen";
 export { adminUpdateUserMutation } from "./react-query/adminUpdateUser.gen";
 export { adminUpdateUserStatusMutation } from "./react-query/adminUpdateUserStatus.gen";
 export { adoptGroupMutation } from "./react-query/adoptGroup.gen";

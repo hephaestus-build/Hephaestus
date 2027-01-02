@@ -45,7 +45,6 @@ erDiagram
         TIMESTAMPTZ left_at
         VARCHAR(16) role_source "NOT NULL"
         TIMESTAMPTZ last_left_at
-        ARRAY listed_by_connection_ids "NOT NULL"
         BOOLEAN joined_directly "NOT NULL"
     }
 
@@ -86,8 +85,6 @@ erDiagram
         TIMESTAMPTZ closing_at
         TIMESTAMPTZ erase_after
         TIMESTAMPTZ deletion_requested_at
-        BIGINT membership_connection_id
-        ARRAY member_connection_ids "NOT NULL"
     }
 
     WorkspaceJoinLink {
@@ -100,7 +97,6 @@ erDiagram
     WorkspaceOnboardingSetting {
         BIGINT workspace_id PK,FK
         BOOLEAN enabled "NOT NULL"
-        JSONB required_connection_ids "NOT NULL"
         BIGINT revision "NOT NULL"
     }
 
