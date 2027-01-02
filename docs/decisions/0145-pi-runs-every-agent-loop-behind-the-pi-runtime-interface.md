@@ -62,7 +62,6 @@ Option 6.
 
 ### What this changes in other ADRs
 
-
 ## Consequences
 
 - Good: one loop, one retry owner and one usage count for every model call.
