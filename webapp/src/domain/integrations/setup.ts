@@ -25,6 +25,8 @@ export interface ScmSettings {
 	scope: ScopeWords;
 	teams: string;
 	organization: string;
+	/** Who becomes a workspace admin through the connection that also gives roles. */
+	admins: string;
 	accountName: string;
 	afterReconnect: string;
 	checksExpiry: boolean;

@@ -37,11 +37,8 @@ function gateOn(cwd: string) {
 for (const name of [
 	"moved-mentoring-packages.txt",
 	"foreign-uses.txt",
-	"server-parts.txt",
 	"review-cases.txt",
 	"learning-workflows.txt",
-	"server-tables.txt",
-	"server-database.txt",
 ]) {
 	void test(`entries of ${name} can disappear but cannot be replaced even with a reason`, () => {
 		const before = `${DEBT_MARKER}\nmentor.a | old`;
@@ -59,16 +56,16 @@ void test("each server exception keeps its owner", () => {
 	const listed = `${DEBT_MARKER}\nfolder learning/adapter | Learning`;
 	assert.match(
 		baselineCount(
-			"server-parts.txt",
+			"review-cases.txt",
 			listed.replace("Learning", "Reviews"),
 			listed,
 		)[0]?.problems.join(",") ?? "",
 		/owner/u,
 	);
-	assert.deepEqual(baselineCount("server-parts.txt", listed, listed)[0]?.problems, []);
+	assert.deepEqual(baselineCount("review-cases.txt", listed, listed)[0]?.problems, []);
 	const withoutOwner = `${DEBT_MARKER}\nfolder learning/adapter`;
 	assert.match(
-		baselineCount("server-parts.txt", withoutOwner, listed)[0]?.problems.join(",") ?? "",
+		baselineCount("review-cases.txt", withoutOwner, listed)[0]?.problems.join(",") ?? "",
 		/owner/u,
 	);
 });
@@ -77,7 +74,6 @@ void test("new classes and test imports respect the same part boundary as produc
 	const graph = moduleGraph(
 		"notifications\t-\tNotices\nnotifications/subscriptions\tnotifications\tOptions\nnotifications/delivery\tnotifications notifications/subscriptions\tSend",
 	);
-	const folders = new Set(["folder learning/adapter"]);
 	for (const tree of ["main", "test"]) {
 		const root = `server/application/src/${tree}/java/de/tum/cit/aet/hephaestus`;
 		const subscriptions = `${root}/notifications/subscriptions/nested/Options.java`;
@@ -88,22 +84,13 @@ void test("new classes and test imports respect the same part boundary as produc
 			`String s = ${type}.SENDER;`,
 			`record Nested(List<${type}> messages) {}`,
 		]) {
-			assert.equal(javaChanges(graph, subscriptions, code, undefined, folders).length, 1);
+			assert.equal(javaChanges(graph, subscriptions, code, undefined).length, 1);
 			assert.deepEqual(
-				javaChanges(
-					graph,
-					subscriptions,
-					code.replace(".delivery.", ".subscriptions."),
-					undefined,
-					folders,
-				),
+				javaChanges(graph, subscriptions, code.replace(".delivery.", ".subscriptions."), undefined),
 				[],
 			);
-			assert.deepEqual(javaChanges(graph, subscriptions, `// ${code}`, undefined, folders), []);
+			assert.deepEqual(javaChanges(graph, subscriptions, `// ${code}`, undefined), []);
 		}
-		const file = `${root}/learning/adapter/Extra.java`;
-		assert.equal(javaChanges(graph, file, "class Extra {}", undefined, folders).length, 1);
-		assert.deepEqual(javaChanges(graph, file, "class Extra {}", "class Extra {}", folders), []);
 	}
 });
 
@@ -113,7 +100,7 @@ void test("only the listed callers can follow a Git type to its new package", ()
 	const moved = old.replace(".workdir.", ".sync.");
 	const problems = (...rows: string[]) =>
 		baselineCount(
-			"server-parts.txt",
+			"foreign-uses.txt",
 			[DEBT_MARKER, ...rows].join("\n"),
 			`${DEBT_MARKER}\n${old}`,
 			new Map([
@@ -134,7 +121,7 @@ void test("moving a review tool dependency does not grant another tool access", 
 	const moved = before.replace(".review.", ".runs.");
 	const problems = (entry: string) =>
 		baselineCount(
-			"server-parts.txt",
+			"foreign-uses.txt",
 			[DEBT_MARKER, entry].join("\n"),
 			[DEBT_MARKER, before].join("\n"),
 			new Map([["reviews.runs.WorkReadAccess", "reviews.review.WorkReadAccess"]]),
@@ -253,32 +240,6 @@ void test("a hidden type can move only with the same caller and without its old 
 	list(name, moved, moved.replace("mentoring", "profile"));
 	assert.match(gate().output, /grew from 1 to 2/u);
 	list(name, moved.replace("mentoring", "profile"));
-	assert.match(gate().output, /cannot take/u);
-});
-
-void test("a renamed Git dependency must have existed throughout the pull request", (t) => {
-	const { gate, list, git, write } = listGate(t, { "foreign-uses.txt": "# No uses remain." });
-	const name = "server-parts.txt";
-	const old =
-		"context.entities.items.integrations.scm.git.GitCommits -> context.integrations.git.commit.CommitDetails | Context";
-	const moved = old.replace(".commit.", ".entities.");
-	const file = `${javaRoot}/context/integrations/git/commit/CommitDetails.java`;
-	write(file, "class CommitDetails {}");
-	list(name, old);
-	git("add", "--all");
-	git("commit", "--quiet", "-m", "record Git calls");
-	git("rm", file);
-	write(file.replace("/commit/", "/entities/"), "class CommitDetails {}");
-	git("add", "--all");
-	list(name, moved);
-	assert.ok(gate().passed);
-	git("commit", "--quiet", "-am", "move commit details");
-	assert.ok(gate().passed);
-	list(name, old);
-	assert.match(gate().output, /cannot take/u);
-	list(name);
-	git("commit", "--quiet", "-am", "remove the call");
-	list(name, moved);
 	assert.match(gate().output, /cannot take/u);
 });
 
@@ -470,13 +431,7 @@ void test("an unchanged list still counts its entries", (t) => {
 	assert.match(result.output, /foreign-uses: 1/u);
 });
 
-for (const name of [
-	"server-parts.txt",
-	"review-cases.txt",
-	"learning-workflows.txt",
-	"server-tables.txt",
-	"server-database.txt",
-]) {
+for (const name of ["review-cases.txt", "learning-workflows.txt"]) {
 	void test(`the first committed ${name} freezes its keys within the same pull request`, (t) => {
 		const { gate, list, git } = listGate(t, { "foreign-uses.txt": "# No uses remain." });
 
@@ -500,9 +455,9 @@ void test("a new list that replaces a similar one freezes its keys too", (t) => 
 	const { gate, list, removeList, git } = listGate(t, { "foreign-uses.txt": entry });
 
 	removeList("foreign-uses.txt");
-	list("server-tables.txt", entry);
+	list("review-cases.txt", entry);
 	git("add", "--all");
 	git("commit", "--quiet", "-m", "replace the list");
-	list("server-tables.txt", entry, "added | owner");
+	list("review-cases.txt", entry, "added | owner");
 	assert.match(gate().output, /cannot take added/u);
 });

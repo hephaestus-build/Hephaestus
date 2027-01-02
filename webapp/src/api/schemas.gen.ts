@@ -13226,6 +13226,10 @@ export const NewWorkspaceBudgetSchema = {
 export const NewerFindingSchema = {
 	type: "object",
 	properties: {
+		quoteHidden: {
+			type: "boolean",
+			description: "Whether the statement leaves out a quote from work that the reader cannot open",
+		},
 		state: {
 			$ref: "#/components/schemas/FindingState",
 		},
@@ -13237,7 +13241,7 @@ export const NewerFindingSchema = {
 			format: "uuid",
 		},
 	},
-	required: ["state", "statement", "versionId"],
+	required: ["quoteHidden", "state", "statement", "versionId"],
 } as const;
 
 export const NoCopyCardSchema = {
@@ -25330,6 +25334,10 @@ export const WorkFindingSchema = {
 		partType: {
 			type: "string",
 		},
+		quoteHidden: {
+			type: "boolean",
+			description: "Whether the statement leaves out a quote from work that the reader cannot open",
+		},
 		severity: {
 			$ref: "#/components/schemas/FindingSeverity",
 		},
@@ -25352,6 +25360,7 @@ export const WorkFindingSchema = {
 		"id",
 		"kind",
 		"learning",
+		"quoteHidden",
 		"state",
 		"statement",
 		"versionId",

@@ -157,8 +157,15 @@ class Shown {
 	private readonly next = new Set<string>();
 	page(page: Page, name = page.path) {
 		this.pages.push(page);
-		const by = page.writer ? ` | ${JSON.stringify(attribution(page.writer))}` : "";
-		return `[page ${this.pages.length}] ${name}${by}\n${page.text}`;
+		const facts = {
+			...(page.writer && attribution(page.writer)),
+			...page.fields,
+			...(page.about && {
+				about: { ...page.about.part, ...page.about.location },
+			}),
+		};
+		const said = Object.keys(facts).length > 0 ? ` | ${JSON.stringify(facts)}` : "";
+		return `[page ${this.pages.length}] ${name}${said}\n${page.text}`;
 	}
 	source(read: Evidence, hidden: ReadonlySet<string>) {
 		const { receipt } = read;
@@ -248,6 +255,7 @@ Answer every question about every subject that is listed for it. Each answer sta
 3. If the pages cannot settle it, leave out option and name in missing what you would have to read.
 4. Show what each chosen option rests on: at least one quote, or in searched the numbers of the sources that were read to their end, when something is missing there or its facts show it. Write because, in one short sentence, when the description of the option does not already say what you saw.
 A finding is a conclusion of its own, never the answer again. Report one only for a fact that explains an answer and that the person who reads it does not see from the answer, and name its number in findings of that answer. No answer needs one. State one fact in one short sentence, and in why what follows from it. Give two answers the same finding when they rest on the same fact. A NEGATIVE one needs a severity, and every finding needs its own quote or searched. Quote first the place that it is about.
+Beside the name of a page are its facts: when it was written, the place that it is about, and in byAuthor whether the author of the work wrote it.
 A quote is an exact, distinctive part of one line of one page, and it occurs once on that page. A source that was not read to its end cannot show that something is missing.`;
 
 /** One request for several questions, and the check of what comes back. */

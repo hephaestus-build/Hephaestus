@@ -19,7 +19,7 @@ export const SYNC_HISTORY_ID = "connection-sync-history";
 /** What the connection of a code tool shows, whatever the tool calls its parts. */
 export interface WorkspaceRepositoryConnectionProps extends Pick<
 	WorkspaceConnectionLevelProps,
-	"level" | "tool" | "account" | "loading" | "pause"
+	"level" | "tool" | "account" | "loading" | "people" | "pause"
 > {
 	/** Absent until the workspace stores a connection. */
 	notice?: ComponentProps<typeof WorkspaceConnectionStateNotice>;

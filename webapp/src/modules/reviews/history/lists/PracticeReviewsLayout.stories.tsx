@@ -157,6 +157,10 @@ export const OldestFirstFromTheScope = meta.story({
 	},
 });
 
+/**
+ * The list of reviews has no filter by kind. A kind that the scope brings from Feedback stays in view
+ * in the words of its tool, says that it does not apply, and can be cleared.
+ */
 export const NativeWorkFilter = meta.story({
 	args: { children: <ReviewsTab search={{ ...UNFILTERED, itemKind: "github.pull_request" }} /> },
 	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews" } },
@@ -169,12 +173,11 @@ export const NativeWorkFilter = meta.story({
 	],
 	play: async ({ canvas }) => {
 		const { scope } = layoutOf(canvas);
+		const kind = within(within(scope).getByRole("group", { name: "Kind: Pull requests" }));
+		await expect(kind.getByText("Not applied on this list")).toBeVisible();
 		await expect(
-			within(scope).getByRole("button", {
-				name: "Clear kind from the scope (Pull requests)",
-			}),
+			kind.getByRole("button", { name: "Clear kind from the scope (Pull requests)" }),
 		).toBeVisible();
-		await expect(within(scope).getByText("Not applied on this list")).toBeVisible();
 		await expectNoPageOverflow();
 	},
 });

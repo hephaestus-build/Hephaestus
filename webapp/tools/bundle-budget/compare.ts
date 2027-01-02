@@ -1,6 +1,7 @@
 /**
  * Compares a build's bundle with the build of the commit it merges onto:
- * `node tools/bundle-budget/compare.ts <metadata> <base metadata> <base name> <base accepted-growth directory> [<accepted-growth directory>]`.
+ * `node tools/bundle-budget/compare.ts <metadata> <base metadata> <base name> <renames> <base accepted-growth directory> [<accepted-growth directory>]`.
+ * `<renames>` is a JSON file with the old and the new path of each file that the change moved.
  * `scripts/verify-webapp-build.ts` makes both builds with one install. With `BUNDLE_BUDGET=update`,
  * it writes this change's acceptances, by `BUNDLE_ACCEPTED_BY`, to its own file in `accepted-growth/`.
  * Without it, a failed check writes the file that would accept the growth to the directory `BUNDLE_PROPOSAL`.
@@ -9,12 +10,15 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { z } from "zod";
+
 import {
 	type Acceptance,
 	acceptedGrowth,
 	acceptGrowth,
 	type BundleSizes,
 	bundleMetadata,
+	followRenames,
 	growthViolations,
 	measure,
 	TOLERANCE_BYTES,
@@ -164,20 +168,24 @@ if (import.meta.main) {
 	// check reads the files that this change adds or edits.
 	const ACCEPTED = fileURLToPath(new URL("accepted-growth/", import.meta.url));
 	// The head's acceptances are this checkout's, unless a merge group judges an entry ahead in its own tree.
-	const [headFile, baseFile, baseName, baseAccepted, headAccepted = ACCEPTED] =
+	const [headFile, baseFile, baseName, renamesFile, baseAccepted, headAccepted = ACCEPTED] =
 		process.argv.slice(2);
 	if (
 		headFile === undefined ||
 		baseFile === undefined ||
 		baseName === undefined ||
+		renamesFile === undefined ||
 		baseAccepted === undefined
 	) {
 		throw new Error(
-			"Usage: node tools/bundle-budget/compare.ts <metadata> <base metadata> <base name> <base accepted-growth directory> [<accepted-growth directory>]",
+			"Usage: node tools/bundle-budget/compare.ts <metadata> <base metadata> <base name> <renames> <base accepted-growth directory> [<accepted-growth directory>]",
 		);
 	}
 	const head = sizesOf(headFile);
-	const base = sizesOf(baseFile);
+	const renames = z
+		.array(z.tuple([z.string(), z.string()]))
+		.parse(JSON.parse(readFileSync(renamesFile, "utf8")));
+	const base = followRenames(sizesOf(baseFile), renames);
 	process.stdout.write(`${summary(head, base, baseName).join("\n")}\n`);
 	const acceptedBy = process.env.BUNDLE_ACCEPTED_BY;
 	if (process.env.BUNDLE_BUDGET === "update" && acceptedBy !== undefined && acceptedBy !== "") {

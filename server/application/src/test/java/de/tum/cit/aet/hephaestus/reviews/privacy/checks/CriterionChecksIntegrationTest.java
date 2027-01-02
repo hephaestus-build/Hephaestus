@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.reviews.checks.CriterionChecks;
 import de.tum.cit.aet.hephaestus.reviews.checks.CriterionChecks.Correction;
 import de.tum.cit.aet.hephaestus.reviews.checks.CriterionProblems;
 import de.tum.cit.aet.hephaestus.reviews.checks.FindingNewsRepository;
+import de.tum.cit.aet.hephaestus.reviews.checks.QuotesInText;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Answer;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Claim;
@@ -68,6 +69,7 @@ import de.tum.cit.aet.hephaestus.reviews.checks.dto.ReviewAnswersDTO.NotCheckedD
 import de.tum.cit.aet.hephaestus.reviews.checks.dto.ReviewAnswersDTO.NotCheckedReason;
 import de.tum.cit.aet.hephaestus.reviews.checks.dto.ReviewAnswersDTO.RecordedCheckDTO;
 import de.tum.cit.aet.hephaestus.reviews.checks.dto.ReviewAnswersDTO.WorkEvidenceDTO;
+import de.tum.cit.aet.hephaestus.reviews.checks.dto.ReviewAnswersDTO.WorkFindingDTO;
 import de.tum.cit.aet.hephaestus.reviews.checks.dto.ReviewQuestionsDTO;
 import de.tum.cit.aet.hephaestus.reviews.checks.dto.ReviewQuestionsDTO.OpenFindingDTO;
 import de.tum.cit.aet.hephaestus.reviews.checks.dto.ReviewQuestionsDTO.QuestionCheckDTO;
@@ -129,6 +131,7 @@ import java.util.Random;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.IntFunction;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
@@ -539,6 +542,189 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
                         claim.learning(),
                         claim.evidence())),
                 said.digests());
+    }
+
+    private static final String COPY = "It copies `retryForever(job);`, and `Fix this.` names no line.";
+    private static final String COPY_WITHOUT_THE_CLOSED_WORDS =
+            "It copies %s, and `Fix this.` names no line.".formatted(QuotesInText.HIDDEN);
+
+    /** Work in a repository of its own, whose words the next Finding repeats. */
+    private Scenario copied;
+
+    /** An unclear answer that also read the copied work. Its Finding repeats the words of both, and can be a known one. */
+    private RunAnswers copying(Place place, @Nullable UUID known, long... people) {
+        var read = new Proof(
+                "LOCATION",
+                false,
+                copied.item().getId(),
+                copied.item().getActingConnectionId(),
+                "v1",
+                "changed_file",
+                "src/Retry.java",
+                "NEW",
+                1,
+                1,
+                "retryForever(job);",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                List.of());
+        var said = answer(place, "unclear", List.of(quote(FIRST, ada), read), people);
+        var claim = said.claims().getFirst();
+        return new RunAnswers(
+                said.coverage(),
+                said.answers(),
+                List.of(new Claim(
+                        claim.number(),
+                        known,
+                        claim.kind(),
+                        claim.state(),
+                        COPY,
+                        claim.severity(),
+                        COPY,
+                        claim.basis(),
+                        claim.learning(),
+                        claim.evidence())),
+                said.digests());
+    }
+
+    /** The reader keeps the reviewed work and loses the work that the Finding also quotes. */
+    private void closeTheCopied() {
+        assertThat(jdbc.update(
+                        """
+                UPDATE github.connected_repository SET visibility_class='RESTRICTED',proof_state='PENDING',
+                    proof_reason='LISTING_INCOMPLETE',repository_visibility_confirmed_at=NULL,
+                    public_observation_at=NULL
+                WHERE workspace_id=? AND (server_id,native_id)=(SELECT r.server_id,r.native_id
+                  FROM github.pull_request p JOIN github.repository r ON r.id=p.repository_id
+                  WHERE p.server_id=? AND p.native_id::text=?)
+                """,
+                        workspace,
+                        copied.item().getServerId(),
+                        copied.item().getNativeId()))
+                .isOne();
+    }
+
+    @Test
+    void shouldLeaveAQuoteOfClosedWorkOutOfAStatementAndOutOfWhatItSaysToday(
+            @Autowired MonitoredPullRequestData monitored, @Autowired WebTestClient http) {
+        scenario = monitored.of(scenario);
+        copied = monitored.elsewhere(scenario);
+        openToMembers();
+        var first = transaction(() -> review(1));
+        admit(first, answer("unclear", ada));
+        var second = transaction(() -> review(2));
+        admit(second, copying(SECOND, told().getFirst(), ada));
+        String member = "mock-jwt-member-" + data.member(workspace).getId();
+        Function<Review, WorkFindingDTO> finding =
+                review -> read(http, member, review.getId() + "/answers", ReviewAnswersDTO.class)
+                        .findings()
+                        .getFirst();
+
+        assertThat(finding.apply(second)).satisfies(open -> {
+            assertThat(open.statement()).isEqualTo(COPY);
+            assertThat(open.quoteHidden()).isFalse();
+        });
+        closeTheCopied();
+        assertThat(finding.apply(second)).satisfies(closed -> {
+            assertThat(closed.statement()).isEqualTo(COPY_WITHOUT_THE_CLOSED_WORDS);
+            assertThat(closed.explanation()).isEqualTo(COPY_WITHOUT_THE_CLOSED_WORDS);
+            assertThat(closed.quoteHidden()).isTrue();
+        });
+        // Each version has its own sources, so only the later one has a gap.
+        assertThat(finding.apply(first)).satisfies(earlier -> {
+            assertThat(earlier.statement()).isEqualTo("The comment does not say what to change.");
+            assertThat(earlier.quoteHidden()).isFalse();
+            assertThat(Objects.requireNonNull(earlier.now()).statement()).isEqualTo(COPY_WITHOUT_THE_CLOSED_WORDS);
+            assertThat(earlier.now().quoteHidden()).isTrue();
+        });
+
+        // A withdrawn Finding has no evidence of its own, and it keeps the words.
+        var version = finding.apply(second).versionId();
+        decideFinding(disputeFinding(version), version, null);
+        assertThat(finding.apply(second)).satisfies(withdrawn -> {
+            assertThat(withdrawn.state()).isEqualTo(FindingState.WITHDRAWN);
+            assertThat(withdrawn.statement()).isEqualTo(COPY_WITHOUT_THE_CLOSED_WORDS);
+            assertThat(withdrawn.quoteHidden()).isTrue();
+        });
+    }
+
+    @Test
+    void shouldLeaveAQuoteOfClosedWorkOutOfTheComparisonAndOfTheOpenFindings(
+            @Autowired MonitoredPullRequestData monitored, @Autowired WebTestClient http) {
+        scenario = monitored.of(scenario);
+        copied = monitored.elsewhere(scenario);
+        openToMembers();
+        var first = transaction(() -> review(1));
+        admit(first, copying(FIRST, null, ada));
+        transaction(() -> jdbc.update(
+                "UPDATE review SET status='COMPLETE',completed_at=now() WHERE workspace_id=? AND id=?",
+                workspace,
+                first.getId()));
+        var second = transaction(() -> review(2));
+        admit(second, answer("clear", ben));
+        String member = "mock-jwt-member-" + data.member(workspace).getId();
+        Supplier<String> compared = () -> read(http, member, second.getId() + "/comparison", ReviewComparisonDTO.class)
+                .workflows()
+                .getFirst()
+                .findings()
+                .getFirst()
+                .statement();
+        Supplier<String> listed = () ->
+                findings(http, member, "?work=EVERYONE").content().getFirst().statement();
+
+        assertThat(compared.get()).isEqualTo(COPY);
+        assertThat(listed.get()).isEqualTo(COPY);
+        closeTheCopied();
+        assertThat(compared.get()).isEqualTo(COPY_WITHOUT_THE_CLOSED_WORDS);
+        assertThat(listed.get()).isEqualTo(COPY_WITHOUT_THE_CLOSED_WORDS);
+    }
+
+    /** The sentence would be stored with the gap. */
+    @ParameterizedTest
+    @ValueSource(strings = {"CORRECTED", "STANDS", "WITHDRAWN"})
+    void shouldLetAnAdminCorrectAStatementOnlyWithAllItsWords(
+            String later, @Autowired MonitoredPullRequestData monitored, @Autowired WebTestClient http) {
+        scenario = monitored.of(scenario);
+        copied = monitored.elsewhere(scenario);
+        openToMembers();
+        admit(transaction(() -> review(1)), copying(FIRST, null, ada));
+        var version = explaining(inForce().id());
+        String path = reviews() + "disputes/" + disputeFinding(version);
+        String admin = ReviewIntegrationData.memberToken(scenario);
+        String corrected = """
+                {"decision":"CORRECTED","reason":"It names the line.","statement":"%s"}""";
+
+        send(http, HttpMethod.PATCH, admin, path, corrected.formatted(COPY_WITHOUT_THE_CLOSED_WORDS))
+                .expectStatus()
+                .isBadRequest()
+                .expectBody(Void.class);
+        closeTheCopied();
+        send(http, HttpMethod.PATCH, admin, path, corrected.formatted("It copies other work."))
+                .expectStatus()
+                .isBadRequest()
+                .expectBody()
+                .jsonPath("$.detail")
+                .isEqualTo("You can’t correct this Finding, because it quotes work that you can’t open. You can"
+                        + " withdraw it or let it stand.");
+        assertThat(findingStates()).containsExactly("1 ACTIVE");
+        assertThat(transaction(() -> jdbc.queryForObject(
+                        "SELECT count(*) FROM reviews.dispute WHERE workspace_id=? AND decision IS NULL",
+                        Integer.class,
+                        workspace)))
+                .isOne();
+
+        if (later.equals("CORRECTED")) openToMembers();
+        String decision =
+                later.equals("CORRECTED") ? corrected.formatted("It copies other work.") : """
+                        {"decision":"%s","reason":"The example still applies."}""".formatted(later);
+        send(http, HttpMethod.PATCH, admin, path, decision)
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
     }
 
     private static Correction says(String option) {
@@ -2105,7 +2291,7 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
             assertThat(finding.learning()).extracting("name").containsExactly("Clear words");
             assertThat(finding.evidence()).extracting(WorkEvidenceDTO::quote).containsExactly("Fix this.");
             assertThat(finding.now())
-                    .isEqualTo(new NewerFindingDTO(later.versionId(), FindingState.ACTIVE, "It names no line."));
+                    .isEqualTo(new NewerFindingDTO(later.versionId(), FindingState.ACTIVE, "It names no line.", false));
         });
         // The same path can exist in two items, so the page must know which one is meant.
         assertThat(before.criteria().getFirst().checks().getFirst().evidence())
@@ -2388,6 +2574,41 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
             }
             assertThat(course.get().resolvedAt()).isEqualTo(end);
             assertThat(course.get().problems()).isEqualTo(problems);
+        }
+
+        /** What is written from a problem is stored, so there the whole Finding goes and not only the quote. */
+        @Test
+        void shouldTellAPersonAboutTheirWorkWithoutTheQuotesOfClosedWork(
+                @Autowired MonitoredPullRequestData monitored,
+                @Autowired OwnChecks own,
+                @Autowired CriterionAnswers answered) {
+            scenario = monitored.of(scenario);
+            copied = monitored.elsewhere(scenario);
+            openToMembers();
+            admit(transaction(() -> review(1)), copying(FIRST, null, me()));
+            var stored = inForce().id();
+            long criterion = workflow.criterion("comment-clarity").id();
+            var problems = answered.problems(workspace, account, criterion, start);
+            var written = written(problems);
+            Supplier<List<Said>> said =
+                    () -> own.one(workspace, account, stored).orElseThrow().findings();
+            Supplier<Course> course = () -> Objects.requireNonNull(
+                    answered.courses(workspace, account, List.of(written)).get(written.id()));
+
+            assertThat(said.get()).extracting(Said::statement).containsExactly(COPY);
+            assertThat(problems.getFirst().findings())
+                    .extracting(Conclusion::statement)
+                    .containsExactly(COPY);
+            closeTheCopied();
+            assertThat(said.get())
+                    .extracting(Said::statement, Said::explanation)
+                    .containsExactly(tuple(COPY_WITHOUT_THE_CLOSED_WORDS, COPY_WITHOUT_THE_CLOSED_WORDS));
+            assertThat(course.get().problems().getFirst().findings())
+                    .extracting(Conclusion::statement)
+                    .containsExactly(COPY_WITHOUT_THE_CLOSED_WORDS);
+            assertThat(answered.problems(workspace, account, criterion, start))
+                    .singleElement()
+                    .satisfies(problem -> assertThat(problem.findings()).isEmpty());
         }
 
         @Test

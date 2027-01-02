@@ -3491,6 +3491,7 @@ export const zNewWorkspaceBudget = z.object({
 });
 
 export const zNewerFinding = z.object({
+	quoteHidden: z.boolean(),
 	state: zFindingState,
 	statement: z.string(),
 	versionId: z.uuid(),
@@ -9342,6 +9343,7 @@ export const zWorkFinding = z.object({
 	now: zNewerFinding.optional(),
 	partKey: z.string().optional(),
 	partType: z.string().optional(),
+	quoteHidden: z.boolean(),
 	severity: zFindingSeverity.optional(),
 	state: zFindingState,
 	statement: z.string(),

@@ -72,6 +72,7 @@ function answers(
 				id: `${check.id}-finding`,
 				versionId: `${check.id}-finding-1`,
 				state: "ACTIVE",
+				quoteHidden: false,
 				explains: [check.id],
 				basis: [],
 				learning: [],

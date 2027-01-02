@@ -122,6 +122,7 @@ const problem = (fields: Partial<WorkFinding> = {}): WorkFinding => ({
 	versionId: "f1-1",
 	kind: "NEGATIVE",
 	severity: "MINOR",
+	quoteHidden: false,
 	state: "ACTIVE",
 	statement: "“Fix this.” leaves the author to guess what is wrong.",
 	explanation: "The author has to ask, and the next reviewer cannot tell either.",
@@ -1049,7 +1050,12 @@ export const DecideAboutAFindingThatChanged = meta.story({
 			[clarity({ checks: [UNCLEAR] })],
 			[
 				problem({
-					now: { versionId: "f1-2", state: "ACTIVE", statement: "The comment names no line." },
+					now: {
+						versionId: "f1-2",
+						state: "ACTIVE",
+						statement: "The comment names no line.",
+						quoteHidden: false,
+					},
 					disputes: [disputed({ about: "CLAIM" })],
 				}),
 			],
@@ -1076,6 +1082,42 @@ export const DecideAboutAFindingThatChanged = meta.story({
 	},
 });
 
+/** The server puts these words where the quote is. */
+const HIDDEN_QUOTE =
+	"The comment “[This quote is hidden because you can’t open its source now.]” names no change.";
+
+/** The sentence quotes work that the admin cannot open. They still withdraw the Finding or let it stand. */
+export const DecideAboutAFindingWithAHiddenQuote = meta.story({
+	args: {
+		answers: review(
+			[clarity({ checks: [UNCLEAR] })],
+			[
+				problem({
+					statement: HIDDEN_QUOTE,
+					quoteHidden: true,
+					disputes: [disputed({ about: "CLAIM" })],
+				}),
+			],
+		),
+		onDecide: fn(async () => null),
+	},
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Decide" }));
+		const form = within(canvas.getByRole("form", { name: /^Decide:/u }));
+		await expect(form.getByText(HIDDEN_QUOTE)).toBeVisible();
+		await expect(form.getByText(/You can’t correct this sentence/u)).toBeVisible();
+		await expect(form.queryByRole("radio", { name: /correct the sentence/u })).toBeNull();
+		await userEvent.click(form.getByRole("radio", { name: /withdraw the Finding/u }));
+		await userEvent.type(form.getByRole("textbox", { name: "Reason" }), "The plan changed.");
+		await userEvent.click(form.getByRole("button", { name: "Save decision" }));
+		await expect(args.onDecide).toHaveBeenCalledWith("d1", {
+			decision: "WITHDRAWN",
+			reason: "The plan changed.",
+			findingVersion: "f1-1",
+		});
+	},
+});
+
 /** An admin withdrew the Finding after this review. It no longer counts here either. */
 export const WithdrawnSince = meta.story({
 	args: {
@@ -1083,7 +1125,12 @@ export const WithdrawnSince = meta.story({
 			[clarity({ checks: [UNCLEAR] })],
 			[
 				problem({
-					now: { versionId: "f1-2", state: "WITHDRAWN", statement: problem().statement },
+					now: {
+						versionId: "f1-2",
+						state: "WITHDRAWN",
+						statement: problem().statement,
+						quoteHidden: false,
+					},
 				}),
 			],
 		),

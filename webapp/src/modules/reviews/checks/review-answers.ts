@@ -28,8 +28,8 @@ interface Answer {
 }
 
 /** The Finding as it stands today. A review shows its own version, and a later one can have changed or ended it. */
-export function today({ now, versionId, state, statement }: WorkFinding) {
-	return now ?? { versionId, state, statement };
+export function today({ now, versionId, state, statement, quoteHidden }: WorkFinding) {
+	return now ?? { versionId, state, statement, quoteHidden };
 }
 
 /** What a Check says, in the words of the question that it answers. */

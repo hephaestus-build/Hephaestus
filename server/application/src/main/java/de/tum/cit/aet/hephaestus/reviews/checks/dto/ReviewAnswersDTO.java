@@ -212,6 +212,12 @@ public record ReviewAnswersDTO(
             @NonNull FindingKind kind,
             @NonNull FindingState state,
             @NonNull String statement,
+
+            @Schema(
+                    requiredMode = RequiredMode.REQUIRED,
+                    description = "Whether the statement leaves out a quote from work that the reader cannot open")
+            boolean quoteHidden,
+
             @Nullable FindingSeverity severity,
             @Nullable String explanation,
             @NonNull List<@NonNull NamedPracticeDTO> basis,
@@ -239,7 +245,12 @@ public record ReviewAnswersDTO(
     public record NewerFindingDTO(
             @NonNull UUID versionId,
             @NonNull FindingState state,
-            @NonNull String statement) {}
+            @NonNull String statement,
+
+            @Schema(
+                    requiredMode = RequiredMode.REQUIRED,
+                    description = "Whether the statement leaves out a quote from work that the reader cannot open")
+            boolean quoteHidden) {}
 
     /** A place without words was named without a quote, is in work that the reader cannot open now, or lost its words. */
     public record WorkEvidenceDTO(

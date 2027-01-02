@@ -213,7 +213,7 @@ class DeliveredFeedbackTest extends BaseUnitTest {
         var findingsForStaff = mock(StaffFindings.class);
         var quotes = mock(QuotesInText.class);
         when(quotes.of(eq(2L), anyMap(), eq(access)))
-                .thenReturn(Map.of(id, new QuotesInText.Words(true, List.of(), List.of())));
+                .thenReturn(Map.of(id, new QuotesInText.Words(true, true, List.of(), List.of())));
         var proof = new FeedbackBasisRead(findingsForStaff, quotes, comments);
         var message = new FeedbackQueryRepository.Message(
                 id, check.reviewId(), 5, "github.pull_request", 7L, point.receipt(), point.deliveredAt(), false);

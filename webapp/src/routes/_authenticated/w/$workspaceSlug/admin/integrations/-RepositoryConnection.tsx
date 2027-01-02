@@ -28,6 +28,7 @@ import {
 
 import type { IntegrationsSearch } from "./-integrations-search";
 import { MissingConnection } from "./-MissingConnection";
+import { PeopleSetup } from "./-PeopleSetup";
 
 // The status and history reads can arrive in either order. The same run cannot go backwards.
 function runStage(job: SyncJob) {
@@ -182,6 +183,7 @@ export function RepositoryConnection({
 				reading={syncStopped ? "stopped" : scm.reviewSetup.reading}
 			/>
 		),
+		people: scm.peopleSetup && <PeopleSetup key={connectionId} {...scm.peopleSetup} />,
 		history: hasConnection
 			? {
 					...history,

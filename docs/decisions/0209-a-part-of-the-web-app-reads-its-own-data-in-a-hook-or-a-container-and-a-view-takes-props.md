@@ -47,7 +47,7 @@ Two routes that show the same part each repeated its reads.
 - Good: a file name says whether a story can show the file.
 - Bad: a view that needs a container gets it as a node, so its caller has one more prop.
 - Bad: the check reads names and imports with patterns. It does not see a fetch through a module that its list does not name.
-- The bundle budget names each lazy load by its file. When such a file moves, its entry in `webapp/tools/bundle-budget/accepted-growth/` moves with it.
+- The bundle budget names each lazy load by its file. It follows a file that Git sees as renamed. An entry in `webapp/tools/bundle-budget/accepted-growth/` names the new path.
 
 ## Confirmation
 

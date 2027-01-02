@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckReaders;
 import de.tum.cit.aet.hephaestus.reviews.checks.QuoteAccess;
+import de.tum.cit.aet.hephaestus.reviews.checks.QuotesInText;
 import de.tum.cit.aet.hephaestus.reviews.checks.dto.ReviewAnswersDTO.AnswerEnd;
 import de.tum.cit.aet.hephaestus.reviews.checks.dto.ReviewAnswersDTO.FindingState;
 import de.tum.cit.aet.hephaestus.reviews.history.ReviewComparisonDTO.AnswerChange;
@@ -38,6 +39,7 @@ class ReviewComparisons {
     private static final int CHANGE_LIMIT = 50;
     private final CheckReaders readers;
     private final ReviewComparisonRepository rows;
+    private final QuotesInText quotes;
 
     ReviewComparisonDTO read(long workspace, long reader, UUID review) {
         return readers.withQuotes(
@@ -66,7 +68,12 @@ class ReviewComparisons {
         ids.add(review);
         var questions = rows.questions(workspace, item, review, ids, access).stream()
                 .collect(Collectors.groupingBy(q -> new Examination(q.workflow(), q.review())));
-        var findings = rows.findings(workspace, item, ids, access).stream()
+        var found = rows.findings(workspace, item, ids, access);
+        var visible =
+                quotes.ofEach(workspace, found.stream().map(Finding::version).toList(), access);
+        var findings = found.stream()
+                .map(f -> f.saying(
+                        Objects.requireNonNull(visible.get(f.version())).shown(f.statement())))
                 .collect(Collectors.groupingBy(f -> new Examination(f.workflow(), f.review())));
         var result = new ArrayList<WorkflowComparisonDTO>();
         for (var workflow : workflows) {

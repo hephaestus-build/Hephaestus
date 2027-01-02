@@ -111,6 +111,7 @@ public class ReviewAdmissionData {
                         .workflow("trial-" + scenario.practice().key())
                         .item("pull_request")
                         .basis(scenario.practice().key())
+                        .role(scenario.role() == null ? null : scenario.role().person())
                         .build());
         return pending(
                 scenario,
@@ -197,6 +198,7 @@ public class ReviewAdmissionData {
                 .reviewId(review.getId())
                 .practiceId(pin.id())
                 .practiceVersionId(pin.versionId())
+                .about(origin == ReviewOrigin.TRIAL ? scenario.role() : null)
                 .status(ReviewPracticeStatus.READY)
                 .method(checkData.method())
                 .build());

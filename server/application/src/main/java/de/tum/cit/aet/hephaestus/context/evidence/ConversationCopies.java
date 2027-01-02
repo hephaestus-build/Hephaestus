@@ -24,20 +24,15 @@ public interface ConversationCopies {
     void forgetMessage(long workspaceId, String account, String channel, String message, Instant at);
 
     /**
-     * Ends what can repeat a source, such as a channel, that a tool showed since {@code from}.
+     * Ends what can repeat a source, such as a channel, that a tool showed since {@code from}. A comment on shared work
+     * goes only if its writer had looked at one of the items.
      *
-     * @return the end of the time, which a restore repeats with {@link #forgetLooks(long, Instant, Instant)}
-     */
-    Instant forgetLooks(long workspaceId, Instant from);
-
-    /**
-     * As {@link #forgetLooks(long, Instant)}, and the comments on shared work lose these words too.
-     *
-     * @param written the items whose words go, and since when each had them
+     * @param written the items whose words go, and since when each could show them
+     * @return the end of the time, which a restore repeats with {@link #forgetLooks(long, Instant, Instant, Map)}
      */
     Instant forgetLooks(long workspaceId, Instant from, Map<Long, Instant> written);
 
-    void forgetLooks(long workspaceId, Instant from, Instant to);
+    void forgetLooks(long workspaceId, Instant from, Instant to, Map<Long, Instant> written);
 
     /**
      * Ends what can repeat these items, also on shared work. What rests only on other items stays.

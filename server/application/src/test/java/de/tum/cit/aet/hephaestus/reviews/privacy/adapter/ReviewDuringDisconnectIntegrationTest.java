@@ -182,9 +182,12 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractCheckAdmissionIntegr
         var other = running(workOfAnotherTool(IntegrationKind.GITHUB));
         storeCheck(other);
         long item = Objects.requireNonNull(discussion.item().getId());
+        // The other review also quotes the discussion. A stored quote never moves to another item.
         assertThat(sql.sql("""
-                UPDATE evidence SET item_id=:item WHERE quote IS NOT NULL
-                  AND check_id IN (SELECT id FROM review_check WHERE review_id=:review)
+                INSERT INTO evidence SELECT (jsonb_populate_record(e, jsonb_build_object(
+                    'id',gen_random_uuid(),'ordinal',e.ordinal+100,'item_id',CAST(:item AS bigint)))).*
+                FROM evidence e WHERE e.quote IS NOT NULL
+                  AND e.check_id IN (SELECT id FROM review_check WHERE review_id=:review)
                 """)
                         .param("item", item)
                         .param("review", other.review().getId())

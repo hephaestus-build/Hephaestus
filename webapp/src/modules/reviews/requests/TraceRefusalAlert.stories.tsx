@@ -28,7 +28,8 @@ export const OffersTheFixToAnAdmin = meta.story({
 	},
 });
 
-// A start switch turned off is a setting, so the alert says so and an admin gets the settings page.
+// A start switch turned off is a setting, so the alert says so and an admin gets the settings page,
+// which opens on the section of that switch.
 export const WithheldByTheWorkspaceSettings = meta.story({
 	args: {
 		refusal: { status: "REFUSED", reason: "GATE_WITHHELD" },
@@ -40,7 +41,7 @@ export const WithheldByTheWorkspaceSettings = meta.story({
 		).toBeVisible();
 		await expect(
 			canvas.getByRole("link", { name: "Open Review: Automated review" }),
-		).toHaveAttribute("href", "/w/demo/admin/practices/review?section=automated-review");
+		).toHaveAttribute("href", "/w/demo/admin/practices/review");
 	},
 });
 

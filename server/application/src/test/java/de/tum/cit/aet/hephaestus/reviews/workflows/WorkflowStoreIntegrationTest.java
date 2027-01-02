@@ -68,10 +68,10 @@ class WorkflowStoreIntegrationTest extends AbstractWorkspaceIntegrationTest {
         bound(workspace, () -> {
             var active = packages.active(workspace, Set.of(before, now, helped, unasked));
             for (long asked : List.of(before, now, helped))
-                assertThat(active.get(asked).version())
+                assertThat(Objects.requireNonNull(active.get(asked)).version())
                         .map(RuntimePackages.Published::id)
                         .contains(workflow);
-            assertThat(active.get(unasked).version()).isEmpty();
+            assertThat(Objects.requireNonNull(active.get(unasked)).version()).isEmpty();
             assertThat(packages.trial(workspace, before, "comments", workflow)).isPresent();
             assertThat(packages.trial(workspace, unasked, "comments", workflow)).isEmpty();
             assertThat(versions.practiceBasis(workspace, "comments", workflow))
@@ -85,7 +85,9 @@ class WorkflowStoreIntegrationTest extends AbstractWorkspaceIntegrationTest {
         });
         published.turnOff(workspace, "comments");
         bound(workspace, () -> {
-            assertThat(packages.active(workspace, Set.of(now)).get(now).version())
+            assertThat(Objects.requireNonNull(
+                                    packages.active(workspace, Set.of(now)).get(now))
+                            .version())
                     .isEmpty();
             assertThat(packages.trial(workspace, now, "comments", workflow)).isPresent();
             return true;
@@ -104,7 +106,9 @@ class WorkflowStoreIntegrationTest extends AbstractWorkspaceIntegrationTest {
             assertThat(versions.practiceBasis(other, "comments", foreign)).isEmpty();
             assertThat(packages.published(own, foreign)).isEmpty();
             assertThat(packages.trial(own, practice, "comments", foreign)).isEmpty();
-            assertThat(packages.active(own, Set.of(practice)).get(practice).version())
+            assertThat(Objects.requireNonNull(
+                                    packages.active(own, Set.of(practice)).get(practice))
+                            .version())
                     .isEmpty();
             // The name of the other workspace does not help either: row security sees only the bound one.
             assertThat(packages.published(other, foreign)).isEmpty();

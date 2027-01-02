@@ -11,9 +11,11 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceConte
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContextHolder;
 import jakarta.validation.Validation;
 import jakarta.validation.ValidatorFactory;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -43,7 +45,7 @@ class RunWorkflowTestsToolTest {
                 .setAuthentication(new JwtAuthenticationToken(Jwt.withTokenValue("token")
                         .header("alg", "none")
                         .subject(Long.toString(ACCOUNT))
-                        .jti(java.util.UUID.randomUUID().toString())
+                        .jti(UUID.randomUUID().toString())
                         .build()));
         validation = Validation.buildDefaultValidatorFactory();
         var mapper = JsonMapper.builder().build();
@@ -64,7 +66,7 @@ class RunWorkflowTestsToolTest {
 
     @Test
     void shouldNameAMissingOrMalformedRequestKey() {
-        var input = new java.util.HashMap<String, Object>();
+        var input = new HashMap<String, Object>();
         input.put("workflow", "review");
         input.put("version", "2");
         input.put("cases", List.of());

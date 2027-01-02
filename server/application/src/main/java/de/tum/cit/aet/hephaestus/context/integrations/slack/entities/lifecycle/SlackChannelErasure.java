@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,7 +35,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Erases a Slack channel from the workspace: revokes its consent so ingestion stops, and deletes its stored provider
  * events, its messages, its thread aggregates (which hold {@code participant_account_ids}) and the conversation feedback
- * derived from them. Live erasure redacts tool results that could have copied the stored channel content.
+ * derived from them. Live erasure redacts tool results that could have copied the stored channel content, and takes back
+ * the comments on shared work whose writer had looked at a thread of the channel.
  * Replay uses the recorded cutoff for copying tool results and the recorded decision on the answers, and reads no Slack
  * API.
  *
@@ -86,10 +88,12 @@ public class SlackChannelErasure {
         fence(workspaceId);
         // Slack's deletion time can precede an activation that Hephaestus recorded before the event arrived.
         Instant collectedSince = collectedSince(workspaceId, channelId, erasedAt, null);
+        var threads = content.itemsOf(workspaceId, channelId);
         eraseChannelRows(workspaceId, channelId);
         // A session can look at the channel until its erasure commits, which can be long after Slack's event time.
-        Instant looksErasedThrough =
-                collectedSince == null ? erasedAt : mentors.forgetLooks(workspaceId, collectedSince);
+        Instant looksErasedThrough = collectedSince == null
+                ? erasedAt
+                : mentors.forgetLooks(workspaceId, collectedSince, since(threads, collectedSince));
         Instant copiesErasedThrough = looksErasedThrough.isAfter(erasedAt) ? looksErasedThrough : erasedAt;
         journal.record(
                 PrivacyJournalKind.SLACK_CHANNEL_ERASED,
@@ -128,12 +132,19 @@ public class SlackChannelErasure {
                 && (channel.get().getCreatedAt().isAfter(erasedAt)
                         || consentEvents.existsByWorkspaceIdAndSlackChannelIdAndToStateAndCreatedAtAfter(
                                 workspaceId, channelId, ConsentState.PENDING, erasedAt));
+        var threads = content.itemsOf(workspaceId, channelId);
         if (!registeredAgain) eraseChannelRows(workspaceId, channelId);
         // A restored database without the activation holds only results from before it, so no answer used the channel.
         Instant collectedSince = Boolean.FALSE.equals(collected)
                 ? null
                 : collectedSince(workspaceId, channelId, erasedAt, collected == null ? erasedAt : copiesErasedThrough);
-        if (collectedSince != null) mentors.forgetLooks(workspaceId, collectedSince, copiesErasedThrough);
+        if (collectedSince != null)
+            mentors.forgetLooks(workspaceId, collectedSince, copiesErasedThrough, since(threads, collectedSince));
+    }
+
+    /** No session could look at a thread before Hephaestus collected the messages. */
+    private static Map<Long, Instant> since(List<Long> threads, Instant collectedSince) {
+        return threads.stream().distinct().collect(Collectors.toUnmodifiableMap(item -> item, _ -> collectedSince));
     }
 
     /** Deletes the stored events of the channel, also those that a server handles now. */

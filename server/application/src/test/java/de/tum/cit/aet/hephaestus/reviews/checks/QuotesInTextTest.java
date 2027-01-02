@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.reviews.checks.FindingQuotesRepository.Read;
 import de.tum.cit.aet.hephaestus.reviews.checks.FindingQuotesRepository.Source;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.Collection;
@@ -55,11 +56,11 @@ class QuotesInTextTest extends BaseUnitTest {
     }
 
     private static Source about(UUID version) {
-        return new Source(version, OPEN, false, null, null);
+        return new Source(version, OPEN, false, null, null, false);
     }
 
     private static Source quote(UUID version, long item, @Nullable Long connection, String words) {
-        return new Source(version, item, true, connection, words);
+        return new Source(version, item, true, connection, words, false);
     }
 
     @Test
@@ -84,15 +85,48 @@ class QuotesInTextTest extends BaseUnitTest {
     }
 
     /** A text can shorten, extend or change what it quotes. */
+    private static final String SHORT =
+            "As in `load()`, “We never…” and \"we never close it!\" speak of `reader`, `read` and `userId`.";
+
     @Test
-    void shouldHideEachShortQuoteThatNoOpenSourceContainsWhenOneSourceIsClosed() {
-        var text = "As in `load()`, “We never…” and \"we never close it!\" speak of `userId`.";
-        var hidden = "As in `load()`, %1$s and %1$s speak of %1$s.".formatted(QuotesInText.HIDDEN);
-        assertThat(shown(text, open)).isEqualTo(text);
-        assertThat(shown(text, open, closed)).isEqualTo(hidden);
+    void shouldHideEachShortQuoteThatRepeatsAClosedSource() {
+        assertThat(shown(SHORT, open)).isEqualTo(SHORT);
+        assertThat(shown(SHORT, open, closed))
+                .isEqualTo("As in `load()`, %1$s and %1$s speak of %1$s, `read` and `userId`."
+                        .formatted(QuotesInText.HIDDEN));
+    }
+
+    @Test
+    void shouldHideEachShortQuoteThatNoOpenSourceContainsWhenNobodyKnowsTheClosedWords() {
+        var hidden = "As in `load()`, %1$s and %1$s speak of %1$s, %1$s and %1$s.".formatted(QuotesInText.HIDDEN);
         // The second Finding is gone, so nobody knows its sources.
-        assertThat(shown(text, open, UUID.randomUUID())).isEqualTo(hidden);
+        assertThat(shown(SHORT, open, UUID.randomUUID())).isEqualTo(hidden);
         assertThat(shown("Rename `load()`.")).isEqualTo("Rename %s.".formatted(QuotesInText.HIDDEN));
+
+        // The words of one source went with its connection.
+        sources(about(open), quote(open, OPEN, CONNECTION, "load()"), new Source(open, CLOSED, true, null, null, true));
+        assertThat(shown(SHORT, open)).isEqualTo(hidden);
+
+        // The reader can no longer open the work that the text is about.
+        sources(new Source(open, CLOSED, false, null, null, false), quote(open, OPEN, CONNECTION, "load()"));
+        assertThat(shown(SHORT, open)).isEqualTo(hidden);
+    }
+
+    /** Another answer quoted the name from the reviewed work, which this reader can open. */
+    @Test
+    void shouldKeepANameThatIsAlsoInTheReviewedWork() {
+        var text = "`reader` leaks as in “never close it”.";
+        when(findings.quoted(anyLong(), anyCollection()))
+                .thenReturn(Map.of(
+                        OPEN,
+                        List.of(
+                                new Read(OPEN, CONNECTION, "reader.read();"),
+                                new Read(OPEN, CONNECTION + 1, "We never close it."))));
+        assertThat(shown(text, closed)).isEqualTo("`reader` leaks as in %s.".formatted(QuotesInText.HIDDEN));
+    }
+
+    private void sources(Source... all) {
+        when(findings.sources(anyLong(), anyCollection())).thenReturn(Map.of(open, List.of(all)));
     }
 
     /** The reader may open the work, but no longer through the connection that read these words. */

@@ -66,6 +66,7 @@ const finding = (state: WorkFinding["state"], explains: string[]): WorkFinding =
 	versionId: "f-1",
 	kind: "NEGATIVE",
 	severity: "MINOR",
+	quoteHidden: false,
 	state,
 	statement: "A claim.",
 	basis: [],

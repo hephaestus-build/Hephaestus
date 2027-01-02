@@ -281,17 +281,16 @@ GitHub and GitLab move the items of a deleted account to a shared ghost account.
 If a refresh stores that move before the erasure reaches the item, the text of the item stays readable.
 
 A sync can begin before the admission and finish after it.
-The erasure waits for the database transactions that were writing at its start.
+The erasure waits for each database transaction that was writing at its start.
+It also waits for each transaction of the server that was open then, because it can write later.
 Then it erases what they stored.
 
 Until the erasure has found the person's data again, the restricted-identity sweep removes only a profile that such a transaction stored.
 It leaves the memberships, item links and item text to the erasure.
 If the erasure stops before that, for example for a copy that you must remove, these rows stay until you resume it.
 
-The wait does not cover every transaction that began before the erasure and wrote its first row after it.
-Such a transaction can store more than one row if it uses the isolation level `REPEATABLE READ`.
-The erasure looks again after its last store, and erases the rows that it finds then.
-The sweep removes the profile, memberships, item links and item text that such a transaction stored, normally within seconds.
+As a second check, the erasure looks again after its last store, and erases the rows that it finds then.
+The sweep also removes a profile, memberships, item links and item text that appear again, normally within seconds.
 
 At the latest, the next scheduled pass removes them, 15 minutes later.
 After the erasure has found the data again, this also holds while it is still running or stopped.
@@ -542,10 +541,13 @@ A request also stops with `SELECTION_INCOMPLETE` if data matched the person afte
 For example, an Outline document names the person after a sync, or feedback about the person was posted.
 The server log names the store in `person_data.store`.
 
-A request stops with `OPEN_WRITES_NOT_ENDED` if a database transaction that was writing at its start is still open 24 hours later.
+While it waits, the erasure checks the open transactions again every 30 seconds.
+A request stops with `OPEN_WRITES_NOT_ENDED` if a database transaction that it waits for is still open 24 hours later.
 The erasure did not start its stores then, and the person stays restricted.
-An open transaction in another database of the same PostgreSQL server also counts, and so does a prepared transaction.
-A transaction that only reads, such as a dump, does not count.
+
+An open transaction that wrote something in another database of the same PostgreSQL server also counts, and so does a prepared transaction.
+A transaction that only reads counts if its role is `hephaestus_app`, also in a session that an operator opened.
+A transaction of another database role that only reads, such as a dump, does not count. Replication does not count.
 
 A request stops with `EXTERNAL_COPIES_REQUIRE_REMOVAL` before its first store if a new copy outside Hephaestus appeared after you confirmed the erasure.
 Examples are feedback that was posted since, and an answer that Slack did not confirm since.

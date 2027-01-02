@@ -134,6 +134,12 @@ function reply(q: Query, complete: boolean, refused?: "withheld" | "unavailable"
 		to: 1,
 		text: bodies[member] ?? "",
 		plain: bodies[member] ?? "",
+		writer: { serverId: "1", subject: "7", time: "2026-01-01T08:00:00Z" },
+		fields: { byAuthor: "false" },
+		about: {
+			part: { partType: "changed_file", partKey: "src/import.ts" },
+			location: { side: "NEW" as const, startLine: 11, endLine: 11 },
+		},
 	}));
 	return {
 		receipt,
@@ -232,6 +238,14 @@ void test("each comment gets its own answer, and it stands only when a second lo
 			["NOT_APPLICABLE", undefined],
 		],
 	);
+	// The questions ask who wrote a comment and what it points at. The account itself stays here.
+	const first = asked[0]?.form.content ?? "";
+	assert.ok(
+		first.includes(
+			'{"time":"2026-01-01T08:00:00Z","byAuthor":"false","about":{"partType":"changed_file","partKey":"src/import.ts","side":"NEW","startLine":11,"endLine":11}}',
+		),
+	);
+	assert.doesNotMatch(first, /"subject":"7"/u);
 	// The second look gets every answer, whatever it says, and no Finding.
 	assert.equal(asked.length, 2);
 	const again = asked[1]?.form.content ?? "";

@@ -90,7 +90,9 @@ final class PersonDataRunner {
         var failures = meters.counter(CoreMetrics.PERSON_DATA_ERASURE_FAILURES);
         try {
             // A recovery runs with no other writer, so it only selects again.
-            if (recovery == null && PersonDataOpenWrites.holdUp(id, requests, tx, jdbc, failures)) return true;
+            if (recovery == null
+                    && PersonDataOpenWrites.holdUp(id, requests, tx, jdbc, PersonDataOpenWrites.LIMIT, failures))
+                return true;
             for (int round = 1; ; round++) {
                 // Each round gives the copy fence back, so another person's erasure or a capture can go in between.
                 var left = runRound(id, recovery, tx, activeStore, waitsAgain, failures);

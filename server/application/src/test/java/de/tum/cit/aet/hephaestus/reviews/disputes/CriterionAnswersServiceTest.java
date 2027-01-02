@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.checks.CheckReaders;
 import de.tum.cit.aet.hephaestus.reviews.checks.CriterionAnswersRepository;
 import de.tum.cit.aet.hephaestus.reviews.checks.CriterionAnswersRepository.Row;
 import de.tum.cit.aet.hephaestus.reviews.checks.QuoteAccess;
+import de.tum.cit.aet.hephaestus.reviews.checks.QuotesInText;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CriterionAnswers.Conclusion;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CriterionAnswers.Written;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -64,7 +65,12 @@ class CriterionAnswersServiceTest extends BaseUnitTest {
                 .map(row -> new Written(UUID.randomUUID(), 1, AT, Set.of(row.check())))
                 .toList();
 
-        var courses = new CriterionAnswersService(rows, readers, mock(DisputeAuthors.class), Clock.systemUTC())
+        var quotes = mock(QuotesInText.class);
+        when(quotes.ofEach(anyLong(), any(), any()))
+                .thenAnswer(call -> call.<Collection<UUID>>getArgument(1).stream()
+                        .collect(Collectors.toMap(
+                                Function.identity(), _ -> new QuotesInText.Words(true, true, List.of(), List.of()))));
+        var courses = new CriterionAnswersService(rows, readers, quotes, mock(DisputeAuthors.class), Clock.systemUTC())
                 .courses(1, 2, written);
 
         assertThat(courses).hasSize(20);

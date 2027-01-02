@@ -615,6 +615,7 @@ it("shows what an answer rests on, and takes it away when the review can no long
 	const finding: WorkFinding = {
 		id: "finding-1",
 		versionId: "version-1",
+		quoteHidden: false,
 		kind: "NEGATIVE",
 		state: "ACTIVE",
 		statement: "No test reloads the route.",

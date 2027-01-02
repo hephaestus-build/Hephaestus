@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ScmRestrictedIdenti
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActorRows;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActors;
 import de.tum.cit.aet.hephaestus.platform.privacy.AccountDeletion;
+import de.tum.cit.aet.hephaestus.platform.privacy.OpenWritesWait;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataOpenWrites;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataReplyDeletions;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
@@ -48,12 +49,13 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * An erasure waits for the transactions that were writing at its admission, and then selects the person's data again
+ * An erasure waits for the transactions that were open at its admission, and then selects the person's data again
  * (#6793). A row that such a writer commits late is erased and counted by the request itself, also when the
  * restricted-identity sweep runs between the commit and the next pass.
  */
@@ -97,6 +99,10 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
     @Autowired
     @FixtureSql.Rows
     private JdbcTemplate jdbc;
+
+    /** The client of the server, for the wait itself. */
+    @Autowired
+    private JdbcTemplate applicationJdbc;
 
     private final long nativeId = nativeId();
     private TransactionTemplate transactions;
@@ -418,18 +424,58 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
         assertComplete(admitted, "provider_user", 1);
     }
 
+    /**
+     * The other order of the race: the transaction only read the person before the admission, and it writes after it.
+     * It has no transaction id at the admission, and it never sees the restriction, because it keeps its old snapshot.
+     */
     @Test
-    void shouldNotWaitForATransactionThatOnlyReads() throws Exception {
-        var reads = new TransactionTemplate(transactionManager);
+    void shouldEraseTheCommitThatATransactionLinksAfterItOnlyReadThePersonAtTheAdmission() throws Exception {
+        transactions.executeWithoutResult(status -> writeProfile());
+        long commit = nativeId();
+        new SchemaRowSeeder(jdbc)
+                .insert(
+                        "git.commit",
+                        Map.of("id", commit, "repository_id", repository(), "message", "Words of the person"));
+        var oldSnapshot = new TransactionTemplate(transactionManager);
+        oldSnapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        var reader = HeldTransaction.holdIn(
+                oldSnapshot,
+                jdbc,
+                () -> assertThat(erasedPeople.erased(provider, nativeId)).isFalse(),
+                () -> contributors.upsertContributorByNativeUserId(
+                        commit, nativeId, "CO_AUTHOR", "Late Writer", "late@example.com", 1));
+        UUID request = admit();
+
+        personData.run(request);
+        assertThat(request(request).getWaitingFor()).isEqualTo(PersonDataRequest.WaitingFor.OPEN_WRITES);
+        assertThat(request(request).getCompletedJson())
+                .as("no store has a receipt")
+                .isEqualTo("{}");
+        commit(reader);
+        personData.run(request);
+
+        assertComplete(request, "git.actor", 1);
+        assertThat(jdbc.queryForObject(
+                        "SELECT text_erased AND message='' FROM git.commit WHERE id=?", Boolean.class, commit))
+                .isTrue();
+    }
+
+    /** As a dump, which logs in with its own role and keeps one transaction open for hours. */
+    @Test
+    void shouldNotWaitForAReaderOfAnotherRole() throws Exception {
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        var reads = new TransactionTemplate(
+                new DataSourceTransactionManager(Objects.requireNonNull(owner.getDataSource())));
         reads.setReadOnly(true);
         reads.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
-        var reader = HeldTransaction.holdIn(reads, jdbc, this::profiles);
+        var dump = HeldTransaction.holdIn(
+                reads, owner, () -> owner.queryForObject("SELECT count(*) FROM person_data_request", Long.class));
         try {
             UUID request = admit();
             personData.run(request);
             assertThat(request(request).getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         } finally {
-            commit(reader);
+            commit(dump);
         }
     }
 
@@ -462,6 +508,40 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
         assertThat(request(request).getOpenWritesBound())
                 .as("a resume starts a new wait")
                 .isNull();
+        personData.run(request);
+        assertComplete(request, "provider_user", 1);
+    }
+
+    @Test
+    void shouldStopAtTheLimitOfATransactionThatHasOnlyReadAndFinishAfterAResume() throws Exception {
+        var oldSnapshot = new TransactionTemplate(transactionManager);
+        oldSnapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        var reader = HeldTransaction.holdIn(
+                oldSnapshot,
+                jdbc,
+                () -> assertThat(erasedPeople.erased(provider, nativeId)).isFalse(),
+                this::writeProfile);
+        UUID request = admit();
+        personData.run(request);
+        assertThat(request(request).getWaitingFor()).isEqualTo(PersonDataRequest.WaitingFor.OPEN_WRITES);
+
+        assertThat(OpenWritesWait.holdUp(
+                        request,
+                        requests,
+                        transactions,
+                        applicationJdbc,
+                        Duration.ZERO,
+                        meters.counter(CoreMetrics.PERSON_DATA_ERASURE_FAILURES)))
+                .as("the pass ends")
+                .isTrue();
+
+        var stopped = request(request);
+        assertThat(stopped.getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        assertThat(stopped.getFailureCode()).isEqualTo(PersonDataOpenWrites.NOT_ENDED);
+        assertThat(stopped.getCompletedJson()).as("no store has a receipt").isEqualTo("{}");
+
+        commit(reader);
+        personData.requestErasure(request, administrator(), false, false);
         personData.run(request);
         assertComplete(request, "provider_user", 1);
     }

@@ -21,6 +21,7 @@ const scm = {
 	scope: repository,
 	teams: capitalise(team.many),
 	organization: "Organization",
+	admins: "Owners of the GitHub organization",
 	accountName: "account",
 	afterReconnect: "Then add each repository to monitor again, and Hephaestus syncs its work again.",
 	checksExpiry: false,

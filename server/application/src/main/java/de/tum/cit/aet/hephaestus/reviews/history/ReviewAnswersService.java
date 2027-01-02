@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckReaders;
 import de.tum.cit.aet.hephaestus.reviews.checks.CriterionChecks.Correction;
 import de.tum.cit.aet.hephaestus.reviews.checks.FindingAnnouncements;
+import de.tum.cit.aet.hephaestus.reviews.checks.QuotesInText;
 import de.tum.cit.aet.hephaestus.reviews.checks.dto.ReviewAnswersDTO;
 import de.tum.cit.aet.hephaestus.reviews.checks.dto.ReviewAnswersDTO.AnswerStatus;
 import de.tum.cit.aet.hephaestus.reviews.checks.dto.ReviewAnswersDTO.DisputeAbout;
@@ -44,6 +45,7 @@ public class ReviewAnswersService {
     private final ReviewAnswersRepository rows;
     private final ReviewDisputes disputes;
     private final CheckReaders readers;
+    private final QuotesInText quotes;
     private final ItemIndexService items;
     private final DisputeAuthors authors;
     private final FindingAnnouncements findings;
@@ -101,12 +103,14 @@ public class ReviewAnswersService {
             throw refused("You can withdraw a Finding. To change an answer, correct it.");
         if (!target.check() && said.decision() == DisputeDecision.CRITERION_UNCLEAR)
             throw refused("You can mark a question as unclear only in a dispute about a Check.");
+        var correction = correction(said, target);
+        if (correction instanceof Correction.Stated) refuseWithoutTheWholeSentence(workspace, admin, dispute, said);
         var ruling = new Ruling(
                 dispute,
                 said.decision().name(),
                 said.reason().strip(),
                 admin,
-                correction(said, target),
+                correction,
                 said.findingVersion(),
                 Objects.requireNonNullElse(said.withdrawnFindings(), List.of()));
         try {
@@ -126,6 +130,23 @@ public class ReviewAnswersService {
         }
     }
 
+    /** Who does not see all words of a statement cannot say what is wrong in it, and would store the gap. */
+    private void refuseWithoutTheWholeSentence(
+            long workspace, long admin, UUID dispute, DisputeDecisionRequestDTO said) {
+        boolean hidden = readers.withQuotes(
+                workspace,
+                admin,
+                access -> rows.stated(workspace, dispute, said.findingVersion())
+                        .filter(stated -> Objects.requireNonNull(
+                                        quotes.ofEach(workspace, List.of(stated.version()), access)
+                                                .get(stated.version()))
+                                .hides(stated.statement()))
+                        .isPresent());
+        if (hidden)
+            throw refused("You can’t correct this Finding, because it quotes work that you can’t open. You can withdraw"
+                    + " it or let it stand.");
+    }
+
     private static @Nullable Correction correction(DisputeDecisionRequestDTO said, Disputed target) {
         var answer = said.answer();
         var statement = said.statement();
@@ -136,7 +157,8 @@ public class ReviewAnswersService {
                 || (statement != null) != (corrected && !target.check()))
             throw refused("Give what is right instead, for a correction only.");
         if (statement != null) {
-            if (statement.isBlank()) throw refused("Write the right sentence.");
+            if (statement.isBlank() || statement.contains(QuotesInText.HIDDEN))
+                throw refused("Write the right sentence.");
             return new Correction.Stated(statement.strip());
         }
         if (people != null) return new Correction.About(people);

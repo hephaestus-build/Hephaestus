@@ -335,6 +335,17 @@ BEGIN
           'Synthetic explanation for deterministic browser validation only.',
           '{"type":"duty","criterionQuote":"Synthetic extension fixture only.","event":0,"explanation":"Synthetic basis."}'::jsonb)
         ON CONFLICT DO NOTHING;
+        INSERT INTO reviews.finding (id, workspace_id, item_id, kind) VALUES (this_problem, 20, target.item_id, 'NEGATIVE')
+        ON CONFLICT DO NOTHING;
+        INSERT INTO reviews.finding_version (id, workspace_id, finding_id, kind, number, review_id, item_version, state,
+          statement, severity, explanation, recorded_at)
+        VALUES (this_problem, 20, this_problem, 'NEGATIVE', 1, this_review, version, 'ACTIVE',
+          'Synthetic browser-test problem; no model reviewed this work.', 'MAJOR',
+          'Synthetic explanation for deterministic browser validation only.', fixture_time)
+        ON CONFLICT DO NOTHING;
+        INSERT INTO reviews.evidence (id, workspace_id, finding_version_id, ordinal, kind, item_id, version, part_type, quote, quoted)
+        VALUES (this_problem, 20, this_problem, 0, 'LOCATION', target.item_id, version, 'title', target.title, true)
+        ON CONFLICT DO NOTHING;
       END IF;
       -- The first two checks quote one line. The first one quotes it again for its problem.
       INSERT INTO evidence (id, workspace_id, check_id, problem_id, ordinal, use, item_id, revision, source, source_path, path,

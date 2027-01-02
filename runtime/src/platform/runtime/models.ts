@@ -52,12 +52,12 @@ const completion = z.object({
 		prompt_tokens_details: z.object({ cached_tokens: count.optional() }).nullish(),
 	}),
 });
-const oneResponse = z.tuple([
-	z.object({
-		type: z.literal("function"),
-		function: z.object({ name: z.enum(["respond", ...readNames]), arguments: z.string().min(1) }),
-	}),
-]);
+const toolCall = z.object({
+	type: z.literal("function"),
+	function: z.object({ name: z.enum(["respond", ...readNames]), arguments: z.string().min(1) }),
+});
+const oneResponse = z.tuple([toolCall]);
+const someCalls = z.tuple([toolCall], toolCall);
 const measured = z.strictObject({ input: count, output: count, cached: count, elapsedMs: count });
 const reply = z.union([
 	z.strictObject({ state: z.literal("usable"), answer: z.string(), usage: measured }),
@@ -325,9 +325,14 @@ export async function model(
 }
 
 function toolAnswer(calls: unknown, structured: ResponseTool) {
-	const parsed = oneResponse.safeParse(calls);
+	const parsed = someCalls.safeParse(calls);
 	if (parsed.success) {
-		const { name, arguments: args } = parsed.data[0].function;
+		const [first, ...others] = parsed.data;
+		// A model can ask for several reads at once. It gets the first, and can ask for the others again.
+		if (others.length > 0 && parsed.data.some((call) => call.function.name === "respond")) {
+			return;
+		}
+		const { name, arguments: args } = first.function;
 		if (name === "respond") {
 			return args;
 		}

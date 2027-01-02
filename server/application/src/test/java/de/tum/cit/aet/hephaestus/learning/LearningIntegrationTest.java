@@ -171,7 +171,7 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(rows).extracting(row -> row.get("action")).containsExactly("CREATED", "UPDATED", "UPDATED");
         assertThat(rows.getLast()).containsEntry("changed", "state");
         assertThat(rows)
-                .extracting(row -> row.get("said").toString())
+                .extracting(row -> String.valueOf(row.get("said")))
                 .allSatisfy(said -> assertThat(said).contains("First words").doesNotContain("Why it helps"));
     }
 

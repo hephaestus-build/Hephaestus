@@ -226,7 +226,8 @@ export class Author extends WorkerEntrypoint {
 		try {
 			const result = await workflow({ ...kit, ...checks }, context.input);
 			await Promise.all(logs);
-			return { output: JSON.stringify(result) };
+			// A method that only answers criteria returns nothing, and a frame needs an output.
+			return { output: JSON.stringify(result ?? null) };
 		} catch (error) {
 			return { failure: failure(error) };
 		}

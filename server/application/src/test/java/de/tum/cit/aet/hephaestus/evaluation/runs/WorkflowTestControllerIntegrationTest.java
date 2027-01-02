@@ -52,6 +52,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -127,7 +128,7 @@ class WorkflowTestControllerIntegrationTest extends BaseIntegrationTest {
                                 .basis(scenario.practice().key())
                                 .build())
                 .version();
-        var input = new java.util.HashMap<String, Object>();
+        var input = new HashMap<String, Object>();
         input.put("workflow", "check-change");
         input.put("version", Long.toString(version));
         input.put("item", item);
@@ -859,8 +860,7 @@ class WorkflowTestControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<String> listed(Map<String, Object> arguments) {
-        return OrganizationJobs.workspace(scenario.workspace().getId())
-                .call(() -> new TrialToolCalls(tools, mapper).listed(arguments));
+        return new TrialToolCalls(tools, mapper).listed(arguments);
     }
 
     private String reviews() {

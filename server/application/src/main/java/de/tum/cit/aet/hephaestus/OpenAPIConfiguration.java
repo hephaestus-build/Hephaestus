@@ -413,6 +413,8 @@ public class OpenAPIConfiguration {
     private static void declareProblemExtensions(Schema<?> problem) {
         Map<String, Schema<?>> members = new LinkedHashMap<>();
         members.put("label", new Schema<>().$ref(COMPONENTS + "Label"));
+        members.put("updatedBy", new Schema<>().$ref(COMPONENTS + "AccountRef"));
+        members.put("updatedAt", new StringSchema().format("date-time"));
         members.put(
                 "errors",
                 new MapSchema()

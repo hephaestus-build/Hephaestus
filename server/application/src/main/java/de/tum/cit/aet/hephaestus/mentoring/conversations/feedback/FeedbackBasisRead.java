@@ -92,8 +92,8 @@ public class FeedbackBasisRead {
         var version = snapshot.message().id();
         var finding = snapshot.finding();
         var statement = access.mayOpen(finding.itemId())
-                ? Objects.requireNonNull(quotes.of(ws, Map.of(version, List.of(version)), access)
-                                .get(version))
+                ? Objects.requireNonNull(
+                                quotes.ofEach(ws, List.of(version), access).get(version))
                         .shown(finding.statement())
                 : null;
         return new FeedbackFindingDTO(

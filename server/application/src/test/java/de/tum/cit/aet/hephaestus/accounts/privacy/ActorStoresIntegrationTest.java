@@ -14,20 +14,26 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.ModelSeeds;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Random;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -87,6 +93,8 @@ class ActorStoresIntegrationTest extends BaseIntegrationTest {
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
     private final JdbcTemplate superuser = superuser();
     private final SchemaRowSeeder rows = new SchemaRowSeeder(superuser);
+    private final TransactionTemplate writing = new TransactionTemplate(
+            new DataSourceTransactionManager(Objects.requireNonNull(superuser.getDataSource())));
     private long nextId = 880_000;
 
     private record Place(long organization, long workspace) {}
@@ -168,6 +176,99 @@ class ActorStoresIntegrationTest extends BaseIntegrationTest {
                         secondAdmin))
                 .as("an open access ends with the erasure of its admin")
                 .containsExactly(true, true, true);
+    }
+
+    private enum Fate {
+        ABSENT,
+        WRITTEN,
+        WRITTEN_AND_REMOVED,
+        ROLLED_BACK,
+        /** The writer began before the erasure and commits after it was accepted. */
+        STILL_OPEN
+    }
+
+    /** What is left is what a model says: every row of the others as it was, and nothing of the erased person. */
+    @Test
+    void shouldLeaveWhatTheModelSaysAfterRandomWritesAndAnErasure() throws Exception {
+        for (long seed : ModelSeeds.atLeast(3)) {
+            createTwoOrganizations();
+            var random = new Random(seed);
+            var open = new ArrayList<Row>();
+            var fates = new TreeMap<String, Fate>();
+            var writes = new ArrayList<Runnable>();
+            for (var store : actorStores())
+                for (var place : List.of(home, besides, other))
+                    for (long actor : new long[] {admin, secondAdmin}) {
+                        var row = row(store, place, actor);
+                        var fate = Fate.values()[random.nextInt(Fate.values().length)];
+                        fates.put(store + " in " + place.workspace() + " by " + actor, fate);
+                        writes.add(() -> write(row, fate, open));
+                    }
+            Collections.shuffle(writes, random);
+            String history = "seed " + seed + ": " + fates;
+            writes.forEach(Runnable::run);
+            var writer = HeldTransaction.holdIn(writing, superuser, () -> open.forEach(this::insert));
+            var id = personData.preview(operator, admin, List.of()).request().getId();
+            personData.requestErasure(id, operator, true, false);
+            if (random.nextBoolean()) personData.run(id);
+            writer.commitAfter(CompletableFuture.completedFuture(null));
+            var kept = rowsNaming(secondAdmin);
+            assertThat(rowsNaming(admin)).as(history).isNotEmpty();
+
+            personData.run(id);
+
+            assertThat(state(id)).as(history).isEqualTo(PersonDataRequest.State.COMPLETE);
+            assertThat(rowsNaming(admin)).as(history).isEmpty();
+            assertThat(tablesWith("Words of " + admin)).as(history).isEmpty();
+            assertThat(rowsNaming(secondAdmin)).as(history).isEqualTo(kept);
+            var left = actorTables();
+            personData.run(id);
+            assertThat(actorTables()).as("%s, erased twice", history).isEqualTo(left);
+        }
+    }
+
+    /** The model must see it when one step of an erasure changes nothing. */
+    @Test
+    void shouldFindTheRowsThatAStepOfTheErasureForgets() {
+        seed(home, admin);
+        owner.execute("""
+                CREATE FUNCTION public.test_forget() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN OLD; END $$
+                """);
+        owner.execute("CREATE TRIGGER test_forget BEFORE UPDATE ON public.review FOR EACH ROW"
+                + " EXECUTE FUNCTION public.test_forget()");
+        try {
+            erase(personData.preview(operator, admin, List.of()).request().getId());
+
+            assertThat(rowsNaming(admin)).containsKey("review.requested_by_id");
+            assertThat(tablesWith("Words of " + admin)).contains("review");
+        } finally {
+            owner.execute("DROP TRIGGER test_forget ON public.review");
+            owner.execute("DROP FUNCTION public.test_forget()");
+        }
+    }
+
+    private void write(Row row, Fate fate, List<Row> open) {
+        switch (fate) {
+            case ABSENT -> {}
+            case WRITTEN -> insert(row);
+            case WRITTEN_AND_REMOVED ->
+                writing.executeWithoutResult(status -> {
+                    var written = contents(row.table());
+                    insert(row);
+                    var removed = contents(row.table());
+                    removed.removeAll(written);
+                    assertThat(superuser.update(
+                                    "DELETE FROM " + row.table() + " t WHERE to_jsonb(t)::text = ?",
+                                    removed.getFirst()))
+                            .isOne();
+                });
+            case ROLLED_BACK ->
+                writing.executeWithoutResult(status -> {
+                    insert(row);
+                    status.setRollbackOnly();
+                });
+            case STILL_OPEN -> open.add(row);
+        }
     }
 
     /** The step and the work in the other organizations are one transaction. */
@@ -533,15 +634,14 @@ class ActorStoresIntegrationTest extends BaseIntegrationTest {
 
     /** The parents of the rows do not matter here, so no foreign key is checked. */
     private void insert(Row row) {
-        new TransactionTemplate(new DataSourceTransactionManager(Objects.requireNonNull(superuser.getDataSource())))
-                .executeWithoutResult(status -> {
-                    superuser.execute("SET LOCAL session_replication_role = replica");
-                    superuser.queryForObject(
-                            "SELECT set_config('hephaestus.organization_id', organization_id::text, true) FROM workspace WHERE id=?",
-                            String.class,
-                            row.columns().get("workspace_id"));
-                    rows.insert(row.table(), row.columns());
-                });
+        writing.executeWithoutResult(status -> {
+            superuser.execute("SET LOCAL session_replication_role = replica");
+            superuser.queryForObject(
+                    "SELECT set_config('hephaestus.organization_id', organization_id::text, true) FROM workspace WHERE id=?",
+                    String.class,
+                    row.columns().get("workspace_id"));
+            rows.insert(row.table(), row.columns());
+        });
     }
 
     /**
@@ -583,6 +683,31 @@ class ActorStoresIntegrationTest extends BaseIntegrationTest {
             if (!here.isEmpty()) found.put(column, here);
         }
         return found;
+    }
+
+    private List<String> contents(String table) {
+        return new ArrayList<>(
+                superuser.queryForList("SELECT to_jsonb(t)::text FROM " + table + " t ORDER BY 1", String.class));
+    }
+
+    private Map<String, List<String>> actorTables() {
+        var tables = new TreeMap<String, List<String>>();
+        for (var column : accountColumns())
+            tables.computeIfAbsent(column.substring(0, column.lastIndexOf('.')), this::contents);
+        return tables;
+    }
+
+    /** Looks in every column of every table, so that no list of personal columns can hide one. */
+    private List<String> tablesWith(String words) {
+        return superuser.queryForList("""
+                        SELECT oid::regclass::text FROM pg_class WHERE relkind IN ('r','p') AND NOT relispartition
+                          AND relnamespace::regnamespace::text NOT IN ('pg_catalog','information_schema')
+                        """, String.class).stream()
+                .filter(table -> Boolean.TRUE.equals(superuser.queryForObject(
+                        "SELECT EXISTS (SELECT FROM " + table + " t WHERE strpos(t::text, ?) > 0)",
+                        Boolean.class,
+                        words)))
+                .toList();
     }
 
     private List<@Nullable Long> actors(String table, String column, Place place) {

@@ -39,6 +39,7 @@ class OwnChecksService implements OwnChecks {
     private final CriterionAnswersRepository answers;
     private final FindingWords words;
     private final CheckReaders readers;
+    private final QuotesInText quotes;
     private final ProductItemQuery items;
     private final RegisteredItemLabels labels;
     private final ObjectProvider<EvaluationObservations> evaluation;
@@ -100,7 +101,7 @@ class OwnChecksService implements OwnChecks {
                         .map(row -> new One(
                                 row,
                                 access.mayOpen(row.item()),
-                                findings(workspaceId, checkId),
+                                findings(workspaceId, checkId, access),
                                 rows.quotes(workspaceId, checkId).stream()
                                         .filter(quote -> access.mayQuote(quote.item(), quote.connection()))
                                         .map(OwnChecksService::shown)
@@ -129,15 +130,22 @@ class OwnChecksService implements OwnChecks {
                 quotes.stream().map(Shown::quote).toList());
     }
 
-    private List<Said> findings(long workspace, UUID check) {
+    private List<Said> findings(long workspace, UUID check, QuoteAccess access) {
         var explaining = answers.conclusions(workspace, List.of(check)).getOrDefault(check, List.of());
         var said =
                 words.of(workspace, explaining.stream().map(Conclusion::version).toList());
+        var visible = quotes.ofEach(workspace, said.keySet(), access);
         return explaining.stream()
                 .filter(one -> said.containsKey(one.version()))
                 .map(one -> {
                     var text = Objects.requireNonNull(said.get(one.version()));
-                    return new Said(one.finding(), one.version(), text.statement(), text.explanation());
+                    var shown = Objects.requireNonNull(visible.get(one.version()));
+                    var explanation = text.explanation();
+                    return new Said(
+                            one.finding(),
+                            one.version(),
+                            shown.shown(text.statement()),
+                            explanation == null ? null : shown.shown(explanation));
                 })
                 .toList();
     }

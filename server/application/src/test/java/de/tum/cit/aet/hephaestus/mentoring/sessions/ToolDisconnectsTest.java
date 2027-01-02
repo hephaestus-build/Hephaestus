@@ -193,9 +193,9 @@ class ToolDisconnectsTest {
                     return TAKEN;
                 });
         var from = Instant.parse("2026-01-01T00:00:00Z");
-        var to = disconnects.forgetLooks(11, from);
+        var to = disconnects.forgetLooks(11, from, Map.of());
         assertThat(to).isAfter(at);
-        disconnects.forgetLooks(11, from, to);
+        disconnects.forgetLooks(11, from, to, Map.of());
         events.forEach(event -> disconnects.forget((ForgetLooks) event));
         String body = " {\"kind\":\"uncopy\",\"from\":\"" + from + "\",\"to\":\"" + to + "\"}";
         assertThat(told).hasSize(4).containsOnly("session:personal:11/7" + body, "session:shared:4" + body);

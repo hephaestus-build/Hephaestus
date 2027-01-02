@@ -18,6 +18,7 @@ const scm = {
 	scope: project,
 	teams: capitalise(group.many),
 	organization: "Group",
+	admins: "Maintainers and owners of the GitLab group",
 	accountName: "group",
 	afterReconnect:
 		"Hephaestus syncs the work again. If you used selected projects, select them again after reconnecting.",

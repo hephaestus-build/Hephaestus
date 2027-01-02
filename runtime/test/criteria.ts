@@ -66,6 +66,7 @@ const calls: string[] = [];
 const results: unknown[] = [];
 const failures: unknown[] = [];
 let ended = Promise.withResolvers<null>();
+const ends: unknown[] = [];
 // The engine loses its process while the second look waits for the provider.
 let crash = false;
 let refuse = false;
@@ -153,6 +154,7 @@ function answer(op: string, body: unknown) {
 		}
 		case "record": {
 			if (given.kind === "end") {
+				ends.push(given.state);
 				ended.resolve(null);
 			}
 			return { position: given.position };
@@ -365,6 +367,7 @@ assert.deepEqual(others, []);
 assert.deepEqual(calls.filter((call) => call === "first").length, 1);
 const { scopes, checks, findings } = shape.parse(result);
 assert.deepEqual(scopes, [{ criterion: "clarity", complete: true, notChecked: [] }]);
+assert.deepEqual(ends, ["finished"]);
 assert.deepEqual(
 	checks.map((one) => [
 		one.subject.partKey,

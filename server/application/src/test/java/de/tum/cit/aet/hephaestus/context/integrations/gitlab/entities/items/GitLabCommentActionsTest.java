@@ -232,6 +232,9 @@ class GitLabCommentActionsTest implements Requests.Transport, ActionsContract {
         var remove = action("reply", "first", new ActionInput.Remove(thread, "first"));
         assertThat(dispatcher.undo(remove, client, guards::add)).isEqualTo(ActionHandler.UndoResult.UNDONE);
         assertThat(messages).hasSize(1);
+        assertThat(dispatcher.undo(remove, client, guards::add))
+                .as("a message that somebody already deleted counts as removed, and nothing is written")
+                .isEqualTo(ActionHandler.UndoResult.UNDONE);
         assertThat(writes)
                 .containsExactly(
                         "POST /projects/33/merge_requests/12/discussions/7/notes",

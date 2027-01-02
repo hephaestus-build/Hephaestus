@@ -301,6 +301,10 @@ Thus, a person erasure also erases the answers and notes that can repeat a Slack
 A channel removal does this for the reads after the channel was activated.
 A Slack disconnect does it for the reads after the first channel of the workspace was activated.
 
+Both also take back each comment on shared work if its session had read one of the erased threads.
+If the tool refuses, the comment stays on the work.
+A paused channel, a paused connection or a refused token erases nothing, so these comments stay.
+
 A person can also delete one message in a Slack channel.
 Then the answers and notes that can repeat its thread go, in every session of the workspace.
 Those after a read that does not name its work go too. Answers and notes about other work stay.

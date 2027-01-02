@@ -1916,7 +1916,7 @@ await test("a review request and a review read check what the server answers", a
 		[
 			`${hostPath}/reviews`,
 			`${hostPath}/reviews`,
-			...Array.from({ length: 8 }, () => `${hostPath}/boards/${boardKey}/reviews/${reviewId}`),
+			...Array.from({ length: 9 }, () => `${hostPath}/boards/${boardKey}/reviews/${reviewId}`),
 		],
 	);
 });

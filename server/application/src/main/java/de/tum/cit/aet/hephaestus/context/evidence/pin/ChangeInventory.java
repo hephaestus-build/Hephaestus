@@ -32,6 +32,11 @@ record ChangeInventory(WorkReads work, SharedParts store) {
         Address address(Address root) {
             return root.part(PartType.CHANGED_FILE, path);
         }
+
+        /** What was opened is kept at the version of the item, also when the list names the two ends of the change. */
+        Reference reference(Address root) {
+            return new Reference(address(root).at(root.itemVersion().orElseThrow()), object);
+        }
     }
 
     record Listing(List<File> files, Optional<Gap> gap) {}
@@ -71,7 +76,7 @@ record ChangeInventory(WorkReads work, SharedParts store) {
             listing = EvidenceService.JSON.readValue(store.open(workspace, identity, id), Listing.class);
             if (read.owner() == Owner.WORK) {
                 for (var file : listing.files()) {
-                    if (work.open(read, new Reference(file.address(root), file.object())) instanceof Unread missing)
+                    if (work.open(read, file.reference(root)) instanceof Unread missing)
                         return new Listing(List.of(), Optional.of(missing.reason()));
                 }
             }
@@ -94,7 +99,7 @@ record ChangeInventory(WorkReads work, SharedParts store) {
                             || !address.item().equals(root.item())
                             || !address.is(PartType.CHANGED_FILE)
                             || address.location().isPresent()
-                            || !address.version().equals(root.version()))
+                            || !address.itemVersion().equals(root.itemVersion()))
                         return new Listing(files, Optional.of(Gap.INCOMPLETE));
                     var answer = work.open(read, address);
                     if (answer instanceof Unread missing) {
@@ -150,11 +155,11 @@ record ChangeInventory(WorkReads work, SharedParts store) {
         var root = Address.item(requested.kind(), requested.item()).parts(PartType.CHANGED_FILE);
         if (requested.version().isPresent()) root = root.at(requested.version().orElseThrow());
         else {
-            // The list of the files names the two ends of the change as it is now.
+            // A file names the two ends of the change. The list stands at the version of the item, as a capture does.
             var current = read.reader().search(new Search(root, "", new Page(0, 1)));
             var version = current.items().stream()
                     .findFirst()
-                    .flatMap(Address::version)
+                    .flatMap(Address::itemVersion)
                     .or(current::completeAt);
             if (version.isEmpty()) return gap(current.gap().orElse(Gap.UNAVAILABLE));
             root = root.at(version.orElseThrow());
@@ -172,7 +177,7 @@ record ChangeInventory(WorkReads work, SharedParts store) {
             boolean pathMatches = file.path().toLowerCase(Locale.ROOT).contains(text);
             Result opened = null;
             if (read.saving() || !pathMatches || !text.isEmpty()) {
-                opened = work.open(read, new Reference(address, file.object()));
+                opened = work.open(read, file.reference(root));
                 if (opened instanceof Unread missing) return gap(missing.reason());
                 if (!pathMatches
                         && ((Opened) opened)

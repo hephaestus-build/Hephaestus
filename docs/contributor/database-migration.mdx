@@ -116,8 +116,7 @@ The higher module then writes both rows in one transaction through the lower mod
 The database does not delete the lower row with the higher one.
 A change set that deletes the higher row in SQL must delete the lower row first.
 
-`ForeignKeyDirectionDatabaseTest` fails on a table without an owner, and on a new foreign key to a higher module.
-The file `server/application/src/test/resources/architecture/server-database.txt` lists the keys that remain.
+`ForeignKeyDirectionDatabaseTest` fails on a table without an owner, and on a foreign key to a higher module. There is no list of exceptions.
 
 ## Schemas of Slack and Outline
 

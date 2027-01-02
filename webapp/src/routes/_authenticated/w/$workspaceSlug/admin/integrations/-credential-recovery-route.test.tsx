@@ -171,6 +171,9 @@ function mockConnection(kind: "GITHUB" | "GITLAB", installationId?: number) {
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/conversations", () =>
 			HttpResponse.json({ sharedConversations: { enabled: false } }),
 		),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/members", () =>
+			HttpResponse.json({ enabled: false, setsRoles: false, onlyThroughThis: 0 }),
+		),
 		http.get(
 			"*/workspaces/:workspaceSlug/practices/reviews/connections/:connectionId/last-change",
 			() => HttpResponse.json({}),
@@ -773,7 +776,7 @@ describe("GitLab", () => {
 		await press(user, "Replace token");
 		const input = await screen.findByLabelText("New access token");
 		await user.type(input, "draft");
-		expect(placesOf(dialog).slice(0, 3)).toStrictEqual(["reads", "writes", "access"]);
+		expect(placesOf(dialog).slice(0, 4)).toStrictEqual(["reads", "writes", "people", "access"]);
 
 		const problem = { type: "CREDENTIAL_EXPIRING", action: "REPLACE_TOKEN" };
 		catalog.answer([{ ...entry, problem }]);
@@ -1096,7 +1099,14 @@ describe("GitHub", () => {
 		workspaceRead.resolve();
 		await within(dialog).findByRole("button", { name: "Disconnect GitHub…" }, ROUTE_RENDER_WAIT);
 		await waitFor(() =>
-			expect(placesOf(dialog)).toStrictEqual(["reads", "writes", "history", "pause", "end"]),
+			expect(placesOf(dialog)).toStrictEqual([
+				"reads",
+				"writes",
+				"people",
+				"history",
+				"pause",
+				"end",
+			]),
 		);
 		// Nothing waits for removal at GitHub, so the level has no part for it.
 		expect(within(dialog).queryByText(/cleanup/iu)).toBeNull();

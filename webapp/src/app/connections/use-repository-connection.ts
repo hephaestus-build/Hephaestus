@@ -275,6 +275,10 @@ export function useRepositoryConnection(
 						),
 					} as const)
 				: undefined,
+		peopleSetup:
+			scm && connectionId !== undefined && isConnectionActive
+				? { workspaceSlug, connectionId, tool: scm, onChanged: sync.invalidateSyncActivity }
+				: undefined,
 		selectionMissing: catalogQuery.isSuccess && selected === undefined,
 		cleanupConnectionId,
 		connectionId,

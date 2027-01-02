@@ -40,6 +40,8 @@ export interface DisputedFinding {
 	/** The version that the admin sees and decides about. */
 	versionId: string;
 	statement: string;
+	/** Whether the statement leaves out a quote that the admin cannot open. Nobody corrects what they cannot read. */
+	quoteHidden: boolean;
 }
 
 export interface DecisionFormProps {
@@ -63,6 +65,15 @@ const FINDING_DECISIONS = [
 	{ value: "WITHDRAWN", label: "The reader is right: withdraw the Finding" },
 	{ value: "STANDS", label: "The Finding stands" },
 ] as const satisfies readonly { value: DisputeDecision; label: string }[];
+
+const HIDDEN_QUOTE_DECISIONS = FINDING_DECISIONS.filter(({ value }) => value !== "CORRECTED");
+
+function decisionsAbout(target: DisputedCheck | DisputedFinding) {
+	if (target.kind === "check") {
+		return CHECK_DECISIONS;
+	}
+	return target.quoteHidden ? HIDDEN_QUOTE_DECISIONS : FINDING_DECISIONS;
+}
 
 /**
  * An admin decides about a dispute, always with a reason. A correction says what is right
@@ -98,9 +109,17 @@ export function DecisionForm({
 				}
 			}}
 		>
+			{target.kind === "finding" && target.quoteHidden && (
+				<div className="flex flex-col gap-1">
+					<p className="font-medium wrap-anywhere">{target.statement}</p>
+					<p className="text-sm text-muted-foreground">
+						You can’t correct this sentence, because it quotes work that you can’t open.
+					</p>
+				</div>
+			)}
 			<Choices<DisputeDecision>
 				legend="What is your decision?"
-				options={target.kind === "check" ? CHECK_DECISIONS : FINDING_DECISIONS}
+				options={decisionsAbout(target)}
 				value={decision}
 				onValueChange={(next) => {
 					setDecision(next);

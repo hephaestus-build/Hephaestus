@@ -1100,14 +1100,17 @@ class ItemEvidenceTest {
             Map.of(PartType.CHANGED_FILE, Declared.text("Files at the verified revision.")),
             Map.of());
 
+    /** The two ends of the change, as Git names them for a changed file. The item names only the head. */
+    private static final String ENDS = "v0..v1";
+
     /** A changed file of note 3 that has the words of the note. */
     private Address file(Address changes, String path) {
         var file = changes.part(PartType.CHANGED_FILE, path);
         var words = Objects.requireNonNull(provider.stored().get("3")).text();
-        var part = new ItemContent.Part(PartType.CHANGED_FILE, path, "v1", ItemContent.Format.CODE, words);
+        var part = new ItemContent.Part(PartType.CHANGED_FILE, path, ENDS, ItemContent.Format.CODE, words);
         doReturn(new ItemParts.Content(new ItemContent("3", "v1", List.of(part)), Set.of(), Optional.empty()))
                 .when(provider)
-                .open(any(), eq(file));
+                .open(any(), eq(file.at(ENDS)));
         return file;
     }
 
@@ -1121,10 +1124,12 @@ class ItemEvidenceTest {
         when(bindings.bind(1, 2, 0, ItemReaders.Purpose.WORK)).thenReturn(read.reader());
         doReturn(Optional.of("published")).when(provider).visibility(any(), any());
         var more = new Page(1, 100);
-        doReturn(new Candidates(List.of(first), Optional.of(Gap.INCOMPLETE), Optional.of(more), Optional.empty()))
+        doReturn(new Candidates(
+                        List.of(first.at(ENDS)), Optional.of(Gap.INCOMPLETE), Optional.of(more), Optional.empty()))
                 .when(provider)
                 .query(any(), eq(new Search(revision, "", new Page(0, 100))));
-        doReturn(new Candidates(List.of(second), Optional.of(Gap.INCOMPLETE), Optional.empty(), Optional.empty()))
+        doReturn(new Candidates(
+                        List.of(second.at(ENDS)), Optional.of(Gap.INCOMPLETE), Optional.empty(), Optional.empty()))
                 .when(provider)
                 .query(any(), eq(new Search(revision, "", more)));
         var captured = evidence.captureChanges(1, 2, read.cause(), revision);
@@ -1146,7 +1151,7 @@ class ItemEvidenceTest {
         var revision = ITEM.parts(PartType.CHANGED_FILE).at("v1");
         var file = file(revision, "file");
         doReturn(Optional.of("published")).when(provider).visibility(any(), any());
-        doReturn(new Candidates(List.of(file), Optional.empty(), Optional.empty(), revision.version()))
+        doReturn(new Candidates(List.of(file.at(ENDS)), Optional.empty(), Optional.empty(), revision.version()))
                 .when(provider)
                 .query(any(), eq(new Search(revision, "", new Page(0, 100))));
         var reader = read(0, "WORK").reader();
@@ -1190,6 +1195,13 @@ class ItemEvidenceTest {
             assertThat(evidence.search(review, new Search(revision, "CHOSEN", list.page()))
                             .items())
                     .containsExactly(file);
+            var unversioned = ITEM.parts(PartType.CHANGED_FILE);
+            doReturn(new Candidates(List.of(file.at(ENDS)), Optional.empty(), Optional.empty(), Optional.empty()))
+                    .when(provider)
+                    .query(any(), eq(new Search(unversioned, "", new Page(0, 1))));
+            assertThat(evidence.search(review, new Search(unversioned, "CHOSEN", list.page()))
+                            .items())
+                    .containsExactly(file);
             var saved = new Read(read(3, "CASE").reader(), UUID.randomUUID(), Owner.CASE);
             var held = new Read(saved.reader(), saved.cause(), Owner.CASE, true);
             assertThat(evidence.search(saved, list).gap()).contains(Gap.UNAVAILABLE);
@@ -1204,7 +1216,7 @@ class ItemEvidenceTest {
             assertThat(evidence.search(saved, new Search(revision, "CHOSEN", list.page()))
                             .items())
                     .containsExactly(file);
-            verify(provider, times(1)).query(any(), any(Search.class));
+            verify(provider, times(1)).query(any(), eq(new Search(revision, "", new Page(0, 100))));
             blocked = 3;
             assertThat(evidence.search(saved, list).gap()).contains(Gap.REFUSED);
             assertThat(evidence.search(review, list).gap()).contains(Gap.REFUSED);

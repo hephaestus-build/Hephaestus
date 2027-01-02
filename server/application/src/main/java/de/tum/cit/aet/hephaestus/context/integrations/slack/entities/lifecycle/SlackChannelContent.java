@@ -33,6 +33,12 @@ public class SlackChannelContent {
         return threadRemoval.agedItemsOf(workspaceId, teamId, channelId, threadTs);
     }
 
+    /** The threads that {@link #erase} removes, so ask for them before it. */
+    public List<Long> itemsOf(long workspaceId, String channelId) {
+        return threadRemoval.itemIds(
+                workspaceId, threads.findIdsByWorkspaceIdAndSlackChannelId(workspaceId, channelId));
+    }
+
     /** The caller holds the channel and revoked its consent, so nothing stores more of it. */
     public void erase(long workspaceId, String channelId) {
         List<Long> threadIds = threads.findIdsByWorkspaceIdAndSlackChannelId(workspaceId, channelId);

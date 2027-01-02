@@ -517,6 +517,10 @@ tasks.withType<Test>().configureEach {
     // connection.
     systemProperty("spring.main.register-shutdown-hook", "false")
     releaseVersion.orNull?.let { systemProperty("hephaestus.releaseVersion", it) }
+    // ModelSeeds: the nightly run gives more sequences and new seeds.
+    for (name in listOf("hephaestus.model.seed", "hephaestus.model.sequences")) {
+        providers.gradleProperty(name).orNull?.let { systemProperty(name, it) }
+    }
     // PersonalDataLogScan: a record with personal data or a credential fails the run.
     systemProperty("hephaestus.test.personal-data-scan", "fail")
     // The launcher selects Node through PATH. Track it when the test configuration is cached.

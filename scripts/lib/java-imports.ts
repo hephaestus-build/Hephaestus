@@ -72,7 +72,6 @@ export function javaChanges(
 	file: string,
 	source: string,
 	previous: string | undefined,
-	folders: ReadonlySet<string>,
 	oldFile = file,
 	renamed: ReadonlyMap<string, string> = new Map(),
 	oldGraph = graph,
@@ -84,13 +83,7 @@ export function javaChanges(
 	const relative = file.slice(root.length);
 	const [owner = "", part = ""] = relative.split("/");
 	const folder = `${owner}/${part}`;
-	if (
-		(previous === undefined || !oldFile.startsWith(`${root}${folder}/`)) &&
-		folders.has(`folder ${folder}`)
-	) {
-		return [`${file}: move this class to a declared part`];
-	}
-	if (!graph.has(folder) && !folders.has(`folder ${folder}`)) {
+	if (!graph.has(folder)) {
 		return [];
 	}
 	const old = references(previous ?? "");
@@ -105,7 +98,7 @@ export function javaChanges(
 		.map((target) => `${file} cannot use ${target}`);
 }
 
-function javaFiles(cwd: string, start: string, end?: string) {
+function javaFiles(cwd: string, start: string) {
 	const diff = execFileSync(
 		"git",
 		[
@@ -114,9 +107,8 @@ function javaFiles(cwd: string, start: string, end?: string) {
 			"--find-renames",
 			// Above its limit, Git reports a renamed file as new, and each of its old uses would count as added.
 			"-l0",
-			end === undefined ? "--diff-filter=AMR" : "--diff-filter=R",
+			"--diff-filter=AMR",
 			start,
-			...(end === undefined ? [] : [end]),
 			"--",
 			...roots,
 		],
@@ -154,11 +146,11 @@ function movedTypes(files: ReturnType<typeof javaFiles>, root: string) {
 	return renamed;
 }
 
-export function javaRenames(cwd: string, start: string, end?: string) {
-	return movedTypes(javaFiles(cwd, start, end), main);
+export function javaRenames(cwd: string, start: string) {
+	return movedTypes(javaFiles(cwd, start), main);
 }
 
-export function changedJava(cwd: string, start: string, folders: ReadonlySet<string>) {
+export function changedJava(cwd: string, start: string) {
 	const git = (...args: string[]) =>
 		execFileSync("git", args, {
 			cwd,
@@ -199,7 +191,6 @@ export function changedJava(cwd: string, start: string, folders: ReadonlySet<str
 			file,
 			readFileSync(path.join(cwd, file), "utf8"),
 			oldFile === undefined ? undefined : original(oldFile),
-			folders,
 			oldFile,
 			file.startsWith(tests) ? testMoves : productionMoves,
 			oldGraph,

@@ -225,13 +225,14 @@ void test("a call that an emergency stop refused was not sent and says so", asyn
 		reason: "STOPPED",
 	});
 });
-void test("mixed content, a wrong tool and multiple calls are refused with measured usage", async () => {
+void test("mixed content, a wrong tool and multiple answers are refused with measured usage", async () => {
 	const call = { type: "function", function: { name: "respond", arguments: "{}" } };
 	const wrong = { ...call, function: { ...call.function, name: "other" } };
 	for (const message of [
 		{ content: "extra", tool_calls: [call] },
 		{ content: null, tool_calls: [wrong] },
 		{ content: null, tool_calls: [call, call] },
+		{ content: null, tool_calls: [{ ...call, function: { name: "open", arguments: "{}" } }, call] },
 	]) {
 		const outcome = await purchase(
 			withTool,
@@ -254,7 +255,7 @@ void test("a Review receives only the allowed reads, with no actions or operatio
 		tools: [{ type: "function", function: { name: "open", description: "Open", parameters: {} } }],
 		tool_choice: "required",
 	};
-	async function receive(name: string, args: object) {
+	async function receive(name: string, args: object, ...others: string[]) {
 		return purchase(
 			withTool,
 			messages,
@@ -268,6 +269,10 @@ void test("a Review receives only the allowed reads, with no actions or operatio
 								content: null,
 								tool_calls: [
 									{ type: "function", function: { name, arguments: JSON.stringify(args) } },
+									...others.map((other) => ({
+										type: "function",
+										function: { name: other, arguments: "{}" },
+									})),
 								],
 							},
 						},
@@ -282,6 +287,9 @@ void test("a Review receives only the allowed reads, with no actions or operatio
 	const read = await receive("open", input);
 	assert.equal(read.state, "usable");
 	assert.deepEqual(JSON.parse(read.answer), { op: "open", ...input });
+	const several = await receive("open", input, "open");
+	assert.equal(several.state, "usable");
+	assert.deepEqual(JSON.parse(several.answer), { op: "open", ...input });
 	const forged = await receive("open", { op: "search", ...input, text: "x" });
 	assert.equal(forged.state, "usable");
 	assert.deepEqual(JSON.parse(forged.answer), { op: "open" });

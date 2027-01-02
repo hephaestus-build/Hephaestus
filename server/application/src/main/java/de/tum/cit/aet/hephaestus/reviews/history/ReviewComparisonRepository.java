@@ -184,18 +184,23 @@ class ReviewComparisonRepository {
             String workflow,
             UUID review,
             UUID id,
+            UUID version,
             FindingKind kind,
             FindingState state,
             @Nullable FindingSeverity severity,
             String statement,
             @Nullable String type,
-            @Nullable String key) {}
+            @Nullable String key) {
+        Finding saying(String words) {
+            return new Finding(workflow, review, id, version, kind, state, severity, words, type, key);
+        }
+    }
 
     /** A decision has no Review of its own. It belongs to the preceding version until the next examination. */
     public List<Finding> findings(long workspace, long item, Set<UUID> reviews, QuoteAccess access) {
         return jdbc.sql("""
                 SELECT DISTINCT ON (k.workflow_key,v.review_id,f.id) k.workflow_key,v.review_id,f.id,f.kind,
-                  decided.state,decided.severity,decided.statement,e.item_id,e.connection_id,e.part_type,e.part_key
+                  decided.id AS version_id,decided.state,decided.severity,decided.statement,e.item_id,e.connection_id,e.part_type,e.part_key
                 FROM reviews.finding f JOIN reviews.finding_version v ON v.workspace_id=f.workspace_id AND v.finding_id=f.id
                 CROSS JOIN LATERAL (
                   SELECT a.workflow_version->>'workflow' AS workflow_key FROM public.review_assignment a
@@ -228,6 +233,7 @@ class ReviewComparisonRepository {
                             row.getString("workflow_key"),
                             row.getObject("review_id", UUID.class),
                             row.getObject("id", UUID.class),
+                            row.getObject("version_id", UUID.class),
                             FindingKind.valueOf(row.getString("kind")),
                             FindingState.valueOf(row.getString("state")),
                             severity == null ? null : FindingSeverity.valueOf(severity),

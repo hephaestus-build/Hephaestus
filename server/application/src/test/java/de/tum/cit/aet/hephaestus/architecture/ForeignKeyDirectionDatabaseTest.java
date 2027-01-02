@@ -144,8 +144,9 @@ class ForeignKeyDirectionDatabaseTest {
             all.assertThat(TableUses.acrossPlatform(uses, modules, schema))
                     .as("The platform uses no table of a module, and only the platform writes its own")
                     .isEmpty();
-            all.check(() -> LegacyBoundaryBaseline.assertMatches(
-                    "server-database", TableUses.violations(TableUses.refused(uses, modules, schema))));
+            all.assertThat(TableUses.violations(TableUses.refused(uses, modules, schema)))
+                    .as(TableUses.ADVICE)
+                    .isEmpty();
         });
     }
 

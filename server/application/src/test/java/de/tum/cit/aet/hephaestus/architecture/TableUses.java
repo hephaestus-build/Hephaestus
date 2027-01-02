@@ -103,10 +103,8 @@ final class TableUses {
             Map.entry("erase_person_moments", "reviews"),
             Map.entry("sweep_admitted", "accounts"));
 
-    /**
-     * A module can read platform tables. Only Platform writes them.
-     */
-    static final Map<String, Set<Use>> PLATFORM_USES = Map.of();
+    static final String ADVICE = "A module uses only its own tables. Use or add an interface of the owner"
+            + " (docs/contributor/system-design.mdx)";
 
     private static final Pattern KEYWORD = Pattern.compile(
             "\\b(delete(?: from)?|insert(?: into)?|merge into|truncate(?: table)?|lock table|update(?: versioned)?|from|join|using) ",

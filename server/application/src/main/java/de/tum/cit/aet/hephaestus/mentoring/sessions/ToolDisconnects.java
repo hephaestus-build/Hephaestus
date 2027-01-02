@@ -156,19 +156,14 @@ public class ToolDisconnects implements ConversationCopies {
     }
 
     @Override
-    public Instant forgetLooks(long workspace, Instant from) {
-        return forgetLooks(workspace, from, Map.of());
-    }
-
-    @Override
     public Instant forgetLooks(long workspace, Instant from, Map<Long, Instant> written) {
         publishLooks(workspace, from, null, null, written);
         return copies.until();
     }
 
     @Override
-    public void forgetLooks(long workspace, Instant from, Instant to) {
-        publishLooks(workspace, from, to, null, Map.of());
+    public void forgetLooks(long workspace, Instant from, Instant to, Map<Long, Instant> written) {
+        publishLooks(workspace, from, to, null, written);
     }
 
     @Override

@@ -28,6 +28,8 @@ export interface WorkspaceConnectionLevelProps {
 	reads?: ReactNode;
 	/** What Hephaestus may do in the tool, such as comment. */
 	writes?: ReactNode;
+	/** Whether the people of this connection become members of the workspace. Only a code tool has this. */
+	people?: ReactNode;
 	/** The token, key or app that gives access. */
 	access?: ReactNode;
 	/**
@@ -63,6 +65,7 @@ export function WorkspaceConnectionLevel({
 	next,
 	reads,
 	writes,
+	people,
 	access,
 	accessFirst = false,
 	history,
@@ -70,10 +73,10 @@ export function WorkspaceConnectionLevel({
 	end,
 	cleanup,
 }: WorkspaceConnectionLevelProps) {
-	const places = { reads, writes, access, history, pause, end };
+	const places = { reads, writes, people, access, history, pause, end };
 	const order = accessFirst
-		? (["access", "reads", "writes", "history", "pause", "end"] as const)
-		: (["reads", "writes", "access", "history", "pause", "end"] as const);
+		? (["access", "reads", "writes", "people", "history", "pause", "end"] as const)
+		: (["reads", "writes", "people", "access", "history", "pause", "end"] as const);
 	return (
 		<>
 			<LevelHeader

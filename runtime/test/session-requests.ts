@@ -196,7 +196,7 @@ console.log("ok a request that arrives while a turn starts");
 		messageVersion: "comment-v3",
 		parent: "review:9",
 		thread: "9",
-		findings: [{ check: "a", finding: "b", version: "1" }],
+		findings: [{ finding: "b", version: "1" }],
 	};
 	const send = async (changes: object = {}, id: string = key) =>
 		world.post(work, "event", id, {

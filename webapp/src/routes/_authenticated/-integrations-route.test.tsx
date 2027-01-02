@@ -120,6 +120,9 @@ function mockIntegrationPage(entry = SLACK) {
 		http.get("*/workspaces/:workspaceSlug/connections/7/repositories", () =>
 			HttpResponse.json({ chosenInGitHub: true, repositories: [] }),
 		),
+		http.get("*/workspaces/:workspaceSlug/connections/7/members", () =>
+			HttpResponse.json({ enabled: false, setsRoles: false, onlyThroughThis: 0 }),
+		),
 		http.get("*/workspaces/:workspaceSlug/connections/7/sync", () =>
 			HttpResponse.json({
 				connectionId: 7,
@@ -291,6 +294,52 @@ describe("integration connection outcome", () => {
 		const toggle = await screen.findByRole("switch", shared);
 		expect(toggle.getAttribute("aria-checked")).toBe("false");
 		expect(writes).toBe(1);
+	});
+
+	it("lets people from a connection join only after the admin confirms, and keeps the saved choice when the server refuses", async () => {
+		readyRepository();
+		const writes: unknown[] = [];
+		const url = "*/workspaces/intro-course/connections/7/members";
+		const off = { enabled: false, setsRoles: false, listed: 42, joining: 12, onlyThroughThis: 0 };
+		const on = { ...off, enabled: true };
+		let stored = off;
+		const refusal = {
+			status: 409,
+			title: "Conflict",
+			detail: "Another request changes one of the members.",
+		};
+		server.use(
+			http.get(url, () => HttpResponse.json(stored)),
+			http.patch(
+				url,
+				async ({ request }) => {
+					writes.push(await request.json());
+					stored = on;
+					return HttpResponse.json(on);
+				},
+				{ once: true },
+			),
+			http.patch(url, async ({ request }) => {
+				writes.push(await request.json());
+				return HttpResponse.json(refusal, { status: 409 });
+			}),
+		);
+		renderRouteAtWithRouter(CONNECTED_URL);
+		const user = userEvent.setup();
+		const join = { name: "People from GitHub can join" };
+		await user.click(await screen.findByRole("switch", join, ROUTE_RENDER_WAIT));
+		expect(writes).toStrictEqual([]);
+		await user.click(await screen.findByRole("button", { name: "Let people join" }));
+		await waitFor(() =>
+			expect(screen.getByRole("switch", join).getAttribute("aria-checked")).toBe("true"),
+		);
+
+		await user.click(screen.getByRole("switch", join));
+		await user.click(await screen.findByRole("button", { name: "Stop joining" }));
+
+		await screen.findByText("Another request changes one of the members.");
+		expect(screen.getByRole("switch", join).getAttribute("aria-checked")).toBe("true");
+		expect(writes).toStrictEqual([{ enabled: true }, { enabled: false }]);
 	});
 
 	it("returns a GitHub admin to the integrations of their workspace", async () => {

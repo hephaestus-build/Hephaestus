@@ -81,7 +81,7 @@ This table gives their order, from low to high. Every module can use the platfor
 - `ServerPartsArchTest.shouldOnlyUseLowerServerParts` checks each dependency against the module list.
   It also rejects a folder that the module does not declare.
 - `ServerPartsArchTest` and `ForeignKeyDirectionDatabaseTest` check the use of tables and foreign keys.
-  They use the same module order. `server-tables.txt` and `server-database.txt` list the remaining uses by caller, owner, table and kind.
+  They use the same module order and have no list of exceptions.
 - `IntegrationStructuralRulesTest` refuses a provider that uses another provider.
 
 ## Revisit trigger

@@ -5,6 +5,8 @@ import de.tum.cit.aet.hephaestus.reviews.checks.CheckReaders;
 import de.tum.cit.aet.hephaestus.reviews.checks.CriterionAnswersRepository;
 import de.tum.cit.aet.hephaestus.reviews.checks.CriterionAnswersRepository.Row;
 import de.tum.cit.aet.hephaestus.reviews.checks.QuoteAccess;
+import de.tum.cit.aet.hephaestus.reviews.checks.QuotesInText;
+import de.tum.cit.aet.hephaestus.reviews.checks.QuotesInText.Words;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CriterionAnswers;
 import java.time.Clock;
 import java.time.Instant;
@@ -31,6 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 class CriterionAnswersService implements CriterionAnswers {
     private final CriterionAnswersRepository rows;
     private final CheckReaders readers;
+    private final QuotesInText quotes;
     private final DisputeAuthors authors;
     private final Clock clock;
 
@@ -41,7 +44,13 @@ class CriterionAnswersService implements CriterionAnswers {
             rows.standing(workspaceId, accountId, List.of(criterionId)).stream()
                     .filter(row -> row.problem() && !row.reviewed().isBefore(since) && access.mayOpen(row.item()))
                     .forEach(row -> newest.putIfAbsent(row.item(), row));
-            return problems(newest.values(), conclusions(workspaceId, newest.values()));
+            // Feedback is written and stored from these words, and a statement with a gap is no source for that.
+            var findings = conclusions(workspaceId, newest.values());
+            var visible = visible(workspaceId, findings, access);
+            findings.replaceAll((_, all) -> all.stream()
+                    .filter(one -> !words(visible, one).hides(one.statement()))
+                    .toList());
+            return problems(newest.values(), findings);
         });
     }
 
@@ -73,6 +82,11 @@ class CriterionAnswersService implements CriterionAnswers {
             var disputed = rows.disagreements(workspaceId, accountId, checks);
             var findings = conclusions(
                     workspaceId, sources.values().stream().flatMap(List::stream).toList());
+            var visible = visible(workspaceId, findings, access);
+            findings.replaceAll((_, all) -> all.stream()
+                    .map(one -> new Conclusion(
+                            one.finding(), one.version(), words(visible, one).shown(one.statement())))
+                    .toList());
             return written.stream().collect(Collectors.toMap(Written::id, one -> {
                 var own = sources.getOrDefault(one.criterionId(), List.of()).stream()
                         .filter(row -> one.checks().contains(row.check()))
@@ -138,8 +152,21 @@ class CriterionAnswersService implements CriterionAnswers {
 
     private Map<UUID, List<Conclusion>> conclusions(long workspace, Collection<Row> found) {
         return found.isEmpty()
-                ? Map.of()
-                : rows.conclusions(workspace, found.stream().map(Row::check).collect(Collectors.toSet()));
+                ? new HashMap<>()
+                : new HashMap<>(rows.conclusions(
+                        workspace, found.stream().map(Row::check).collect(Collectors.toSet())));
+    }
+
+    private Map<UUID, Words> visible(long workspace, Map<UUID, List<Conclusion>> findings, QuoteAccess access) {
+        var versions = findings.values().stream()
+                .flatMap(List::stream)
+                .map(Conclusion::version)
+                .toList();
+        return quotes.ofEach(workspace, versions, access);
+    }
+
+    private static Words words(Map<UUID, Words> visible, Conclusion finding) {
+        return Objects.requireNonNull(visible.get(finding.version()));
     }
 
     private static List<Problem> problems(Collection<Row> found, Map<UUID, List<Conclusion>> findings) {

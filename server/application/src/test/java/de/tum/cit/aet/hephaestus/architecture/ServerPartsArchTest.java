@@ -8,7 +8,6 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.architecture.ServerParts.Use;
 import de.tum.cit.aet.hephaestus.context.access.spi.ItemReadRule;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -119,22 +118,17 @@ class ServerPartsArchTest extends HephaestusArchitectureTest {
         var schema = TableUses.Schema.of(ModulithVerificationTest.applicationModules(), classes);
         var tables = TableUses.inSource(TableUses.statements(classes), schema);
         var refused = TableUses.refused(tables, modules, schema);
-        var lines = TableUses.violations(refused);
-        Files.createDirectories(Path.of("build/architecture"));
-        Files.write(Path.of("build/architecture/server-tables.txt"), lines);
         // One violation must not hide the others.
         SoftAssertions.assertSoftly(all -> {
             all.assertThat(TableUses.acrossPlatform(tables, modules, schema))
-                    .as(
-                            "The platform uses no table of a module, and only the platform writes its own. If a use is gone, remove"
-                                    + " it from TableUses.PLATFORM_USES")
-                    .isEqualTo(TableUses.PLATFORM_USES);
+                    .as("The platform uses no table of a module, and only the platform writes its own")
+                    .isEmpty();
             all.assertThat(tables.entrySet().stream()
                             .map(entry -> TableUses.outsideItsTool(entry.getKey(), entry.getValue()))
                             .filter(uses -> !uses.isEmpty()))
                     .as("Each integration owns its tables. A host can read the Git facts of its work")
                     .isEmpty();
-            all.check(() -> LegacyBoundaryBaseline.assertMatches("server-tables", lines));
+            all.assertThat(TableUses.violations(refused)).as(TableUses.ADVICE).isEmpty();
         });
     }
 

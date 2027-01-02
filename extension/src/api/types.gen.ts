@@ -7141,6 +7141,10 @@ export type NewWorkspaceBudget = {
 };
 
 export type NewerFinding = {
+	/**
+	 * Whether the statement leaves out a quote from work that the reader cannot open
+	 */
+	quoteHidden: boolean;
 	state: FindingState;
 	statement: string;
 	versionId: string;
@@ -12746,6 +12750,10 @@ export type WorkFinding = {
 	now?: NewerFinding;
 	partKey?: string;
 	partType?: string;
+	/**
+	 * Whether the statement leaves out a quote from work that the reader cannot open
+	 */
+	quoteHidden: boolean;
 	severity?: FindingSeverity;
 	state: FindingState;
 	statement: string;

@@ -24,36 +24,52 @@ class FindingQuotesRepository {
      * @param read whether a tool gave these words. False for the item that the Finding is about
      * @param connection the connection that gave them, null for submitted work and when the connection is gone
      * @param quote null for the item that the Finding is about, for a search, and for erased words
+     * @param lost whether there was a quote and nobody knows its words any more
      */
     record Source(
             UUID version,
             @Nullable Long item,
             boolean read,
             @Nullable Long connection,
-            @Nullable String quote) {}
+            @Nullable String quote,
+            boolean lost) {}
+
+    /** Words that some review read in an item. */
+    record Read(long item, @Nullable Long connection, String quote) {}
 
     /**
      * For each version that exists: its item, its evidence, the evidence of the answers that it explains, and the
-     * documents that it is based on. The caller has bound the workspace.
+     * documents that it is based on. A Finding that is resolved or withdrawn keeps the words of its last active version,
+     * so it keeps the sources of that version too. The caller has bound the workspace.
      */
     Map<UUID, List<Source>> sources(long workspace, Collection<UUID> versions) {
         return jdbc
                 .sql("""
-                SELECT v.id,f.item_id,false AS read,NULL::bigint AS connection_id,NULL AS quote
-                FROM reviews.finding_version v
-                JOIN reviews.finding f ON f.id=v.finding_id AND f.workspace_id=v.workspace_id
-                WHERE v.workspace_id=:workspace AND v.id IN (:versions)
+                WITH said AS (
+                  SELECT v.id,v.finding_id,v.number FROM reviews.finding_version v
+                  WHERE v.workspace_id=:workspace AND v.id IN (:versions)
+                ), based AS (
+                  SELECT said.id,said.id AS on_id FROM said
+                  UNION
+                  SELECT said.id,active.id FROM said JOIN LATERAL (
+                    SELECT n.id FROM reviews.finding_version n
+                    WHERE n.workspace_id=:workspace AND n.finding_id=said.finding_id AND n.number<=said.number
+                      AND n.state='ACTIVE'
+                    ORDER BY n.number DESC LIMIT 1) active ON true
+                )
+                SELECT said.id,f.item_id,false AS read,NULL::bigint AS connection_id,NULL AS quote,false AS lost
+                FROM said JOIN reviews.finding f ON f.id=said.finding_id AND f.workspace_id=:workspace
                 UNION ALL
-                SELECT e.finding_version_id,e.item_id,true,e.connection_id,e.quote FROM reviews.evidence e
-                WHERE e.workspace_id=:workspace AND e.finding_version_id IN (:versions)
+                SELECT based.id,e.item_id,true,e.connection_id,e.quote,e.quoted AND e.quote IS NULL FROM based
+                JOIN reviews.evidence e ON e.finding_version_id=based.on_id AND e.workspace_id=:workspace
                 UNION ALL
-                SELECT l.finding_version_id,e.item_id,true,e.connection_id,e.quote FROM reviews.check_finding l
+                SELECT based.id,e.item_id,true,e.connection_id,e.quote,e.quoted AND e.quote IS NULL FROM based
+                JOIN reviews.check_finding l ON l.finding_version_id=based.on_id AND l.workspace_id=:workspace
                 JOIN reviews.evidence e ON e.check_id=l.check_id AND e.workspace_id=l.workspace_id
-                WHERE l.workspace_id=:workspace AND l.finding_version_id IN (:versions)
                 UNION ALL
-                SELECT b.finding_version_id,b.item_id,true,b.connection_id,b.quote FROM reviews.finding_basis b
-                WHERE b.workspace_id=:workspace AND b.finding_version_id IN (:versions)
-                  AND b.learning_entry_id IS NULL
+                SELECT based.id,b.item_id,true,b.connection_id,b.quote,b.quote IS NULL FROM based
+                JOIN reviews.finding_basis b ON b.finding_version_id=based.on_id AND b.workspace_id=:workspace
+                WHERE b.learning_entry_id IS NULL
                 """)
                 .param("workspace", workspace)
                 .param("versions", versions)
@@ -62,9 +78,25 @@ class FindingQuotesRepository {
                         row.getObject(2, Long.class),
                         row.getBoolean(3),
                         row.getObject(4, Long.class),
-                        row.getString(5)))
+                        row.getString(5),
+                        row.getBoolean(6)))
                 .list()
                 .stream()
                 .collect(groupingBy(Source::version));
+    }
+
+    /** What the reviews quoted from these items, whatever it was for. */
+    Map<Long, List<Read>> quoted(long workspace, Collection<Long> items) {
+        return jdbc
+                .sql("""
+                SELECT DISTINCT e.item_id,e.connection_id,e.quote FROM reviews.evidence e
+                WHERE e.workspace_id=:workspace AND e.item_id IN (:items) AND e.quote IS NOT NULL
+                """)
+                .param("workspace", workspace)
+                .param("items", items)
+                .query((row, _) -> new Read(row.getLong(1), row.getObject(2, Long.class), row.getString(3)))
+                .list()
+                .stream()
+                .collect(groupingBy(Read::item));
     }
 }

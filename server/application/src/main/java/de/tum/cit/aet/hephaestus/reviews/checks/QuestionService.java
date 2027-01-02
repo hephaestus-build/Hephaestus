@@ -52,6 +52,7 @@ class QuestionService {
     private final CheckSummaries summaries;
     private final QuestionRepository rows;
     private final CheckReaders readers;
+    private final QuotesInText quotes;
     private final LearningEntries learning;
     private final ProductReferenceQuery references;
     private final Clock clock;
@@ -93,7 +94,7 @@ class QuestionService {
                         asked.workspace(), asked.reader(), asked.scope(), criterion, since(asked), after, size + 1),
                 Answer::item,
                 answer -> new TimeUuidCursor(answer.occurredAt(), answer.check()),
-                _ -> QuestionService::check);
+                (_, _) -> QuestionService::check);
     }
 
     CursorPageDTO<QuestionCheckDTO> itemChecks(
@@ -135,13 +136,22 @@ class QuestionService {
                         size + 1),
                 Finding::item,
                 finding -> new TimeUuidCursor(finding.recordedAt(), finding.id()),
-                findings -> {
+                (findings, access) -> {
+                    var visible = quotes.ofEach(
+                            asked.workspace(),
+                            findings.stream().map(Finding::version).toList(),
+                            access);
                     var learned = learned(
                             asked.workspace(),
                             findings.stream()
                                     .flatMap(finding -> finding.entries().stream())
                                     .collect(Collectors.toSet()));
-                    return (finding, work) -> finding(finding, learned.keys(finding.entries()), work);
+                    return (finding, work) -> finding(
+                            finding,
+                            Objects.requireNonNull(visible.get(finding.version()))
+                                    .shown(finding.statement()),
+                            learned.keys(finding.entries()),
+                            work);
                 });
     }
 
@@ -157,14 +167,14 @@ class QuestionService {
             Supplier<List<R>> read,
             ToLongFunction<R> item,
             Function<R, TimeUuidCursor> position,
-            Function<List<R>, BiFunction<R, ItemRefDTO, D>> write) {
+            BiFunction<List<R>, QuoteAccess, BiFunction<R, ItemRefDTO, D>> write) {
         return readers.withQuotes(asked.workspace(), asked.reader(), access -> {
             var found = read.get();
             var page = found.stream().limit(size).toList();
             var shown = page.stream().filter(shown(asked.scope(), access, item)).toList();
             var work = references.items(
                     asked.workspace(), shown.stream().map(item::applyAsLong).collect(Collectors.toSet()));
-            var written = write.apply(shown);
+            var written = write.apply(shown, access);
             return new CursorPageDTO<>(
                     shown.stream()
                             .filter(row -> work.containsKey(item.applyAsLong(row)))
@@ -286,14 +296,14 @@ class QuestionService {
                 answer.end());
     }
 
-    private static OpenFindingDTO finding(Finding finding, List<String> entries, ItemRefDTO work) {
+    private static OpenFindingDTO finding(Finding finding, String statement, List<String> entries, ItemRefDTO work) {
         return new OpenFindingDTO(
                 finding.id(),
                 finding.version(),
                 finding.review(),
                 work,
                 finding.kind(),
-                finding.statement(),
+                statement,
                 finding.severity(),
                 entries,
                 finding.explainsCheck(),

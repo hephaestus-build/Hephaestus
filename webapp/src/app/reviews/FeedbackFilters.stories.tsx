@@ -4,7 +4,9 @@ import preview from "#.storybook/preview";
 import { STORY_PRACTICES } from "@/modules/reviews/history/lists/story-scope-fixtures";
 
 import { Button } from "@/components/ui/button";
+import { WorkOptionsContext } from "@/domain/items/work-options";
 import { withStandardPage } from "@/stories/decorators";
+import { kinds } from "@/stories/integrations/examples";
 import { StatefulPatch } from "@/stories/stateful";
 
 import { FeedbackFilters, type FeedbackFiltersProps } from "./FeedbackFilters";
@@ -140,6 +142,25 @@ export const APracticeOnAPhone = meta.story({
 		await userEvent.click(canvas.getByLabelText("Clear practice filter (Thin controllers)"));
 		await expect(args.onPatch).toHaveBeenCalledWith({ practiceSlug: undefined });
 		await expect(canvas.queryByTitle("Practice: Thin controllers")).not.toBeInTheDocument();
+	},
+});
+
+/** Feedback filters by the kind of work, which its pill names in the words of the tool. */
+export const NativeWorkFilter = meta.story({
+	args: { search: { ...UNFILTERED, itemKind: "github.pull_request" }, total: 3 },
+	decorators: [
+		(Story) => (
+			<WorkOptionsContext value={kinds}>
+				<Story />
+			</WorkOptionsContext>
+		),
+	],
+	play: async ({ args, canvas, userEvent }) => {
+		const clear = canvas.getByRole("button", { name: "Clear kind filter (Pull requests)" });
+		await expect(clear).toBeVisible();
+		await expect(canvas.queryByText("Not applied on this list")).toBeNull();
+		await userEvent.click(clear);
+		await expect(args.onPatch).toHaveBeenCalledWith({ itemKind: undefined });
 	},
 });
 

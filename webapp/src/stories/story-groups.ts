@@ -60,8 +60,8 @@ export const productAreas = [
 	{
 		id: "profile",
 		name: "Profile",
-		task: "Say how you want feedback.",
-		example: "preferences-ProfileSettings",
+		task: "See your feedback and competencies, and say how you want feedback.",
+		example: "insights-ProfilePage",
 		link: "Profile",
 	},
 	{

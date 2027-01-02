@@ -7,16 +7,27 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionResult;
 import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionStopReason;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionDataSweeper;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionErasures;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLifecycle;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.evidence.Looked;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineTestFixtures;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.access.channel.SlackChannelConsentService;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackMonitoredChannel.ConsentState;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackMonitoredChannel.PauseReason;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackPersonErasureService;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.sync.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Entry;
@@ -36,6 +47,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStillRemoving;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.IdempotentListenerIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SlackThreadTestSupport;
@@ -86,6 +98,24 @@ class RestingCommentsIntegrationTest extends AbstractToolCommentIntegrationTest 
 
     @Autowired
     private SlackIngestService slackMessages;
+
+    @Autowired
+    private SlackChannelConsentService channels;
+
+    @Autowired
+    private ConnectionLifecycle lifecycle;
+
+    @Autowired
+    private ConnectionErasures erasures;
+
+    @Autowired
+    private ConnectionDataSweeper sweeper;
+
+    @Autowired
+    private ConnectionProblemRecorder problems;
+
+    @Autowired
+    private List<ConnectionStrategy> strategies;
 
     /** What the comment tells. */
     private EntryKey told;
@@ -251,30 +281,14 @@ class RestingCommentsIntegrationTest extends AbstractToolCommentIntegrationTest 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldTakeBackACommentWhenSlackOrTheAuthorTakesAwayTheMessageThatItsSenderHadRead(boolean optOut) {
-        long slackConnection =
-                SlackThreadTestSupport.connect(connections, ws, "T1").ref().connectionId();
-        var slack = new SlackThreadTestSupport(jdbc, slackConnection);
-        slack.seedChannel(ws, "T1", "C1", "ACTIVE");
-        jdbc.update("UPDATE slack.channel SET consent_announced_at='2026-11-01T00:00:00Z' WHERE workspace_id=?", ws);
-        jdbc.update("""
-                INSERT INTO slack.channel_consent_event(workspace_id,slack_channel_id,to_state,created_at)
-                VALUES (?,'C1','ACTIVE','2026-11-01T00:00:00Z')
-                """, ws);
+        var slack = slackWithChannels("C1");
+        long slackConnection = slack.connection();
         String unread = "1795680000.000000";
         String read = "1795680900.000001";
-        slack.seedThread(ws, "C1", unread, unread, 1, "{}");
-        slack.seedMessage(ws, "T1", "C1", unread, null, "Words that the sender had not read");
+        slack.threads().seedThread(ws, "C1", unread, unread, 1, "{}");
+        slack.threads().seedMessage(ws, "T1", "C1", unread, null, "Words that the sender had not read");
         jdbc.update("UPDATE slack.message SET author_slack_user_id='U2' WHERE workspace_id=?", ws);
-        senderHadLookedAt(slack.seedThread(ws, "C1", read, read, 1, "{}").itemId());
-        slack.seedMessage(ws, "T1", "C1", read, null, "Words that the sender had read");
-
-        // A comment goes only after each session has ended its own words.
-        doReturn(JsonNodeFactory.instance
-                        .objectNode()
-                        .put("ok", true)
-                        .set("value", JsonNodeFactory.instance.objectNode().put("position", 1)))
-                .when(context.getBean(RuntimeClient.class))
-                .post(eq("event"), eq(ws), anyString(), anyString(), anyString(), any());
+        senderHadRead(slack, "C1", read);
 
         takeAway(optOut, slackConnection, "U2", unread);
         assertThat(toolRemoves(new ActionResult.Done(null)))
@@ -298,6 +312,107 @@ class RestingCommentsIntegrationTest extends AbstractToolCommentIntegrationTest 
                         new SlackIngestService.Deletion(ts, null),
                         EventSteps.untracked());
         });
+    }
+
+    /** As at the end of Outline: the messages are gone, so the comment that can repeat them goes too. */
+    @Test
+    void shouldTakeBackACommentWhenAnAdminDisconnectsTheSlackThatItsSenderHadRead() {
+        var slack = slackWithChannels("C1");
+        senderHadRead(slack, "C1", "1795680900.000001");
+
+        ConnectionFixtures.disconnect(
+                lifecycle,
+                erasures,
+                connections.findById(slack.connection()).orElseThrow(),
+                ConnectionLifecycle.Cause.byAccount(
+                        "DISCONNECT", "ADMIN", author, UUID.randomUUID().toString(), null),
+                strategies.stream()
+                        .filter(strategy -> IntegrationKind.SLACK.equals(strategy.kind()))
+                        .findFirst()
+                        .orElseThrow());
+
+        assertThat(toolRemoves(new ActionResult.Done(null))).isTrue();
+        assertThat(entry(told).tookBack()).isTrue();
+    }
+
+    @Test
+    void shouldTakeBackACommentWhenAnAdminRemovesTheChannelThatItsSenderHadReadAndNoOther() {
+        var slack = slackWithChannels("C1", "C2");
+        senderHadRead(slack, "C1", "1795680900.000001");
+        slack.threads().seedThread(ws, "C2", "1795680900.000002", "1795680900.000002", 1, "{}");
+
+        setChannel("C2", ConsentState.REVOKED);
+        assertThat(toolRemoves(new ActionResult.Done(null)))
+                .as("the comment used the other channel")
+                .isFalse();
+        assertThat(entry(told).tookBack()).isFalse();
+
+        setChannel("C1", ConsentState.REVOKED);
+        assertThat(toolRemoves(new ActionResult.Done(null))).isTrue();
+        assertThat(entry(told).tookBack()).isTrue();
+    }
+
+    /** Nobody decided to take the messages away, so they stay, and so does what rests on them. */
+    @Test
+    void shouldKeepACommentWhenSlackIsOnlyPausedOrRefusesItsToken() {
+        var slack = slackWithChannels("C1", "C2");
+        long thread = senderHadRead(slack, "C1", "1795680900.000001");
+
+        setChannel("C1", ConsentState.PAUSED);
+        OrganizationJobs.workspace(ws)
+                .run(() -> channels.pauseForPlatformEvent(
+                        ws, "C2", null, PauseReason.ARCHIVED, "channel_archive", EventSteps.untracked()));
+        var token = connections.findById(slack.connection()).orElseThrow().fencingToken();
+        OrganizationJobs.workspace(ws).run(() -> problems.observeCredential(ws, token, Instant.now(), true));
+        assertThat(connections
+                        .findById(slack.connection())
+                        .orElseThrow()
+                        .hasReported(ConnectionProblemType.CREDENTIAL_REFUSED))
+                .isTrue();
+        sweeper.sweepNow();
+
+        assertThat(toolRemoves(new ActionResult.Done(null))).isFalse();
+        assertThat(entry(told)).extracting(Entry::state, Entry::tookBack).containsExactly(Entry.State.SAID, false);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM slack.thread WHERE workspace_id=? AND item_id=?", Long.class, ws, thread))
+                .isOne();
+    }
+
+    private record Slack(long connection, SlackThreadTestSupport threads) {}
+
+    /** Slack with channels that Hephaestus has read since November. */
+    private Slack slackWithChannels(String... channels) {
+        long connection =
+                SlackThreadTestSupport.connect(connections, ws, "T1").ref().connectionId();
+        var threads = new SlackThreadTestSupport(jdbc, connection);
+        for (String channel : channels) {
+            threads.seedChannel(ws, "T1", channel, "ACTIVE");
+            jdbc.update("""
+                    INSERT INTO slack.channel_consent_event(workspace_id,slack_channel_id,to_state,created_at)
+                    VALUES (?,?,'ACTIVE','2026-11-01T00:00:00Z')
+                    """, ws, channel);
+        }
+        jdbc.update("UPDATE slack.channel SET consent_announced_at='2026-11-01T00:00:00Z' WHERE workspace_id=?", ws);
+        // A comment goes only after each session has ended its own words.
+        doReturn(JsonNodeFactory.instance
+                        .objectNode()
+                        .put("ok", true)
+                        .set("value", JsonNodeFactory.instance.objectNode().put("position", 1)))
+                .when(context.getBean(RuntimeClient.class))
+                .post(eq("event"), eq(ws), anyString(), anyString(), anyString(), any());
+        return new Slack(connection, threads);
+    }
+
+    /** @return the item of the thread */
+    private long senderHadRead(Slack slack, String channel, String ts) {
+        long thread = slack.threads().seedThread(ws, channel, ts, ts, 1, "{}").itemId();
+        slack.threads().seedMessage(ws, "T1", channel, ts, null, "Words that the sender had read");
+        senderHadLookedAt(thread);
+        return thread;
+    }
+
+    private void setChannel(String channel, ConsentState state) {
+        OrganizationJobs.workspace(ws).run(() -> channels.transition(ws, channel, state, null));
     }
 
     /** A second delivery of the same loss, or one that comes late, takes no comment back twice. */

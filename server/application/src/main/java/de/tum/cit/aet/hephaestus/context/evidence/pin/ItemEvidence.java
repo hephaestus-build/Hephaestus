@@ -421,7 +421,7 @@ class ItemEvidence implements WorkReads {
         if (prior.isEmpty()) return Optional.empty();
         var original = prior.get().address();
         if (!read.reader().covers(original)
-                || (address.version().isPresent() && !address.version().equals(original.version())))
+                || (address.version().isPresent() && !address.itemVersion().equals(original.itemVersion())))
             throw new SecurityException();
         return prior;
     }

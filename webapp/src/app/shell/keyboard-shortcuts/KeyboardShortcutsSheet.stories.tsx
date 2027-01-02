@@ -122,7 +122,7 @@ export const Admin = meta.story({
 		const dialog = await sheet();
 		await expect(within(dialog).queryByText("People: Manage")).toBeNull();
 		await expect(within(dialog).queryByText("Instance administration")).toBeNull();
-		await expect(within(dialog).getByText("Profile")).toBeVisible();
+		await expect(within(dialog).getByText("Profile: Overview")).toBeVisible();
 	},
 });
 

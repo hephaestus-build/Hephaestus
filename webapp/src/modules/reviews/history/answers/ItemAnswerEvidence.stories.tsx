@@ -33,6 +33,7 @@ const check: RecordedCheck = {
 const finding: WorkFinding = {
 	id: "finding-1",
 	versionId: "version-1",
+	quoteHidden: false,
 	kind: "NEGATIVE",
 	state: "ACTIVE",
 	statement: "A failed save leaves the rider without a message.",

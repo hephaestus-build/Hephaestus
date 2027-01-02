@@ -206,6 +206,7 @@ The build fails when the entry holds a route-only package.
 
 A change fails when it grows a size by more than 1 KiB, compared with the commit that it merges onto.
 A new lazy chunk counts from zero.
+A chunk whose file Git sees as renamed counts from the size under its old name.
 
 For intended growth, run `BUNDLE_BUDGET=update BUNDLE_ACCEPTED_REASON="<why>" vp run verification:webapp-build` and commit its changes in `tools/bundle-budget/accepted-growth/`.
 

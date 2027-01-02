@@ -216,6 +216,9 @@ class GitHubCommentActionsTest implements Requests.Transport, ActionsContract {
         var remove = action("reply", "first", new ActionInput.Remove(thread, "first"));
         assertThat(dispatcher.undo(remove, client, guards::add)).isEqualTo(ActionHandler.UndoResult.UNDONE);
         assertThat(messages).hasSize(1);
+        assertThat(dispatcher.undo(remove, client, guards::add))
+                .as("a message that somebody already deleted counts as removed, and nothing is written")
+                .isEqualTo(ActionHandler.UndoResult.UNDONE);
         assertThat(writes)
                 .containsExactly(
                         "POST /repos/org/repo/pulls/12/comments/7/replies",

@@ -6,12 +6,19 @@
  * growth that landed earlier counts against a change.
  */
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import {
+	copyFileSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { bundleChanges } from "./lib/bundle-changes.ts";
+import { bundleChanges, bundleRenames } from "./lib/bundle-changes.ts";
 import { isSet } from "./lib/env.ts";
 import { staleInstall } from "./lib/install.ts";
 import { isRecord } from "./lib/json.ts";
@@ -222,6 +229,8 @@ try {
 		if (changes.length > 1) {
 			console.log(`The merge group's entry ${name(change.after)}:`);
 		}
+		const renames = path.join(directory, "renames.json");
+		writeFileSync(renames, JSON.stringify(bundleRenames(ROOT, change)));
 		const compared = spawnSync(
 			process.execPath,
 			[
@@ -229,6 +238,7 @@ try {
 				to.metadata,
 				from.metadata,
 				name(change.before),
+				renames,
 				from.accepted,
 				to.accepted,
 			],

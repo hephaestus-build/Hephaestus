@@ -47,6 +47,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PublishedCriteria;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -312,7 +313,7 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
         var draft = trial.toBuilder()
                 .testWorkflow(new ReviewRequest.TestWorkflow("second-match", second.version()))
                 .build();
-        assertThat(service.estimateTest(draft)).contains(java.math.BigDecimal.ZERO);
+        assertThat(service.estimateTest(draft)).contains(BigDecimal.ZERO);
         assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(
                         workspace, review.ref().itemId()))
                 .isEmpty();

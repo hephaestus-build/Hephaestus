@@ -117,7 +117,7 @@ class CheckReadersIntegrationTest extends BaseIntegrationTest implements Service
         assertThat(reads.oneForConversation(workspace, colleague, answer)).isEmpty();
         assertThat(reads.newest(workspace, colleague, Instant.EPOCH, 10).checks())
                 .isEmpty();
-        assertThat(reads.one(elsewhere, account(), answer)).isEmpty();
+        assertThat(personal.one(elsewhere, account(), answer)).isEmpty();
         assertThat(reads.one(workspace, account(), answer).orElseThrow().quotes())
                 .isNotEmpty();
         assertThat(reads.oneForConversation(workspace, account(), answer)
@@ -138,25 +138,15 @@ class CheckReadersIntegrationTest extends BaseIntegrationTest implements Service
 
     @Test
     void shouldGiveTheWordsOfATakenFindingOnlyToTheMentorOfItsPersonWhileTheWorkIsOpenToThem() {
-        var at = Instant.now();
-        var check = data.answered(scenario, at, ReviewAudience.OPERATIONAL);
+        var check = data.answered(scenario, Instant.now(), ReviewAudience.OPERATIONAL);
         UUID problem = BoardAnswerRows.findingOf(check.getId());
-        data.commentAt(check, at);
+        planned(
+                check,
+                problem,
+                BoardAnswerRows.findingVersionOf(check.getId()),
+                ItemPlans.Told.onWork(People.person(account())));
         // The colleague knows the same work from another Finding.
-        plans.reviewCompleted(
-                workspace,
-                check.getItemId(),
-                UUID.randomUUID(),
-                "review-2",
-                Objects.requireNonNull(check.getItemVersion()),
-                List.of(new ItemPlans.Update(
-                        UUID.randomUUID(),
-                        UUID.randomUUID(),
-                        ItemPlans.Became.SAID,
-                        "MINOR",
-                        List.of(ItemPlans.Told.inPrivate(People.person(colleague))),
-                        List.of(),
-                        List.of())));
+        planned(check, UUID.randomUUID(), UUID.randomUUID(), ItemPlans.Told.inPrivate(People.person(colleague)));
 
         assertThat(take(account(), account(), check, problem).path("evidence"))
                 .singleElement()
@@ -192,6 +182,18 @@ class CheckReadersIntegrationTest extends BaseIntegrationTest implements Service
     private ServingAnswer mayAsk(long person) {
         return members.mayServe(new Members.Work(
                 workspace, new Members.People(Set.of(person)), ServingUse.PERSONAL_QUESTION, Instant.now()));
+    }
+
+    /** Hephaestus plans to tell this Finding, and has told it nowhere yet. */
+    private void planned(Review check, UUID problem, UUID version, ItemPlans.Told told) {
+        plans.reviewCompleted(
+                workspace,
+                check.getItemId(),
+                UUID.randomUUID(),
+                "review:" + version,
+                Objects.requireNonNull(check.getItemVersion()),
+                List.of(new ItemPlans.Update(
+                        problem, version, ItemPlans.Became.SAID, "MAJOR", List.of(told), List.of(), List.of())));
     }
 
     /** Takes the private entry of {@code whose} as the session of {@code person}. The same token gives the same answer. */

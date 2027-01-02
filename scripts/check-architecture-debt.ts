@@ -96,25 +96,13 @@ export function baselineCount(
 		[
 			"moved-mentoring-packages.txt",
 			"foreign-uses.txt",
-			"server-parts.txt",
 			"review-cases.txt",
 			"learning-workflows.txt",
-			"server-tables.txt",
-			"server-database.txt",
 		].includes(name);
 	const current = entries(name, source);
 	const problems: string[] = [];
 	for (const [key, entry] of current) {
-		if (
-			[
-				"server-parts.txt",
-				"review-cases.txt",
-				"learning-workflows.txt",
-				"server-tables.txt",
-				"server-database.txt",
-			].includes(name) &&
-			entry.reason === ""
-		) {
+		if (["review-cases.txt", "learning-workflows.txt"].includes(name) && entry.reason === "") {
 			problems.push(`${name}:${String(entry.line)}: add the owner of ${key} after " | ".`);
 			continue;
 		}
@@ -146,13 +134,7 @@ export function baselineCount(
 }
 
 /** These lists must shrink while the pull request that introduced them is still open. */
-const SHRINKS_FROM_ITS_FIRST_VERSION = new Set([
-	"server-parts.txt",
-	"review-cases.txt",
-	"learning-workflows.txt",
-	"server-tables.txt",
-	"server-database.txt",
-]);
+const SHRINKS_FROM_ITS_FIRST_VERSION = new Set(["review-cases.txt", "learning-workflows.txt"]);
 
 // Read the first-parent history once for the map and all lists, oldest version first.
 function versions(cwd: string, revision: string) {
@@ -248,13 +230,8 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 		let kept = read(first);
 		for (const next of later) {
 			const version = read(next);
-			const moved =
-				name === "server-parts.txt" && hasNewKey(version, kept)
-					? javaRenames(cwd, commit, next)
-					: new Map<string, string>();
 			for (const key of version.keys()) {
-				const prior = previousKey(key, moved);
-				if (!kept.has(prior) || (prior !== key && version.has(prior))) {
+				if (!kept.has(key)) {
 					version.delete(key);
 				}
 			}
@@ -269,16 +246,8 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 	};
 	const directory = path.join(cwd, BASELINE_DIRECTORY);
 	const current = revision !== undefined && !existsSync(directory) ? [] : readdirSync(directory);
-	const now = (name: string) => {
-		const file = path.join(cwd, BASELINE_DIRECTORY, name);
-		return existsSync(file) ? readFileSync(file, "utf8") : "";
-	};
 	if (start !== undefined) {
-		const problems = changedJava(
-			cwd,
-			start,
-			new Set(entries("server-parts.txt", now("server-parts.txt")).keys()),
-		);
+		const problems = changedJava(cwd, start);
 		if (problems.length > 0) {
 			throw new Error(problems.join("\n"));
 		}
@@ -287,12 +256,12 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 		.filter((name) => name.endsWith(".txt"))
 		.toSorted()
 		.flatMap((name) => {
-			const source = now(name);
+			const source = readFileSync(path.join(directory, name), "utf8");
 			const previous = revision === undefined ? undefined : before(name, revision);
 			const base = revision === undefined ? source : previous?.source;
 			const moves =
 				previous !== undefined &&
-				(name === "server-parts.txt" || name === "foreign-uses.txt") &&
+				name === "foreign-uses.txt" &&
 				hasNewKey(entries(name, source), entries(name, previous.source))
 					? javaRenames(cwd, previous.commit)
 					: undefined;

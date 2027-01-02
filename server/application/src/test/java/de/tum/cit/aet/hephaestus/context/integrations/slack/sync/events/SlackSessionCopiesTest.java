@@ -126,7 +126,9 @@ class SlackSessionCopiesTest extends BaseUnitTest {
     @Test
     void shouldRecordTheEndOfTheLooksThatAChannelErasureEnds() {
         history(event(ConsentState.PENDING, ACTIVE.minusSeconds(60)), event(ConsentState.ACTIVE, ACTIVE));
-        when(mentors.forgetLooks(7L, ACTIVE)).thenReturn(THROUGH);
+        when(threads.findIdsByWorkspaceIdAndSlackChannelId(7L, "C1")).thenReturn(List.of(3L));
+        when(threadRemoval.itemIds(7L, List.of(3L))).thenReturn(List.of(5L));
+        when(mentors.forgetLooks(7L, ACTIVE, Map.of(5L, ACTIVE))).thenReturn(THROUGH);
 
         channelErasure.erase(7L, "C1", ERASED, EventSteps.untracked());
 
@@ -154,7 +156,7 @@ class SlackSessionCopiesTest extends BaseUnitTest {
 
         channelErasure.replay(7L, "C1", ERASED, THROUGH, true);
 
-        verify(mentors).forgetLooks(7L, ACTIVE, THROUGH);
+        verify(mentors).forgetLooks(7L, ACTIVE, THROUGH, Map.of());
     }
 
     /** Slack's deletion time can precede an activation that Hephaestus recorded before the event arrived. */
@@ -162,10 +164,10 @@ class SlackSessionCopiesTest extends BaseUnitTest {
     void shouldEndTheLooksOfAnActivationAfterSlackDeletedTheChannelAndRepeatThemAfterARestore() {
         Instant activated = ERASED.plusSeconds(60);
         history(event(ConsentState.PENDING, ACTIVE), event(ConsentState.ACTIVE, activated));
-        when(mentors.forgetLooks(7L, activated)).thenReturn(THROUGH);
+        when(mentors.forgetLooks(7L, activated, Map.of())).thenReturn(THROUGH);
 
         channelErasure.erase(7L, "C1", ERASED, EventSteps.untracked());
-        verify(mentors).forgetLooks(7L, activated);
+        verify(mentors).forgetLooks(7L, activated, Map.of());
         channelErasure.replay(
                 7L,
                 "C1",
@@ -173,7 +175,7 @@ class SlackSessionCopiesTest extends BaseUnitTest {
                 (Instant) Objects.requireNonNull(recorded.get("copiesErasedThrough")),
                 (Boolean) recorded.get("collected"));
 
-        verify(mentors).forgetLooks(7L, activated, THROUGH);
+        verify(mentors).forgetLooks(7L, activated, THROUGH, Map.of());
     }
 
     /** An entry without the decision has only the erasure time as a safe cutoff. */
@@ -181,7 +183,7 @@ class SlackSessionCopiesTest extends BaseUnitTest {
     void shouldEndOnlyTheLooksUpToTheErasureWhenTheEntryDoesNotSayWhetherTheChannelWasCollected() {
         history(event(ConsentState.ACTIVE, ACTIVE));
         channelErasure.replay(7L, "C1", ERASED, ERASED, null);
-        verify(mentors).forgetLooks(7L, ACTIVE, ERASED);
+        verify(mentors).forgetLooks(7L, ACTIVE, ERASED, Map.of());
 
         history(event(ConsentState.PENDING, ACTIVE), event(ConsentState.ACTIVE, ERASED.plusSeconds(60)));
         channelErasure.replay(7L, "C1", ERASED, ERASED, null);

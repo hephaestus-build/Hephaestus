@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.organizations.workspaces.mcp;
+package de.tum.cit.aet.hephaestus.evaluation.runs.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

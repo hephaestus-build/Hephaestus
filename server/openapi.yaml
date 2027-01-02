@@ -38375,6 +38375,10 @@ components:
     NewerFinding:
       type: object
       properties:
+        quoteHidden:
+          type: boolean
+          description: Whether the statement leaves out a quote from work that the
+            reader cannot open
         state:
           $ref: "#/components/schemas/FindingState"
         statement:
@@ -38383,6 +38387,7 @@ components:
           type: string
           format: uuid
       required:
+      - quoteHidden
       - state
       - statement
       - versionId
@@ -48533,6 +48538,10 @@ components:
           type: string
         partType:
           type: string
+        quoteHidden:
+          type: boolean
+          description: Whether the statement leaves out a quote from work that the
+            reader cannot open
         severity:
           $ref: "#/components/schemas/FindingSeverity"
         state:
@@ -48550,6 +48559,7 @@ components:
       - id
       - kind
       - learning
+      - quoteHidden
       - state
       - statement
       - versionId

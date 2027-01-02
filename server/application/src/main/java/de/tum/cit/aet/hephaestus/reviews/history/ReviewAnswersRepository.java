@@ -1,10 +1,12 @@
 package de.tum.cit.aet.hephaestus.reviews.history;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
 import de.tum.cit.aet.hephaestus.reviews.checks.AnswerPeople;
 import de.tum.cit.aet.hephaestus.reviews.checks.BoardAudience;
 import de.tum.cit.aet.hephaestus.reviews.checks.QuoteAccess;
+import de.tum.cit.aet.hephaestus.reviews.checks.QuotesInText;
 import de.tum.cit.aet.hephaestus.reviews.checks.dto.ReviewAnswersDTO;
 import de.tum.cit.aet.hephaestus.reviews.checks.dto.ReviewAnswersDTO.AnswerEnd;
 import de.tum.cit.aet.hephaestus.reviews.checks.dto.ReviewAnswersDTO.AnswerOptionDTO;
@@ -33,6 +35,7 @@ import de.tum.cit.aet.hephaestus.reviews.workflows.contract.AnswerForm;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.sql.Types;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -40,6 +43,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -53,6 +57,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** Reads what one review answered and concluded. Its caller decides who may read the work that the review is about. */
 @Repository
+@ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 class ReviewAnswersRepository {
@@ -96,6 +101,7 @@ class ReviewAnswersRepository {
 
     private final JdbcClient jdbc;
     private final JsonMapper json;
+    private final QuotesInText quotes;
 
     /** The item of the review, or empty when this workspace has no such review. */
     public List<Long> item(long workspace, UUID review) {
@@ -162,6 +168,24 @@ class ReviewAnswersRepository {
                 .list();
     }
 
+    /** What a decision corrects: this version, or the disputed one. Empty when it is not about the same Finding. */
+    record Stated(UUID version, String statement) {}
+
+    public Optional<Stated> stated(long workspace, UUID dispute, @Nullable UUID seen) {
+        return jdbc.sql("""
+                SELECT v.id,v.statement FROM reviews.dispute d
+                JOIN reviews.finding_version s ON s.id=d.finding_version_id AND s.workspace_id=d.workspace_id
+                JOIN reviews.finding_version v ON v.finding_id=s.finding_id AND v.workspace_id=s.workspace_id
+                  AND v.id=coalesce(CAST(:seen AS uuid),s.id)
+                WHERE d.workspace_id=:workspace AND d.id=:dispute
+                """)
+                .param("workspace", workspace)
+                .param("dispute", dispute)
+                .param("seen", seen, Types.OTHER)
+                .query((row, _) -> new Stated(row.getObject(1, UUID.class), row.getString(2)))
+                .optional();
+    }
+
     public ReviewAnswersDTO answers(long workspace, UUID review, long reader, QuoteAccess access) {
         var evidence = evidence(workspace, review, access);
         var disputes = disputes(workspace, review, reader);
@@ -193,7 +217,7 @@ class ReviewAnswersRepository {
                     checks.getOrDefault(criterion, List.of()),
                     open.getOrDefault(criterion, List.of()));
         });
-        return new ReviewAnswersDTO(criteria, findings(workspace, review, evidence, disputes));
+        return new ReviewAnswersDTO(criteria, findings(workspace, review, access, evidence, disputes));
     }
 
     private Map<Long, List<AnswerOptionDTO>> options(long workspace, UUID review) {
@@ -344,8 +368,18 @@ class ReviewAnswersRepository {
     private List<WorkFindingDTO> findings(
             long workspace,
             UUID review,
+            QuoteAccess access,
             Map<UUID, List<WorkEvidenceDTO>> evidence,
             Map<UUID, List<DisputeDTO>> disputes) {
+        var versions = read(
+                        workspace,
+                        review,
+                        "SELECT found.version_id,found.now_id FROM " + FOUND,
+                        row -> List.of(row.getObject(1, UUID.class), row.getObject(2, UUID.class)))
+                .stream()
+                .flatMap(List::stream)
+                .toList();
+        var visible = quotes.ofEach(workspace, versions, access);
         return read(workspace, review, CHAIN + """
                 SELECT v.finding_id AS id,v.id AS version,v.kind,v.state,v.statement,v.severity,v.explanation,
                     now.id AS now_version,now.state AS now_state,now.statement AS now_statement,
@@ -375,22 +409,21 @@ class ReviewAnswersRepository {
                 ORDER BY v.kind DESC,place.part_type,place.part_key,v.finding_id
                 """, row -> {
             var id = row.getObject("id", UUID.class);
-            var now = row.getObject("now_version", UUID.class);
+            var version = row.getObject("version", UUID.class);
+            var words = Objects.requireNonNull(visible.get(version));
+            var statement = row.getString("statement");
+            var explanation = row.getString("explanation");
             var severity = row.getString("severity");
             return new WorkFindingDTO(
                     id,
-                    row.getObject("version", UUID.class),
-                    now == null
-                            ? null
-                            : new NewerFindingDTO(
-                                    now,
-                                    FindingState.valueOf(row.getString("now_state")),
-                                    row.getString("now_statement")),
+                    version,
+                    newer(row, visible),
                     FindingKind.valueOf(row.getString("kind")),
                     FindingState.valueOf(row.getString("state")),
-                    row.getString("statement"),
+                    words.shown(statement),
+                    words.hides(statement),
                     severity == null ? null : FindingSeverity.valueOf(severity),
-                    row.getString("explanation"),
+                    explanation == null ? null : words.shown(explanation),
                     practices(row.getString("basis")),
                     practices(row.getString("learning")),
                     row.getString("part_type"),
@@ -399,6 +432,19 @@ class ReviewAnswersRepository {
                     evidence.getOrDefault(id, List.of()),
                     disputes.getOrDefault(id, List.of()));
         });
+    }
+
+    private static @Nullable NewerFindingDTO newer(ResultSet row, Map<UUID, QuotesInText.Words> visible)
+            throws SQLException {
+        var version = row.getObject("now_version", UUID.class);
+        if (version == null) return null;
+        var words = Objects.requireNonNull(visible.get(version));
+        var statement = row.getString("now_statement");
+        return new NewerFindingDTO(
+                version,
+                FindingState.valueOf(row.getString("now_state")),
+                words.shown(statement),
+                words.hides(statement));
     }
 
     /** Under the id of the answer or of the Finding. */

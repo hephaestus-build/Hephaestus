@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -240,7 +241,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(before).isNotEmpty().allSatisfy(entry -> assertThat(entry).endsWith(" ACTIVE"));
 
         // An admin archives an entry of the catalog. Connecting an installation does not bring it back.
-        var archived = before.getFirst().split(" ")[0];
+        var archived = before.getFirst().split(" ", 2)[0];
         PostgreSQLTestContainer.ownerJdbc()
                 .update(
                         "UPDATE learning_entry SET state='ARCHIVED' WHERE workspace_id=? AND key=?",
@@ -255,12 +256,15 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     /** The key and the state of each entry. */
-    private static List<String> learning(Workspace workspace) {
+    private static List<@Nullable String> learning(Workspace workspace) {
         return PostgreSQLTestContainer.ownerJdbc()
                 .queryForList(
                         "SELECT key || ' ' || state FROM learning_entry WHERE workspace_id=? ORDER BY key",
                         String.class,
-                        workspace.getId());
+                        workspace.getId())
+                .stream()
+                .map(Objects::requireNonNull)
+                .toList();
     }
 
     /** An optional caller catches a refused identity and still commits its own work (#6185). */

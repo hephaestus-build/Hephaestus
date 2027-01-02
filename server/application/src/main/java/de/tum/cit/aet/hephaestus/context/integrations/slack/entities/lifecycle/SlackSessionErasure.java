@@ -6,13 +6,16 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ErasureProgress;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.evidence.ConversationCopies;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.consent.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
@@ -21,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Ends in each session what a person wrote over the Slack connection, and each answer or note that can repeat a channel
- * message.
+ * message. A comment on shared work goes if its writer had looked at one of the threads of the connection.
  */
 @Component
 @ConditionalOnServerRole
@@ -34,6 +37,7 @@ class SlackSessionErasure implements ConnectionDataErasure {
     private final SlackChannelConsentEventRepository consentEvents;
     private final ConversationCopies conversations;
     private final ConversationContextLocks context;
+    private final ItemIndexService items;
 
     @Override
     public boolean covers(IntegrationKind kind) {
@@ -64,7 +68,7 @@ class SlackSessionErasure implements ConnectionDataErasure {
         conversations.forgetTool(workspaceId, ref.connectionId(), ref.providerAccountId());
         consentEvents
                 .findFirstActiveTime(workspaceId)
-                .ifPresent(since -> conversations.forgetLooks(workspaceId, since));
+                .ifPresent(since -> conversations.forgetLooks(workspaceId, since, threads(ref, since)));
         return ErasureProgress.DONE;
     }
 
@@ -79,6 +83,12 @@ class SlackSessionErasure implements ConnectionDataErasure {
         consentEvents
                 .findFirstActiveTime(workspaceId)
                 .filter(erasedAt::isAfter)
-                .ifPresent(since -> conversations.forgetLooks(workspaceId, since, erasedAt.plus(OPEN_LOOKS)));
+                .ifPresent(since ->
+                        conversations.forgetLooks(workspaceId, since, erasedAt.plus(OPEN_LOOKS), threads(ref, since)));
+    }
+
+    /** No session could look at a thread before the first channel was active. */
+    private Map<Long, Instant> threads(WorkspaceConnectionRef ref, Instant since) {
+        return items.imports(ref).stream().distinct().collect(Collectors.toUnmodifiableMap(item -> item, _ -> since));
     }
 }
