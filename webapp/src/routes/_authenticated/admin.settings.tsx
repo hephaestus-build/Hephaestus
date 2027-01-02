@@ -48,10 +48,6 @@ import type {
 import { useConfirmAccess } from "@/app/access/use-confirm-access";
 import { PasskeySettings } from "@/areas/accounts/account/settings/PasskeySettings";
 import {
-	publicUsagePolicyOptions,
-	publicUsageSaved,
-} from "@/areas/operations/hooks/use-public-usage-published";
-import {
 	PublicAddressCard,
 	type PublicAddressCardState,
 	type PublicAddressChange,
@@ -65,6 +61,10 @@ import {
 	InstancePublicUsageCard,
 	type InstancePublicUsageState,
 } from "@/areas/operations/installation/admin/InstancePublicUsageCard";
+import {
+	publicUsagePolicyOptions,
+	publicUsageSaved,
+} from "@/areas/operations/installation/public-usage/use-public-usage-published";
 import {
 	RestoreBarrierCard,
 	type RestoreBarrierView,

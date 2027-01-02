@@ -56,7 +56,7 @@ import { passkeysSupported } from "@/areas/accounts/lib/passkey-support";
 import { LoginDialog } from "@/areas/accounts/signin/LoginDialog";
 import { prefillConversationDraft } from "@/areas/mentoring/conversations/composer-drafts";
 import { useConversationUnread } from "@/areas/mentoring/conversations/use-conversation-unread";
-import { usePublicUsagePublished } from "@/areas/operations/hooks/use-public-usage-published";
+import { usePublicUsagePublished } from "@/areas/operations/installation/public-usage/use-public-usage-published";
 import { useWorkspaceCreation } from "@/areas/organizations/workspaces/hooks/use-workspace-creation";
 import { SkipToContent } from "@/components/patterns/navigation/SkipToContent";
 import { StandardPageSurface } from "@/components/patterns/page/StandardPageSurface";

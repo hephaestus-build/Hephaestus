@@ -8,7 +8,7 @@ import {
 	publication,
 	publicUsageOptions,
 	publicUsagePolicyOptions,
-} from "@/areas/operations/hooks/use-public-usage-published";
+} from "@/areas/operations/installation/public-usage/use-public-usage-published";
 import environment from "@/environment";
 import { unauthenticatedUser } from "@/mocks/handlers";
 import { server } from "@/mocks/server";

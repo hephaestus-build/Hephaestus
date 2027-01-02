@@ -2,11 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { readRetry } from "@/lib/panel-state";
 
-import { publicUsageOptions } from "@/areas/operations/hooks/use-public-usage-published";
 import {
 	PublicUsagePage,
 	type PublicUsagePageState,
 } from "@/areas/operations/installation/public-usage/PublicUsagePage";
+import { publicUsageOptions } from "@/areas/operations/installation/public-usage/use-public-usage-published";
 import { HOME_BACK_PARENT, PageBack } from "@/components/patterns/details/PageBack";
 import { problemStatusOf } from "@/lib/problem-detail";
 import { pageHead } from "@/modules/platform/navigation/shared/page-title";

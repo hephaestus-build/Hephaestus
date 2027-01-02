@@ -46,7 +46,6 @@ areas/learning/vocabulary/practice-trial-state-defs.ts has no area part | Move t
 areas/learning/vocabulary/profile-visibility-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/learning/vocabulary/review-batch-status-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/learning/vocabulary/status-registries.stories.tsx has no area part | Move this file into its feature when the area takes its route logic.
-areas/operations/hooks/use-public-usage-published.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/reviews/hooks/review-refetch-interval.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/reviews/hooks/use-check-controller.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/reviews/hooks/use-feedback-controller.ts has no area part | Move this file into its feature when the area takes its route logic.

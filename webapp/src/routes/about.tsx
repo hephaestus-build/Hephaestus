@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { queryLoadState } from "@/lib/panel-state";
 
 import { listGlobalContributorsOptions } from "@/api/@tanstack/react-query.gen";
-import { usePublicUsagePublished } from "@/areas/operations/hooks/use-public-usage-published";
+import { usePublicUsagePublished } from "@/areas/operations/installation/public-usage/use-public-usage-published";
 import environment from "@/environment";
 import { pageHead } from "@/modules/platform/navigation/shared/page-title";
 import { AboutPage } from "@/site/about/AboutPage";

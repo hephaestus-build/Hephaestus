@@ -9,7 +9,7 @@ import {
 	getPublicUsagePolicyQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { PublicAddress, PublicUsagePolicy, RestoreHoldRaised } from "@/api/types.gen";
-import { publicUsageOptions } from "@/areas/operations/hooks/use-public-usage-published";
+import { publicUsageOptions } from "@/areas/operations/installation/public-usage/use-public-usage-published";
 import type { Wire } from "@/lib/dates";
 import { toast } from "@/lib/toast";
 import { deferred } from "@/test/async";
