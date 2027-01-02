@@ -439,7 +439,8 @@ public final class ActionTestSupport {
                 """
                 UPDATE agent_action c
                    SET state = 'EXECUTING', lease_epoch = c.lease_epoch + 1, attempts = c.attempts + 1,
-                       leased_until = clock_timestamp() + interval '2 minutes', updated_at = clock_timestamp()
+                       leased_until = clock_timestamp() + interval '2 minutes', updated_at = clock_timestamp(),
+                       next_attempt_at = LEAST(c.next_attempt_at, now())
                  WHERE c.id = (
                    SELECT candidate.id FROM agent_action candidate
                     WHERE candidate.lane_key = ?

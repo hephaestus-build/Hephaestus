@@ -1103,6 +1103,31 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         assertPendingThenSentOnce(id, marked);
     }
 
+    /** The check can answer before the wait of the last attempt is over, and then the next claim comes early. */
+    @Test
+    void shouldEndTheWaitOfAnActionThatIsClaimedAfterAnEarlyCheck() {
+        UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(
+                SlackMessageAdapter.NOTICE,
+                workspace(),
+                "lane:" + UUID.randomUUID(),
+                "restore:" + UUID.randomUUID() + ":KNOWN",
+                payload("absent"),
+                new ActionRequest.Options(null, 1, null, null, fixtureScope(SlackMessageAdapter.NOTICE))));
+        ActionStore.Claim attempt = beginWrite(id);
+        raise(List.of(id));
+        assertThat(store.settle(attempt, new ActionResult.Reread(Duration.ofMinutes(5)), ends::add))
+                .isPresent();
+        script.put("absent", new CheckResult.Absent());
+        restoreChecks().run(claimCheck(id));
+        assertThat(ActionTestSupport.confirmBarrier(context)).isTrue();
+        String waits = "SELECT next_attempt_at > updated_at FROM agent_action WHERE id = ?";
+        assertThat(jdbc.queryForObject(waits, Boolean.class, id)).isTrue();
+
+        assertThat(store.claim(1000, LEASE)).extracting(ActionStore.Claim::id).contains(id);
+
+        assertThat(jdbc.queryForObject(waits, Boolean.class, id)).isFalse();
+    }
+
     @Test
     void shouldTellACheckThatAnUnknownRowMayHaveWrittenWhenItHasNoMark() {
         UUID id = enqueue(SlackMessageAdapter.NOTICE, "lane:" + UUID.randomUUID(), "found");
