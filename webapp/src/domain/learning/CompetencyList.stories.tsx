@@ -19,10 +19,10 @@ const meta = preview.meta({
 		reader: storyReader,
 		scope: "me",
 		competencies,
-		competencyLink: storyLink,
+		entryLink: storyLink,
 		state: { status: "ready" },
 	},
-	argTypes: { state: { control: false }, competencyLink: { control: false } },
+	argTypes: { state: { control: false }, entryLink: { control: false } },
 });
 
 /** The reader's own work: each competency shows how many of its questions have which status. */
@@ -43,6 +43,46 @@ export const Mine = meta.story({
 	},
 });
 
+/**
+ * The learning outcomes stand under their competency, each with the questions that say something
+ * about it. They are counts of questions: no mark says that the reader reached an outcome.
+ */
+export const LearningOutcomes = meta.story({
+	play: async ({ canvas }) => {
+		const outcomes = within(
+			canvas.getByRole("list", { name: "Learning outcomes of Packaging work for review" }),
+		);
+		const outcome = outcomes.getByRole("link", { name: /^I can keep a pull request/u });
+		await expect(outcome).toHaveAttribute("href", "#scope-one-concern");
+		await expect(
+			within(outcome)
+				.getAllByRole("listitem")
+				.map((item) => item.textContent),
+		).toStrictEqual(["1Needs attention", "1Going well"]);
+		// An outcome without a question says nothing of its own. The name is all that the link has.
+		await expect(
+			canvas.getByRole("link", { name: "I can choose the cheapest test" }),
+		).toBeVisible();
+		await expect(
+			canvas.queryByRole("list", { name: "Learning outcomes of Acting on review feedback" }),
+		).toBeNull();
+	},
+});
+
+/** The level of a learning outcome is open over the page. Its row has the bar, and not its competency. */
+export const OpenOutcome = meta.story({
+	args: { open: { competency: "packaging-work-for-review", outcome: "explain-the-change" } },
+	play: async ({ canvas }) => {
+		const current = canvas
+			.getAllByRole("listitem")
+			.filter((item) => item.getAttribute("aria-current") === "true");
+		await expect(current).toHaveLength(1);
+		await expect(
+			within(current[0] ?? document.body).getByRole("link", { name: /^I can explain/u }),
+		).toBeVisible();
+	},
+});
+
 /** Everyone in the workspace: counts of Checks and questions, and never a status. */
 export const Everyone = meta.story({
 	args: { scope: "everyone", competencies: competenciesOfEveryone },
@@ -53,6 +93,11 @@ export const Everyone = meta.story({
 		await expect(
 			within(canvas.getByRole("link", { name: /^Acting on review feedback/u })).getByText(
 				"99 Checks on 2 questions",
+			),
+		).toBeVisible();
+		await expect(
+			within(canvas.getByRole("link", { name: /^I can keep a pull request/u })).getByText(
+				"135 Checks on 2 questions",
 			),
 		).toBeVisible();
 		await expect(canvas.queryByText("Going well")).toBeNull();
@@ -172,6 +217,13 @@ export const LongText = meta.story({
 				icon: null,
 				color: "rose",
 				questions: competencies[0]?.questions ?? [],
+				outcomes: [
+					{
+						key: "long-outcome",
+						name: "I can say in one sentence what a change does, also when it touches the database migration, the API contract and three clients",
+						questions: competencies[0]?.questions ?? [],
+					},
+				],
 			},
 		],
 	},

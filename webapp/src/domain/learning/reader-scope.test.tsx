@@ -98,7 +98,7 @@ describe("a part with both views belongs to one scope, workspace and account", (
 	});
 
 	it("mounts the list of competencies again for the view of everyone, and not for the same reader", () => {
-		const shared = { competencyLink: storyLink, state: { status: "ready" as const } };
+		const shared = { entryLink: storyLink, state: { status: "ready" as const } };
 		const { rerender } = render(
 			<CompetencyList scope="me" reader={ada} competencies={competencies} {...shared} />,
 		);

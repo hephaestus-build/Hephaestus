@@ -1,9 +1,8 @@
-import { ArchiveIcon, BookOpenIcon } from "lucide-react";
-import { type ReactElement, type ReactNode, useRef } from "react";
+import { ArchiveIcon, ClockIcon } from "lucide-react";
+import { type ReactElement, type ReactNode, type Ref, useRef } from "react";
 
 import { cn } from "cn";
 
-import { PracticeIcon } from "@/components/icons/concept-icons";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import { Section } from "@/components/patterns/page/Section";
@@ -27,12 +26,13 @@ import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import type { LoadState } from "@/lib/panel-state";
 import { countOf } from "@/lib/text";
 
+import { OutcomeList } from "./CompetencyList";
 import { EntryEvidence, type EntryEvidenceProps } from "./EntryEvidence";
-import { type EntryRef, kindLabel } from "./learning-entry";
+import { entryIcon, entryLabel, type EntryRef } from "./learning-entry";
 import { countQuestionStatuses, distinctQuestions } from "./question-status";
 import { QuestionStatusSummary } from "./QuestionStatusSummary";
 
-/** A competency or a piece of learning material, as its level shows it. */
+/** An outcome, an activity or a resource of Learning, as its level shows it. */
 export interface LearningEntryView extends EntryRef {
 	summary: string;
 	/** Only a competency has them. */
@@ -40,10 +40,17 @@ export interface LearningEntryView extends EntryRef {
 	color: string | null;
 	/** An archived one still opens, because earlier Checks and Findings name it. */
 	archived: boolean;
-	/** The learning material of a competency, in its order. */
-	material: readonly EntryRef[];
-	/** The competencies that a piece of learning material develops. */
-	competencies: readonly EntryRef[];
+	/** How a person notices that an activity worked. */
+	doneWhen: string | null;
+	/** About how long an activity takes. */
+	minutes: number | null;
+	/** What it helps with: the competencies of a learning outcome, or what an activity is for. */
+	helpsWith: readonly EntryRef[];
+	/**
+	 * The activities and resources that help with it, in the order of the workspace. A competency
+	 * also has those of its learning outcomes.
+	 */
+	helpedBy: readonly EntryRef[];
 }
 
 export type LearningEntryLevelProps = EntryEvidenceProps & {
@@ -55,34 +62,39 @@ export type LearningEntryLevelProps = EntryEvidenceProps & {
 	 * that succeeded: an entry of an earlier read is not shown while a read runs or after one failed.
 	 */
 	entry?: LearningEntryView;
-	/** The text of the entry, as Learning shows it. A competency can have none. */
+	/**
+	 * The text of the entry as Learning shows it, or the link to where a resource is. An outcome can
+	 * have none.
+	 */
 	page?: ReactNode;
-	/** The link that opens another competency or piece of material in this drawer, without its text. */
-	entryLink: (ref: EntryRef) => ReactElement;
+	/** The link that opens another entry in this drawer, without its text. */
+	entryLink: (key: string) => ReactElement;
 	state: LoadState;
 };
 
-const materialIcon = (kind: string) => (kind === "PRACTICE" ? PracticeIcon : BookOpenIcon);
-
-function markOf({ kind, icon, color }: LearningEntryView) {
-	if (kind === "COMPETENCY") {
-		const { Icon, pill } = getGroupVisual(icon, color);
+function markOf(entry: LearningEntryView) {
+	if (entry.type === "COMPETENCY") {
+		const { Icon, pill } = getGroupVisual(entry.icon, entry.color);
 		return { Icon, ink: groupInk(pill) };
 	}
-	return { Icon: materialIcon(kind), ink: "text-muted-foreground" };
+	return { Icon: entryIcon(entry), ink: "text-muted-foreground" };
 }
 
-function MaterialList({
-	material,
+function EntryList({
+	entries,
 	entryLink,
-}: Pick<LearningEntryView, "material"> & Pick<LearningEntryLevelProps, "entryLink">) {
+	...props
+}: {
+	entries: readonly EntryRef[];
+	"aria-label": string;
+} & Pick<LearningEntryLevelProps, "entryLink">) {
 	return (
-		<ItemGroup variant="outline" render={<ul aria-label="Learning material" />}>
-			{material.map((ref) => {
-				const Icon = materialIcon(ref.kind);
+		<ItemGroup variant="outline" render={<ul {...props} />}>
+			{entries.map((ref) => {
+				const Icon = entryIcon(ref);
 				return (
 					<li key={ref.key}>
-						<Item render={entryLink(ref)} variant="row" size="sm">
+						<Item render={entryLink(ref.key)} variant="row" size="sm">
 							<ItemMedia variant="icon">
 								<Icon aria-hidden />
 							</ItemMedia>
@@ -90,7 +102,7 @@ function MaterialList({
 								<ItemTitle>{ref.name}</ItemTitle>
 							</ItemContent>
 							<ItemActions>
-								<span className="text-xs text-muted-foreground">{kindLabel(ref.kind)}</span>
+								<span className="text-xs text-muted-foreground">{entryLabel(ref)}</span>
 							</ItemActions>
 						</Item>
 					</li>
@@ -100,10 +112,113 @@ function MaterialList({
 	);
 }
 
+/** What the entry helps with. In the body, so that many links scroll and leave the header short. */
+function HelpsWith({
+	entry: { kind, helpsWith },
+	entryLink,
+}: { entry: LearningEntryView } & Pick<LearningEntryLevelProps, "entryLink">) {
+	return (
+		<p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+			<span className="text-muted-foreground">{kind === "OUTCOME" ? "Part of" : "Helps with"}</span>
+			{helpsWith.map((ref, index) => (
+				<span key={ref.key}>
+					<InlineLink render={entryLink(ref.key)} tone="prose">
+						{ref.name}
+					</InlineLink>
+					{index < helpsWith.length - 1 && ","}
+				</span>
+			))}
+		</p>
+	);
+}
+
+interface BodyProps extends Pick<LearningEntryLevelProps, "page" | "entryLink"> {
+	entry: LearningEntryView;
+	evidence: EntryEvidenceProps;
+	/** The first heading of the body, as a place for focus after a failed read loads. */
+	headingRef: Ref<HTMLHeadingElement>;
+}
+
+/** Reviews can ask about an activity or a resource, and mostly do not. Then nothing is missing. */
+const hasEvidence = ({ questions, findings }: EntryEvidenceProps) =>
+	questions.length > 0 || findings.count > 0;
+
+function OutcomeBody({ entry: { helpedBy }, page, entryLink, evidence, headingRef }: BodyProps) {
+	const hasOutcomes = evidence.outcomes !== undefined && evidence.outcomes.length > 0;
+	return (
+		<>
+			{hasOutcomes && (
+				<Section title="Learning outcomes" headingRef={headingRef}>
+					<OutcomeList evidence={evidence} entryLink={entryLink} />
+				</Section>
+			)}
+			<EntryEvidence {...evidence} questionsRef={hasOutcomes ? undefined : headingRef} />
+			<Section title="Try this">
+				{helpedBy.length === 0 ? (
+					<p className="text-sm text-muted-foreground">No activities or resources yet.</p>
+				) : (
+					<EntryList aria-label="Try this" entries={helpedBy} entryLink={entryLink} />
+				)}
+			</Section>
+			{page !== undefined && <Section title="About">{page}</Section>}
+		</>
+	);
+}
+
+function ActivityBody({
+	entry: { doneWhen, helpedBy },
+	page,
+	entryLink,
+	evidence,
+	headingRef,
+}: BodyProps) {
+	return (
+		<>
+			{page !== undefined && (
+				<Section title="What to do" headingRef={headingRef}>
+					{page}
+				</Section>
+			)}
+			{doneWhen !== null && (
+				<Section title="Done when" headingRef={page === undefined ? headingRef : undefined}>
+					<p className="max-w-2xl text-sm">{doneWhen}</p>
+				</Section>
+			)}
+			{helpedBy.length > 0 && (
+				<Section title="What helps">
+					<EntryList aria-label="What helps" entries={helpedBy} entryLink={entryLink} />
+				</Section>
+			)}
+			{hasEvidence(evidence) && <EntryEvidence {...evidence} />}
+		</>
+	);
+}
+
+function ResourceBody({ page, evidence, headingRef }: BodyProps) {
+	const asked = hasEvidence(evidence);
+	return (
+		<>
+			{asked && <EntryEvidence {...evidence} questionsRef={headingRef} />}
+			{page !== undefined && (
+				<Section title="About" headingRef={asked ? undefined : headingRef}>
+					{page}
+				</Section>
+			)}
+		</>
+	);
+}
+
+const BODIES: Record<string, (props: BodyProps) => ReactElement> = {
+	OUTCOME: OutcomeBody,
+	ACTIVITY: ActivityBody,
+	RESOURCE: ResourceBody,
+};
+
 /**
- * One competency or one piece of learning material, such as a practice, with what Reviews say
- * about it: its questions, each with its Checks, then its Findings, then what to read. The same
- * level serves each kind. It collects and adds nothing up: only a question has a status.
+ * One outcome, activity or resource of Learning, with what Reviews say about it. An outcome starts
+ * with its questions, its Checks and its Findings, and then offers what to try. An activity starts
+ * with what to do. The level collects and adds nothing up: only a question has a status, and no mark
+ * says that somebody reached an outcome.
  */
 export function LearningEntryLevel({
 	nested,
@@ -114,8 +229,8 @@ export function LearningEntryLevel({
 	state,
 	...evidence
 }: LearningEntryLevelProps) {
-	const questions = useRef<HTMLHeadingElement>(null);
-	const retryRef = useFocusOnLeave(questions);
+	const firstHeading = useRef<HTMLHeadingElement>(null);
+	const retryRef = useFocusOnLeave(firstHeading);
 	const loading = state.status === "loading";
 	// A failure can be a refusal, and a read that runs can be for another workspace. So the name, the
 	// summary and the counts of an earlier read show only beside a read that succeeded.
@@ -128,7 +243,7 @@ export function LearningEntryLevel({
 	let body: ReactNode;
 	if (loading) {
 		body = (
-			<LoadingRegion label="Loading questions and Findings">
+			<LoadingRegion label="Loading this page">
 				<div className="flex flex-col gap-3">
 					<Skeleton className="h-6 w-32" />
 					<Skeleton className="h-11 w-full" />
@@ -147,33 +262,17 @@ export function LearningEntryLevel({
 			/>
 		);
 	} else {
+		const Body = BODIES[entry.kind] ?? ResourceBody;
 		body = (
 			<>
-				{/* In the body, so that many competencies scroll with it and leave the header short. */}
-				{entry.competencies.length > 0 && (
-					<p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-						<span className="text-muted-foreground">Part of</span>
-						{entry.competencies.map((ref, index) => (
-							<span key={ref.key}>
-								<InlineLink render={entryLink(ref)} tone="prose">
-									{ref.name}
-								</InlineLink>
-								{index < entry.competencies.length - 1 && ","}
-							</span>
-						))}
-					</p>
-				)}
-				<EntryEvidence {...evidence} questionsRef={questions} />
-				{entry.kind === "COMPETENCY" && (
-					<Section title="Learning material">
-						{entry.material.length === 0 ? (
-							<p className="text-sm text-muted-foreground">No learning material yet.</p>
-						) : (
-							<MaterialList material={entry.material} entryLink={entryLink} />
-						)}
-					</Section>
-				)}
-				{page !== undefined && <Section title="Guide">{page}</Section>}
+				{entry.helpsWith.length > 0 && <HelpsWith entry={entry} entryLink={entryLink} />}
+				<Body
+					entry={entry}
+					page={page}
+					entryLink={entryLink}
+					evidence={evidence}
+					headingRef={firstHeading}
+				/>
 			</>
 		);
 	}
@@ -183,7 +282,7 @@ export function LearningEntryLevel({
 			<LevelHeader
 				nested={nested}
 				path={path}
-				current={entry === undefined ? "Learning" : kindLabel(entry.kind)}
+				current={entry === undefined ? "Learning" : entryLabel(entry)}
 				loading={loading}
 				title={entry?.name}
 				mark={
@@ -192,10 +291,21 @@ export function LearningEntryLevel({
 					)
 				}
 				chips={
-					entry?.archived === true && (
-						<span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-							<ArchiveIcon aria-hidden className="size-3.5 shrink-0" />A workspace admin archived
-							this.
+					entry !== undefined &&
+					(entry.archived || entry.minutes !== null) && (
+						<span className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+							{entry.minutes !== null && (
+								<span className="inline-flex items-center gap-1.5">
+									<ClockIcon aria-hidden className="size-3.5 shrink-0" />
+									About {countOf(entry.minutes, "minute", "minutes")}
+								</span>
+							)}
+							{entry.archived && (
+								<span className="inline-flex items-center gap-1.5">
+									<ArchiveIcon aria-hidden className="size-3.5 shrink-0" />A workspace admin
+									archived this.
+								</span>
+							)}
 						</span>
 					)
 				}

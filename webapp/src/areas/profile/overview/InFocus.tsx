@@ -8,19 +8,29 @@ import {
 	PlusIcon,
 	TargetIcon,
 } from "lucide-react";
-import { type ReactElement, type RefObject, useRef } from "react";
+import { type ComponentProps, type ReactElement, type RefObject, useRef, useState } from "react";
+
+import { cn } from "cn";
 
 import { Section } from "@/components/patterns/page/Section";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import {
+	Command,
+	CommandEmpty,
+	CommandGroup,
+	CommandInput,
+	CommandItem,
+	CommandItemIcon,
+	CommandItemText,
+	CommandList,
+} from "@/components/ui/command";
+import {
 	DropdownMenu,
 	DropdownMenuContent,
 	DropdownMenuGroup,
 	DropdownMenuItem,
-	DropdownMenuLabel,
-	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { InlineLink } from "@/components/ui/inline-link";
@@ -34,25 +44,43 @@ import {
 	ItemTitle,
 } from "@/components/ui/item";
 import { LoadingRegion } from "@/components/ui/loading-region";
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getGroupVisual, groupInk } from "@/domain/learning/group-visuals";
 import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import type { LoadState } from "@/lib/panel-state";
+import { andList } from "@/lib/text";
 
+import { entryIcon, type EntryRef } from "@/domain/learning/learning-entry";
 import { countQuestionStatuses, type OwnQuestion } from "@/domain/learning/question-status";
 import { QuestionStatusCountList } from "@/domain/learning/QuestionStatusCountList";
 
-/** A competency as a row of the section names it. */
-export interface FocusCompetency {
+/** A competency or a learning outcome, as a row of the section names it. */
+export interface FocusOutcome {
+	key: string;
+	type: "COMPETENCY" | "LEARNING_OUTCOME";
+	name: string;
+	/** Only a competency has them. */
+	icon: string | null;
+	color: string | null;
+	/** The competencies of a learning outcome, by name. Empty for one that is no longer in use. */
+	partOf: readonly string[];
+}
+
+/** A competency that the reader can choose, with its learning outcomes. */
+export interface FocusChoice {
 	key: string;
 	name: string;
 	icon: string | null;
 	color: string | null;
+	/** It is in focus already, so it cannot be chosen again. */
+	inFocus: boolean;
+	outcomes: readonly { key: string; name: string; inFocus: boolean }[];
 }
 
 /**
- * One thing that the reader chose to work on: a competency, a goal in their own words, or a
- * competency with such a goal.
+ * One thing that the reader chose to work on: a competency or a learning outcome, a goal in their
+ * own words, or an outcome with such a goal.
  */
 export type FocusItem = {
 	id: string;
@@ -60,36 +88,109 @@ export type FocusItem = {
 	startedBy: "PERSON" | "HEPHAESTUS";
 } & (
 	| {
-			competency: FocusCompetency;
-			/** The goal for this competency, if the reader set one. */
+			outcome: FocusOutcome;
+			/** The goal for this outcome, if the reader set one. */
 			words?: string;
 	  }
-	| { competency?: undefined; words: string }
+	| { outcome?: undefined; words: string }
 );
 
 export interface InFocusProps {
 	/** What is in focus now, in the order in which the reader added it. */
 	items: readonly FocusItem[];
-	/** The competencies that the reader can still add, in the order of the workspace. */
-	choices: readonly FocusCompetency[];
-	/** The link that opens a competency, without its text. */
-	competencyLink: (key: string) => ReactElement;
+	/** Every competency of the workspace in its order, each with its learning outcomes. */
+	choices: readonly FocusChoice[];
+	/** The link that opens an outcome, an activity or a resource, without its text. */
+	entryLink: (key: string) => ReactElement;
 	/** The link to every goal, also one that is reached or no longer in use, without its text. */
 	goalsLink: ReactElement;
 	/**
-	 * The questions of each competency by its key, from the read of all competencies. Development
+	 * The questions of each outcome by its key, from the read of all competencies. Development
 	 * areas counts from the same read, so the two sections cannot show different counts. Absent while
 	 * that read loads or after it failed: a row then shows no counts, and the goals stay in use.
 	 */
 	questions?: ReadonlyMap<string, readonly OwnQuestion[]>;
+	/** One activity or resource to try next for an outcome, by the key of the outcome. */
+	tryNext?: ReadonlyMap<string, EntryRef>;
 	/** The change in flight: a new entry, or a change to the item with this ID. No other change starts. */
 	pending?: "adding" | { id: string };
-	onChoose: (competencyKey: string) => void;
-	/** Opens the form for the goal of an item. Without an item, for a new goal without a competency. */
+	onChoose: (outcomeKey: string) => void;
+	/** Opens the form for the goal of an item. Without an item, for a new goal without an outcome. */
 	onWriteGoal: (item?: FocusItem) => void;
 	onReached: (item: FocusItem) => void;
 	onRemove: (item: FocusItem) => void;
 	state: LoadState;
+}
+
+const canChoose = (choices: readonly FocusChoice[]) =>
+	choices.some(({ inFocus, outcomes }) => !inFocus || outcomes.some((outcome) => !outcome.inFocus));
+
+const OutcomeIcon = entryIcon({ kind: "OUTCOME", type: "LEARNING_OUTCOME" });
+
+function ChoiceItem({
+	name,
+	inFocus,
+	icon,
+	...props
+}: {
+	name: string;
+	inFocus: boolean;
+	icon: ReactElement;
+} & Pick<ComponentProps<typeof CommandItem>, "value" | "keywords" | "className" | "onSelect">) {
+	return (
+		<CommandItem
+			disabled={inFocus}
+			data-agent-confirm={`Adds ${name} to what you have in focus.`}
+			{...props}
+		>
+			<CommandItemIcon>{icon}</CommandItemIcon>
+			<CommandItemText className="whitespace-normal">{name}</CommandItemText>
+			{inFocus && <span className="shrink-0 text-xs text-muted-foreground">In focus</span>}
+		</CommandItem>
+	);
+}
+
+/** Each competency with its learning outcomes under it, and a search over both. */
+function Choices({ choices, onChoose }: Pick<InFocusProps, "choices" | "onChoose">) {
+	return (
+		<Command filter="contains">
+			<CommandInput
+				aria-label="Search competencies and learning outcomes"
+				placeholder="Search competencies and outcomes…"
+			/>
+			<CommandEmpty>Nothing matches your search.</CommandEmpty>
+			<CommandList>
+				{choices.map((competency) => {
+					const { Icon, pill } = getGroupVisual(competency.icon, competency.color);
+					return (
+						<CommandGroup key={competency.key} aria-label={competency.name}>
+							<ChoiceItem
+								value={competency.key}
+								name={competency.name}
+								inFocus={competency.inFocus}
+								icon={<Icon aria-hidden className={cn("size-4", groupInk(pill))} />}
+								onSelect={() => onChoose(competency.key)}
+							/>
+							{competency.outcomes.map((outcome) => (
+								<ChoiceItem
+									key={outcome.key}
+									// A learning outcome can stand under two competencies.
+									value={JSON.stringify([competency.key, outcome.key])}
+									name={outcome.name}
+									// The name of a competency also finds what belongs to it.
+									keywords={[competency.name]}
+									inFocus={outcome.inFocus}
+									icon={<OutcomeIcon aria-hidden className="size-4" />}
+									className="ms-6"
+									onSelect={() => onChoose(outcome.key)}
+								/>
+							))}
+						</CommandGroup>
+					);
+				})}
+			</CommandList>
+		</Command>
+	);
 }
 
 function AddToFocus({
@@ -98,54 +199,57 @@ function AddToFocus({
 	onChoose,
 	onWriteGoal,
 }: Pick<InFocusProps, "choices" | "pending" | "onChoose" | "onWriteGoal">) {
+	const [open, setOpen] = useState(false);
+	const busy = {
+		pending: pending === "adding",
+		disabled: pending !== undefined,
+		focusableWhenDisabled: true,
+	};
+	if (!canChoose(choices)) {
+		return (
+			<Button variant="outline" size="sm" {...busy} onClick={() => onWriteGoal()}>
+				<PlusIcon data-icon="inline-start" aria-hidden />
+				Add a goal
+			</Button>
+		);
+	}
 	return (
-		<DropdownMenu>
-			{/* The trigger opens on an arrow key by its own `disabled`, not by that of its button. */}
-			<DropdownMenuTrigger
-				disabled={pending !== undefined}
+		<Popover open={open} onOpenChange={setOpen}>
+			{/* The trigger opens by its own `disabled`, not by that of its button. */}
+			<PopoverTrigger
+				disabled={busy.disabled}
 				focusableWhenDisabled
-				render={
-					<Button
-						variant="outline"
-						size="sm"
-						pending={pending === "adding"}
-						disabled={pending !== undefined}
-						focusableWhenDisabled
-					/>
-				}
+				render={<Button variant="outline" size="sm" {...busy} />}
 			>
 				<PlusIcon data-icon="inline-start" aria-hidden />
 				Add to focus
-			</DropdownMenuTrigger>
-			<DropdownMenuContent align="end">
-				{choices.length > 0 && (
-					<>
-						<DropdownMenuGroup>
-							<DropdownMenuLabel>A competency</DropdownMenuLabel>
-							{choices.map(({ key, name, icon, color }) => {
-								const { Icon, pill } = getGroupVisual(icon, color);
-								return (
-									<DropdownMenuItem
-										key={key}
-										onSelect={() => onChoose(key)}
-										data-agent-confirm={`Adds ${name} to what you have in focus.`}
-									>
-										<Icon aria-hidden className={groupInk(pill)} />
-										{name}
-									</DropdownMenuItem>
-								);
-							})}
-						</DropdownMenuGroup>
-						<DropdownMenuSeparator />
-					</>
-				)}
-				<DropdownMenuGroup>
-					<DropdownMenuItem onSelect={() => onWriteGoal()}>
-						<PencilLineIcon aria-hidden />A goal in your own words
-					</DropdownMenuItem>
-				</DropdownMenuGroup>
-			</DropdownMenuContent>
-		</DropdownMenu>
+			</PopoverTrigger>
+			<PopoverContent align="end" className="w-96 gap-0 p-0">
+				<PopoverTitle className="sr-only">Add to focus</PopoverTitle>
+				<Choices
+					choices={choices}
+					onChoose={(key) => {
+						setOpen(false);
+						onChoose(key);
+					}}
+				/>
+				{/* Outside the list, so that a search never hides it. */}
+				<div className="border-t p-1.5">
+					<Button
+						variant="ghost"
+						size="sm"
+						className="w-full justify-start"
+						onClick={() => {
+							setOpen(false);
+							onWriteGoal();
+						}}
+					>
+						<PencilLineIcon data-icon="inline-start" aria-hidden />
+						Write a goal in your own words
+					</Button>
+				</div>
+			</PopoverContent>
+		</Popover>
 	);
 }
 
@@ -172,7 +276,7 @@ function ItemMenu({
 						pending={pending}
 						disabled={disabled}
 						focusableWhenDisabled
-						aria-label={`Actions for ${item.competency === undefined ? item.words : item.competency.name}`}
+						aria-label={`Actions for ${item.outcome === undefined ? item.words : item.outcome.name}`}
 					/>
 				}
 			>
@@ -180,6 +284,13 @@ function ItemMenu({
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="end">
 				<DropdownMenuGroup>
+					{/* The row of a competency offers this in its line. A learning outcome already says what. */}
+					{item.outcome?.type === "LEARNING_OUTCOME" && item.words === undefined && (
+						<DropdownMenuItem onSelect={() => onWriteGoal(item)}>
+							<PencilLineIcon aria-hidden />
+							Add a goal in your own words
+						</DropdownMenuItem>
+					)}
 					{item.words !== undefined && (
 						<>
 							<DropdownMenuItem onSelect={() => onWriteGoal(item)}>
@@ -214,15 +325,16 @@ const STARTED_BY_HEPHAESTUS = "Hephaestus started this goal after you agreed.";
 function FocusRow({
 	item,
 	heading,
-	competencyLink,
+	entryLink,
 	questions,
+	tryNext,
 	pending,
 	onWriteGoal,
 	onReached,
 	onRemove,
 }: { item: FocusItem; heading: RefObject<HTMLElement | null> } & Pick<
 	InFocusProps,
-	"competencyLink" | "questions" | "pending" | "onWriteGoal" | "onReached" | "onRemove"
+	"entryLink" | "questions" | "tryNext" | "pending" | "onWriteGoal" | "onReached" | "onRemove"
 >) {
 	// A goal that is reached or removed leaves the list with the button that had focus.
 	const leaveRef = useFocusOnLeave(heading);
@@ -239,7 +351,7 @@ function FocusRow({
 		</ItemActions>
 	);
 	const written = item.startedBy === "HEPHAESTUS" && item.words !== undefined;
-	if (item.competency === undefined) {
+	if (item.outcome === undefined) {
 		return (
 			<Item ref={leaveRef} render={<li />} variant="row">
 				<ItemMedia variant="icon">
@@ -253,21 +365,42 @@ function FocusRow({
 			</Item>
 		);
 	}
-	const { key, name, icon, color } = item.competency;
+	const { key, type, name, icon, color, partOf } = item.outcome;
+	const isCompetency = type === "COMPETENCY";
 	const { Icon, pill } = getGroupVisual(icon, color);
 	const asked = questions?.get(key) ?? [];
+	const next = tryNext?.get(key);
 	return (
 		<Item ref={leaveRef} render={<li />} variant="row">
 			<ItemMedia variant="icon">
-				<Icon aria-hidden className={groupInk(pill)} />
+				{isCompetency ? (
+					<Icon aria-hidden className={groupInk(pill)} />
+				) : (
+					<OutcomeIcon aria-hidden />
+				)}
 			</ItemMedia>
 			<ItemContent className="basis-56">
 				<ItemTitle>
-					<InlineLink render={competencyLink(key)} tone="inherit">
+					<InlineLink render={entryLink(key)} tone="inherit">
 						{name}
 					</InlineLink>
 				</ItemTitle>
-				{item.words === undefined ? (
+				{!isCompetency && (
+					<ItemDescription>
+						{partOf.length === 0
+							? "Learning outcome"
+							: `Learning outcome of ${andList.format(partOf)}`}
+					</ItemDescription>
+				)}
+				{item.words !== undefined && (
+					<ItemDescription className="wrap-anywhere text-foreground">
+						{item.words}
+						{written && (
+							<span className="block text-muted-foreground">{STARTED_BY_HEPHAESTUS}</span>
+						)}
+					</ItemDescription>
+				)}
+				{item.words === undefined && isCompetency && (
 					<ItemDescription>
 						No goal yet.{" "}
 						<Button
@@ -280,12 +413,13 @@ function FocusRow({
 							Add a goal
 						</Button>
 					</ItemDescription>
-				) : (
-					<ItemDescription className="wrap-anywhere text-foreground">
-						{item.words}
-						{written && (
-							<span className="block text-muted-foreground">{STARTED_BY_HEPHAESTUS}</span>
-						)}
+				)}
+				{next !== undefined && (
+					<ItemDescription>
+						Try this:{" "}
+						<InlineLink render={entryLink(next.key)} tone="prose">
+							{next.name}
+						</InlineLink>
 					</ItemDescription>
 				)}
 			</ItemContent>
@@ -303,15 +437,16 @@ function FocusRow({
 }
 
 /**
- * The second section of the Profile: the competencies that the reader chose to work on, each with
- * their goal in their own words if they set one, and the goals that name no competency.
+ * The second section of the Profile: the competencies and learning outcomes that the reader chose to
+ * work on, each with their goal in their own words if they set one, and the goals that name neither.
  */
 export function InFocus({
 	items,
 	choices,
-	competencyLink,
+	entryLink,
 	goalsLink,
 	questions,
+	tryNext,
 	pending,
 	onChoose,
 	onWriteGoal,
@@ -341,7 +476,7 @@ export function InFocus({
 			size="lg"
 			title="In focus"
 			headingRef={heading}
-			description="What you chose to work on. Hephaestus keeps your goals in mind when it talks with you. A goal without a competency goes with you to each workspace."
+			description="What you chose to work on. Hephaestus keeps your goals in mind when it talks with you. A goal that names no competency or outcome goes with you to each workspace."
 			// While nothing is in focus, the empty state holds the button.
 			actions={ready && items.length > 0 ? add : undefined}
 		>
@@ -375,8 +510,8 @@ export function InFocus({
 						icon={<TargetIcon />}
 						title="Nothing in focus"
 						description={
-							choices.length > 0
-								? "Choose a competency that you want to get better at, or write a goal in your own words."
+							canChoose(choices)
+								? "Choose a competency or a learning outcome that you want to get better at, or write a goal in your own words."
 								: "Write a goal in your own words."
 						}
 						action={add}
@@ -392,8 +527,9 @@ export function InFocus({
 								key={item.id}
 								item={item}
 								heading={heading}
-								competencyLink={competencyLink}
+								entryLink={entryLink}
 								questions={questions}
+								tryNext={tryNext}
 								pending={pending}
 								onWriteGoal={onWriteGoal}
 								onReached={onReached}

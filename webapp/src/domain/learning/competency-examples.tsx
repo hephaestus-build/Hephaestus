@@ -76,6 +76,18 @@ export const competencies: CompetencyEvidence<OwnQuestion>[] = [
 		icon: null,
 		color: "blue",
 		questions: packagingQuestions,
+		outcomes: [
+			{
+				key: "scope-one-concern",
+				name: "I can keep a pull request to one concern",
+				questions: [oneConcern, oneSitting],
+			},
+			{
+				key: "explain-the-change",
+				name: "I can explain what changed and why",
+				questions: [saysWhy, linkedIssue],
+			},
+		],
 	},
 	{
 		key: "testing-your-changes",
@@ -84,6 +96,14 @@ export const competencies: CompetencyEvidence<OwnQuestion>[] = [
 		icon: null,
 		color: "emerald",
 		questions: [testsCoverChange, testFailsWithoutChange],
+		outcomes: [
+			{
+				key: "failing-test-first",
+				name: "I can write a test that fails without my change",
+				questions: [testFailsWithoutChange],
+			},
+			{ key: "choose-test-level", name: "I can choose the cheapest test", questions: [] },
+		],
 	},
 	{
 		key: "acting-on-review-feedback",
@@ -92,6 +112,7 @@ export const competencies: CompetencyEvidence<OwnQuestion>[] = [
 		icon: null,
 		color: "violet",
 		questions: [threadsAnswered, oneConcern],
+		outcomes: [],
 	},
 	{
 		key: "inviting-different-views",
@@ -100,8 +121,20 @@ export const competencies: CompetencyEvidence<OwnQuestion>[] = [
 		icon: null,
 		color: "amber",
 		questions: [],
+		outcomes: [
+			{ key: "ask-who-disagrees", name: "I can ask who sees it differently", questions: [] },
+		],
 	},
 ];
+
+/** The same competencies before the first review. */
+export const withoutQuestions: CompetencyEvidence<OwnQuestion>[] = competencies.map(
+	(competency) => ({
+		...competency,
+		questions: [],
+		outcomes: competency.outcomes.map((outcome) => ({ ...outcome, questions: [] })),
+	}),
+);
 
 /** How many Checks of everyone answered each question. */
 const CHECKS_OF_EVERYONE: Record<string, number> = {
@@ -123,42 +156,97 @@ export const forEveryone = (questions: readonly OwnQuestion[]): CountedQuestion[
 	);
 
 export const competenciesOfEveryone: CompetencyEvidence<CountedQuestion>[] = competencies.map(
-	(competency) => ({ ...competency, questions: forEveryone(competency.questions) }),
+	(competency) => ({
+		...competency,
+		questions: forEveryone(competency.questions),
+		outcomes: competency.outcomes.map((outcome) => ({
+			...outcome,
+			questions: forEveryone(outcome.questions),
+		})),
+	}),
 );
 
 const packagingRef: EntryRef = {
 	key: "packaging-work-for-review",
-	kind: "COMPETENCY",
+	kind: "OUTCOME",
+	type: "COMPETENCY",
 	name: "Packaging work for review",
 };
 
-export const packaging: LearningEntryView = {
-	...packagingRef,
-	summary: "Hand over a change that a reviewer can read, place and decide on.",
-	icon: null,
-	color: "blue",
-	archived: false,
-	material: [
-		{ key: "scope-the-change", kind: "PRACTICE", name: "Scope the change to one concern" },
-		{ key: "describe-the-change", kind: "PRACTICE", name: "Describe what changed and why" },
-		{ key: "team-review-guideline", kind: "GUIDELINE", name: "How we review in this team" },
-	],
-	competencies: [],
+const oneConcernRef: EntryRef = {
+	key: "scope-one-concern",
+	kind: "OUTCOME",
+	type: "LEARNING_OUTCOME",
+	name: "I can keep a pull request to one concern",
 };
 
-export const scopeTheChange: LearningEntryView = {
+export const splitRef: EntryRef = {
+	key: "split-a-pull-request",
+	kind: "ACTIVITY",
+	type: null,
+	name: "Split your next pull request before you ask for a review",
+};
+
+const scopeRef: EntryRef = {
 	key: "scope-the-change",
-	kind: "PRACTICE",
+	kind: "RESOURCE",
+	type: "PRACTICE",
 	name: "Scope the change to one concern",
-	summary: "One pull request does one thing, so that a reviewer follows one intention.",
+};
+
+/** The fields that an entry of another kind has. */
+const none = {
 	icon: null,
 	color: null,
 	archived: false,
-	material: [],
-	competencies: [
-		packagingRef,
-		{ key: "acting-on-review-feedback", kind: "COMPETENCY", name: "Acting on review feedback" },
+	doneWhen: null,
+	minutes: null,
+	helpsWith: [],
+	helpedBy: [],
+} satisfies Partial<LearningEntryView>;
+
+export const packaging: LearningEntryView = {
+	...none,
+	...packagingRef,
+	summary: "Hand over a change that a reviewer can read, place and decide on.",
+	color: "blue",
+	helpedBy: [
+		splitRef,
+		scopeRef,
+		{ key: "how-we-review", kind: "RESOURCE", type: "GUIDE", name: "How we review in this team" },
+		// A type that this build does not know.
+		{
+			key: "a-split-change",
+			kind: "RESOURCE",
+			type: "WORKED_EXAMPLE",
+			name: "A large change in four parts",
+		},
 	],
+};
+
+export const scopeOneConcern: LearningEntryView = {
+	...none,
+	...oneConcernRef,
+	summary: "A reviewer follows one intention from the title to the last file.",
+	helpsWith: [packagingRef],
+	helpedBy: [splitRef, scopeRef],
+};
+
+export const splitAPullRequest: LearningEntryView = {
+	...none,
+	...splitRef,
+	summary: "Find the second intention in a change of your own, and give it its own pull request.",
+	doneWhen: "You can say what each pull request does in one sentence without the word “and”.",
+	minutes: 20,
+	helpsWith: [oneConcernRef],
+	helpedBy: [scopeRef],
+};
+
+export const scopeTheChange: LearningEntryView = {
+	...none,
+	...scopeRef,
+	summary: "One pull request does one thing, so that a reviewer follows one intention.",
+	helpsWith: [oneConcernRef, splitRef],
 };
 
 const CHECKS = [

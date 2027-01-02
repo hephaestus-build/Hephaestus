@@ -929,7 +929,7 @@ Keep its meaning unknown instead of choosing a known status as a fallback.
 ### The status of a question
 
 Only a question has a status, because only answers to the same question compare.
-A competency, a practice and a page collect questions. They show how many of their questions have each status.
+A competency, a learning outcome, a practice and a page collect questions. They show how many of their questions have each status.
 Use `QuestionStatusRing` and `QuestionStatusCountList` for that. Never add the statuses up to one status or one figure.
 
 A screen that shows the work of everyone shows counts of Checks and never a status.
@@ -953,8 +953,19 @@ A status that this build does not name counts as Unknown in the ring and in the 
 Draw a ring of shares with `ShareRing`. It is a picture only, so the same numbers stand beside it as text.
 
 A question without a clear change shows no change. Do not write "no change" in its place.
-One level shows a competency, a practice and each later kind of learning material: `LearningEntryLevel`.
-A screen says "Competency" or "Practice". It never says "learning entry".
+
+### An outcome, an activity and a resource
+
+One level shows each entry of Learning: `LearningEntryLevel`.
+A screen names an entry by its type, such as "Competency" or "Practice". Take the name and the icon from `learning-entry.ts`. Do not write "learning entry".
+
+- An outcome starts with its questions. Then "Try this" offers activities and resources, in the order of the workspace.
+- An activity starts with what to do, and then says how a person notices that it worked.
+- An activity or a resource without a question or a Finding says nothing about Reviews. Nothing is missing there.
+
+The learning outcomes of a competency stand under it, in the list and in its level.
+A learning outcome shows counts of questions. Do not mark it as reached, and do not show a share of outcomes that are done.
+A person can mark their own goal as reached. That says nothing about the outcome.
 
 ## Icons of concepts
 

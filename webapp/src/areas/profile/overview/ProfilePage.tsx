@@ -21,12 +21,16 @@ export interface ProfilePageProps {
 /**
  * The reader's own page about their learning. Each section loads and fails alone, because each
  * reads another part of the product: a failed read of the competencies leaves the feedback in view.
- * The counts of a competency come from one read for both sections that show them.
+ * The counts of an outcome come from one read for both sections that show them.
  */
 export function ProfilePage({ feedback, focus, areas, reader }: ProfilePageProps) {
 	const questions =
 		areas.state.status === "ready"
-			? new Map(areas.competencies.map((competency) => [competency.key, competency.questions]))
+			? new Map(
+					areas.competencies
+						.flatMap((competency) => [competency, ...competency.outcomes])
+						.map((outcome) => [outcome.key, outcome.questions]),
+				)
 			: undefined;
 	return (
 		<PageLayout key={readerKey("me", reader)}>

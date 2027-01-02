@@ -115,6 +115,13 @@ export function countedQuestion({
 	return { key, question, checks, [COUNTED]: true };
 }
 
+/** A learning outcome with the questions that say something about it. */
+export interface OutcomeEvidence<Q> {
+	key: string;
+	name: string;
+	questions: readonly Q[];
+}
+
 /**
  * What Reviews say about the questions of one place, in one of two shapes. The reader's own work
  * has statuses and can have open feedback cards. The work of everyone has counts and none of that,
@@ -124,10 +131,17 @@ export type ScopedEvidence = (
 	| {
 			scope: "me";
 			questions: readonly OwnQuestion[];
+			/** The learning outcomes of a competency. Their questions are in `questions` too. */
+			outcomes?: readonly OutcomeEvidence<OwnQuestion>[];
 			/** The reader's open feedback cards about this place, and the link to them, without its text. */
 			feedback?: { open: number; link: ReactElement };
 	  }
-	| { scope: "everyone"; questions: readonly CountedQuestion[]; feedback?: never }
+	| {
+			scope: "everyone";
+			questions: readonly CountedQuestion[];
+			outcomes?: readonly OutcomeEvidence<CountedQuestion>[];
+			feedback?: never;
+	  }
 ) & { reader: Reader };
 
 export type EvidenceScope = ScopedEvidence["scope"];

@@ -1,14 +1,18 @@
 import { describe, expect, it } from "vitest";
 
-import { kindLabel } from "./learning-entry";
+import { entryLabel } from "./learning-entry";
 
-describe("kindLabel", () => {
-	it("names the two kinds of today", () => {
-		expect(kindLabel("COMPETENCY")).toBe("Competency");
-		expect(kindLabel("PRACTICE")).toBe("Practice");
+describe("entryLabel", () => {
+	it.each([
+		[{ kind: "OUTCOME", type: "COMPETENCY" }, "Competency"],
+		[{ kind: "OUTCOME", type: "LEARNING_OUTCOME" }, "Learning outcome"],
+		[{ kind: "ACTIVITY", type: null }, "Activity"],
+		[{ kind: "RESOURCE", type: "PRACTICE" }, "Practice"],
+	])("names %o by its type, and an activity by its kind", (entry, label) => {
+		expect(entryLabel(entry)).toBe(label);
 	});
 
-	it("shows a kind that a newer server added by its name", () => {
-		expect(kindLabel("WORKED_EXAMPLE")).toBe("Worked example");
+	it("shows a type that a newer server added by its name", () => {
+		expect(entryLabel({ kind: "RESOURCE", type: "WORKED_EXAMPLE" })).toBe("Worked example");
 	});
 });

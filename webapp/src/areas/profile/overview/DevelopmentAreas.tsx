@@ -24,8 +24,8 @@ export interface DevelopmentAreasProps {
 	competencies: readonly CompetencyEvidence<OwnQuestion>[];
 	/** The questions that name no competency, and the link that opens them, without its text. */
 	other?: { questions: readonly OwnQuestion[]; link: ReactElement };
-	/** The link that opens a competency, without its text. */
-	competencyLink: (key: string) => ReactElement;
+	/** The link that opens a competency or a learning outcome, without its text. */
+	entryLink: (key: string) => ReactElement;
 	/** What is open over the page. */
 	open?: OpenRow;
 	state: LoadState;
@@ -33,14 +33,14 @@ export interface DevelopmentAreasProps {
 
 /**
  * The third section of the Profile: every competency of the workspace with what reviews say about
- * the reader's own work. The ring counts questions by status. A competency opens with its
- * questions and the Checks behind them.
+ * the reader's own work. The ring counts each question once, also one that a competency and its
+ * learning outcome share. A row opens with its questions, the Checks behind them and what to try.
  */
 export function DevelopmentAreas({
 	reader,
 	competencies,
 	other,
-	competencyLink,
+	entryLink,
 	open,
 	state,
 }: DevelopmentAreasProps) {
@@ -54,7 +54,7 @@ export function DevelopmentAreas({
 		<Section
 			size="lg"
 			title="Development areas"
-			description="What reviews say about your work, by competency. Open one to see its questions and the Checks behind them."
+			description="What reviews say about your work, by competency. Open a competency or a learning outcome to see the Checks behind it and what you can try."
 			headingRef={heading}
 		>
 			<div className="flex flex-col gap-4">
@@ -79,7 +79,7 @@ export function DevelopmentAreas({
 					reader={reader}
 					competencies={competencies}
 					other={other}
-					competencyLink={competencyLink}
+					entryLink={entryLink}
 					open={open}
 					state={state}
 					retryRef={retryRef}

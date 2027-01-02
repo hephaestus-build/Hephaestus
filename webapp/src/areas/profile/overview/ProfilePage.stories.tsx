@@ -3,14 +3,19 @@ import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
 import { useExampleCards } from "@/domain/feedback/feedback-card-examples";
-import { competencies, storyLink, storyReader } from "@/domain/learning/competency-examples";
+import {
+	competencies,
+	storyLink,
+	storyReader,
+	withoutQuestions,
+} from "@/domain/learning/competency-examples";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 import { precedes } from "@/test/dom";
 
 import type { FeedbackFromHephaestusProps, ProfileFeedbackTab } from "./FeedbackFromHephaestus";
-import { everyChoice, focusChoices, focusItems, goalsLink } from "./profile-examples";
+import { everyChoice, focusChoices, focusItems, goalsLink, tryNext } from "./profile-examples";
 import { ProfilePage, type ProfilePageProps } from "./ProfilePage";
 
 const feedback = {
@@ -23,8 +28,9 @@ const feedback = {
 const focus = {
 	items: focusItems,
 	choices: focusChoices,
-	competencyLink: storyLink,
+	entryLink: storyLink,
 	goalsLink,
+	tryNext,
 	onChoose: fn(),
 	onWriteGoal: fn(),
 	onReached: fn(),
@@ -32,7 +38,7 @@ const focus = {
 	state: { status: "ready" as const },
 };
 
-const areas = { competencies, competencyLink: storyLink, state: { status: "ready" as const } };
+const areas = { competencies, entryLink: storyLink, state: { status: "ready" as const } };
 
 const statuses = (row: HTMLElement) => within(row).getByRole("list", { name: /by status$/u });
 
@@ -132,11 +138,11 @@ export const AnotherReaderStartsAgain = meta.story({
 export const FirstVisit = meta.story({
 	render: (args) => <WithTabs {...args} />,
 	args: {
-		// Nothing is in focus, so every competency is a choice.
+		// Nothing is in focus, so every outcome is a choice.
 		focus: { ...focus, items: [], choices: everyChoice },
 		areas: {
 			...areas,
-			competencies: competencies.map((competency) => ({ ...competency, questions: [] })),
+			competencies: withoutQuestions,
 		},
 	},
 	play: async ({ canvas }) => {

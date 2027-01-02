@@ -6,6 +6,7 @@ import {
 	competencies,
 	storyLink,
 	storyReader,
+	withoutQuestions,
 } from "@/domain/learning/competency-examples";
 import { Stateful } from "@/stories/stateful";
 
@@ -17,13 +18,16 @@ const meta = preview.meta({
 	args: {
 		reader: storyReader,
 		competencies,
-		competencyLink: storyLink,
+		entryLink: storyLink,
 		state: { status: "ready" },
 	},
-	argTypes: { state: { control: false }, competencyLink: { control: false } },
+	argTypes: { state: { control: false }, entryLink: { control: false } },
 });
 
-/** The ring counts each question once, also a question that two competencies share. */
+/**
+ * The ring counts each question once, also a question that two competencies share, or that a
+ * competency shares with its learning outcome.
+ */
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
@@ -38,7 +42,8 @@ export const Default = meta.story({
 		).toStrictEqual(["1Needs attention", "2Mixed", "3Going well", "2Not enough yet"]);
 		await expect(
 			within(canvas.getByRole("list", { name: "Competencies" })).getAllByRole("link"),
-		).toHaveLength(4);
+			// Four competencies and their five learning outcomes.
+		).toHaveLength(9);
 	},
 });
 
@@ -55,7 +60,7 @@ export const WithOtherQuestions = meta.story({
  */
 export const NoQuestionsToShow = meta.story({
 	args: {
-		competencies: competencies.map((competency) => ({ ...competency, questions: [] })),
+		competencies: withoutQuestions,
 	},
 	play: async ({ canvas }) => {
 		await expect(

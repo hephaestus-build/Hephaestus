@@ -15,7 +15,11 @@ import {
 	oneConcern,
 	packaging,
 	packagingQuestions,
+	competencies,
+	competenciesOfEveryone,
+	scopeOneConcern,
 	scopeTheChange,
+	splitAPullRequest,
 	storyLink,
 	storyReader,
 } from "./competency-examples";
@@ -44,9 +48,10 @@ const meta = preview.meta({
 		scope: "me",
 		entry: packaging,
 		questions: packagingQuestions,
+		outcomes: competencies[0]?.outcomes,
 		renderChecks: (key) => <ExampleChecks questionKey={key} />,
 		findings: exampleFindings,
-		entryLink: ({ key }) => storyLink(key),
+		entryLink: storyLink,
 	},
 	argTypes: {
 		state: { control: false },
@@ -62,7 +67,7 @@ const meta = preview.meta({
 	tags: ["drawer-level"],
 });
 
-/** A competency for the reader: the questions with a status each, the Findings, and what to read. */
+/** A competency for the reader: its learning outcomes, the questions, the Findings, and what to try. */
 export const Competency = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
@@ -70,18 +75,26 @@ export const Competency = meta.story({
 		await expect(panel.getByText("Competency")).toBeVisible();
 		// The ring counts the questions. The competency itself has no status.
 		await expect(panel.getByText("5 questions")).toBeVisible();
+		const [all] = panel.getAllByRole("list", { name: "Questions by status" });
 		await expect(
-			within(panel.getByRole("list", { name: "Questions by status" }))
+			within(all ?? document.body)
 				.getAllByRole("listitem")
 				.map((item) => item.textContent),
 		).toStrictEqual(["1Needs attention", "1Mixed", "2Going well", "1Not enough yet"]);
-		await expect(panel.getByRole("heading", { name: "Findings (2)" })).toBeVisible();
-		const material = within(panel.getByRole("list", { name: "Learning material" }));
 		await expect(
-			material.getByRole("link", { name: /Scope the change to one concern/u }),
-		).toHaveAttribute("href", "#scope-the-change");
-		// A kind that this build does not know shows by its name.
-		await expect(material.getByText("Guideline")).toBeVisible();
+			within(panel.getByRole("list", { name: "Learning outcomes" })).getByRole("link", {
+				name: /^I can explain what changed/u,
+			}),
+		).toHaveAttribute("href", "#explain-the-change");
+		await expect(panel.getByRole("heading", { name: "Findings (2)" })).toBeVisible();
+		const toTry = within(panel.getByRole("list", { name: "Try this" }));
+		await expect(toTry.getByRole("link", { name: /^Split your next pull/u })).toHaveAttribute(
+			"href",
+			"#split-a-pull-request",
+		);
+		await expect(toTry.getByText("Activity")).toBeVisible();
+		// A type that this build does not know shows by its name.
+		await expect(toTry.getByText("Worked example")).toBeVisible();
 	},
 });
 
@@ -94,11 +107,56 @@ export const QuestionUnfolded = meta.story({
 	},
 });
 
-/** The same level for a practice: the competencies that it is part of, and its guide. */
+/**
+ * A learning outcome: the competency it is part of, its own questions, and what to try. Nothing
+ * says that the reader reached it.
+ */
+export const LearningOutcome = meta.story({
+	args: { entry: scopeOneConcern, questions: [oneConcern], outcomes: undefined },
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByText("Learning outcome")).toBeVisible();
+		await expect(panel.getByText("Part of")).toBeVisible();
+		await expect(panel.queryByRole("heading", { name: "Learning outcomes" })).toBeNull();
+		await expect(panel.getByRole("list", { name: "Try this" })).toBeVisible();
+		await expect(panel.queryByText(/reached|achieved|completed/iu)).toBeNull();
+	},
+});
+
+/**
+ * An activity starts with what to do and how the reader notices that it worked. No review asked
+ * about it, so nothing says that questions are missing.
+ */
+export const Activity = meta.story({
+	args: {
+		entry: splitAPullRequest,
+		questions: [],
+		outcomes: undefined,
+		findings: noFindings,
+		page: (
+			<p className="max-w-2xl text-sm">
+				Open your last large pull request and write down each thing that it does. Move everything
+				but the first into a branch of its own.
+			</p>
+		),
+	},
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByText("About 20 minutes")).toBeVisible();
+		await expect(panel.getByText("Helps with")).toBeVisible();
+		await expect(
+			panel.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
+		).toStrictEqual(expect.arrayContaining(["What to do", "Done when", "What helps"]));
+		await expect(panel.queryByRole("heading", { name: "Questions" })).toBeNull();
+	},
+});
+
+/** A resource: what it helps with, what reviews asked about it, and its text. */
 export const Practice = meta.story({
 	args: {
 		entry: scopeTheChange,
 		questions: [oneConcern],
+		outcomes: undefined,
 		page: (
 			<p className="max-w-2xl text-sm">
 				A pull request that does one thing can be read with one question in mind. Move a rename or a
@@ -109,27 +167,27 @@ export const Practice = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByText("Practice")).toBeVisible();
-		await expect(panel.getByText("Part of")).toBeVisible();
-		await expect(panel.getByRole("link", { name: "Packaging work for review" })).toHaveAttribute(
+		await expect(panel.getByText("Helps with")).toBeVisible();
+		await expect(panel.getByRole("link", { name: /^I can keep a pull request/u })).toHaveAttribute(
 			"href",
-			"#packaging-work-for-review",
+			"#scope-one-concern",
 		);
-		await expect(panel.getByRole("heading", { name: "Guide" })).toBeVisible();
-		await expect(panel.queryByRole("heading", { name: "Learning material" })).toBeNull();
+		await expect(panel.getByRole("heading", { name: "About" })).toBeVisible();
+		await expect(panel.queryByRole("heading", { name: "Try this" })).toBeNull();
 		// One question is its own summary: no ring repeats its row.
 		await expect(panel.queryByRole("list", { name: "Questions by status" })).toBeNull();
 	},
 });
 
 /**
- * A practice that is part of many competencies. Their links stand in the part that scrolls, so the
+ * A practice that helps with many competencies. Their links stand in the part that scrolls, so the
  * header stays short and the questions stay in reach on a phone.
  */
-export const PartOfManyCompetencies = meta.story({
+export const HelpsWithManyCompetencies = meta.story({
 	args: {
 		entry: {
 			...scopeTheChange,
-			competencies: [
+			helpsWith: [
 				"Packaging work for review",
 				"Acting on review feedback",
 				"Testing your changes",
@@ -138,7 +196,7 @@ export const PartOfManyCompetencies = meta.story({
 				"Planning work in small steps",
 				"Writing for the next reader",
 				"Handing work over",
-			].map((name) => ({ key: name, kind: "COMPETENCY", name })),
+			].map((name) => ({ key: name, kind: "OUTCOME", type: "COMPETENCY", name })),
 		},
 		questions: [oneConcern],
 	},
@@ -146,8 +204,8 @@ export const PartOfManyCompetencies = meta.story({
 	play: async () => {
 		const drawer = await settledDrawerPanel();
 		await expectNoPanelOverflow(drawer);
-		const partOf = within(drawer).getByText("Part of");
-		await expect(partOf.closest("[data-slot=drawer-body]")).not.toBeNull();
+		const helpsWith = within(drawer).getByText("Helps with");
+		await expect(helpsWith.closest("[data-slot=drawer-body]")).not.toBeNull();
 	},
 });
 
@@ -172,6 +230,7 @@ export const Everyone = meta.story({
 	args: {
 		scope: "everyone",
 		questions: forEveryone(packagingQuestions),
+		outcomes: competenciesOfEveryone[0]?.outcomes,
 		path: { behind: [{ label: "Reviews", depth: 0 }], onClose: fn() },
 	},
 	play: async () => {
@@ -189,7 +248,12 @@ export const Everyone = meta.story({
  * the level of everyone shows no such link.
  */
 export const EveryoneIgnoresFeedbackInTheData = meta.story({
-	args: { ...hidesTheLink, scope: "everyone", questions: forEveryone([oneConcern]) },
+	args: {
+		...hidesTheLink,
+		scope: "everyone",
+		questions: forEveryone([oneConcern]),
+		outcomes: undefined,
+	},
 	play: async ({ args }) => {
 		await expect(args).toHaveProperty("feedback.open", 1);
 		const panel = within(await settledDrawerPanel());
@@ -211,8 +275,9 @@ export const AQuestionGivenTwice = meta.story({
 /** A competency that no review has asked about yet, such as one that people assess themselves. */
 export const NoEvidenceYet = meta.story({
 	args: {
-		entry: { ...packaging, name: "Inviting different views", material: [] },
+		entry: { ...packaging, name: "Inviting different views", helpedBy: [] },
 		questions: [],
+		outcomes: undefined,
 		findings: noFindings,
 	},
 	play: async () => {
@@ -221,7 +286,7 @@ export const NoEvidenceYet = meta.story({
 			panel.getByText("A question shows here after a review asks it about your work."),
 		).toBeVisible();
 		await expect(panel.getByText("No Findings yet.")).toBeVisible();
-		await expect(panel.getByText("No learning material yet.")).toBeVisible();
+		await expect(panel.getByText("No activities or resources yet.")).toBeVisible();
 		// Nothing to count, so no ring.
 		await expect(panel.queryByText("0 questions")).toBeNull();
 	},
@@ -241,7 +306,7 @@ export const Loading = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await waitFor(async () =>
-			expect(panel.getByRole("status")).toHaveTextContent("Loading questions and Findings"),
+			expect(panel.getByRole("status")).toHaveTextContent("Loading this page"),
 		);
 	},
 });
@@ -293,14 +358,14 @@ export const ARunningReadShowsNothingOfTheEntry = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await waitFor(async () =>
-			expect(panel.getByRole("status")).toHaveTextContent("Loading questions and Findings"),
+			expect(panel.getByRole("status")).toHaveTextContent("Loading this page"),
 		);
 		await expect(panel.queryByText(packaging.summary)).toBeNull();
 		await expect(panel.queryByText(new RegExp(packaging.name, "u"))).toBeNull();
 	},
 });
 
-/** After Retry loads the level, focus goes to the heading of the questions and does not fall to the page. */
+/** After Retry loads the level, focus goes to its first heading and does not fall to the page. */
 export const FocusAfterRetry = meta.story({
 	render: (args) => (
 		<Stateful initial={false}>
@@ -330,7 +395,7 @@ export const FocusAfterRetry = meta.story({
 		const panel = within(await settledDrawerPanel());
 		await userEvent.click(panel.getByRole("button", { name: /retry/iu }));
 		await waitFor(async () =>
-			expect(panel.getByRole("heading", { name: "Questions" })).toHaveFocus(),
+			expect(panel.getByRole("heading", { name: "Learning outcomes" })).toHaveFocus(),
 		);
 	},
 });

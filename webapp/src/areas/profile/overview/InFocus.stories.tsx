@@ -9,11 +9,14 @@ import { type FocusItem, InFocus, type InFocusProps } from "./InFocus";
 import {
 	focusChoices,
 	focusItems,
-	goalWithoutACompetency,
+	failingTestFirst,
+	goalInOwnWords,
 	goalsLink,
+	noChoiceLeft,
 	packagingWithAGoal,
-	questionsByCompetency,
+	questionsByOutcome,
 	testingWithoutAGoal,
+	tryNext,
 } from "./profile-examples";
 
 /** The section with a list that changes a moment after the reader's action, as a saved change does. */
@@ -43,9 +46,10 @@ const meta = preview.meta({
 	args: {
 		items: focusItems,
 		choices: focusChoices,
-		competencyLink: storyLink,
+		entryLink: storyLink,
 		goalsLink,
-		questions: questionsByCompetency,
+		questions: questionsByOutcome,
+		tryNext,
 		onChoose: fn(),
 		onWriteGoal: fn(),
 		onReached: fn(),
@@ -54,16 +58,16 @@ const meta = preview.meta({
 	},
 	argTypes: {
 		state: { control: false },
-		competencyLink: { control: false },
+		entryLink: { control: false },
 		goalsLink: { control: false },
 	},
 });
 
-/** A competency with a goal, a competency without one, and a goal that names no competency. */
+/** A competency with a goal, a competency without one, a learning outcome, and a goal in own words. */
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		// The rows themselves: a row holds a list of its own, with the counts by status.
-		const [withGoal, withoutGoal, goalOnly] = [
+		const [withGoal, withoutGoal, outcome, goalOnly] = [
 			...canvas.getByRole("list", { name: "In focus" }).children,
 		].filter((row) => row instanceof HTMLElement);
 		await expect(
@@ -78,7 +82,16 @@ export const Default = meta.story({
 				name: "Questions of Packaging work for review by status",
 			}),
 		).toBeVisible();
+		await expect(
+			within(withGoal ?? document.body).getByRole("link", { name: /^Split your next pull/u }),
+		).toHaveAttribute("href", "#split-a-pull-request");
 		await expect(within(withoutGoal ?? document.body).getByText(/No goal yet/u)).toBeVisible();
+		await expect(within(withoutGoal ?? document.body).queryByText(/Try this/u)).toBeNull();
+		await expect(
+			within(outcome ?? document.body).getByText("Learning outcome of Testing your changes"),
+		).toBeVisible();
+		// The outcome says what the reader wants to be able to do, so the row asks for no goal.
+		await expect(within(outcome ?? document.body).queryByText(/No goal yet/u)).toBeNull();
 		await expect(
 			// Who started it, and not who wrote it: the reader can replace every word.
 			within(goalOnly ?? document.body).getByText("Hephaestus started this goal after you agreed."),
@@ -95,10 +108,12 @@ export const NothingInFocus = meta.story({
 	args: { items: [] },
 	play: async ({ args, canvas }) => {
 		await expect(canvas.getByText("Nothing in focus")).toBeVisible();
-		await expect(canvas.getByText(/^Choose a competency/u)).toBeVisible();
+		await expect(canvas.getByText(/^Choose a competency or a learning outcome/u)).toBeVisible();
 		// A goal belongs to the account. The section says how far it goes before the reader writes one.
 		await expect(
-			canvas.getByText(/A goal without a competency goes with you to each workspace\.$/u),
+			canvas.getByText(
+				/A goal that names no competency or outcome goes with you to each workspace\.$/u,
+			),
 		).toBeVisible();
 		// A goal that the reader reached is not in focus. The link to every goal is the way back to it.
 		await expect(canvas.getByRole("link", { name: "All goals and preferences" })).toHaveAttribute(
@@ -107,7 +122,7 @@ export const NothingInFocus = meta.story({
 		);
 		await expect(canvas.getAllByRole("button", { name: "Add to focus" })).toHaveLength(1);
 		await userEvent.click(canvas.getByRole("button", { name: "Add to focus" }));
-		const choice = await screen.findByRole("menuitem", { name: "Acting on review feedback" });
+		const choice = await screen.findByRole("option", { name: "Acting on review feedback" });
 		// The choice saves at once, so it says what it changes before an assistant can press it.
 		await expect(choice).toHaveAttribute(
 			"data-agent-confirm",
@@ -118,32 +133,65 @@ export const NothingInFocus = meta.story({
 	},
 });
 
-/** With nothing in focus and no competency left to choose, the section offers only what it can do. */
-export const NothingInFocusAndNoCompetencyLeft = meta.story({
+/** A workspace without competencies: the section offers only what it can do. */
+export const NothingInFocusAndNothingToChoose = meta.story({
 	args: { items: [], choices: [] },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Write a goal in your own words.")).toBeVisible();
 		await expect(canvas.queryByText(/Choose a competency/u)).toBeNull();
+		await expect(canvas.getByRole("button", { name: "Add a goal" })).toBeVisible();
 	},
 });
 
-/** The menu offers the competencies that are not in focus, and a goal in the reader's own words. */
+/** A learning outcome is a choice of its own. A search for its competency finds it too. */
+export const AddALearningOutcome = meta.story({
+	play: async ({ args, canvas }) => {
+		const add = canvas.getByRole("button", { name: "Add to focus" });
+		await userEvent.click(add);
+		await expect(
+			await screen.findByRole("combobox", { name: "Search competencies and learning outcomes" }),
+		).toHaveFocus();
+		// What is in focus already stays in the list, so the reader sees where the rest belongs.
+		await expect(
+			screen.getByRole("option", { name: /^Packaging work for review/u }),
+		).toHaveAttribute("aria-disabled", "true");
+		await userEvent.keyboard("packaging work");
+		await expect(await screen.findAllByRole("option")).toHaveLength(3);
+		await expect(screen.queryByRole("option", { name: "Acting on review feedback" })).toBeNull();
+		await userEvent.keyboard("{ArrowDown}{Enter}");
+		await expect(args.onChoose).toHaveBeenCalledWith("explain-the-change");
+		await waitFor(async () => expect(add).toHaveFocus());
+	},
+});
+
+/** A goal in the reader's own words stays in reach, also when the search finds nothing. */
 export const AddAGoalInYourOwnWords = meta.story({
 	play: async ({ args, canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Add to focus" }));
-		await expect(await screen.findAllByRole("menuitem")).toHaveLength(3);
-		await expect(screen.queryByRole("menuitem", { name: "Packaging work for review" })).toBeNull();
-		await userEvent.click(screen.getByRole("menuitem", { name: "A goal in your own words" }));
+		await userEvent.type(await screen.findByRole("combobox"), "public speaking");
+		await expect(await screen.findByText("Nothing matches your search.")).toBeVisible();
+		await userEvent.click(screen.getByRole("button", { name: "Write a goal in your own words" }));
 		await expect(args.onWriteGoal).toHaveBeenCalledWith();
 	},
 });
 
-/** With every competency in focus, the menu still offers a goal. */
-export const EveryCompetencyInFocus = meta.story({
-	args: { choices: [] },
+/** With everything in focus there is nothing to choose, so the button opens the goal at once. */
+export const NoChoiceLeft = meta.story({
+	args: { choices: noChoiceLeft },
+	play: async ({ args, canvas }) => {
+		await expect(canvas.queryByRole("button", { name: "Add to focus" })).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: "Add a goal" }));
+		await expect(args.onWriteGoal).toHaveBeenCalledWith();
+	},
+});
+
+/** The choices on a phone. */
+export const ChoicesOnAPhone = meta.story({
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Add to focus" }));
-		await expect(await screen.findAllByRole("menuitem")).toHaveLength(1);
+		await expect(await screen.findByRole("combobox")).toBeVisible();
+		await expectNoPageOverflow();
 	},
 });
 
@@ -176,10 +224,10 @@ export const ActionsOfAGoal = meta.story({
 		await waitFor(async () => expect(actions).toHaveFocus());
 
 		await userEvent.click(
-			canvas.getByRole("button", { name: `Actions for ${goalWithoutACompetency.words}` }),
+			canvas.getByRole("button", { name: `Actions for ${goalInOwnWords.words}` }),
 		);
 		await userEvent.click(await screen.findByRole("menuitem", { name: "Edit goal" }));
-		await expect(args.onWriteGoal).toHaveBeenCalledWith(goalWithoutACompetency);
+		await expect(args.onWriteGoal).toHaveBeenCalledWith(goalInOwnWords);
 	},
 });
 
@@ -194,6 +242,22 @@ export const ActionsWithoutAGoal = meta.story({
 	},
 });
 
+/** A learning outcome can get a goal from its menu. It is never marked as reached by itself. */
+export const ActionsOfALearningOutcome = meta.story({
+	play: async ({ args, canvas }) => {
+		await userEvent.click(
+			canvas.getByRole("button", { name: `Actions for ${failingTestFirst.outcome.name}` }),
+		);
+		const items = await screen.findAllByRole("menuitem");
+		await expect(items.map((item) => item.textContent)).toStrictEqual([
+			"Add a goal in your own words",
+			"Remove from focus",
+		]);
+		await userEvent.click(items[0] ?? document.body);
+		await expect(args.onWriteGoal).toHaveBeenCalledWith(failingTestFirst);
+	},
+});
+
 /** Each key that opens a menu, on a button that waits. No menu opens. */
 async function expectNoMenuByKeyboard(button: HTMLElement) {
 	await expect(button).toHaveAttribute("aria-disabled", "true");
@@ -203,6 +267,7 @@ async function expectNoMenuByKeyboard(button: HTMLElement) {
 		await userEvent.keyboard(key);
 		await expect(button).toHaveAttribute("aria-expanded", "false");
 		await expect(screen.queryByRole("menu")).toBeNull();
+		await expect(screen.queryByRole("dialog")).toBeNull();
 	}
 }
 
@@ -219,7 +284,7 @@ export const ChangeInFlight = meta.story({
 		).toBeDisabled();
 		const add = canvas.getByRole("button", { name: "Add to focus" });
 		await userEvent.click(add);
-		await expect(screen.queryByRole("menu")).toBeNull();
+		await expect(screen.queryByRole("dialog")).toBeNull();
 		await expectNoMenuByKeyboard(add);
 		// The row that changes, and a row that does not.
 		await expectNoMenuByKeyboard(
@@ -235,7 +300,7 @@ export const ChangeInFlight = meta.story({
 
 /**
  * The first entry is on its way and no row exists yet. The button in the empty state waits, so the
- * reader cannot choose the same competency twice.
+ * reader cannot choose the same outcome twice.
  */
 export const FirstEntryInFlight = meta.story({
 	args: { items: [], pending: "adding" },
@@ -272,8 +337,8 @@ export const FocusAfterTheFirstEntry = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByRole("button", { name: "Add to focus" }).focus();
 		await userEvent.keyboard("{Enter}");
-		await screen.findAllByRole("menuitem");
-		await userEvent.keyboard("{Enter}");
+		await screen.findAllByRole("option");
+		await userEvent.keyboard("{ArrowDown}{Enter}");
 		await waitFor(async () =>
 			expect(canvas.getByRole("heading", { name: "In focus" })).toHaveFocus(),
 		);
