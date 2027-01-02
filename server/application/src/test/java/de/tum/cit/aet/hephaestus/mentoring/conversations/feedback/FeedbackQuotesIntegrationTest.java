@@ -4,7 +4,6 @@ import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CU
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.ai.models.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.context.actions.spi.IntegrationActions;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionHandler.Location;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter.Finding;
@@ -16,13 +15,13 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Recei
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.EntryKey;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Intent;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Place;
-import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
-import de.tum.cit.aet.hephaestus.reviews.findings.FindingRepository;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.runs.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.BoardAnswerRows;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import java.time.Instant;
 import java.util.List;
@@ -38,9 +37,6 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 
 /** What stored feedback shows of its quotes before and after its reader loses access to the quoted pull request. */
 class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
-    /** Without the receipt of its capture a check shows no words. */
-    private static final HistoryCustody CAPTURED = new HistoryCustody(true, false, List.of(), List.of(), List.of());
-
     private static final String QUOTE = "changed();";
     private static final String PROSE = "Add a test for this call.";
 
@@ -56,10 +52,10 @@ class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
 
     Scenario scenario;
     long workspace;
-    ReviewCheck check;
+    Review review;
 
     @BeforeEach
-    void aCheckOnAPullRequestThatItsAuthorMayOpen(@Autowired MonitoredPullRequestData monitored) {
+    void aReviewOfAPullRequestThatItsAuthorMayOpen(@Autowired MonitoredPullRequestData monitored) {
         databaseTestUtils.cleanDatabase();
         scenario = monitored.of(data.scenario());
         workspace = scenario.workspace().getId();
@@ -72,16 +68,15 @@ class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
                         .param("ws", workspace)
                         .update())
                 .isOne();
-        var at = Instant.now();
-        check = data.operationalResultWithCustody(scenario, CheckOutcome.NOT_MET, at, at, "version-1", CAPTURED);
+        review = data.answered(scenario, Instant.now(), ReviewAudience.OPERATIONAL);
     }
 
     @MockitoBean
     SessionComments comments;
 
     @Test
-    void shouldHideTheCommentWhenTheReaderLosesTheWork(@Autowired FindingRepository findings) {
-        var routes = commented(findings);
+    void shouldHideTheCommentWhenTheReaderLosesTheWork() {
+        var routes = commented();
         for (var path : routes) assertThat(read(path)).as(path).contains(PROSE, QUOTE);
         closeTheRepository();
         for (var path : routes) assertThat(read(path)).as(path).doesNotContain(QUOTE);
@@ -89,8 +84,8 @@ class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
 
     /** The reader still opens the work, through a connection that did not supply the words. */
     @Test
-    void shouldHideOnlyTheQuoteWhenTheConnectionThatSuppliedItIsGone(@Autowired FindingRepository findings) {
-        var routes = commented(findings);
+    void shouldHideOnlyTheQuoteWhenTheConnectionThatSuppliedItIsGone() {
+        var routes = commented();
         assertThat(jdbc.sql("UPDATE reviews.evidence SET connection_id = NULL WHERE workspace_id = :ws")
                         .param("ws", workspace)
                         .update())
@@ -99,18 +94,18 @@ class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
     }
 
     /** Puts a comment with a quote on the work and returns the routes that show its text. */
-    private List<String> commented(FindingRepository findings) {
-        var finding = findings.findSeen(workspace, List.of(check.getId())).getFirst();
-        data.comment(check, finding);
-        var id = finding.getId();
+    private List<String> commented() {
+        var id = data.commentAt(review, Instant.now());
+        var found = Set.of(
+                new Finding(id.toString(), new ProviderVersion(Objects.requireNonNull(review.getItemVersion()))));
         var receipt = "comment:" + id;
         var entry = new EntryKey(
-                finding.requireProblemId(),
+                BoardAnswerRows.findingOf(review.getId()),
                 Objects.requireNonNull(scenario.account().getId()).toString(),
                 Place.WORK);
         var intent = new Intent(
                 "comment",
-                "shared:" + check.getItemId(),
+                "shared:" + review.getItemId(),
                 Intent.Kind.TELL,
                 List.of(entry),
                 List.of(List.of("summary")),
@@ -125,22 +120,22 @@ class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
                         new Cause(new Receiver(workspace, 3), Optional.empty(), "review", Instant.EPOCH),
                         "session",
                         "comment",
-                        Long.toString(check.getItemId()),
+                        Long.toString(review.getItemId()),
                         Optional.empty(),
-                        new Integration.State(new ProviderVersion("version-1"), "readers", "last", "open"),
+                        new Integration.State(new ProviderVersion(review.getItemVersion()), "readers", "last", "open"),
                         "comment",
                         "comment",
                         false,
-                        List.of()),
+                        List.of(found)),
                 new Location(receipt, "summary"),
-                Set.of(new Finding(id.toString(), new ProviderVersion("version-1"))));
+                found);
         var text = PROSE + "\n\n```java\n" + QUOTE + "\n```\n\nCall `" + QUOTE + "` once.";
-        when(comments.delivered(workspace, check.getItemId()))
+        when(comments.delivered(workspace, review.getItemId()))
                 .thenReturn(List.of(new SessionComments.Comment(receipt, text, original, intent, false)));
         return List.of(
                 "/practices/reviews/feedback",
                 "/practices/reviews/feedback/" + id,
-                "/evaluation/traces/reviews/" + check.getReviewId(),
+                "/evaluation/traces/reviews/" + review.getId(),
                 "/practices/feedback/practice-page");
     }
 

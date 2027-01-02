@@ -181,9 +181,9 @@ export const SeveralPermissions = meta.story({
 		await expect(canvas.queryByText(/on this computer/u)).toBeNull();
 		const changeDetails = canvas.getByRole("button", { name: "Details for Change practices" });
 		await userEvent.click(changeDetails);
-		await expect(canvas.getByText(/pause or resume feedback/u)).toBeVisible();
+		await expect(canvas.getByText(/Turn shared or private conversations on or off/u)).toBeVisible();
 		await expect(canvas.getByText(/Tests can incur model costs/u)).toBeVisible();
-		await expect(canvas.getByText(/whole edit a proposal/u)).toBeVisible();
+		await expect(canvas.getByText(/People see this immediately/u)).toBeVisible();
 		await userEvent.click(changeDetails);
 		const readPractices = canvas.getByRole("checkbox", { name: "Read practices and reviews" });
 		await expect(readPractices).toBeChecked();

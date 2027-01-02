@@ -1,11 +1,9 @@
 import path from "node:path";
-import { ratchetProblems } from "./lib/debt-ratchet.ts";
-import { baseline, measure } from "./web-modules.ts";
+import { measure } from "./web-modules.ts";
 
 export { measure } from "./web-modules.ts";
 if (import.meta.main) {
-	const actual = measure(path.resolve(import.meta.dirname, ".."));
-	const errors = ratchetProblems(actual, baseline, undefined);
+	const errors = measure(path.resolve(import.meta.dirname, ".."));
 	if (errors.length > 0) {
 		console.error(errors.join("\n"));
 		console.error(

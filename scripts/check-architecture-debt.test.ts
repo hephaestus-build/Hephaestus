@@ -42,7 +42,6 @@ for (const name of [
 	"learning-workflows.txt",
 	"server-tables.txt",
 	"server-database.txt",
-	"webapp-structure.txt",
 ]) {
 	void test(`entries of ${name} can disappear but cannot be replaced even with a reason`, () => {
 		const before = `${DEBT_MARKER}\nmentor.a | old`;
@@ -472,7 +471,6 @@ for (const name of [
 	"learning-workflows.txt",
 	"server-tables.txt",
 	"server-database.txt",
-	"webapp-structure.txt",
 ]) {
 	void test(`the first committed ${name} freezes its keys within the same pull request`, (t) => {
 		const { gate, list, git } = listGate(t, { "foreign-uses.txt": "# No uses remain." });

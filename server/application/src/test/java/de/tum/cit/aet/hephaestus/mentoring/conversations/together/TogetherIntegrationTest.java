@@ -237,7 +237,7 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
                                 item,
                                 personal,
                                 inPrivate),
-                        "feedback_plan"),
+                        "feedback_delivery"),
                 Tx.running(() -> sends.send(ws, item, telling)));
 
         assertThat(met.second()).isInstanceOf(Answer.Done.class);

@@ -38,6 +38,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executors;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -323,7 +324,7 @@ class DeliveredFeedbackIntegrationTest extends AbstractCheckAdmissionIntegration
                 .exchange();
     }
 
-    private List<Map<String, Object>> disputes(long ws) {
+    private List<Map<String, @Nullable Object>> disputes(long ws) {
         return jdbc.queryForList(
                 "SELECT finding_version_id,created_by_id,reason FROM reviews.dispute WHERE workspace_id=?", ws);
     }

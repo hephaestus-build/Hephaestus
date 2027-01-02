@@ -52,7 +52,7 @@ tags:
 - description: Recipient responses to delivered practice feedback
   name: Feedback Response
 - description: What Hephaestus says on a piece of work
-  name: Feedback plan
+  name: Feedback deliveries
 - description: "Organizations, teams and repositories of GitHub"
   name: GitHub
 - description: The repositories that a GitHub connection reads
@@ -20269,11 +20269,11 @@ paths:
       summary: "List the feedback that reached you about one item, the newest first"
       tags:
       - Practice feedback
-  /workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-plan:
+  /workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-deliveries:
     get:
       description: "What is planned, sent or left out on the work itself. What a personal\
         \ session tells a person in private is not part of it."
-      operationId: getFeedbackPlan
+      operationId: getFeedbackDeliveries
       parameters:
       - description: Workspace slug
         in: path
@@ -20296,8 +20296,8 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/FeedbackPlan"
-          description: The plan
+                $ref: "#/components/schemas/FeedbackDeliveries"
+          description: The feedback on the work
         "403":
           content:
             application/problem+json:
@@ -20325,8 +20325,8 @@ paths:
           description: A problem. Its type names the kind.
       summary: Read what Hephaestus says on a piece of work
       tags:
-      - Feedback plan
-  /workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-plan/sends/{sendKey}/posted:
+      - Feedback deliveries
+  /workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-deliveries/sends/{sendKey}/posted:
     put:
       description: Hephaestus never repeats a comment that it could not confirm. Your
         answer ends the wait. The first answer stays.
@@ -20364,8 +20364,8 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/FeedbackPlan"
-          description: The plan after your answer
+                $ref: "#/components/schemas/FeedbackDeliveries"
+          description: The feedback after your answer
         "403":
           content:
             application/problem+json:
@@ -20393,8 +20393,8 @@ paths:
           description: A problem. Its type names the kind.
       summary: Say whether an unconfirmed comment is on the work
       tags:
-      - Feedback plan
-  /workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-plan/sends/{sendKey}/removal:
+      - Feedback deliveries
+  /workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-deliveries/sends/{sendKey}/removal:
     put:
       description: "Hephaestus removes the whole comment, also when it says more than\
         \ one thing. The removal waits while Hephaestus sends nothing. Nobody can\
@@ -20428,8 +20428,8 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/FeedbackPlan"
-          description: The plan after your request
+                $ref: "#/components/schemas/FeedbackDeliveries"
+          description: The feedback after your request
         "403":
           content:
             application/problem+json:
@@ -20462,7 +20462,7 @@ paths:
           description: A problem. Its type names the kind.
       summary: Have a comment on your work removed
       tags:
-      - Feedback plan
+      - Feedback deliveries
   /workspaces/{workspaceSlug}/practices/review-batches:
     get:
       operationId: listReviewBatches
@@ -30900,7 +30900,7 @@ components:
         apiProtocol:
           $ref: "#/components/schemas/LlmApiProtocol"
           description: Wire protocol
-          example: openai-responses
+          example: openai-completions
         authMode:
           $ref: "#/components/schemas/LlmAuthMode"
           description: Credential shape (default BEARER)
@@ -30954,6 +30954,13 @@ components:
         enabled:
           type: boolean
           description: Whether the model is active (default false)
+        imageTokens:
+          type: integer
+          format: int32
+          description: The most input tokens that the provider charges for one image;
+            omit for a model that reads no images
+          maximum: 512000
+          minimum: 1
         maxOutputTokens:
           type: integer
           format: int32
@@ -31088,7 +31095,7 @@ components:
         apiProtocol:
           $ref: "#/components/schemas/LlmApiProtocol"
           description: Wire protocol
-          example: openai-responses
+          example: openai-completions
         authMode:
           $ref: "#/components/schemas/LlmAuthMode"
           description: Credential shape (default BEARER)
@@ -31142,6 +31149,13 @@ components:
         enabled:
           type: boolean
           description: Whether the model is active (default false)
+        imageTokens:
+          type: integer
+          format: int32
+          description: The most input tokens that the provider charges for one image;
+            omit for a model that reads no images
+          maximum: 512000
+          minimum: 1
         maxOutputTokens:
           type: integer
           format: int32
@@ -33007,6 +33021,85 @@ components:
       - DUPLICATE
       - INAPPROPRIATE_LOCATION
       - OTHER
+    FeedbackDeliveries:
+      type: object
+      description: "What Hephaestus plans to say on a piece of work, and what it said\
+        \ there."
+      properties:
+        canDecide:
+          type: boolean
+          description: Whether you can say if a comment that nobody could confirm
+            is on the work
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/FeedbackDelivery"
+        "n":
+          type: integer
+          format: int64
+          description: It grows with each piece of news about the work
+      required:
+      - canDecide
+      - entries
+      - "n"
+    FeedbackDelivery:
+      type: object
+      properties:
+        commentKey:
+          type: string
+          description: "The key of the comment that says it. Only the author of the\
+            \ work gets it, to ask for the removal of the comment"
+        decidedAt:
+          type: string
+          format: date-time
+          description: When they said it
+        decidedBy:
+          type: string
+          description: Who said last whether an unconfirmed comment is on the work
+        person:
+          type: integer
+          format: int64
+          description: The account of the person whom the feedback is for. Absent
+            for a tool account that no person has claimed
+        problemId:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          description: "Why Hephaestus did not say it, or did not say it yet"
+        removal:
+          $ref: "#/components/schemas/FeedbackDeliveryRemoval"
+          description: "What the author of the work can do about the comment, or what\
+            \ became of their request. Absent when there is no comment that Hephaestus\
+            \ can remove"
+        sendKey:
+          type: string
+          description: The key of the comment that Hephaestus sends now or that nobody
+            could confirm
+        state:
+          $ref: "#/components/schemas/FeedbackDeliveryState"
+        unsure:
+          type: boolean
+          description: Whether nobody could confirm that the comment is on the work
+      required:
+      - problemId
+      - state
+      - unsure
+    FeedbackDeliveryRemoval:
+      type: string
+      enum:
+      - AVAILABLE
+      - ASKED
+      - HELD
+      - FAILED
+      - REMOVED
+    FeedbackDeliveryState:
+      type: string
+      enum:
+      - PLANNED
+      - SAYING
+      - SAID
+      - CLOSED
     FeedbackDestination:
       type: string
       enum:
@@ -33112,85 +33205,6 @@ components:
       - REJECTED
       - REPLACED
       - FAILED
-    FeedbackPlan:
-      type: object
-      description: "What Hephaestus plans to say on a piece of work, and what it said\
-        \ there."
-      properties:
-        canDecide:
-          type: boolean
-          description: Whether you can say if a comment that nobody could confirm
-            is on the work
-        entries:
-          type: array
-          items:
-            $ref: "#/components/schemas/FeedbackPlanEntry"
-        "n":
-          type: integer
-          format: int64
-          description: The number of the plan. It grows with each piece of news
-      required:
-      - canDecide
-      - entries
-      - "n"
-    FeedbackPlanEntry:
-      type: object
-      properties:
-        commentKey:
-          type: string
-          description: "The key of the comment that says it. Only the author of the\
-            \ work gets it, to ask for the removal of the comment"
-        decidedAt:
-          type: string
-          format: date-time
-          description: When they said it
-        decidedBy:
-          type: string
-          description: Who said last whether an unconfirmed comment is on the work
-        person:
-          type: integer
-          format: int64
-          description: The account of the person whom the feedback is for. Absent
-            for a tool account that no person has claimed
-        problemId:
-          type: string
-          format: uuid
-        reason:
-          type: string
-          description: "Why Hephaestus did not say it, or did not say it yet"
-        removal:
-          $ref: "#/components/schemas/FeedbackPlanRemoval"
-          description: "What the author of the work can do about the comment, or what\
-            \ became of their request. Absent when there is no comment that Hephaestus\
-            \ can remove"
-        sendKey:
-          type: string
-          description: The key of the comment that Hephaestus sends now or that nobody
-            could confirm
-        state:
-          $ref: "#/components/schemas/FeedbackPlanEntryState"
-        unsure:
-          type: boolean
-          description: Whether nobody could confirm that the comment is on the work
-      required:
-      - problemId
-      - state
-      - unsure
-    FeedbackPlanEntryState:
-      type: string
-      enum:
-      - PLANNED
-      - SAYING
-      - SAID
-      - CLOSED
-    FeedbackPlanRemoval:
-      type: string
-      enum:
-      - AVAILABLE
-      - ASKED
-      - HELD
-      - FAILED
-      - REMOVED
     FeedbackPreference:
       type: object
       properties:
@@ -37218,9 +37232,7 @@ components:
     LlmApiProtocol:
       type: string
       enum:
-      - anthropic-messages
       - openai-completions
-      - openai-responses
     LlmAuthMode:
       type: string
       enum:
@@ -37377,7 +37389,7 @@ components:
         apiProtocol:
           $ref: "#/components/schemas/LlmApiProtocol"
           description: Wire protocol
-          example: openai-responses
+          example: openai-completions
         authMode:
           $ref: "#/components/schemas/LlmAuthMode"
           description: Credential shape
@@ -37517,6 +37529,11 @@ components:
           type: integer
           format: int64
           description: Model id
+        imageTokens:
+          type: integer
+          format: int32
+          description: The most input tokens that the provider charges for one image;
+            null for a model that gets no images
         limits:
           $ref: "#/components/schemas/LlmModelLimits"
           description: "Token limits the model runs with, each with its source"
@@ -47188,6 +47205,9 @@ components:
         clearDataHandling:
           type: boolean
           description: "Clear the data-handling declaration, so the model is undeclared"
+        clearImageTokens:
+          type: boolean
+          description: "True clears the image tokens, so the model gets no images"
         clearMaxOutputTokens:
           type: boolean
           description: "True clears the admin's maximum output, so the provider's\
@@ -47214,6 +47234,12 @@ components:
         enabled:
           type: boolean
           description: Active toggle (off = existing settings stop working)
+        imageTokens:
+          type: integer
+          format: int32
+          description: The most input tokens that the provider charges for one image
+          maximum: 512000
+          minimum: 1
         maxOutputTokens:
           type: integer
           format: int32
@@ -47471,6 +47497,9 @@ components:
         clearDataHandling:
           type: boolean
           description: "Clear the data-handling declaration, so the model is undeclared"
+        clearImageTokens:
+          type: boolean
+          description: "True clears the image tokens, so the model gets no images"
         clearMaxOutputTokens:
           type: boolean
           description: "True clears the admin's maximum output, so the provider's\
@@ -47497,6 +47526,12 @@ components:
         enabled:
           type: boolean
           description: Active toggle
+        imageTokens:
+          type: integer
+          format: int32
+          description: The most input tokens that the provider charges for one image
+          maximum: 512000
+          minimum: 1
         maxOutputTokens:
           type: integer
           format: int32
@@ -49818,7 +49853,7 @@ components:
         apiProtocol:
           $ref: "#/components/schemas/LlmApiProtocol"
           description: Wire protocol
-          example: openai-responses
+          example: openai-completions
         authMode:
           $ref: "#/components/schemas/LlmAuthMode"
           description: Credential shape
@@ -49918,6 +49953,11 @@ components:
           type: integer
           format: int64
           description: Model id
+        imageTokens:
+          type: integer
+          format: int32
+          description: The most input tokens that the provider charges for one image;
+            null for a model that gets no images
         limits:
           $ref: "#/components/schemas/LlmModelLimits"
           description: "Token limits the model runs with, each with its source"

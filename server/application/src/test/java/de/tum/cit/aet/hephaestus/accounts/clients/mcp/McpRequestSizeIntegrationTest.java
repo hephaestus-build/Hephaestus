@@ -176,7 +176,7 @@ class McpRequestSizeIntegrationTest extends RealAuthIntegrationTest {
     /** A call that saves the largest draft. No entry has the key. */
     private static String largestEntry() {
         String letter = "\\u00e9";
-        String picture = "{\"name\": \"%d.svg\", \"svg\": \"" + letter.repeat(65_536) + "\"}";
+        String picture = "{\"fileName\": \"%d.svg\", \"svg\": \"" + letter.repeat(65_536) + "\"}";
         return """
                 {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "save_learning_draft",
                  "arguments": {"key": "any-entry", "expectedRevision": null, "currentVersion": 1, "name": "An entry",

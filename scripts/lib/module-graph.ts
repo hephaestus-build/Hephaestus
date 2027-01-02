@@ -20,6 +20,7 @@ export function moduleGraph(source: string) {
 				throw new Error(`Invalid module dependency: ${line}`);
 			}
 			modules.add(name);
+			// Checks also read the module list of earlier commits, which has areas.
 		} else if (/^(?:areas\/[a-z]+\/[a-z]+|domain\/[a-z]+)$/u.test(name)) {
 			if (direct.size !== 1 || !modules.has(uses)) {
 				throw new Error(`Invalid owner: ${line}`);

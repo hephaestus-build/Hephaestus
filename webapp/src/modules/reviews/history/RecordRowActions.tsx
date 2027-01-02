@@ -37,13 +37,14 @@ export interface RecordRowActionsProps {
 	reviewId?: string;
 	/** The record, after "Actions for" in the accessible name, so every row's menu differs. */
 	name: string;
-	/** A new review of the row's work: the third action, on rows that name a piece of work. */
+	/** A new review of the row's work: the second action, on rows that name a piece of work. */
 	request?: RowReviewRequest;
 }
 
 /**
- * The menu every row of Reviews ends in. Track makes the row's record the one that every list
- * narrows to, or stops that. Request review asks for a new review of the row's work. Neither opens the row: the row itself opens the record's sheet.
+ * The menu every row of Reviews ends in. Track makes the row's record the one that the reviews and
+ * the feedback narrow to, or stops that. Request review asks for a new review of the row's work. Neither opens
+ * the row: the row itself opens the record's sheet.
  */
 export function RecordRowActions({ record, reviewId, name, request }: RecordRowActionsProps) {
 	const selection = recordSelection(record, reviewId);

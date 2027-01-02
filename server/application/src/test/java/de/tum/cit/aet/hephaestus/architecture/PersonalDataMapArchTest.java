@@ -112,9 +112,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // The number of an item's news, and a problem in its feedback plan. The problem row has no account. Its
             // places and names are cut out of the statement of a result, and a name can be a login. ErasedPlanWords
             // clears them with each result about the problem. The people whom the plan tells it are in the
-            // feedback_plan store, whose step also deletes a problem that only the erased person was to be told.
+            // feedback_delivery store, whose step also deletes a problem that only the erased person was to be told.
             "item_news_head",
-            "feedback_plan_problem",
+            "feedback_delivery_problem",
             // A pending provider repair keeps this authorization reference. It names no person or provider resource.
             "provider_resource_operation_owner",
             // The provider hooks of a connection: provider ids, a URL fingerprint and an Outline route key. No person.

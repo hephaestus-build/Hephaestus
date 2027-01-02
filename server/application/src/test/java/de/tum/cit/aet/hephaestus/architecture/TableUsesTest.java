@@ -384,6 +384,21 @@ class TableUsesTest {
     }
 
     @Test
+    void shouldFindAnUnusedFunctionAndATriggerThatCrossModules() {
+        var bodies = Map.of(
+                "unreachable", "UPDATE answer SET text = NULL FROM public.account",
+                "cleanup", "DELETE FROM board_feedback",
+                "same_module", "DELETE FROM board_feedback USING answer",
+                "shared", "PERFORM cleanup()");
+        assertThat(TableUses.acrossModules(
+                        bodies,
+                        Map.of("account", Set.of("cleanup"), "answer", Set.of("same_module", "shared")),
+                        MODULES,
+                        SCHEMA))
+                .containsExactlyInAnyOrder("unreachable -> [accounts, mentoring]", "account -> cleanup -> [mentoring]");
+    }
+
+    @Test
     void shouldCheckEachPrivateErasureStepAtItsOwner() {
         var bodies = new HashMap<>(Map.of(
                 TableUses.SHARED_ERASURE,

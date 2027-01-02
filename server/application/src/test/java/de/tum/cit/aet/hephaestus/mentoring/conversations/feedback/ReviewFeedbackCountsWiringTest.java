@@ -55,6 +55,8 @@ class ReviewFeedbackCountsWiringTest extends BaseUnitTest {
                     .filter(parameter -> PATH.stream().noneMatch(parameter::isAssignableFrom))
                     .forEach(leaves::add);
         }
+        // One bean serves a type and its supertype, as the one JSON mapper does.
+        leaves.removeIf(type -> leaves.stream().anyMatch(other -> other != type && type.isAssignableFrom(other)));
         return leaves;
     }
 }

@@ -407,6 +407,8 @@ erDiagram
         BIGINT workspace_id FK "NOT NULL"
         BIGINT criterion_version_id PK,FK
         SMALLINT ordinal PK
+        BIGINT learning_entry_id FK
+        VARCHAR(32) learning_entry_type FK "NOT NULL"
         BIGINT learning_entry_version_id FK
         BIGINT item_id FK
         TEXT version
@@ -415,7 +417,6 @@ erDiagram
         TEXT part_key
         INTEGER start_line
         INTEGER end_line
-        TEXT node_key
         TEXT quote
         VARCHAR(32) quote_before
         VARCHAR(32) quote_after
@@ -426,6 +427,7 @@ erDiagram
         BIGINT workspace_id FK "NOT NULL"
         BIGINT criterion_version_id PK,FK
         BIGINT learning_entry_id PK,FK
+        BIGINT learning_entry_version_id FK "NOT NULL"
     }
 
     ReviewsCriterionVersion {
@@ -484,6 +486,7 @@ erDiagram
         INTEGER ordinal "NOT NULL"
         VARCHAR(8) kind "NOT NULL"
         BOOLEAN is_subject "NOT NULL"
+        BOOLEAN is_requirement "NOT NULL"
         TEXT note
         BIGINT item_id FK
         TEXT version "NOT NULL"
@@ -493,8 +496,8 @@ erDiagram
         VARCHAR(3) side
         INTEGER start_line
         INTEGER end_line
-        TEXT node_key
         TEXT quote
+        BOOLEAN quoted "NOT NULL"
         VARCHAR(32) quote_before
         VARCHAR(32) quote_after
         VARCHAR(64) source_digest
@@ -522,6 +525,8 @@ erDiagram
         BIGINT workspace_id FK "NOT NULL"
         UUID finding_version_id PK,FK
         SMALLINT ordinal PK
+        BIGINT learning_entry_id FK
+        VARCHAR(32) learning_entry_type FK "NOT NULL"
         BIGINT learning_entry_version_id FK
         BIGINT item_id FK
         TEXT version
@@ -530,7 +535,6 @@ erDiagram
         TEXT part_key
         INTEGER start_line
         INTEGER end_line
-        TEXT node_key
         TEXT quote
         VARCHAR(32) quote_before
         VARCHAR(32) quote_after
@@ -541,6 +545,7 @@ erDiagram
         BIGINT workspace_id FK "NOT NULL"
         UUID finding_version_id PK,FK
         BIGINT learning_entry_id PK,FK
+        BIGINT learning_entry_version_id FK "NOT NULL"
     }
 
     ReviewsFindingVersion {
@@ -574,7 +579,6 @@ erDiagram
         BIGINT requirement_item_id FK
         TEXT requirement_item_version
         VARCHAR(64) requirement_key
-        TEXT requirement_quote
         VARCHAR(16) status "NOT NULL"
         VARCHAR(24) inconclusive_reason
         VARCHAR(64) option_key FK
@@ -612,6 +616,22 @@ erDiagram
         VARCHAR(64) requirement_key UK
         VARCHAR(24) reason "NOT NULL"
         UUID corrected_check_id FK
+    }
+
+    ReviewsReviewWorkflow {
+        BIGINT workspace_id FK "NOT NULL"
+        UUID review_id PK,FK
+        VARCHAR(64) workflow_key PK,FK
+        BIGINT workflow_version_id FK "NOT NULL"
+        VARCHAR(16) state "NOT NULL"
+        VARCHAR(64) reason
+        JSONB method "NOT NULL"
+    }
+
+    ReviewsWorkflowEventOff {
+        BIGINT workspace_id PK,FK
+        VARCHAR(64) workflow_key PK,FK
+        VARCHAR(64) event PK
     }
 
     ReviewsWorkflowVersionCriterion {
@@ -662,14 +682,12 @@ erDiagram
     Organization["Organization · Organizations"]
     OutlineCollection["OutlineCollection · Context integrations"]
     OutlineDocument["OutlineDocument · Context integrations"]
-    Practice["Practice · Learning"]
-    PracticeVersion["PracticeVersion · Learning"]
     ProviderUser["ProviderUser · Context entities"]
     Review["Review · Reviews"]
     ReviewAssignment["ReviewAssignment · Reviews"]
     SlackChannel["SlackChannel · Context integrations"]
-    WorkflowHead["WorkflowHead · Learning"]
-    WorkflowVersion["WorkflowVersion · Learning"]
+    WorkflowHead["WorkflowHead · Reviews"]
+    WorkflowVersion["WorkflowVersion · Reviews"]
     Workspace["Workspace · Organizations"]
 
     %% Relationships
@@ -731,7 +749,8 @@ erDiagram
     WorkflowHead ||--o{ ReviewsCriterion : reviewed
     Connection ||--o{ ReviewsCriterionBasi : reviewed
     Item ||--o{ ReviewsCriterionBasi : reviewed
-    PracticeVersion ||--o{ ReviewsCriterionBasi : reviewed
+    LearningEntryVersion ||--o{ ReviewsCriterionBasi : reviewed
+    LearningEntry ||--o{ ReviewsCriterionBasi : reviewed
     ReviewsCriterionVersion ||--o{ ReviewsCriterionBasi : reviewed
     ReviewsCriterion ||--o{ ReviewsCriterionVersion : reviewed
     Account ||--o{ ReviewsDispute : created_by_id
@@ -751,7 +770,8 @@ erDiagram
     Item ||--o{ ReviewsFinding : reviewed
     Connection ||--o{ ReviewsFindingBasi : reviewed
     Item ||--o{ ReviewsFindingBasi : reviewed
-    PracticeVersion ||--o{ ReviewsFindingBasi : reviewed
+    LearningEntryVersion ||--o{ ReviewsFindingBasi : reviewed
+    LearningEntry ||--o{ ReviewsFindingBasi : reviewed
     ReviewsFindingVersion ||--o{ ReviewsFindingBasi : reviewed
     ReviewsFinding ||--o{ ReviewsFindingVersion : reviewed
     Review ||--o{ ReviewsFindingVersion : reviewed
@@ -767,6 +787,9 @@ erDiagram
     ReviewsReviewCheck ||--o{ ReviewsReviewNotChecked : reviewed
     ReviewsReviewCoverage ||--o{ ReviewsReviewNotChecked : reviewed
     Item ||--o{ ReviewsReviewNotChecked : reviewed
+    Review ||--o{ ReviewsReviewWorkflow : reviewed
+    WorkflowVersion ||--o{ ReviewsReviewWorkflow : reviewed
+    WorkflowHead ||--o{ ReviewsWorkflowEventOff : reviewed
     ReviewsCriterion ||--o{ ReviewsWorkflowVersionCriterion : reviewed
     ReviewsCriterionVersion ||--o{ ReviewsWorkflowVersionCriterion : reviewed
     WorkflowVersion ||--o{ ReviewsWorkflowVersionCriterion : reviewed
@@ -792,12 +815,12 @@ erDiagram
     Account }o--o{ ReviewsCheckPerson : reviewed
     ProviderUser }o--o{ ReviewsCheckPerson : reviewed
     ReviewsReviewCheck }o--o{ ReviewsCheckPerson : reviewed
-    Practice }o--o{ ReviewsCriterionLearning : reviewed
+    LearningEntryVersion }o--o{ ReviewsCriterionLearning : reviewed
     ReviewsCriterionVersion }o--o{ ReviewsCriterionLearning : reviewed
     Account }o--o{ ReviewsEvidencePerson : reviewed
     ProviderUser }o--o{ ReviewsEvidencePerson : reviewed
     ReviewsEvidence }o--o{ ReviewsEvidencePerson : reviewed
-    Practice }o--o{ ReviewsFindingLearning : reviewed
+    LearningEntryVersion }o--o{ ReviewsFindingLearning : reviewed
     ReviewsFindingVersion }o--o{ ReviewsFindingLearning : reviewed
 
     %% Styling
@@ -820,8 +843,6 @@ erDiagram
     class Organization referenceEntity
     class OutlineCollection referenceEntity
     class OutlineDocument referenceEntity
-    class Practice referenceEntity
-    class PracticeVersion referenceEntity
     class ProviderUser referenceEntity
     class Review referenceEntity
     class ReviewAssignment referenceEntity

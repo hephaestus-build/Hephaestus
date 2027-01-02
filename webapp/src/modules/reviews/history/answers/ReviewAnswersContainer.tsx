@@ -13,11 +13,15 @@ import { toast } from "@/lib/toast";
 import { useEvidenceRead } from "@/runtime/tanstack-query/use-evidence-read";
 import { ReviewAnswers, type ReviewAnswersProps } from "./ReviewAnswers";
 
+const CLOSED_WORK = "Only people who can open this work can read the answers.";
+
 interface ReviewAnswersContainerProps extends Pick<ReviewAnswersProps, "practiceLink"> {
 	workspaceSlug: string;
 	reviewId: string;
 	/** Whether the reader is an admin of the workspace, who decides a dispute. */
 	isAdmin: boolean;
+	/** Says why no answers show where the review itself does, as in the admin sheet. */
+	explainClosedWork?: boolean;
 }
 
 /**
@@ -28,6 +32,7 @@ export function ReviewAnswersContainer({
 	workspaceSlug,
 	reviewId,
 	isAdmin,
+	explainClosedWork = false,
 	practiceLink,
 }: ReviewAnswersContainerProps) {
 	const client = useQueryClient();
@@ -51,7 +56,12 @@ export function ReviewAnswersContainer({
 	const decide = useMutation({ ...decideReviewDisputeMutation(), ...settled });
 
 	if (answers.status === "error") {
-		return problemStatusOf(answers.error) === 404 ? null : (
+		if (problemStatusOf(answers.error) === 404) {
+			return explainClosedWork ? (
+				<p className="text-sm text-muted-foreground">{CLOSED_WORK}</p>
+			) : null;
+		}
+		return (
 			<QueryErrorAlert
 				{...answers}
 				className="mt-8 max-w-3xl"

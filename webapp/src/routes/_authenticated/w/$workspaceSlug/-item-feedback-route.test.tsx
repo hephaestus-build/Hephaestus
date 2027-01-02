@@ -5,8 +5,7 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import type { OwnItemFeedback } from "@/api/types.gen";
 import { server } from "@/mocks/server";
-import { detailFeedback } from "@/stories/own-feedback-examples";
-import { pullRequest } from "@/stories/review-items";
+import { detailFeedback, reviewedPullRequest } from "@/stories/own-feedback-examples";
 import { daysBefore } from "@/stories/story-clock";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
@@ -33,7 +32,7 @@ beforeEach(() => {
 		http.get("*/workspaces/acme/work/items/1902", () =>
 			HttpResponse.json({
 				history: [],
-				item: { ...pullRequest(902), id: "1902" },
+				item: { ...reviewedPullRequest, id: "1902" },
 				asOf: daysBefore(1),
 				relations: [],
 			}),

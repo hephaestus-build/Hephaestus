@@ -27,11 +27,11 @@ A generic control cannot choose the label or the link for it.
 ## Decision
 
 Use option 3. The [design guide](../../webapp/DESIGN.md#layers) maps each responsibility to a folder.
-The [module list](../../architecture/modules.tsv) gives each web area its parts and shared subjects.
+The [module list](../../architecture/modules.tsv) gives each module its parts and shared subjects.
 
-- Put a feature in `src/areas/<module>/<part>/`. Keep management views in the part that owns the task.
+- Put a feature in `src/modules/<module>/<part>/`. Keep management views in the part that owns the task.
 - Keep queries, mutations, cache rules and local state in the part. Separate reads can have different access or retry rules.
-- A route owns the URL, access checks, redirects and preloads. It calls part hooks to combine areas.
+- A route owns the URL, access checks, redirects and preloads. It calls part hooks to combine modules.
   The route chooses the page state and has no mutation of its own.
 - Views take props and callbacks. A view makes no network request.
 - Keep a product view with its caller until two independent callers need it.
@@ -39,9 +39,10 @@ The [module list](../../architecture/modules.tsv) gives each web area its parts 
 - Keep product terms and API types out of generic components. Keep generic helpers independent of product code.
 - Only the lookup modules in `domain/integrations/` use globs to discover tools.
   Each lookup reads the files for one task. Load artwork and previews on demand.
-- A tool imports no other tool or area.
-  Only `areas/context/connections/` can import a tool directly from an area, and only for connection controls.
-- Areas cannot import each other. Parts in one area cannot form a cycle.
+- A tool in `src/integrations/` imports no other tool and no module. A module imports no tool directly.
+  The controls and views that one tool adds to a module stay in `modules/context/integrations/<tool>/`.
+- A module or a part can import only the modules and parts that its row in the module list names.
+  From another module, it can import only the files in the `shared/` folder of a part. Files cannot form a cycle.
   Import the file that owns the export. Keep route files such as `index.tsx` for the router.
 - Keep stories and fixtures beside their owner. Derive Storybook groups from the paths.
 
@@ -55,8 +56,7 @@ A new tool must supply the files that each lookup expects.
 ## Confirmation
 
 `scripts/check-webapp-areas.ts` checks folders, imports, eager imports of tool views and cycles.
-`scripts/check-architecture-debt.ts` rejects new entries in the list of web exceptions after its first commit.
-Remove an entry when its violation goes away.
+It has no list of exceptions.
 `scripts/check-presentational-components.ts` checks query imports and hooks in components.
 `domain/integrations/registry.test.ts` checks tool discovery.
 Reviewers check the callers of a shared view and the access rules for each read.
@@ -68,7 +68,7 @@ Revisit the lookup rule if an installation must add a tool without a new client 
 ## Sources
 
 - [Bulletproof React project structure](https://github.com/alan2207/bulletproof-react/blob/master/docs/project-structure.md) puts feature composition in the application.
-  Our routes combine areas. Our generated client serves all of them.
+  Our routes combine modules. Our generated client serves all of them.
 - [Vite glob imports](https://vite.dev/guide/features.html#glob-import) let each lookup choose between eager imports and lazy modules.
 
 ## Already priced and declined

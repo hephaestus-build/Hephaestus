@@ -1,2 +1,5 @@
-/** A disagreement with what a review said is a dispute on that review. */
-export const REVIEW_READERS_CAN_READ = "Everyone who can read this Review can see this.";
+/** What a dispute form says before the person sends a reason: a dispute stands on the Review of the work. */
+export const WORK_READERS_SEE_REASON = "Everyone who can open this work sees your reason.";
+
+/** The same about a dispute that is already there. */
+export const WORK_READERS_SEE_THIS = "Everyone who can open this work can see this.";

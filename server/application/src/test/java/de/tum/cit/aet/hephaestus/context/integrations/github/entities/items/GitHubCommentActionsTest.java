@@ -47,7 +47,7 @@ class GitHubCommentActionsTest implements Requests.Transport, ActionsContract {
     private final GitHubRequests requests = new GitHubRequests();
     private final List<String> writes = new ArrayList<>();
     private final List<String> guards = new ArrayList<>();
-    private final List<Map<?, ?>> sent = new ArrayList<>();
+    private final List<Map<String, Object>> sent = new ArrayList<>();
     private final Map<String, ActionDispatcher.Recorded> receipts = new HashMap<>();
     private final ActionDispatcher dispatcher =
             new ActionDispatcher(new GitHubActions(subjects).actions(), key -> Optional.ofNullable(receipts.get(key)));
@@ -89,7 +89,7 @@ class GitHubCommentActionsTest implements Requests.Transport, ActionsContract {
             reactions.add(new Message(21, new Author(5), null, emoji, null, Instant.EPOCH, null));
             return ResponseEntity.ok(reactions.getLast());
         }
-        sent.add(call.getArgument(4, Map.class));
+        sent.add(call.getArgument(4));
         String text = (String) call.getArgument(4, Map.class).get("body");
         var result = new Message(8, new Author(5), text, null, 7L, Instant.EPOCH, null);
         if (HttpMethod.PATCH.equals(method)) messages.removeLast();
@@ -190,8 +190,9 @@ class GitHubCommentActionsTest implements Requests.Transport, ActionsContract {
         var comment = action("comment", "one", input);
         assertThat(dispatcher.find(comment, client)).isNotInstanceOf(UnconfirmedAction.Resolution.Confirmed.class);
         var posted = (ActionHandler.Performed) dispatcher.perform(comment, client, guards::add);
-        assertThat(sent.getFirst())
-                .containsAllEntriesOf(Map.of("commit_id", "head", "path", "limit.ts", "line", 12, "side", "RIGHT"));
+        assertThat(new HashMap<Object, Object>(sent.getFirst()))
+                .containsAllEntriesOf(
+                        Map.<Object, Object>of("commit_id", "head", "path", "limit.ts", "line", 12, "side", "RIGHT"));
         assertThat(dispatcher.find(comment, client)).isEqualTo(new UnconfirmedAction.Resolution.Confirmed(posted));
         assertThat(writes).containsExactly("POST /repos/org/repo/pulls/12/comments");
     }

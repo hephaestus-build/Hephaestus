@@ -17,7 +17,7 @@ public final class SharedFeedback {
           WHERE b.workspace_id=v.workspace_id AND b.finding_id=v.finding_id AND b.number<=v.number
             AND b.review_id IS NOT NULL ORDER BY b.number DESC LIMIT 1) said ON true
         JOIN public.review r ON r.workspace_id=v.workspace_id AND r.id=said.review_id AND r.item_id=f.item_id
-        JOIN public.feedback_plan p ON p.workspace_id=v.workspace_id AND p.finding_version_id=v.id
+        JOIN public.feedback_delivery p ON p.workspace_id=v.workspace_id AND p.finding_version_id=v.id
           AND p.item_id=f.item_id AND p.problem_id=f.id
         WHERE v.workspace_id=:ws AND r.kind='ITEM' AND r.audience='OPERATIONAL' AND p.place='WORK' AND p.state='SAID'
           AND p.receipt IS NOT NULL AND p.delivered_at IS NOT NULL

@@ -173,7 +173,6 @@ export const Default = meta.story({
 			/No answer.*A source that it reads was not available\./u,
 		);
 		await expect(workflowsIn(panel)).toHaveTextContent("Answered");
-		await expect(panel.getByText(/It says nothing about feedback\./u)).toBeVisible();
 		// One line between each two sections, one section size, and every section folds.
 		await expectSectionLines(panelElement, 3);
 		await expectSectionHeadings(panelElement);
@@ -264,14 +263,15 @@ export const EvidenceNoLongerAvailable = meta.story({
 });
 
 /**
- * The review of one person's work: staff read its work, its status and its Workflows, and no
- * outcome.
+ * The review of one person's work: whoever can open the work reads its answers. Its counts and its
+ * calls stay out.
  */
 export const PersonalReview = meta.story({
-	args: { review: ready(personalReview(reviewDetailCompleted)) },
+	args: { review: ready(personalReview(reviewDetailCompleted)), answers: "The answers" },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.getAllByText(PERSONAL_OUTCOMES, { exact: false })).toHaveLength(2);
+		await expect(panel.getByText("The answers")).toBeVisible();
+		await expect(panel.getByText(PERSONAL_OUTCOMES)).toBeVisible();
 		await expect(panel.getByText(PERSONAL_CALLS)).toBeVisible();
 		await expect(workflowsIn(panel)).toHaveTextContent("Answered");
 		await expect(workflowsIn(panel)).not.toHaveTextContent(/Met|Not met/u);
@@ -475,6 +475,7 @@ export const Queued = meta.story({
 		await expect(panelElement.querySelector("[data-sheet-status]")).toHaveTextContent(
 			/Queued.*asked for/u,
 		);
+		await expect(within(panelElement).getByText("No answers yet.")).toBeVisible();
 	},
 });
 

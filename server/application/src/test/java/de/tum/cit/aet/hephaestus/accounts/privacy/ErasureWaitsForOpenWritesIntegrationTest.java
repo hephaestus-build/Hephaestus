@@ -676,7 +676,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
                 INSERT INTO item(workspace_id,kind,server_id,source_tool,native_id)
                 VALUES (?,'github.repository',?,'GITHUB',?) RETURNING id
                 """, Long.class, workspace, provider, Long.toString(nativeId())));
-        new PersonErasureAllStoresFixture(jdbc, 970600L).seedFeedbackPlan(workspace, item, account);
+        new PersonErasureAllStoresFixture(jdbc, 970600L).seedFeedbackDelivery(workspace, item, account);
         assertThat(owner.update(
                         "UPDATE send_intent SET state='ATTEMPTING' WHERE workspace_id=? AND intent_key=?",
                         workspace,

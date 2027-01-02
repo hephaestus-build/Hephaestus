@@ -401,8 +401,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     W + "/work/slack/memberships",
                     "SlackMembershipsDTO: keys of people and accounts, and channel ids."),
             Map.entry(
-                    W + "/practices/items/{itemId}/feedback-plan",
-                    "Refuses a board: a plan is for work that takes comments. FeedbackPlansTest covers who reads one."),
+                    W + "/practices/items/{itemId}/feedback-deliveries",
+                    "Refuses a board: a plan is for work that takes comments. FeedbackDeliveriesTest covers who reads one."),
             Map.entry(W + "/context-echo", "A test controller (testconfig) that echoes the workspace context."),
             Map.entry(W + "/members", "WorkspaceMembershipDTO: accounts, roles and join times."),
             Map.entry(W + "/people", "Workspace members and linked accounts."),

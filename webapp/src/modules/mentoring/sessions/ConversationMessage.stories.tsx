@@ -230,7 +230,7 @@ export const CheckOnWork = meta.story({
 			"Opens your profile and records that you have seen your feedback.",
 		);
 		const search = parseSearch(destination.search);
-		await expect(search.detail).toContain("practice:explain-decisions");
+		await expect(search.detail).toContain("learning:explain-decisions");
 		await expect(canvas.getByRole("link", { name: "Your feedback on this work" })).toHaveAttribute(
 			"href",
 			"/w/aet/work/items/418#feedback",

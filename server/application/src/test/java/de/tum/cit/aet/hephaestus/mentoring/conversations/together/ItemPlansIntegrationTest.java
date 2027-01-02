@@ -291,7 +291,7 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
                             plans.picture(ws, item);
                             return plans.reviewEnded(ws, item, "ended-1");
                         })),
-                        "feedback_plan"),
+                        "feedback_delivery"),
                 Tx.running(() ->
                         plans.leave(ws, item, work, key(P1, maya, Place.WORK), "It is fixed.", Entry.Because.FIXED)));
 

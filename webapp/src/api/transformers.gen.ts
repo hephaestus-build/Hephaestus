@@ -77,7 +77,7 @@ import type {
 	GetEmailStatusResponse,
 	GetEvaluationTraceCallResponse,
 	GetFeedbackCardResponse,
-	GetFeedbackPlanResponse,
+	GetFeedbackDeliveriesResponse,
 	GetFigJamBoardResponse,
 	GetFigJamInsightsResponse,
 	GetFigmaFileResponse,
@@ -4964,36 +4964,36 @@ export const listOwnItemFeedbackResponseTransformer = async (
 	return data;
 };
 
-const feedbackPlanEntrySchemaResponseTransformer = (data: any) => {
+const feedbackDeliverySchemaResponseTransformer = (data: any) => {
 	if (data.decidedAt) {
 		data.decidedAt = new Date(data.decidedAt);
 	}
 	return data;
 };
 
-const feedbackPlanSchemaResponseTransformer = (data: any) => {
-	data.entries = data.entries.map((item: any) => feedbackPlanEntrySchemaResponseTransformer(item));
+const feedbackDeliveriesSchemaResponseTransformer = (data: any) => {
+	data.entries = data.entries.map((item: any) => feedbackDeliverySchemaResponseTransformer(item));
 	return data;
 };
 
-export const getFeedbackPlanResponseTransformer = async (
+export const getFeedbackDeliveriesResponseTransformer = async (
 	data: any,
-): Promise<GetFeedbackPlanResponse> => {
-	data = feedbackPlanSchemaResponseTransformer(data);
+): Promise<GetFeedbackDeliveriesResponse> => {
+	data = feedbackDeliveriesSchemaResponseTransformer(data);
 	return data;
 };
 
 export const settleFeedbackSendResponseTransformer = async (
 	data: any,
 ): Promise<SettleFeedbackSendResponse> => {
-	data = feedbackPlanSchemaResponseTransformer(data);
+	data = feedbackDeliveriesSchemaResponseTransformer(data);
 	return data;
 };
 
 export const removeFeedbackCommentResponseTransformer = async (
 	data: any,
 ): Promise<RemoveFeedbackCommentResponse> => {
-	data = feedbackPlanSchemaResponseTransformer(data);
+	data = feedbackDeliveriesSchemaResponseTransformer(data);
 	return data;
 };
 

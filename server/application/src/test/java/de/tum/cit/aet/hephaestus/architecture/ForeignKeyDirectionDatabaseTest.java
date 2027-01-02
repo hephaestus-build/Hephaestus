@@ -117,6 +117,12 @@ class ForeignKeyDirectionDatabaseTest {
         var erasure = TableUses.erasure(bodies, modules, schema);
         // One violation must not hide the others.
         SoftAssertions.assertSoftly(all -> {
+            all.assertThat(TableUses.acrossModules(bodies, triggers, modules, schema))
+                    .as("A function uses tables of one module. A trigger uses only tables of the module that fires it")
+                    .isEmpty();
+            all.assertThat(privateFunctions)
+                    .as("The admission check is private")
+                    .contains("sweep_admitted");
             all.assertThat(erasure.violations())
                     .as("Only a guarded entry point calls an erasure step. Each step uses only its module's tables")
                     .isEmpty();

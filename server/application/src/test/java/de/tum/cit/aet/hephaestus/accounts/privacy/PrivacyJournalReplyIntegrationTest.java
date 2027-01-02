@@ -17,8 +17,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackCon
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceController;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import java.time.Duration;
@@ -28,7 +26,6 @@ import java.util.Objects;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -45,9 +42,6 @@ class PrivacyJournalReplyIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Autowired
     private AccountRepository accounts;
-
-    @Autowired
-    private ReviewIntegrationData reviews;
 
     @Autowired
     @FixtureSql.Rows
@@ -75,25 +69,21 @@ class PrivacyJournalReplyIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     @Test
-    void shouldNotWaitForAnUnreachableBucketOnACorrection() {
+    void shouldNotWaitForAnUnreachableBucketOnAWorkspaceChange() {
         when(bucket.store(any(), any())).thenReturn(false);
-        var scenario = reviews.scenario();
-        var check = reviews.operationalCheck(scenario, CheckOutcome.NOT_MET, Instant.now());
-
-        client.post()
-                .uri(
-                        "/workspaces/{slug}/practices/reviews/checks/{checkId}/marks",
-                        scenario.workspace().getWorkspaceSlug(),
-                        check.getId())
-                .headers(headers -> headers.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("kind", "INCORRECT", "reason", "The check read the wrong file"))
+        var owner = persistUser("journal-setting-owner");
+        var workspace =
+                createWorkspace("journal-setting", "Journal setting", "journal-setting", AccountType.ORG, owner);
+        client.patch()
+                .uri("/workspaces/{slug}/features", workspace.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + accountId(owner)))
+                .bodyValue(Map.of("boardReviewsEnabled", true))
                 .exchange()
                 .expectStatus()
-                .isCreated()
+                .isOk()
                 .expectBody()
-                .jsonPath("$.kind")
-                .isEqualTo("INCORRECT");
+                .jsonPath("$.boardReviewsEnabled")
+                .isEqualTo(true);
         verifyNoInteractions(bucket);
     }
 

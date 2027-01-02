@@ -37,8 +37,9 @@ import type {
 	Version,
 	Query,
 } from "#src/reviews/workflows/contract/kit.ts";
+import type { Some } from "#src/reviews/workflows/contract/review.ts";
 import { Checking } from "./checking.ts";
-import type { CheckForm } from "./checks.ts";
+import { type CheckForm, someOf } from "./checks.ts";
 import { investigate, tools, selectPages, conversation } from "./investigate.ts";
 import { partsOf } from "./parts.ts";
 import { wait, selector } from "./signals.ts";
@@ -143,6 +144,12 @@ function handed(subjects: readonly Subject[]) {
 	const bytes = subjects.flatMap(({ pages }) => pages).reduce((n, p) => n + p.text.length, 0);
 	return bytes > handover ? subjects.map((subject) => ({ ...subject, pages: [] })) : subjects;
 }
+/** A run that ended before its first read says so, because the server takes no result without coverage. */
+const coverageOf = (entries: readonly { coverage: Coverage }[]): Some<Coverage> =>
+	someOf(entries.map((e) => e.coverage)) ?? [
+		{ step: "root", receipts: [], read: [], presented: [], omitted: [] },
+	];
+
 export async function runReview(host: Host, a: ReviewStart | CriteriaStart) {
 	const { run, pin, review } = a;
 	const targets = "targets" in a ? a.targets : [];
@@ -160,14 +167,6 @@ export async function runReview(host: Host, a: ReviewStart | CriteriaStart) {
 		if (pending) {
 			return pending;
 		}
-		const coverage = visible(target).map((e) => e.coverage);
-		const first = coverage[0] ?? {
-			step: "root",
-			receipts: [],
-			read: [],
-			presented: [],
-			omitted: [],
-		};
 		const result = failure
 			? { kind: "unchecked" as const, reason: failure }
 			: answers([target], output, reads(target))[0];
@@ -180,7 +179,7 @@ export async function runReview(host: Host, a: ReviewStart | CriteriaStart) {
 			pin,
 			version: a.version,
 			target,
-			coverage: [first, ...coverage.slice(1)] as const,
+			coverage: coverageOf(visible(target)),
 		};
 		const deliver = async () => {
 			try {
@@ -834,7 +833,7 @@ export async function runReview(host: Host, a: ReviewStart | CriteriaStart) {
 	}
 	await serial;
 	if (checking) {
-		const coverage = entries.map((e) => e.coverage);
+		const coverage = coverageOf(entries);
 		const send = async (key: string[], result: ReturnType<Checking["result"]>) =>
 			host.java(
 				"result",

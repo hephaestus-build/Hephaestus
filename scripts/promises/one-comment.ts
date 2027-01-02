@@ -56,7 +56,10 @@ export const send = async (ready: Ready) => {
 
 /** What the author of the work and the admins read about the comment. A comment that was stopped has its reason there. */
 export const stateOf = async ({ owner, place, comment }: Ready) => {
-	const plan = await owner.json("GET", `${place}/practices/items/${comment.itemId}/feedback-plan`);
+	const plan = await owner.json(
+		"GET",
+		`${place}/practices/items/${comment.itemId}/feedback-deliveries`,
+	);
 	const [entry] = asArray(asRecord(plan, "plan").entries, "entries");
 	const { state, reason } = asRecord(entry, "the planned comment");
 	return state === "PLANNED" && typeof reason === "string" ? "STOPPED" : state;

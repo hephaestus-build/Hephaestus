@@ -262,7 +262,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
         review(found(P1, before), found(P2, People.person(jonas)));
         assertThat(send("w1", new EntryKey(P1, before, Place.WORK), key(P2, jonas, Place.WORK)))
                 .isInstanceOf(Done.class);
-        owner.update("DELETE FROM feedback_plan WHERE item_id = ? AND person = ?", item, before);
+        owner.update("DELETE FROM feedback_delivery WHERE item_id = ? AND person = ?", item, before);
 
         absorption.absorbUnclaimed(verifiedClaim(maya, People.anyAccount(before), identity));
 
@@ -290,7 +290,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 VALUES(gen_random_uuid(),?,?,?,?,'follow-up','later',now()+interval '2 days',gen_random_uuid()::text,false)
                 """, ws, item, sourceConnection, maya);
         owner.update(
-                "INSERT INTO feedback_plan_ended_session(item_id,workspace_id,session) VALUES (?,?,?)",
+                "INSERT INTO feedback_delivery_ended_session(item_id,workspace_id,session) VALUES (?,?,?)",
                 item,
                 ws,
                 personal);
@@ -484,7 +484,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(plans.picture(ws, item).entries())
                 .extracting(entry -> entry.key().person())
                 .containsOnly(person);
-        assertThat(owner.queryForList("SELECT account_id FROM feedback_plan WHERE item_id = ?", Long.class, item))
+        assertThat(owner.queryForList("SELECT account_id FROM feedback_delivery WHERE item_id = ?", Long.class, item))
                 .containsOnly(unclaimed);
         assertThat(textsOnTheItem()).noneMatch(text -> text.contains(before));
         assertThat(subjectsOf(work)).containsExactly(person);
@@ -539,10 +539,10 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private List<String> textsOnTheItem() {
         List<String> texts = new ArrayList<>();
         for (String sql : List.of(
-                "SELECT person FROM feedback_plan WHERE item_id = ?",
+                "SELECT person FROM feedback_delivery WHERE item_id = ?",
                 "SELECT unnest(covers || depends_on || by_session) FROM send_intent WHERE item_id = ?",
                 "SELECT unnest(touches || news_id || what || by_session) FROM item_news WHERE item_id = ?",
-                "SELECT session FROM feedback_plan_ended_session WHERE item_id = ?",
+                "SELECT session FROM feedback_delivery_ended_session WHERE item_id = ?",
                 "SELECT session FROM session_item_read WHERE item_id = ?",
                 "SELECT sender FROM send_pass WHERE item_id = ?")) {
             texts.addAll(owner.query(sql, (row, _) -> Objects.requireNonNullElse(row.getString(1), ""), item));
@@ -706,7 +706,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
         sends.uncertain(ws, item, "w1");
 
         var met = meetings.meet(
-                Tx.stopping(() -> erase(jonas, "feedback_plan", "send_intent"), "erase_person_plan_rows"),
+                Tx.stopping(() -> erase(jonas, "feedback_delivery", "send_intent"), "erase_person_plan_rows"),
                 Tx.running(() -> Objects.requireNonNull(transactions.execute(_ -> {
                     // The page of the plan looks up the send first, in the same transaction.
                     assertThat(sends.find(ws, "w1")).isPresent();

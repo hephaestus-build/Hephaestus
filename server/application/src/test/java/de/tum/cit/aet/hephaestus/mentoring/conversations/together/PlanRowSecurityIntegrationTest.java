@@ -27,11 +27,11 @@ class PlanRowSecurityIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final List<String> TABLES = List.of(
             "item_news_head",
             "item_news",
-            "feedback_plan_problem",
-            "feedback_plan",
+            "feedback_delivery_problem",
+            "feedback_delivery",
             "send_intent",
             "send_pass",
-            "feedback_plan_ended_session",
+            "feedback_delivery_ended_session",
             "person_quiet",
             "session_item_read",
             "session_person");
@@ -101,7 +101,7 @@ class PlanRowSecurityIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldRefuseARequestThatNoAccountIsBoundToAndAClaimThatNobodyVerified() {
         assertThat(TABLES)
-                .filteredOn(table -> !table.equals("item_news_head") && !table.equals("feedback_plan_problem"))
+                .filteredOn(table -> !table.equals("item_news_head") && !table.equals("feedback_delivery_problem"))
                 .allSatisfy(table -> {
                     for (String function : List.of("person_plan_rows", "erase_person_plan_rows")) {
                         assertThatThrownBy(() -> jdbc.queryForObject(
@@ -146,12 +146,12 @@ class PlanRowSecurityIntegrationTest extends AbstractWorkspaceIntegrationTest {
             UUID problem = UUID.randomUUID();
             String personal = Sessions.personal(workspace, person);
             owner.update("""
-                    INSERT INTO feedback_plan_problem(item_id,workspace_id,problem_id,state,version,revision,
+                    INSERT INTO feedback_delivery_problem(item_id,workspace_id,problem_id,state,version,revision,
                         finding_version_id,review_id,said_at,severity,places,names) VALUES (?,?,?,'OPEN',1,'A',gen_random_uuid(),
                     gen_random_uuid(),now(),'MINOR','{}','{}')
                     """, item, workspace, problem);
             owner.update("""
-                    INSERT INTO feedback_plan(item_id,workspace_id,problem_id,person,account_id,place,state,owes,
+                    INSERT INTO feedback_delivery(item_id,workspace_id,problem_id,person,account_id,place,state,owes,
                         took_back,unsure,elsewhere)
                     VALUES (?,?,?,CAST(? AS text),?,'WORK','PLANNED',false,false,false,false)
                     """, item, workspace, problem, person, person);
@@ -176,7 +176,7 @@ class PlanRowSecurityIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     workspace,
                     personal);
             owner.update(
-                    "INSERT INTO feedback_plan_ended_session(item_id,workspace_id,session) VALUES (?,?,?)",
+                    "INSERT INTO feedback_delivery_ended_session(item_id,workspace_id,session) VALUES (?,?,?)",
                     item,
                     workspace,
                     personal);

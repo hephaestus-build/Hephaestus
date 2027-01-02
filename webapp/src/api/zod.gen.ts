@@ -1361,6 +1361,32 @@ export const zFeedbackDecisionReason = z.enum([
 	"OTHER",
 ]);
 
+export const zFeedbackDeliveryRemoval = z.enum(["AVAILABLE", "ASKED", "HELD", "FAILED", "REMOVED"]);
+
+export const zFeedbackDeliveryState = z.enum(["PLANNED", "SAYING", "SAID", "CLOSED"]);
+
+export const zFeedbackDelivery = z.object({
+	commentKey: z.string().optional(),
+	decidedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	decidedBy: z.string().optional(),
+	person: z.int().optional(),
+	problemId: z.uuid(),
+	reason: z.string().optional(),
+	removal: zFeedbackDeliveryRemoval.optional(),
+	sendKey: z.string().optional(),
+	state: zFeedbackDeliveryState,
+	unsure: z.boolean(),
+});
+
+/**
+ * What Hephaestus plans to say on a piece of work, and what it said there.
+ */
+export const zFeedbackDeliveries = z.object({
+	canDecide: z.boolean(),
+	entries: z.array(zFeedbackDelivery),
+	n: z.int(),
+});
+
 export const zFeedbackDestination = z.enum(["ON_WORK", "PRACTICE_PAGE", "CONVERSATION"]);
 
 export const zFeedbackDestinationCount = z.object({
@@ -1410,32 +1436,6 @@ export const zFeedbackOfChecksState = z.enum([
 	"REPLACED",
 	"FAILED",
 ]);
-
-export const zFeedbackPlanEntryState = z.enum(["PLANNED", "SAYING", "SAID", "CLOSED"]);
-
-export const zFeedbackPlanRemoval = z.enum(["AVAILABLE", "ASKED", "HELD", "FAILED", "REMOVED"]);
-
-export const zFeedbackPlanEntry = z.object({
-	commentKey: z.string().optional(),
-	decidedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	decidedBy: z.string().optional(),
-	person: z.int().optional(),
-	problemId: z.uuid(),
-	reason: z.string().optional(),
-	removal: zFeedbackPlanRemoval.optional(),
-	sendKey: z.string().optional(),
-	state: zFeedbackPlanEntryState,
-	unsure: z.boolean(),
-});
-
-/**
- * What Hephaestus plans to say on a piece of work, and what it said there.
- */
-export const zFeedbackPlan = z.object({
-	canDecide: z.boolean(),
-	entries: z.array(zFeedbackPlanEntry),
-	n: z.int(),
-});
 
 export const zFeedbackPreference = z.object({
 	id: z.uuid(),
@@ -3016,11 +3016,7 @@ export const zCurrentUserView = z.object({
 	username: z.string().optional(),
 });
 
-export const zLlmApiProtocol = z.enum([
-	"anthropic-messages",
-	"openai-completions",
-	"openai-responses",
-]);
+export const zLlmApiProtocol = z.enum(["openai-completions"]);
 
 export const zLlmAuthMode = z.enum(["BEARER", "API_KEY"]);
 
@@ -4601,6 +4597,7 @@ export const zCreateLlmModelRequest = z.object({
 	dataHandlingNote: z.string().min(0).max(200).optional(),
 	displayName: z.string().min(0).max(128),
 	enabled: z.boolean().optional(),
+	imageTokens: z.int().gte(1).lte(512000).optional(),
 	maxOutputTokens: z
 		.int()
 		.gte(1)
@@ -4625,6 +4622,7 @@ export const zCreateWorkspaceLlmModelRequest = z.object({
 	dataHandlingNote: z.string().min(0).max(200).optional(),
 	displayName: z.string().min(0).max(128),
 	enabled: z.boolean().optional(),
+	imageTokens: z.int().gte(1).lte(512000).optional(),
 	maxOutputTokens: z
 		.int()
 		.gte(1)
@@ -6627,6 +6625,11 @@ export const zLlmModel = z.object({
 	forcedToolChoice: z.boolean().optional(),
 	grantedWorkspaceIds: z.array(z.int()),
 	id: z.int(),
+	imageTokens: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
 	limits: zLlmModelLimits,
 	maxOutputTokens: z
 		.int()
@@ -7025,6 +7028,7 @@ export const zUpdateLlmModelRequest = z.object({
 	clearBrand: z.boolean().optional(),
 	clearContextWindow: z.boolean().optional(),
 	clearDataHandling: z.boolean().optional(),
+	clearImageTokens: z.boolean().optional(),
 	clearMaxOutputTokens: z.boolean().optional(),
 	clearReasoningEffort: z.boolean().optional(),
 	contextWindow: z
@@ -7035,6 +7039,7 @@ export const zUpdateLlmModelRequest = z.object({
 	dataHandlingNote: z.string().min(0).max(200).optional(),
 	displayName: z.string().min(0).max(128).optional(),
 	enabled: z.boolean().optional(),
+	imageTokens: z.int().gte(1).lte(512000).optional(),
 	maxOutputTokens: z
 		.int()
 		.gte(1)
@@ -7149,6 +7154,7 @@ export const zUpdateWorkspaceLlmModelRequest = z.object({
 	clearBrand: z.boolean().optional(),
 	clearContextWindow: z.boolean().optional(),
 	clearDataHandling: z.boolean().optional(),
+	clearImageTokens: z.boolean().optional(),
 	clearMaxOutputTokens: z.boolean().optional(),
 	clearReasoningEffort: z.boolean().optional(),
 	contextWindow: z
@@ -7159,6 +7165,7 @@ export const zUpdateWorkspaceLlmModelRequest = z.object({
 	dataHandlingNote: z.string().min(0).max(200).optional(),
 	displayName: z.string().min(0).max(128).optional(),
 	enabled: z.boolean().optional(),
+	imageTokens: z.int().gte(1).lte(512000).optional(),
 	maxOutputTokens: z
 		.int()
 		.gte(1)
@@ -10283,6 +10290,11 @@ export const zWorkspaceLlmModel = z.object({
 	enabled: z.boolean(),
 	forcedToolChoice: z.boolean().optional(),
 	id: z.int(),
+	imageTokens: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
 	limits: zLlmModelLimits,
 	maxOutputTokens: z
 		.int()

@@ -15,6 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { hasText } from "@/lib/text";
 
 import { NO_ANSWER_DEFS } from "@/domain/reviews/check-answer";
+import { WORK_READERS_SEE_REASON } from "@/domain/reviews/dispute-readers";
 import { Choices } from "./Choices";
 import { REASON_MAX_LENGTH } from "./dispute-defs";
 
@@ -124,7 +125,7 @@ export function DecisionForm({
 					maxLength={REASON_MAX_LENGTH}
 					disabled={pending}
 				/>
-				<FieldDescription>Everyone who can read this work can read the reason.</FieldDescription>
+				<FieldDescription>{WORK_READERS_SEE_REASON}</FieldDescription>
 			</Field>
 			<div className="flex flex-wrap justify-end gap-2">
 				<Button type="button" variant="ghost" disabled={pending} onClick={onCancel}>

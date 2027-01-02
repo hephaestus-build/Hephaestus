@@ -21,6 +21,7 @@ class MemberReviewReadinessIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         var scenario = data.scenario();
         long workspace = Objects.requireNonNull(scenario.workspace().getId());
+        data.linkToGitHub(scenario);
         published.use(
                 workspace,
                 PublishedCriteria.InUse.builder()

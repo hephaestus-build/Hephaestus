@@ -4199,7 +4199,7 @@ export const CreateLlmConnectionRequestSchema = {
 		apiProtocol: {
 			$ref: "#/components/schemas/LlmApiProtocol",
 			description: "Wire protocol",
-			example: "openai-responses",
+			example: "openai-completions",
 		},
 		authMode: {
 			$ref: "#/components/schemas/LlmAuthMode",
@@ -4264,6 +4264,14 @@ export const CreateLlmModelRequestSchema = {
 		enabled: {
 			type: "boolean",
 			description: "Whether the model is active (default false)",
+		},
+		imageTokens: {
+			type: "integer",
+			format: "int32",
+			description:
+				"The most input tokens that the provider charges for one image; omit for a model that reads no images",
+			maximum: 512000,
+			minimum: 1,
 		},
 		maxOutputTokens: {
 			type: "integer",
@@ -4424,7 +4432,7 @@ export const CreateWorkspaceLlmConnectionRequestSchema = {
 		apiProtocol: {
 			$ref: "#/components/schemas/LlmApiProtocol",
 			description: "Wire protocol",
-			example: "openai-responses",
+			example: "openai-completions",
 		},
 		authMode: {
 			$ref: "#/components/schemas/LlmAuthMode",
@@ -4489,6 +4497,14 @@ export const CreateWorkspaceLlmModelRequestSchema = {
 		enabled: {
 			type: "boolean",
 			description: "Whether the model is active (default false)",
+		},
+		imageTokens: {
+			type: "integer",
+			format: "int32",
+			description:
+				"The most input tokens that the provider charges for one image; omit for a model that reads no images",
+			maximum: 512000,
+			minimum: 1,
 		},
 		maxOutputTokens: {
 			type: "integer",
@@ -6874,6 +6890,90 @@ export const FeedbackDecisionReasonSchema = {
 	],
 } as const;
 
+export const FeedbackDeliveriesSchema = {
+	type: "object",
+	description: "What Hephaestus plans to say on a piece of work, and what it said there.",
+	properties: {
+		canDecide: {
+			type: "boolean",
+			description: "Whether you can say if a comment that nobody could confirm is on the work",
+		},
+		entries: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/FeedbackDelivery",
+			},
+		},
+		n: {
+			type: "integer",
+			format: "int64",
+			description: "It grows with each piece of news about the work",
+		},
+	},
+	required: ["canDecide", "entries", "n"],
+} as const;
+
+export const FeedbackDeliverySchema = {
+	type: "object",
+	properties: {
+		commentKey: {
+			type: "string",
+			description:
+				"The key of the comment that says it. Only the author of the work gets it, to ask for the removal of the comment",
+		},
+		decidedAt: {
+			type: "string",
+			format: "date-time",
+			description: "When they said it",
+		},
+		decidedBy: {
+			type: "string",
+			description: "Who said last whether an unconfirmed comment is on the work",
+		},
+		person: {
+			type: "integer",
+			format: "int64",
+			description:
+				"The account of the person whom the feedback is for. Absent for a tool account that no person has claimed",
+		},
+		problemId: {
+			type: "string",
+			format: "uuid",
+		},
+		reason: {
+			type: "string",
+			description: "Why Hephaestus did not say it, or did not say it yet",
+		},
+		removal: {
+			$ref: "#/components/schemas/FeedbackDeliveryRemoval",
+			description:
+				"What the author of the work can do about the comment, or what became of their request. Absent when there is no comment that Hephaestus can remove",
+		},
+		sendKey: {
+			type: "string",
+			description: "The key of the comment that Hephaestus sends now or that nobody could confirm",
+		},
+		state: {
+			$ref: "#/components/schemas/FeedbackDeliveryState",
+		},
+		unsure: {
+			type: "boolean",
+			description: "Whether nobody could confirm that the comment is on the work",
+		},
+	},
+	required: ["problemId", "state", "unsure"],
+} as const;
+
+export const FeedbackDeliveryRemovalSchema = {
+	type: "string",
+	enum: ["AVAILABLE", "ASKED", "HELD", "FAILED", "REMOVED"],
+} as const;
+
+export const FeedbackDeliveryStateSchema = {
+	type: "string",
+	enum: ["PLANNED", "SAYING", "SAID", "CLOSED"],
+} as const;
+
 export const FeedbackDestinationSchema = {
 	type: "string",
 	enum: ["ON_WORK", "PRACTICE_PAGE", "CONVERSATION"],
@@ -6980,90 +7080,6 @@ export const FeedbackOfChecksStateSchema = {
 		"REPLACED",
 		"FAILED",
 	],
-} as const;
-
-export const FeedbackPlanSchema = {
-	type: "object",
-	description: "What Hephaestus plans to say on a piece of work, and what it said there.",
-	properties: {
-		canDecide: {
-			type: "boolean",
-			description: "Whether you can say if a comment that nobody could confirm is on the work",
-		},
-		entries: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/FeedbackPlanEntry",
-			},
-		},
-		n: {
-			type: "integer",
-			format: "int64",
-			description: "The number of the plan. It grows with each piece of news",
-		},
-	},
-	required: ["canDecide", "entries", "n"],
-} as const;
-
-export const FeedbackPlanEntrySchema = {
-	type: "object",
-	properties: {
-		commentKey: {
-			type: "string",
-			description:
-				"The key of the comment that says it. Only the author of the work gets it, to ask for the removal of the comment",
-		},
-		decidedAt: {
-			type: "string",
-			format: "date-time",
-			description: "When they said it",
-		},
-		decidedBy: {
-			type: "string",
-			description: "Who said last whether an unconfirmed comment is on the work",
-		},
-		person: {
-			type: "integer",
-			format: "int64",
-			description:
-				"The account of the person whom the feedback is for. Absent for a tool account that no person has claimed",
-		},
-		problemId: {
-			type: "string",
-			format: "uuid",
-		},
-		reason: {
-			type: "string",
-			description: "Why Hephaestus did not say it, or did not say it yet",
-		},
-		removal: {
-			$ref: "#/components/schemas/FeedbackPlanRemoval",
-			description:
-				"What the author of the work can do about the comment, or what became of their request. Absent when there is no comment that Hephaestus can remove",
-		},
-		sendKey: {
-			type: "string",
-			description: "The key of the comment that Hephaestus sends now or that nobody could confirm",
-		},
-		state: {
-			$ref: "#/components/schemas/FeedbackPlanEntryState",
-		},
-		unsure: {
-			type: "boolean",
-			description: "Whether nobody could confirm that the comment is on the work",
-		},
-	},
-	required: ["problemId", "state", "unsure"],
-} as const;
-
-export const FeedbackPlanEntryStateSchema = {
-	type: "string",
-	enum: ["PLANNED", "SAYING", "SAID", "CLOSED"],
-} as const;
-
-export const FeedbackPlanRemovalSchema = {
-	type: "string",
-	enum: ["AVAILABLE", "ASKED", "HELD", "FAILED", "REMOVED"],
 } as const;
 
 export const FeedbackPreferenceSchema = {
@@ -11854,7 +11870,7 @@ export const LinkedProviderSchema = {
 
 export const LlmApiProtocolSchema = {
 	type: "string",
-	enum: ["anthropic-messages", "openai-completions", "openai-responses"],
+	enum: ["openai-completions"],
 } as const;
 
 export const LlmAuthModeSchema = {
@@ -12029,7 +12045,7 @@ export const LlmConnectionSchema = {
 		apiProtocol: {
 			$ref: "#/components/schemas/LlmApiProtocol",
 			description: "Wire protocol",
-			example: "openai-responses",
+			example: "openai-completions",
 		},
 		authMode: {
 			$ref: "#/components/schemas/LlmAuthMode",
@@ -12197,6 +12213,12 @@ export const LlmModelSchema = {
 			type: "integer",
 			format: "int64",
 			description: "Model id",
+		},
+		imageTokens: {
+			type: "integer",
+			format: "int32",
+			description:
+				"The most input tokens that the provider charges for one image; null for a model that gets no images",
 		},
 		limits: {
 			$ref: "#/components/schemas/LlmModelLimits",
@@ -23741,6 +23763,10 @@ export const UpdateLlmModelRequestSchema = {
 			type: "boolean",
 			description: "Clear the data-handling declaration, so the model is undeclared",
 		},
+		clearImageTokens: {
+			type: "boolean",
+			description: "True clears the image tokens, so the model gets no images",
+		},
 		clearMaxOutputTokens: {
 			type: "boolean",
 			description: "True clears the admin's maximum output, so the provider's value applies",
@@ -23770,6 +23796,13 @@ export const UpdateLlmModelRequestSchema = {
 		enabled: {
 			type: "boolean",
 			description: "Active toggle (off = existing settings stop working)",
+		},
+		imageTokens: {
+			type: "integer",
+			format: "int32",
+			description: "The most input tokens that the provider charges for one image",
+			maximum: 512000,
+			minimum: 1,
 		},
 		maxOutputTokens: {
 			type: "integer",
@@ -24078,6 +24111,10 @@ export const UpdateWorkspaceLlmModelRequestSchema = {
 			type: "boolean",
 			description: "Clear the data-handling declaration, so the model is undeclared",
 		},
+		clearImageTokens: {
+			type: "boolean",
+			description: "True clears the image tokens, so the model gets no images",
+		},
 		clearMaxOutputTokens: {
 			type: "boolean",
 			description: "True clears the admin's maximum output, so the provider's value applies",
@@ -24107,6 +24144,13 @@ export const UpdateWorkspaceLlmModelRequestSchema = {
 		enabled: {
 			type: "boolean",
 			description: "Active toggle",
+		},
+		imageTokens: {
+			type: "integer",
+			format: "int32",
+			description: "The most input tokens that the provider charges for one image",
+			maximum: 512000,
+			minimum: 1,
 		},
 		maxOutputTokens: {
 			type: "integer",
@@ -26861,7 +26905,7 @@ export const WorkspaceLlmConnectionSchema = {
 		apiProtocol: {
 			$ref: "#/components/schemas/LlmApiProtocol",
 			description: "Wire protocol",
-			example: "openai-responses",
+			example: "openai-completions",
 		},
 		authMode: {
 			$ref: "#/components/schemas/LlmAuthMode",
@@ -26987,6 +27031,12 @@ export const WorkspaceLlmModelSchema = {
 			type: "integer",
 			format: "int64",
 			description: "Model id",
+		},
+		imageTokens: {
+			type: "integer",
+			format: "int32",
+			description:
+				"The most input tokens that the provider charges for one image; null for a model that gets no images",
 		},
 		limits: {
 			$ref: "#/components/schemas/LlmModelLimits",

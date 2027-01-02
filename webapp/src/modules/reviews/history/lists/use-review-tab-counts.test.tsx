@@ -13,12 +13,12 @@ import { useReviewTabCounts } from "./use-review-tab-counts";
 
 const MINUTE = 60_000;
 const RETRY_DELAY = 1000;
-const initial = { reviews: 10, checks: 20, problems: 25, feedback: 30 };
-const updated = { reviews: 11, checks: 22, problems: 27, feedback: 33 };
+const initial = { reviews: 10, checks: 20, findings: 25, feedback: 30 };
+const updated = { reviews: 11, checks: 22, findings: 27, feedback: 33 };
 const unknown = {
 	reviews: undefined,
 	checks: undefined,
-	problems: undefined,
+	findings: undefined,
 	feedback: undefined,
 };
 

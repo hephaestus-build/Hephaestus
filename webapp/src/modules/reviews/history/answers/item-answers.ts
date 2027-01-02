@@ -2,14 +2,14 @@ import type { WorkCheck } from "@/api/types.gen";
 import {
 	definitionFor,
 	isKnownValue,
-	type StatusDef,
+	type StatusDefs,
 	statusValues,
 } from "@/components/patterns/status/status-def";
 import type { ItemAnswer } from "@/domain/items/ItemReview";
 import type { OutcomeStripSlot } from "@/domain/reviews/OutcomeStrip";
 
 import {
-	inconclusiveReason,
+	inconclusiveNote,
 	NO_ANSWER_DEFS,
 	optionDef,
 	resultDef,
@@ -23,7 +23,7 @@ const COUNT_DEFS = {
 	MET: optionDef({ key: "MET", label: "Met", interpretation: "MET" }),
 	ANSWERED: optionDef({ key: "ANSWERED", label: "Answered" }),
 	...NO_ANSWER_DEFS,
-} satisfies Record<string, StatusDef>;
+} satisfies StatusDefs<string>;
 
 /** The counts of a review in one order, because the server sends them in none. */
 export function answerSlots(counts: Readonly<Record<string, number>>): OutcomeStripSlot[] {
@@ -42,11 +42,7 @@ function groupOf({ status, interpretation }: WorkCheck): ItemAnswer["group"] {
 	if (status === "NOT_APPLICABLE") {
 		return "DOES_NOT_APPLY";
 	}
-	if (
-		status === "INCONCLUSIVE" ||
-		interpretation === "NOT_MET" ||
-		interpretation === "PARTLY_MET"
-	) {
+	if (status !== "ANSWERED" || interpretation === "NOT_MET" || interpretation === "PARTLY_MET") {
 		return "TO_LOOK_AT";
 	}
 	return interpretation === "MET" ? "AS_EXPECTED" : "ANSWERED";
@@ -59,7 +55,7 @@ export function itemAnswer(check: WorkCheck): ItemAnswer {
 		checkId,
 		question,
 		result: resultDef(result),
-		note: result.status === "INCONCLUSIVE" ? inconclusiveReason(result.reason) : undefined,
+		note: inconclusiveNote(result),
 		group: groupOf(check),
 		explanation,
 	};

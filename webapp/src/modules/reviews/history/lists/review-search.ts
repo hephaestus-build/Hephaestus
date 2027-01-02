@@ -25,7 +25,7 @@ import { QUEUE_STATES } from "./queue-filter";
 export const REVIEW_PAGE_SIZE = 25;
 
 const day = z.iso.date().optional().catch(undefined);
-/** The filters that every list shares. */
+/** The filters that the reviews and the feedback share. */
 export const scopeShape = {
 	reviewId: uuidParam,
 	feedbackId: uuidParam,
@@ -36,7 +36,7 @@ export const scopeShape = {
 	from: day,
 	to: day,
 	practiceSlug: multiValue,
-	// The time order every list shares.
+	// The time order both lists share.
 	order: z.enum(TIME_ORDERS).optional().catch(undefined),
 };
 

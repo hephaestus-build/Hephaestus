@@ -2105,7 +2105,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             StoredWorkFixtures.closes(workspace, StoredWorkFixtures.mirrorId(change), issue.id());
         long issueItem = StoredWorkFixtures.selected(workspace, issue.id()).itemId();
         WorkspaceTestFixtures.inWorkspace(
-                WorkspaceTestFixtures.monitorJdbc(),
+                PostgreSQLTestContainer.ownerJdbc(),
                 workspace,
                 rows -> rows.update("""
                 INSERT INTO item_relation(workspace_id,connection_id,from_item_id,type,to_item_id,from_version,origin)
@@ -2128,7 +2128,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(toldOfAnEditedIssue(second.getId())).isEmpty();
     }
 
-    private List<Long> toldOfAnEditedIssue(long workspace) {
+    private List<@Nullable Long> toldOfAnEditedIssue(long workspace) {
         return PostgreSQLTestContainer.ownerJdbc()
                 .queryForList(
                         "SELECT item_id FROM item_event WHERE workspace_id=? AND name=?",

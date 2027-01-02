@@ -29,7 +29,7 @@ A new dependency meets the bar in `docs/contributor/dependencies.mdx`.
 ## `src/components/ui/` is our primitive layer
 
 Each primitive takes UI SDK's shape: parts, `render`, state as data (`DESIGN.md` § Behavior layer).
-To write webapp code on UI SDK, here or in an area, first load the two Storybook skills of the root guide, then use `/ui-sdk-write-code`.
+To write webapp code on UI SDK, here or in a module, first load the two Storybook skills of the root guide, then use `/ui-sdk-write-code`.
 It names the page and the component to start from, and it ends with `/ui-sdk-unslop`.
 Before you open the PR, and after a later edit, `/ui-sdk-expert-review` reviews each changed file that imports `@ui-sdk`.
 Never run `shadcn add` or another registry install over `ui/`, also not with a UI SDK base (ADR 0171, update of 2026-12-15).
@@ -80,7 +80,7 @@ In a folder for one console, omit the prefix.
 Use [Layers](DESIGN.md#layers) to choose a folder. `scripts/check-webapp-areas.ts` checks imports and cycles.
 Put feature code in `src/modules/<module>/<part>/`. The file name says what can reach the network (ADR 0209).
 
-- **Routes** (`src/routes/**`): URL, access, redirects, preloads, and what joins areas.
+- **Routes** (`src/routes/**`): URL, access, redirects, preloads, and what joins modules.
   Let the route choose one loading or error state for the page. Put no mutation in a route.
 - **Hooks** (`use-*.ts`) and **containers** (`*Container.tsx`) of a part: reads, writes and local state.
   What they share of the cache stands in `*-cache.ts`, without a hook.

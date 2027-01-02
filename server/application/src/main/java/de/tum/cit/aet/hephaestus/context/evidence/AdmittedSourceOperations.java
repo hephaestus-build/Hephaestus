@@ -153,7 +153,7 @@ class AdmittedSourceOperations implements SourceOperations {
                     .map(ItemIndexService.IndexedItem::ref)
                     .orElse(null);
             if (item == null || item.connectionId() == null) return false;
-            var version = descriptors.require(item.kind()).providerVersion(new ItemVersion(revision, null));
+            var version = new ItemVersion(revision, null).provider();
             return readers.bind(access.workspaceId(), item.connectionId(), 0, ItemReaders.Purpose.REVIEW)
                     .confirmsReaders(Address.item(item.kind().value(), work).at(version.value()));
         } catch (IllegalArgumentException | SecurityException denied) {

@@ -253,6 +253,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         checks = fixtureSql.asCaller(checks);
         responses = fixtureSql.asCaller(responses);
         messages = fixtureSql.asCaller(messages);
+        publishedCriteria = fixtureSql.asCaller(publishedCriteria);
 
         IdentityProvider provider = identityProviderRepository
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
@@ -1008,7 +1009,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         seed.seedChannel(workspaceId, TEAM, CHANNEL, "ACTIVE");
         seed.seedMessage(workspaceId, TEAM, CHANNEL, TS, TS, "a message in the thread");
         var item = seed.seedThread(workspaceId, CHANNEL, TS, TS, 1, "{" + memberId + "}");
-        var practice = publishedCriteria.pin(workspaceId, "disconnect-erase");
+        var practice = fixtureSql.first().bind().call(() -> publishedCriteria.pin(workspaceId, "disconnect-erase"));
         var records = new StoredCheckFixtures(context, fixtureRows, workspaceId, practice);
         ThreadCheck conversation = fixtureSql.first().bind().call(() -> records.onThread(item, memberId));
         assertThat(checks.findById(conversation.checkId())).isPresent();

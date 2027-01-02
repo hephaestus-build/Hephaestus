@@ -79,7 +79,7 @@ beforeEach(() => {
 	server.use(
 		http.get(CARDS, readCards),
 		http.get(`${API}/readiness`, () =>
-			HttpResponse.json({ blocker: null, events: ["change.opened"] }),
+			HttpResponse.json({ blocker: null, events: ["pull_request.opened"] }),
 		),
 		http.get(`${API}/questions`, () =>
 			HttpResponse.json({

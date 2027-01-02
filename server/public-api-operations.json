@@ -945,7 +945,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-plan",
+		"operation": "GET /workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-deliveries",
 		"access": "internal"
 	},
 	{
@@ -1847,11 +1847,11 @@
 		"access": "internal"
 	},
 	{
-		"operation": "PUT /workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-plan/sends/{sendKey}/posted",
+		"operation": "PUT /workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-deliveries/sends/{sendKey}/posted",
 		"access": "internal"
 	},
 	{
-		"operation": "PUT /workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-plan/sends/{sendKey}/removal",
+		"operation": "PUT /workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-deliveries/sends/{sendKey}/removal",
 		"access": "internal"
 	},
 	{

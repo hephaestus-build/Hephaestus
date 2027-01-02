@@ -72,12 +72,16 @@ public class ReviewWorkflows {
 
     @Transactional(readOnly = true)
     public List<Selected> of(long workspaceId, UUID reviewId) {
-        return of(workspaceId, List.of(reviewId)).getOrDefault(reviewId, List.of());
+        return read(workspaceId, List.of(reviewId)).getOrDefault(reviewId, List.of());
     }
 
     /** The Workflows of each Review that has some. */
     @Transactional(readOnly = true)
     public Map<UUID, List<Selected>> of(long workspaceId, Collection<UUID> reviews) {
+        return read(workspaceId, reviews);
+    }
+
+    private Map<UUID, List<Selected>> read(long workspaceId, Collection<UUID> reviews) {
         if (reviews.isEmpty()) return Map.of();
         return jdbc
                 .sql("""

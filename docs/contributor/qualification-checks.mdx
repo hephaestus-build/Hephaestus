@@ -90,7 +90,7 @@ The database statements in the window, from `pg_stat_statements`.
 `--statements` names statements by a regular expression over their normalized text:
 
 ```json
-[{ "name": "feedback list", "pattern": "FROM feedback_plan .* WHERE" }]
+[{ "name": "feedback list", "pattern": "FROM feedback_delivery .* WHERE" }]
 ```
 
 No named statement is in the top 10 by total time, and the mean of each named statement is at most 50 ms.

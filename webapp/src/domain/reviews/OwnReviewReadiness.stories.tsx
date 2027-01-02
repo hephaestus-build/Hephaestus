@@ -16,7 +16,7 @@ const meta = preview.meta({
 	parameters: { layout: "padded" },
 	args: {
 		workspaceName: "Acme",
-		readiness: { blocker: null, events: ["change.opened", "review.submitted"] },
+		readiness: { blocker: null, events: ["pull_request.opened", "pull_request.review_submitted"] },
 		reviewed: false,
 		...links(false),
 	},

@@ -12,7 +12,7 @@ import lombok.NoArgsConstructor;
 
 /** A session that ended or failed for good on this item. A later problem gets no private entry for it. */
 @Entity
-@Table(name = "feedback_plan_ended_session")
+@Table(name = "feedback_delivery_ended_session")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 class EndedSession {

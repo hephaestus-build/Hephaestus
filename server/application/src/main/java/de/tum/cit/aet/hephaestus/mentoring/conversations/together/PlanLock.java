@@ -48,8 +48,8 @@ class PlanLock {
     private final WorkItems items;
     private final ItemNumberRepository numbers;
     private final ItemNewsRepository newsRows;
-    private final PlanProblemRepository problemRows;
-    private final PlanEntryRepository entryRows;
+    private final FeedbackDeliveryProblemRepository problemRows;
+    private final FeedbackDeliveryRepository entryRows;
     private final SendIntentRepository intentRows;
     private final EndedSessionRepository endedRows;
     private final QuietTimes quietTimes;
@@ -94,13 +94,14 @@ class PlanLock {
                 .toList();
     }
 
-    static String writerOf(long workspaceId, long itemId, PlanEntry entry) {
+    static String writerOf(long workspaceId, long itemId, FeedbackDelivery entry) {
         return entry.place() == Place.WORK
                 ? Sessions.shared(itemId)
                 : Objects.requireNonNull(People.personal(workspaceId, entry.person()));
     }
 
-    static Set<String> touchesOf(Map<EntryKey, PlanEntry> entries, List<EntryKey> covers, List<String> dependsOn) {
+    static Set<String> touchesOf(
+            Map<EntryKey, FeedbackDelivery> entries, List<EntryKey> covers, List<String> dependsOn) {
         Set<String> touches = new LinkedHashSet<>();
         touches.add(Touch.REVISION);
         touches.addAll(dependsOn);
@@ -119,8 +120,8 @@ class PlanLock {
         final ItemNumber head;
         final long workspaceId;
         final long itemId;
-        final Map<UUID, PlanProblem> problems = new LinkedHashMap<>();
-        final Map<EntryKey, PlanEntry> entries = new LinkedHashMap<>();
+        final Map<UUID, FeedbackDeliveryProblem> problems = new LinkedHashMap<>();
+        final Map<EntryKey, FeedbackDelivery> entries = new LinkedHashMap<>();
         final Set<String> gone;
         private final Set<String> woken = new HashSet<>();
 
@@ -193,7 +194,7 @@ class PlanLock {
         private void wake(String id, String what, List<String> touches, @Nullable String by) {
             Set<String> sessions = new LinkedHashSet<>();
             sessions.add(Sessions.shared(itemId));
-            for (PlanEntry entry : entries.values()) {
+            for (FeedbackDelivery entry : entries.values()) {
                 String personal = People.personal(workspaceId, entry.person());
                 boolean concerned = WAKING.contains(what)
                         ? entry.place() == Place.PRIVATE && entry.getState() == Entry.State.PLANNED
@@ -213,7 +214,7 @@ class PlanLock {
             return new Refused<>(reason, n(), List.of());
         }
 
-        String writerOf(PlanEntry entry) {
+        String writerOf(FeedbackDelivery entry) {
             return PlanLock.writerOf(workspaceId, itemId, entry);
         }
 
@@ -235,7 +236,7 @@ class PlanLock {
             return unseen(intent.getBy(), intent.getSeen(), touchesOf(intent.covered(), intent.grounds()));
         }
 
-        void plan(PlanProblem problem, List<ItemPlans.Told> people) {
+        void plan(FeedbackDeliveryProblem problem, List<ItemPlans.Told> people) {
             for (ItemPlans.Told told : people) {
                 String person = told.person();
                 for (Place place : told.onWork() ? List.of(Place.WORK, Place.PRIVATE) : List.of(Place.PRIVATE)) {
@@ -244,7 +245,7 @@ class PlanLock {
                     if (entries.containsKey(key) || (place == Place.PRIVATE && personal == null)) {
                         continue;
                     }
-                    PlanEntry entry = new PlanEntry(workspaceId, itemId, key);
+                    FeedbackDelivery entry = new FeedbackDelivery(workspaceId, itemId, key);
                     if (place == Place.PRIVATE && gone.contains(personal)) {
                         entry.close(PERSONAL_SESSION_ENDED);
                     }
@@ -254,7 +255,7 @@ class PlanLock {
         }
 
         /** Somebody whom the problem was not about before. Whoever knows it in one place is not told in the other. */
-        void planNew(PlanProblem problem, List<ItemPlans.Told> people) {
+        void planNew(FeedbackDeliveryProblem problem, List<ItemPlans.Told> people) {
             Set<String> known = entries.keySet().stream()
                     .filter(key -> key.problem().equals(problem.problemId()))
                     .map(EntryKey::person)
@@ -267,8 +268,8 @@ class PlanLock {
         }
 
         /** It is there again. What was closed because it was not there, or was taken back, is told again. */
-        void returned(PlanProblem problem) {
-            for (PlanEntry entry : entries.values()) {
+        void returned(FeedbackDeliveryProblem problem) {
+            for (FeedbackDelivery entry : entries.values()) {
                 if (!entry.problemId().equals(problem.problemId())) continue;
                 boolean closed = entry.getState() == Entry.State.CLOSED
                         && entry.getReason() != null
@@ -286,13 +287,13 @@ class PlanLock {
             }
         }
 
-        void changed(PlanProblem problem) {
-            for (PlanEntry entry : entries.values()) {
+        void changed(FeedbackDeliveryProblem problem) {
+            for (FeedbackDelivery entry : entries.values()) {
                 if (entry.problemId().equals(problem.problemId())) changed(problem, entry);
             }
         }
 
-        void changed(PlanProblem problem, PlanEntry entry) {
+        void changed(FeedbackDeliveryProblem problem, FeedbackDelivery entry) {
             if (entry.getState() == Entry.State.PLANNED && problem.getState() != Problem.State.OPEN) {
                 entry.close(name(problem.getState()));
             } else if (entry.getState() == Entry.State.SAID
@@ -316,7 +317,7 @@ class PlanLock {
         void release(SendIntent intent) {
             intent.state(Intent.State.NOT_ATTEMPTED);
             for (EntryKey key : intent.covered()) {
-                PlanEntry entry = entries.get(key);
+                FeedbackDelivery entry = entries.get(key);
                 if (entry == null || !intent.key().equals(entry.getHeld())) {
                     continue;
                 }
@@ -329,22 +330,22 @@ class PlanLock {
         }
 
         @Nullable
-        PlanEntry otherPlace(PlanEntry entry) {
+        FeedbackDelivery otherPlace(FeedbackDelivery entry) {
             return entries.get(new EntryKey(
                     entry.problemId(), entry.person(), entry.place() == Place.WORK ? Place.PRIVATE : Place.WORK));
         }
 
-        boolean serious(PlanEntry entry) {
-            PlanProblem problem = problems.get(entry.problemId());
+        boolean serious(FeedbackDelivery entry) {
+            FeedbackDeliveryProblem problem = problems.get(entry.problemId());
             return problem != null && problem.isSerious();
         }
 
-        boolean staysOnTheWork(PlanEntry entry) {
+        boolean staysOnTheWork(FeedbackDelivery entry) {
             return entry.place() == Place.WORK && serious(entry);
         }
 
         /** What waits because its person wants quiet. Something serious does not wait. */
-        boolean waitsForQuiet(PlanEntry entry) {
+        boolean waitsForQuiet(FeedbackDelivery entry) {
             Long account = entry.getAccountId();
             return account != null
                     && !serious(entry)
@@ -352,17 +353,17 @@ class PlanLock {
         }
 
         /** A public comment makes an unsolicited private reminder unnecessary. */
-        void claim(PlanEntry entry) {
-            PlanEntry other = otherPlace(entry);
+        void claim(FeedbackDelivery entry) {
+            FeedbackDelivery other = otherPlace(entry);
             if (other != null && other.getState() == Entry.State.PLANNED && other.place() == Place.PRIVATE) {
                 other.closeElsewhere();
             }
         }
 
         /** The text of an entry never came. The point is free again, in both places. */
-        void reopen(PlanEntry entry) {
-            PlanEntry other = otherPlace(entry);
-            PlanProblem problem = problems.get(entry.problemId());
+        void reopen(FeedbackDelivery entry) {
+            FeedbackDelivery other = otherPlace(entry);
+            FeedbackDeliveryProblem problem = problems.get(entry.problemId());
             boolean toldThere =
                     other != null && (other.getState() == Entry.State.SAYING || other.getState() == Entry.State.SAID);
             if (problem == null || problem.getState() != Problem.State.OPEN) {
@@ -375,11 +376,11 @@ class PlanLock {
             freeAgain(other);
         }
 
-        void freeAgain(@Nullable PlanEntry entry) {
+        void freeAgain(@Nullable FeedbackDelivery entry) {
             if (entry == null || !entry.isElsewhere()) {
                 return;
             }
-            PlanProblem problem = problems.get(entry.problemId());
+            FeedbackDeliveryProblem problem = problems.get(entry.problemId());
             boolean open = problem != null && problem.getState() == Problem.State.OPEN;
             boolean personalSessionGone = entry.place() == Place.PRIVATE && gone.contains(writerOf(entry));
             if (open && !personalSessionGone) {
@@ -391,8 +392,8 @@ class PlanLock {
             }
         }
 
-        void tell(PlanEntry entry, Intent.Kind kind, String nativeId, long decidedAt) {
-            PlanProblem problem = problems.get(entry.problemId());
+        void tell(FeedbackDelivery entry, Intent.Kind kind, String nativeId, long decidedAt) {
+            FeedbackDeliveryProblem problem = problems.get(entry.problemId());
             String result = Touch.problem(entry.problemId());
             // The result changed again after this text was decided: the correction is still owed.
             boolean later = (problem == null || problem.getState().owesWords())

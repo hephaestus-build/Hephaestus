@@ -371,7 +371,9 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
                 .origin(ReviewOrigin.TRIAL)
                 .requestedById(review.request().requestedById())
                 .practiceIds(List.of(review.practice().id()))
-                .practiceVersionId(learning.withIds(review.workspace(), List.of(other))
+                .practiceVersionId(fixtureSql
+                        .asWorkspaceCaller(learning)
+                        .withIds(review.workspace(), List.of(other))
                         .getFirst()
                         .versionId())
                 .build();
@@ -757,7 +759,10 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
                         .build());
         return new ItemReview(
                 workspace,
-                learning.withIds(workspace, List.of(practice)).getFirst(),
+                fixtureSql
+                        .asWorkspaceCaller(learning)
+                        .withIds(workspace, List.of(practice))
+                        .getFirst(),
                 "clear-words",
                 ref,
                 snapshot,

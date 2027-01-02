@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class AddressedPeople {
     private final OwnerScope owners;
     private final ReviewedAuthors authors;
-    private final PlanEntryRepository entries;
+    private final FeedbackDeliveryRepository entries;
     private final ItemNewsRepository news;
     private final ObservedItems items;
 

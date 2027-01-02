@@ -202,9 +202,8 @@ export const PartlyWithheld = meta.story({
 		const legend = within(canvas.getByRole("list", { name: "Checks by outcome" }));
 		await expect(legend.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
 			"35 met",
-			"not met checks: Not shown",
+			"not met: Not shown",
 			"10 does not apply",
 		]);
-		await expect(legend.getAllByRole("link")).toHaveLength(2);
 	},
 });

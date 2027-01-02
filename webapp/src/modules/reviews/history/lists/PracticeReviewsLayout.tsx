@@ -17,7 +17,7 @@ export interface PracticeReviewsLayoutProps {
 	headingId?: string;
 	/**
 	 * The record tracked from a row (`ReviewSelectionBar`). It goes in the row of the
-	 * scope, because it narrows every list.
+	 * scope, because it narrows the reviews and the feedback.
 	 */
 	selection?: ReactNode;
 	children: ReactNode;

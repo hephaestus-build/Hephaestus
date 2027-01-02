@@ -46,7 +46,7 @@ class WorkflowSettings {
     }
 
     @Transactional
-    WorkflowSettingDTO change(long workspaceId, String workflow, ChangeWorkflowSettingDTO change) {
+    public WorkflowSettingDTO change(long workspaceId, String workflow, ChangeWorkflowSettingDTO change) {
         var before = require(workspaceId, workflow);
         var on = change.on();
         if (on != null && on != before.on()) {
@@ -79,7 +79,7 @@ class WorkflowSettings {
      * it takes back what an admin edited by hand, and another kind of work replaces the earlier one.
      */
     @Transactional
-    WorkflowSettingDTO checkAgainst(long workspaceId, String practiceKey, String itemKind) {
+    public WorkflowSettingDTO checkAgainst(long workspaceId, String practiceKey, String itemKind) {
         if (workspaces.lockActive(workspaceId).isEmpty()) throw new EntityNotFoundException("Practice", practiceKey);
         var practice = entries.withKeys(workspaceId, List.of(practiceKey)).stream()
                 .filter(entry -> entry.type() == LearningType.PRACTICE)

@@ -6,7 +6,7 @@ import {
 	SendIcon,
 	Trash2Icon,
 } from "lucide-react";
-import type { FeedbackPlan } from "@/api/types.gen";
+import type { FeedbackDeliveries } from "@/api/types.gen";
 import type { StatusDefs } from "@/components/patterns/status/status-def";
 
 /** `unconfirmed`: Hephaestus sent it, and nobody could confirm that it is on the work. */
@@ -92,7 +92,7 @@ const COMMENT_REMOVALS = new Map<string | undefined, CommentRemoval>([
  * until somebody confirms it, and for the author of the work also after that. A state that this build does not know is left out.
  */
 export function workComments(
-	plan: FeedbackPlan,
+	plan: FeedbackDeliveries,
 	checks: readonly CheckedProblems[],
 ): WorkComment[] {
 	const summaries = new Map(

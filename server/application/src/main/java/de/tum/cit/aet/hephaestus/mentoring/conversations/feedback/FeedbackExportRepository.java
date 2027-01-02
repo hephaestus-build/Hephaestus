@@ -18,7 +18,7 @@ public interface FeedbackExportRepository extends Repository<FeedbackResponse, U
     @Query(value = """
         SELECT w.slug AS workspace, p.finding_version_id AS findingId, p.place AS place,
                p.delivered_at AS deliveredAt, p.took_back AS withdrawn
-        FROM public.person_plan_rows('feedback_plan') own(row)
+        FROM public.person_plan_rows('feedback_delivery') own(row)
         CROSS JOIN LATERAL jsonb_to_record(own.row) AS p(
             workspace_id bigint, account_id bigint, finding_version_id uuid, place text, state text, receipt text,
             delivered_at timestamptz, took_back boolean)
@@ -37,7 +37,7 @@ public interface FeedbackExportRepository extends Repository<FeedbackResponse, U
     @WorkspaceAgnostic("The self-service export reads the account's own feedback in every workspace")
     @Query(value = """
         WITH planned AS MATERIALIZED (
-          SELECT p.* FROM public.person_plan_rows('feedback_plan') own(row)
+          SELECT p.* FROM public.person_plan_rows('feedback_delivery') own(row)
           CROSS JOIN LATERAL jsonb_to_record(own.row) AS p(
               workspace_id bigint, item_id bigint, account_id bigint, finding_version_id uuid, place text, receipt text,
               found_at timestamptz)

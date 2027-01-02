@@ -4,7 +4,6 @@ import path from "node:path";
 import { type ESTree, parseSync, Visitor } from "vite-plus";
 // oxlint-disable-next-line import/no-relative-parent-imports -- The web app owns the names of its modules and pattern groups.
 import { patternGroups, productAreas } from "../webapp/src/stories/story-groups.ts";
-import { BASELINE_DIRECTORY, storeEntry } from "./lib/architecture-baselines.ts";
 import { moduleGraph } from "./lib/module-graph.ts";
 
 import {
@@ -16,7 +15,6 @@ import {
 	requests,
 } from "./lib/web-imports.ts";
 
-const architecture = path.resolve(import.meta.dirname, "..", BASELINE_DIRECTORY);
 const moduleEdges = moduleGraph(
 	readFileSync(path.resolve(import.meta.dirname, "../architecture/modules.tsv"), "utf8"),
 );
@@ -780,7 +778,3 @@ export function measure(root: string) {
 	}
 	return [...new Set([...violations, ...cycles(folders)])];
 }
-
-export const baseline = readFileSync(path.join(architecture, "webapp-structure.txt"), "utf8")
-	.split(/\r?\n/u)
-	.flatMap((line) => storeEntry(line)?.key ?? []);

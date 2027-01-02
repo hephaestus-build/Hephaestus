@@ -24,8 +24,8 @@ public class PersonalFeedback {
 
     private final Members members;
     private final OwnerScope owners;
-    private final PlanEntryRepository entries;
-    private final PlanProblemRepository problems;
+    private final FeedbackDeliveryRepository entries;
+    private final FeedbackDeliveryProblemRepository problems;
     private final TellableFindings findings;
 
     public boolean hold(long workspace, long account, UUID receipt, Instant at) {
@@ -46,7 +46,7 @@ public class PersonalFeedback {
      * Whether the Finding that the answer explains still stands, its words may still be read, and no admin turned its
      * Workflow off.
      */
-    private boolean stands(long workspace, PlanEntry entry) {
+    private boolean stands(long workspace, FeedbackDelivery entry) {
         var version = entry.getFindingVersionId();
         var finding = entry.problemId();
         return version != null

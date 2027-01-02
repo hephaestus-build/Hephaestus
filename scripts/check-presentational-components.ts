@@ -1,6 +1,6 @@
 /**
  * Components under the webapp and extension `src/components/**`, and in the webapp's modules, are
- * presentational: they take data as props and never fetch. In a part of an area, a hook
+ * presentational: they take data as props and never fetch. In a part of a module, a hook
  * (`use-*.ts`) and a container (`*Container.tsx`) read and write for that part, and a cache module
  * (`*-cache.ts`) holds the options, keys and patches that they share (ADR 0209). A route reads what
  * joins several modules. Their stories carry the second half of the rule: no MSW, and no

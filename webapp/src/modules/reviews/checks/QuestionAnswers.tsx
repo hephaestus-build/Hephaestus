@@ -1,8 +1,9 @@
 import type { QuestionCheck } from "@/api/types.gen";
 import { ItemReference } from "@/domain/items/ItemReference";
+import { answerEnd } from "@/domain/reviews/check-answer";
 
 import { CheckAnswer } from "./CheckAnswer";
-import { ANSWER_ENDS, partOf, resultOfQuestion } from "./review-answers";
+import { partOf, resultOfQuestion } from "./review-answers";
 import {
 	RecordedInReview,
 	type ReviewLinkView,
@@ -73,7 +74,7 @@ function Answer({
 				</p>
 			)}
 			{endReason !== undefined && (
-				<p className="text-xs text-muted-foreground">{ANSWER_ENDS[endReason]}</p>
+				<p className="text-xs text-muted-foreground">{answerEnd(endReason)}</p>
 			)}
 			<RecordedInReview
 				workspaceSlug={workspaceSlug}

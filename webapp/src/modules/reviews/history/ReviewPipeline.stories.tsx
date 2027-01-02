@@ -92,7 +92,7 @@ export const Default = meta.story({
 		await expect(within(stages).queryByRole("link")).not.toBeInTheDocument();
 		within(stages).getByText("Reviews");
 		// The tile counts fewer checks than the reviews beside it recorded, so it says which.
-		within(stages).getByText("Checks from personal reviews stay private and are not counted.");
+		within(stages).getByText("Counts leave out personal reviews.");
 		await expect(
 			within(canvas.getByRole("list", { name: "Reviews not finished yet" })).getByRole("listitem"),
 		).toHaveTextContent("3 not finished yet");
@@ -146,8 +146,10 @@ export const TitlesOpenTheirTabs = meta.story({
 			const link = canvas.getByRole<HTMLAnchorElement>("link", { name: title });
 			const target = new URL(link.href);
 			await expect(target.pathname).toBe(path);
-			await expect(target.searchParams.get("from")).toBe(reviewOverviewScope.from);
-			await expect(target.searchParams.get("to")).toBe(reviewOverviewScope.to);
+			// The Checks tab always shows the last 90 days, so its link names no days.
+			const days =
+				title === "Checks" ? [null, null] : [reviewOverviewScope.from, reviewOverviewScope.to];
+			await expect([target.searchParams.get("from"), target.searchParams.get("to")]).toEqual(days);
 		}
 		// At rest it reads as a title, not as an underlined count.
 		const checks = canvas.getByRole("link", { name: "Checks" });

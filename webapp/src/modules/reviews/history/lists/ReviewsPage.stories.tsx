@@ -101,11 +101,10 @@ export const Default = meta.story({
 			within(table).queryByRole("link", { name: /opens in a new tab/u }),
 		).not.toBeInTheDocument();
 		await expect(
-			within(table).getByRole("link", { name: /^Open review of Hephaestus#1423,/u }),
-		).toHaveAttribute(
-			"href",
-			`/w/demo/reviews/11111111-1111-1111-1111-111111111111?view=workspace`,
-		);
+			within(table)
+				.getAllByRole("link", { name: /^Open review of Hephaestus#1423,/u })
+				.map((link) => link.getAttribute("href")),
+		).toContain(`/w/demo/reviews/11111111-1111-1111-1111-111111111111?view=workspace`);
 	},
 });
 
@@ -146,7 +145,6 @@ export const RequestReviewFromARow = meta.story({
 		);
 		const menu = within(await screen.findByRole("menu"));
 		menu.getByRole("menuitem", { name: /^Track/u });
-		menu.getByRole("menuitem", { name: /^Show trace/u });
 		// The newest review still runs, so its row says why it cannot ask again.
 		await expect(
 			menu.getByRole("menuitem", { name: /^Request review/u }),

@@ -63,7 +63,7 @@ export const REVIEW_STAGES: readonly StageDef[] = [
 		icon: ScanSearchIcon,
 		noun: (count) => (count === 1 ? "check" : "checks"),
 		perBucket: (bucket) => bucket.checks,
-		note: "Checks from personal reviews stay private and are not counted.",
+		note: "Counts leave out personal reviews.",
 		total: ({ checks }) => checks && slotsTotal(checkSlots(checks)),
 		slots: ({ checks }) => (checks ? checkSlots(checks) : []),
 		flags: ({ checks, disputedAnswers }) =>

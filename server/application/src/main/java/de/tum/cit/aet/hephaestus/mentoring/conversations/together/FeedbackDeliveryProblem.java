@@ -24,10 +24,10 @@ import org.hibernate.type.SqlTypes;
  * the plan's entries were last decided, so a step on the plan needs no read outside the item's lock.
  */
 @Entity
-@Table(name = "feedback_plan_problem")
+@Table(name = "feedback_delivery_problem")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-class PlanProblem {
+class FeedbackDeliveryProblem {
     @Embeddable
     record Id(
             @Column(name = "item_id", nullable = false) long itemId,
@@ -77,7 +77,8 @@ class PlanProblem {
     @Column(name = "names", nullable = false, columnDefinition = "text[]")
     private String[] names = new String[0];
 
-    PlanProblem(long workspaceId, long itemId, UUID reviewId, Instant at, String revision, ItemPlans.Update update) {
+    FeedbackDeliveryProblem(
+            long workspaceId, long itemId, UUID reviewId, Instant at, String revision, ItemPlans.Update update) {
         this.id = new Id(itemId, update.finding());
         this.workspaceId = workspaceId;
         this.state = Problem.State.OPEN;

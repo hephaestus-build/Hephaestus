@@ -4,8 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.account.people.People.AccountView;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.signin.spi.WorkspaceAdminAssurance;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.Evidence;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackPlanDTO;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackPlanDTO.Removal;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackDeliveriesDTO;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackDeliveriesDTO.Removal;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.EntryKey;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemSends;
@@ -34,7 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class FeedbackPlans {
+class FeedbackDeliveries {
     private final ItemPlans plans;
     private final ItemSends sends;
     private final AuthorRemovals removals;
@@ -47,14 +47,14 @@ class FeedbackPlans {
     private final WorkspaceAdminAssurance assurance;
 
     @Transactional
-    public FeedbackPlanDTO read(long workspaceId, long itemId, long reader) {
+    public FeedbackDeliveriesDTO read(long workspaceId, long itemId, long reader) {
         boolean author = isAuthor(workspaceId, itemId, reader);
         if (!author) requireAdmin();
         return plan(workspaceId, itemId, author);
     }
 
     @Transactional
-    public FeedbackPlanDTO settle(long workspaceId, long itemId, String key, long person, boolean posted) {
+    public FeedbackDeliveriesDTO settle(long workspaceId, long itemId, String key, long person, boolean posted) {
         boolean author = isAuthor(workspaceId, itemId, person);
         if (!author) {
             requireAdmin();
@@ -71,7 +71,7 @@ class FeedbackPlans {
 
     /** Only the author asks for it, also when an admin could: an admin removes a comment at the provider. */
     @Transactional
-    public FeedbackPlanDTO remove(long workspaceId, long itemId, String key, long person) {
+    public FeedbackDeliveriesDTO remove(long workspaceId, long itemId, String key, long person) {
         if (!isAuthor(workspaceId, itemId, person))
             throw new AccessForbiddenException("Only the author of the work can have a comment removed.");
         removals.ask(workspaceId, itemId, key);
@@ -96,7 +96,7 @@ class FeedbackPlans {
             throw new AccessForbiddenException("Only the author of the work or a workspace admin can read this.");
     }
 
-    private FeedbackPlanDTO plan(long workspaceId, long itemId, boolean author) {
+    private FeedbackDeliveriesDTO plan(long workspaceId, long itemId, boolean author) {
         var plan = plans.picture(workspaceId, itemId);
         var comments = removals.shown(workspaceId, itemId);
         Map<EntryKey, Settled> settled = sends.settled(workspaceId, itemId);
@@ -104,7 +104,7 @@ class FeedbackPlans {
                 .map(Settled::by)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet()));
-        return new FeedbackPlanDTO(
+        return new FeedbackDeliveriesDTO(
                 plan.n(),
                 plan.entries().stream()
                         .filter(entry -> entry.key().place() == Place.WORK)
@@ -116,12 +116,12 @@ class FeedbackPlans {
                                     : comment.state();
                             // While its removal waits, the comment is there and nobody writes one.
                             boolean leaves = !entry.unsure() && (removal == Removal.ASKED || removal == Removal.HELD);
-                            return new FeedbackPlanDTO.Entry(
+                            return new FeedbackDeliveriesDTO.Entry(
                                     entry.key().problem(),
                                     People.account(entry.key().person()),
                                     leaves
-                                            ? FeedbackPlanDTO.State.SAID
-                                            : FeedbackPlanDTO.State.valueOf(
+                                            ? FeedbackDeliveriesDTO.State.SAID
+                                            : FeedbackDeliveriesDTO.State.valueOf(
                                                     entry.state().name()),
                                     entry.unsure(),
                                     leaves ? null : entry.held(),

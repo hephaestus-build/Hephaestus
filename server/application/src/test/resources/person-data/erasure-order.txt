@@ -109,14 +109,14 @@ WORK outline_comment
 WORK outline_revision
 WORK outline_document
 PLANS plan_program_person plan_program plan_program_version
-MENTORING feedback_plan
+MENTORING feedback_delivery
 MENTORING send_intent
 MENTORING item_news
 MENTORING person_quiet
 MENTORING agreed_moment
 MENTORING send_pass
 MENTORING session_item_read
-MENTORING feedback_plan_ended_session
+MENTORING feedback_delivery_ended_session
 MENTORING session_person
 DELIVERY agent_action
 CONNECTIONS connection_audit

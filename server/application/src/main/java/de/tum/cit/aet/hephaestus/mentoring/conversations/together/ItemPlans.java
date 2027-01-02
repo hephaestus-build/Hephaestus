@@ -35,8 +35,8 @@ public class ItemPlans {
     private final PlanLock locks;
     private final ItemNumberRepository numbers;
     private final ItemNewsRepository newsRows;
-    private final PlanProblemRepository problemRows;
-    private final PlanEntryRepository entryRows;
+    private final FeedbackDeliveryProblemRepository problemRows;
+    private final FeedbackDeliveryRepository entryRows;
     private final EndedSessionRepository endedRows;
     private final QuietTimes quietTimes;
     private final ApplicationEventPublisher events;
@@ -121,7 +121,7 @@ public class ItemPlans {
 
     public record Delivery(
             long item, EntryKey key, @Nullable UUID findingVersion, String receipt, Instant deliveredAt) {
-        private static Delivery of(PlanEntry row) {
+        private static Delivery of(FeedbackDelivery row) {
             return new Delivery(
                     row.getId().itemId(),
                     row.key(),
@@ -211,14 +211,14 @@ public class ItemPlans {
             if (!step.problems.containsKey(update.finding())) {
                 // Nobody was told what nobody is told now.
                 if (update.isSaid() && !update.people().isEmpty()) {
-                    PlanProblem problem =
-                            problemRows.save(new PlanProblem(workspaceId, itemId, review, now, revision, update));
+                    FeedbackDeliveryProblem problem = problemRows.save(
+                            new FeedbackDeliveryProblem(workspaceId, itemId, review, now, revision, update));
                     step.problems.put(update.finding(), problem);
                     step.plan(problem, update.people());
                 }
             } else {
                 if (update.isSaid()) {
-                    PlanProblem problem = Objects.requireNonNull(step.problems.get(update.finding()));
+                    FeedbackDeliveryProblem problem = Objects.requireNonNull(step.problems.get(update.finding()));
                     problem.said(review, now, revision, update);
                     step.planNew(problem, update.people());
                 }
@@ -237,7 +237,7 @@ public class ItemPlans {
         if (step == null || step.arrived(id) != null) return;
         List<String> touches = new ArrayList<>();
         for (Update update : updates) {
-            PlanProblem problem = step.problems.get(update.finding());
+            FeedbackDeliveryProblem problem = step.problems.get(update.finding());
             if (problem == null) continue;
             if (update.isSaid()) problem.reworded(update);
             if (known(step, update)) touches.add(Touch.problem(update.finding()));
@@ -247,7 +247,7 @@ public class ItemPlans {
 
     /** Whether a text that was decided before is no longer right. */
     private static boolean known(PlanLock.Step step, Update update) {
-        PlanProblem problem = Objects.requireNonNull(step.problems.get(update.finding()));
+        FeedbackDeliveryProblem problem = Objects.requireNonNull(step.problems.get(update.finding()));
         Problem.State next = switch (update.became()) {
             case SAID, CHANGED -> Problem.State.OPEN;
             case REPAIRED -> Problem.State.REPAIRED;
@@ -269,7 +269,7 @@ public class ItemPlans {
         locks.bind(workspaceId);
         return problemRows.newest(workspaceId, itemId, findings).stream()
                 .collect(Collectors.toUnmodifiableMap(
-                        PlanProblemRepository.Newest::getFinding,
+                        FeedbackDeliveryProblemRepository.Newest::getFinding,
                         row -> new Newest(
                                 row.getVersion(),
                                 row.getReview(),
@@ -381,7 +381,7 @@ public class ItemPlans {
     public Answer<Entry> leave(
             long workspaceId, long itemId, String by, EntryKey key, String reason, Entry.@Nullable Because because) {
         PlanLock.Step step = locks.lock(workspaceId, itemId);
-        PlanEntry entry = step.entries.get(key);
+        FeedbackDelivery entry = step.entries.get(key);
         if (entry == null) {
             return step.refuse(Reason.UNKNOWN);
         }
@@ -418,7 +418,7 @@ public class ItemPlans {
         PlanLock.Step step = locks.lock(workspaceId, itemId);
         List<EntryKey> takeBack = new ArrayList<>();
         for (EntryKey key : keys) {
-            PlanEntry entry = step.entries.get(key);
+            FeedbackDelivery entry = step.entries.get(key);
             if (entry == null) {
                 return step.refuse(Reason.UNKNOWN);
             }
@@ -445,7 +445,7 @@ public class ItemPlans {
             }
         }
         for (EntryKey key : keys) {
-            PlanEntry entry = Objects.requireNonNull(step.entries.get(key));
+            FeedbackDelivery entry = Objects.requireNonNull(step.entries.get(key));
             if (token.equals(entry.getHeld())) {
                 continue;
             }
@@ -472,9 +472,10 @@ public class ItemPlans {
         PlanLock.Step step = locks.lockExisting(workspaceId, itemId).orElse(null);
         if (step == null) return new Spoken(0, null);
         Instant confirmedAt = null;
-        List<Problem> problems =
-                step.problems.values().stream().map(PlanProblem::problem).toList();
-        for (PlanEntry entry : step.entries.values()) {
+        List<Problem> problems = step.problems.values().stream()
+                .map(FeedbackDeliveryProblem::problem)
+                .toList();
+        for (FeedbackDelivery entry : step.entries.values()) {
             if (!token.equals(entry.getHeld()) || !step.writerOf(entry).equals(by)) {
                 continue;
             }
@@ -487,7 +488,7 @@ public class ItemPlans {
                 }
                 continue;
             }
-            PlanProblem problem = step.problems.get(entry.problemId());
+            FeedbackDeliveryProblem problem = step.problems.get(entry.problemId());
             if (!correction
                     && problem != null
                     && AboutText.isAbout(problems, problem.problem(), text, null) == AboutText.About.NO) {
@@ -527,7 +528,7 @@ public class ItemPlans {
     public void unfinished(long workspaceId, long itemId, String by, String reason) {
         PlanLock.Step step = locks.lockExisting(workspaceId, itemId).orElse(null);
         if (step == null) return;
-        for (PlanEntry entry : step.entries.values()) {
+        for (FeedbackDelivery entry : step.entries.values()) {
             if (entry.getState() == Entry.State.PLANNED && step.writerOf(entry).equals(by)) {
                 entry.reason("Hephaestus did not finish. " + reason);
             }
@@ -543,7 +544,7 @@ public class ItemPlans {
         }
         endedRows.save(new EndedSession(workspaceId, itemId, session));
         List<String> touches = new ArrayList<>();
-        for (PlanEntry entry : step.entries.values()) {
+        for (FeedbackDelivery entry : step.entries.values()) {
             if (entry.place() != Place.PRIVATE || !step.writerOf(entry).equals(session)) {
                 continue;
             }

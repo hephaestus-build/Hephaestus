@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
 import de.tum.cit.aet.hephaestus.learning.LearningEntries;
+import de.tum.cit.aet.hephaestus.platform.tenancy.TenancyBypass;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.OwnChecks.Outcome;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -199,8 +200,12 @@ public final class AnswerRows {
                     .param("person", person)
                     .update();
         // The check of a Finding waits for the end of the transaction, where the workspace is no longer bound.
-        jdbc.sql("SET CONSTRAINTS reviews.finding_version_supported IMMEDIATE").update();
-        jdbc.sql("SET CONSTRAINTS reviews.finding_version_supported DEFERRED").update();
+        try (var _ = TenancyBypass.open("a fixture statement that names no table")) {
+            jdbc.sql("SET CONSTRAINTS reviews.finding_version_supported IMMEDIATE")
+                    .update();
+            jdbc.sql("SET CONSTRAINTS reviews.finding_version_supported DEFERRED")
+                    .update();
+        }
         bind(jdbc, before);
     }
 

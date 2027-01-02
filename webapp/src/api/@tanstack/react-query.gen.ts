@@ -395,7 +395,10 @@ export {
 } from "./react-query/getEvaluationTraceCall.gen";
 export { getEvidenceOptions, getEvidenceQueryKey } from "./react-query/getEvidence.gen";
 export { getFeedbackCardOptions, getFeedbackCardQueryKey } from "./react-query/getFeedbackCard.gen";
-export { getFeedbackPlanOptions, getFeedbackPlanQueryKey } from "./react-query/getFeedbackPlan.gen";
+export {
+	getFeedbackDeliveriesOptions,
+	getFeedbackDeliveriesQueryKey,
+} from "./react-query/getFeedbackDeliveries.gen";
 export { getFigJamBoardOptions, getFigJamBoardQueryKey } from "./react-query/getFigJamBoard.gen";
 export {
 	getFigJamInsightsOptions,

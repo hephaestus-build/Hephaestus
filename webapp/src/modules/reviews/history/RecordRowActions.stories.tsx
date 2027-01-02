@@ -74,7 +74,7 @@ export const Tracked = meta.story({
 export const AnotherRecordTracked = meta.story({
 	parameters: {
 		router: {
-			initialUrl: `/?reviewId=${REVIEW_ID}&checkId=22222222-2222-2222-2222-222222222222&selected=true`,
+			initialUrl: `/?reviewId=${REVIEW_ID}&feedbackId=22222222-2222-2222-2222-222222222222&selected=true`,
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
@@ -109,7 +109,7 @@ export const Requesting = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const trigger = canvas.getByRole("button", MENU);
 		trigger.focus();
-		await userEvent.keyboard("{Enter}{ArrowDown}{ArrowDown}");
+		await userEvent.keyboard("{Enter}{ArrowDown}");
 		const item = within(await screen.findByRole("menu")).getByRole("menuitem", {
 			name: /^Requesting review…/u,
 		});
@@ -126,7 +126,7 @@ export const RequestBlocked = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const trigger = canvas.getByRole("button", MENU);
 		trigger.focus();
-		await userEvent.keyboard("{Enter}{ArrowDown}{ArrowDown}");
+		await userEvent.keyboard("{Enter}{ArrowDown}");
 		const menu = within(await screen.findByRole("menu"));
 		const item = menu.getByRole("menuitem", { name: "Request review" });
 		// A keyboard reaches the refused action, and so its reason.

@@ -57,7 +57,7 @@ import tools.jackson.databind.ObjectMapper;
  */
 class ReviewsOfAPurgedWorkspaceIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
     /** What follows from a review and names no review of its own. */
-    private static final List<String> FOLLOWS = List.of("review_check", "problem", "feedback_plan", "agent_action");
+    private static final List<String> FOLLOWS = List.of("review_check", "problem", "feedback_delivery", "agent_action");
 
     /** How the first erase command of a run ends. */
     enum FirstCommand {

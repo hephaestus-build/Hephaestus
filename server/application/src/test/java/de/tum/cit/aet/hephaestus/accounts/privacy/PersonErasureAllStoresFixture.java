@@ -81,14 +81,14 @@ final class PersonErasureAllStoresFixture {
             "learning_entry_version",
             "emergency_access",
             "item_news_head",
-            "feedback_plan_problem",
-            "feedback_plan",
+            "feedback_delivery_problem",
+            "feedback_delivery",
             "send_intent",
             "item_news",
             "person_quiet",
             "send_pass",
             "session_item_read",
-            "feedback_plan_ended_session",
+            "feedback_delivery_ended_session",
             "session_person");
     private final JdbcTemplate jdbc;
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
@@ -641,7 +641,7 @@ final class PersonErasureAllStoresFixture {
         seedHostPairing(person);
         personalCall(person.account());
         seedProgramPerson(person);
-        seedFeedbackPlan(person);
+        seedFeedbackDelivery(person);
     }
 
     /** After the import. The database refuses to store a pipeline for an author already marked as erased. */
@@ -962,9 +962,9 @@ final class PersonErasureAllStoresFixture {
     }
 
     /** The feedback plan of the item that the person's result is about, and what the person's Mentor left there. */
-    private void seedFeedbackPlan(Subject person) {
+    private void seedFeedbackDelivery(Subject person) {
         long workspace = person.workspace();
-        seedFeedbackPlan(
+        seedFeedbackDelivery(
                 workspace,
                 Objects.requireNonNull(jdbc.queryForObject(
                         "SELECT item_id FROM review_check WHERE id=? AND workspace_id=?",
@@ -974,7 +974,7 @@ final class PersonErasureAllStoresFixture {
                 person.account());
     }
 
-    void seedFeedbackPlan(long workspace, long item, long account) {
+    void seedFeedbackDelivery(long workspace, long item, long account) {
         UUID problem = UUID.randomUUID();
         String mentor = "personal:" + workspace + "/" + account;
         String entry = problem + "|" + account + "|private";
@@ -984,12 +984,12 @@ final class PersonErasureAllStoresFixture {
                 item,
                 workspace);
         owner.update("""
-                INSERT INTO feedback_plan_problem(item_id,workspace_id,problem_id,state,version,revision,
+                INSERT INTO feedback_delivery_problem(item_id,workspace_id,problem_id,state,version,revision,
                     finding_version_id,review_id,said_at,severity,places,names) VALUES (?,?,?,'OPEN',1,'A',gen_random_uuid(),
                     gen_random_uuid(),now(),'MINOR',ARRAY['7::' || ? || '.md'],ARRAY[?])
                 """, item, workspace, problem, CANARY, CANARY);
         owner.update("""
-                INSERT INTO feedback_plan(item_id,workspace_id,problem_id,person,account_id,place,state,owes,took_back,
+                INSERT INTO feedback_delivery(item_id,workspace_id,problem_id,person,account_id,place,state,owes,took_back,
                     unsure,elsewhere) VALUES (?,?,?,CAST(? AS text),?,'PRIVATE','PLANNED',false,false,false,false)
                 """, item, workspace, problem, name, account);
         owner.update("""
@@ -1018,7 +1018,7 @@ final class PersonErasureAllStoresFixture {
                 workspace,
                 mentor);
         owner.update(
-                "INSERT INTO feedback_plan_ended_session(item_id,workspace_id,session) VALUES (?,?,?)",
+                "INSERT INTO feedback_delivery_ended_session(item_id,workspace_id,session) VALUES (?,?,?)",
                 item,
                 workspace,
                 mentor);
@@ -1028,14 +1028,14 @@ final class PersonErasureAllStoresFixture {
                 "shared:" + item,
                 name);
         seeded.add(new SeededRow("item_news_head", Map.of("item_id", item)));
-        seeded.add(new SeededRow("feedback_plan_problem", Map.of("problem_id", problem)));
+        seeded.add(new SeededRow("feedback_delivery_problem", Map.of("problem_id", problem)));
         seeded.add(new SeededRow("session_person", Map.of("subject", name)));
-        seeded.add(new SeededRow("feedback_plan", Map.of("problem_id", problem)));
+        seeded.add(new SeededRow("feedback_delivery", Map.of("problem_id", problem)));
         seeded.add(new SeededRow("send_intent", Map.of("intent_key", name)));
         seeded.add(new SeededRow("item_news", Map.of("news_id", name)));
         seeded.add(new SeededRow("send_pass", Map.of("sender", mentor)));
         seeded.add(new SeededRow("session_item_read", Map.of("session", mentor)));
-        seeded.add(new SeededRow("feedback_plan_ended_session", Map.of("session", mentor)));
+        seeded.add(new SeededRow("feedback_delivery_ended_session", Map.of("session", mentor)));
         seeded.add(new SeededRow("person_quiet", Map.of("account_id", account)));
     }
 

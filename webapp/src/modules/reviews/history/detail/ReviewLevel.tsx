@@ -216,6 +216,7 @@ export function ReviewLevel({
 		);
 	}
 	const cancellable = isActiveReview(review.status);
+	const withheldAnswers = withheldContentWords(review.contentState);
 	return (
 		<>
 			{header}
@@ -241,7 +242,14 @@ export function ReviewLevel({
 						) : (
 							<>
 								{review.workflows.length > 0 && <ReviewWorkflows workflows={review.workflows} />}
-								{answers}
+								{withheldAnswers === undefined ? (
+									answers
+								) : (
+									<p className="text-sm text-muted-foreground">{withheldAnswers}</p>
+								)}
+								{withheldAnswers === undefined && cancellable && review.workflows.length === 0 && (
+									<p className="text-sm text-muted-foreground">No answers yet.</p>
+								)}
 							</>
 						)}
 						{review.audience !== "PERSONAL" &&

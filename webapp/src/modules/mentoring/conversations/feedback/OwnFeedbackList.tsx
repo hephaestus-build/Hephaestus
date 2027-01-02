@@ -19,7 +19,7 @@ import {
 } from "@/domain/feedback/feedback-usefulness-defs";
 import { ADMINS_CAN_READ, FeedbackResponseForm } from "@/domain/feedback/FeedbackResponseForm";
 import { REMOVE_COMMENT_CHOICE } from "@/domain/items/comment-removal";
-import { REVIEW_READERS_CAN_READ } from "@/domain/reviews/dispute-readers";
+import { WORK_READERS_SEE_REASON, WORK_READERS_SEE_THIS } from "@/domain/reviews/dispute-readers";
 import { formatShortDay } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 import {
@@ -129,7 +129,8 @@ function FeedbackResponse({ feedback, responses }: FeedbackResponseProps) {
 	const current = responses.responseOf(feedback.id, feedback.response);
 	const disagrees = (pendingResolution ?? current.resolution) === "DISAGREE";
 	const adminsCanRead = !disagrees && adminsCanReadResponse(feedback.response);
-	const readers = disagrees ? REVIEW_READERS_CAN_READ : ADMINS_CAN_READ;
+	const otherReaders = adminsCanRead ? ADMINS_CAN_READ : undefined;
+	const readers = disagrees ? WORK_READERS_SEE_THIS : otherReaders;
 	const shownResolution = pendingResolution ?? current.resolution;
 	const write = async (change: FeedbackResponseRequest) =>
 		responses.write(feedback.id, feedback.response, change);
@@ -166,7 +167,7 @@ function FeedbackResponse({ feedback, responses }: FeedbackResponseProps) {
 		<div className="flex min-w-0 flex-col gap-2.5">
 			<span className="text-sm text-muted-foreground">
 				Your response
-				{(disagrees || (adminsCanRead && pendingResolution === undefined)) && `. ${readers}`}
+				{pendingResolution === undefined && readers !== undefined && `. ${readers}`}
 			</span>
 			<div className="flex flex-wrap items-center gap-2">
 				<ToggleGroup
@@ -231,7 +232,7 @@ function FeedbackResponse({ feedback, responses }: FeedbackResponseProps) {
 					key={pendingResolution}
 					{...RESPONSE_LABELS[pendingResolution]}
 					placeholder="Note (optional)"
-					adminsCanRead={adminsCanRead}
+					readers={disagrees ? WORK_READERS_SEE_REASON : otherReaders}
 					submitLabel={pendingResolution === "DISAGREE" ? "Save disagreement" : "Save response"}
 					removal={
 						pendingResolution === "DISAGREE" &&

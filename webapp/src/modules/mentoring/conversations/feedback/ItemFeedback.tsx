@@ -31,8 +31,8 @@ function DisagreementGuide() {
 						something else closed it.
 					</li>
 					<li>
-						Everyone who can read the Review can see your name, that you disagreed, and your note. A
-						workspace admin decides about it. Until then, you can take it back.
+						Everyone who can open this work can see your name, that you disagreed, and your reason.
+						A workspace admin decides about it. Until then, you can take it back.
 					</li>
 					<li>
 						Hephaestus does not repeat a point that it already told you, unless the point changes or

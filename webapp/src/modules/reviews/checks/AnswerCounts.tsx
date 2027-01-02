@@ -63,10 +63,7 @@ export function AnswerCounts({ answers, label }: AnswerCountsProps) {
 				key: answer.key,
 				label: answer.label,
 				value: answer.count,
-				fill:
-					answer.interpretation === undefined
-						? PLAIN_FILL
-						: definitionFor(INTERPRETATION_FILL, answer.interpretation, PLAIN_FILL),
+				fill: definitionFor(INTERPRETATION_FILL, answer.interpretation ?? "", PLAIN_FILL),
 				icon: <OptionIcon option={answer} />,
 			}))}
 		/>

@@ -81,10 +81,10 @@ export async function reviewTheComments(
 	await change.comment(bare);
 	await change.push();
 	const first = clarity(await nextReview(owner, place, connection, seen));
-	assert.equal(first.about(reasoned)?.optionKey, "clear");
+	assert.equal(first.about(reasoned)?.optionKey, "problem");
 	const wrong = first.about(bare);
 	assert.ok(wrong);
-	assert.equal(wrong.optionKey, "unclear");
+	assert.equal(wrong.optionKey, "only_wrong");
 	assert.equal(records(wrong.people, "people")[0]?.login, "reviewer");
 
 	const disputes = `${place}/practices/reviews/disputes`;
@@ -101,16 +101,16 @@ export async function reviewTheComments(
 	await owner.json("PATCH", `${disputes}/${asString(dispute.id, "dispute ID")}`, {
 		decision: "CORRECTED",
 		reason: "Both comments are about one line, so the author knows what to change.",
-		answer: { status: "ANSWERED", optionKey: "clear" },
+		answer: { status: "ANSWERED", optionKey: "change_no_reason" },
 		withdrawnFindings: records(disputed.findings, "findings").map(({ versionId }) => versionId),
 	});
 	const corrected = clarity(asRecord(await owner.json("GET", page), "answers")).about(bare);
-	assert.equal(corrected?.optionKey, "clear");
+	assert.equal(corrected?.optionKey, "change_no_reason");
 	assert.equal(corrected.fromPerson, true);
 
 	await change.push();
 	const second = clarity(await nextReview(owner, place, connection, seen));
-	assert.equal(second.about(reasoned)?.optionKey, "clear");
+	assert.equal(second.about(reasoned)?.optionKey, "problem");
 	assert.equal(second.about(bare), undefined);
 	assert.deepEqual(
 		records(second.asked.notChecked, "not checked").filter(

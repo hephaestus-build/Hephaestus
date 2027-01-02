@@ -16,7 +16,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 public class SessionWords {
     private final PlanLock locks;
-    private final PlanEntryRepository entries;
+    private final FeedbackDeliveryRepository entries;
     private final TransactionTemplate transactions;
 
     /** Removes these words from each plan of the workspace. The plan keeps its points, their state and the kind of reason. */
@@ -28,7 +28,7 @@ public class SessionWords {
         for (long item : items)
             transactions.executeWithoutResult(status -> {
                 var step = locks.lock(workspaceId, item);
-                step.entries.values().forEach(PlanEntry::forgetReason);
+                step.entries.values().forEach(FeedbackDelivery::forgetReason);
             });
     }
 }

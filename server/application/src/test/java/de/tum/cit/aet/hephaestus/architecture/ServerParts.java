@@ -56,7 +56,7 @@ record ServerParts(Map<String, Set<String>> edges, Map<String, Set<String>> allo
             if (path.matches("[a-z][a-z0-9]*")) {
                 if (!modules.keySet().containsAll(uses)) throw new IllegalStateException(line);
                 modules.put(path, uses);
-            } else if (path.matches("areas/[a-z]+/[a-z]+|domain/[a-z]+")) {
+            } else if (path.matches("domain/[a-z]+")) {
                 if (uses.size() != 1 || !modules.keySet().containsAll(uses)) throw new IllegalStateException(line);
             } else {
                 if (!path.matches("[a-z]+/(?:[a-z]+|[A-Z][A-Za-z0-9]*\\.java)|context/integrations/[a-z]+"))

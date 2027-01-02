@@ -27,19 +27,19 @@ Two routes that show the same part each repeated its reads.
 
 ## Decision
 
-1. A part is a folder `src/areas/<module>/<part>/`. In a part, three kinds of file can reach the network: a hook, a container and a cache module.
+1. A part is a folder `src/modules/<module>/<part>/`. In a part, three kinds of file can reach the network: a hook, a container and a cache module.
 2. A hook is a file `use-*.ts` or `use-*.tsx`. It renders nothing. A provider is the one element that it can return.
 3. A container is a file `*Container.tsx`. It has no story.
    A cache module is a file `*-cache.ts`. It holds the options, the keys and the patches that several hooks or routes share.
    It calls no query hook.
-4. Each other file in `areas`, `domain` and `components` is a view. A view takes its data as props.
+4. Each other file in `modules`, `domain` and `components` is a view. A view takes its data as props.
    It does not import the generated client, a query hook, or the loader of a route.
    It imports no container, and no hook or cache module that reaches the network. It can import their types.
 5. A route or a container renders a container, or gives it to a view as a node.
 6. A story imports no container, and no hook or cache module that reaches the network.
-7. A route owns the address, access, redirects, preloading, and a decision that joins several areas. It can call the hooks of areas.
+7. A route owns the address, access, redirects, preloading, and a decision that joins several modules. It can call the hooks of modules.
 8. A part does not import the app shell. What it needs from the shell comes from the route as a prop.
-9. The folders `hooks` and `lib` directly in an area keep their exception until their last file has moved into a part. Put no new file there.
+9. Each file of a module is in a part. Only the file `routes.ts` can be directly in the folder of the module.
 
 ## Consequences
 
@@ -53,7 +53,7 @@ Two routes that show the same part each repeated its reads.
 
 `scripts/check-presentational-components.ts` checks rules 1 to 6.
 Its test "a part reads through a hook or a container, and a view imports neither" gives each violation and sees the check refuse it.
-`scripts/check-webapp-areas.ts` checks rules 8 and 9: it refuses a new import of `app` or `routes` from an area, and a new file outside a part.
+`scripts/check-webapp-areas.ts` checks rules 8 and 9: it refuses an import of `app` or `routes` from a module, and a file outside a part.
 Rule 7 is `Not enforced.` Review of a route file catches a mutation or a read that belongs to one part.
 
 ## Revisit trigger

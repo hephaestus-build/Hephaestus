@@ -122,7 +122,15 @@ function EntryLevel(props: ProfileLevelProps) {
 				}
 			}
 			page={entry && entryPage(workspaceSlug, entry)}
-			mark={competency && <CompetencyMark {...competency} className="size-6 shrink-0" />}
+			mark={
+				competency && (
+					<CompetencyMark
+						icon={competency.icon}
+						color={competency.color}
+						className="size-6 shrink-0"
+					/>
+				)
+			}
 			entryLink={entryLink}
 			{...entryEvidenceParts(
 				{

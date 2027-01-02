@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry.ActorProfile;
 import de.tum.cit.aet.hephaestus.accounts.signin.spi.WorkspaceAdminAssurance;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.Evidence;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackPlanDTO;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackDeliveriesDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Entry;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.EntryKey;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Intent;
@@ -39,7 +39,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /** Who reads the plan of a piece of work, and who may say that an unconfirmed comment is there. */
-class FeedbackPlansTest extends BaseUnitTest {
+class FeedbackDeliveriesTest extends BaseUnitTest {
     private static final long WS = 11;
     private static final long ITEM = 22;
     private static final long AUTHOR = 33;
@@ -54,12 +54,12 @@ class FeedbackPlansTest extends BaseUnitTest {
     private final PersonIdentityResolver identities = mock(PersonIdentityResolver.class);
     private final WorkspaceAccessService access = mock(WorkspaceAccessService.class);
     private final WorkspaceAdminAssurance assurance = mock(WorkspaceAdminAssurance.class);
-    private final FeedbackPlans page = new FeedbackPlans(
+    private final FeedbackDeliveries page = new FeedbackDeliveries(
             plans, sends, removals, decisions, evidence, actors, identities, mock(People.class), access, assurance);
 
     private final EntryKey onWork = new EntryKey(UUID.randomUUID(), "33", Place.WORK);
 
-    FeedbackPlansTest() {
+    FeedbackDeliveriesTest() {
         lenient()
                 .when(evidence.work(WS, ITEM))
                 .thenReturn(
@@ -86,7 +86,7 @@ class FeedbackPlansTest extends BaseUnitTest {
     @Test
     void shouldShowTheAuthorTheEntriesOnTheWorkAndNoPrivateOne() {
         assertThat(page.read(WS, ITEM, AUTHOR).entries())
-                .extracting(FeedbackPlanDTO.Entry::problemId, FeedbackPlanDTO.Entry::sendKey)
+                .extracting(FeedbackDeliveriesDTO.Entry::problemId, FeedbackDeliveriesDTO.Entry::sendKey)
                 .containsExactly(tuple(onWork.problem(), "w1"));
     }
 
@@ -114,17 +114,17 @@ class FeedbackPlansTest extends BaseUnitTest {
     void shouldLetOnlyTheAuthorHaveACommentRemoved() {
         lenient().when(access.isAdminWithoutElevation()).thenReturn(true);
         when(removals.shown(WS, ITEM))
-                .thenReturn(Map.of(onWork, new AuthorRemovals.Shown("w1", FeedbackPlanDTO.Removal.AVAILABLE)));
+                .thenReturn(Map.of(onWork, new AuthorRemovals.Shown("w1", FeedbackDeliveriesDTO.Removal.AVAILABLE)));
 
         assertThatThrownBy(() -> page.remove(WS, ITEM, "w1", OTHER)).isInstanceOf(AccessForbiddenException.class);
         verify(removals, never()).ask(anyLong(), anyLong(), any());
         assertThat(page.read(WS, ITEM, OTHER).entries())
-                .extracting(FeedbackPlanDTO.Entry::commentKey, FeedbackPlanDTO.Entry::removal)
+                .extracting(FeedbackDeliveriesDTO.Entry::commentKey, FeedbackDeliveriesDTO.Entry::removal)
                 .containsExactly(tuple(null, null));
 
         assertThat(page.remove(WS, ITEM, "w1", AUTHOR).entries())
-                .extracting(FeedbackPlanDTO.Entry::commentKey, FeedbackPlanDTO.Entry::removal)
-                .containsExactly(tuple("w1", FeedbackPlanDTO.Removal.AVAILABLE));
+                .extracting(FeedbackDeliveriesDTO.Entry::commentKey, FeedbackDeliveriesDTO.Entry::removal)
+                .containsExactly(tuple("w1", FeedbackDeliveriesDTO.Removal.AVAILABLE));
         verify(removals).ask(WS, ITEM, "w1");
     }
 

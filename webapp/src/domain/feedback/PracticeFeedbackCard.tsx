@@ -42,7 +42,7 @@ import {
 	isCopyOnly,
 	type FeedbackRatingProps,
 } from "@/domain/feedback/feedback-card-model";
-import { FeedbackResponseForm } from "@/domain/feedback/FeedbackResponseForm";
+import { ADMINS_CAN_READ, FeedbackResponseForm } from "@/domain/feedback/FeedbackResponseForm";
 import {
 	type GroupMark,
 	groupMark,
@@ -76,7 +76,7 @@ import { REMOVE_COMMENTS_CONFIRMATION, removalChoice } from "@/domain/items/comm
 import { COPY_TITLE, type CopySummary, copySummaryText } from "@/domain/learning/copy-on-the-work";
 import { PracticeInGroup } from "@/domain/learning/PracticeInGroup";
 import { PracticePill } from "@/domain/learning/PracticePill";
-import { REVIEW_READERS_CAN_READ } from "@/domain/reviews/dispute-readers";
+import { WORK_READERS_SEE_REASON } from "@/domain/reviews/dispute-readers";
 
 /** The practice's pill carries its group's icon and color, muted like the group's name without one. */
 function practiceGroupMark(group?: PracticeFeedbackCardGroup): GroupMark | undefined {
@@ -825,23 +825,19 @@ function CardLinks({
 	);
 }
 
-/** A disagreement is a dispute in the Review of each piece of work that the card rests on. */
+/** Who sees the reason. A disagreement is a dispute in the Review of each piece of work behind the card. */
 function DisagreementReaders({ work }: { work: ReviewedWorkOutcome[] }) {
 	const items = [...new Map(work.map(({ ref }) => [ref.id, ref])).values()];
-	return (
-		<p className="px-4 text-xs text-muted-foreground">
-			{items.length > 1 ? (
-				<FeedbackText
-					segments={[
-						text("Your disagreement goes to the Reviews of "),
-						...refs(items),
-						text(". Everyone who can read one of these Reviews can see it there."),
-					]}
-				/>
-			) : (
-				REVIEW_READERS_CAN_READ
-			)}
-		</p>
+	return items.length > 1 ? (
+		<FeedbackText
+			segments={[
+				text("Your disagreement goes to the Reviews of "),
+				...refs(items),
+				text(". Everyone who can open one of them sees your reason there."),
+			]}
+		/>
+	) : (
+		WORK_READERS_SEE_REASON
 	);
 }
 
@@ -870,28 +866,26 @@ function CardResponseForms({
 	return (
 		<div className="relative z-10 flex flex-col">
 			{openForm === "disagreement" && (
-				<div key="disagreement" className="flex flex-col gap-2">
-					<FeedbackResponseForm
-						name="Why you disagree"
-						label="Why do you disagree?"
-						submitLabel="Save disagreement"
-						placeholder="Note (optional)"
-						adminsCanRead={false}
-						removal={removalChoice(copySummary)}
-						disabled={pending}
-						pending={pendingControl === "send"}
-						onSave={onSaveDisagreement}
-						onCancel={onCancelResponse}
-					/>
-					<DisagreementReaders work={reviewedWork} />
-				</div>
+				<FeedbackResponseForm
+					key="disagreement"
+					name="Why you disagree"
+					label="Why do you disagree?"
+					submitLabel="Save disagreement"
+					placeholder="Note (optional)"
+					readers={<DisagreementReaders work={reviewedWork} />}
+					removal={removalChoice(copySummary)}
+					disabled={pending}
+					pending={pendingControl === "send"}
+					onSave={onSaveDisagreement}
+					onCancel={onCancelResponse}
+				/>
 			)}
 			{openForm === "comment" && usefulness !== undefined && (
 				<FeedbackResponseForm
 					key={usefulness}
 					submitLabel="Save note"
 					{...definitionFor(FEEDBACK_USEFULNESS_DEFS, usefulness, UNKNOWN_USEFULNESS_DEF).note}
-					adminsCanRead={adminsCanRead}
+					readers={adminsCanRead ? ADMINS_CAN_READ : undefined}
 					disabled={pending}
 					pending={pendingControl === "send"}
 					onSave={(comment) => onSaveNote?.(comment)}
