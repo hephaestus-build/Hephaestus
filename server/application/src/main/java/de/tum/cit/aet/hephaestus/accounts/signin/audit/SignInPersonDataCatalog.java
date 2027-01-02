@@ -20,7 +20,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @PersonDataStores("auth_event")
-public class SignInPersonDataCatalog implements PersonDataCatalog {
+public class SignInPersonDataCatalog implements PersonDataCatalog.AccountStores {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
 

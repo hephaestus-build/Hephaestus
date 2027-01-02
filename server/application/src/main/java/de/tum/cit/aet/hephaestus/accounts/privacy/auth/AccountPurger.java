@@ -2,13 +2,14 @@ package de.tum.cit.aet.hephaestus.accounts.privacy.auth;
 
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.audit.AuditErasure;
 import de.tum.cit.aet.hephaestus.accounts.signin.audit.SignInErasure;
 import de.tum.cit.aet.hephaestus.platform.privacy.AccountErasure;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.AuditErasure;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Map;
+import java.util.TreeSet;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -63,7 +64,9 @@ public class AccountPurger {
     /** Clears the audit rows that a request stored about an account after its erasure. */
     @Transactional
     public void anonymizeLateAuditRows() {
-        erasureRepository.findErasedAccountsInAuditRows().forEach(this::anonymizeAuditRows);
+        var accounts = new TreeSet<>(erasureRepository.findErasedAccountsInSignInEvents());
+        accounts.addAll(audit.erasedAccountsStillNamed());
+        accounts.forEach(this::anonymizeAuditRows);
     }
 
     private void purgeRows(Long accountId) {

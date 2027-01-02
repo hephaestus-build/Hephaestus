@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.accounts.audit;
 
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.AuditErasure;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import java.util.List;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -35,4 +37,18 @@ interface AuditErasureRepository extends Repository<ConfigAuditEvent, Long>, Aud
          WHERE entity_type = 'WORKSPACE_ROLE' AND entity_id = CAST(:accountId AS text)
         """, nativeQuery = true)
     int eraseRoleSubject(@Param("accountId") Long accountId);
+
+    @Override
+    @WorkspaceAgnostic("Account erasure removes a person from the audit entries of every workspace")
+    @Query(value = """
+        SELECT a.id FROM account a JOIN config_audit_event c ON c.actor_account_id = a.id WHERE a.status = 'DELETED'
+        UNION
+        SELECT a.id FROM account a JOIN config_audit_event c ON c.acting_account_id = a.id WHERE a.status = 'DELETED'
+        UNION
+        SELECT a.id FROM account a
+          JOIN config_audit_event c ON c.entity_type = 'WORKSPACE_ROLE' AND c.entity_id = CAST(a.id AS text)
+         WHERE a.status = 'DELETED'
+        ORDER BY 1
+        """, nativeQuery = true)
+    List<Long> erasedAccountsStillNamed();
 }

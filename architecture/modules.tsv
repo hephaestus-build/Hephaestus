@@ -18,8 +18,8 @@ accounts/account	accounts	Account settings
 accounts/identities	accounts accounts/account	Linked identities
 accounts/signin	accounts accounts/account accounts/identities	Sign-in methods and sessions
 accounts/clients	accounts accounts/account accounts/identities accounts/signin	Client access
-accounts/audit	accounts accounts/account accounts/identities accounts/signin accounts/clients	Audit log and sign-in history
-accounts/privacy	accounts accounts/account accounts/identities accounts/signin accounts/clients accounts/audit	Personal data export and erasure
+accounts/privacy	accounts accounts/account accounts/identities accounts/signin accounts/clients	Personal data export and erasure
+accounts/audit	accounts accounts/account accounts/identities accounts/signin accounts/clients accounts/privacy	Audit log and sign-in history
 organizations	platform accounts	Organizations and workspace membership
 organizations/organization	organizations	Organization settings
 organizations/workspaces	organizations organizations/organization	Workspace settings

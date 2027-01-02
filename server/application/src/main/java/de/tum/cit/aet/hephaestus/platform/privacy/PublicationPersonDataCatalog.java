@@ -18,7 +18,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @PersonDataStores("event_publication")
-public class PublicationPersonDataCatalog implements PersonDataCatalog {
+public class PublicationPersonDataCatalog implements PersonDataCatalog.AccountStores {
     /** The role-change notices that name the person. One to somebody else stays, without the person's ids. */
     private static final String PUBLICATION_NAMING_PERSON = """
         (t.serialized_event::jsonb #>> '{change,accountId}' = CAST(:account AS text)

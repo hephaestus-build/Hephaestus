@@ -44,7 +44,7 @@ import tools.jackson.databind.ObjectMapper;
     "consent_decision",
     CorePrivacyPersonDataCatalog.PRIVACY_JOURNAL
 })
-public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
+public class CorePrivacyPersonDataCatalog implements PersonDataCatalog.AccountStores {
     /** Holds the requests about a person, the one that selects it included. */
     static final String REQUEST = "person_data_request";
 
