@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.platform.privacy;
 
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService.CopyHandler;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService.ListedCopy;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
@@ -39,12 +40,8 @@ final class ListedCopies {
      * @throws PersonDataCopyUnresolved when a copy's provider write is unresolved and can still settle: the erasure
      *     waits for it. A copy whose settled answer was deleted is left out instead, as {@link #withAnswer} says
      */
-    static Listing listed(
-            PersonDataRegistry registry,
-            PersonDataReplyDeletions replies,
-            Map<String, PersonDataSelection> selected,
-            @Nullable UUID request) {
-        return listed(registry, replies, selected, request, refusal -> {
+    static Listing listed(PersonDataRegistry registry, Map<String, PersonDataSelection> selected) {
+        return listed(registry, selected, refusal -> {
             if (refusal.settles()) throw refusal;
             return withAnswer(refusal);
         });
@@ -65,13 +62,8 @@ final class ListedCopies {
      * The copies that a preview or a request page shows. A copy whose provider write is unresolved is listed for the
      * administrator by the text that names it and its delivery check, so the page opens while the erasure waits for it.
      */
-    static List<ListedCopy> shown(
-            PersonDataRegistry registry,
-            PersonDataReplyDeletions replies,
-            Map<String, PersonDataSelection> selected,
-            @Nullable UUID request) {
-        return listed(registry, replies, selected, request, PersonDataCopyUnresolved::copies)
-                .copies();
+    static List<ListedCopy> shown(PersonDataRegistry registry, Map<String, PersonDataSelection> selected) {
+        return listed(registry, selected, PersonDataCopyUnresolved::copies).copies();
     }
 
     /**
@@ -79,13 +71,8 @@ final class ListedCopies {
      * what the rows say then, so only this record tells what the administrator confirmed (#6793). A Resume records its
      * own list ({@link PersonDataService#rebuildStopped}).
      */
-    static String record(
-            ObjectMapper mapper,
-            PersonDataRegistry registry,
-            PersonDataReplyDeletions replies,
-            Map<String, PersonDataSelection> selected) {
-        return mapper.writeValueAsString(
-                PersonDataService.Snapshot.deliveries(shown(registry, replies, selected, null)));
+    static String record(ObjectMapper mapper, PersonDataRegistry registry, Map<String, PersonDataSelection> selected) {
+        return mapper.writeValueAsString(PersonDataService.Snapshot.deliveries(shown(registry, selected)));
     }
 
     /**
@@ -101,15 +88,13 @@ final class ListedCopies {
     static List<ExternalDelivery> confirmed(
             ObjectMapper mapper,
             PersonDataRegistry registry,
-            PersonDataReplyDeletions replies,
             Map<String, PersonDataSelection> frozen,
             PersonDataRequest request) {
         if (request.getSelectedAgainAt() == null)
             return Objects.requireNonNullElse(recorded(mapper, request), List.of());
         var lines = frozenLines(frozen);
         return PersonDataService.Snapshot.deliveries(
-                        listed(registry, replies, frozen, request.getId(), ListedCopies::withAnswer)
-                                .copies())
+                        listed(registry, frozen, ListedCopies::withAnswer).copies())
                 .stream()
                 .filter(copy -> SlackReplyDeletion.unconfirmedDm(copy.locator()) == null || lines.contains(copy))
                 .toList();
@@ -138,9 +123,7 @@ final class ListedCopies {
         if (replies == null) return Set.of();
         return replies.rows().stream()
                 .filter(row -> SlackReplyRows.unconfirmedDm(row) != null)
-                .map(row -> new ExternalDelivery(
-                        Long.parseLong(Objects.requireNonNull(row.columns().get("workspace_id"))),
-                        SlackReplyRows.locator(row)))
+                .map(SlackReplyRows::delivery)
                 .collect(Collectors.toSet());
     }
 
@@ -171,12 +154,49 @@ final class ListedCopies {
         return late.isEmpty() ? null : mapper.writeValueAsString(late);
     }
 
+    /**
+     * The places that {@code request} keeps for its end, and these of the reply store. The line of a DM's unconfirmed
+     * answers takes the place of the DM's earlier one, because it counts the same answers again.
+     */
+    static @Nullable String withReplies(
+            ObjectMapper mapper, PersonDataRequest request, List<PersonDataSelection.RowKey> rows) {
+        var dms = rows.stream()
+                .map(row -> dm(SlackReplyRows.delivery(row)))
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        var late = late(mapper, request).stream()
+                .filter(place -> !dms.contains(dm(place)))
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        rows.forEach(row -> late.add(SlackReplyRows.delivery(row)));
+        return late.isEmpty() ? null : mapper.writeValueAsString(late);
+    }
+
+    /** The DM whose unconfirmed answers this place stands for, or null when it stands for none. */
+    private static @Nullable ExternalDelivery dm(ExternalDelivery place) {
+        String dm = SlackReplyDeletion.unconfirmedDm(place.locator());
+        return dm == null ? null : new ExternalDelivery(place.workspaceId(), dm);
+    }
+
     /** The places that {@code request} keeps for its end. */
     static List<ExternalDelivery> late(ObjectMapper mapper, PersonDataRequest request) {
         String json = request.getListedCopiesJson();
         return json == null || request.getSelectedAgainAt() == null
                 ? List.of()
                 : mapper.readValue(json, new TypeReference<>() {});
+    }
+
+    /** The Slack places among these, each with the proof that a decision about it has. */
+    static Map<ExternalDelivery, String> replyProofs(List<ExternalDelivery> places) {
+        return places.stream()
+                .filter(ListedCopies::isReply)
+                .distinct()
+                .collect(Collectors.toMap(
+                        Function.identity(),
+                        place -> PersonDataReplyDeletions.reviewedReply(place.workspaceId(), place.locator())));
+    }
+
+    private static boolean isReply(ExternalDelivery place) {
+        return SlackReplyDeletion.namesMessage(place.locator()) || SlackReplyDeletion.listsUnconfirmed(place.locator());
     }
 
     static List<PersonDataSelection.RowKey> without(
@@ -197,21 +217,20 @@ final class ListedCopies {
     static boolean confirmedAfterRebuild(
             ObjectMapper mapper,
             PersonDataRegistry registry,
-            PersonDataReplyDeletions replies,
             List<ExternalDelivery> confirmed,
             Map<String, PersonDataSelection> frozen,
             Map<String, PersonDataSelection> selected,
             PersonDataRequest request,
-            PersonDataReplyDeletions.@Nullable Evidence recovery) {
-        var now = listed(registry, replies, selected, request.getId(), ListedCopies::withAnswer);
-        if (recovery == null) now = now.withoutLatePlaces(registry);
+            @Nullable Set<String> reviewedInRecovery) {
+        var now = listed(registry, selected, ListedCopies::withAnswer);
+        if (reviewedInRecovery == null) now = now.withoutLatePlaces(registry);
         if (now.deliveries().isEmpty()) return true;
         var earlier = now.proofs(mapper, frozen);
         var current = now.proofs(mapper, selected);
         return now.deliveries().stream()
                 .allMatch(copy -> (confirmed.contains(copy) && Objects.equals(earlier.get(copy), current.get(copy)))
-                        || (recovery != null
-                                && recovery.reviewedCopies().contains(Objects.requireNonNull(current.get(copy)))));
+                        || (reviewedInRecovery != null
+                                && reviewedInRecovery.contains(Objects.requireNonNull(current.get(copy)))));
     }
 
     /**
@@ -247,8 +266,7 @@ final class ListedCopies {
             Map<String, String> versions = new HashMap<>();
             Map<ExternalDelivery, String> proofs = new LinkedHashMap<>();
             for (var copy : deliveries()) {
-                if (SlackReplyDeletion.namesMessage(copy.locator())
-                        || SlackReplyDeletion.listsUnconfirmed(copy.locator())) {
+                if (isReply(copy)) {
                     proofs.put(copy, PersonDataReplyDeletions.reviewedReply(copy.workspaceId(), copy.locator()));
                     continue;
                 }
@@ -292,9 +310,7 @@ final class ListedCopies {
     /** @param unresolved the copies of a store that refuses because the provider write of one is unresolved */
     private static Listing listed(
             PersonDataRegistry registry,
-            PersonDataReplyDeletions replies,
             Map<String, PersonDataSelection> selected,
-            @Nullable UUID request,
             Function<PersonDataCopyUnresolved, List<ExternalDelivery>> unresolved) {
         // Older previews have no selection for a new store. Keep the sources from the same read as the list.
         Map<ExternalDelivery, List<String>> sources = new LinkedHashMap<>();
@@ -304,8 +320,49 @@ final class ListedCopies {
             for (var copy : deliveries(store, selection, unresolved))
                 sources.computeIfAbsent(copy, _ -> new ArrayList<>()).add(store.store());
         }
-        var copies = replies.listed(List.copyOf(sources.keySet()), selected.get(SlackReplyDeletion.STORE), request);
-        return new Listing(copies, sources);
+        return new Listing(withReplies(List.copyOf(sources.keySet()), selected.get(SlackReplyDeletion.STORE)), sources);
+    }
+
+    /**
+     * The copies with who acts on each one. Hephaestus deletes a reply that the selection froze. Its own store lists it,
+     * so another store's entry for the same message is left out. No delete reaches unconfirmed answers, so their line is
+     * the administrator's. A frozen line stands for each other line of its DM that counts no more answers.
+     */
+    private static List<ListedCopy> withReplies(
+            List<ExternalDelivery> deliveries, @Nullable PersonDataSelection frozen) {
+        var replies = frozen == null
+                ? Set.<ExternalDelivery>of()
+                : frozen.rows().stream()
+                        .map(SlackReplyRows::delivery)
+                        .collect(Collectors.toCollection(LinkedHashSet::new));
+        var messages = replies.stream().map(ListedCopies::message).collect(Collectors.toUnmodifiableSet());
+        var copies = new ArrayList<ListedCopy>();
+        for (var copy : SlackReplyDeletion.grouped(deliveries))
+            if (!messages.contains(message(copy)) && replies.stream().noneMatch(line -> covers(line, copy)))
+                copies.add(new ListedCopy(copy.workspaceId(), copy.locator(), CopyHandler.ADMINISTRATOR));
+        for (var reply : replies)
+            copies.add(new ListedCopy(
+                    reply.workspaceId(),
+                    reply.locator(),
+                    SlackReplyDeletion.namesMessage(reply.locator())
+                            ? CopyHandler.HEPHAESTUS
+                            : CopyHandler.ADMINISTRATOR));
+        return copies;
+    }
+
+    /** Whether {@code line} stands for at least as many unconfirmed answers of the same DM as {@code other}. */
+    private static boolean covers(ExternalDelivery line, ExternalDelivery other) {
+        String dm = SlackReplyDeletion.unconfirmedDm(other.locator());
+        return dm != null
+                && line.workspaceId() == other.workspaceId()
+                && dm.equals(SlackReplyDeletion.unconfirmedDm(line.locator()))
+                && SlackReplyDeletion.unconfirmedCount(line.locator())
+                        >= SlackReplyDeletion.unconfirmedCount(other.locator());
+    }
+
+    /** The message that a delivery names, whichever DM its locator names. */
+    private static ExternalDelivery message(ExternalDelivery delivery) {
+        return new ExternalDelivery(delivery.workspaceId(), SlackReplyDeletion.messageOf(delivery.locator()));
     }
 
     private static List<ExternalDelivery> deliveries(

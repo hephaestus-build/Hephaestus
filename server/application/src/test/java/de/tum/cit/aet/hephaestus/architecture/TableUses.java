@@ -153,6 +153,8 @@ final class TableUses {
             Map.entry("artifact_contribution", new PublishedView("context", Set.of("reviews"))),
             Map.entry("current_item", new PublishedView("context", Set.of("mentoring", "reviews"))),
             Map.entry("current_item_event", new PublishedView("context", Set.of("reviews"))),
+            Map.entry("finding_entry_view", new PublishedView("reviews", Set.of("mentoring"))),
+            Map.entry("finding_version_view", new PublishedView("reviews", Set.of("mentoring"))),
             Map.entry(
                     "integration_server_view",
                     new PublishedView("accounts", Set.of("context", "mentoring", "reviews"))),

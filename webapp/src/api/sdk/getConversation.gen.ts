@@ -22,6 +22,6 @@ export const getConversation = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/conversation",
+		url: "/workspaces/{workspaceSlug}/mentoring/conversations/{conversationId}",
 		...options,
 	});

@@ -152,7 +152,6 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("refresh", "refresh"),
                         Map.entry("deleteCurrentUser", "delete-user"),
                         Map.entry("requestDataExport", "export"),
-                        Map.entry("downloadPersonDataDelivery", "export"),
                         Map.entry("submitConversationTurn", "conversation-turns"),
                         Map.entry("requestReview", "review-request"),
                         Map.entry("requestHostBoardReview", "review-request"),
@@ -224,9 +223,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("listRunEvents", "work-read"),
                         Map.entry("getStep", "work-read"),
                         Map.entry("getEvidence", "work-read"),
-                        Map.entry("listMyRunEvents", "work-read"),
-                        Map.entry("getMyRunStep", "work-read"),
-                        Map.entry("getMyRunPage", "work-read"),
+                        Map.entry("getRunPage", "work-read"),
                         Map.entry("getOwnItemEvaluationTrace", "work-read"),
                         Map.entry("getReviewEvaluationTrace", "work-read"),
                         Map.entry("getItemFacts", "provider-call"),
@@ -295,7 +292,6 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("deleteTestCase", "start-work"),
                         Map.entry("setTestCaseExpectation", "start-work"),
                         Map.entry("repeatMyRun", "review-request"),
-                        Map.entry("editTestCaseNote", "start-work"),
                         Map.entry("planWorkflowTests", "provider-call"),
                         Map.entry("adminExportAuthEvents", "file-export"),
                         Map.entry("createReviewBatch", "start-work"),
@@ -824,7 +820,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
     @ParameterizedTest
     @ValueSource(
             strings = {
-                "/api/workspaces/demo/conversation/turns",
+                "/api/workspaces/demo/mentoring/conversations/main/turns",
                 "/api/workspaces/demo/practices/review-requests",
                 "/api/workspaces/demo/connections/7/sync/jobs",
                 "/api/workspaces/gitlab/token-validation",
@@ -966,7 +962,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"POST,/api/workspaces/demo/conversation/turns", "GET,/api/public/usage"})
+    @CsvSource({"POST,/api/workspaces/demo/mentoring/conversations/main/turns", "GET,/api/public/usage"})
     void costlyRequestFailsClosedWhenBucketBackendThrows(String method, String path) throws Exception {
         if (!path.startsWith("/api/public/")) authenticateAs("42");
         BucketResolver throwing = (key, config) -> {
@@ -1094,28 +1090,5 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
         f.doFilter(dl, dlRes, dlChain);
         verify(dlChain, times(1)).doFilter(dl, dlRes);
         assertThat(store).isEmpty();
-    }
-
-    /** The download of a delivered access request reads every person-data store, so it shares the export budget. */
-    @Test
-    void deliveredRecordsDownloadIsAccountKeyedOnTheExportBudget() throws Exception {
-        authenticateAs("acct-43");
-        AuthRateLimitFilter f = filter(props());
-
-        f.doFilter(
-                new MockHttpServletRequest("GET", "/api/user/person-data-deliveries/abc/download"),
-                new MockHttpServletResponse(),
-                mock(FilterChain.class));
-
-        assertThat(store.keySet())
-                .singleElement()
-                .satisfies(key -> assertThat(key).startsWith("export:").contains("acct-43"));
-
-        store.clear();
-        f.doFilter(
-                new MockHttpServletRequest("GET", "/api/user/person-data-deliveries"),
-                new MockHttpServletResponse(),
-                mock(FilterChain.class));
-        assertThat(store).as("the list is a cheap read").isEmpty();
     }
 }

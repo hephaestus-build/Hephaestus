@@ -7,8 +7,6 @@ const dataExport = {
 	downloading: false,
 	onRequest: fn(),
 	onDownload: fn(),
-	delivered: { status: "ready" as const, items: [] },
-	onDownloadDelivered: fn(),
 };
 const meta = preview.meta({
 	component: SuspendedOrganization,
@@ -40,17 +38,11 @@ export const Suspended = meta.story({
 export const Requesting = meta.story({
 	args: { dataExport: { ...dataExport, state: "requesting" } },
 });
-export const LoadingDeliveries = meta.story({
-	args: { dataExport: { ...dataExport, delivered: { status: "loading" } } },
-});
 export const Failed = meta.story({
 	args: {
 		dataExport: {
 			...dataExport,
-			delivered: {
-				status: "error",
-				onRetry: fn(),
-			},
+			state: "failed",
 		},
 	},
 });

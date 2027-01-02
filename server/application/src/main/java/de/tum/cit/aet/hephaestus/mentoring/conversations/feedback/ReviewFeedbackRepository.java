@@ -34,8 +34,8 @@ interface ReviewFeedbackRepository extends Repository<ReviewFeedback, UUID> {
 
     String RECEIPTS = """
         FROM feedback_delivery p
-        JOIN reviews.finding_version v ON v.workspace_id=p.workspace_id AND v.id=p.finding_version_id
-        JOIN review r ON r.workspace_id=v.workspace_id AND r.id=v.review_id
+        JOIN public.finding_version_view v ON v.workspace_id=p.workspace_id AND v.id=p.finding_version_id
+        JOIN public.review_subject r ON r.workspace_id=v.workspace_id AND r.id=v.review_id
         WHERE p.workspace_id=:workspaceId
           AND p.state='SAID' AND p.receipt IS NOT NULL AND p.delivered_at IS NOT NULL AND NOT p.took_back
         """;

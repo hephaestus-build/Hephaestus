@@ -18,7 +18,6 @@ import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -68,7 +67,7 @@ class ReviewResponseIntegrationTest extends BaseIntegrationTest {
                 """, UUID.randomUUID(), ws, scenario.account().getId(), version, cleared ? null : "NOT_APPLICABLE");
             transactions.executeWithoutResult(status -> {
                 owners.keepWorkspaceJob(ws);
-                var page = PageRequest.ofSize(10);
+                int page = 10;
                 assertThat(communication.matchingAnswers(ws, ids, "HELPFUL", page))
                         .isEmpty();
                 for (String signal : List.of("ANSWERED", "NOT_APPLICABLE")) {
@@ -77,8 +76,8 @@ class ReviewResponseIntegrationTest extends BaseIntegrationTest {
                         assertThat(answers).isEmpty();
                     } else {
                         assertThat(answers).singleElement().satisfies(answer -> {
-                            assertThat(answer.getCheckId()).isEqualTo(ids.getFirst());
-                            assertThat(answer.getFindingVersionId()).isEqualTo(version);
+                            assertThat(answer.checkId()).isEqualTo(ids.getFirst());
+                            assertThat(answer.findingVersionId()).isEqualTo(version);
                         });
                     }
                 }
@@ -99,10 +98,9 @@ class ReviewResponseIntegrationTest extends BaseIntegrationTest {
         Function<String, List<UUID>> found = signal -> Objects.requireNonNull(transactions.execute(_ -> {
             owners.keepWorkspaceJob(ws);
             return communication
-                    .matchingAnswers(
-                            ws, List.of(BoardAnswerRows.answerOf(review.getId())), signal, PageRequest.ofSize(10))
+                    .matchingAnswers(ws, List.of(BoardAnswerRows.answerOf(review.getId())), signal, 10)
                     .stream()
-                    .map(CheckCommunicationRepository.Answer::getFindingVersionId)
+                    .map(CheckCommunicationRepository.Answer::findingVersionId)
                     .toList();
         }));
         // The feedback tells one person, so a dispute of somebody else is no answer to it.

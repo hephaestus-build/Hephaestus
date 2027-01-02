@@ -30,9 +30,10 @@ import org.springframework.web.bind.annotation.PutMapping;
 /**
  * A workspace MCP tool calls the service of one HTTP handler, so it is at least as strict as that handler
  * (ADR 0110 decision 15). Every tool is admin-only, because only an admin can connect a client and a demoted
- * admin's grant outlives the demotion. A handler that asks for an own admin membership, without the elevation of an
- * instance admin, gives its tool that same rule. No other handler may require more than admin. The effective
- * {@code @PreAuthorize} is resolved as the admin passkey advisor resolves it: on the method, else on the class.
+ * admin's grant outlives the demotion. A handler that refuses the elevation of an instance admin gives its tool the
+ * rule of an own admin membership, whether it serves each member or only admins. No other handler may require more
+ * than admin. The effective {@code @PreAuthorize} is resolved as the admin passkey advisor resolves it: on the method,
+ * else on the class.
  */
 class McpToolHandlerParityArchTest extends HephaestusArchitectureTest {
 
@@ -41,14 +42,16 @@ class McpToolHandlerParityArchTest extends HephaestusArchitectureTest {
     /** Stricter than {@link #ADMIN}. */
     private static final String ADMIN_MEMBERSHIP = "@workspaceSecure.isAdminWithoutElevation()";
 
+    private static final Set<String> WITHOUT_ELEVATION =
+            Set.of("@workspaceSecure.isMemberWithoutElevation()", ADMIN_MEMBERSHIP);
+
     /** A handler with one of these mappings changes the workspace, whatever its role or audit decision. */
     private static final List<Class<? extends Annotation>> MUTATIONS =
             List.of(PostMapping.class, PutMapping.class, PatchMapping.class, DeleteMapping.class);
 
     private static final Set<McpScope> ONLY_READ = EnumSet.of(McpScope.PRACTICES_READ);
 
-    private static final Set<String> AT_MOST_ADMIN =
-            Set.of("@workspaceSecure.isMember()", "@workspaceSecure.isMemberWithoutElevation()", ADMIN);
+    private static final Set<String> AT_MOST_ADMIN = Set.of("@workspaceSecure.isMember()", ADMIN);
 
     @Test
     void everyMcpToolCarriesTheAuthorizationOfTheHandlerItStandsFor() throws Exception {
@@ -77,7 +80,7 @@ class McpToolHandlerParityArchTest extends HephaestusArchitectureTest {
             Method call = type.getMethod("call", Map.class);
             Optional<String> handlerRule = authorization(handler, target.controller());
             Optional<String> toolRule = authorization(call, type);
-            String expected = handlerRule.equals(Optional.of(ADMIN_MEMBERSHIP)) ? ADMIN_MEMBERSHIP : ADMIN;
+            String expected = handlerRule.filter(WITHOUT_ELEVATION::contains).isPresent() ? ADMIN_MEMBERSHIP : ADMIN;
             if (!toolRule.equals(Optional.of(expected))) {
                 problems.add(
                         type.getSimpleName() + " carries " + toolRule.orElse("no authorization") + ", not " + expected);

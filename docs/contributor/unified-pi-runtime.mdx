@@ -436,7 +436,7 @@ The exports that are ready end when the erasure starts.
 
 ## Live updates
 
-The server role serves `GET /workspaces/{slug}/conversation/events` as server-sent events (`ConversationStreams`).
+The server role serves `GET /workspaces/{slug}/mentoring/conversations/{conversationId}/events` as server-sent events (`ConversationStreams`).
 The browser authenticates the stream with its cookie, and a native client with `Authorization: Bearer`.
 
 - On each connect, the stream sends a `snapshot` of the conversation and a `read` event with the read mark.

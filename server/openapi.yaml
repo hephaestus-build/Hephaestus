@@ -88,7 +88,7 @@ tags:
 - name: Passkeys
 - description: Members of a workspace and the accounts in its connected tools
   name: People
-- description: Instance-administrator access and erasure requests
+- description: Instance-administrator erasure requests
   name: Person Data
 - description: "What people work toward, and when Hephaestus may write first about\
     \ it"
@@ -2889,7 +2889,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OrganizationView"
-          description: OK
+          description: Changed
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationView"
+          description: "The organization changed since it was read, or its state does\
+            \ not allow the change. Nothing is stored"
         "4XX":
           content:
             application/problem+json:
@@ -3238,47 +3245,6 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: Get a person-data preview or erasure receipt
-      tags:
-      - Person Data
-  /admin/person-data/{id}/delivery:
-    post:
-      description: The administrator never receives the records. The person downloads
-        them in Settings until the preview's expiresAt.
-      operationId: adminDeliverPersonData
-      parameters:
-      - in: path
-        name: id
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/PersonDataRequest"
-          description: OK
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The preview ended, names no account, names an identity that\
-            \ the account does not hold, or the account cannot sign in"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Deliver the preview's records to the person's own data exports
       tags:
       - Person Data
   /admin/person-data/{id}/erase:
@@ -6546,66 +6512,6 @@ paths:
       summary: Remove a passkey
       tags:
       - Passkeys
-  /user/person-data-deliveries:
-    get:
-      operationId: listPersonDataDeliveries
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/PersonDataDelivery"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List the records that an instance admin delivered for your access request
-      tags:
-      - Account
-  /user/person-data-deliveries/{id}/download:
-    get:
-      operationId: downloadPersonDataDelivery
-      parameters:
-      - in: path
-        name: id
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: string
-                format: binary
-          description: The delivered records as a JSON file
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Download the delivered records as they are now
-      tags:
-      - Account
   /user/personal-ai:
     get:
       operationId: getPersonalAiReadiness
@@ -6802,7 +6708,16 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/Goal"
-          description: OK
+          description: Removed
+        "409":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Goal"
+          description: "The goal changed since it was read, or is not one that you\
+            \ can change. Nothing is stored"
         "4XX":
           content:
             application/problem+json:
@@ -6844,7 +6759,16 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/Goal"
-          description: OK
+          description: Saved
+        "409":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Goal"
+          description: "The goal changed since it was read, or is not one that you\
+            \ can change. Nothing is stored"
         "4XX":
           content:
             application/problem+json:
@@ -6901,7 +6825,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Profile"
-          description: OK
+          description: Saved
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+          description: You already have a note with other text. Nothing is stored
         "4XX":
           content:
             application/problem+json:
@@ -6939,7 +6869,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Profile"
-          description: OK
+          description: Removed
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+          description: The note changed since it was read. Nothing is removed
         "4XX":
           content:
             application/problem+json:
@@ -6976,7 +6912,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Profile"
-          description: OK
+          description: Saved
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+          description: The note changed since it was read. Nothing is stored
         "4XX":
           content:
             application/problem+json:
@@ -7231,7 +7173,7 @@ paths:
       summary: Get user settings
       tags:
       - Account
-    post:
+    patch:
       operationId: updateUserSettings
       requestBody:
         content:
@@ -8633,6 +8575,18 @@ paths:
               schema:
                 $ref: "#/components/schemas/ReviewSettings"
           description: Policy updated
+        "412":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The record changed after it was loaded
+        "428":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: If-Match is required
         "4XX":
           content:
             application/problem+json:
@@ -8713,7 +8667,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/WorkflowView"
-          description: OK
+          description: Stored
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkflowView"
+          description: The workflow changed since it was read. Nothing is stored
         "4XX":
           content:
             application/problem+json:
@@ -8727,54 +8687,6 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: Put a workflow version in use
-      tags:
-      - Calibration
-  /workspaces/{workspaceSlug}/calibration/cases/{caseId}/reports:
-    get:
-      operationId: listCalibrationReports
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: caseId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - in: query
-        name: practiceVersion
-        required: true
-        schema:
-          type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/TrialView"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Open your two latest trials for this case and practice version
       tags:
       - Calibration
   /workspaces/{workspaceSlug}/calibration/conversation:
@@ -8843,7 +8755,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/WorkflowView"
-          description: OK
+          description: Stored
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkflowView"
+          description: The workflow changed since it was read. Nothing is stored
         "4XX":
           content:
             application/problem+json:
@@ -8898,47 +8816,6 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: Start a conversation about a workflow
-      tags:
-      - Calibration
-  /workspaces/{workspaceSlug}/calibration/report:
-    post:
-      operationId: calibrationReport
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/Report"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TrialView"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Inspect your trial
       tags:
       - Calibration
   /workspaces/{workspaceSlug}/calibration/resume:
@@ -9007,7 +8884,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/WorkflowView"
-          description: OK
+          description: Stored
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkflowView"
+          description: The workflow changed since it was read. Nothing is stored
         "4XX":
           content:
             application/problem+json:
@@ -9278,53 +9161,6 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: "Set what a practice must find on a test case, and why"
-      tags:
-      - Calibration
-  /workspaces/{workspaceSlug}/calibration/test-cases/{caseId}/note:
-    put:
-      operationId: editTestCaseNote
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: caseId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CaseNote"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SavedCase"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Change your note on a saved case
       tags:
       - Calibration
   /workspaces/{workspaceSlug}/calibration/tests:
@@ -13760,673 +13596,6 @@ paths:
       summary: Pause a connection
       tags:
       - Connections
-  /workspaces/{workspaceSlug}/conversation:
-    delete:
-      operationId: deleteConversation
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: query
-        name: conversation
-        required: false
-        schema:
-          type: string
-          default: main
-      responses:
-        "200":
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      tags:
-      - Conversation
-    get:
-      operationId: getConversation
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: query
-        name: conversation
-        required: false
-        schema:
-          type: string
-          default: main
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Conversation"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      tags:
-      - Conversation
-  /workspaces/{workspaceSlug}/conversation/entries:
-    get:
-      operationId: listConversationEntries
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: query
-        name: conversation
-        required: false
-        schema:
-          type: string
-          default: main
-      - in: query
-        name: cursor
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: size
-        required: false
-        schema:
-          type: integer
-          format: int32
-          default: 50
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CursorPageDTOConversationEntry"
-          description: The conversation page
-          headers:
-            X-Conversation-Position:
-              description: The Personal session position at which the server read
-                this page
-              schema:
-                type: integer
-                format: int64
-              style: simple
-            X-Conversation-Scope-Epoch:
-              description: The scope epoch of this page
-              schema:
-                type: integer
-                format: int64
-              style: simple
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      tags:
-      - Conversation
-  /workspaces/{workspaceSlug}/conversation/entries/{entryId}:
-    delete:
-      operationId: deleteConversationEntry
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: entryId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      tags:
-      - Conversation
-  /workspaces/{workspaceSlug}/conversation/entries/{entryId}/thread:
-    get:
-      operationId: getConversationThread
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: entryId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - in: query
-        name: cursor
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: size
-        required: false
-        schema:
-          type: integer
-          format: int32
-          default: 50
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ConversationThread"
-          description: The conversation page
-          headers:
-            X-Conversation-Position:
-              description: The Personal session position at which the server read
-                this page
-              schema:
-                type: integer
-                format: int64
-              style: simple
-            X-Conversation-Scope-Epoch:
-              description: The scope epoch of this page
-              schema:
-                type: integer
-                format: int64
-              style: simple
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      tags:
-      - Conversation
-  /workspaces/{workspaceSlug}/conversation/entries/{entryId}/vote:
-    delete:
-      operationId: clearConversationVote
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: entryId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ConversationEntry"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      tags:
-      - Conversation
-    put:
-      operationId: setConversationVote
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: entryId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ConversationVoteRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ConversationEntry"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      tags:
-      - Conversation
-  /workspaces/{workspaceSlug}/conversation/read:
-    put:
-      operationId: markConversationRead
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: query
-        name: conversation
-        required: false
-        schema:
-          type: string
-          default: main
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ConversationReadRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ConversationRead"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      tags:
-      - Conversation
-  /workspaces/{workspaceSlug}/conversation/turns:
-    post:
-      description: Stores the question before anything is shown and queues a turn.
-        A question while Hephaestus answers waits as a follow-up. Repeating a requestId
-        with the same text about the same work returns the first submission. The same
-        requestId with other text or other work is refused.
-      operationId: submitConversationTurn
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: query
-        name: conversation
-        required: false
-        schema:
-          type: string
-          default: main
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ConversationTurnRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ConversationSubmission"
-          description: The stored question and its turn
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The request is not valid, such as blank text or a character\
-            \ that cannot be stored. Nothing is stored. A field that breaks a rule\
-            \ is named in errors."
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The person cannot open the work that the question is about,\
-            \ for any reason. Nothing is stored."
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "Hephaestus declines the developer (conversation-refused),\
-            \ the requestId was used for a message with other text, or the parent\
-            \ cannot have a thread"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Ask Hephaestus
-      tags:
-      - Conversation
-  /workspaces/{workspaceSlug}/conversation/turns/{turnId}/status:
-    patch:
-      description: A queued turn never runs and keeps its question. A running turn
-        keeps what Hephaestus already wrote. Stopping an ended turn changes nothing.
-        A turn asked in Slack can be stopped here.
-      operationId: updateConversationTurnStatus
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: turnId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ConversationTurnStatusRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ConversationTurn"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Stop a turn
-      tags:
-      - Conversation
-  /workspaces/{workspaceSlug}/conversations:
-    get:
-      operationId: listConversations
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/ConversationSummary"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      tags:
-      - Conversation
-    post:
-      operationId: openConversation
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: query
-        name: requestId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ConversationSummary"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      tags:
-      - Conversation
-  /workspaces/{workspaceSlug}/conversations/search:
-    get:
-      operationId: searchMessages
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: query
-        name: query
-        required: true
-        schema:
-          type: string
-      - in: query
-        name: conversation
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: cursor
-        required: false
-        schema:
-          type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CursorPageDTOMessageMatch"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      tags:
-      - Conversation
-  /workspaces/{workspaceSlug}/conversations/{id}:
-    patch:
-      operationId: archiveOrReopen
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: id
-        required: true
-        schema:
-          type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ConversationChange"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ConversationSummary"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      tags:
-      - Conversation
   /workspaces/{workspaceSlug}/evaluation/traces/items/{itemId}:
     get:
       operationId: getItemEvaluationTrace
@@ -17892,6 +17061,667 @@ paths:
         off
       tags:
       - Mentoring Settings
+  /workspaces/{workspaceSlug}/mentoring/conversations:
+    get:
+      operationId: listConversations
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ConversationSummary"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      tags:
+      - Conversation
+    post:
+      operationId: openConversation
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: requestId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationSummary"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      tags:
+      - Conversation
+  /workspaces/{workspaceSlug}/mentoring/conversations/{conversationId}:
+    delete:
+      operationId: deleteConversation
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: conversationId
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      tags:
+      - Conversation
+    get:
+      operationId: getConversation
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: conversationId
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Conversation"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      tags:
+      - Conversation
+    patch:
+      operationId: archiveOrReopen
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: conversationId
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConversationChange"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationSummary"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      tags:
+      - Conversation
+  /workspaces/{workspaceSlug}/mentoring/conversations/{conversationId}/entries:
+    get:
+      operationId: listConversationEntries
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: conversationId
+        required: true
+        schema:
+          type: string
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 50
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CursorPageDTOConversationEntry"
+          description: The conversation page
+          headers:
+            X-Conversation-Position:
+              description: The Personal session position at which the server read
+                this page
+              schema:
+                type: integer
+                format: int64
+              style: simple
+            X-Conversation-Scope-Epoch:
+              description: The scope epoch of this page
+              schema:
+                type: integer
+                format: int64
+              style: simple
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      tags:
+      - Conversation
+  /workspaces/{workspaceSlug}/mentoring/conversations/{conversationId}/read:
+    put:
+      operationId: markConversationRead
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: conversationId
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConversationReadRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationRead"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      tags:
+      - Conversation
+  /workspaces/{workspaceSlug}/mentoring/conversations/{conversationId}/turns:
+    post:
+      description: Stores the question before anything is shown and queues a turn.
+        A question while Hephaestus answers waits as a follow-up. Repeating a requestId
+        with the same text about the same work returns the first submission. The same
+        requestId with other text or other work is refused.
+      operationId: submitConversationTurn
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: conversationId
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConversationTurnRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationSubmission"
+          description: The stored question and its turn
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The request is not valid, such as blank text or a character\
+            \ that cannot be stored. Nothing is stored. A field that breaks a rule\
+            \ is named in errors."
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The person cannot open the work that the question is about,\
+            \ for any reason. Nothing is stored."
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Hephaestus declines the developer (conversation-refused),\
+            \ the requestId was used for a message with other text, or the parent\
+            \ cannot have a thread"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Ask Hephaestus
+      tags:
+      - Conversation
+  /workspaces/{workspaceSlug}/mentoring/entries/{entryId}:
+    delete:
+      operationId: deleteConversationEntry
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: entryId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      tags:
+      - Conversation
+  /workspaces/{workspaceSlug}/mentoring/entries/{entryId}/thread:
+    get:
+      operationId: getConversationThread
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: entryId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 50
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationThread"
+          description: The conversation page
+          headers:
+            X-Conversation-Position:
+              description: The Personal session position at which the server read
+                this page
+              schema:
+                type: integer
+                format: int64
+              style: simple
+            X-Conversation-Scope-Epoch:
+              description: The scope epoch of this page
+              schema:
+                type: integer
+                format: int64
+              style: simple
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      tags:
+      - Conversation
+  /workspaces/{workspaceSlug}/mentoring/entries/{entryId}/vote:
+    delete:
+      operationId: clearConversationVote
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: entryId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationEntry"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      tags:
+      - Conversation
+    put:
+      operationId: setConversationVote
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: entryId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConversationVoteRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationEntry"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      tags:
+      - Conversation
+  /workspaces/{workspaceSlug}/mentoring/messages:
+    get:
+      operationId: searchMessages
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: query
+        required: true
+        schema:
+          type: string
+      - in: query
+        name: conversation
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CursorPageDTOMessageMatch"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      tags:
+      - Conversation
+  /workspaces/{workspaceSlug}/mentoring/turns/{turnId}/status:
+    patch:
+      description: A queued turn never runs and keeps its question. A running turn
+        keeps what Hephaestus already wrote. Stopping an ended turn changes nothing.
+        A turn asked in Slack can be stopped here.
+      operationId: updateConversationTurnStatus
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: turnId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConversationTurnStatusRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationTurn"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Stop a turn
+      tags:
+      - Conversation
   /workspaces/{workspaceSlug}/model-assignments:
     get:
       operationId: listModelAssignments
@@ -18082,254 +17912,6 @@ paths:
       summary: "List reviews of your work, including reviews in progress"
       tags:
       - my-reviews
-  /workspaces/{workspaceSlug}/my-reviews/{review}/runs/{run}/again:
-    post:
-      operationId: repeatMyRun
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: review
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - in: path
-        name: run
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ReviewRequestOutcome"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Run one Workflow again on the current work
-      tags:
-      - run-history
-  /workspaces/{workspaceSlug}/my-reviews/{review}/runs/{run}/events:
-    get:
-      operationId: listMyRunEvents
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: review
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - in: path
-        name: run
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - in: query
-        name: cursor
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: size
-        required: false
-        schema:
-          type: integer
-          format: int32
-          default: 50
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CursorPageDTORunEvent"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Read the events of a run for your work
-      tags:
-      - run-history
-  /workspaces/{workspaceSlug}/my-reviews/{review}/runs/{run}/page:
-    get:
-      operationId: getMyRunPage
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: review
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - in: path
-        name: run
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/RunPageData"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Read the workflow pinned to your run
-      tags:
-      - run-history
-  /workspaces/{workspaceSlug}/my-reviews/{review}/runs/{run}/steps/{path}:
-    get:
-      operationId: getMyRunStep
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: review
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - in: path
-        name: run
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - in: path
-        name: path
-        required: true
-        schema:
-          type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/RunDetail"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Read a step of a run for your work
-      tags:
-      - run-history
-  /workspaces/{workspaceSlug}/my-reviews/{review}/runs/{run}/stop:
-    post:
-      operationId: stopMyReview
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: review
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - in: path
-        name: run
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Stop a review of your work
-      tags:
-      - run-history
   /workspaces/{workspaceSlug}/notes:
     get:
       operationId: listNotes
@@ -18396,7 +17978,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ConversationPosition"
-          description: OK
+          description: Removed
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationPosition"
+          description: The note changed since it was read. Nothing is removed
         "4XX":
           content:
             application/problem+json:
@@ -18440,7 +18028,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ConversationPosition"
-          description: OK
+          description: Saved
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationPosition"
+          description: The note changed since it was read. Nothing is stored
         "4XX":
           content:
             application/problem+json:
@@ -18680,7 +18274,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/WorkspaceOnboardingSettings"
-          description: OK
+          description: Saved
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceOnboardingSettings"
+          description: The settings changed since they were read. Nothing is stored
         "4XX":
           content:
             application/problem+json:
@@ -20127,6 +19727,18 @@ paths:
               schema:
                 $ref: "#/components/schemas/ReviewBatch"
           description: OK
+        "412":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The record changed after it was loaded
+        "428":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: If-Match is required
         "4XX":
           content:
             application/problem+json:
@@ -20384,6 +19996,18 @@ paths:
       responses:
         "204":
           description: Deleted
+        "412":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The record changed after it was loaded
+        "428":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: If-Match is required
         "4XX":
           content:
             application/problem+json:
@@ -20435,6 +20059,18 @@ paths:
               schema:
                 $ref: "#/components/schemas/ReviewSchedule"
           description: OK
+        "412":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The record changed after it was loaded
+        "428":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: If-Match is required
         "4XX":
           content:
             application/problem+json:
@@ -20486,6 +20122,18 @@ paths:
               schema:
                 $ref: "#/components/schemas/ReviewSchedule"
           description: OK
+        "412":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The record changed after it was loaded
+        "428":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: If-Match is required
         "4XX":
           content:
             application/problem+json:
@@ -20614,48 +20262,6 @@ paths:
       summary: List practice reviews with check and feedback outcomes
       tags:
       - Practice reviews
-  /workspaces/{workspaceSlug}/practices/reviews/connections/{connectionId}/last-change:
-    get:
-      operationId: getLastChangeReview
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: connectionId
-        required: true
-        schema:
-          type: integer
-          format: int64
-          minimum: 1
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/LastChangeReview"
-          description: The change and its review or the reason it did not start
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Show what happened to the last change on a connection
-      tags:
-      - practice-review-output
   /workspaces/{workspaceSlug}/practices/reviews/disputes:
     post:
       operationId: disputeReviewAnswer
@@ -21630,6 +21236,48 @@ paths:
       summary: "List the answers about you on one item, newest review first"
       tags:
       - Review questions
+  /workspaces/{workspaceSlug}/reviews/last-change:
+    get:
+      operationId: getLastChangeReview
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LastChangeReview"
+          description: The change and its review or the reason it did not start
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Show what happened to the last change on a connection
+      tags:
+      - practice-review-output
   /workspaces/{workspaceSlug}/reviews/questions:
     get:
       description: Each piece of work counts once for a question. Nothing is added
@@ -21854,6 +21502,47 @@ paths:
       summary: List workflow runs for reviews and tests
       tags:
       - run-history
+  /workspaces/{workspaceSlug}/runs/{run}/again:
+    post:
+      operationId: repeatMyRun
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: run
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewRequestOutcome"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Run one Workflow again on the current work
+      tags:
+      - run-history
   /workspaces/{workspaceSlug}/runs/{run}/events:
     get:
       operationId: listRunEvents
@@ -21954,6 +21643,47 @@ paths:
       summary: Read the recorded evidence coverage of a target
       tags:
       - run-history
+  /workspaces/{workspaceSlug}/runs/{run}/page:
+    get:
+      operationId: getRunPage
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: run
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunPageData"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read the workflow pinned to a run
+      tags:
+      - run-history
   /workspaces/{workspaceSlug}/runs/{run}/steps/{path}:
     get:
       operationId: getStep
@@ -21998,6 +21728,43 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: Read a step by its recorded detail ID
+      tags:
+      - run-history
+  /workspaces/{workspaceSlug}/runs/{run}/stop:
+    post:
+      operationId: stopMyReview
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: run
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Stop a review of your work
       tags:
       - run-history
   /workspaces/{workspaceSlug}/setup:
@@ -25781,7 +25548,6 @@ components:
       - ACCOUNT_DELETED
       - EXPORT_REQUESTED
       - PERSON_DATA_PREVIEWED
-      - PERSON_DATA_EXPORTED
       - PERSON_DATA_ERASURE_REQUESTED
       - APP_ROLE_CHANGED
       - ORGANIZATION_ROLE_CHANGED
@@ -26136,17 +25902,6 @@ components:
       required:
       - expectationVersion
       - id
-    CaseNote:
-      type: object
-      description: An empty string removes the note.
-      properties:
-        note:
-          type: string
-          maxLength: 4000
-          minLength: 0
-          pattern: "[^\\x00]*"
-      required:
-      - note
     CaseSource:
       type: object
       properties:
@@ -36327,22 +36082,6 @@ components:
       - ADMINISTRATOR
       - HEPHAESTUS
       - DELETE_FAILED
-    PersonDataDelivery:
-      type: object
-      properties:
-        deliveredAt:
-          type: string
-          format: date-time
-        expiresAt:
-          type: string
-          format: date-time
-        id:
-          type: string
-          format: uuid
-      required:
-      - deliveredAt
-      - expiresAt
-      - id
     PersonDataProvider:
       type: object
       properties:
@@ -36364,11 +36103,6 @@ components:
           type: boolean
           description: Whether the request found any data beside requests about the
             person. An identity with a typing error finds none.
-        deliveredAt:
-          type: string
-          format: date-time
-          description: When the preview was delivered to the person's own data exports.
-            The person can download it until expiresAt.
         expiresAt:
           type: string
           format: date-time
@@ -38289,18 +38023,6 @@ components:
           minLength: 1
       required:
       - token
-    Report:
-      type: object
-      properties:
-        path:
-          type: string
-          maxLength: 512
-          minLength: 0
-        run:
-          type: string
-          format: uuid
-      required:
-      - run
     RepositoryEnding:
       type: object
       description: What the end of a repository removes and keeps
@@ -41559,41 +41281,6 @@ components:
       required:
       - draft
       - revision
-    SavedCase:
-      type: object
-      properties:
-        capturedAt:
-          type: string
-          format: date-time
-        caseRef:
-          type: string
-          format: uuid
-        expiresAt:
-          type: string
-          format: date-time
-        itemId:
-          type: string
-        itemVersion:
-          type: string
-        limitations:
-          type: array
-          items:
-            type: string
-        note:
-          type: string
-        noteEditedAt:
-          type: string
-          format: date-time
-        reference:
-          $ref: "#/components/schemas/ProviderReference"
-      required:
-      - capturedAt
-      - caseRef
-      - expiresAt
-      - itemId
-      - itemVersion
-      - limitations
-      - reference
     ScopeEvidence:
       type: object
       properties:
@@ -42941,14 +42628,8 @@ components:
         costUsd:
           type: number
           format: decimal
-        expected:
-          type: string
         finding:
           type: string
-        gains:
-          type: array
-          items:
-            type: string
         limits:
           type: array
           items:
@@ -42965,10 +42646,6 @@ components:
             $ref: "#/components/schemas/Pair"
         practiceVersion:
           type: string
-        regressions:
-          type: array
-          items:
-            type: string
         review:
           type: string
           format: uuid
@@ -42989,13 +42666,11 @@ components:
       required:
       - caseId
       - finding
-      - gains
       - limits
       - mode
       - outcomes
       - pairs
       - practiceVersion
-      - regressions
       - review
       - run
       - state

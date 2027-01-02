@@ -72,7 +72,7 @@ beforeEach(() => {
 			HttpResponse.json(workspaceListItem(String(params.workspaceSlug))),
 		),
 		// No conversation yet: the header's conversation entry reads it on a workspace page.
-		http.get("*/workspaces/:workspaceSlug/conversation", () =>
+		http.get("*/workspaces/:workspaceSlug/mentoring/conversations/:conversation", () =>
 			HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 }),
 		),
 	);

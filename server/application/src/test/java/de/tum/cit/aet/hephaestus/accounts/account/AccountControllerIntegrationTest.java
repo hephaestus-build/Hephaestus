@@ -64,7 +64,7 @@ class AccountControllerIntegrationTest extends RealAuthIntegrationTest {
         var other = accounts.save(new Account("Other developer"));
         link(account, IdentityProviderType.GITHUB, "https://settings-github.example.com", "11");
         link(account, IdentityProviderType.GITLAB, "https://settings-gitlab.example.com", "22");
-        client.post()
+        client.patch()
                 .uri("/user/settings")
                 .headers(headers -> headers.setBearerAuth(token(account)))
                 .contentType(MediaType.APPLICATION_JSON)
@@ -95,7 +95,7 @@ class AccountControllerIntegrationTest extends RealAuthIntegrationTest {
         var account = accounts.save(new Account("Time zone developer"));
         long accountId = Objects.requireNonNull(account.getId());
         accountDirectory.setTimeZone(accountId, "Europe/Berlin");
-        client.post()
+        client.patch()
                 .uri("/user/settings")
                 .headers(headers -> headers.setBearerAuth(token(account)))
                 .contentType(MediaType.APPLICATION_JSON)
@@ -112,7 +112,7 @@ class AccountControllerIntegrationTest extends RealAuthIntegrationTest {
         var account = accounts.save(new Account("Earlier tab developer"));
         long accountId = Objects.requireNonNull(account.getId());
         accountDirectory.setTimeZone(accountId, "Europe/Berlin");
-        client.post()
+        client.patch()
                 .uri("/user/settings")
                 .headers(headers -> headers.setBearerAuth(token(account)))
                 .contentType(MediaType.APPLICATION_JSON)

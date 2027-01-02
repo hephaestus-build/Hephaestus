@@ -21,10 +21,12 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -90,8 +92,8 @@ class CommitQuoteErasureIntegrationTest extends BaseIntegrationTest {
         place.select(workspace, WorkspaceTestFixtures.sourceId(workspace));
         String message = "The first retry hides the real failure.";
         long commit = commit(place.id(), message);
-        UUID quote = expectation(scenario, "The author says: " + message);
-        UUID other = expectation(scenario, "The second cache never expires here.");
+        UUID quote = savedCase(scenario, "The author says: " + message, "The retry is the cause.");
+        UUID other = savedCase(scenario, "The second cache never expires here.", "An admin notes: " + message);
 
         UUID request = Objects.requireNonNull(transactions.execute(status -> {
             UUID admitted = Objects.requireNonNull(personData.admitAccountErasure(account))
@@ -105,8 +107,12 @@ class CommitQuoteErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject(
                         "SELECT text_erased AND message='' FROM git.commit WHERE id=?", Boolean.class, commit))
                 .isTrue();
-        assertThat(explanation(quote)).isEqualTo("[erased]");
-        assertThat(explanation(other)).isEqualTo("The second cache never expires here.");
+        assertThat(explanations(quote))
+                .as("the copy of the work quotes the person")
+                .isEmpty();
+        assertThat(explanations(other))
+                .as("the admin wrote this, not the person")
+                .containsExactly("An admin notes: " + message);
     }
 
     private long commit(long repository, String message) {
@@ -127,33 +133,35 @@ class CommitQuoteErasureIntegrationTest extends BaseIntegrationTest {
         return id;
     }
 
-    /** What an admin writes about the work of somebody in a saved case. */
-    private UUID expectation(Scenario scenario, String why) {
+    /** A saved case with its copy of the work and the explanation that its admin wrote. */
+    private UUID savedCase(Scenario scenario, String work, String why) {
         UUID saved = UUID.randomUUID();
         owner.update(
                 """
-                INSERT INTO evaluation_case(id,workspace_id,account_id,item_id,item_version,captured_at,dependencies)
+                INSERT INTO evaluation_case(id,workspace_id,account_id,item_id,item_version,captured_at,dependencies,
+                  runtime_case)
                 VALUES(?,?,?,?,'version',now(),
                   jsonb_build_object('practiceId',?,'kind','github.pull_request','identities','[]'::jsonb,
-                    'repositories','[]'::jsonb,'roles','[]'::jsonb,'writers','[]'::jsonb))
+                    'repositories','[]'::jsonb,'roles','[]'::jsonb,'writers','[]'::jsonb),
+                  jsonb_build_object('text',CAST(? AS text)))
                 """,
                 saved,
                 scenario.workspace().getId(),
                 scenario.account().getId(),
                 scenario.item().getId(),
-                scenario.practice().id());
-        UUID id = UUID.randomUUID();
+                scenario.practice().id(),
+                work);
         owner.update("""
                 INSERT INTO case_expectation(id,workspace_id,case_id,practice_id,decided_at_version_id,expected,why,
                   proven_by,revision,changed_at)
                 SELECT ?,workspace_id,?,id,current_version_id,'MET',?,'work',1,now() FROM learning_entry WHERE id=?
-                """, id, saved, why, scenario.practice().id());
-        return id;
+                """, UUID.randomUUID(), saved, why, scenario.practice().id());
+        return saved;
     }
 
-    private String explanation(UUID expectation) {
-        return Objects.requireNonNull(
-                owner.queryForObject("SELECT why FROM case_expectation WHERE id=?", String.class, expectation));
+    /** The deletion of a case deletes its explanations. */
+    private List<@Nullable String> explanations(UUID savedCase) {
+        return owner.queryForList("SELECT why FROM case_expectation WHERE case_id=?", String.class, savedCase);
     }
 
     private static long nativeId() {

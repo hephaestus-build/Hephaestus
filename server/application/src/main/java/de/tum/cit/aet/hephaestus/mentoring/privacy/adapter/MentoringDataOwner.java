@@ -44,7 +44,7 @@ final class MentoringDataOwner implements DataOwner {
 
     @Override
     public List<Section> export(ExportRequest request) {
-        if (!(request instanceof Current current)) return local.records((Frozen) request);
+        if (!(request instanceof Current current)) return local.records((Selected) request);
         return personal.sections(current.accountId());
     }
 }

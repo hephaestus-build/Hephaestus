@@ -26,7 +26,7 @@ export const setConversationVote = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/conversation/entries/{entryId}/vote",
+		url: "/workspaces/{workspaceSlug}/mentoring/entries/{entryId}/vote",
 		...options,
 		headers: {
 			"Content-Type": "application/json",

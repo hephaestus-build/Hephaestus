@@ -91,7 +91,7 @@ class ApiSuccessStatusContractTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/user/exports/{id}/download", "/user/person-data-deliveries/{id}/download"})
+    @ValueSource(strings = {"/user/exports/{id}/download"})
     void shouldPublishADownloadAsAFile(String path) throws Exception {
         var schema = publishedResponses(path, "get")
                 .path("200")

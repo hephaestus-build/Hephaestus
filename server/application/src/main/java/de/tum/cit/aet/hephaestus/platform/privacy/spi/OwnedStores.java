@@ -45,7 +45,7 @@ public record OwnedStores(PersonDataRows operations, Map<String, PersonDataCatal
                         PersonDataContributor::store, store -> new Step(operations, store)));
     }
 
-    public List<DataOwner.Section> records(DataOwner.Frozen frozen) {
+    public List<DataOwner.Section> records(DataOwner.Selected frozen) {
         return stores.values().stream()
                 .map(store -> {
                     var keys = Objects.requireNonNull(frozen.selections().get(store.store()));

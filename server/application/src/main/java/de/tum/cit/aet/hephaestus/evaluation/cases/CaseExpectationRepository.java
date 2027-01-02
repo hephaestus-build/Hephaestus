@@ -87,21 +87,11 @@ interface CaseExpectationRepository extends Repository<CaseExpectation, UUID> {
     @QueryHints(@QueryHint(name = HibernateHints.HINT_FETCH_SIZE, value = "256"))
     Stream<String> authoredWords(long workspaceId, long account);
 
-    interface Explanation {
-        UUID getId();
-
-        String getWords();
-    }
-
-    @NativeQuery("SELECT id, why AS words FROM case_expectation WHERE workspace_id=:workspaceId")
-    @QueryHints(@QueryHint(name = HibernateHints.HINT_FETCH_SIZE, value = "256"))
-    Stream<Explanation> explanations(long workspaceId);
-
     @Modifying
     @Transactional(propagation = Propagation.MANDATORY)
     @NativeQuery("""
             UPDATE case_expectation SET why='[erased]', revision=revision+1
-            WHERE workspace_id=:workspaceId AND id IN (:ids)
+            WHERE workspace_id=:workspaceId AND changed_by=:account AND why<>'[erased]'
             """)
-    int eraseExplanations(long workspaceId, List<UUID> ids);
+    int eraseExplanationsOf(long workspaceId, long account);
 }

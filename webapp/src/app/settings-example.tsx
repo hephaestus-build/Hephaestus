@@ -97,14 +97,7 @@ const PANES = {
 				onDismissError={fn()}
 			/>
 			<SettingsGroup title="Your data">
-				<ExportDataSetting
-					state="idle"
-					downloading={false}
-					onRequest={fn()}
-					onDownload={fn()}
-					delivered={{ status: "ready", items: [] }}
-					onDownloadDelivered={fn()}
-				/>
+				<ExportDataSetting state="idle" downloading={false} onRequest={fn()} onDownload={fn()} />
 				<DeleteAccountSetting
 					available
 					deleting={false}

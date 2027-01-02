@@ -102,9 +102,6 @@ public final class CalibrationDTO {
             @Nullable UUID conversationId,
             @NotNull UUID requestKey) {}
 
-    public record ReportDTO(
-            @NotNull UUID run, @Nullable @Size(max = 512) String path) {}
-
     public record OpenDTO(
             @NotNull @Pattern(regexp = KEY) String workflow,
             @Nullable UUID caseId,
@@ -300,13 +297,10 @@ public final class CalibrationDTO {
             @Nullable UUID sourceRun,
             @Schema(requiredMode = RequiredMode.REQUIRED) List<StepDTO> steps,
             @Schema(requiredMode = RequiredMode.REQUIRED) List<String> outcomes,
-            @Schema(requiredMode = RequiredMode.REQUIRED) List<String> gains,
-            @Schema(requiredMode = RequiredMode.REQUIRED) List<String> regressions,
             @Schema(requiredMode = RequiredMode.REQUIRED) List<String> limits,
             @Nullable BigDecimal costUsd,
             @Schema(requiredMode = RequiredMode.REQUIRED) String finding,
             @Schema(requiredMode = RequiredMode.REQUIRED) UUID caseId,
-            @Nullable String expected,
             @Schema(requiredMode = RequiredMode.REQUIRED) List<PairDTO> pairs,
             @Schema(requiredMode = RequiredMode.REQUIRED) String practiceVersion) {}
 

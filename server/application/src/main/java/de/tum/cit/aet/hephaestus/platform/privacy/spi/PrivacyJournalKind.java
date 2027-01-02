@@ -6,8 +6,6 @@ import java.util.Set;
 public enum PrivacyJournalKind {
     ACCOUNT_ERASED("accountId"),
     PERSON_ERASED("identities", "externalCopiesRemoved"),
-    /** A person's erasure passed its Slack reply gate: each frozen reply was deleted or an administrator resolved it. */
-    SLACK_REPLIES_SETTLED("identities", "replyDigests"),
     WORKSPACE_PURGED("workspaceId"),
     ORGANIZATION_ERASED("organizationId"),
     /** An owner asked for the workspace's deletion. {@code WORKSPACE_PURGED} follows when it ends. */
@@ -41,7 +39,6 @@ public enum PrivacyJournalKind {
     RECORD_DELETED("recordId"),
     MEMBERSHIP_ENDED("accountId", "workspaceId", "endedBy"),
     ACCOUNT_SUSPENDED("accountId"),
-    CONNECTION_ALERTS_CHANGED("accountId", "enabled", "decidedAt"),
     SESSION_REVOKED("accountId", "through", "target"),
     CONSENT_WITHDRAWN("accountId", "consentId"),
     /** An instance admin deleted a login provider. Recovery turns it off, so nobody signs in through it again. */

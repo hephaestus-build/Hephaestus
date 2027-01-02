@@ -64,6 +64,8 @@ class AdmittedSourceOperations implements SourceOperations {
     public Optional<Snapshot> capture(Access access, String work, @Nullable String revision) {
         if (access.automaticReview()) {
             if (revision == null || !access.ownerKind().equals("review")) return Optional.empty();
+            if (destination(access, work, revision, 0).isEmpty()) return Optional.empty();
+            fetchMissing(access, work, revision);
             var now = clock.instant();
             // The pin holds the destination, not a copy of the work. Each read checks access again.
             return destination(access, work, revision, 0)
@@ -77,6 +79,21 @@ class AdmittedSourceOperations implements SourceOperations {
                             UUID.randomUUID().toString()));
         }
         return copy(access, work, revision);
+    }
+
+    /**
+     * The reads of a run find only what is stored. A webhook stores a pull request without proof that its reviews and
+     * comments are all there, so the tool is asked for what is missing before the run starts.
+     */
+    private void fetchMissing(Access access, String work, String revision) {
+        var read = resolve(access, work, clock.instant()).orElse(null);
+        if (read == null) return;
+        try {
+            var pin = read.source().pin(read.item(), new ItemVersion(revision, null));
+            if (read.matches(pin)) read.operation().reader().prepare(access, pin);
+        } catch (ItemCaptureException unavailable) {
+            // The stored work stays as it is, and the read of each part names its own gap.
+        }
     }
 
     private Optional<Snapshot> copy(Access access, String work, @Nullable String revision) {
@@ -98,12 +115,15 @@ class AdmittedSourceOperations implements SourceOperations {
             if (before.isEmpty()) return Optional.empty();
 
             List<Section> sections = List.of();
+            var operation = read.operation();
             if (read.item().kind().isCapturedWork()) {
-                var operation = read.operation();
                 var admitted =
                         operation.admit(access.workspaceId(), operation.reader().read(access, pin));
                 if (admitted.isEmpty()) return Optional.empty();
                 sections = admitted.get();
+            } else if (operation.reader().prepare(access, pin)) {
+                before = resolve(access, work, asOf).flatMap(current -> authorize(access, current, exact));
+                if (before.isEmpty()) return Optional.empty();
             }
 
             // The adapter can do I/O. Re-read the workspace, item and all grants after that window.

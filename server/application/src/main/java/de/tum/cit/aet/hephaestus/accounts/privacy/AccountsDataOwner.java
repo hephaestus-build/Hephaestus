@@ -59,7 +59,7 @@ final class AccountsDataOwner implements DataOwner {
 
     @Override
     public List<Section> export(ExportRequest request) {
-        if (!(request instanceof Current current)) return local.records((Frozen) request);
+        if (!(request instanceof Current current)) return local.records((Selected) request);
         var data = accounts.assemble(current.accountId());
         return List.of(
                 new Section(PortableField.ACCOUNT, mapper.valueToTree(data.account())),

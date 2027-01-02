@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataReplyDeletions;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyUnresolved;
@@ -203,7 +202,6 @@ final class PersonDataRecovery implements SmartLifecycle {
                 throw new IllegalStateException();
             // Validate every native identity before the first erasure changes a store.
             reason = FailureReason.IDENTITY_INVALID;
-            var settled = settledReplies(replays);
             List<Subject> subjects = subjects(replays);
             var reach = steps.reach(replays);
             reason = FailureReason.MANIFEST_INVALID;
@@ -214,7 +212,7 @@ final class PersonDataRecovery implements SmartLifecycle {
                 List<Replay> departures = reach.forEachAccount(replays);
                 steps.reapply(departures, manifest.restorePoint());
                 int skippedStops = workspaceSteps.reapply(departures, manifest.restorePoint());
-                Erasures people = reapplyPeople(subjects, administrator, manifest.restorePoint(), settled);
+                Erasures people = reapplyPeople(subjects, administrator, manifest.restorePoint());
                 workspaceSteps.reapplyNamespaces(replays);
                 steps.reapplyAccountFacts(replays, manifest.restorePoint(), reach);
                 // A restore can hold data that a sync stored again for an erased identity after its erasure; nothing
@@ -284,19 +282,6 @@ final class PersonDataRecovery implements SmartLifecycle {
             return new Subject(
                     accountId, union, requiresAdministrator || later.requiresAdministrator(), Set.copyOf(reviewed));
         }
-    }
-
-    /**
-     * The replies that a settled fact names, by digest (#5979): each one is gone, or an administrator resolved it, in the
-     * restored timeline. A settled fact adds no person and no administrator. It covers exactly the replies it names, so
-     * a reply that the restore holds and the original erasure never froze waits for an administrator.
-     */
-    private static Set<String> settledReplies(List<Replay> replays) {
-        Set<String> digests = new HashSet<>();
-        for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.SLACK_REPLIES_SETTLED))
-            for (var digest : (List<?>) Objects.requireNonNull(fact.refs().get("replyDigests")))
-                digests.add((String) digest);
-        return Set.copyOf(digests);
     }
 
     private List<Subject> subjects(List<Replay> replays) {
@@ -371,7 +356,7 @@ final class PersonDataRecovery implements SmartLifecycle {
 
         /** Whether the request still holds the person's identities after recovery, so no second request takes them. */
         boolean waiting() {
-            return !waitingForAdministrator.isEmpty();
+            return !waitingForAdministrator.isEmpty() || !unfinished.isEmpty();
         }
 
         private static Set<UUID> union(Set<UUID> one, Set<UUID> other) {
@@ -388,22 +373,20 @@ final class PersonDataRecovery implements SmartLifecycle {
      * keeps its hold. A restored erasure that
      * no fact names and that still does not finish is counted and keeps its hold too.
      */
-    private Erasures reapplyPeople(
-            List<Subject> subjects, @Nullable Long administrator, Instant restorePoint, Set<String> settled) {
+    private Erasures reapplyPeople(List<Subject> subjects, @Nullable Long administrator, Instant restorePoint) {
         var outcome = Erasures.NONE;
         // No fact names these. One that still does not finish keeps its hold, as on main, and an administrator resolves
         // it on the person data requests page: stopping every start on it would leave no way out.
         for (UUID id : erasures.unfinished(restorePoint)) {
             erasures.resume(id);
-            // Its admission predates the recovery point, so only its settled fact can replay.
-            outcome = outcome.plus(finish(id, false, new PersonDataReplyDeletions.Evidence(Set.of(), settled)));
+            outcome = outcome.plus(finish(id, false, Set.of()));
         }
         for (var subject : subjects) {
             Long accountId = subject.accountId();
-            var evidence = new PersonDataReplyDeletions.Evidence(subject.reviewedCopies(), settled);
+            var reviewedCopies = subject.reviewedCopies();
             if (accountId == null) {
                 outcome = outcome.plus(
-                        reapplyErasure(Objects.requireNonNull(administrator), subject.identities(), evidence));
+                        reapplyErasure(Objects.requireNonNull(administrator), subject.identities(), reviewedCopies));
                 continue;
             }
             @Nullable UUID id = erasures.admitAccount(accountId);
@@ -413,21 +396,24 @@ final class PersonDataRecovery implements SmartLifecycle {
                 var request = service.get(id).request();
                 if (request.getState() == PersonDataRequest.State.FAILED
                         && RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR.equals(request.getFailureCode()))
-                    resumeInRecovery(id, Objects.requireNonNull(administrator), evidence);
+                    resumeInRecovery(id, Objects.requireNonNull(administrator), reviewedCopies);
             }
-            outcome = outcome.plus(finish(id, true, evidence));
+            outcome = outcome.plus(finish(id, true, reviewedCopies));
         }
         return outcome;
     }
 
     /** A named erasure must finish or keep its hold for the administrator. */
-    private Erasures finish(UUID id, boolean named, PersonDataReplyDeletions.Evidence evidence) {
-        service.runRecovery(id, evidence);
+    private Erasures finish(UUID id, boolean named, Set<String> reviewedCopies) {
+        service.runRecovery(id, reviewedCopies);
         var request = service.get(id).request();
         if (request.getState() == PersonDataRequest.State.COMPLETE) return Erasures.NONE;
         if (request.getState() == PersonDataRequest.State.FAILED
                 && RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR.equals(request.getFailureCode()))
             return new Erasures(Set.of(id), Set.of());
+        // Its stores are done. No outbox runs here, so the server deletes the Slack replies and ends the erasure.
+        if (request.getWaitingFor() == PersonDataRequest.WaitingFor.SLACK_REPLY_DELETION)
+            return new Erasures(Set.of(), Set.of(id));
         // A temporary store failure or a lock timeout leaves a request erasing, and a restart finishes it.
         if (named) throw new IllegalStateException("Erasure recovery has an unfinished request");
         return new Erasures(Set.of(), Set.of(id));
@@ -438,15 +424,14 @@ final class PersonDataRecovery implements SmartLifecycle {
      * that waits for an administrator keeps the identities it holds, so no second request starts for them. It can hold
      * fewer than the fact names, for example after a second erasure added an identity: a new request erases the rest.
      */
-    private Erasures reapplyErasure(
-            long administratorId, List<PersonIdentity> identities, PersonDataReplyDeletions.Evidence evidence) {
+    private Erasures reapplyErasure(long administratorId, List<PersonIdentity> identities, Set<String> reviewedCopies) {
         PersonScope person = resolver.resolve(null, identities);
         List<UUID> interrupted = service.interruptedFor(person.identities());
         var outcome = Erasures.NONE;
         Set<PersonIdentity> held = new HashSet<>();
         for (UUID id : interrupted) {
-            resumeInRecovery(id, administratorId, evidence);
-            var finished = finish(id, true, evidence);
+            resumeInRecovery(id, administratorId, reviewedCopies);
+            var finished = finish(id, true, reviewedCopies);
             if (finished.waiting()) held.addAll(scope(id).identities());
             outcome = outcome.plus(finished);
         }
@@ -454,8 +439,8 @@ final class PersonDataRecovery implements SmartLifecycle {
                 identities.stream().filter(identity -> !held.contains(identity)).toList();
         if (rest.isEmpty()) return outcome;
         UUID id = service.preview(administratorId, null, rest).request().getId();
-        resumeInRecovery(id, administratorId, evidence);
-        return outcome.plus(finish(id, true, evidence));
+        resumeInRecovery(id, administratorId, reviewedCopies);
+        return outcome.plus(finish(id, true, reviewedCopies));
     }
 
     /**
@@ -463,9 +448,9 @@ final class PersonDataRecovery implements SmartLifecycle {
      * unresolved leaves the erasure admitted and waiting for an administrator with its hold: only a running server can
      * check the copy's delivery, so it does not stop startup.
      */
-    private void resumeInRecovery(UUID id, long administratorId, PersonDataReplyDeletions.Evidence evidence) {
+    private void resumeInRecovery(UUID id, long administratorId, Set<String> reviewedCopies) {
         try {
-            service.requestErasureInRecovery(id, administratorId, evidence.reviewedCopies());
+            service.requestErasureInRecovery(id, administratorId, reviewedCopies);
         } catch (PersonDataCopyUnresolved unresolved) {
             // The request records the wait, and finish counts it as waiting for an administrator.
         }

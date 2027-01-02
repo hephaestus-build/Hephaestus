@@ -19,7 +19,7 @@ class RunToolAccess {
     RunHistory.Reader reader() {
         var workspace = WorkspaceContextHolder.getContext();
         var act = PersonAct.fromPrincipal();
-        return RunHistory.Reader.of(workspace.id(), act, null, () -> {
+        return RunHistory.Reader.of(workspace.id(), act, false, () -> {
             access.requireCurrentAdmin(workspace.id(), workspace.slug(), act.requireSelf());
             return true;
         });

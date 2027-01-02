@@ -57,16 +57,14 @@ function combinations(names: readonly string[], ids: Ids): Values[] {
 }
 
 /**
- * Asks every read whose required parameters `ids` can fill, and `more` addresses whose optional parameters matter.
- * `notAsked` names the other routes.
+ * Asks every read whose required parameters `ids` can fill. `notAsked` names the other routes.
  */
 export async function readEverything(
 	person: Person,
 	ids: Ids,
-	more: readonly string[] = [],
 ): Promise<{ answers: Read[]; notAsked: string[] }> {
 	const notAsked = [SIGN_IN];
-	const requests: { route: string; at: string }[] = more.map((at) => ({ route: at, at }));
+	const requests: { route: string; at: string }[] = [];
 	for (const operation of OPERATIONS.filter(({ method }) => method === "GET")) {
 		const needed = operation.parameters
 			.filter((parameter) => parameter.required && parameter.in !== "header")

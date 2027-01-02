@@ -178,7 +178,7 @@ A person's messages wait in their session, so nobody else's conversation delays 
 
 ### Live answers
 
-The server serves the live answer stream at `GET /api/workspaces/{slug}/conversation/events`.
+The server serves the live answer stream at `GET /api/workspaces/{slug}/mentoring/conversations/{conversationId}/events`.
 Every proxy between the browser and the server needs an idle timeout of at least 60 seconds ([Gateway routes](./helm-chart#gateway-routes)).
 When a server stops, the browser connects to another server and gets the whole conversation again.
 

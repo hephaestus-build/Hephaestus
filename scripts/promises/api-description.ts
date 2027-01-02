@@ -80,6 +80,19 @@ export const OPERATIONS: readonly Operation[] = Object.entries(
 		}),
 );
 
+/** Whether the API has `method` at `address`, which a request can ask as it stands. */
+export function isInTheApi(method: string, address: string): boolean {
+	const asked = (address.split("?")[0] ?? "").split("/");
+	return OPERATIONS.some((operation) => {
+		const steps = operation.route.split("/");
+		return (
+			operation.method === method &&
+			steps.length === asked.length &&
+			steps.every((step, at) => step.startsWith("{") || step === asked[at])
+		);
+	});
+}
+
 /** What an editor captures: a board with one note, and `text` on it. */
 export const boardWith = (text: string) =>
 	Buffer.from(
@@ -108,7 +121,7 @@ const CORRECTIONS: Readonly<Record<string, Schema>> = {
 	"PATCH /workspaces/{workspaceSlug}/admin/plans/programs/{programId}/status": {
 		status: "PUBLISHED",
 	},
-	"PATCH /workspaces/{workspaceSlug}/conversation/turns/{turnId}/status": { status: "STOPPED" },
+	"PATCH /workspaces/{workspaceSlug}/mentoring/turns/{turnId}/status": { status: "STOPPED" },
 	// The request takes one of its two optional fields.
 	"PATCH /workspaces/{workspaceSlug}/connections/{connectionId}/projects/{nativeId}": {
 		paused: true,
@@ -116,26 +129,14 @@ const CORRECTIONS: Readonly<Record<string, Schema>> = {
 	"POST /admin/restore-barrier/confirm": { heldSince: now },
 	"POST /admin/restore-barrier/hold": { heldSince: now },
 	"POST /admin/restore-barrier/stop-checks": { heldSince: now },
-	...Object.fromEntries(
-		["feedback", "problem", "result", "review"].map((kind) => [
-			`GET /workspaces/{workspaceSlug}/evaluation/traces/lineage query ${kind}Id`,
-			{ kind: kind.toUpperCase() },
-		]),
-	),
 	"GET /workspaces/{workspaceSlug}/config-audit query entityId": {
 		entityType: "LEARNING_ENTRY",
 	},
 	"GET /workspaces/{workspaceSlug}/config-audit/count query entityId": {
 		entityType: "LEARNING_ENTRY",
 	},
-	"GET /workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews/{reviewId}/results/{resultId}/evidence/{index}":
+	"GET /workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews/{reviewId}/checks/{checkId}/evidence/{index}":
 		{ index: 0 },
-	"GET /workspaces/{workspaceSlug}/practices/results/{resultId}/evidence/{piece}": {
-		piece: "HEADER",
-	},
-	"GET /workspaces/{workspaceSlug}/practices/results/{resultId}/evidence/{piece} query problemId": {
-		piece: "PROBLEM",
-	},
 	// A resource says where its words are, and only an example or a guide can point to an item.
 	"POST /workspaces/{workspaceSlug}/learning/entries": {
 		type: "EXAMPLE",
@@ -174,7 +175,6 @@ const CORRECTIONS: Readonly<Record<string, Schema>> = {
 	},
 	"POST /workspaces/{workspaceSlug}/practices/review-schedules": schedule,
 	"PUT /workspaces/{workspaceSlug}/practices/review-schedules/{scheduleId}": schedule,
-	"POST /workspaces/{workspaceSlug}/practices/reviews": { budgetUsd: "1" },
 	"PUT /workspaces/{workspaceSlug}/admin/plans/programs/{programId}/audience body accountIds": {
 		audience: "NAMED_PEOPLE",
 	},

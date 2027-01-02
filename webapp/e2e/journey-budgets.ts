@@ -10,9 +10,9 @@ export const budgets = {
 		reads: [
 			"GET /user",
 			"GET /user/restore-notice",
-			"GET /w/conversation",
 			"GET /w/learning/outcomes",
 			"GET /w/members/me",
+			"GET /w/mentoring/conversations/main",
 			"GET /w/onboarding/me",
 			"GET /w/plans/goals",
 			"GET /w/practices/feedback/practice-page",
@@ -28,9 +28,9 @@ export const budgets = {
 		reads: [
 			"GET /user",
 			"GET /user/restore-notice",
-			"GET /w/conversation",
-			"GET /w/conversation/entries",
 			"GET /w/members/me",
+			"GET /w/mentoring/conversations/main",
+			"GET /w/mentoring/conversations/main/entries",
 			"GET /w/onboarding/me",
 			"GET /w/tools",
 			"GET /workspaces",
@@ -54,7 +54,7 @@ export const budgets = {
 		moved: [],
 	},
 	profileToAsk: {
-		reads: ["GET /w/conversation/entries"],
+		reads: ["GET /w/mentoring/conversations/main/entries"],
 		rounds: 1,
 		moved: [],
 	},

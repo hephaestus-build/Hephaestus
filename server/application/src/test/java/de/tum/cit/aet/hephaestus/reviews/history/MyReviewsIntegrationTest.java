@@ -2,9 +2,15 @@ package de.tum.cit.aet.hephaestus.reviews.history;
 
 import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doReturn;
+import static org.springframework.http.HttpMethod.GET;
+import static org.springframework.http.HttpMethod.POST;
 
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.OpenWork;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
@@ -32,9 +38,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpMethod;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -68,6 +76,9 @@ class MyReviewsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     TransactionTemplate transactions;
+
+    @Autowired
+    OpenWork openWork;
 
     Scenario scenario;
 
@@ -243,31 +254,19 @@ class MyReviewsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldLetOnlyTheAuthorStopOrRepeatTheirReview() {
         // The author can open a seeded document. A seeded pull request has no repository, so nobody can open it.
-        var document = new ItemKind("outline.document");
-        scenario = data.scenario(document);
+        scenario = data.scenario(new ItemKind("outline.document"));
         long workspace = scenario.workspace().getId();
         var author = data.member(workspace);
         UUID review = data.activeReview(
                         scenario, Objects.requireNonNull(author.getId()), ReviewStatus.RUNNING, Instant.now(), null)
                 .getId();
-        UUID run = UUID.randomUUID();
-        UUID ended = UUID.randomUUID();
-        transactions.executeWithoutResult(status -> {
-            owners.ofWorkspaceJob(workspace);
-            fixtureRows.update("""
-                INSERT INTO review_assignment(workspace_id,review_id,run_id,workflow_version,dependencies,queued_at,
-                    ended_at,last_position)
-                VALUES (?,?,?,'{"workflow":"clear-words"}','[]',now(),NULL,0),
-                       (?,?,?,'{"workflow":"clear-words"}','[]',now(),now(),0)
-                """, workspace, review, run, workspace, review, ended);
-        });
-        String stop = "/my-reviews/" + review + "/runs/" + run + "/stop";
-        String again = "/my-reviews/" + review + "/runs/" + ended + "/again";
-        String unknown = "/my-reviews/" + UUID.randomUUID() + "/runs/" + UUID.randomUUID();
+        UUID run = run(review, false);
+        UUID ended = run(review, true);
         // The owner of the workspace has the rights of an admin.
         for (var other : List.of(data.member(workspace), scenario.account())) {
-            assertThat(refusal(other, stop)).isEqualTo(refusal(other, unknown + "/stop"));
-            assertThat(refusal(other, again)).isEqualTo(refusal(other, unknown + "/again"));
+            assertThat(refusal(other, POST, run, "stop")).isEqualTo(refusal(other, POST, UUID.randomUUID(), "stop"));
+            assertThat(refusal(other, POST, ended, "again"))
+                    .isEqualTo(refusal(other, POST, UUID.randomUUID(), "again"));
         }
         assertThat(reviews.findByIdAndWorkspaceId(review, workspace).orElseThrow())
                 .satisfies(kept -> assertThat(kept.getStatus()).isEqualTo(ReviewStatus.RUNNING))
@@ -277,28 +276,107 @@ class MyReviewsIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(1);
 
         // A run that still goes cannot be repeated.
-        assertThat(refusal(author, "/my-reviews/" + review + "/runs/" + run + "/again"))
-                .isEqualTo(refusal(author, unknown + "/again"));
+        assertThat(refusal(author, POST, run, "again")).isEqualTo(refusal(author, POST, UUID.randomUUID(), "again"));
         // The author passes the check of the run. The seeded document is not stored at a tool, so the request can end
         // later.
-        assertThat(post(author, again).expectBody(String.class).returnResult().getResponseBody())
+        assertThat(ask(author, POST, ended, "again")
+                        .expectBody(String.class)
+                        .returnResult()
+                        .getResponseBody())
                 .isNotNull()
                 .doesNotContain("find that run");
-        post(author, stop).expectStatus().is2xxSuccessful();
+        ask(author, POST, run, "stop").expectStatus().is2xxSuccessful();
         assertThat(reviews.findByIdAndWorkspaceId(review, workspace).orElseThrow())
                 .matches(stopped -> stopped.isCancelRequested() || stopped.getStatus() == ReviewStatus.CANCELLED);
     }
 
-    private WebTestClient.ResponseSpec post(Account account, String path) {
-        return http.post()
-                .uri(root() + path)
+    /** One address answers the person whose work the run is about, and an admin about a review for admins. */
+    @Test
+    void shouldReadARunOnlyForTheReadersOfItsReview() {
+        // The tool opens the work for each of them, so only the run can refuse.
+        doReturn(true)
+                .when(AopTestUtils.<OpenWork>getUltimateTargetObject(openWork))
+                .opens(anyLong(), any(), anyLong());
+        scenario = data.scenario(new ItemKind("outline.document"));
+        var author = data.member(scenario.workspace().getId());
+        long subject = Objects.requireNonNull(author.getId());
+        var admin = scenario.account();
+        var member = data.member(scenario.workspace().getId());
+        UUID personal = run(
+                data.activeReview(scenario, subject, ReviewStatus.RUNNING, Instant.now(), null)
+                        .getId(),
+                false);
+        UUID operational = run(
+                data.activeReview(
+                                scenario,
+                                subject,
+                                ReviewStatus.RUNNING,
+                                Instant.now(),
+                                null,
+                                ReviewKind.ITEM,
+                                ReviewVersionKind.ITEM_REVISION,
+                                ReviewAudience.OPERATIONAL)
+                        .getId(),
+                false);
+        String step = "steps/" + "a".repeat(64);
+
+        for (String read : List.of("page", step)) {
+            ask(author, GET, personal, read).expectStatus().isOk();
+            ask(admin, GET, operational, read).expectStatus().isOk();
+        }
+        ask(author, GET, personal, "page").expectBody().jsonPath("$.canStop").isEqualTo(true);
+        ask(admin, GET, operational, "page").expectBody().jsonPath("$.canStop").isEqualTo(false);
+
+        for (String read : List.of("page", "events", step, "live")) {
+            for (var other : List.of(admin, member)) refusedLikeAnUnknownRun(other, personal, read);
+            for (var other : List.of(author, member)) refusedLikeAnUnknownRun(other, operational, read);
+        }
+        // An admin reads the run, and only the person whose work it is changes it.
+        for (String change : List.of("stop", "again"))
+            assertThat(refusal(admin, POST, operational, change))
+                    .isEqualTo(refusal(admin, POST, UUID.randomUUID(), change));
+
+        // The same persons ask in another workspace of theirs.
+        scenario = data.inAnotherWorkspace(scenario);
+        for (var person : List.of(author, admin))
+            fixtureRows.update(
+                    "INSERT INTO membership(workspace_id,account_id,role,role_source) VALUES(?,?,'ADMIN','PERSON')",
+                    scenario.workspace().getId(),
+                    person.getId());
+        for (String read : List.of("page", "events", step, "live")) {
+            refusedLikeAnUnknownRun(author, personal, read);
+            refusedLikeAnUnknownRun(admin, operational, read);
+        }
+    }
+
+    private void refusedLikeAnUnknownRun(Account account, UUID run, String read) {
+        assertThat(refusal(account, GET, run, read)).isEqualTo(refusal(account, GET, UUID.randomUUID(), read));
+    }
+
+    private UUID run(UUID review, boolean ended) {
+        long workspace = scenario.workspace().getId();
+        var run = UUID.randomUUID();
+        transactions.executeWithoutResult(status -> {
+            owners.ofWorkspaceJob(workspace);
+            fixtureRows.update("""
+                INSERT INTO review_assignment(workspace_id,review_id,run_id,workflow_version,dependencies,queued_at,
+                    ended_at,last_position)
+                VALUES (?,?,?,'{"workflow":"clear-words"}','[]',now(),CASE WHEN ? THEN now() END,0)
+                """, workspace, review, run, ended);
+        });
+        return run;
+    }
+
+    private WebTestClient.ResponseSpec ask(Account account, HttpMethod method, UUID run, String what) {
+        return http.method(method)
+                .uri(root() + "/runs/" + run + "/" + what)
                 .headers(h -> h.setBearerAuth("mock-jwt-member-" + account.getId()))
                 .exchange();
     }
 
     /** The words of the 404, without what names the request itself. */
-    private Map<String, Object> refusal(Account account, String path) {
-        var body = new HashMap<>(Objects.requireNonNull(post(account, path)
+    private Map<String, Object> refusal(Account account, HttpMethod method, UUID run, String what) {
+        var body = new HashMap<>(Objects.requireNonNull(ask(account, method, run, what)
                 .expectStatus()
                 .isNotFound()
                 .expectBody(new ParameterizedTypeReference<Map<String, Object>>() {})

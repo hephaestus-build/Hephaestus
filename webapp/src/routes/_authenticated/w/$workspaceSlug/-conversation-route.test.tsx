@@ -219,7 +219,7 @@ it("opens at the newest messages and reads older ones above them", async () => {
 	fake.add({ kind: "USER", text: "The oldest question" });
 	fake.add({ kind: "ANSWER", text: "A middle answer" });
 	fake.add({ kind: "USER", text: "The newest question" });
-	const reads = recordPageReads("/conversation/entries");
+	const reads = recordPageReads("/conversations/main/entries");
 	serve(fake);
 
 	renderRouteAtWithRouter("/w/acme/conversation");
@@ -239,7 +239,7 @@ it("says older messages are loading once Retry reads them again after they faile
 	serve(fake);
 	const held = deferred();
 	// The view starts at the start of the list in jsdom, so the older page is read at once. It fails.
-	server.use(failFirstOlderRead("*/workspaces/acme/conversation/entries"));
+	server.use(failFirstOlderRead("*/workspaces/acme/mentoring/conversations/:conversation/entries"));
 
 	renderRouteAtWithRouter("/w/acme/conversation");
 	try {
@@ -250,7 +250,7 @@ it("says older messages are loading once Retry reads them again after they faile
 		// The read Retry starts is held open, so the line shows what is on screen while it runs.
 		server.use(
 			http.get(
-				"*/workspaces/acme/conversation/entries",
+				"*/workspaces/acme/mentoring/conversations/:conversation/entries",
 				async () => {
 					await held.promise;
 					return fake.read({ content: fake.entries.slice(0, 1) });
@@ -277,7 +277,7 @@ it("offers the composer only once the conversation is read, so a message sent fr
 	const held = deferred();
 	server.use(
 		http.get(
-			"*/workspaces/acme/conversation/entries",
+			"*/workspaces/acme/mentoring/conversations/:conversation/entries",
 			async () => {
 				await held.promise;
 				return HttpResponse.json({ status: 503 }, { status: 503 });
@@ -341,7 +341,7 @@ it("gives a draft back once Retry reads a conversation that could not be read on
 	expect(queryClient.getQueryState(acmePages)).toBeUndefined();
 	server.use(
 		http.get(
-			"*/workspaces/acme/conversation/entries",
+			"*/workspaces/acme/mentoring/conversations/:conversation/entries",
 			() => HttpResponse.json({ status: 503 }, { status: 503 }),
 			{ once: true },
 		),
@@ -374,7 +374,7 @@ it("brings a linked message into view on a cold load, reading older pages until 
 	fake.add({ kind: "ANSWER", text: "A later answer" });
 	fake.add({ kind: "USER", text: "The newest question" });
 	fake.add({ kind: "ANSWER", text: "The newest answer" });
-	const reads = recordPageReads("/conversation/entries");
+	const reads = recordPageReads("/conversations/main/entries");
 	serve(fake);
 
 	renderRouteAtWithRouter(`/w/acme/conversation?entry=${linked.id}`);
@@ -387,7 +387,7 @@ it("says when a linked message is not in the conversation, after reading every o
 	fake.add({ kind: "USER", text: "The oldest question" });
 	fake.add({ kind: "ANSWER", text: "A later answer" });
 	fake.add({ kind: "USER", text: "The newest question" });
-	const reads = recordPageReads("/conversation/entries");
+	const reads = recordPageReads("/conversations/main/entries");
 	serve(fake);
 
 	renderRouteAtWithRouter("/w/acme/conversation?entry=e9999999-0000-4000-8000-000000000000");
@@ -430,7 +430,7 @@ it("shows a sent message at once and keeps its request id when a failed send is 
 	const attempts: ConversationTurnRequest[] = [];
 	server.use(
 		http.post<PathParams, ConversationTurnRequest>(
-			"*/workspaces/acme/conversation/turns",
+			"*/workspaces/acme/mentoring/conversations/:conversation/turns",
 			async ({ request }) => {
 				attempts.push(await request.json());
 				await held.promise;
@@ -477,7 +477,7 @@ it("keeps a successful send visible through an in-flight reread", async () => {
 	const pagesAnswer = deferred();
 	server.use(
 		http.post<PathParams, ConversationTurnRequest>(
-			"*/workspaces/acme/conversation/turns",
+			"*/workspaces/acme/mentoring/conversations/:conversation/turns",
 			async ({ request }) => {
 				const body = await request.json();
 				fake.submissions.push(body);
@@ -508,7 +508,7 @@ it("keeps a successful send visible through an in-flight reread", async () => {
 		// Hold the reread open as the stored send arrives.
 		server.use(
 			http.get(
-				"*/workspaces/acme/conversation/entries",
+				"*/workspaces/acme/mentoring/conversations/:conversation/entries",
 				async () => {
 					const page = { content: [...fake.entries] };
 					const captured = fake.read(page);
@@ -555,11 +555,11 @@ it("copies and discards only one failed send without deleting stored messages or
 	server.use(
 		// Records every message deletion the app asks for, then lets the fake answer it: a resolver that
 		// returns nothing passes the request on to the next handler.
-		http.delete("*/workspaces/acme/conversation/entries/:entryId", ({ request }) => {
+		http.delete("*/workspaces/acme/mentoring/entries/:entryId", ({ request }) => {
 			deletes.push(request.url);
 		}),
 		http.post<PathParams, ConversationTurnRequest>(
-			"*/workspaces/acme/conversation/turns",
+			"*/workspaces/acme/mentoring/conversations/:conversation/turns",
 			async ({ request }) => {
 				attempts.push(await request.json());
 				return HttpResponse.json(
@@ -745,7 +745,7 @@ it("takes an optimistic vote back when the server refuses it", async () => {
 	fake.add({ kind: "ANSWER", text: "Link the issue in the description." });
 	serve(fake);
 	server.use(
-		http.put("*/workspaces/acme/conversation/entries/:entryId/vote", () =>
+		http.put("*/workspaces/acme/mentoring/entries/:entryId/vote", () =>
 			HttpResponse.json({ status: 503 }, { status: 503 }),
 		),
 	);
@@ -768,7 +768,7 @@ it("keeps the newest vote on screen when the answer and the live event of an ear
 	const waiting = [...answers];
 	const arrived: string[] = [];
 	server.use(
-		http.put("*/workspaces/acme/conversation/entries/:entryId/vote", async ({ request }) => {
+		http.put("*/workspaces/acme/mentoring/entries/:entryId/vote", async ({ request }) => {
 			arrived.push(await request.clone().text());
 			await waiting.shift()?.promise;
 		}),
@@ -814,7 +814,7 @@ it("shows a vote on a reply in a thread while it is on its way", async () => {
 	serve(fake);
 	const answer = deferred();
 	server.use(
-		http.put("*/workspaces/acme/conversation/entries/:entryId/vote", async () => {
+		http.put("*/workspaces/acme/mentoring/entries/:entryId/vote", async () => {
 			await answer.promise;
 		}),
 	);
@@ -837,7 +837,7 @@ it("shows no vote when the server refuses two votes cast in a row, since it save
 	serve(fake);
 	const refuse = deferred();
 	server.use(
-		http.put("*/workspaces/acme/conversation/entries/:entryId/vote", async () => {
+		http.put("*/workspaces/acme/mentoring/entries/:entryId/vote", async () => {
 			await refuse.promise;
 			return HttpResponse.json({ status: 503 }, { status: 503 });
 		}),
@@ -944,7 +944,7 @@ it("leaves no words in an open thread when the conversation is deleted somewhere
 function loseNextResponse(fake: ConversationFake) {
 	server.use(
 		http.post<PathParams, ConversationTurnRequest>(
-			"*/workspaces/acme/conversation/turns",
+			"*/workspaces/acme/mentoring/conversations/:conversation/turns",
 			async ({ request }) => {
 				const { text, requestId } = await request.json();
 				fake.add({ kind: "USER", text, requestId });
@@ -989,7 +989,7 @@ it("forgets every question typed before the conversation was deleted here: refus
 	// The newest handler answers first: the refusal, then the lost response, then the stalled request.
 	server.use(
 		http.post(
-			"*/workspaces/acme/conversation/turns",
+			"*/workspaces/acme/mentoring/conversations/:conversation/turns",
 			async () => {
 				await held.promise;
 				return HttpResponse.error();
@@ -998,7 +998,11 @@ it("forgets every question typed before the conversation was deleted here: refus
 		),
 	);
 	server.use(
-		http.post("*/workspaces/acme/conversation/turns", () => HttpResponse.error(), { once: true }),
+		http.post(
+			"*/workspaces/acme/mentoring/conversations/:conversation/turns",
+			() => HttpResponse.error(),
+			{ once: true },
+		),
 	);
 	refuseNextQuestion();
 
@@ -1035,7 +1039,7 @@ it("does not show a deleted question as sending when its stored copy showed befo
 	const held = deferred();
 	server.use(
 		http.post<PathParams, ConversationTurnRequest>(
-			"*/workspaces/acme/conversation/turns",
+			"*/workspaces/acme/mentoring/conversations/:conversation/turns",
 			async ({ request }) => {
 				const { text, requestId } = await request.json();
 				fake.add({ kind: "USER", text, requestId });
@@ -1133,7 +1137,7 @@ it("lets a reply still on its way go with its thread when the conversation is de
 	const held = deferred();
 	server.use(
 		http.post(
-			"*/workspaces/acme/conversation/turns",
+			"*/workspaces/acme/mentoring/conversations/:conversation/turns",
 			async () => {
 				await held.promise;
 				return HttpResponse.json({ status: 404 }, { status: 404 });
@@ -1179,7 +1183,7 @@ it("lets a reply still on its way go with its thread when the conversation is de
 function refuseNextQuestion() {
 	server.use(
 		http.post(
-			"*/workspaces/acme/conversation/turns",
+			"*/workspaces/acme/mentoring/conversations/:conversation/turns",
 			() =>
 				HttpResponse.json(
 					{ status: 503, detail: "The server could not store this message." },
@@ -1257,7 +1261,7 @@ it("keeps the conversation and says it was not deleted when the server refuses",
 	fake.add({ kind: "ANSWER", text: "An answer that stays" });
 	serve(fake);
 	server.use(
-		http.delete("*/workspaces/acme/conversation", () =>
+		http.delete("*/workspaces/acme/mentoring/conversations/:conversation", () =>
 			HttpResponse.json({ status: 503 }, { status: 503 }),
 		),
 	);
@@ -1291,7 +1295,7 @@ it("clears a revoked partial on DELETE while an older read is still in flight", 
 	const releaseNew = deferred();
 	server.use(
 		http.get(
-			"*/workspaces/acme/conversation",
+			"*/workspaces/acme/mentoring/conversations/:conversation",
 			async () => {
 				oldStarted.resolve();
 				await releaseOld.promise;
@@ -1299,7 +1303,7 @@ it("clears a revoked partial on DELETE while an older read is still in flight", 
 			},
 			{ once: true },
 		),
-		http.get("*/workspaces/acme/conversation", async () => {
+		http.get("*/workspaces/acme/mentoring/conversations/:conversation", async () => {
 			await releaseNew.promise;
 			return fake.read(fake.conversation());
 		}),
@@ -1524,7 +1528,7 @@ it("says the thread is loading in its panel while the conversation beside it sho
 	const held = deferred();
 	server.use(
 		http.get(
-			"*/workspaces/acme/conversation/entries/:entryId/thread",
+			"*/workspaces/acme/mentoring/entries/:entryId/thread",
 			async () => {
 				await held.promise;
 				return fake.read({
@@ -1717,7 +1721,7 @@ it("stops the live stream and shows why when the reader can no longer read the c
 
 	// The reader loses access: the server closes the stream, and every read answers the uniform 404.
 	server.use(
-		http.get("*/workspaces/acme/conversation*", () =>
+		http.get("*/workspaces/acme/mentoring/*", () =>
 			HttpResponse.json({ status: 404 }, { status: 404 }),
 		),
 	);
@@ -1755,7 +1759,7 @@ it("reconnects the live stream and keeps the messages when the server is briefly
 
 	// A short write holds the workspace row: the stream fails, and the read answers 503, not 404 or 409.
 	server.use(
-		http.get("*/workspaces/acme/conversation", () =>
+		http.get("*/workspaces/acme/mentoring/conversations/:conversation", () =>
 			HttpResponse.json({ status: 503 }, { status: 503 }),
 		),
 	);
@@ -1860,7 +1864,7 @@ it("shows what the live stream reports: Hephaestus's answer as it arrives and a 
 	await screen.findByText("How did my week go?", {}, ROUTE_RENDER_WAIT);
 	const stream = FakeEventSource.latest();
 	assert.isDefined(stream);
-	expect(stream.url).toMatch(/\/workspaces\/acme\/conversation\/events$/u);
+	expect(stream.url).toMatch(/\/workspaces\/acme\/mentoring\/conversations\/main\/events$/u);
 	expect(stream.withCredentials).toBe(true);
 
 	const turn = {
@@ -1989,7 +1993,7 @@ it("keeps every loaded message when a reconnect rereads the conversation after o
 	fake.add({ kind: "USER", text: "The oldest question" });
 	fake.add({ kind: "ANSWER", text: "A middle answer" });
 	fake.add({ kind: "USER", text: "The newest question" });
-	const reads = recordPageReads("/conversation/entries");
+	const reads = recordPageReads("/conversations/main/entries");
 	serve(fake);
 
 	renderRouteAtWithRouter("/w/acme/conversation");
@@ -2098,7 +2102,7 @@ it("keeps a message that arrives live while a reconnect's reread is still answer
 	const readStarted = deferred();
 	server.use(
 		http.get(
-			"*/workspaces/acme/conversation/entries",
+			"*/workspaces/acme/mentoring/conversations/:conversation/entries",
 			async () => {
 				const page = {
 					content: fake.entries.filter((entry) => entry.parentEntryId === undefined),
@@ -2135,7 +2139,7 @@ it("shows no phantom turn when a send's answer lands after Hephaestus already an
 	const postAnswer = deferred();
 	server.use(
 		http.post<PathParams, ConversationTurnRequest>(
-			"*/workspaces/acme/conversation/turns",
+			"*/workspaces/acme/mentoring/conversations/:conversation/turns",
 			async ({ request }) => {
 				const body = await request.json();
 				const turn = fake.addTurn({ status: "QUEUED", requestId: body.requestId });
@@ -2174,7 +2178,7 @@ it("shows no phantom turn when a send's answer lands after Hephaestus already an
 	const pagesStarted = deferred();
 	server.use(
 		http.get(
-			"*/workspaces/acme/conversation/entries",
+			"*/workspaces/acme/mentoring/conversations/:conversation/entries",
 			async () => {
 				const page = {
 					content: fake.entries.filter((entry) => entry.parentEntryId === undefined),
@@ -2249,7 +2253,7 @@ it("offers Retry in a linked thread when the conversation's state cannot be read
 	fake.scopeEpoch = 2;
 	serve(fake);
 	server.use(
-		http.get("*/workspaces/acme/conversation", () =>
+		http.get("*/workspaces/acme/mentoring/conversations/:conversation", () =>
 			HttpResponse.json({ status: 503 }, { status: 503 }),
 		),
 	);
@@ -2257,7 +2261,11 @@ it("offers Retry in a linked thread when the conversation's state cannot be read
 	renderRouteAtWithRouter(`/w/acme/conversation?thread=${parent.id}`);
 	const panel = await screen.findByRole("complementary", { name: "Thread" }, ROUTE_RENDER_WAIT);
 	const retry = await within(panel).findByRole("button", { name: "Retry" });
-	server.use(http.get("*/workspaces/acme/conversation", () => fake.read(fake.conversation())));
+	server.use(
+		http.get("*/workspaces/acme/mentoring/conversations/:conversation", () =>
+			fake.read(fake.conversation()),
+		),
+	);
 	await userEvent.click(retry);
 	await within(panel).findByText("Share blockers earlier.");
 });
@@ -2436,8 +2444,7 @@ it("keeps the stream, messages, sends and draft in the selected conversation", a
 	serve(new ConversationFake());
 	const reads: string[] = [];
 	server.events.on("request:start", ({ request }) => {
-		const url = new URL(request.url);
-		reads.push([url.pathname.split("/").at(-1), url.searchParams.get("conversation")].join(":"));
+		reads.push(new URL(request.url).pathname.replace(/^.*\/mentoring\/conversations\//u, ""));
 	});
 	const { router } = renderRouteAtWithRouter(`/w/acme/conversation?conversation=${room}`);
 	const composer = await screen.findByRole(
@@ -2446,12 +2453,10 @@ it("keeps the stream, messages, sends and draft in the selected conversation", a
 		ROUTE_RENDER_WAIT,
 	);
 	const stream = await liveStream();
-	expect(stream.url).toContain(`?conversation=${room}`);
+	expect(stream.url).toContain(`/mentoring/conversations/${room}/events`);
 	await userEvent.type(composer, "Check the tests{Enter}");
 	await waitFor(() =>
-		expect(reads).toStrictEqual(
-			expect.arrayContaining([`conversation:${room}`, `entries:${room}`, `turns:${room}`]),
-		),
+		expect(reads).toStrictEqual(expect.arrayContaining([room, `${room}/entries`, `${room}/turns`])),
 	);
 	await userEvent.type(composer, "Unsent draft");
 	await act(async () => {

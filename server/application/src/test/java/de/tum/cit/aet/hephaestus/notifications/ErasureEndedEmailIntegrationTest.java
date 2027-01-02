@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.CapturingJavaMailSender;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.CapturingMailTestConfiguration;
 import de.tum.cit.aet.hephaestus.platform.privacy.AccountDeletion;
-import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataReplyDeletions.Evidence;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest.State;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -143,7 +142,7 @@ class ErasureEndedEmailIntegrationTest extends BaseIntegrationTest {
     void shouldSendNothingWhenARecoveryFinishesTheErasure() {
         UUID request = admittedDeletion();
 
-        personData.runRecovery(request, new Evidence(Set.of(), Set.of()));
+        personData.runRecovery(request, Set.of());
         ActionTestSupport.drain(executor, fixtureRows);
 
         assertThat(personData.get(request).request().getState()).isEqualTo(State.COMPLETE);

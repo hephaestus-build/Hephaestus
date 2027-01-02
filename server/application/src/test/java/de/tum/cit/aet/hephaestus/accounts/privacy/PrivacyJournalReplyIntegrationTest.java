@@ -55,7 +55,7 @@ class PrivacyJournalReplyIntegrationTest extends AbstractWorkspaceIntegrationTes
         when(bucket.store(any(), any())).thenReturn(false);
         var accountId = Objects.requireNonNull(
                 accounts.saveAndFlush(new Account("Test account")).getId());
-        client.post()
+        client.patch()
                 .uri("/user/settings")
                 .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + accountId))
                 .bodyValue(Map.of("practiceFeedbackDeliveryEnabled", false))

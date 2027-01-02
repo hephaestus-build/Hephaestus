@@ -64,9 +64,6 @@ import type {
 	AdminDeleteLoginProviderData,
 	AdminDeleteLoginProviderErrors,
 	AdminDeleteLoginProviderResponses,
-	AdminDeliverPersonDataData,
-	AdminDeliverPersonDataErrors,
-	AdminDeliverPersonDataResponses,
 	AdminEraseNamespaceData,
 	AdminEraseNamespaceErrors,
 	AdminEraseNamespaceResponses,
@@ -249,9 +246,6 @@ import type {
 	CalibrationOpenData,
 	CalibrationOpenErrors,
 	CalibrationOpenResponses,
-	CalibrationReportData,
-	CalibrationReportErrors,
-	CalibrationReportResponses,
 	CalibrationResumeData,
 	CalibrationResumeErrors,
 	CalibrationResumeResponses,
@@ -397,12 +391,6 @@ import type {
 	DownloadDataExportData,
 	DownloadDataExportErrors,
 	DownloadDataExportResponses,
-	DownloadPersonDataDeliveryData,
-	DownloadPersonDataDeliveryErrors,
-	DownloadPersonDataDeliveryResponses,
-	EditTestCaseNoteData,
-	EditTestCaseNoteErrors,
-	EditTestCaseNoteResponses,
 	EndConnectionChannelData,
 	EndConnectionChannelErrors,
 	EndConnectionChannelResponses,
@@ -565,12 +553,6 @@ import type {
 	GetMyReviewReadinessData,
 	GetMyReviewReadinessErrors,
 	GetMyReviewReadinessResponses,
-	GetMyRunPageData,
-	GetMyRunPageErrors,
-	GetMyRunPageResponses,
-	GetMyRunStepData,
-	GetMyRunStepErrors,
-	GetMyRunStepResponses,
 	GetNotificationPreferencesData,
 	GetNotificationPreferencesErrors,
 	GetNotificationPreferencesResponses,
@@ -688,6 +670,9 @@ import type {
 	GetReviewTimingData,
 	GetReviewTimingErrors,
 	GetReviewTimingResponses,
+	GetRunPageData,
+	GetRunPageErrors,
+	GetRunPageResponses,
 	GetSlackInsightsData,
 	GetSlackInsightsErrors,
 	GetSlackInsightsResponses,
@@ -778,9 +763,6 @@ import type {
 	ListAvailableConnectionRepositoriesData,
 	ListAvailableConnectionRepositoriesErrors,
 	ListAvailableConnectionRepositoriesResponses,
-	ListCalibrationReportsData,
-	ListCalibrationReportsErrors,
-	ListCalibrationReportsResponses,
 	ListChecksOfItemData,
 	ListChecksOfItemErrors,
 	ListChecksOfItemResponses,
@@ -934,9 +916,6 @@ import type {
 	ListMyReviewsData,
 	ListMyReviewsErrors,
 	ListMyReviewsResponses,
-	ListMyRunEventsData,
-	ListMyRunEventsErrors,
-	ListMyRunEventsResponses,
 	ListNotesData,
 	ListNotesErrors,
 	ListNotesResponses,
@@ -967,9 +946,6 @@ import type {
 	ListPeopleData,
 	ListPeopleErrors,
 	ListPeopleResponses,
-	ListPersonDataDeliveriesData,
-	ListPersonDataDeliveriesErrors,
-	ListPersonDataDeliveriesResponses,
 	ListProgramsData,
 	ListProgramsErrors,
 	ListProgramsResponses,
@@ -3509,30 +3485,6 @@ export const adminGetPersonDataRequest = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Deliver the preview's records to the person's own data exports
- *
- * The administrator never receives the records. The person downloads them in Settings until the preview's expiresAt.
- */
-export const adminDeliverPersonData = <ThrowOnError extends boolean = false>(
-	options: Options<AdminDeliverPersonDataData, ThrowOnError>,
-): RequestResult<AdminDeliverPersonDataResponses, AdminDeliverPersonDataErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		AdminDeliverPersonDataResponses,
-		AdminDeliverPersonDataErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/person-data/{id}/delivery",
-		...options,
-	});
-
-/**
  * Start or resume the preview's audited erasure job
  */
 export const adminErasePersonData = <ThrowOnError extends boolean = false>(
@@ -5478,54 +5430,6 @@ export const removePasskey = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * List the records that an instance admin delivered for your access request
- */
-export const listPersonDataDeliveries = <ThrowOnError extends boolean = false>(
-	options?: Options<ListPersonDataDeliveriesData, ThrowOnError>,
-): RequestResult<ListPersonDataDeliveriesResponses, ListPersonDataDeliveriesErrors, ThrowOnError> =>
-	(options?.client ?? client).get<
-		ListPersonDataDeliveriesResponses,
-		ListPersonDataDeliveriesErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/user/person-data-deliveries",
-		...options,
-	});
-
-/**
- * Download the delivered records as they are now
- */
-export const downloadPersonDataDelivery = <ThrowOnError extends boolean = false>(
-	options: Options<DownloadPersonDataDeliveryData, ThrowOnError>,
-): RequestResult<
-	DownloadPersonDataDeliveryResponses,
-	DownloadPersonDataDeliveryErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).get<
-		DownloadPersonDataDeliveryResponses,
-		DownloadPersonDataDeliveryErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/user/person-data-deliveries/{id}/download",
-		...options,
-	});
-
-/**
  * Get whether you can start a personal AI conversation
  */
 export const getPersonalAiReadiness = <ThrowOnError extends boolean = false>(
@@ -5946,7 +5850,7 @@ export const getUserSettings = <ThrowOnError extends boolean = false>(
 export const updateUserSettings = <ThrowOnError extends boolean = false>(
 	options: Options<UpdateUserSettingsData, ThrowOnError>,
 ): RequestResult<UpdateUserSettingsResponses, UpdateUserSettingsErrors, ThrowOnError> =>
-	(options.client ?? client).post<
+	(options.client ?? client).patch<
 		UpdateUserSettingsResponses,
 		UpdateUserSettingsErrors,
 		ThrowOnError
@@ -6613,28 +6517,6 @@ export const calibrationAdopt = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Open your two latest trials for this case and practice version
- */
-export const listCalibrationReports = <ThrowOnError extends boolean = false>(
-	options: Options<ListCalibrationReportsData, ThrowOnError>,
-): RequestResult<ListCalibrationReportsResponses, ListCalibrationReportsErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		ListCalibrationReportsResponses,
-		ListCalibrationReportsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/calibration/cases/{caseId}/reports",
-		...options,
-	});
-
-/**
  * Read your conversation
  */
 export const workflowConversation = <ThrowOnError extends boolean = false>(
@@ -6697,32 +6579,6 @@ export const calibrationOpen = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/calibration/open",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Inspect your trial
- */
-export const calibrationReport = <ThrowOnError extends boolean = false>(
-	options: Options<CalibrationReportData, ThrowOnError>,
-): RequestResult<CalibrationReportResponses, CalibrationReportErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		CalibrationReportResponses,
-		CalibrationReportErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/calibration/report",
 		...options,
 		headers: {
 			"Content-Type": "application/json",
@@ -6905,28 +6761,6 @@ export const setTestCaseExpectation = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/calibration/test-cases/{caseId}/expectation",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Change your note on a saved case
- */
-export const editTestCaseNote = <ThrowOnError extends boolean = false>(
-	options: Options<EditTestCaseNoteData, ThrowOnError>,
-): RequestResult<EditTestCaseNoteResponses, EditTestCaseNoteErrors, ThrowOnError> =>
-	(options.client ?? client).put<EditTestCaseNoteResponses, EditTestCaseNoteErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/calibration/test-cases/{caseId}/note",
 		...options,
 		headers: {
 			"Content-Type": "application/json",
@@ -8557,288 +8391,6 @@ export const pauseConnection = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/connections/{id}/pause",
 		...options,
-	});
-
-export const deleteConversation = <ThrowOnError extends boolean = false>(
-	options: Options<DeleteConversationData, ThrowOnError>,
-): RequestResult<DeleteConversationResponses, DeleteConversationErrors, ThrowOnError> =>
-	(options.client ?? client).delete<
-		DeleteConversationResponses,
-		DeleteConversationErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/conversation",
-		...options,
-	});
-
-export const getConversation = <ThrowOnError extends boolean = false>(
-	options: Options<GetConversationData, ThrowOnError>,
-): RequestResult<GetConversationResponses, GetConversationErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetConversationResponses, GetConversationErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/conversation",
-		...options,
-	});
-
-export const listConversationEntries = <ThrowOnError extends boolean = false>(
-	options: Options<ListConversationEntriesData, ThrowOnError>,
-): RequestResult<ListConversationEntriesResponses, ListConversationEntriesErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		ListConversationEntriesResponses,
-		ListConversationEntriesErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/conversation/entries",
-		...options,
-	});
-
-export const deleteConversationEntry = <ThrowOnError extends boolean = false>(
-	options: Options<DeleteConversationEntryData, ThrowOnError>,
-): RequestResult<DeleteConversationEntryResponses, DeleteConversationEntryErrors, ThrowOnError> =>
-	(options.client ?? client).delete<
-		DeleteConversationEntryResponses,
-		DeleteConversationEntryErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/conversation/entries/{entryId}",
-		...options,
-	});
-
-export const getConversationThread = <ThrowOnError extends boolean = false>(
-	options: Options<GetConversationThreadData, ThrowOnError>,
-): RequestResult<GetConversationThreadResponses, GetConversationThreadErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		GetConversationThreadResponses,
-		GetConversationThreadErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/conversation/entries/{entryId}/thread",
-		...options,
-	});
-
-export const clearConversationVote = <ThrowOnError extends boolean = false>(
-	options: Options<ClearConversationVoteData, ThrowOnError>,
-): RequestResult<ClearConversationVoteResponses, ClearConversationVoteErrors, ThrowOnError> =>
-	(options.client ?? client).delete<
-		ClearConversationVoteResponses,
-		ClearConversationVoteErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/conversation/entries/{entryId}/vote",
-		...options,
-	});
-
-export const setConversationVote = <ThrowOnError extends boolean = false>(
-	options: Options<SetConversationVoteData, ThrowOnError>,
-): RequestResult<SetConversationVoteResponses, SetConversationVoteErrors, ThrowOnError> =>
-	(options.client ?? client).put<
-		SetConversationVoteResponses,
-		SetConversationVoteErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/conversation/entries/{entryId}/vote",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-export const markConversationRead = <ThrowOnError extends boolean = false>(
-	options: Options<MarkConversationReadData, ThrowOnError>,
-): RequestResult<MarkConversationReadResponses, MarkConversationReadErrors, ThrowOnError> =>
-	(options.client ?? client).put<
-		MarkConversationReadResponses,
-		MarkConversationReadErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/conversation/read",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Ask Hephaestus
- *
- * Stores the question before anything is shown and queues a turn. A question while Hephaestus answers waits as a follow-up. Repeating a requestId with the same text about the same work returns the first submission. The same requestId with other text or other work is refused.
- */
-export const submitConversationTurn = <ThrowOnError extends boolean = false>(
-	options: Options<SubmitConversationTurnData, ThrowOnError>,
-): RequestResult<SubmitConversationTurnResponses, SubmitConversationTurnErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		SubmitConversationTurnResponses,
-		SubmitConversationTurnErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/conversation/turns",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Stop a turn
- *
- * A queued turn never runs and keeps its question. A running turn keeps what Hephaestus already wrote. Stopping an ended turn changes nothing. A turn asked in Slack can be stopped here.
- */
-export const updateConversationTurnStatus = <ThrowOnError extends boolean = false>(
-	options: Options<UpdateConversationTurnStatusData, ThrowOnError>,
-): RequestResult<
-	UpdateConversationTurnStatusResponses,
-	UpdateConversationTurnStatusErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).patch<
-		UpdateConversationTurnStatusResponses,
-		UpdateConversationTurnStatusErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/conversation/turns/{turnId}/status",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-export const listConversations = <ThrowOnError extends boolean = false>(
-	options: Options<ListConversationsData, ThrowOnError>,
-): RequestResult<ListConversationsResponses, ListConversationsErrors, ThrowOnError> =>
-	(options.client ?? client).get<ListConversationsResponses, ListConversationsErrors, ThrowOnError>(
-		{
-			security: [
-				{
-					key: "bearerAuth",
-					scheme: "bearer",
-					type: "http",
-				},
-			],
-			url: "/workspaces/{workspaceSlug}/conversations",
-			...options,
-		},
-	);
-
-export const openConversation = <ThrowOnError extends boolean = false>(
-	options: Options<OpenConversationData, ThrowOnError>,
-): RequestResult<OpenConversationResponses, OpenConversationErrors, ThrowOnError> =>
-	(options.client ?? client).post<OpenConversationResponses, OpenConversationErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/conversations",
-		...options,
-	});
-
-export const searchMessages = <ThrowOnError extends boolean = false>(
-	options: Options<SearchMessagesData, ThrowOnError>,
-): RequestResult<SearchMessagesResponses, SearchMessagesErrors, ThrowOnError> =>
-	(options.client ?? client).get<SearchMessagesResponses, SearchMessagesErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/conversations/search",
-		...options,
-	});
-
-export const archiveOrReopen = <ThrowOnError extends boolean = false>(
-	options: Options<ArchiveOrReopenData, ThrowOnError>,
-): RequestResult<ArchiveOrReopenResponses, ArchiveOrReopenErrors, ThrowOnError> =>
-	(options.client ?? client).patch<ArchiveOrReopenResponses, ArchiveOrReopenErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/conversations/{id}",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
 	});
 
 /**
@@ -10520,6 +10072,288 @@ export const updateMentoringSettings = <ThrowOnError extends boolean = false>(
 		},
 	});
 
+export const listConversations = <ThrowOnError extends boolean = false>(
+	options: Options<ListConversationsData, ThrowOnError>,
+): RequestResult<ListConversationsResponses, ListConversationsErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListConversationsResponses, ListConversationsErrors, ThrowOnError>(
+		{
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
+			url: "/workspaces/{workspaceSlug}/mentoring/conversations",
+			...options,
+		},
+	);
+
+export const openConversation = <ThrowOnError extends boolean = false>(
+	options: Options<OpenConversationData, ThrowOnError>,
+): RequestResult<OpenConversationResponses, OpenConversationErrors, ThrowOnError> =>
+	(options.client ?? client).post<OpenConversationResponses, OpenConversationErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/mentoring/conversations",
+		...options,
+	});
+
+export const deleteConversation = <ThrowOnError extends boolean = false>(
+	options: Options<DeleteConversationData, ThrowOnError>,
+): RequestResult<DeleteConversationResponses, DeleteConversationErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		DeleteConversationResponses,
+		DeleteConversationErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/mentoring/conversations/{conversationId}",
+		...options,
+	});
+
+export const getConversation = <ThrowOnError extends boolean = false>(
+	options: Options<GetConversationData, ThrowOnError>,
+): RequestResult<GetConversationResponses, GetConversationErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetConversationResponses, GetConversationErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/mentoring/conversations/{conversationId}",
+		...options,
+	});
+
+export const archiveOrReopen = <ThrowOnError extends boolean = false>(
+	options: Options<ArchiveOrReopenData, ThrowOnError>,
+): RequestResult<ArchiveOrReopenResponses, ArchiveOrReopenErrors, ThrowOnError> =>
+	(options.client ?? client).patch<ArchiveOrReopenResponses, ArchiveOrReopenErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/mentoring/conversations/{conversationId}",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+export const listConversationEntries = <ThrowOnError extends boolean = false>(
+	options: Options<ListConversationEntriesData, ThrowOnError>,
+): RequestResult<ListConversationEntriesResponses, ListConversationEntriesErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListConversationEntriesResponses,
+		ListConversationEntriesErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/mentoring/conversations/{conversationId}/entries",
+		...options,
+	});
+
+export const markConversationRead = <ThrowOnError extends boolean = false>(
+	options: Options<MarkConversationReadData, ThrowOnError>,
+): RequestResult<MarkConversationReadResponses, MarkConversationReadErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		MarkConversationReadResponses,
+		MarkConversationReadErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/mentoring/conversations/{conversationId}/read",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Ask Hephaestus
+ *
+ * Stores the question before anything is shown and queues a turn. A question while Hephaestus answers waits as a follow-up. Repeating a requestId with the same text about the same work returns the first submission. The same requestId with other text or other work is refused.
+ */
+export const submitConversationTurn = <ThrowOnError extends boolean = false>(
+	options: Options<SubmitConversationTurnData, ThrowOnError>,
+): RequestResult<SubmitConversationTurnResponses, SubmitConversationTurnErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		SubmitConversationTurnResponses,
+		SubmitConversationTurnErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/mentoring/conversations/{conversationId}/turns",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+export const deleteConversationEntry = <ThrowOnError extends boolean = false>(
+	options: Options<DeleteConversationEntryData, ThrowOnError>,
+): RequestResult<DeleteConversationEntryResponses, DeleteConversationEntryErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		DeleteConversationEntryResponses,
+		DeleteConversationEntryErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/mentoring/entries/{entryId}",
+		...options,
+	});
+
+export const getConversationThread = <ThrowOnError extends boolean = false>(
+	options: Options<GetConversationThreadData, ThrowOnError>,
+): RequestResult<GetConversationThreadResponses, GetConversationThreadErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetConversationThreadResponses,
+		GetConversationThreadErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/mentoring/entries/{entryId}/thread",
+		...options,
+	});
+
+export const clearConversationVote = <ThrowOnError extends boolean = false>(
+	options: Options<ClearConversationVoteData, ThrowOnError>,
+): RequestResult<ClearConversationVoteResponses, ClearConversationVoteErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		ClearConversationVoteResponses,
+		ClearConversationVoteErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/mentoring/entries/{entryId}/vote",
+		...options,
+	});
+
+export const setConversationVote = <ThrowOnError extends boolean = false>(
+	options: Options<SetConversationVoteData, ThrowOnError>,
+): RequestResult<SetConversationVoteResponses, SetConversationVoteErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		SetConversationVoteResponses,
+		SetConversationVoteErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/mentoring/entries/{entryId}/vote",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+export const searchMessages = <ThrowOnError extends boolean = false>(
+	options: Options<SearchMessagesData, ThrowOnError>,
+): RequestResult<SearchMessagesResponses, SearchMessagesErrors, ThrowOnError> =>
+	(options.client ?? client).get<SearchMessagesResponses, SearchMessagesErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/mentoring/messages",
+		...options,
+	});
+
+/**
+ * Stop a turn
+ *
+ * A queued turn never runs and keeps its question. A running turn keeps what Hephaestus already wrote. Stopping an ended turn changes nothing. A turn asked in Slack can be stopped here.
+ */
+export const updateConversationTurnStatus = <ThrowOnError extends boolean = false>(
+	options: Options<UpdateConversationTurnStatusData, ThrowOnError>,
+): RequestResult<
+	UpdateConversationTurnStatusResponses,
+	UpdateConversationTurnStatusErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).patch<
+		UpdateConversationTurnStatusResponses,
+		UpdateConversationTurnStatusErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/mentoring/turns/{turnId}/status",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
 /**
  * List the workspace's model assignments
  */
@@ -10601,96 +10435,6 @@ export const listMyReviews = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/my-reviews",
-		...options,
-	});
-
-/**
- * Run one Workflow again on the current work
- */
-export const repeatMyRun = <ThrowOnError extends boolean = false>(
-	options: Options<RepeatMyRunData, ThrowOnError>,
-): RequestResult<RepeatMyRunResponses, RepeatMyRunErrors, ThrowOnError> =>
-	(options.client ?? client).post<RepeatMyRunResponses, RepeatMyRunErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/my-reviews/{review}/runs/{run}/again",
-		...options,
-	});
-
-/**
- * Read the events of a run for your work
- */
-export const listMyRunEvents = <ThrowOnError extends boolean = false>(
-	options: Options<ListMyRunEventsData, ThrowOnError>,
-): RequestResult<ListMyRunEventsResponses, ListMyRunEventsErrors, ThrowOnError> =>
-	(options.client ?? client).get<ListMyRunEventsResponses, ListMyRunEventsErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/my-reviews/{review}/runs/{run}/events",
-		...options,
-	});
-
-/**
- * Read the workflow pinned to your run
- */
-export const getMyRunPage = <ThrowOnError extends boolean = false>(
-	options: Options<GetMyRunPageData, ThrowOnError>,
-): RequestResult<GetMyRunPageResponses, GetMyRunPageErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetMyRunPageResponses, GetMyRunPageErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/my-reviews/{review}/runs/{run}/page",
-		...options,
-	});
-
-/**
- * Read a step of a run for your work
- */
-export const getMyRunStep = <ThrowOnError extends boolean = false>(
-	options: Options<GetMyRunStepData, ThrowOnError>,
-): RequestResult<GetMyRunStepResponses, GetMyRunStepErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetMyRunStepResponses, GetMyRunStepErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/my-reviews/{review}/runs/{run}/steps/{path}",
-		...options,
-	});
-
-/**
- * Stop a review of your work
- */
-export const stopMyReview = <ThrowOnError extends boolean = false>(
-	options: Options<StopMyReviewData, ThrowOnError>,
-): RequestResult<StopMyReviewResponses, StopMyReviewErrors, ThrowOnError> =>
-	(options.client ?? client).post<StopMyReviewResponses, StopMyReviewErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/my-reviews/{review}/runs/{run}/stop",
 		...options,
 	});
 
@@ -11776,28 +11520,6 @@ export const listReviews = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Show what happened to the last change on a connection
- */
-export const getLastChangeReview = <ThrowOnError extends boolean = false>(
-	options: Options<GetLastChangeReviewData, ThrowOnError>,
-): RequestResult<GetLastChangeReviewResponses, GetLastChangeReviewErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		GetLastChangeReviewResponses,
-		GetLastChangeReviewErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/reviews/connections/{connectionId}/last-change",
-		...options,
-	});
-
-/**
  * Disagree with an answer or a finding
  */
 export const disputeReviewAnswer = <ThrowOnError extends boolean = false>(
@@ -12157,6 +11879,28 @@ export const listChecksOfItem = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * Show what happened to the last change on a connection
+ */
+export const getLastChangeReview = <ThrowOnError extends boolean = false>(
+	options: Options<GetLastChangeReviewData, ThrowOnError>,
+): RequestResult<GetLastChangeReviewResponses, GetLastChangeReviewErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetLastChangeReviewResponses,
+		GetLastChangeReviewErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/reviews/last-change",
+		...options,
+	});
+
+/**
  * Count the answers by question
  *
  * Each piece of work counts once for a question. Nothing is added up over questions. The work of the reader also has a status for each question.
@@ -12245,6 +11989,24 @@ export const listRuns = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * Run one Workflow again on the current work
+ */
+export const repeatMyRun = <ThrowOnError extends boolean = false>(
+	options: Options<RepeatMyRunData, ThrowOnError>,
+): RequestResult<RepeatMyRunResponses, RepeatMyRunErrors, ThrowOnError> =>
+	(options.client ?? client).post<RepeatMyRunResponses, RepeatMyRunErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/runs/{run}/again",
+		...options,
+	});
+
+/**
  * Read recorded run events after a position
  */
 export const listRunEvents = <ThrowOnError extends boolean = false>(
@@ -12281,6 +12043,24 @@ export const getEvidence = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * Read the workflow pinned to a run
+ */
+export const getRunPage = <ThrowOnError extends boolean = false>(
+	options: Options<GetRunPageData, ThrowOnError>,
+): RequestResult<GetRunPageResponses, GetRunPageErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetRunPageResponses, GetRunPageErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/runs/{run}/page",
+		...options,
+	});
+
+/**
  * Read a step by its recorded detail ID
  */
 export const getStep = <ThrowOnError extends boolean = false>(
@@ -12295,6 +12075,24 @@ export const getStep = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/runs/{run}/steps/{path}",
+		...options,
+	});
+
+/**
+ * Stop a review of your work
+ */
+export const stopMyReview = <ThrowOnError extends boolean = false>(
+	options: Options<StopMyReviewData, ThrowOnError>,
+): RequestResult<StopMyReviewResponses, StopMyReviewErrors, ThrowOnError> =>
+	(options.client ?? client).post<StopMyReviewResponses, StopMyReviewErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/runs/{run}/stop",
 		...options,
 	});
 

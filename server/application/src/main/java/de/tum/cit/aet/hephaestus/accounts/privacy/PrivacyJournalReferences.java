@@ -106,7 +106,7 @@ final class PrivacyJournalReferences {
             return value.booleanValue();
         }
         return switch (name) {
-            case "replyDigests", "copyDigests", "slackUserIds" ->
+            case "copyDigests", "slackUserIds" ->
                 elements(value).stream().map(PrivacyJournalReferences::text).toList();
             case "joinedIds" ->
                 elements(value).stream().map(id -> UUID.fromString(text(id))).toList();
@@ -153,7 +153,7 @@ final class PrivacyJournalReferences {
                         && (Boolean.TRUE.equals(refs.get("externalCopiesRemoved"))
                                 ? refs.containsKey("externalCopiesUnconfirmed")
                                 : refs.containsKey("copyDigests") && !refs.containsKey("externalCopiesUnconfirmed")))
-                || ((kind == PrivacyJournalKind.PERSON_ERASED || kind == PrivacyJournalKind.SLACK_REPLIES_SETTLED)
+                || (kind == PrivacyJournalKind.PERSON_ERASED
                         && !refs.containsKey("accountId")
                         && refs.get("identities") instanceof List<?> identities
                         && identities.isEmpty())) {
@@ -205,7 +205,7 @@ final class PrivacyJournalReferences {
      */
     static boolean namesPerson(PrivacyJournalKind kind, Map<String, Object> refs) {
         return switch (kind) {
-            case ACCOUNT_SUSPENDED, CONNECTION_ALERTS_CHANGED, AI_CHOICE_NARROWED -> true;
+            case ACCOUNT_SUSPENDED, AI_CHOICE_NARROWED -> true;
             case MEMBERSHIP_ENDED -> !"PROVIDER".equals(refs.get("endedBy"));
             default -> false;
         };
@@ -214,7 +214,6 @@ final class PrivacyJournalReferences {
     private static Set<String> optional(PrivacyJournalKind kind) {
         return switch (kind) {
             case PERSON_ERASED -> Set.of("accountId", "externalCopiesUnconfirmed", "copyDigests");
-            case SLACK_REPLIES_SETTLED -> Set.of("accountId");
             case CONVERSATION_DELETED -> Set.of("message");
             // The records that the deleted one took in when two accounts of the person became one.
             case RECORD_DELETED -> Set.of("joinedIds");
@@ -235,7 +234,7 @@ final class PrivacyJournalReferences {
             // project that the restore names, on the server of its active connection.
             case REPOSITORY_REMOVED -> Set.of("monitorId", "repositoryId", "itemId", "nativeId", "connectionId");
             case MEMBERSHIP_ENDED -> Set.of("identities");
-            case ACCOUNT_SUSPENDED, CONNECTION_ALERTS_CHANGED -> Set.of("identities");
+            case ACCOUNT_SUSPENDED -> Set.of("identities");
             // A person who chose before Hephaestus recorded the wording has none.
             case AI_CHOICE_NARROWED -> Set.of("wording", "identities");
             default -> Set.of();
@@ -294,12 +293,11 @@ final class PrivacyJournalReferences {
             // Empty when only the workspace carried the login.
             case "connectionIds" ->
                 value instanceof List<?> ids && ids.stream().allMatch(PrivacyJournalReferences::positiveLong);
-            // Both kinds of proof name the copies by digest only.
-            case "replyDigests", "copyDigests" ->
+            // A proof names the copies by digest only.
+            case "copyDigests" ->
                 value instanceof List<?> digests
                         && !digests.isEmpty()
-                        && (!name.equals("copyDigests")
-                                || digests.stream().distinct().count() == digests.size())
+                        && digests.stream().distinct().count() == digests.size()
                         && digests.stream()
                                 .allMatch(digest -> digest instanceof String text
                                         && SHA256.matcher(text).matches());

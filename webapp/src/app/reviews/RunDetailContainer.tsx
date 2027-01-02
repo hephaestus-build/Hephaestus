@@ -11,14 +11,14 @@ const LiveReviewRecordContainer = lazyRouteComponent(
 	"LiveReviewRecordContainer",
 );
 
-interface RunDetailContainerProps extends LiveReviewAddress, Omit<ReviewDetailProps, "record"> {
+interface RunDetailContainerProps
+	extends Pick<LiveReviewAddress, "workspaceSlug" | "own">, Omit<ReviewDetailProps, "record"> {
 	traces: RunTraces;
 }
 
 /** The open run, check or step of a review, with its stored record. */
 export function RunDetailContainer({
 	workspaceSlug,
-	reviewId,
 	own,
 	traces,
 	...detail
@@ -37,7 +37,6 @@ export function RunDetailContainer({
 					<Suspense fallback={<p role="status">Loading record…</p>}>
 						<LiveReviewRecordContainer
 							workspaceSlug={workspaceSlug}
-							reviewId={reviewId}
 							own={own}
 							feed={feed}
 							selected={selected}

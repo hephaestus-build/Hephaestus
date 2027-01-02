@@ -1,9 +1,12 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import de.tum.cit.aet.hephaestus.platform.privacy.ErasureLocks;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -21,6 +24,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -72,6 +76,23 @@ public class PersonRemovals implements Removals, ErasureLocks {
     @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
     public Set<UUID> heldInSnapshot(Held kind, Collection<UUID> ids) {
         return frozenRows(kind, ids);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
+    public Map<String, Set<PersonDataSelection.RowKey>> heldRows() {
+        var held = new HashMap<String, Set<PersonDataSelection.RowKey>>();
+        jdbc.query("""
+            SELECT selections_json FROM person_data_request
+            WHERE state IN ('ERASING','FAILED') AND selections_json IS NOT NULL
+            """, row -> {
+            Map<String, PersonDataSelection> selections = mapper.readValue(row.getString(1), new TypeReference<>() {});
+            selections.forEach((store, selection) -> selection
+                    .rows()
+                    .forEach(key ->
+                            held.computeIfAbsent(store, name -> new HashSet<>()).add(Removals.rowItself(key))));
+        });
+        return held;
     }
 
     /** The ids among {@code ids} that the selection of an active request names. */

@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -7,12 +7,7 @@ import type { ExternalDelivery, PersonDataRequest } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 
 import { server } from "@/mocks/server";
-import {
-	ROUTE_RENDER_WAIT,
-	loadRouteCode,
-	renderRouteAt,
-	renderRouteAtWithRouter,
-} from "@/test/router-harness";
+import { ROUTE_RENDER_WAIT, loadRouteCode, renderRouteAt } from "@/test/router-harness";
 
 beforeAll(async () => loadRouteCode("/admin/person-data"), ROUTE_RENDER_WAIT.timeout);
 
@@ -122,7 +117,7 @@ describe("person data route", () => {
 		expect(document.activeElement).toBe(button);
 	});
 
-	it("says why an erasure was refused, keeps the preview, and drops that when delivery works", async () => {
+	it("says why an erasure was refused, and keeps the preview", async () => {
 		serve([]);
 		server.use(
 			http.post("*/admin/person-data/:id/erase", () =>
@@ -131,15 +126,11 @@ describe("person data route", () => {
 					{ status: 500 },
 				),
 			),
-			http.post("*/admin/person-data/:id/delivery", () => HttpResponse.json(preview([]))),
 		);
 		renderRouteAt(`/admin/person-data?requestId=${requestId}`);
 		await erase();
 		await screen.findByText(/holds this account/u);
 		screen.getByRole("button", { name: "Erase data…" });
-
-		await userEvent.setup().click(screen.getByRole("button", { name: "Deliver to the person" }));
-		await expect.poll(() => screen.queryByText(/holds this account/u)).toBeNull();
 	});
 
 	it("shows the copy that a refused Resume found", async () => {
@@ -169,92 +160,5 @@ describe("person data route", () => {
 		await erase(undefined, "Resume erasure");
 		await screen.findByText(reply.locator, undefined, ROUTE_RENDER_WAIT);
 		await screen.findByText(/no confirmation covers yet/u);
-	});
-});
-
-const deliveryPreview = {
-	id: "0198f5a2-7c4e-7a10-8f3b-2d6c1e9a4b91",
-	state: "PREVIEW",
-	expiresAt: "2026-12-02T09:00:00.000Z",
-	dataFound: true,
-	stores: [{ name: "slack_message", records: 12, state: "NOT_DONE" }],
-	externalDeliveries: [],
-	scope: { accountId: 42, identities: [] },
-} satisfies Wire<PersonDataRequest>;
-
-describe("instance person data delivery", () => {
-	beforeEach(() => {
-		server.use(
-			http.get("*/workspaces", () => HttpResponse.json([])),
-
-			http.get("*/admin/person-data/providers", () => HttpResponse.json([])),
-		);
-	});
-
-	it("delivers a preview to the person and shows that the admin does not receive it", async () => {
-		const delivered = { ...deliveryPreview, deliveredAt: "2026-11-30T09:00:00.000Z" };
-		server.use(
-			http.get(`*/admin/person-data/${deliveryPreview.id}`, () =>
-				HttpResponse.json(deliveryPreview),
-			),
-			http.post(`*/admin/person-data/${deliveryPreview.id}/delivery`, () => {
-				server.use(
-					http.get(`*/admin/person-data/${deliveryPreview.id}`, () => HttpResponse.json(delivered)),
-				);
-				return HttpResponse.json(delivered);
-			}),
-		);
-		renderRouteAtWithRouter(`/admin/person-data?requestId=${deliveryPreview.id}`);
-
-		const deliver = await screen.findByRole(
-			"button",
-			{ name: "Deliver to the person" },
-			ROUTE_RENDER_WAIT,
-		);
-		const regions = screen.getAllByRole("status");
-		fireEvent.click(deliver);
-
-		const deliveredNotice = await screen.findByText("Delivered to the person");
-		expect(regions).toContain(deliveredNotice.closest('[role="status"]'));
-		expect(screen.getByRole<HTMLButtonElement>("button", { name: "Delivered" }).disabled).toBe(
-			true,
-		);
-	});
-
-	it.each([
-		{ status: 409, role: "status" },
-		{ status: 500, role: "alert" },
-	])("keeps the preview on screen when delivery fails with $status", async ({ status, role }) => {
-		server.use(
-			http.get(`*/admin/person-data/${deliveryPreview.id}`, () =>
-				HttpResponse.json(deliveryPreview),
-			),
-			http.post(`*/admin/person-data/${deliveryPreview.id}/delivery`, () =>
-				HttpResponse.json(
-					{
-						status,
-						title: "Delivery failed",
-						detail: "The preview names an identity that the account does not hold.",
-					},
-					{ status },
-				),
-			),
-		);
-		renderRouteAtWithRouter(`/admin/person-data?requestId=${deliveryPreview.id}`);
-
-		const deliver = await screen.findByRole(
-			"button",
-			{ name: "Deliver to the person" },
-			ROUTE_RENDER_WAIT,
-		);
-		const regions = screen.getAllByRole("status");
-		fireEvent.click(deliver);
-
-		const refusal = await screen.findByText(/does not hold/u);
-		const announcement = refusal.closest(`[role="${role}"]`);
-		expect(announcement).not.toBeNull();
-		expect(regions.some((region) => region === announcement)).toBe(role === "status");
-		expect(announcement?.parentElement?.closest('[role="status"]')).toBeNull();
-		screen.getByRole("button", { name: "Show 1 store" });
 	});
 });

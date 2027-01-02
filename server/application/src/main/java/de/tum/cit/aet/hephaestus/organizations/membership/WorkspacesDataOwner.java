@@ -58,7 +58,7 @@ final class WorkspacesDataOwner implements DataOwner {
 
     @Override
     public List<Section> export(ExportRequest request) {
-        if (!(request instanceof Current current)) return local.records((Frozen) request);
+        if (!(request instanceof Current current)) return local.records((Selected) request);
         var rows = memberships.membershipsForAccount(current.accountId()).stream()
                 .map(m -> new Membership(
                         m.workspaceSlug(), m.workspaceName(), m.role().name()))

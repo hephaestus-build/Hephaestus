@@ -45,7 +45,7 @@ class RunHistoryTest {
     private static final String STEP = "b".repeat(64);
     private final UUID run = UUID.randomUUID();
     private final UUID review = UUID.randomUUID();
-    private final RunHistory.Reader reader = RunHistory.Reader.of(9, PersonActFixture.self(8), null, () -> true);
+    private final RunHistory.Reader reader = RunHistory.Reader.of(9, PersonActFixture.self(8), false, () -> true);
     private final ReviewRequestTransactions transactions = mock(ReviewRequestTransactions.class);
     private final ReviewRunRepository runs = mock(ReviewRunRepository.class);
     private final ReviewRepository reviews = mock(ReviewRepository.class);
@@ -181,7 +181,7 @@ class RunHistoryTest {
         assertThatThrownBy(() -> history.step(reader, run, STEP)).isInstanceOf(EntityNotFoundException.class);
         assigned(ReviewAudience.OPERATIONAL, ReviewKind.TRIAL);
         assertThatThrownBy(() ->
-                        history.step(RunHistory.Reader.of(9, PersonActFixture.self(8), null, () -> false), run, STEP))
+                        history.step(RunHistory.Reader.of(9, PersonActFixture.self(8), false, () -> false), run, STEP))
                 .isInstanceOf(EntityNotFoundException.class);
         verifyNothingRead();
     }
@@ -189,7 +189,7 @@ class RunHistoryTest {
     @Test
     void shouldOpenARunOfAnOwnReviewOnlyWhenItIsAboutTheReaderAlone() {
         assigned(ReviewAudience.PERSONAL, ReviewKind.ITEM);
-        var personal = RunHistory.Reader.of(9, PersonActFixture.self(8), review, () -> false);
+        var personal = RunHistory.Reader.of(9, PersonActFixture.self(8), true, () -> false);
         when(workspace.isMember(9, 8)).thenReturn(true);
         var shown = new ReviewLiveQueryService.OwnState(mock(ReviewLiveDTO.class), true);
         when(live.requireOwn(9, 100, review, 8)).thenReturn(shown);
@@ -252,7 +252,7 @@ class RunHistoryTest {
         assigned(ReviewAudience.OPERATIONAL, ReviewKind.TRIAL);
         when(trials.available(any())).thenReturn(true);
         var grant = new AtomicBoolean(true);
-        var trial = RunHistory.Reader.of(9, PersonActFixture.self(8), null, () -> grant.getAndSet(false));
+        var trial = RunHistory.Reader.of(9, PersonActFixture.self(8), false, () -> grant.getAndSet(false));
         respond("original");
         assertThatThrownBy(() -> history.step(trial, run, STEP)).isInstanceOf(EntityNotFoundException.class);
     }
@@ -287,7 +287,7 @@ class RunHistoryTest {
     @Test
     void shouldGiveAReaderWithoutARequestOnlyTheReadOfARun() {
         respond("original");
-        var session = new RunHistory.Reader(9, 8, null, null, () -> true);
+        var session = new RunHistory.Reader(9, 8, null, false, () -> true);
         assertThatThrownBy(() -> history.step(session, run, STEP)).isInstanceOf(EntityNotFoundException.class);
         assertThat(history.stepForRun(session, run, STEP)).isEqualTo(new RunDetailDTO("available", "original"));
     }

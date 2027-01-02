@@ -3,6 +3,7 @@ import { queryOptions, skipToken, useMutationState, useQuery } from "@tanstack/r
 import { getConversationQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { Conversation } from "@/api/types.gen";
 import { isRecord } from "@/lib/is-record";
+import { conversationPath } from "./conversation-path";
 
 /** The time a pending read request asks the server to mark, read back from the mutation cache. */
 function readAtOf(variables: unknown): Date | undefined {
@@ -58,7 +59,7 @@ export function hasUnreadAnswer(
 // Keep the conversation code out of the app shell. Use the same session positions as the open conversation.
 function unreadOptions(workspaceSlug: string | undefined) {
 	return queryOptions({
-		queryKey: getConversationQueryKey({ path: { workspaceSlug: workspaceSlug ?? "" } }),
+		queryKey: getConversationQueryKey({ path: conversationPath(workspaceSlug ?? "") }),
 		queryFn:
 			workspaceSlug === undefined
 				? skipToken

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy.export;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -19,8 +20,8 @@ import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonRequest;
 import de.tum.cit.aet.hephaestus.platform.privacy.PrivacyJobMetrics;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Current;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
@@ -53,9 +54,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
 /** An erasure freezes the Checks that quote another person. A ready account export must reflect that change. */
@@ -206,13 +209,31 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
     @Test
     void shouldExpireTheReadyExportWhenAnAdministratorAdmitsTheErasure() {
         long ready = readyExport(teammate);
-        assertThat(payload(ready, teammate)).contains(derived.toString()).doesNotContain(DERIVED);
+        assertThat(payload(ready, teammate)).contains(derived.toString(), DERIVED, OWN);
 
         admit();
 
         assertExpired(ready, teammate);
         long fresh = readyExport(teammate);
         assertFrozen(fresh);
+    }
+
+    @Test
+    void shouldCloseThePersonsOwnReadyExportWhenTheirErasureStarts(@Autowired AccountExportService downloads) {
+        long leaver = member(workspace, "leaver");
+        long ready = readyExport(leaver);
+        var act = PersonActFixture.self(leaver);
+        assertThat(downloads.downloadPayload(ready, act)).isPresent();
+        UUID request =
+                personData.preview(administrator, leaver, List.of()).request().getId();
+
+        personData.requestErasure(request, administrator, true, false);
+
+        assertThat(request(request).getState()).as("no store is erased yet").isEqualTo(PersonDataRequest.State.ERASING);
+        assertThat(downloads.downloadPayload(ready, act)).isEmpty();
+        assertThatExceptionOfType(ResponseStatusException.class)
+                .isThrownBy(() -> downloads.requestExport(act))
+                .satisfies(refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
     }
 
     /** Row 7: a self-service deletion inserts its request as erasing, and that insert expires the export too. */
@@ -263,9 +284,8 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
         var read = new CompletableFuture<Integer>();
         var publish = new CompletableFuture<Void>();
         var pausing = mock(ExportRunner.class);
-        var current = new Current(teammate);
-        when(pausing.render(current, null)).thenAnswer(call -> {
-            var file = runner.render(current, null);
+        when(pausing.render(teammate)).thenAnswer(call -> {
+            var file = runner.render(teammate);
             read.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
             publish.join();
             return file;
@@ -437,7 +457,10 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
     }
 
     private void assertFrozen(long id) {
-        assertThat(payload(id, teammate)).contains(derived.toString(), RESPONSE).doesNotContain(DERIVED, OWN);
+        assertThat(payload(id, teammate))
+                .as("the Check that the erasure deletes stays out, and the teammate's own Check stays in")
+                .contains(derived.toString(), RESPONSE, OWN)
+                .doesNotContain(DERIVED);
     }
 
     private void response(UUID feedback, String comment, Instant at) {

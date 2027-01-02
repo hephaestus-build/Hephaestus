@@ -985,7 +985,6 @@ export const AuthEventEventTypeSchema = {
 		"ACCOUNT_DELETED",
 		"EXPORT_REQUESTED",
 		"PERSON_DATA_PREVIEWED",
-		"PERSON_DATA_EXPORTED",
 		"PERSON_DATA_ERASURE_REQUESTED",
 		"APP_ROLE_CHANGED",
 		"ORGANIZATION_ROLE_CHANGED",
@@ -1417,20 +1416,6 @@ export const CaseSchema = {
 		},
 	},
 	required: ["expectationVersion", "id"],
-} as const;
-
-export const CaseNoteSchema = {
-	type: "object",
-	description: "An empty string removes the note.",
-	properties: {
-		note: {
-			type: "string",
-			maxLength: 4000,
-			minLength: 0,
-			pattern: "[^\\x00]*",
-		},
-	},
-	required: ["note"],
 } as const;
 
 export const CaseSourceSchema = {
@@ -13557,25 +13542,6 @@ export const PersonDataCopyHandlerSchema = {
 	enum: ["ADMINISTRATOR", "HEPHAESTUS", "DELETE_FAILED"],
 } as const;
 
-export const PersonDataDeliverySchema = {
-	type: "object",
-	properties: {
-		deliveredAt: {
-			type: "string",
-			format: "date-time",
-		},
-		expiresAt: {
-			type: "string",
-			format: "date-time",
-		},
-		id: {
-			type: "string",
-			format: "uuid",
-		},
-	},
-	required: ["deliveredAt", "expiresAt", "id"],
-} as const;
-
 export const PersonDataProviderSchema = {
 	type: "object",
 	properties: {
@@ -13600,12 +13566,6 @@ export const PersonDataRequestSchema = {
 			type: "boolean",
 			description:
 				"Whether the request found any data beside requests about the person. An identity with a typing error finds none.",
-		},
-		deliveredAt: {
-			type: "string",
-			format: "date-time",
-			description:
-				"When the preview was delivered to the person's own data exports. The person can download it until expiresAt.",
 		},
 		expiresAt: {
 			type: "string",
@@ -15893,22 +15853,6 @@ export const ReplaceConnectionTokenRequestSchema = {
 		},
 	},
 	required: ["token"],
-} as const;
-
-export const ReportSchema = {
-	type: "object",
-	properties: {
-		path: {
-			type: "string",
-			maxLength: 512,
-			minLength: 0,
-		},
-		run: {
-			type: "string",
-			format: "uuid",
-		},
-	},
-	required: ["run"],
 } as const;
 
 export const RepositoryEndingSchema = {
@@ -19839,55 +19783,6 @@ export const SaveProgramDraftRequestSchema = {
 	required: ["draft", "revision"],
 } as const;
 
-export const SavedCaseSchema = {
-	type: "object",
-	properties: {
-		capturedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		caseRef: {
-			type: "string",
-			format: "uuid",
-		},
-		expiresAt: {
-			type: "string",
-			format: "date-time",
-		},
-		itemId: {
-			type: "string",
-		},
-		itemVersion: {
-			type: "string",
-		},
-		limitations: {
-			type: "array",
-			items: {
-				type: "string",
-			},
-		},
-		note: {
-			type: "string",
-		},
-		noteEditedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		reference: {
-			$ref: "#/components/schemas/ProviderReference",
-		},
-	},
-	required: [
-		"capturedAt",
-		"caseRef",
-		"expiresAt",
-		"itemId",
-		"itemVersion",
-		"limitations",
-		"reference",
-	],
-} as const;
-
 export const ScopeEvidenceSchema = {
 	type: "object",
 	properties: {
@@ -21470,17 +21365,8 @@ export const TrialViewSchema = {
 			type: "number",
 			format: "decimal",
 		},
-		expected: {
-			type: "string",
-		},
 		finding: {
 			type: "string",
-		},
-		gains: {
-			type: "array",
-			items: {
-				type: "string",
-			},
 		},
 		limits: {
 			type: "array",
@@ -21505,12 +21391,6 @@ export const TrialViewSchema = {
 		},
 		practiceVersion: {
 			type: "string",
-		},
-		regressions: {
-			type: "array",
-			items: {
-				type: "string",
-			},
 		},
 		review: {
 			type: "string",
@@ -21540,13 +21420,11 @@ export const TrialViewSchema = {
 	required: [
 		"caseId",
 		"finding",
-		"gains",
 		"limits",
 		"mode",
 		"outcomes",
 		"pairs",
 		"practiceVersion",
-		"regressions",
 		"review",
 		"run",
 		"state",

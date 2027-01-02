@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.access.channel.Slack
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.settings.MentoringSwitchFixtures;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureReplyRecord;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackReplyDeletion;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
@@ -34,9 +33,7 @@ public final class SlackPostTestSupport {
                         context.getBean(Workspaces.class),
                         EgressGuards.open(),
                         new SlackReplyRemoval(
-                                beans.getBeanProvider(SlackReplyDeletion.class),
-                                context.getBean(ErasureReplyRecord.class),
-                                context.getBean(MeterRegistry.class)),
+                                beans.getBeanProvider(SlackReplyDeletion.class), context.getBean(MeterRegistry.class)),
                         mock(SlackChannelActivation.class),
                         List.of(MentoringSwitchFixtures.allOn()),
                         context.getBean(MessageTeams.class))

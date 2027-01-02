@@ -34,7 +34,6 @@ import type {
 	TimelineActions,
 } from "@/modules/mentoring/sessions/timeline-state";
 import {
-	roomQuery,
 	applyRead,
 	applySubmission,
 	applyTurn,
@@ -53,6 +52,7 @@ import {
 	submitKey,
 	voteKey,
 } from "./conversation-cache";
+import { conversationPath } from "./conversation-path";
 import { hasUnreadAnswer, readKey, usePendingRead } from "./use-conversation-unread";
 
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
@@ -337,7 +337,7 @@ export function useConversationActions(workspaceSlug: string, room?: string): Co
 	const vote = useVote(workspaceSlug, room);
 
 	const submitRequest = (body: ConversationTurnRequest) => {
-		submit.mutate({ path: { workspaceSlug }, ...roomQuery(room), body });
+		submit.mutate({ path: conversationPath(workspaceSlug, room), body });
 	};
 
 	const send = (text: string, options: SendOptions = {}) => {
@@ -391,8 +391,7 @@ export function useDeleteConversation(
 	const remove = useMutation({
 		mutationFn: async () => {
 			const { response } = await deleteConversation({
-				...roomQuery(room),
-				path: { workspaceSlug },
+				path: conversationPath(workspaceSlug, room),
 				throwOnError: true,
 			});
 			return scopeEpochOf(response);
@@ -441,7 +440,7 @@ export function useMarkConversationRead(workspaceSlug: string, room?: string) {
 	const failed = isError && variables.body.at.getTime() === answeredAt?.getTime();
 	useEffect(() => {
 		if (visible && unread && answeredAt !== undefined && !failed) {
-			mutate({ ...roomQuery(room), path: { workspaceSlug }, body: { at: answeredAt } });
+			mutate({ path: conversationPath(workspaceSlug, room), body: { at: answeredAt } });
 		}
 	}, [visible, unread, answeredAt, failed, workspaceSlug, mutate, room]);
 }

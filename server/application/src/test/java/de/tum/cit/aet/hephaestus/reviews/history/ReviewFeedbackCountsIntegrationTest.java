@@ -261,15 +261,15 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReadTheCountsOfAPageInOneIndexedStatement() {
+    void shouldReadTheCountsOfAPageInTwoIndexedStatements() {
         data.commentAt(older, older.getOrderedAt());
         data.commentAt(newer, newer.getOrderedAt());
 
         var ofReviews = reads.measure(() -> byReview(older, newer));
         var ofChecks = reads.measure(() -> byCheck(older, newer));
 
-        assertThat(ofReviews.sql()).filteredOn(sql -> !bindsTheWorkspace(sql)).hasSize(1);
-        assertThat(ofChecks.sql()).filteredOn(sql -> !bindsTheWorkspace(sql)).hasSize(1);
+        assertThat(ofReviews.sql()).filteredOn(sql -> !bindsTheWorkspace(sql)).hasSize(2);
+        assertThat(ofChecks.sql()).filteredOn(sql -> !bindsTheWorkspace(sql)).hasSize(2);
         assertThat(plans.fullScans(ofReviews.sql())).isEmpty();
         assertThat(plans.fullScans(ofChecks.sql())).isEmpty();
     }

@@ -5539,7 +5539,7 @@ CREATE TABLE public.auth_event (
     details text,
     elevated_via_instance_admin boolean DEFAULT false NOT NULL,
     emergency_access_id bigint,
-    CONSTRAINT ck_auth_event_event_type CHECK (((event_type)::text = ANY ((ARRAY['ORGANIZATION_CHANGED'::character varying, 'EMERGENCY_ACCESS_CHANGED'::character varying, 'INTEGRATION_APP_CHANGED'::character varying, 'FIRST_ADMIN_ASSIGNED'::character varying, 'CONNECTION_CONVERSATIONS'::character varying, 'ORGANIZATION_CREATED'::character varying, 'ORGANIZATION_ROLE_CHANGED'::character varying, 'LOGIN'::character varying, 'PASSKEY_CHANGED'::character varying, 'PASSKEY_VERIFIED'::character varying, 'LOGIN_FAILED'::character varying, 'LOGOUT'::character varying, 'TOKEN_REFRESH'::character varying, 'JWT_REVOKED'::character varying, 'IDENTITY_LINKED'::character varying, 'IDENTITY_UNLINKED'::character varying, 'IMPERSONATION_BEGIN'::character varying, 'IMPERSONATION_END'::character varying, 'ACCOUNT_DELETED'::character varying, 'EXPORT_REQUESTED'::character varying, 'PERSON_DATA_PREVIEWED'::character varying, 'PERSON_DATA_EXPORTED'::character varying, 'PERSON_DATA_ERASURE_REQUESTED'::character varying, 'APP_ROLE_CHANGED'::character varying, 'ACCOUNT_STATUS_CHANGED'::character varying, 'RESEARCH_CONSENT_REVOKED'::character varying, 'WORKSPACE_ELEVATION'::character varying, 'WORKSPACE_OWNER_CHANGE'::character varying, 'WORKSPACE_DELETION'::character varying, 'PROVIDER_RESOURCE_RELEASE'::character varying, 'WORKSPACE_LLM_CONNECTION_CHANGE'::character varying, 'LLM_CONNECTION_CREATED'::character varying, 'LLM_CONNECTION_UPDATED'::character varying, 'LLM_CONNECTION_DELETED'::character varying, 'LLM_MODEL_CREATED'::character varying, 'LLM_MODEL_UPDATED'::character varying, 'LLM_MODEL_DELETED'::character varying, 'LLM_MODEL_PRICE_CHANGED'::character varying, 'LLM_MODEL_SHARING_CHANGED'::character varying, 'LLM_SETTINGS_CHANGED'::character varying, 'LOGIN_PROVIDER_CREATED'::character varying, 'LOGIN_PROVIDER_UPDATED'::character varying, 'LOGIN_PROVIDER_DELETED'::character varying, 'MENTORING_CHANGED'::character varying, 'RESTORE_HOLD_CONFIRMED'::character varying, 'REVIEWS_CHANGED'::character varying, 'PUBLIC_USAGE_CHANGED'::character varying, 'MCP_CLIENT_APPROVED'::character varying, 'MCP_CLIENT_REFUSED'::character varying, 'MCP_CLIENT_REVOKED'::character varying, 'OPERATOR_STATEMENT_CHANGED'::character varying, 'PERSON_DATA_NAMESPACE_REMEDIED'::character varying, 'RESTORE_CHECKS_STOPPED'::character varying, 'RESTORE_HOLD_RAISED'::character varying, 'PUBLIC_ADDRESS_CONFIRMED'::character varying, 'PROVIDER_CHANGES_HELD'::character varying, 'WORKSPACE_TOKEN_REPLACEMENT'::character varying, 'WORKSPACE_TOKEN_CONNECTION'::character varying, 'WORKSPACE_CREATION_WITH_TOKEN'::character varying])::text[]))),
+    CONSTRAINT ck_auth_event_event_type CHECK (((event_type)::text = ANY ((ARRAY['ORGANIZATION_CHANGED'::character varying, 'EMERGENCY_ACCESS_CHANGED'::character varying, 'INTEGRATION_APP_CHANGED'::character varying, 'FIRST_ADMIN_ASSIGNED'::character varying, 'CONNECTION_CONVERSATIONS'::character varying, 'ORGANIZATION_CREATED'::character varying, 'ORGANIZATION_ROLE_CHANGED'::character varying, 'LOGIN'::character varying, 'PASSKEY_CHANGED'::character varying, 'PASSKEY_VERIFIED'::character varying, 'LOGIN_FAILED'::character varying, 'LOGOUT'::character varying, 'TOKEN_REFRESH'::character varying, 'JWT_REVOKED'::character varying, 'IDENTITY_LINKED'::character varying, 'IDENTITY_UNLINKED'::character varying, 'IMPERSONATION_BEGIN'::character varying, 'IMPERSONATION_END'::character varying, 'ACCOUNT_DELETED'::character varying, 'EXPORT_REQUESTED'::character varying, 'PERSON_DATA_PREVIEWED'::character varying, 'PERSON_DATA_ERASURE_REQUESTED'::character varying, 'APP_ROLE_CHANGED'::character varying, 'ACCOUNT_STATUS_CHANGED'::character varying, 'RESEARCH_CONSENT_REVOKED'::character varying, 'WORKSPACE_ELEVATION'::character varying, 'WORKSPACE_OWNER_CHANGE'::character varying, 'WORKSPACE_DELETION'::character varying, 'PROVIDER_RESOURCE_RELEASE'::character varying, 'WORKSPACE_LLM_CONNECTION_CHANGE'::character varying, 'LLM_CONNECTION_CREATED'::character varying, 'LLM_CONNECTION_UPDATED'::character varying, 'LLM_CONNECTION_DELETED'::character varying, 'LLM_MODEL_CREATED'::character varying, 'LLM_MODEL_UPDATED'::character varying, 'LLM_MODEL_DELETED'::character varying, 'LLM_MODEL_PRICE_CHANGED'::character varying, 'LLM_MODEL_SHARING_CHANGED'::character varying, 'LLM_SETTINGS_CHANGED'::character varying, 'LOGIN_PROVIDER_CREATED'::character varying, 'LOGIN_PROVIDER_UPDATED'::character varying, 'LOGIN_PROVIDER_DELETED'::character varying, 'MENTORING_CHANGED'::character varying, 'RESTORE_HOLD_CONFIRMED'::character varying, 'REVIEWS_CHANGED'::character varying, 'PUBLIC_USAGE_CHANGED'::character varying, 'MCP_CLIENT_APPROVED'::character varying, 'MCP_CLIENT_REFUSED'::character varying, 'MCP_CLIENT_REVOKED'::character varying, 'OPERATOR_STATEMENT_CHANGED'::character varying, 'PERSON_DATA_NAMESPACE_REMEDIED'::character varying, 'RESTORE_CHECKS_STOPPED'::character varying, 'RESTORE_HOLD_RAISED'::character varying, 'PUBLIC_ADDRESS_CONFIRMED'::character varying, 'PROVIDER_CHANGES_HELD'::character varying, 'WORKSPACE_TOKEN_REPLACEMENT'::character varying, 'WORKSPACE_TOKEN_CONNECTION'::character varying, 'WORKSPACE_CREATION_WITH_TOKEN'::character varying])::text[]))),
     CONSTRAINT ck_auth_event_result CHECK (((result)::text = ANY (ARRAY[('SUCCESS'::character varying)::text, ('FAILURE'::character varying)::text])))
 )
 PARTITION BY RANGE (occurred_at);
@@ -6854,19 +6854,6 @@ CREATE TABLE public.passkey_recovery_code (
     account_id bigint NOT NULL
 );
 
-CREATE TABLE public.person_data_reply_deletion (
-    organization_id bigint DEFAULT nullif(current_setting('hephaestus.organization_id', true), '')::bigint NOT NULL,
-    id uuid NOT NULL,
-    created_at timestamp(6) with time zone NOT NULL,
-    last_code character varying(48),
-    locator character varying(512) NOT NULL,
-    outcome character varying(32),
-    request_id uuid NOT NULL,
-    resolved_at timestamp(6) with time zone,
-    workspace_id bigint NOT NULL,
-    CONSTRAINT ck_person_data_reply_deletion_outcome CHECK (((outcome)::text = ANY (ARRAY[('DELETED'::character varying)::text, ('ALREADY_GONE'::character varying)::text, ('NOT_CONFIRMED_GONE'::character varying)::text, ('NOT_DELETABLE'::character varying)::text, ('DELETE_RETRY_EXHAUSTED'::character varying)::text, ('NOT_CONFIGURED'::character varying)::text])))
-);
-
 CREATE TABLE public.person_data_request (
     organization_id bigint DEFAULT nullif(current_setting('hephaestus.organization_id', true), '')::bigint NOT NULL,
     id uuid NOT NULL,
@@ -6884,7 +6871,6 @@ CREATE TABLE public.person_data_request (
     next_check_at timestamp(6) with time zone,
     waiting_for character varying(32),
     waiting_since timestamp(6) with time zone,
-    delivered_at timestamp(6) with time zone,
     open_writes_bound xid8,
     selected_again_at timestamp(6) with time zone,
     listed_copies_json text,
@@ -6962,7 +6948,7 @@ CREATE TABLE public.privacy_journal (
     requires_shipping boolean DEFAULT false NOT NULL,
     erasure_request_id uuid,
     shipping_attempted_at timestamp(6) with time zone,
-    CONSTRAINT ck_privacy_journal_kind CHECK (((kind)::text = ANY ((ARRAY['ACCOUNT_ERASED'::character varying, 'PERSON_ERASED'::character varying, 'SLACK_REPLIES_SETTLED'::character varying, 'WORKSPACE_PURGED'::character varying, 'ORGANIZATION_ERASED'::character varying, 'WORKSPACE_DELETION_REQUESTED'::character varying, 'CONNECTION_REMOVED'::character varying, 'CONNECTION_KEPT'::character varying, 'CONNECTION_ERASED'::character varying, 'COLLECTION_ERASED'::character varying, 'NAMESPACE_ERASED'::character varying, 'CONVERSATION_DELETED'::character varying, 'SLACK_CHANNEL_ERASED'::character varying, 'SLACK_MESSAGE_CHANGED'::character varying, 'SLACK_PARTICIPANT_WITHDRAWN'::character varying, 'REPOSITORY_REMOVED'::character varying, 'RECORD_DELETED'::character varying, 'MEMBERSHIP_ENDED'::character varying, 'ACCOUNT_SUSPENDED'::character varying, 'CONNECTION_ALERTS_CHANGED'::character varying, 'SESSION_REVOKED'::character varying, 'CONSENT_WITHDRAWN'::character varying, 'LOGIN_PROVIDER_DELETED'::character varying, 'AI_CHOICE_NARROWED'::character varying])::text[]))),
+    CONSTRAINT ck_privacy_journal_kind CHECK (((kind)::text = ANY ((ARRAY['ACCOUNT_ERASED'::character varying, 'PERSON_ERASED'::character varying, 'WORKSPACE_PURGED'::character varying, 'ORGANIZATION_ERASED'::character varying, 'WORKSPACE_DELETION_REQUESTED'::character varying, 'CONNECTION_REMOVED'::character varying, 'CONNECTION_KEPT'::character varying, 'CONNECTION_ERASED'::character varying, 'COLLECTION_ERASED'::character varying, 'NAMESPACE_ERASED'::character varying, 'CONVERSATION_DELETED'::character varying, 'SLACK_CHANNEL_ERASED'::character varying, 'SLACK_MESSAGE_CHANGED'::character varying, 'SLACK_PARTICIPANT_WITHDRAWN'::character varying, 'REPOSITORY_REMOVED'::character varying, 'RECORD_DELETED'::character varying, 'MEMBERSHIP_ENDED'::character varying, 'ACCOUNT_SUSPENDED'::character varying, 'SESSION_REVOKED'::character varying, 'CONSENT_WITHDRAWN'::character varying, 'LOGIN_PROVIDER_DELETED'::character varying, 'AI_CHOICE_NARROWED'::character varying])::text[]))),
     CONSTRAINT ck_privacy_journal_id_marks CHECK (id_marks IS NULL OR jsonb_typeof(id_marks) = 'object'),
     CONSTRAINT ck_privacy_journal_refs CHECK ((jsonb_typeof(refs) = 'object'::text))
 );
@@ -7249,7 +7235,7 @@ CREATE TABLE public.review (
 );
 
 CREATE VIEW public.review_subject WITH (security_invoker = true) AS
- SELECT workspace_id, id, item_id FROM public.review;
+ SELECT workspace_id, id, item_id, item_kind, kind, audience FROM public.review;
 
 REVOKE ALL ON public.review_subject FROM hephaestus_app;
 GRANT SELECT ON public.review_subject TO hephaestus_app;
@@ -8740,9 +8726,6 @@ ALTER TABLE ONLY public.passkey_credential
 ALTER TABLE ONLY public.passkey_recovery_code
     ADD CONSTRAINT "passkey_recovery_codePK" PRIMARY KEY (hash);
 
-ALTER TABLE ONLY public.person_data_reply_deletion
-    ADD CONSTRAINT "person_data_reply_deletionPK" PRIMARY KEY (id);
-
 ALTER TABLE ONLY public.person_data_request
     ADD CONSTRAINT "person_data_requestPK" PRIMARY KEY (id);
 
@@ -9157,9 +9140,6 @@ ALTER TABLE ONLY public.login_provider
 
 ALTER TABLE ONLY public.own_note
     ADD CONSTRAINT uq_own_note_account UNIQUE (account_id);
-
-ALTER TABLE ONLY public.person_data_reply_deletion
-    ADD CONSTRAINT uq_person_data_reply_deletion_request_locator UNIQUE (request_id, locator);
 
 ALTER TABLE ONLY public.provider_resource_operation
     ADD CONSTRAINT uq_provider_resource_operation_identity UNIQUE (identity_hash);
@@ -10287,6 +10267,9 @@ CREATE TRIGGER llm_record_charges AFTER INSERT ON public.llm_usage_event REFEREN
 
 CREATE TRIGGER llm_usage_event_guards_call_transition AFTER UPDATE ON public.llm_usage_event FOR EACH ROW EXECUTE FUNCTION public.guard_usage_call_transition();
 
+-- The end of a workspace deletes its memberships. A ready export of a member still holds records of that workspace.
+CREATE TRIGGER membership_export_changed AFTER DELETE ON public.membership FOR EACH ROW EXECUTE FUNCTION public.profile_export_changed();
+
 CREATE TRIGGER membership_last_left BEFORE INSERT OR UPDATE OF left_at ON public.membership FOR EACH ROW WHEN (((new.left_at IS NOT NULL) AND (new.joined_at IS NOT NULL))) EXECUTE FUNCTION public.membership_last_left();
 
 CREATE TRIGGER membership_narrows_authority AFTER DELETE OR UPDATE OF workspace_id, account_id, role, left_at ON public.membership FOR EACH ROW EXECUTE FUNCTION public.membership_narrows_authority();
@@ -11225,9 +11208,6 @@ ALTER TABLE ONLY public.oauth_state_nonce
 
 ALTER TABLE ONLY public.own_note
     ADD CONSTRAINT sfk_own_note_account FOREIGN KEY (account_id) REFERENCES public.account(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.person_data_reply_deletion
-    ADD CONSTRAINT sfk_person_data_reply_deletion_request FOREIGN KEY (request_id) REFERENCES public.person_data_request(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.person_data_request
     ADD CONSTRAINT sfk_person_data_request_administrator FOREIGN KEY (administrator_account_id) REFERENCES public.account(id) ON DELETE SET NULL;
@@ -13160,7 +13140,6 @@ ALTER TABLE public.consent_decision ADD CONSTRAINT fk_consent_decision_organizat
 
 ALTER TABLE public.person_data_request ADD CONSTRAINT fk_person_data_request_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id);
 
-ALTER TABLE public.person_data_reply_deletion ADD CONSTRAINT fk_person_data_reply_deletion_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id);
 
 ALTER TABLE public.privacy_journal ADD CONSTRAINT fk_privacy_journal_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE CASCADE;
 
@@ -15025,6 +15004,57 @@ BEGIN
     END LOOP;
 END $$;
 
+-- The answers and the versions of a Finding that name or quote a person whose erasure still runs. The erasure removes
+-- the words in several steps, so until it ends no reader gets any of them.
+CREATE VIEW reviews.leaving_words WITH (security_invoker = true) AS
+    SELECT said.workspace_id, said.check_id, said.finding_version_id
+    FROM (
+        SELECT p.workspace_id, p.check_id, CAST(NULL AS uuid) AS finding_version_id, p.provider_user_id, p.account_id
+        FROM reviews.check_person p
+        UNION ALL
+        SELECT e.workspace_id, e.check_id, e.finding_version_id, p.provider_user_id, p.account_id
+        FROM reviews.evidence e
+        JOIN reviews.evidence_person p ON p.evidence_id = e.id AND p.workspace_id = e.workspace_id
+    ) said
+    LEFT JOIN public.provider_user_view u ON u.id = said.provider_user_id
+    LEFT JOIN public.account_view a ON a.account_id = said.account_id
+    WHERE a.status IN ('DELETING', 'DELETED')
+       OR public.person_identity_erased(u.server_id, u.provider_user_key, u.provider_team_id);
+
+-- A Finding stays away as a whole, also when it explains an answer that stays away.
+CREATE VIEW reviews.leaving_finding WITH (security_invoker = true) AS
+    SELECT v.workspace_id, v.finding_id
+    FROM reviews.finding_version v
+    WHERE EXISTS (SELECT FROM reviews.leaving_words w
+            WHERE w.workspace_id = v.workspace_id AND w.finding_version_id = v.id)
+       OR EXISTS (SELECT FROM reviews.check_finding l
+            JOIN reviews.leaving_words w ON w.workspace_id = l.workspace_id AND w.check_id = l.check_id
+            WHERE l.workspace_id = v.workspace_id AND l.finding_version_id = v.id);
+
+-- What feedback needs to know of a Finding that it tells. What a person decided has no review: it belongs to the one
+-- that said the version before.
+CREATE VIEW public.finding_version_view WITH (security_invoker = true) AS
+    SELECT v.workspace_id, v.id, v.finding_id, f.item_id, v.review_id, v.recorded_at,
+           (SELECT b.review_id FROM reviews.finding_version b
+            WHERE b.workspace_id = v.workspace_id AND b.finding_id = v.finding_id AND b.number <= v.number
+              AND b.review_id IS NOT NULL ORDER BY b.number DESC LIMIT 1) AS said_review_id,
+           EXISTS (SELECT FROM reviews.leaving_finding l
+            WHERE l.workspace_id = v.workspace_id AND l.finding_id = v.finding_id) AS leaving
+    FROM reviews.finding_version v
+    JOIN reviews.finding f ON f.workspace_id = v.workspace_id AND f.id = v.finding_id;
+
+-- A Finding can name a practice as its basis and as related Learning.
+CREATE VIEW public.finding_entry_view WITH (security_invoker = true) AS
+    SELECT workspace_id, finding_version_id, learning_entry_id FROM reviews.finding_basis
+    WHERE learning_entry_id IS NOT NULL
+    UNION ALL
+    SELECT workspace_id, finding_version_id, learning_entry_id FROM reviews.finding_learning;
+
+REVOKE ALL ON reviews.leaving_words, reviews.leaving_finding, public.finding_version_view, public.finding_entry_view
+    FROM hephaestus_app;
+GRANT SELECT ON reviews.leaving_words, reviews.leaving_finding, public.finding_version_view, public.finding_entry_view
+    TO hephaestus_app;
+
 -- Feedback for one person, when the answers to one question were not met on several pieces of work.
 CREATE TABLE public.recurring_feedback (
     id uuid PRIMARY KEY,
@@ -15435,7 +15465,6 @@ REVOKE ALL ON FUNCTION public.erasure_context_events(bigint) FROM PUBLIC, hephae
 
 CREATE FUNCTION public.erasure_accounts_identities(target bigint, people bigint[], servers bigint[]) RETURNS void
 LANGUAGE sql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
-    DELETE FROM public.person_data_reply_deletion WHERE organization_id=target;
     DELETE FROM public.person_data_request WHERE organization_id=target;
     DELETE FROM public.passkey_credential WHERE account_id=ANY(people);
     DELETE FROM public.passkey_recovery_code WHERE account_id=ANY(people);
@@ -15698,7 +15727,6 @@ CREATE INDEX idx_item_connection_workspace_id_item_id_source_tool_server_id ON p
 CREATE INDEX idx_login_provider_app_id ON public.login_provider (app_id);
 CREATE INDEX idx_membership_organization_id_account_id ON public.membership (organization_id, account_id);
 CREATE INDEX idx_membership_organization_id_workspace_id ON public.membership (organization_id, workspace_id);
-CREATE INDEX idx_person_data_reply_deletion_organization_id ON public.person_data_reply_deletion (organization_id);
 CREATE INDEX idx_person_data_request_organization_id ON public.person_data_request (organization_id);
 CREATE INDEX idx_person_quiet_workspace_id_moment_id ON public.person_quiet (workspace_id, moment_id);
 CREATE INDEX idx_personal_delivery_place ON public.personal_message_delivery

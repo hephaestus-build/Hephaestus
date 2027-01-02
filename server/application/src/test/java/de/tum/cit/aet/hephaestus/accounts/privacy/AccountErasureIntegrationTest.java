@@ -83,7 +83,6 @@ import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataStoreReceipt;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonRequest;
 import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Current;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureNotice;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonCopyIdentity;
@@ -468,12 +467,14 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         long kept = linkedAccount("Same subject at another issuer", other, subject);
 
         var portable = mapper.readTree(freshAccountExport(erased));
-        assertThat(portable.path("schemaVersion").asString()).isEqualTo("3.0");
+        assertThat(portable.path("schemaVersion").asString()).isEqualTo("4.0");
         assertThat(portable.toString()).contains("OIDC").doesNotContain("Same subject at another issuer");
         var direct = Objects.requireNonNull(transactions.execute(status -> {
             ownerScope.ofJob(erased);
-            return exportRunner.render(new Current(erased), null);
+            return exportRunner.render(erased);
         }));
+        // The file lists the export that makes it, and that one was not ready yet.
+        for (var file : List.of(portable, direct)) ((ObjectNode) file.required("stores")).remove("account_export");
         PersonDataParity.sameFile(portable, direct);
 
         var preview = personData.preview(administratorId, erased, List.of());
@@ -2298,20 +2299,17 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         // Before the runner the download serialized each store's projection directly, including empty arrays.
         // Compare every field and the order of the rows against that projection on the populated inventory.
         transactions.executeWithoutResult(status -> {
-            var request = personDataSteps.preview(personData, requestId);
-            var file =
-                    mapper.createObjectNode().put("schemaVersion", "1.0").put("generatedAt", Instant.EPOCH.toString());
-            file.set("scope", mapper.valueToTree(request.scope()));
-            var expected = file.putObject("stores");
+            var request = personData.get(requestId).request();
+            var person = personData.scope(request);
+            ownerScope.ofPerson(person.accountId(), person.identities());
+            var selections = personData.selections(request);
             for (var store : TestDataOwner.contributors(catalogs)) {
-                var keys = Objects.requireNonNull(request.selections().get(store.store()));
-                var rows = PersonDataBundles.records(store, keys, request.scope());
-                expected.set(store.store(), mapper.valueToTree(rows));
+                var keys = Objects.requireNonNull(selections.get(store.store()));
+                var rows = PersonDataBundles.records(store, keys, person);
                 assertThat(export.path("stores").path(store.store()).toString())
                         .as(store.store())
                         .isEqualTo(mapper.writeValueAsString(rows));
             }
-            PersonDataParity.sameFile(file, export);
         });
         var calibration = export.path("stores").path("workflow_conversation");
         assertThat(calibration)

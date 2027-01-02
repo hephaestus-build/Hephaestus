@@ -155,7 +155,6 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             // accounts.auth (ADR 0017) — identity is user/system-scoped, not workspace-scoped.
             // Account ↔ Workspace association lives on Membership, not on these rows.
             "StoredPersonDataRequest",
-            "PersonDataReplyDeletion", // Instance-wide rights request, never a workspace endpoint
             "PrivacyJournalRow", // Instance recovery spans workspaces and must survive their deletion
             "PrivacyJournalBackupHorizonRow", // Instance-wide backup metadata
             "PrivacyJournalPruneFloorRow", // One instance row: the journal retention boundary

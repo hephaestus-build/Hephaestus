@@ -21,7 +21,7 @@ public enum RateLimit {
      */
     HOST_SESSION("host-session", Key.NETWORK, Outage.REFUSE),
     DELETE_USER("delete-user", Key.ACCOUNT, Outage.ALLOW),
-    /** The export of a person's own data and the delivery of an access request. Each one reads every store. */
+    /** The export of a person's own data, which reads every store. */
     EXPORT("export", Key.ACCOUNT, Outage.REFUSE),
     /** Questions that the mentor answers. */
     CONVERSATION_TURNS("conversation-turns", Key.ACCOUNT, Outage.REFUSE),

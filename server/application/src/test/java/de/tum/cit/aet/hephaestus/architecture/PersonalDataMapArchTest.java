@@ -81,7 +81,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "item_relation",
             // A tool, problem and repair, with the time and source revision. The workspace owns the notice.
             "notice",
-            // Erasure bookkeeping, like person_data_reply_deletion: a workspace and the ids of its connections whose
+            // Erasure bookkeeping: a workspace and the ids of its connections whose
             // login the workspace's purge erases, no account. The purge deletes it when it erases the login, and a
             // workspace's deletion removes it. Erasing it as a person's row would undo that erasure.
             "workspace_namespace_erasure_connection",
@@ -127,9 +127,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "git.repository",
             // A connection id, credential generation and deadline. No credential value or person.
             "provider_credential_pause",
-            // Slack locators of the replies that an erasure deletes, and each delete's outcome: team, DM channel and
-            // message ids and a question entry id, no words. It goes with the request's completion.
-            "person_data_reply_deletion",
             "connection_activity",
             "fx_rate",
             // One time: how far the next redelivery run reads back in the GitHub App's delivery list.

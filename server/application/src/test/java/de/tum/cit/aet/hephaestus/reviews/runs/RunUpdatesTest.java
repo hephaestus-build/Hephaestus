@@ -30,7 +30,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 @Tag("unit")
 class RunUpdatesTest {
     private final UUID run = UUID.randomUUID();
-    private final RunHistory.Reader reader = RunHistory.Reader.of(9, PersonActFixture.self(8), null, () -> true);
+    private final RunHistory.Reader reader = RunHistory.Reader.of(9, PersonActFixture.self(8), false, () -> true);
     private final ReviewRequestTransactions transactions = mock(ReviewRequestTransactions.class);
     private final RunReaders readers = mock(RunReaders.class);
     private final ReviewRunRepository runs = mock(ReviewRunRepository.class);

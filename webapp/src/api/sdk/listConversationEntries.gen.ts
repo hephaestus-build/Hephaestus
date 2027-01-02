@@ -26,6 +26,6 @@ export const listConversationEntries = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/conversation/entries",
+		url: "/workspaces/{workspaceSlug}/mentoring/conversations/{conversationId}/entries",
 		...options,
 	});

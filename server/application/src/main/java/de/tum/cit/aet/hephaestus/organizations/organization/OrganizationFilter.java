@@ -53,12 +53,11 @@ class OrganizationFilter extends OncePerRequestFilter {
         return switch (request.getMethod()) {
             case "GET" ->
                 switch (path) {
-                    case "/user", "/user/person-data-deliveries", "/identity-providers" -> true;
+                    case "/user", "/identity-providers" -> true;
                     case "/auth/login" ->
                         request.getParameter("mode") == null || "login".equals(request.getParameter("mode"));
                     default ->
                         path.matches("/user/exports/[0-9]+(/download)?")
-                                || path.matches("/user/person-data-deliveries/[a-fA-F0-9-]{36}/download")
                                 || path.matches("/(oauth2/authorization|login/oauth2/code)/[^/]+");
                 };
             case "POST" ->

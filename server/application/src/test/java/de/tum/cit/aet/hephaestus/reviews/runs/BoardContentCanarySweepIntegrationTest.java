@@ -142,9 +142,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
     private static final String UNSUBSCRIBE_TOKEN = "canary-unsubscribe-token";
 
     private static final String OWN_EXPORT = "/user/exports/{id}/download";
-    private static final String OWN_DELIVERY = "/user/person-data-deliveries/{id}/download";
-    /** The person's own copies of their data: their export and an access request's delivery (ADR 0164). */
-    private static final Set<String> OWN_COPIES = Set.of(OWN_EXPORT, OWN_DELIVERY);
 
     private static final Pattern VARIABLE = Pattern.compile("\\{\\*?(\\w+)}");
     private static final String INSTANCE_ADMIN = "hasAuthority('app_admin')";
@@ -193,16 +190,15 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
      * sender's session holds the board's marker, so a route that asks another person's session leaks it.
      */
     private static final Set<String> OWN_SESSION = Set.of(
-            W + "/conversation",
-            W + "/conversation/entries",
-            W + "/conversation/entries/{entryId}/thread",
-            W + "/conversation/events",
-            W + "/conversations",
-            W + "/conversations/search",
+            W + "/mentoring/conversations/{conversationId}",
+            W + "/mentoring/conversations/{conversationId}/entries",
+            W + "/mentoring/entries/{entryId}/thread",
+            W + "/mentoring/conversations/{conversationId}/events",
+            W + "/mentoring/conversations",
+            W + "/mentoring/messages",
             W + "/activity",
             W + "/notes");
 
-    private static final String OWN_EVIDENCE = W + "/practices/checks/{checkId}/evidence/{piece}";
     /**
      * GET routes that the sweep does not probe, by path below the API prefix, with the reason. A route that serves review
      * content is never listed for convenience: it is probed.
@@ -304,10 +300,10 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
     private static final Map<String, String> NO_REVIEW_CONTENT = Map.ofEntries(
             Map.entry(W + "/my-reviews", "Item and review references, status and time only. No check or feedback."),
             Map.entry(
-                    W + "/my-reviews/{review}/runs/{run}/events",
+                    W + "/runs/{run}/events",
                     "These reviews predate the runtime. None has a pin for an event read. ReviewRuntimeIntegrationTest covers the owner read."),
             Map.entry(
-                    W + "/my-reviews/{review}/runs/{run}/steps/{path}",
+                    W + "/runs/{run}/steps/{path}",
                     "No review here has a retained runtime step. ReviewRuntimeIntegrationTest opens a retained step as its owner."),
             Map.entry(
                     "/.well-known/hephaestus-provenance-keys.json",
@@ -331,9 +327,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     "/user/host-pairings/{pairingId}",
                     "HostPairingRequestDTO: the host kind, the device label, the times and three codes."),
             Map.entry("/user/identities", "IdentityViewDTO: the account's provider identities."),
-            Map.entry(
-                    "/user/person-data-deliveries",
-                    "PersonDataDeliveryDTO: a delivery's id and times; the download is probed apart."),
             Map.entry("/user/notification-preferences", "NotificationPreferencesDTO: flags."),
             Map.entry("/user/passkeys", "PasskeyStatusDTO: passkey labels and times."),
             Map.entry("/user/profile", "The account holder writes their preferences and note."),
@@ -347,16 +340,16 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry("/workspaces", "WorkspaceListItemDTO: workspace metadata."),
             Map.entry(W, "WorkspaceDTO: workspace metadata and feature flags."),
             Map.entry(
-                    W + "/conversation",
+                    W + "/mentoring/conversations/{conversationId}",
                     "The caller's own Personal session, addressed by their account. No session runs here."),
             Map.entry(
-                    W + "/conversation/entries",
+                    W + "/mentoring/conversations/{conversationId}/entries",
                     "The caller's own Personal session, addressed by their account. No session runs here."),
             Map.entry(
-                    W + "/conversation/events",
+                    W + "/mentoring/conversations/{conversationId}/events",
                     "The caller's own Personal session, addressed by their account. No session runs here."),
             Map.entry(
-                    W + "/conversations",
+                    W + "/mentoring/conversations",
                     "The caller's own Personal session, addressed by their account. No session runs here."),
             Map.entry(
                     W + "/activity",
@@ -436,8 +429,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
      * The page of a run of a person's own review, and the signal that the run changed. The signal carries no text, so
      * the answer itself is its control.
      */
-    private static final Set<String> OWN_RUN_ROUTES =
-            Set.of(W + "/my-reviews/{review}/runs/{run}/live", W + "/my-reviews/{review}/runs/{run}/page");
+    private static final Set<String> OWN_RUN_ROUTES = Set.of(W + "/runs/{run}/live", W + "/runs/{run}/page");
 
     private static final String STANDING_RUN = "(standing run)";
 
@@ -726,11 +718,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             if (names.contains("run"))
                 for (Reader reader : Reader.values())
                     probes.add(new Probe(reader + STANDING_RUN, reader, seeded.standingRunValues(reader)));
-            if (route.path().equals(OWN_EVIDENCE)) {
-                var standing = seeded.values(Reader.PLAIN);
-                standing.put("checkId", seeded.standingCheck().toString());
-                probes.add(new Probe("PLAIN(standing)", Reader.PLAIN, standing));
-            }
             // A feedback ID names one destination: a route that reads only practice-page feedback
             // takes the plain member's practice-page piece as its control.
             if (names.contains("feedbackId"))
@@ -785,7 +772,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     }
                 }
                 // The export id of the member decides whose copy a probe reads, not only the reader.
-                boolean ownCopy = probe.label().equals(probe.reader().name()) && OWN_COPIES.contains(route.path());
+                boolean ownCopy = probe.label().equals(probe.reader().name()) && OWN_EXPORT.equals(route.path());
                 if (board) {
                     if (probe.reader() == Reader.MEMBER
                             && (BOARD_ROUTES.contains(route.path()) || OWN_SESSION.contains(route.path()) || ownCopy))
@@ -905,8 +892,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     .isEmpty();
             softly.assertThat(ownSeen)
                     .as("only the former member's own export holds the version they sent")
-                    .contains(OWN_EXPORT)
-                    .isSubsetOf(OWN_COPIES);
+                    .containsExactly(OWN_EXPORT);
             softly.assertThat(selectionSeen).containsExactlyInAnyOrderElementsOf(CONTENT_ROUTES);
             softly.assertThat(submissionSeen).containsExactlyInAnyOrderElementsOf(WORK_ROUTES);
             softly.assertThat(boardSeen)
@@ -1102,11 +1088,9 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map<Reader, Long> accounts,
             Map<String, String> shared,
             Map<Reader, String> exports,
-            Map<Reader, String> deliveries,
             Map<Reader, String> trials,
             Map<String, String> twin,
             Map<String, String> twinPage,
-            UUID standingCheck,
             Map<String, String> standingRun,
             Set<String> boardIds,
             String boardKey) {
@@ -1137,6 +1121,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     "version",
                     "practiceVersion")) sample.put(name, uuid);
             sample.put("workflow", "s");
+            sample.put("conversationId", "main");
             sample.put("token", UNSUBSCRIBE_TOKEN);
             sample.put("query", "words");
             sample.put("itemId", "1");
@@ -1171,7 +1156,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             var values = new LinkedHashMap<>(shared);
             values.put("token", UNSUBSCRIBE_TOKEN);
             values.put("id", Objects.requireNonNull(exports.get(reader)));
-            values.put("id:UUID", Objects.requireNonNull(deliveries.get(reader)));
+            values.put("conversationId", "main");
             values.put("testId", Objects.requireNonNull(trials.get(reader)));
             // The key is on the board: who did not open it does not have it.
             values.put(
@@ -1217,7 +1202,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         Map<String, String> memberExportValues(Reader reader) {
             var values = values(reader);
             values.put("id", Objects.requireNonNull(exports.get(Reader.MEMBER)));
-            values.put("id:UUID", Objects.requireNonNull(deliveries.get(Reader.MEMBER)));
             return values;
         }
     }
@@ -1311,11 +1295,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             trials.put(reader, UUID.randomUUID().toString());
         Map<Reader, String> readyExports = new EnumMap<>(Reader.class);
         readers.forEach((reader, account) -> readyExports.put(reader, Long.toString(readyExport(account))));
-        Map<Reader, String> deliveries = new EnumMap<>(Reader.class);
-        long operator = Objects.requireNonNull(accounts.save(AccountFixtures.organizationAdmin("Delivering admin"))
-                .getId());
-        readers.forEach((reader, account) ->
-                deliveries.put(reader, delivery(operator, account).toString()));
         // A pending pairing request, so every reader probes the request read with an id that exists.
         UUID pairing = UUID.randomUUID();
         jdbc.update(
@@ -1367,11 +1346,9 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                 readers,
                 shared,
                 readyExports,
-                deliveries,
                 trials,
                 twinIds,
                 Map.of("feedbackId", twinFeedback.toString()),
-                standing.checkId(),
                 standing.run(),
                 Set.of(review.checkId().toString(), review.problemId().toString()),
                 review.sourceKey().toString());
@@ -1575,10 +1552,10 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         data.commentAt(checks.findById(id).orElseThrow(), Instant.now());
         var run = Map.of(
                 "review", review.toString(), "run", runOf(id, plain, TWIN).id().toString());
-        return new Standing(Objects.requireNonNull(snapshot.label().url()), id, connectionId, run);
+        return new Standing(Objects.requireNonNull(snapshot.label().url()), connectionId, run);
     }
 
-    private record Standing(String url, UUID checkId, long connectionId, Map<String, String> run) {}
+    private record Standing(String url, long connectionId, Map<String, String> run) {}
 
     private void identity(long account) {
         int rows = jdbc.update(
@@ -1667,30 +1644,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         var admin = new Account("Instance admin");
         admin.setAppRole(Account.AppRole.APP_ADMIN);
         return Objects.requireNonNull(accounts.save(admin).getId());
-    }
-
-    /** The account's records, previewed and delivered by an organization admin, so each reader probes their own. */
-    private UUID delivery(long admin, long account) {
-        var preview = Objects.requireNonNull(client.post()
-                .uri("/admin/person-data/preview")
-                .headers(headers -> headers.setBearerAuth("mock-jwt-organization-admin-" + admin))
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("accountId", account, "identities", List.of()))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(JsonNode.class)
-                .returnResult()
-                .getResponseBody());
-        UUID request = UUID.fromString(preview.path("id").asString());
-        client.post()
-                .uri("/admin/person-data/{id}/delivery", request)
-                .headers(headers -> headers.setBearerAuth("mock-jwt-organization-admin-" + admin))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(Void.class);
-        return request;
     }
 
     /** A ready data export of the account, so each reader probes the download of their own. */

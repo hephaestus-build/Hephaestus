@@ -33,7 +33,7 @@ describe("practice feedback in the settings", () => {
 			const writes: unknown[] = [];
 			server.use(
 				http.get("*/user/settings", () => HttpResponse.json(settings)),
-				http.post<PathParams, UpdateUserSettings>("*/user/settings", async ({ request }) => {
+				http.patch<PathParams, UpdateUserSettings>("*/user/settings", async ({ request }) => {
 					writes.push(await request.json());
 					await response.promise;
 					settings = { ...settings, practiceFeedbackDeliveryEnabled: checked };
@@ -77,7 +77,7 @@ describe("practice feedback in the settings", () => {
 		const writes: UpdateUserSettings[] = [];
 		server.use(
 			http.get("*/user/settings", () => HttpResponse.json(settings)),
-			http.post<PathParams, UpdateUserSettings>("*/user/settings", async ({ request }) => {
+			http.patch<PathParams, UpdateUserSettings>("*/user/settings", async ({ request }) => {
 				const write = await request.json();
 				writes.push(write);
 				await response.promise;

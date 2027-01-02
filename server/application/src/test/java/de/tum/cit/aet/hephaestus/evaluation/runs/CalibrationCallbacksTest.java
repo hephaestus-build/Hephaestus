@@ -87,12 +87,9 @@ class CalibrationCallbacksTest {
                 List.of(),
                 List.of(),
                 List.of(),
-                List.of(),
-                List.of(),
                 null,
                 "",
                 saved,
-                null,
                 List.of(),
                 "8");
         when(operations.inspect(3, 7, run, null)).thenReturn(report);

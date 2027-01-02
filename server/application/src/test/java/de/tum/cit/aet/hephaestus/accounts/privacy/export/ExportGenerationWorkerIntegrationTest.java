@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.AccountOwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.auth.AccountPurger;
 import de.tum.cit.aet.hephaestus.platform.privacy.ExportRunner;
 import de.tum.cit.aet.hephaestus.platform.privacy.PrivacyJobMetrics;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Current;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -159,7 +158,7 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
         long exportId = seedExport(accountId);
         var registry = new SimpleMeterRegistry();
         var failing = mock(ExportRunner.class);
-        when(failing.render(new Current(accountId), null)).thenThrow(new IllegalStateException("assembly broke"));
+        when(failing.render(accountId)).thenThrow(new IllegalStateException("assembly broke"));
         var rolledBack = new CompletableFuture<Void>();
         var successorAssembling = new CompletableFuture<Void>();
         var release = new CompletableFuture<Void>();
@@ -177,7 +176,7 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
             }
         };
         var succeeding = mock(ExportRunner.class);
-        when(succeeding.render(new Current(accountId), null)).thenAnswer(invocation -> {
+        when(succeeding.render(accountId)).thenAnswer(invocation -> {
             successorAssembling.complete(null);
             release.get(30, TimeUnit.SECONDS);
             return objectMapper.createObjectNode();
@@ -221,7 +220,7 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
         var assemblyStarted = new CompletableFuture<Void>();
         var resume = new CompletableFuture<Void>();
         var assembler = mock(ExportRunner.class);
-        when(assembler.render(new Current(accountId), null)).thenReturn(objectMapper.createObjectNode());
+        when(assembler.render(accountId)).thenReturn(objectMapper.createObjectNode());
         var beforeLock = mock(AccountRepository.class);
         when(beforeLock.findById(accountId)).thenAnswer(invocation -> {
             var account = accountRepository.findById(accountId);
@@ -266,7 +265,7 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
         var assembling = new CompletableFuture<Void>();
         var release = new CompletableFuture<Void>();
         var assembler = mock(ExportRunner.class);
-        when(assembler.render(new Current(accountId), null)).thenReturn(objectMapper.createObjectNode());
+        when(assembler.render(accountId)).thenReturn(objectMapper.createObjectNode());
         var beforeLock = mock(AccountRepository.class);
         when(beforeLock.findById(accountId)).thenAnswer(invocation -> {
             var account = accountRepository.findById(accountId);
@@ -294,7 +293,7 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
                 accountRepository.save(new Account("Failed export subject")).getId());
         Long exportId = seedExport(accountId);
         ExportRunner assembler = mock(ExportRunner.class);
-        when(assembler.render(new Current(accountId), null)).thenAnswer(invocation -> {
+        when(assembler.render(accountId)).thenAnswer(invocation -> {
             fixtureRows.execute("SELECT 1 / 0");
             throw new AssertionError("PostgreSQL must abort the transaction");
         });
@@ -311,7 +310,7 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
                 .getId());
         Long exportId = seedExport(accountId);
         ExportRunner assembler = mock(ExportRunner.class);
-        when(assembler.render(new Current(accountId), null)).thenAnswer(invocation -> {
+        when(assembler.render(accountId)).thenAnswer(invocation -> {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void beforeCommit(boolean readOnly) {

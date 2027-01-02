@@ -24,6 +24,6 @@ export const deleteConversationEntry = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/conversation/entries/{entryId}",
+		url: "/workspaces/{workspaceSlug}/mentoring/entries/{entryId}",
 		...options,
 	});

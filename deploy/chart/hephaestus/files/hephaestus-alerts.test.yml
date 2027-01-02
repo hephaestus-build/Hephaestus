@@ -421,10 +421,10 @@ tests:
   - name: a reply delete blocked by a missing credential key for an hour fires
     interval: 5m
     input_series:
-      - series: 'person_data_slack_reply_deletes_blocked{job="hephaestus",code="credential_key_missing"}'
-        values: "0 1x20"
-      - series: 'person_data_slack_reply_deletes_blocked{job="hephaestus",code="restore_hold"}'
-        values: "1x20"
+      - series: 'person_data_slack_reply_deletes_total{job="hephaestus",outcome="transient",code="credential_key_missing"}'
+        values: "0 0+1x20"
+      - series: 'person_data_slack_reply_deletes_total{job="hephaestus",outcome="transient",code="restore_hold"}'
+        values: "0+1x20"
     alert_rule_test:
       - eval_time: 30m
         alertname: HephaestusSlackCredentialKeyMissing
@@ -2705,9 +2705,9 @@ tests:
         values: "0+100x80"
       - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",uri="/api/workspaces",status="200",le="2.0"}'
         values: "0+100x80"
-      - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",uri="/api/workspaces/{workspaceSlug}/conversation/events",status="200",le="+Inf"}'
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",uri="/api/workspaces/{workspaceSlug}/mentoring/conversations/{conversationId}/events",status="200",le="+Inf"}'
         values: "0+100x80"
-      - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",uri="/api/workspaces/{workspaceSlug}/conversation/events",status="200",le="2.0"}'
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",uri="/api/workspaces/{workspaceSlug}/mentoring/conversations/{conversationId}/events",status="200",le="2.0"}'
         values: "0x80"
       - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",uri="/api/user/exports/{id}/download",status="200",le="+Inf"}'
         values: "0+100x80"

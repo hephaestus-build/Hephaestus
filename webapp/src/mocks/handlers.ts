@@ -238,8 +238,6 @@ export const handlers = [
 		exportPolls.delete(String(exportPending.id));
 		return HttpResponse.json({ id: exportPending.id, status: "PENDING" }, { status: 202 });
 	}),
-	// Records delivered for an access request: none by default, so no story or test inherits one.
-	http.get("*/user/person-data-deliveries", () => HttpResponse.json([])),
 	http.get("*/user/exports/:id/download", () =>
 		HttpResponse.json(
 			{ account: currentUser, exportedAt: "2026-05-29T10:00:05Z" },

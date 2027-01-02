@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.context.actions.outbox.AgentActions;
 import de.tum.cit.aet.hephaestus.context.actions.outbox.LaneAction;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureReplyOutcome;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureReplyRemovals;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.RunningActions;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Duration;
@@ -16,7 +17,6 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -31,22 +31,32 @@ class ErasedSlackReplies implements ErasureReplyRemovals {
     private final AgentActions actions;
     private final ActionRevisions revisions;
     private final SlackReplyRemovals posts;
+    private final RunningActions running;
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public Map<UUID, ErasureReplyOutcome> remove(long workspaceId, List<Reply> replies, Duration limit) {
-        var byKey = new LinkedHashMap<String, List<Reply>>();
-        for (var reply : replies)
-            byKey.computeIfAbsent(
-                            SlackReplyRemovals.replyKey(SlackReplyDeletion.questionOf(reply.locator())),
-                            _ -> new ArrayList<>())
-                    .add(reply);
+    public Map<String, ErasureReplyOutcome> remove(
+            long workspaceId, List<String> locators, Instant since, Duration limit) {
+        var byKey = new LinkedHashMap<String, List<String>>();
+        for (String locator : locators)
+            byKey.computeIfAbsent(key(locator), _ -> new ArrayList<>()).add(locator);
         if (byKey.isEmpty()) return Map.of();
         revisions.lockByKeys(workspaceId, byKey.keySet());
         var found = actions.byKeys(workspaceId, byKey.keySet());
-        var outcomes = new HashMap<UUID, ErasureReplyOutcome>();
-        byKey.forEach((key, open) -> remove(workspaceId, open, limit, found.get(key), outcomes));
+        var outcomes = new HashMap<String, ErasureReplyOutcome>();
+        byKey.forEach((key, open) -> remove(workspaceId, open, since, limit, found.get(key), outcomes));
         return outcomes;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean anyRunning(List<String> locators) {
+        return running.anyRunningByKey(
+                locators.stream().map(ErasedSlackReplies::key).toList());
+    }
+
+    private static String key(String locator) {
+        return SlackReplyRemovals.replyKey(SlackReplyDeletion.questionOf(locator));
     }
 
     /**
@@ -55,29 +65,30 @@ class ErasedSlackReplies implements ErasureReplyRemovals {
      */
     private void remove(
             long workspaceId,
-            List<Reply> open,
+            List<String> open,
+            Instant since,
             Duration limit,
             @Nullable LaneAction action,
-            Map<UUID, ErasureReplyOutcome> outcomes) {
-        var next = open.getFirst();
+            Map<String, ErasureReplyOutcome> outcomes) {
+        String next = open.getFirst();
         if (action != null && action.stopReason() == null) return;
         if (action != null) {
             var outcome = outcome(action);
             // A deleted message is gone for every erasure. Any other end answers only a request before it.
             if (outcome.removed()) {
-                open.forEach(reply -> outcomes.put(reply.id(), outcome));
+                open.forEach(locator -> outcomes.put(locator, outcome));
                 return;
             }
-            if (!action.createdAt().isBefore(next.recordedAt())) {
-                outcomes.put(next.id(), outcome);
+            if (!action.createdAt().isBefore(since)) {
+                outcomes.put(next, outcome);
                 if (open.size() == 1) return;
                 next = open.get(1);
             }
         }
         posts.eraseReply(
                 workspaceId,
-                SlackReplyDeletion.questionOf(next.locator()),
-                next.locator(),
+                SlackReplyDeletion.questionOf(next),
+                next,
                 Instant.now().plus(limit));
     }
 

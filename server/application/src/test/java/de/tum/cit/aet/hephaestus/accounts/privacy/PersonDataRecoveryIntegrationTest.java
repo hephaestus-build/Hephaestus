@@ -66,7 +66,6 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredCollectionErasures
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredMemberships;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredNamespaceErasures;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredNotificationPreferences;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredPeople;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredRepositoryRemovals;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredSessionDeletions;
@@ -100,7 +99,6 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -120,7 +118,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -1007,27 +1004,15 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    /** The replayed facts about a person whose stopped erasure froze a Slack reply with no delete outcome. */
-    enum ReplyFacts {
-        /** #5979 R3: a resolution alone, often the admission's, does not cover a reply that no delete settled. */
-        RESOLUTION,
-        /** #5979 R2: the original timeline passed the reply gate after the recovery point. */
-        RESOLUTION_AND_SETTLED,
-        /** #5979 R4: no fact names the person. */
-        NONE,
-        /** #5979 R2, the common restore: the admission predates the recovery point, so only the settled fact replays. */
-        SETTLED
-    }
-
     /**
      * A reply that recovery's rebuild finds and freezes for deletion needs no confirmation, as in Resume (#5865): the
-     * found check leaves it out, so the erasure resumes. Recovery runs no outbox and never waits. It settles the reply
-     * only on a replayed fact that the original timeline passed the reply gate; otherwise the request waits for an
-     * administrator, and startup goes on (#5979). The gate's reply row shows that the erasure resumed.
+     * found check leaves it out, so the erasure resumes. Recovery runs no outbox, so it erases the stores, leaves the
+     * request erasing with its hold, and startup goes on. A decision of the administrator changes nothing, because
+     * Hephaestus can still delete the reply.
      */
     @ParameterizedTest
-    @EnumSource(ReplyFacts.class)
-    void shouldResumeAStoppedErasureWithAFrozenReplyThroughTheReplyGate(ReplyFacts facts) throws Exception {
+    @ValueSource(booleans = {false, true})
+    void shouldResumeAStoppedErasureWithAFrozenReplyAndLeaveItsDeleteToTheServer(boolean resolution) throws Exception {
         long workspace = Objects.requireNonNull(workspace("recovery-replies").getId());
         String locator = "slack:T0RECOVERY/C0REPLIES/1700000000.000100?question=" + UUID.randomUUID();
         var store = new GrowingStore();
@@ -1036,63 +1021,29 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         store.add("before admission", null);
         var stopped = stoppedErasure(service, "FAILED", "STORE_ERASURE_FAILED");
         replies.add(workspace, locator);
-        String resolution = """
-                {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":true}}""".formatted(stopped.person());
-        // As the live gate writes it: the account, the identities of the request's scope and the reply's digest.
-        String settled = """
-                {"kind":"SLACK_REPLIES_SETTLED","refs":{"accountId":%d,"identities":[
-                 {"providerType":"GITHUB","serverId":%d,"subject":"%s"}],"replyDigests":["%s"]}}""".formatted(
-                        stopped.person(),
-                        githubProvider(),
-                        stopped.subject(),
-                        PersonDataReplyDeletions.digest(workspace, locator));
         // A request that the restore holds as unfinished resumes in the unnamed loop; otherwise the account's admission
-        // resumes it. The loop takes only a request admitted at or before the restore point, so NONE and SETTLED
-        // restore
-        // to now, and the settled fact alone separates their outcomes.
-        if (facts == ReplyFacts.NONE || facts == ReplyFacts.SETTLED) resumable.add(stopped.request());
-        Path manifest = switch (facts) {
-            case RESOLUTION -> factsManifest(stopped.administrator(), resolution);
-            case RESOLUTION_AND_SETTLED -> factsManifest(stopped.administrator(), resolution, settled);
-            case NONE -> noFacts();
-            case SETTLED ->
-                manifest("""
-                        {"version":1,"restorePoint":"%s","noLaterFacts":false,"administratorAccountIds":{"ORG_ID":%d},
-                         "facts":[%s]}
-                        """.formatted(Instant.now().truncatedTo(ChronoUnit.MICROS), stopped.administrator(), settled));
-        };
+        // resumes it.
+        if (!resolution) resumable.add(stopped.request());
 
-        var events = recover(manifest, service);
+        var events = recover(
+                resolution ? factsManifest(stopped.administrator(), """
+                                {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":true}}""".formatted(stopped.person())) : noFacts(),
+                service);
 
-        var recorded = fixtureRows.queryForList(
-                "SELECT outcome, resolved_at FROM person_data_reply_deletion WHERE request_id = ? AND locator = ?",
-                stopped.request(),
-                locator);
-        if (facts == ReplyFacts.RESOLUTION_AND_SETTLED || facts == ReplyFacts.SETTLED) {
-            assertThat(replies.erased()).hasSize(1);
-            assertThat(recorded).as("a completed erasure forgets its replies").isEmpty();
-            assertStopped(stopped, "COMPLETE", null, false);
-            assertThat(waitingForAdministrator(events)).isEqualTo(0);
-        } else {
-            assertThat(replies.erased()).isEmpty();
-            assertThat(recorded)
-                    .as("the reply gate ran, so the found check let the erasure resume")
-                    .singleElement()
-                    .satisfies(reply -> {
-                        assertThat(reply.get("outcome")).isNull();
-                        assertThat(reply.get("resolved_at")).isNull();
-                    });
-            assertStopped(stopped, "FAILED", RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR, true);
-            assertThat(waitingForAdministrator(events)).isEqualTo(1);
-        }
+        assertThat(replies.erased()).hasSize(1);
+        assertStopped(stopped, "ERASING", null, true);
+        assertThat(service.get(stopped.request()).request().getWaitingFor())
+                .isEqualTo(PersonDataRequest.WaitingFor.SLACK_REPLY_DELETION);
+        assertThat(waitingForAdministrator(events)).isEqualTo(0);
+        assertThat(unfinished(events)).isEqualTo(1);
     }
 
     /**
      * #5979 R1: recovery admits an account whose erasure started after the recovery point, and freezes its reply. The
-     * admission's resolution does not cover a reply that Hephaestus deletes, so the request waits for an administrator.
+     * request then waits for the server, which deletes the reply.
      */
     @Test
-    void shouldWaitForAnAdministratorWhenRecoveryAdmitsAnAccountWithAReplyThatNoDeleteSettled() throws Exception {
+    void shouldLeaveTheReplyOfAnAccountThatRecoveryAdmitsToTheServer() throws Exception {
         long workspace =
                 Objects.requireNonNull(workspace("recovery-admitted-replies").getId());
         String locator = "slack:T0RECOVERY/C0ADMITTED/1700000000.000200?question=" + UUID.randomUUID();
@@ -1113,25 +1064,19 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 UUID.class,
                 Long.toString(person));
         var waiting = service.get(Objects.requireNonNull(request)).request();
-        assertThat(waiting.getState()).isEqualTo(PersonDataRequest.State.FAILED);
-        assertThat(waiting.getFailureCode()).isEqualTo(RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR);
-        assertThat(replies.erased()).isEmpty();
-        assertThat(fixtureRows.queryForList(
-                        "SELECT resolved_at FROM person_data_reply_deletion WHERE request_id = ?",
-                        Timestamp.class,
-                        request))
-                .containsExactly((Timestamp) null);
-        assertThat(waitingForAdministrator(events)).isEqualTo(1);
+        assertThat(waiting.getState()).isEqualTo(PersonDataRequest.State.ERASING);
+        assertThat(waiting.getWaitingFor()).isEqualTo(PersonDataRequest.WaitingFor.SLACK_REPLY_DELETION);
+        assertThat(replies.erased()).hasSize(1);
+        assertThat(waitingForAdministrator(events)).isEqualTo(0);
+        assertThat(unfinished(events)).isEqualTo(1);
     }
 
     /**
-     * #5979 R11: a person without an account whose erasure freezes a reply. Without a settled fact the request waits for
-     * an administrator and startup goes on, with one request for the identities. A settled fact matches the identities
-     * that this restore knows, so an identity of an unknown provider in either fact changes nothing.
+     * #5979 R11: a person without an account whose erasure freezes a reply. The request waits for the server to delete it
+     * and startup goes on, with one request for the identities.
      */
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldSettleOrHoldAReplyOfAPersonWithoutAnAccount(boolean settledFact) throws Exception {
+    @Test
+    void shouldLeaveTheReplyOfAPersonWithoutAnAccountToTheServer() throws Exception {
         long workspace =
                 Objects.requireNonNull(workspace("recovery-identity-replies").getId());
         String locator = "slack:T0RECOVERY/C0IDENTITY/1700000000.000300?question=" + UUID.randomUUID();
@@ -1148,36 +1093,27 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 [{"providerType":"GITHUB","serverId":%d,"subject":"%s"}]""".formatted(githubProvider(), subject);
         String person = """
                 {"kind":"PERSON_ERASED","refs":{"identities":%s,"externalCopiesRemoved":true}}""".formatted(identities);
-        String settled = """
-                {"kind":"SLACK_REPLIES_SETTLED","refs":{"identities":%s,"replyDigests":["%s"]}}""".formatted(identities, PersonDataReplyDeletions.digest(workspace, locator));
 
-        var events = recover(
-                settledFact ? factsManifest(administratorId, person, settled) : factsManifest(administratorId, person),
-                service);
+        var events = recover(factsManifest(administratorId, person), service);
 
         var requests = fixtureRows.queryForList(
-                "SELECT state, failure_code FROM person_data_request WHERE administrator_account_id = ?",
+                "SELECT state, waiting_for FROM person_data_request WHERE administrator_account_id = ?",
                 administratorId);
         assertThat(requests)
                 .as("one request for the identities, and no second admission")
                 .hasSize(1);
-        if (settledFact) {
-            assertThat(requests.getFirst().get("state")).isEqualTo("COMPLETE");
-            assertThat(replies.erased()).hasSize(1);
-            assertThat(waitingForAdministrator(events)).isEqualTo(0);
-        } else {
-            assertThat(requests.getFirst().get("state")).isEqualTo("FAILED");
-            assertThat(requests.getFirst().get("failure_code"))
-                    .isEqualTo(RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR);
-            assertThat(replies.erased()).isEmpty();
-            assertThat(waitingForAdministrator(events)).isEqualTo(1);
-        }
+        assertThat(requests.getFirst())
+                .containsEntry("state", "ERASING")
+                .containsEntry("waiting_for", "SLACK_REPLY_DELETION");
+        assertThat(replies.erased()).hasSize(1);
+        assertThat(waitingForAdministrator(events)).isEqualTo(0);
+        assertThat(unfinished(events)).isEqualTo(1);
     }
 
     /**
-     * #5979: a person without an account is erased twice, the second time with one more identity, and neither erasure
-     * has a settled fact. The first request waits for an administrator and holds only the first identity, so recovery
-     * erases the added identity in a request of its own, and startup goes on. The facts carry their journal times, so
+     * #5979: a person without an account is erased twice, the second time with one more identity. The first request waits
+     * for the delete of a reply and holds only the first identity, so recovery erases the added identity in a request of
+     * its own, and startup goes on. The facts carry their journal times, so
      * they replay in that order; recent times stay above the shared database's prune floor.
      */
     @Test
@@ -1207,15 +1143,15 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         var events = recover(factsManifest(administratorId, once, again), service);
 
         var requests = fixtureRows.queryForList(
-                "SELECT id, state, failure_code FROM person_data_request WHERE administrator_account_id = ?"
+                "SELECT id, state, waiting_for FROM person_data_request WHERE administrator_account_id = ?"
                         + " ORDER BY created_at",
                 administratorId);
         assertThat(requests)
                 .as("the waiting request, and one request for the added identity")
                 .hasSize(2);
         assertThat(requests)
-                .extracting(request -> request.get("state"), request -> request.get("failure_code"))
-                .containsOnly(tuple("FAILED", RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR));
+                .extracting(request -> request.get("state"), request -> request.get("waiting_for"))
+                .containsOnly(tuple("ERASING", "SLACK_REPLY_DELETION"));
         var holders = fixtureRows.queryForList("""
                 SELECT provider_user_key, active_request_id FROM identity_restriction
                 WHERE server_id = ? AND provider_user_key IN (?, ?) AND provider_team_id = '' AND kind = 'ERASED'
@@ -1226,132 +1162,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(
                         tuple(first, requests.get(0).get("id")),
                         tuple(added, requests.get(1).get("id")));
-        assertThat(waitingForAdministrator(events))
+        assertThat(unfinished(events))
                 .as("each waiting request counts once, also when two facts name it")
                 .isEqualTo(2);
-    }
-
-    /**
-     * #5979: a settled fact covers only the replies that it names. Account A's first erasure settled its reply. A second
-     * erasure of A added an identity that A does not link, and its reply gate never passed. Recovery completes A with the
-     * settled fact, but no fact names the added identity's reply, so its request waits for an administrator.
-     */
-    @Test
-    void shouldNotSettleTheReplyOfALaterErasureWithAnEarlierErasuresSettledFact() throws Exception {
-        long workspace =
-                Objects.requireNonNull(workspace("recovery-settled-scope").getId());
-        String accountReply = "slack:T0RECOVERY/C0SCOPE/1700000000.000600?question=" + UUID.randomUUID();
-        String addedReply = "slack:T0RECOVERY/C0SCOPE/1700000000.000700?question=" + UUID.randomUUID();
-        var replies = new FrozenReplies();
-        var service = advisedService(TestDataOwner.registry(new GrowingStore(), replies), (kind, refs) -> {});
-        var administrator = new Account("Recovery administrator");
-        administrator.setOrganizationAdmin(true);
-        long administratorId =
-                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
-        long person = account("Person erased again with an added identity");
-        long provider = githubProvider();
-        String added = Long.toString(9_000_000 + person % 1_000_000);
-        replies.addFor(workspace, accountReply, scope -> Objects.equals(scope.accountId(), person));
-        replies.addFor(
-                workspace,
-                addedReply,
-                scope -> scope.identities().stream()
-                        .anyMatch(identity -> identity.subject().equals(added)));
-        Instant now = Instant.now();
-        String first = """
-                {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":false},
-                 "recordedAt":"%s"}""".formatted(person, now.minusSeconds(180));
-        String settled =
-                """
-                {"kind":"SLACK_REPLIES_SETTLED","refs":{"accountId":%d,"identities":[],"replyDigests":["%s"]},
-                 "recordedAt":"%s"}""".formatted(person, PersonDataReplyDeletions.digest(workspace, accountReply), now.minusSeconds(120));
-        String again = """
-                {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[
-                 {"providerType":"GITHUB","serverId":%d,"subject":"%s"}],
-                 "externalCopiesRemoved":false},"recordedAt":"%s"}""".formatted(person, provider, added, now.minusSeconds(60));
-
-        var events = recover(factsManifest(administratorId, first, settled, again), service);
-
-        // A completed request keeps no scope, so the account's erasure shows as no unfinished request and an erased
-        // account reply. This test registers no account store, so the account itself stays DELETING.
-        assertThat(fixtureRows.queryForObject(
-                        "SELECT count(*) FROM person_data_request WHERE (scope_json::jsonb)->>'accountId' = ?",
-                        Long.class,
-                        Long.toString(person)))
-                .as("the account's erasure completes with its settled fact")
-                .isZero();
-        UUID holder = fixtureRows.queryForObject("""
-                SELECT active_request_id FROM identity_restriction
-                WHERE server_id = ? AND provider_user_key = ? AND provider_team_id = '' AND kind = 'ERASED'
-                """, UUID.class, provider, added);
-        assertThat(holder)
-                .as("the added identity stays held by its waiting request")
-                .isNotNull();
-        var waiting =
-                fixtureRows.queryForMap("SELECT state, failure_code FROM person_data_request WHERE id = ?", holder);
-        assertThat(waiting.get("state")).isEqualTo("FAILED");
-        assertThat(waiting.get("failure_code")).isEqualTo(RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR);
-        var reply = fixtureRows.queryForMap(
-                "SELECT outcome, resolved_at FROM person_data_reply_deletion WHERE request_id = ? AND locator = ?",
-                holder,
-                addedReply);
-        assertThat(reply.get("outcome")).as("no delete ran").isNull();
-        assertThat(reply.get("resolved_at"))
-                .as("nothing settled the added identity's reply")
-                .isNull();
-        assertThat(replies.erased())
-                .extracting(row -> row.columns().get("locator"))
-                .containsExactly(accountReply);
-        assertThat(waitingForAdministrator(events)).isEqualTo(1);
-    }
-
-    /**
-     * #5979: the restore holds two replies, X and Y. Before the original erasure ran, retention removed X's rows, so that
-     * erasure froze and settled only Y, and its fact names only Y. X can still be in Slack: recovery resolves Y and the
-     * request waits for an administrator for X.
-     */
-    @Test
-    void shouldWaitForAReplyThatTheOriginalErasureNeverFroze() throws Exception {
-        long workspace =
-                Objects.requireNonNull(workspace("recovery-retained-replies").getId());
-        String retained = "slack:T0RECOVERY/C0RETAINED/1700000000.000800?question=" + UUID.randomUUID();
-        String settledReply = "slack:T0RECOVERY/C0RETAINED/1700000000.000900?question=" + UUID.randomUUID();
-        var replies = new FrozenReplies();
-        var service = advisedService(TestDataOwner.registry(new GrowingStore(), replies), (kind, refs) -> {});
-        var administrator = new Account("Recovery administrator");
-        administrator.setOrganizationAdmin(true);
-        long administratorId =
-                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
-        long person = account("Person whose earlier reply retention removed");
-        replies.add(workspace, retained);
-        replies.add(workspace, settledReply);
-        String erased = """
-                {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":false}}""".formatted(person);
-        String settled = """
-                {"kind":"SLACK_REPLIES_SETTLED","refs":{"accountId":%d,"identities":[],"replyDigests":["%s"]}}""".formatted(person, PersonDataReplyDeletions.digest(workspace, settledReply));
-
-        var events = recover(factsManifest(administratorId, erased, settled), service);
-
-        UUID request = fixtureRows.queryForObject(
-                "SELECT id FROM person_data_request WHERE (scope_json::jsonb)->>'accountId' = ?",
-                UUID.class,
-                Long.toString(person));
-        var waiting = service.get(Objects.requireNonNull(request)).request();
-        assertThat(waiting.getState()).isEqualTo(PersonDataRequest.State.FAILED);
-        assertThat(waiting.getFailureCode()).isEqualTo(RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR);
-        Map<String, Map<String, Object>> rows = new HashMap<>();
-        fixtureRows
-                .queryForList(
-                        "SELECT locator, outcome, resolved_at FROM person_data_reply_deletion WHERE request_id = ?",
-                        request)
-                .forEach(row -> rows.put((String) row.get("locator"), row));
-        assertThat(rows.get(retained))
-                .as("no fact names the retained reply")
-                .containsEntry("outcome", null)
-                .containsEntry("resolved_at", null);
-        assertThat(rows.get(settledReply)).as("the fact names this reply").doesNotContainEntry("resolved_at", null);
-        assertThat(replies.erased()).isEmpty();
-        assertThat(waitingForAdministrator(events)).isEqualTo(1);
     }
 
     /**
@@ -1371,59 +1184,6 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
         assertThat(output).contains("MANIFEST_INVALID");
         assertThat(accounts.findById(person).orElseThrow().getStatus()).isEqualTo(Account.Status.ACTIVE);
-    }
-
-    /**
-     * #5979: the reply gate's first passing pass records that the person's replies are settled, in its own transaction.
-     * A pass that rolls back records nothing, so the fact never claims replies that no committed pass settled.
-     */
-    @Test
-    void shouldRecordThatTheRepliesAreSettledOnlyWithAPassThatCommits() {
-        long workspace =
-                Objects.requireNonNull(workspace("recovery-settled-fact").getId());
-        String locator = "slack:T0RECOVERY/C0SETTLED/1700000000.000400?question=" + UUID.randomUUID();
-        var replies = new FrozenReplies();
-        var service = advisedService(
-                TestDataOwner.registry(new GrowingStore(), replies), beans.getBean(PrivacyJournal.class));
-        replies.add(workspace, locator);
-        var stopped = stoppedErasure(service, "ERASING", null);
-        service.run(stopped.request());
-        fixtureRows.update(
-                "UPDATE person_data_reply_deletion SET outcome = 'DELETED' WHERE request_id = ?", stopped.request());
-
-        replies.failNextErase();
-        service.run(stopped.request());
-
-        assertThat(settledFacts(stopped.request()))
-                .as("the failed pass rolled back its fact")
-                .isZero();
-        assertThat(service.get(stopped.request()).request().getState()).isNotEqualTo(PersonDataRequest.State.COMPLETE);
-
-        service.requestErasure(stopped.request(), stopped.administrator(), false, false);
-        service.run(stopped.request());
-
-        assertThat(service.get(stopped.request()).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertThat(settledFacts(stopped.request())).isEqualTo(1);
-    }
-
-    /** An erasure without frozen replies has no reply gate to settle, so it records no settled fact. */
-    @Test
-    void shouldRecordNoSettledFactForAnErasureWithoutReplies() {
-        var service = advisedService(
-                TestDataOwner.registry(new GrowingStore(), new FrozenReplies()), beans.getBean(PrivacyJournal.class));
-        var stopped = stoppedErasure(service, "ERASING", null);
-
-        service.run(stopped.request());
-
-        assertThat(service.get(stopped.request()).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertThat(settledFacts(stopped.request())).isZero();
-    }
-
-    private long settledFacts(UUID request) {
-        return Objects.requireNonNull(fixtureRows.queryForObject(
-                "SELECT count(*) FROM privacy_journal WHERE kind = 'SLACK_REPLIES_SETTLED' AND erasure_request_id = ?",
-                Long.class,
-                request));
     }
 
     /** A version 1 manifest with these facts, after a recovery point that every test request postdates. */
@@ -2335,16 +2095,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
             return List.of();
         }
 
-        private final AtomicBoolean failNext = new AtomicBoolean();
-
-        /** The next erase throws, so its pass rolls back. */
-        void failNextErase() {
-            failNext.set(true);
-        }
-
         @Override
         public long erase(PersonDataSelection selection, PersonScope frozenScope) {
-            if (failNext.getAndSet(false)) throw new IllegalStateException("The reply store failed");
             erased.addAll(selection.rows());
             return selection.rows().size();
         }
@@ -2472,10 +2224,18 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     private static Object waitingForAdministrator(List<ILoggingEvent> events) {
+        return counted(events, "person_data.recovery.erasures.waiting_for_administrator");
+    }
+
+    private static Object unfinished(List<ILoggingEvent> events) {
+        return counted(events, "person_data.recovery.erasures.unfinished");
+    }
+
+    private static Object counted(List<ILoggingEvent> events, String key) {
         return events.stream()
                 .filter(event -> event.getFormattedMessage().equals("Erasure recovery completed"))
                 .flatMap(event -> event.getKeyValuePairs().stream())
-                .filter(pair -> pair.key.equals("person_data.recovery.erasures.waiting_for_administrator"))
+                .filter(pair -> pair.key.equals(key))
                 .map(pair -> pair.value)
                 .findFirst()
                 .orElseThrow();
@@ -2575,7 +2335,6 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                 beans.getBean(RestoredSlackChannelErasures.class),
                                 beans.getBean(RestoredSlackMessageChanges.class),
                                 beans.getBean(RestoredAccounts.class),
-                                beans.getBean(RestoredNotificationPreferences.class),
                                 new RecoveryPeople(
                                         resolver, beans.getBean(Removals.class), beans.getBean(RestoredPeople.class))),
                         new RecoveryWorkspaceSteps(

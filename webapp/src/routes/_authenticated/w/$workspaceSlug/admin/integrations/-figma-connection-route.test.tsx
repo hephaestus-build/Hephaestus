@@ -117,9 +117,7 @@ function serveFigma(entry: IntegrationCatalogEntry, included: FigmaSelection[] =
 		http.get("*/workspaces/:workspaceSlug/connections/7/conversations", () =>
 			HttpResponse.json({ sharedConversations: { enabled: true } }),
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/connections/7/last-change", () =>
-			HttpResponse.json({}),
-		),
+		http.get("*/workspaces/:workspaceSlug/reviews/last-change", () => HttpResponse.json({})),
 		http.get("*/workspaces/:workspaceSlug/connections/7/figma/selections", async ({ request }) => {
 			await record(request);
 			return HttpResponse.json(selections);

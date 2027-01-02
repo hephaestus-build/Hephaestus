@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
@@ -30,7 +31,7 @@ import org.junit.jupiter.api.Test;
 class RunPageAccessTest {
     private final UUID id = UUID.randomUUID();
     private final UUID run = UUID.randomUUID();
-    private final RunHistory.Reader reader = RunHistory.Reader.of(9, PersonActFixture.self(8), id, () -> false);
+    private final RunHistory.Reader reader = RunHistory.Reader.of(9, PersonActFixture.self(8), true, () -> false);
     private final ReviewRequestTransactions transactions = mock(ReviewRequestTransactions.class);
     private final RunReaders readers = mock(RunReaders.class);
     private final ReviewRunRepository runs = mock(ReviewRunRepository.class);
@@ -50,6 +51,8 @@ class RunPageAccessTest {
         when(review.getId()).thenReturn(id);
         when(reviews.lockByIdAndWorkspaceId(id, 9)).thenReturn(Optional.of(review));
         when(readers.require(reader, run)).thenReturn(review);
+        when(review.getAudience()).thenReturn(ReviewAudience.PERSONAL);
+        when(runs.review(9, run)).thenReturn(Optional.of(id));
         when(review.getItemId()).thenReturn(15L);
         when(review.getKind()).thenReturn(ReviewKind.ITEM);
         when(readers.isAlone(review, 8)).thenReturn(true);

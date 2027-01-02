@@ -315,7 +315,7 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
                 .map(row -> UUID.fromString(row.required("run").asString()))
                 .toList();
         assertThat(visible).hasSize(2);
-        var reader = RunHistory.Reader.of(workspace, PersonActFixture.self(author), review, () -> false);
+        var reader = RunHistory.Reader.of(workspace, PersonActFixture.self(author), true, () -> false);
         var steps = visible.stream()
                 .flatMap(run -> history.events(reader, run, null, 100).content().stream()
                         .map(RunEventDTO::detailId)
@@ -332,7 +332,7 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
         assertThatThrownBy(() -> history.step(reader, step.getKey(), step.getValue()))
                 .isInstanceOf(EntityNotFoundException.class);
         doReturn(true).when(opening).opens(eq(workspace), any(), eq(item));
-        var staff = RunHistory.Reader.of(workspace, PersonActFixture.self(author), null, () -> true);
+        var staff = RunHistory.Reader.of(workspace, PersonActFixture.self(author), false, () -> true);
         assertThatThrownBy(() -> history.step(staff, step.getKey(), step.getValue()))
                 .isInstanceOf(EntityNotFoundException.class);
     }

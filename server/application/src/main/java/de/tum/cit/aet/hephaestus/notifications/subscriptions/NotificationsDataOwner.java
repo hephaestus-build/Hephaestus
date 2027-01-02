@@ -46,7 +46,7 @@ final class NotificationsDataOwner implements DataOwner {
 
     @Override
     public List<Section> export(ExportRequest request) {
-        if (!(request instanceof Current current)) return local.records((Frozen) request);
+        if (!(request instanceof Current current)) return local.records((Selected) request);
         return List.of(new Section(
                 PortableField.NOTIFICATION_PREFERENCES,
                 mapper.valueToTree(preferences.preferences(current.accountId()))));

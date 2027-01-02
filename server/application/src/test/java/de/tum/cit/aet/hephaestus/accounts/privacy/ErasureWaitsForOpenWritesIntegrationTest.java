@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActors;
 import de.tum.cit.aet.hephaestus.platform.privacy.AccountDeletion;
 import de.tum.cit.aet.hephaestus.platform.privacy.OpenWritesWait;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataOpenWrites;
-import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataReplyDeletions;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequestRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
@@ -616,7 +615,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
         var open = HeldTransaction.holdIn(
                 transactions, jdbc, () -> jdbc.queryForObject("SELECT pg_current_xact_id()::text", String.class));
         try {
-            personData.runRecovery(request, new PersonDataReplyDeletions.Evidence(Set.of(), Set.of()));
+            personData.runRecovery(request, Set.of());
             assertComplete(request, "provider_user", 1);
         } finally {
             commit(open);

@@ -23,10 +23,11 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
 class FeedbackQueryRepository {
-    private static final String MESSAGES = """
-        SELECT DISTINCT ON (v.id) v.id, r.id AS review_id, f.item_id, r.item_kind, p.account_id AS person,
+    private static final String MESSAGES =
+            """
+        SELECT DISTINCT ON (v.id) v.id, r.id AS review_id, v.item_id, r.item_kind, p.account_id AS person,
           p.receipt, p.delivered_at, p.took_back AS withdrawn
-        """ + SharedFeedback.READABLE;
+        """ + SentFeedbackAdapter.ON_WORK + SharedFeedback.SHARED + " WHERE v.workspace_id=:ws AND NOT v.leaving";
 
     private static final String NEWEST = " ORDER BY v.id, p.delivered_at DESC, p.receipt, p.person";
 
@@ -41,11 +42,7 @@ class FeedbackQueryRepository {
             AND (q->>'from' IS NULL OR f.delivered_at>=CAST(q->>'from' AS timestamptz))
             AND (q->>'to' IS NULL OR f.delivered_at<CAST(q->>'to' AS timestamptz))
             AND (q->>'practiceIds' IS NULL OR EXISTS (
-              SELECT b.learning_entry_id FROM reviews.finding_basis b
-              WHERE b.workspace_id=:ws AND b.finding_version_id=f.id
-                AND q->'practiceIds' @> to_jsonb(b.learning_entry_id)
-              UNION ALL
-              SELECT l.learning_entry_id FROM reviews.finding_learning l
+              SELECT 1 FROM public.finding_entry_view l
               WHERE l.workspace_id=:ws AND l.finding_version_id=f.id
                 AND q->'practiceIds' @> to_jsonb(l.learning_entry_id)))
         )
@@ -75,7 +72,10 @@ class FeedbackQueryRepository {
     }
 
     public List<Message> ofReview(long ws, UUID review) {
-        return jdbc.sql(MESSAGES + " AND r.id=:review" + NEWEST)
+        return jdbc.sql(MESSAGES + """
+                 AND r.id=:review AND v.finding_id IN (
+                  SELECT b.finding_id FROM public.finding_version_view b WHERE b.workspace_id=:ws AND b.review_id=:review)
+                """ + NEWEST)
                 .param("ws", ws)
                 .param("review", review)
                 .query(FeedbackQueryRepository::message)

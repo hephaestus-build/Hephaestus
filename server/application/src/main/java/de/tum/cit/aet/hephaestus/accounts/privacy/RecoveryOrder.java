@@ -19,7 +19,6 @@ import static de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind.
 import static de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind.SLACK_CHANNEL_ERASED;
 import static de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind.SLACK_MESSAGE_CHANGED;
 import static de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind.SLACK_PARTICIPANT_WITHDRAWN;
-import static de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind.SLACK_REPLIES_SETTLED;
 import static de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind.WORKSPACE_DELETION_REQUESTED;
 import static de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind.WORKSPACE_PURGED;
 
@@ -59,14 +58,11 @@ final class RecoveryOrder {
             SLACK_MESSAGE_CHANGED,
             SLACK_PARTICIPANT_WITHDRAWN,
             REPOSITORY_REMOVED,
-            // Names the replies that the people step may settle, by digest; it has no step of its own.
-            SLACK_REPLIES_SETTLED,
             PERSON_ERASED,
             ACCOUNT_ERASED,
             // After the people, who find their own workspaces by the login that this step removes.
             NAMESPACE_ERASED,
             ACCOUNT_SUSPENDED,
-            PrivacyJournalKind.CONNECTION_ALERTS_CHANGED,
             SESSION_REVOKED,
             LOGIN_PROVIDER_DELETED,
             CONSENT_WITHDRAWN,

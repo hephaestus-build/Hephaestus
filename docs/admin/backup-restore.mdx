@@ -447,8 +447,7 @@ An account that you create after the restore sees no banner.
 
    Check the manifest against the restricted incident record.
    Check each account suspension, session revocation, deleted login provider, consent withdrawal and narrower AI choice after the backup.
-   Also check each repository removal, membership end and change to connection alerts.
-   Recovery uses the latest `CONNECTION_ALERTS_CHANGED` decision even if the backup has no subscription for the account.
+   Also check each repository removal and membership end.
 
    Use manifest version 1. Include the organization ID of each fact and the receipt for each erased organization.
    If a fact is missing, add it, set `noLaterFacts` to `false` and repeat step 7.
@@ -488,9 +487,10 @@ An account that you create after the restore sees no banner.
     Remove the address limit of step 1. Then [open the Statistics page again](#open-the-statistics-page-again).
     Check the results of the released sends with step 6 of [Check the restore barrier](./reconcile-after-restore#check-the-restore-barrier).
 13. Resume each erasure that waits for an administrator.
-    It waits for a Slack reply or a feedback copy with an unresolved provider write.
+    It waits for a Slack reply that Hephaestus could not delete, or a feedback copy with an unresolved provider write.
     It can also wait for another copy whose removal no administrator confirmed.
-    Wait until step 12 because the hold blocks Slack deletes.
+    Do this after step 12, because the hold blocks Slack deletes.
+    An erasure that only waits for Slack continues by itself when the hold ends.
     Run this query as in step 5. It lists the erasures that wait.
     Requests that stopped before the backup can also appear.
 

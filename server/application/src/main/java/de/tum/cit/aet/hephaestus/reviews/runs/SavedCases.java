@@ -15,9 +15,6 @@ public interface SavedCases {
 
     CursorPageDTO<SavedCaseDTO> list(PersonAct act, long ws, @Nullable String cursor, int size);
 
-    /** Replaces the owner's note. A blank text removes it. */
-    SavedCaseDTO editNote(PersonAct act, long ws, UUID id, String note);
-
     /** Deletes the saved work and its note. */
     void delete(PersonAct act, long ws, UUID id);
 }

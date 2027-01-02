@@ -29,6 +29,8 @@ export type LoginSettings = (
 	managed?: boolean;
 	scopes?: string;
 	rationale?: string;
+	/** What the tool still stores about a person who disconnects their account, and how to prevent it. */
+	staysAfterDisconnect?: string;
 	pairingPriority?: number;
 	slackSettings?: boolean;
 };
@@ -100,6 +102,7 @@ export function loginProvider(type?: string | null) {
 		slackSettings: registration?.slackSettings === true,
 		scopes: registration?.scopes,
 		rationale: registration?.rationale,
+		staysAfterDisconnect: registration?.staysAfterDisconnect,
 	};
 }
 

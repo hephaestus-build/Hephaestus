@@ -65,9 +65,7 @@ public interface CheckRepository extends JpaRepository<ReviewCheck, UUID> {
         AND NOT EXISTS (SELECT 1 FROM review_item i JOIN review q ON q.workspace_id=i.workspace_id AND q.id=i.review_id
             WHERE i.workspace_id=r.workspace_id AND i.item_id=r.item_id
             AND (q.completed_at IS NULL OR q.completed_at>:cutoff))
-        AND NOT EXISTS (SELECT 1 FROM feedback_delivery p
-            WHERE p.workspace_id=r.workspace_id AND p.item_id=r.item_id
-            AND (p.delivered_at>:cutoff OR p.state='SAYING'))
+        AND r.item_id<>ALL(CAST(:active AS bigint[]))
         AND NOT EXISTS (SELECT 1 FROM review_check c
             WHERE c.workspace_id=r.workspace_id AND c.item_id=r.item_id AND (
               c.recorded_at>:cutoff
@@ -80,7 +78,7 @@ public interface CheckRepository extends JpaRepository<ReviewCheck, UUID> {
             value = "SELECT r.id FROM review_check r WHERE r.workspace_id=:workspaceId AND " + INACTIVE
                     + " ORDER BY r.id LIMIT :limit",
             nativeQuery = true)
-    List<UUID> expiredIds(long workspaceId, Instant cutoff, int limit);
+    List<UUID> expiredIds(long workspaceId, Instant cutoff, Long[] active, int limit);
 
     /** What the facts of a check leave out and a standing needs. */
     interface StandingDetail {
@@ -336,7 +334,7 @@ public interface CheckRepository extends JpaRepository<ReviewCheck, UUID> {
             value = "SELECT r.id FROM review_check r WHERE r.workspace_id=:workspaceId"
                     + " AND r.id=ANY(CAST(:ids AS uuid[])) AND " + INACTIVE + " ORDER BY r.id",
             nativeQuery = true)
-    List<UUID> stillExpired(long workspaceId, UUID[] ids, Instant cutoff);
+    List<UUID> stillExpired(long workspaceId, UUID[] ids, Instant cutoff, Long[] active);
 
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying

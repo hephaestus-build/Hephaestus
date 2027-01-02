@@ -172,18 +172,24 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest implements ServiceWo
     }
 
     @Test
-    void erasesTheQuoteInTheNoteWithoutLosingAnUnrelatedCase(@Autowired CaseText text) {
+    void shouldKeepTheNoteOfAnAuthorAndRemoveTheCaseOnlyForWordsInItsSavedInput(@Autowired CaseText text) {
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE evaluation_case SET runtime_case=jsonb_build_object('text','Their words') WHERE id=?",
+                        savedCase.id());
         var author = new PersonScope(savedCase.account(), List.of(), List.of());
         var request = new TextErasure.Request(UUID.randomUUID(), savedCase.workspace(), author);
+
+        assertThat(text.replace(request, words -> words.equals("A note") ? "[erased]" : words))
+                .isZero();
         var notes = new ArrayList<String>();
         text.collect(request, notes::add);
         assertThat(notes).contains("A note");
-        assertThat(text.replace(request, note -> note.equals("A note") ? "[erased]" : note))
-                .isOne();
-        notes.clear();
-        text.collect(request, notes::add);
-        assertThat(notes).contains("[erased]").doesNotContain("A note");
         assertThat(decision()).isEqualTo(Access.AVAILABLE);
+
+        assertThat(text.replace(request, words -> words.replace("Their words", "[erased]")))
+                .isOne();
+        assertRemoved();
     }
 
     private void assertRemoved() {

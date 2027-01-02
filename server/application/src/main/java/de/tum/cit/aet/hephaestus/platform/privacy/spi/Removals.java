@@ -2,7 +2,9 @@ package de.tum.cit.aet.hephaestus.platform.privacy.spi;
 
 import com.google.errorprone.annotations.CheckReturnValue;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -18,6 +20,8 @@ import org.jspecify.annotations.Nullable;
  * A lock is not an identity match.
  */
 public interface Removals {
+    String ABOUT_ACCOUNT = "about_account_id";
+
     /**
      * Whether the person of this exact provider identity is being removed or was removed. The answer stays, so ask again
      * after a mirror is recreated.
@@ -40,6 +44,23 @@ public interface Removals {
      * no removal go on in between.
      */
     Set<UUID> heldInSnapshot(Held kind, Collection<UUID> ids);
+
+    /**
+     * Every row that an active removal holds, by store, read in the caller's transaction as {@link #heldInSnapshot}
+     * reads it. Compare a selected row through {@link #rowItself}.
+     */
+    Map<String, Set<PersonDataSelection.RowKey>> heldRows();
+
+    /**
+     * The key without the account that a check is about. The selection of a check names that account too, and the
+     * account can change while the removal is open.
+     */
+    static PersonDataSelection.RowKey rowItself(PersonDataSelection.RowKey row) {
+        if (!row.columns().containsKey(ABOUT_ACCOUNT)) return row;
+        var key = new HashMap<>(row.columns());
+        key.remove(ABOUT_ACCOUNT);
+        return new PersonDataSelection.RowKey(key);
+    }
 
     /** Holds until the content write commits. False, also with the locks held, when one of the people is removed. */
     @CheckReturnValue

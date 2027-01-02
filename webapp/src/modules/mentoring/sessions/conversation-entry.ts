@@ -31,7 +31,7 @@ function parseJson(data: string): unknown {
 }
 
 /**
- * One named event of `GET /conversation/events`, or `undefined` when its payload does not match.
+ * One named event of `GET /conversations/{conversationId}/events`, or `undefined` when its payload does not match.
  * An `EventSource` bypasses the SDK, so the generated schemas check each payload.
  */
 export function parseLiveEvent(type: string, data: string): ConversationLiveEvent | undefined {

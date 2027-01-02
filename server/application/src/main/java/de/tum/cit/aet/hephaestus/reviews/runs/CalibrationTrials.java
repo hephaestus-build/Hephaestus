@@ -124,14 +124,6 @@ public class CalibrationTrials {
     @NamedInterface(name = "review", propagate = false)
     public record Criterion(String practiceVersion, String outcome, Instant changedAt) {}
 
-    @Transactional
-    public Optional<String> currentExpected(long ws, long account, UUID id, String practiceVersion) {
-        cases.forTrial(ws, account, id);
-        return criteria.ofCase(ws, id)
-                .filter(c -> c.practiceVersion().equals(practiceVersion))
-                .map(Criterion::outcome);
-    }
-
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Optional<Criterion> expected(long ws, long account, UUID id, Instant at) {
         var c = cases.forTrial(ws, account, id);

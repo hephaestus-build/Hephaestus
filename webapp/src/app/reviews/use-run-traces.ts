@@ -18,7 +18,7 @@ export interface RunTraces extends ReviewRuns {
 
 /** The workflow runs of one review with their steps, each kept current by its live stream. */
 export function useRunTraces(
-	{ workspaceSlug, reviewId, own }: LiveReviewAddress,
+	{ workspaceSlug, own }: Pick<LiveReviewAddress, "own" | "workspaceSlug">,
 	{
 		review,
 		runs: shown,
@@ -32,21 +32,18 @@ export function useRunTraces(
 ): RunTraces {
 	const pages = useOwnRunPages(
 		workspaceSlug,
-		reviewId,
 		shown.map((row) => row.run),
 		own,
 	);
 	const definitions = useWorkflowVersions(workspaceSlug, shown, !own);
 	const { journals, paused } = useRunJournals(
 		workspaceSlug,
-		reviewId,
 		shown.map((row, index) => ({
 			run: row.run,
 			enabled:
 				!own ||
 				(pages[index]?.isError !== true && pages[index]?.data?.availability === "available"),
 		})),
-		own,
 		readAgain,
 	);
 

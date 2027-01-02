@@ -20,7 +20,7 @@ function recordWrites(settings: { practiceFeedbackDeliveryEnabled: boolean; time
 	const settingsWrites: unknown[] = [];
 	server.use(
 		http.get("*/user/settings", () => HttpResponse.json(settings)),
-		http.post<PathParams, UpdateUserSettings>("*/user/settings", async ({ request }) => {
+		http.patch<PathParams, UpdateUserSettings>("*/user/settings", async ({ request }) => {
 			const body = await request.json();
 			settingsWrites.push(body);
 			return HttpResponse.json({ ...settings, ...body });

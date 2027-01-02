@@ -177,6 +177,58 @@ function commitMetadata(query: string) {
 	return commits;
 }
 
+const list = (nodes: unknown[]) => ({ ...empty, totalCount: nodes.length, nodes });
+
+/** The comments on the changed lines, as GitHub groups them: an answer stands in the thread of its comment. */
+function threads() {
+	const starts = comments.filter((one) => one.in_reply_to_id == null);
+	return starts.map((start) => {
+		const { path, line, side } = start;
+		const lines = { line, originalLine: line, startLine: null, originalStartLine: null };
+		const nodes = comments
+			.filter((one) => one === start || one.in_reply_to_id === start.id)
+			.map((one) => {
+				const user = asRecord(one.user, "comment author");
+				const commit = { oid: one.commit_id };
+				return {
+					id: one.node_id,
+					fullDatabaseId: String(one.id),
+					body: one.body,
+					path,
+					...lines,
+					diffHunk: "@@ -0,0 +1 @@",
+					outdated: false,
+					createdAt: one.created_at,
+					updatedAt: one.updated_at,
+					state: "SUBMITTED",
+					url: one.html_url,
+					author: {
+						__typename: user.type,
+						id: user.node_id,
+						databaseId: user.id,
+						login: user.login,
+						avatarUrl: user.avatar_url,
+					},
+					replyTo: one === start ? null : { id: start.node_id, fullDatabaseId: String(start.id) },
+					commit,
+					originalCommit: commit,
+					pullRequestReview: null,
+				};
+			});
+		return {
+			id: `PRRT_${String(start.id)}`,
+			path,
+			...lines,
+			diffSide: side ?? "RIGHT",
+			startDiffSide: null,
+			isResolved: false,
+			isOutdated: false,
+			resolvedBy: null,
+			comments: list(nodes),
+		};
+	});
+}
+
 function graph(raw: string): unknown {
 	const request = asRecord(parseJson(raw), "GitHub GraphQL request");
 	const query = asString(request.query, "query");
@@ -386,6 +438,15 @@ function graph(raw: string): unknown {
 			};
 			return { data: { rateLimit, repository: { pullRequest: node } } };
 		}
+		case "GetPullRequestDiscussion": {
+			const pullRequest = {
+				headRefOid: pull.head.sha,
+				comments: empty,
+				reviews: empty,
+				reviewThreads: list(threads()),
+			};
+			return { data: { rateLimit, repository: { pullRequest } } };
+		}
 		default: {
 			unknown.add(`GraphQL ${operation}`);
 			return { errors: [{ message: "No recorded response for this GitHub operation." }] };
@@ -569,7 +630,7 @@ async function linkAuthor(owner: Person) {
 }
 /** Said in private before any review. The first comment on the pull request follows it. */
 async function prefer(owner: Person, place: string) {
-	await owner.json("POST", `${place}/conversation/turns`, {
+	await owner.json("POST", `${place}/mentoring/conversations/main/turns`, {
 		requestId: randomUUID(),
 		text: preference.said,
 	});

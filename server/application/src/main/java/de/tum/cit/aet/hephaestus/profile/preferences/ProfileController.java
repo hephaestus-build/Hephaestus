@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.profile.ProfileChanges.SaveOwnNoteDTO;
 import de.tum.cit.aet.hephaestus.profile.ProfileDTO;
 import de.tum.cit.aet.hephaestus.profile.Profiles;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.UUID;
@@ -64,12 +65,16 @@ public class ProfileController {
             summary = "Write about yourself",
             description = "You have one note. The same text again changes nothing.",
             operationId = "addOwnNote")
+    @ApiResponse(responseCode = "200", description = "Saved", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "409", description = "You already have a note with other text. Nothing is stored")
     public ProfileDTO addNote(@Valid @RequestBody AddOwnNoteDTO note) {
         return profiles.saveNewNote(note);
     }
 
     @PutMapping("/notes/{id}")
     @Operation(summary = "Save what you wrote about yourself", operationId = "saveOwnNote")
+    @ApiResponse(responseCode = "200", description = "Saved", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "409", description = "The note changed since it was read. Nothing is stored")
     public ProfileDTO saveNote(@PathVariable UUID id, @Valid @RequestBody SaveOwnNoteDTO note) {
         return profiles.saveNote(id, note);
     }
@@ -78,6 +83,8 @@ public class ProfileController {
     @Operation(summary = "Remove what you wrote about yourself", operationId = "removeOwnNote")
     @Audited(ledger = AuditLedger.AUTH_EVENT, type = "PERSON_DATA_ERASURE_REQUESTED")
     @RequiresRecentSignIn
+    @ApiResponse(responseCode = "200", description = "Removed", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "409", description = "The note changed since it was read. Nothing is removed")
     public ProfileDTO removeNote(@PathVariable UUID id, @RequestParam long revision) {
         return profiles.removeNote(id, revision);
     }

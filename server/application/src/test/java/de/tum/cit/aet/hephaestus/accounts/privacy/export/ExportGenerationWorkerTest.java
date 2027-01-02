@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.ExportRunner;
 import de.tum.cit.aet.hephaestus.platform.privacy.PrivacyJobMetrics;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Current;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -79,7 +78,7 @@ class ExportGenerationWorkerTest extends BaseUnitTest {
         AccountExport export = existingExport();
         when(accounts.lockStatusForShare(ACCOUNT_ID)).thenReturn(Optional.of(Account.Status.ACTIVE.name()));
         var bundle = new ObjectMapper().createObjectNode();
-        when(assembler.render(new Current(ACCOUNT_ID), null)).thenReturn(bundle);
+        when(assembler.render(ACCOUNT_ID)).thenReturn(bundle);
         when(objectMapper.writeValueAsBytes(bundle)).thenReturn(new byte[] {1, 2, 3});
 
         worker.generate(EXPORT_ID, ACCOUNT_ID);
@@ -104,7 +103,7 @@ class ExportGenerationWorkerTest extends BaseUnitTest {
     void shouldMarkFailedAndClearPayloadWhenAssemblyFails() {
         AccountExport export = existingExport();
         when(accounts.lockStatusForShare(ACCOUNT_ID)).thenReturn(Optional.of(Account.Status.ACTIVE.name()));
-        when(assembler.render(new Current(ACCOUNT_ID), null)).thenThrow(new RuntimeException("db unavailable"));
+        when(assembler.render(ACCOUNT_ID)).thenThrow(new RuntimeException("db unavailable"));
 
         worker.generate(EXPORT_ID, ACCOUNT_ID);
 
@@ -150,7 +149,7 @@ class ExportGenerationWorkerTest extends BaseUnitTest {
         when(repository.lockByIdAndAccountId(EXPORT_ID, ACCOUNT_ID))
                 .thenReturn(Optional.of(export))
                 .thenReturn(Optional.of(rolledBack));
-        when(assembler.render(new Current(ACCOUNT_ID), null)).thenReturn(bundle);
+        when(assembler.render(ACCOUNT_ID)).thenReturn(bundle);
         when(objectMapper.writeValueAsBytes(bundle)).thenReturn(new byte[] {1});
         when(repository.save(export)).thenThrow(new IllegalStateException("save failed"));
 
@@ -195,7 +194,7 @@ class ExportGenerationWorkerTest extends BaseUnitTest {
         worker.generate(EXPORT_ID, ACCOUNT_ID);
 
         verify(repository, never()).save(any());
-        verify(assembler, never()).render(new Current(ACCOUNT_ID), null);
+        verify(assembler, never()).render(ACCOUNT_ID);
         assertThat(registry.get("privacy.job.completed")
                         .tags("job", "export_generation", "outcome", "failure")
                         .counter()

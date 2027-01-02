@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataScopeResolver;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
-import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -17,6 +16,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
  * Calls a store of personal data as a step of a person's request does: in a transaction that binds the person, and
@@ -44,27 +44,21 @@ public class PersonDataSteps {
         this.transactions = fixtureSql.asCaller(transactions);
     }
 
-    /** A store test reads a fresh preview in the transaction that binds the verified person. */
-    public DataOwner.Frozen preview(PersonDataService service, UUID request) {
-        var row = service.findDelivery(request).orElseThrow();
-        if (row.getState() != PersonDataRequest.State.PREVIEW
-                || row.getExpiresAt().isBefore(Instant.now()))
-            throw new AssertionError("This test needs an open preview");
-        var person = service.scope(row);
-        var selected = service.selections(row);
-        var current = scopes.getObject().resolve(person.accountId(), person.identities());
-        owners.getObject().ofPerson(person.accountId(), person.identities());
-        if (!person.equals(current) || !registry.getObject().unchanged(person, selected))
-            throw new AssertionError("The test changed the person or selected rows after preview");
-        return new DataOwner.Frozen(person, selected);
-    }
-
+    /** The records of the person whom a fresh preview names, also without an account. */
     public JsonNode previewFile(
             ExportRunner exports, PersonDataService service, PlatformTransactionManager manager, UUID id) {
         var read = new TransactionTemplate(manager);
         read.setReadOnly(true);
         read.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
-        return Objects.requireNonNull(read.execute(status -> exports.render(preview(service, id), null)));
+        return Objects.requireNonNull(read.execute(status -> {
+            var request = service.get(id).request();
+            if (request.getState() != PersonDataRequest.State.PREVIEW) throw new AssertionError("No open preview");
+            var person = service.scope(request);
+            var current = scopes.getObject().resolve(person.accountId(), person.identities());
+            if (!person.equals(current) || !registry.getObject().unchanged(person, service.selections(request)))
+                throw new AssertionError("The test changed the person or selected rows after preview");
+            return JsonNodeFactory.instance.objectNode().set("stores", exports.records(person));
+        }));
     }
 
     public List<PersonDataContributor> of(PersonDataCatalog catalog) {

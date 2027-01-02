@@ -35,7 +35,7 @@ export const updateConversationTurnStatus = <ThrowOnError extends boolean = fals
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/conversation/turns/{turnId}/status",
+		url: "/workspaces/{workspaceSlug}/mentoring/turns/{turnId}/status",
 		...options,
 		headers: {
 			"Content-Type": "application/json",

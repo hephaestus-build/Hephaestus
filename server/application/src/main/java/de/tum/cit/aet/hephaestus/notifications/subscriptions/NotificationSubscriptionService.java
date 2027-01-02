@@ -2,19 +2,14 @@ package de.tum.cit.aet.hephaestus.notifications.subscriptions;
 
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountContactQuery;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredNotificationPreferences;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -29,8 +24,7 @@ import org.springframework.web.server.ResponseStatusException;
 @OwnerScope.StoredOwnerOperation
 @WorkspaceAgnostic("Subscriptions belong to native accounts, not workspaces")
 @Transactional(readOnly = true)
-public class NotificationSubscriptionService implements RestoredNotificationPreferences {
-    private final PrivacyJournal journal;
+public class NotificationSubscriptionService {
     private final NotificationSubscriptionRepository subscriptions;
     private final OwnerScope owners;
     private final AccountContactQuery contacts;
@@ -69,33 +63,7 @@ public class NotificationSubscriptionService implements RestoredNotificationPref
 
     @Transactional
     public boolean unsubscribe(String token) {
-        var account = subscriptions.unsubscribe(token);
-        account.ifPresent(id -> {
-            owners.ofJob(id);
-            var row = subscriptions
-                    .findByAccountIdAndKind(id, NotificationSubscriptionKind.WORKSPACE_ALERTS)
-                    .orElseThrow();
-            recordChoice(row);
-        });
-        return account.isPresent();
-    }
-
-    private void recordChoice(NotificationSubscription row) {
-        journal.record(
-                PrivacyJournalKind.CONNECTION_ALERTS_CHANGED,
-                Map.of("accountId", row.getAccountId(), "enabled", row.isEnabled(), "decidedAt", row.getDecidedAt()));
-    }
-
-    @Override
-    @Transactional
-    public void restoreConnectionAlerts(long accountId, boolean enabled, Instant decidedAt) {
-        owners.ofJob(accountId);
-        if (!contacts.lockForNotification(accountId, false)) return;
-        var kind = NotificationSubscriptionKind.WORKSPACE_ALERTS;
-        var row = subscriptions.findByAccountIdAndKind(accountId, kind).orElseGet(() -> initialChoice(accountId, kind));
-        if (!decidedAt.truncatedTo(ChronoUnit.MICROS).isAfter(row.getDecidedAt())) return;
-        applyChoice(row, enabled, decidedAt);
-        subscriptions.saveAndFlush(row);
+        return subscriptions.unsubscribe(token).isPresent();
     }
 
     private void applyChoice(NotificationSubscription row, boolean enabled, Instant decidedAt) {
@@ -142,7 +110,6 @@ public class NotificationSubscriptionService implements RestoredNotificationPref
         }
         if (row.isEnabled() != update.workspaceAlerts()) {
             applyChoice(row, update.workspaceAlerts(), clock.instant());
-            recordChoice(row);
         }
         subscriptions.saveAllAndFlush(rows);
         return view(accountId, rows);

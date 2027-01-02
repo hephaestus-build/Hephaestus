@@ -106,10 +106,8 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
         var words = new ArrayList<String>();
         text.collect(request, words::add);
         assertThat(words).containsExactly("A private explanation.");
-        assertThat(text.replace(request, word -> words.contains(word) ? "[erased]" : word))
-                .isOne();
-        assertThat(text.replace(request, word -> words.contains(word) ? "[erased]" : word))
-                .isZero();
+        assertThat(text.replace(request, word -> word)).isOne();
+        assertThat(text.replace(request, word -> word)).isZero();
 
         var stale = expectations.write(
                 workspace, second, work, new Expectations.Answer(version, CheckOutcome.NOT_MET, "Old edit.", revision));
@@ -118,6 +116,23 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
         assertThat(kept.expected()).isEqualTo(CheckOutcome.MET);
         assertThat(kept.why()).isEqualTo("[erased]");
         assertThat(kept.revision()).isEqualTo(revision + 1);
+    }
+
+    @Test
+    void shouldKeepAnExplanationThatQuotesAnErasedPersonWhenAnotherAdminWroteIt(@Autowired ExpectationText text) {
+        var written = expectations.write(
+                workspace,
+                second,
+                work,
+                new Expectations.Answer(version, CheckOutcome.MET, "They wrote: a quoted sentence.", 0));
+        var quoted =
+                new TextErasure.Request(UUID.randomUUID(), workspace, new PersonScope(first, List.of(), List.of()));
+
+        assertThat(text.replace(quoted, word -> "[erased]")).isZero();
+
+        var stale = expectations.write(
+                workspace, first, work, new Expectations.Answer(version, CheckOutcome.NOT_MET, "Old edit.", 0));
+        assertThat(stale.current()).isEqualTo(written.current());
     }
 
     @Test

@@ -19,6 +19,6 @@ export const stopMyReview = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/my-reviews/{review}/runs/{run}/stop",
+		url: "/workspaces/{workspaceSlug}/runs/{run}/stop",
 		...options,
 	});

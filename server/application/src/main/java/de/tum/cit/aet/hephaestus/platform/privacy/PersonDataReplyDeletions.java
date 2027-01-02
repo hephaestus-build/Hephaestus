@@ -1,92 +1,97 @@
 package de.tum.cit.aet.hephaestus.platform.privacy;
 
-import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService.CopyHandler;
-import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService.ListedCopy;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureReplyRecord;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureReplyOutcome;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureReplyRemovals;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackDeliveries;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Set;
-import java.util.UUID;
+import java.util.Map;
+import java.util.TreeMap;
+import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
-/** The frozen reply records of an erasure request. Decisions cover only the copies that the administrator saw. */
-public interface PersonDataReplyDeletions extends ErasureReplyRecord {
+/**
+ * Hephaestus's own Slack replies to a person, which the person's erasure deletes through the outbox. The request's
+ * frozen selection names the replies, and the outbox action of each reply says what its delete came to.
+ */
+@Component
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+public class PersonDataReplyDeletions {
     /** How long a waiting request rests between two cheap checks of its deletes. */
-    Duration CHECK_AGAIN = Duration.ofSeconds(30);
+    static final Duration CHECK_AGAIN = Duration.ofSeconds(30);
     /** The erasure stops waiting for a Slack reply deletion 24 hours after it requests the deletion. */
-    Duration LIMIT = Duration.ofHours(24);
+    static final Duration LIMIT = Duration.ofHours(24);
 
-    /** What the erasure step of the frozen replies does on this pass. */
-    enum Gate {
-        /** Every frozen reply is gone, or an administrator resolved it. */
-        READY,
-        /** A delete may still run. */
-        WAITING,
-        /** Every delete ended, and one reply is neither gone nor resolved. */
-        NEEDS_ADMINISTRATOR
-    }
-
-    /** Manual decisions and automatic settlements are separate. A failed delete needs its own proof. */
-    record Evidence(Set<String> reviewedCopies, Set<String> settledReplies) {
-        public Evidence {
-            reviewedCopies = Set.copyOf(reviewedCopies);
-            settledReplies = Set.copyOf(settledReplies);
-        }
-    }
+    private final SlackDeliveries deliveries;
+    private final ErasureReplyRemovals slack;
 
     /** A reply locator includes the question and message timestamp, or the DM, first question and answer count. */
-    static String reviewedReply(long workspaceId, String locator) {
+    public static String reviewedReply(long workspaceId, String locator) {
         return digest(workspaceId, "reviewed-reply-v1\n" + locator);
     }
 
     /**
-     * Names one reply in a settled fact without its locator: the SHA-256 of its workspace and locator. The workspace is
-     * digits, so the first line break ends it and two replies never share the hashed text.
+     * Names one copy outside Hephaestus without its locator: the SHA-256 of its workspace and text. The workspace is
+     * digits, so the first line break ends it and two copies never share the hashed text.
      */
-    static String digest(long workspaceId, String locator) {
+    static String digest(long workspaceId, String text) {
         try {
             return HexFormat.of()
                     .formatHex(MessageDigest.getInstance("SHA-256")
-                            .digest((workspaceId + "\n" + locator).getBytes(StandardCharsets.UTF_8)));
+                            .digest((workspaceId + "\n" + text).getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException("Every Java runtime provides SHA-256", impossible);
         }
     }
 
-    /** The copies that need the administrator before the erasure can go on. */
-    static List<ListedCopy> forAdministrator(List<ListedCopy> copies) {
-        return copies.stream()
-                .filter(copy -> copy.handler() != CopyHandler.HEPHAESTUS)
-                .toList();
+    /**
+     * Asks once for the delete of each frozen reply, and says how the ended deletes came out. A reply that is missing in
+     * the answer can still go. Call it without a lock on the account or the request, because it waits for an attempt
+     * that is ending.
+     *
+     * @param since when the request began. A delete that failed before answers something else, and is asked for again
+     */
+    @Transactional
+    public Map<ExternalDelivery, ErasureReplyOutcome> delete(@Nullable PersonDataSelection frozen, Instant since) {
+        var byWorkspace = new TreeMap<Long, List<String>>();
+        for (var reply : SlackReplyRows.messages(frozen))
+            byWorkspace
+                    .computeIfAbsent(reply.workspaceId(), _ -> new ArrayList<>())
+                    .add(reply.locator());
+        var outcomes = new HashMap<ExternalDelivery, ErasureReplyOutcome>();
+        byWorkspace.forEach((workspace, locators) -> slack.remove(workspace, locators, since, LIMIT)
+                .forEach((locator, outcome) -> outcomes.put(new ExternalDelivery(workspace, locator), outcome)));
+        return outcomes;
     }
 
-    void record(UUID request, PersonDataSelection frozen);
+    /** Whether the outbox still works on the delete of a frozen reply. */
+    @Transactional(readOnly = true)
+    public boolean stillDeleting(@Nullable PersonDataSelection frozen) {
+        return slack.anyRunning(SlackReplyRows.messages(frozen).stream()
+                .map(ExternalDelivery::locator)
+                .toList());
+    }
 
-    void remove(UUID request);
-
-    Gate gate(UUID request, PersonDataSelection frozen, @Nullable Evidence recovery);
-
-    boolean sending(@Nullable Long account);
-
-    void recordUnconfirmed(UUID request, PersonDataSelection.RowKey line);
-
-    void settled(UUID request, PersonScope person);
-
-    List<ListedCopy> listed(
-            List<ExternalDelivery> deliveries, @Nullable PersonDataSelection frozen, @Nullable UUID request);
-
-    boolean stillDeleting(UUID request);
-
-    void postpone(UUID request);
-
-    void resolve(UUID request, Set<String> reviewed);
-
-    void forget(UUID request);
+    /**
+     * Whether an answer may be on its way to the account's Slack DM now. The send was admitted before the erasure,
+     * which refuses every later one, and its end says whether Slack has the answer. Such an answer is waited for at
+     * most {@link SlackDeliveries#SEND_LIMIT} after the send starts. An answer without a receipt is then listed as unconfirmed.
+     */
+    @Transactional(readOnly = true)
+    public boolean sending(@Nullable Long account) {
+        return account != null && deliveries.forAccount(account).sending();
+    }
 }

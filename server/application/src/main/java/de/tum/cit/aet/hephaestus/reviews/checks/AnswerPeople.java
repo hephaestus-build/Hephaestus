@@ -12,39 +12,17 @@ public final class AnswerPeople {
             WHERE u.id=p.provider_user_id) who ON true
         """;
 
-    /** The same erasure test on the people of an answer and the people of a Finding. */
-    private static final String LEAVING = """
-        ) person LEFT JOIN public.provider_user_view u ON u.id=person.provider_user_id
-        LEFT JOIN public.account_view a ON a.account_id=person.account_id
-        WHERE a.status IN ('DELETING','DELETED')
-          OR public.person_identity_erased(u.server_id,u.provider_user_key,u.provider_team_id)
-        """;
-
     /**
      * Whether an erasure that still runs reaches the answer {@code c}: it is about the person, or a quote of it has their
      * words. The erasure removes both in several steps, so until it ends the answer stays away as a whole.
      */
-    public static final String CHECK_LEAVES = "SELECT FROM (" + """
-        SELECT p.provider_user_id,p.account_id FROM reviews.check_person p
-          WHERE p.check_id=c.id AND p.workspace_id=c.workspace_id
-        UNION ALL
-        SELECT p.provider_user_id,p.account_id FROM reviews.evidence e JOIN reviews.evidence_person p
-          ON p.evidence_id=e.id AND p.workspace_id=e.workspace_id
-          WHERE e.check_id=c.id AND e.workspace_id=c.workspace_id
-        """ + LEAVING;
+    public static final String CHECK_LEAVES = """
+        SELECT FROM reviews.leaving_words gone WHERE gone.workspace_id=c.workspace_id AND gone.check_id=c.id
+        """;
     /** The same for the Finding {@code f}, also when it explains an answer that stays away. */
     public static final String FINDING_LEAVES = """
-        SELECT FROM reviews.finding_version a WHERE a.workspace_id=f.workspace_id AND a.finding_id=f.id AND (
-          EXISTS (
-        """ + "SELECT FROM (" + """
-        SELECT p.provider_user_id,p.account_id FROM reviews.evidence e JOIN reviews.evidence_person p
-          ON p.evidence_id=e.id AND p.workspace_id=e.workspace_id
-          WHERE e.finding_version_id=a.id AND e.workspace_id=a.workspace_id
-        """ + LEAVING + """
-          ) OR EXISTS (SELECT FROM reviews.check_finding l JOIN reviews.review_check c ON c.id=l.check_id
-              AND c.workspace_id=l.workspace_id WHERE l.finding_version_id=a.id AND l.workspace_id=a.workspace_id
-              AND EXISTS (
-        """ + CHECK_LEAVES + ")))";
+        SELECT FROM reviews.leaving_finding gone WHERE gone.workspace_id=f.workspace_id AND gone.finding_id=f.id
+        """;
 
     private AnswerPeople() {}
 }

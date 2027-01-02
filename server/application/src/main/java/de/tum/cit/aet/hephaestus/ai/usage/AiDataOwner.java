@@ -42,7 +42,7 @@ final class AiDataOwner implements DataOwner {
 
     @Override
     public List<Section> export(ExportRequest request) {
-        if (request instanceof Frozen frozen) return local.records(frozen);
+        if (request instanceof Selected selected) return local.records(selected);
         // Model calls, job records and transcripts belong to access requests.
         return List.of();
     }

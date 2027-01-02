@@ -93,10 +93,6 @@ class CaseRows {
         return note == null || note.isBlank() ? null : note;
     }
 
-    void editNote(SavedCase c, String note) {
-        store.updateNote(c.workspace(), c.account(), c.id(), text(note));
-    }
-
     /** The case with its note, as only its owner sees it. */
     Optional<Listed> saved(SavedCase savedCase) {
         return store.findDetails(savedCase.workspace(), savedCase.account(), savedCase.id())

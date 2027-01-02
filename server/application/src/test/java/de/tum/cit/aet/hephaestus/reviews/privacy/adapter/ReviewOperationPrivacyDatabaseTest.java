@@ -1,28 +1,14 @@
-package de.tum.cit.aet.hephaestus.mentoring.privacy.adapter;
+package de.tum.cit.aet.hephaestus.reviews.privacy.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountMembershipWorkspaces;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecordedScmWork;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.ErasedCheckLocks;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ErasedPlanWords;
 import de.tum.cit.aet.hephaestus.platform.persistence.NativePracticeFixture;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.InPlaceActorPlaces;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackDeliveries;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackReplyDeletion;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.SourceItems;
-import de.tum.cit.aet.hephaestus.reviews.requests.spi.BoardReviewRequesters;
 import java.util.List;
-import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -52,26 +38,11 @@ class ReviewOperationPrivacyDatabaseTest {
                   ('00000000-0000-0000-0000-000000979205',978001,'github.issue',1,'00000000-0000-0000-0000-000000979205',979200);
             """);
         var scope = new PersonScope(978003L, List.of(), List.of());
-        var catalog = new PracticesPersonDataCatalog(
-                new NamedParameterJdbcTemplate(source),
-                JsonMapper.builder().build(),
-                new PersonBindings(
-                        mock(PersonIdentityResolver.class),
-                        mock(AccountMembershipWorkspaces.class),
-                        mock(SourceItems.class),
-                        mock(BoardReviewRequesters.class),
-                        mock(RecordedScmWork.class)),
-                mock(ErasedCheckLocks.class),
-                mock(SlackDeliveries.class),
-                new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),
-                mock(ConversationContextLocks.class),
-                mock(OwnerScope.class),
-                new InPlaceActorPlaces(jdbc),
-                mock(ErasedPlanWords.class));
-        var stores = catalog.contributors().stream()
-                .filter(store ->
-                        Set.of("review", "review_batch", "review_schedule").contains(store.store()))
-                .toList();
+        var stores = new ReviewPersonDataCatalog(
+                        new NamedParameterJdbcTemplate(source),
+                        JsonMapper.builder().build(),
+                        new InPlaceActorPlaces(jdbc))
+                .contributors();
         assertThat(stores)
                 .extracting(store -> store.store())
                 .containsExactlyInAnyOrder("review", "review_batch", "review_schedule");

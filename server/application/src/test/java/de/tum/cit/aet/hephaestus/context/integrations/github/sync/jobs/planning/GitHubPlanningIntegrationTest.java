@@ -779,7 +779,7 @@ class GitHubPlanningIntegrationTest extends AbstractWorkspaceIntegrationTest {
             var selected = step.select(scope);
             assertThat(selected.rows()).hasSize(1);
             assertThat(selected.rows().getFirst().columns()).containsEntry("id", "C");
-            var frozen = new DataOwner.Frozen(scope, Map.of(name, selected));
+            var frozen = new DataOwner.Selected(scope, Map.of(name, selected));
             var comments = new OwnedStores(
                     operations,
                     Map.of(name, Objects.requireNonNull(stores.stores().get(name))));

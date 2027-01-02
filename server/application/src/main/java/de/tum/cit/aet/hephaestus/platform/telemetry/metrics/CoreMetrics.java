@@ -40,8 +40,6 @@ public final class CoreMetrics {
     public static final String PERSON_DATA_ERASURE_WAITING = "person.data.erasure.waiting";
     /** The age of the oldest wait, in seconds; 0 when no request waits. */
     public static final String PERSON_DATA_ERASURE_WAITING_OLDEST = "person.data.erasure.waiting.oldest.seconds";
-    /** Reply deletes that still may run and whose latest answer was {@code code}. */
-    public static final String PERSON_DATA_SLACK_REPLY_DELETES_BLOCKED = "person.data.slack.reply.deletes.blocked";
     /** The age of the oldest request that waits for the person-data copy fence, in seconds; 0 when none waits. */
     public static final String PERSON_DATA_COPY_FENCE_WAITING_OLDEST = "person.data.copy.fence.waiting.oldest.seconds";
 

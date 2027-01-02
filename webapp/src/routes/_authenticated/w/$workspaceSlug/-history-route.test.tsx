@@ -28,7 +28,7 @@ beforeEach(() => {
 	server.use(
 		http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])),
 		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership())),
-		http.get("*/workspaces/acme/conversation", () =>
+		http.get("*/workspaces/acme/mentoring/conversations/:conversation", () =>
 			HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 }),
 		),
 		http.get("*/workspaces/acme/activity", () =>
@@ -53,7 +53,7 @@ beforeEach(() => {
 			}),
 		),
 		http.get("*/workspaces/acme/notes", () => HttpResponse.json(notes)),
-		http.get("*/workspaces/acme/conversations", () =>
+		http.get("*/workspaces/acme/mentoring/conversations", () =>
 			HttpResponse.json([
 				{ id: "main", archived: false },
 				{ id: OTHER, archived: false },
@@ -387,11 +387,11 @@ it("keeps a note that the reader is writing while another tab is open", async ()
 
 it("lists the conversations without their threads, archives one and searches the messages", async () => {
 	server.use(
-		http.patch("*/workspaces/acme/conversations/:id", async ({ params, request }) => {
+		http.patch("*/workspaces/acme/mentoring/conversations/:id", async ({ params, request }) => {
 			sent.push({ id: params.id, body: await request.json() });
 			return HttpResponse.json({ position: 9 });
 		}),
-		http.get("*/workspaces/acme/conversations/search", ({ request }) => {
+		http.get("*/workspaces/acme/mentoring/messages", ({ request }) => {
 			sent.push(new URL(request.url).searchParams.get("query"));
 			return HttpResponse.json({
 				content: [

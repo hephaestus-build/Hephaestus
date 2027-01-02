@@ -24,7 +24,7 @@ import { accountOf, groupAtProvider, stored } from "./state.ts";
 // One test for both promises, because the server deletes one account at a time and refuses the next one meanwhile.
 void test("deleted means gone, and who is deleted does not come back", async (context) => {
 	const base = await reviewedWorkspace();
-	const { people, place, secrets, workspace, mergeRequest, ids, more } = base;
+	const { people, place, secrets, workspace, mergeRequest, ids } = base;
 	const { developer, colleague, owner, instanceAdmin } = people;
 	const [author, other] = workspace.people;
 	assert.ok(author !== undefined && other !== undefined);
@@ -55,7 +55,7 @@ void test("deleted means gone, and who is deleted does not come back", async (co
 	const kept = { goal: marker("goal"), question: marker("question") };
 	await colleague.json("PUT", "/user/ai-choice", { choice: "CLOUD" });
 	await colleague.json("POST", "/user/plans/goals", { words: kept.goal });
-	await colleague.json("POST", `${place}/conversation/turns`, {
+	await colleague.json("POST", `${place}/mentoring/conversations/main/turns`, {
 		requestId: randomUUID(),
 		text: kept.question,
 	});
@@ -70,7 +70,7 @@ void test("deleted means gone, and who is deleted does not come back", async (co
 		account: `"accountId":"${await accountOf(developer)}"`,
 	};
 	const answersTo = async (...readers: Person[]) => {
-		const all = await Promise.all(readers.map(async (who) => readEverything(who, ids, more)));
+		const all = await Promise.all(readers.map(async (who) => readEverything(who, ids)));
 		return all.flatMap(({ answers }) => answers);
 	};
 	const nobodySees = async (texts: Readonly<Record<string, string>>) => {

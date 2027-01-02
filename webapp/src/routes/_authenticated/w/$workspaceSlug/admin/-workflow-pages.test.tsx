@@ -18,7 +18,7 @@ const run = "9449e7ad-c954-4f34-8397-0ec7575a92bd";
 const review = reviewDetail();
 const route = `${root}/${review.id}/${run}`;
 const memberRun = `/w/acme/my-reviews/${review.id}/runs/${run}`;
-const personalRun = `*/workspaces/acme/my-reviews/${review.id}/runs/${run}`;
+const personalRun = `*/workspaces/acme/runs/${run}`;
 const start = new Date("2026-03-21T08:20:00.000Z");
 const end = new Date("2026-03-21T08:20:03.000Z");
 const summary = {
@@ -811,7 +811,7 @@ function searchPage(cursor: string | null) {
 }
 function personalHandlers() {
 	return [
-		http.get("*/workspaces/acme/conversation", () =>
+		http.get("*/workspaces/acme/mentoring/conversations/:conversation", () =>
 			HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 }),
 		),
 		http.get("*/workspaces/acme/notes", () => HttpResponse.json([])),
@@ -822,8 +822,8 @@ it("searches across conversation pages to the matching thread", async () => {
 	server.use(
 		...personalHandlers(),
 		http.get("*/workspaces/acme/activity", () => HttpResponse.json({ content: [] })),
-		http.get("*/workspaces/acme/conversations", () => HttpResponse.json([room])),
-		http.get("*/workspaces/acme/conversations/search", ({ request }) => {
+		http.get("*/workspaces/acme/mentoring/conversations", () => HttpResponse.json([room])),
+		http.get("*/workspaces/acme/mentoring/messages", ({ request }) => {
 			const params = new URL(request.url).searchParams;
 			searchRequests.push(params.get("query"));
 			return searchPage(params.get("cursor"));
@@ -937,7 +937,7 @@ it("keeps Guidance in the same conversation through a stop and resume", async ()
 const refused = () => HttpResponse.json({ status: 500 }, { status: 500 });
 const denied = () => HttpResponse.json({ status: 403 }, { status: 403 });
 
-it("reads personal steps from the member route without an admin request", async () => {
+it("reads the steps of an own review and keeps them current", async () => {
 	/** Whether each read of the run offered to stop it. */
 	const offers: boolean[] = [];
 	let progress = { status: "RUNNING", stopping: false };
@@ -1149,7 +1149,11 @@ it("turns automatic adoption off and offers no conditions to choose", async () =
 it.for([
 	{
 		failure: "conflict",
-		response: () => HttpResponse.json({ ...view, state: "conflict" }),
+		response: () =>
+			HttpResponse.json(
+				{ detail: "The workflow changed. Reload it and try again." },
+				{ status: 409 },
+			),
 		expected: /We could not save the draft/u,
 	},
 	{

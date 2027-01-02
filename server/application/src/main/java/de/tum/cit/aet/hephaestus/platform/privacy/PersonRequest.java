@@ -47,14 +47,6 @@ public interface PersonRequest {
 
     Instant getExpiresAt();
 
-    @Nullable
-    Instant getDeliveredAt();
-
     /** Whether the person gets an email when the erasure ends. The address itself stays in the engine. */
     boolean isNoticeFollowing();
-
-    /** Only the delivery transaction locks a preview for delivery. */
-    interface Delivery extends PersonRequest {
-        boolean deliver(Instant now);
-    }
 }

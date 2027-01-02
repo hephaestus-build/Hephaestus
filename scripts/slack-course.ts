@@ -248,7 +248,7 @@ export function recordSlack(port: number) {
 		async function present(words: string) {
 			const query = new URLSearchParams({ conversation: "main", query: words });
 			const page = asRecord(
-				await owner.json("GET", `${place}/conversations/search?${query}`),
+				await owner.json("GET", `${place}/mentoring/messages?${query}`),
 				"private conversation",
 			);
 			return asArray(page.content, "matches").some(

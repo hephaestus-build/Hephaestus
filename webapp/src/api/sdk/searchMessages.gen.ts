@@ -20,6 +20,6 @@ export const searchMessages = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/conversations/search",
+		url: "/workspaces/{workspaceSlug}/mentoring/messages",
 		...options,
 	});

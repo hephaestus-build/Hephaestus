@@ -164,20 +164,14 @@ function mockConnection(kind: "GITHUB" | "GITLAB", installationId?: number) {
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/sync/jobs", () =>
 			HttpResponse.json({ content: [], totalPages: 0 }),
 		),
-		http.get(
-			"*/workspaces/:workspaceSlug/practices/reviews/connections/:connectionId/last-change",
-			() => HttpResponse.json({}),
-		),
+		http.get("*/workspaces/:workspaceSlug/reviews/last-change", () => HttpResponse.json({})),
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/conversations", () =>
 			HttpResponse.json({ sharedConversations: { enabled: false } }),
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/members", () =>
 			HttpResponse.json({ enabled: false, setsRoles: false, onlyThroughThis: 0 }),
 		),
-		http.get(
-			"*/workspaces/:workspaceSlug/practices/reviews/connections/:connectionId/last-change",
-			() => HttpResponse.json({}),
-		),
+		http.get("*/workspaces/:workspaceSlug/reviews/last-change", () => HttpResponse.json({})),
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/repositories", () =>
 			HttpResponse.json({
 				chosenInGitHub: installationId != null,

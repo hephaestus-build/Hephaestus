@@ -38,7 +38,7 @@ You can read a thread in Hephaestus if Slack confirms that you can open the chan
 You also need a linked Slack account. Admins follow the same rule.
 To check who can read a thread, Hephaestus stores the Slack user IDs of channel members and who is a guest. This includes people who don’t use Hephaestus.
 
-You can [stop the use of your channel messages](./user-settings#slack).
+You can [stop the use of your channel messages](./user-settings#slack). Hephaestus then also stops storing your Slack user ID as a channel member. Only disconnecting your Slack account doesn’t do that.
 Hephaestus then deletes the messages it collected from you, and the Checks and feedback about you that came from them.
 Other people’s replies and answers can still quote you. While you’re opted out, you can’t read Slack threads in Hephaestus.
 
@@ -65,7 +65,7 @@ Avatars load from GitHub or GitLab, which then receive your IP address.
 | **Disagree**, with your note | Everyone who can read the review, with your name |
 | That a review ran, who asked for it, its status and its cost | Workspace admins |
 | Activity | Members who can open the repository |
-| Security log | Instance admins |
+| Security log | Organization admins and instance admins |
 
 An admin sees a quote only while they can open its source.
 Lists and counts for admins leave out personal and board reviews. An admin who can open the work can still open a personal review of it and read its Checks.
@@ -154,11 +154,18 @@ The privacy notice also says how to complain to a supervisory authority.
 
 ## How do I get a copy? [#get-a-copy-of-your-data]
 
-[Export data](./user-settings#export-your-data) gives you your account, goals, notes, conversations, answers to feedback, and the boards that you sent.
+[Export data](./user-settings#export-your-data) gives you one file about you:
 
-Ask your privacy contact for the rest: Checks about your work, withdrawn feedback, activity and other copies.
-An instance admin can send these to your settings. Only you can download them.
+- your account, goals, notes, conversations and answers to feedback
+- the boards that you sent, and the Checks about your work
+- feedback, also if it was withdrawn or never sent
+- your activity, and copies of your work and messages from connected tools
+
 Other people’s words are left out. The file shows that such a record exists.
+It also leaves out conversation summaries and technical records, because they can hold other people’s data.
+
+Ask your privacy contact if you need one of these parts, or if you have no account.
+If your account is blocked, you can’t export your data in the app. Ask your privacy contact then too.
 
 ## How do I delete my account or request wider erasure? [#delete-your-account-or-request-wider-erasure]
 
@@ -177,7 +184,7 @@ Where the [GDPR](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng) applies, you
 - **What other people wrote**, even if they quote you. Examples are their conversations, a program and the texts under **Learning**.
 - **An empty account record**, and a code that stops the next sync from storing you again. Also your login, if it names your own GitHub or GitLab account as a workspace.
 
-Hephaestus tries to delete its comments that used your work. If a tool refuses, the operator follows up by hand. Your erasure finishes after that, and a comment can remain.
+Hephaestus deletes its own replies in Slack. An admin removes its comments on GitHub and GitLab by hand, and your erasure finishes after that. A comment or reply can remain.
 
 ## What do I agree to when I sign in? [#signing-in-and-choosing-research-participation]
 

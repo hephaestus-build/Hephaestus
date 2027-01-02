@@ -50,14 +50,6 @@ interface ReviewRunRepository extends JpaRepository<ReviewRun, UUID> {
         """, nativeQuery = true)
     List<UUID> conversationRuns(long workspaceId, long account, String conversation);
 
-    @Query(value = """
-        SELECT a.run_id FROM review r JOIN review_assignment a ON a.workspace_id=r.workspace_id AND a.review_id=r.id
-        WHERE r.workspace_id=:workspaceId AND r.requested_by_id=:account AND r.kind='TRIAL'
-        AND r.saved_case_id=:saved AND r.checks->'experiment'->>'practiceVersion'=:practiceVersion
-        ORDER BY r.created_at DESC,r.id DESC LIMIT 2
-        """, nativeQuery = true)
-    List<UUID> recent(long workspaceId, long account, UUID saved, String practiceVersion);
-
     /** The newest full test of each case and practice version, for each of these workflow versions. */
     @Query(value = """
         SELECT DISTINCT ON (r.saved_case_id,r.checks->'experiment'->>'practiceVersion',r.checks->'experiment'->>'version')

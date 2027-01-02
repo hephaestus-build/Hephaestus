@@ -37,15 +37,15 @@ public class RunHistory {
     private final RunReaders readers;
     private final UnreadEvidence unreadEvidence;
 
-    /** @param act the request of the person. A run that reads for a person has none, and then only its own read works. */
+    /**
+     * @param act the request of the person. A run that reads for a person has none, and then only its own read works.
+     * @param ownWork whether the person may also read the runs of a review that only they may see. Without it, only an
+     *     admin of the workspace reads, and only the runs of a review for admins.
+     */
     public record Reader(
-            long workspace,
-            long account,
-            @Nullable PersonAct act,
-            @Nullable UUID ownReview,
-            BooleanSupplier trialAccess) {
-        public static Reader of(long workspace, PersonAct act, @Nullable UUID ownReview, BooleanSupplier trialAccess) {
-            return new Reader(workspace, act.requireSelf(), act, ownReview, trialAccess);
+            long workspace, long account, @Nullable PersonAct act, boolean ownWork, BooleanSupplier trialAccess) {
+        public static Reader of(long workspace, PersonAct act, boolean ownWork, BooleanSupplier trialAccess) {
+            return new Reader(workspace, act.requireSelf(), act, ownWork, trialAccess);
         }
     }
 
@@ -123,11 +123,17 @@ public class RunHistory {
 
     private record Reference(
             UUID review,
+            ReviewAudience audience,
             PinnedSources.Access access,
             @Nullable JsonNode pin,
             String state,
             String digest,
-            boolean failed) {}
+            boolean failed) {
+        /** An admin learns what the read could not open. The person of the work does not. */
+        boolean forAdmins() {
+            return audience == ReviewAudience.OPERATIONAL;
+        }
+    }
 
     private Reference reference(Reader reader, UUID run, String id) {
         return transactions.writeOfWorkspace(reader.workspace(), () -> {
@@ -136,12 +142,14 @@ public class RunHistory {
             var pin = review.getRuntimePin();
             var state = readers.availability(reader, run, review);
             // Expiry and erasure also remove the events, so the step can no longer be looked up.
-            if (!state.equals("available")) return new Reference(review.getId(), access, pin, state, "", false);
+            if (!state.equals("available"))
+                return new Reference(review.getId(), review.getAudience(), access, pin, state, "", false);
             var event = runs.step(reader.workspace(), run, id).orElseThrow(RunReaders::missing);
             var ref = event.getEvent().at("/progress/detail");
             if (!id.equals(ref.path("id").asString(""))) throw RunReaders.missing();
             return new Reference(
                     review.getId(),
+                    review.getAudience(),
                     access,
                     pin,
                     state,
@@ -153,7 +161,7 @@ public class RunHistory {
     public RunDetailDTO step(Reader reader, UUID run, String id) {
         if (!id.matches("[0-9a-f]{64}")) throw new InvalidInputException("Use the detail ID of a step.");
         readers.requireOpen(reader, run);
-        var step = read(reader, run, id, reader.ownReview() == null);
+        var step = read(reader, run, id, true);
         // The person can lose the work in its tool while the bucket answers.
         if (step.value() != null) readers.requireOpen(reader, run);
         return step;
@@ -167,7 +175,7 @@ public class RunHistory {
         return read(reader, run, id, false);
     }
 
-    private RunDetailDTO read(Reader reader, UUID run, String id, boolean staff) {
+    private RunDetailDTO read(Reader reader, UUID run, String id, boolean forPerson) {
         var ref = reference(reader, run, id);
         var pin = ref.pin();
         if (pin == null || !ref.state().equals("available")) return new RunDetailDTO(ref.state(), null);
@@ -175,7 +183,7 @@ public class RunHistory {
         var unread = List.<RunUnreadDTO>of();
         try {
             detail = details.detail(ref.access(), ref.review(), run, pin, id, ref.digest(), reader.account());
-            var scope = staff && detail.text() != null ? scope(detail.text()) : null;
+            var scope = forPerson && ref.forAdmins() && detail.text() != null ? scope(detail.text()) : null;
             if (scope != null)
                 unread = unreadEvidence.unread(ref.access(), ref.review(), run, pin, scope).stream()
                         .map(work -> new RunUnreadDTO(work.reference(), work.reason()))

@@ -16,7 +16,10 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** A note belongs to its author. A saved input is pinned proof and cannot be edited in place. */
+/**
+ * A note is a text of its author, so it keeps what it quotes. A saved input is a copy of the work and cannot be edited in
+ * place, so a case whose input has the words of the person goes.
+ */
 @Component
 @ConditionalOnServerRole
 @OwnerScope.StoredOwnerOperation
@@ -63,13 +66,8 @@ class CaseText implements TextErasure.Store {
                 for (var id : cases.captureIds(ws, account)) {
                     var material = store.material(ws, account, id);
                     if (material.filter(text -> !text.equals(redact.apply(text)))
-                            .isPresent()) {
-                        if (cases.delete(ws, account, id)) count++;
-                        continue;
-                    }
-                    var note = store.findDetails(ws, account, id).map(SavedCaseRepository.Details::note);
-                    if (note.filter(text -> !text.equals(redact.apply(text))).isPresent())
-                        count += store.updateNote(ws, account, id, "[erased]");
+                                    .isPresent()
+                            && cases.delete(ws, account, id)) count++;
                 }
                 return count;
             });

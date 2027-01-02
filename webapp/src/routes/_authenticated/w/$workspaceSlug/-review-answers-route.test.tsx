@@ -33,12 +33,12 @@ function serveReview(
 	server.use(
 		http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])),
 		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership())),
-		http.get("*/workspaces/acme/conversation", missing),
+		http.get("*/workspaces/acme/mentoring/conversations/:conversation", missing),
 		// The steps of the review and its older results are not what this page is tested for.
 		http.get("*/workspaces/acme/evaluation/traces/mine/:review", () =>
 			review === undefined ? missing() : HttpResponse.json(review),
 		),
-		http.get("*/workspaces/acme/my-reviews/:review/runs/*", missing),
+		http.get("*/workspaces/acme/runs/*", missing),
 		http.get("*/workspaces/acme/learning/outcomes", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/practices/reviews/:review/answers", async () => {
 			const refused = await answers();

@@ -49,7 +49,7 @@ export interface LiveReviewRead {
 	cancellation: { pending: boolean; failed: boolean; run: () => void };
 }
 
-export interface LiveReviewContainerProps extends LiveReviewAddress {
+export interface LiveReviewContainerProps extends Pick<LiveReviewAddress, "workspaceSlug" | "own"> {
 	live: LiveReviewRead;
 	/** The workflow runs of the review with their steps. */
 	traces: ReviewRuns;
@@ -101,14 +101,13 @@ export function LiveReviewContainer({
 	onPlaceChange,
 	answers,
 	workspaceSlug,
-	reviewId,
 	own,
 }: LiveReviewContainerProps) {
 	const navigate = useNavigate();
 	const [kept, keep] = useState<ReviewPlace>({});
 	const stop = useMutation({
 		mutationFn: async (run: string) =>
-			stopMyReview({ path: { workspaceSlug, review: reviewId, run }, throwOnError: true }),
+			stopMyReview({ path: { workspaceSlug, run }, throwOnError: true }),
 		retry: false,
 		onSuccess: live.readAgain,
 	});
@@ -213,12 +212,7 @@ export function LiveReviewContainer({
 						runActions: own
 							? (run) =>
 									!isOpen(run.state) && (
-										<Repeat
-											key={run.id}
-											workspaceSlug={workspaceSlug}
-											review={reviewId}
-											run={run.id}
-										/>
+										<Repeat key={run.id} workspaceSlug={workspaceSlug} run={run.id} />
 									)
 							: undefined,
 					})
@@ -230,19 +224,11 @@ export function LiveReviewContainer({
 }
 
 /** Asks the workflow of an ended run again, on the work as it is now. */
-function Repeat({
-	workspaceSlug,
-	review,
-	run,
-}: {
-	workspaceSlug: string;
-	review: string;
-	run: string;
-}) {
+function Repeat({ workspaceSlug, run }: { workspaceSlug: string; run: string }) {
 	const action = useMutation({
 		mutationFn: async () => {
 			const { data } = await repeatMyRun({
-				path: { workspaceSlug, review, run },
+				path: { workspaceSlug, run },
 				throwOnError: true,
 			});
 			return data;

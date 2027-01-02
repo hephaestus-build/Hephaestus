@@ -90,6 +90,9 @@ class FeedbackResponseServiceTest {
 
     final UUID id = UUID.randomUUID();
 
+    /** The answer that the page shows. */
+    private @Nullable CurrentResponse current;
+
     @BeforeEach
     void setup() {
         when(removals.holdForAccount(anyLong(), eq(Removals.AccountWrite.CONTENT)))
@@ -118,6 +121,7 @@ class FeedbackResponseServiceTest {
     }
 
     void current(CurrentResponse row) {
+        current = row;
         when(responses.findCurrent(1, id)).thenReturn(Optional.of(row));
         when(responses.findCurrent(1, List.of(id))).thenReturn(List.of(row));
     }
@@ -139,11 +143,7 @@ class FeedbackResponseServiceTest {
             @Nullable FeedbackUsefulness usefulness,
             @Nullable String comment) {
         // The page names the answer that it shows.
-        var shown = responses.findCurrent(1, List.of(id)).stream()
-                .filter(answer -> !answer.cleared())
-                .map(CurrentResponse::id)
-                .findFirst()
-                .orElse(null);
+        var shown = current == null || current.cleared() ? null : current.id();
         return service.respond(
                 1, id, person, new FeedbackResponseRequestDTO(usefulness, resolution, comment, null, shown));
     }

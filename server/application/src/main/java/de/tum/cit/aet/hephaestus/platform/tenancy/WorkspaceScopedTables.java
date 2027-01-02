@@ -84,7 +84,6 @@ public class WorkspaceScopedTables {
             "plan_goal",
             // Instance-wide rights requests and exact provider-identity controls.
             "person_data_request",
-            "person_data_reply_deletion",
             // Restricted recovery facts outlive the workspace or account they identify.
             "privacy_journal",
             "privacy_journal_backup_horizon",
@@ -280,6 +279,8 @@ public class WorkspaceScopedTables {
         tables.add("item_event_view");
         tables.add("run_usage");
         tables.add("review_subject");
+        tables.add("finding_version_view");
+        tables.add("finding_entry_view");
         // Native SQL also reads mirror tables that have no entity or collection mapping.
         tables.addAll(MIRROR_TABLES);
         this.scopedTables = Set.copyOf(tables);

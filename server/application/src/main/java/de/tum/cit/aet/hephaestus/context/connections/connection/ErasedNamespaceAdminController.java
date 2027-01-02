@@ -34,7 +34,7 @@ import org.springframework.web.bind.annotation.RestController;
 @ConditionalOnServerRole
 @RequestMapping("/admin/person-data/erased-namespaces")
 @RequireInstanceAdmin
-@Tag(name = "Person Data", description = "Instance-administrator access and erasure requests")
+@Tag(name = "Person Data", description = "Instance-administrator erasure requests")
 @RequiredArgsConstructor
 public class ErasedNamespaceAdminController {
     private final ErasedNamespaces namespaces;

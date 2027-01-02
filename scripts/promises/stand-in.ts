@@ -23,6 +23,8 @@ export interface Received {
 	body: string;
 	/** The key or token that the server sent with it. */
 	authorization: string;
+	/** The path of the project whose ID is in the address, or empty. */
+	project: string;
 }
 
 /** A project of its own group. The group has the project's ID and the first part of its path. */
@@ -65,15 +67,20 @@ export async function addProject(project: Project): Promise<void> {
 /** Every request that the server has sent so far, in order. */
 export async function received(): Promise<Received[]> {
 	return asArray(await control("received"), "received").map((entry) => {
-		const { method, path, body, authorization } = asRecord(entry, "received request");
+		const { method, path, body, authorization, project } = asRecord(entry, "received request");
 		return {
 			method: asString(method, "method"),
 			path: asString(path, "path"),
 			body: asString(body, "body"),
 			authorization: asString(authorization, "authorization"),
+			project: asString(project, "project"),
 		};
 	});
 }
+
+/** Whether a request names the project by its path, or by the ID that stands for it in an address. */
+export const isAbout = (project: string, { path, body, project: named }: Received) =>
+	named === project || `${decodeURIComponent(path)} ${body}`.includes(project);
 
 /** From now on, GitLab does not answer a request about `project` until `release`. */
 export async function hold(project: string): Promise<void> {
@@ -171,6 +178,12 @@ class GitLab {
 		const note = { id: this.#lastNote, body };
 		this.#notes.get(project)?.push(note);
 		return note;
+	}
+
+	/** The path of the project whose ID is in this address, or empty. */
+	projectIn(pathname: string): string {
+		const id = /\/projects\/(?<id>\d+)(?:\/|$)/u.exec(pathname)?.groups?.id;
+		return [...this.#projects.values()].find((project) => project.id === id)?.path ?? "";
 	}
 
 	webhooks(project: string): Webhook[] {
@@ -284,7 +297,9 @@ class GitLab {
 		body: string,
 	): { status: number; body: unknown } | undefined {
 		const notes = this.#notes.get(project.path) ?? [];
-		const one = /^(?<method>GET|DELETE) notes\/(?<id>\d+)$/u.exec(route)?.groups;
+		const one = /^(?<method>GET|DELETE) (?:discussions\/\d+\/)?notes\/(?<id>\d+)$/u.exec(
+			route,
+		)?.groups;
 		if (one) {
 			const at = notes.findIndex(({ id }) => id === Number(one.id));
 			const note = notes[at];
@@ -295,24 +310,24 @@ class GitLab {
 				notes.splice(at, 1);
 				return { status: 204, body: undefined };
 			}
-			return { status: 200, body: restNote(note) };
+			return { status: 200, body: restNote(project)(note) };
 		}
 		switch (route) {
 			case "GET ": {
 				return { status: 200, body: restMergeRequest(project) };
 			}
 			case "GET notes": {
-				return { status: 200, body: notes.map(restNote) };
+				return { status: 200, body: notes.map(restNote(project)) };
+			}
+			case "GET discussions": {
+				return { status: 200, body: notes.map(restDiscussion(project)) };
+			}
+			case "POST discussions": {
+				const note = this.addNote(project.path, asString(parsed(body).body, "comment"));
+				return { status: 201, body: restDiscussion(project)(note) };
 			}
 			case "GET draft_notes": {
 				return { status: 200, body: [] };
-			}
-			case "POST draft_notes/bulk_publish": {
-				const { note } = parsed(body);
-				if (typeof note === "string") {
-					this.addNote(project.path, note);
-				}
-				return { status: 204, body: undefined };
 			}
 			default: {
 				return undefined;
@@ -427,12 +442,19 @@ class GitLab {
 	}
 }
 
-const restNote = (note: Note) => ({
+const restNote = (project: Project) => (note: Note) => ({
 	...note,
+	noteable_id: Number(project.mergeRequest.id),
 	type: null,
 	author: ACCOUNT,
 	system: false,
 	internal: false,
+});
+
+/** Each comment is a discussion of its own, with the same number. */
+const restDiscussion = (project: Project) => (note: Note) => ({
+	id: String(note.id),
+	notes: [restNote(project)(note)],
 });
 
 const restMergeRequest = ({ id: project, mergeRequest: { id, number, head } }: Project) => ({
@@ -546,10 +568,16 @@ function standIn() {
 		}
 		const authorization =
 			request.headers.authorization ?? String(request.headers["private-token"] ?? "");
-		requests.push({ method, path: `${url.pathname}${url.search}`, body, authorization });
-		const about = `${decodeURIComponent(url.pathname)} ${body}`;
+		const asking = {
+			method,
+			path: `${url.pathname}${url.search}`,
+			body,
+			authorization,
+			project: gitlab.projectIn(url.pathname),
+		};
+		requests.push(asking);
 		for (const [project, { promise }] of held) {
-			if (about.includes(project)) {
+			if (isAbout(project, asking)) {
 				await promise;
 			}
 		}
@@ -584,7 +612,7 @@ export async function startStandIn(): Promise<() => void> {
 	server.listen(Number(port), hostname);
 	await once(server, "listening");
 	const stopMailbox = await startMailbox(hostname, (address, body) => {
-		requests.push({ method: "SMTP", path: address, body, authorization: "" });
+		requests.push({ method: "SMTP", path: address, body, authorization: "", project: "" });
 	});
 	return () => {
 		stopMailbox();

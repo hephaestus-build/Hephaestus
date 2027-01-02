@@ -62,6 +62,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.HttpHeaders;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JavaType;
 import tools.jackson.databind.JsonNode;
@@ -371,6 +372,7 @@ public class OpenAPIConfiguration {
                 .values()
                 .forEach(item -> item.readOperations().forEach(operation -> {
                     if (operation.getResponses() == null) operation.setResponses(new ApiResponses());
+                    declarePreconditions(operation);
                     operation.getResponses().forEach((code, response) -> {
                         if (isError(code) && isProblemOrEmpty(response.getContent()))
                             response.setContent(problemContent());
@@ -385,6 +387,17 @@ public class OpenAPIConfiguration {
                                                 .content(problemContent()));
                     }
                 }));
+    }
+
+    /** A write that takes If-Match needs it, and refuses a tag of an older version (RFC 9110 §13.1.1, RFC 6585 §3). */
+    private static void declarePreconditions(Operation operation) {
+        if (operation.getParameters() == null
+                || operation.getParameters().stream()
+                        .noneMatch(parameter -> HttpHeaders.IF_MATCH.equals(parameter.getName()))) return;
+        operation
+                .getResponses()
+                .putIfAbsent("412", new ApiResponse().description("The record changed after it was loaded"));
+        operation.getResponses().putIfAbsent("428", new ApiResponse().description("If-Match is required"));
     }
 
     private static boolean isError(String code) {

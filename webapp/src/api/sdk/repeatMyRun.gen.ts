@@ -21,6 +21,6 @@ export const repeatMyRun = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/my-reviews/{review}/runs/{run}/again",
+		url: "/workspaces/{workspaceSlug}/runs/{run}/again",
 		...options,
 	});

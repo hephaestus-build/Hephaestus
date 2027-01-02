@@ -33,7 +33,7 @@ export function ConversationListContainer({ workspaceSlug }: { workspaceSlug: st
 		mutationFn: async (conversation?: ConversationSummary) => {
 			if (conversation) {
 				await archiveOrReopen({
-					path: { ...path, id: conversation.id },
+					path: { ...path, conversationId: conversation.id },
 					body: { archived: !conversation.archived },
 					throwOnError: true,
 				});

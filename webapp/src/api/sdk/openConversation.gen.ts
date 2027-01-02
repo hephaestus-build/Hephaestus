@@ -20,6 +20,6 @@ export const openConversation = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/conversations",
+		url: "/workspaces/{workspaceSlug}/mentoring/conversations",
 		...options,
 	});

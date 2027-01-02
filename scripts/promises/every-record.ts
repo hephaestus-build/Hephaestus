@@ -120,7 +120,6 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		cadence: "WEEKLY",
 		enabled: false,
 		lookbackDays: 7,
-		budgetUsd: null,
 	});
 	const now = Date.now();
 	const batch = await made(
@@ -129,7 +128,6 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 			itemKind: "gitlab.merge_request",
 			from: new Date(now - 3 * DAY).toISOString(),
 			to: new Date(now).toISOString(),
-			budgetUsd: null,
 		},
 		owner,
 		{ "idempotency-key": randomUUID() },
@@ -166,7 +164,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 	assert.notEqual(comparisonVersion, workflowVersion);
 	const trial = await testWork(owner, place, ids.practiceSlug, workflowVersion, ids.itemId);
 	const job = await startSync(owner, workspace);
-	const room = await made(`/conversations?requestId=${randomUUID()}`, {}, developer);
+	const room = await made(`/mentoring/conversations?requestId=${randomUUID()}`, {}, developer);
 
 	const boardWorkflow = await boardReviews(base);
 	const editor = await developer.inTheEditor(ids.accountId);
@@ -227,6 +225,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		await owner.json("PUT", `${entry}/draft`, {
 			expectedRevision: null,
 			currentVersion: 1,
+			placeHidden: false,
 			content,
 		});
 	}

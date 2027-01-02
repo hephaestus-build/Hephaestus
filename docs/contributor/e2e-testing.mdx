@@ -174,6 +174,8 @@ Thus, a test stays valid when a module of the server is written again.
 | `restarts/`  | The one test that stops the server and restores its database. It has a server of its own. |
 
 The job **Browser tests / Extension** runs them after the extension's tests, on the same packaged server.
+Each suite runs also when an earlier one failed.
+
 Then the same job stops that server and deletes the folder of its database. It runs the test in `restarts/` on a new server and a new database. It does this also when an extension test or a promise failed.
 All other tests start no server, no Spring context and no database.
 Keep their run below 60 seconds.
@@ -204,6 +206,10 @@ If the test does not know the name of a new input, `vp run gate:promise-inputs` 
 - `KIND` or `AT`, if the input names a record. For a new kind of record, also make one in `every-record.ts`.
 - `NAMES_NOTHING`, if it names no record, below its reason.
 - `NOT_COVERED`, if this server cannot make the record, below its reason. The test does not ask such an input, so an entry there is work that is left.
+
+The same gate refuses an address in these files that `server/openapi.yaml` does not have.
+At run time, a request to such an address fails before it goes to the server.
+Without these checks, a promise about hidden or deleted things stays green when its address is dead, because a dead address shows nothing.
 
 `An AI client stays in its workspace` does the same with each argument of an MCP tool that names a thing, for reads and for changes.
 The tools come from the running server.

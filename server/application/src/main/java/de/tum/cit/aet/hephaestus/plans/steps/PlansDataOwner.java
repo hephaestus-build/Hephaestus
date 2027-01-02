@@ -64,7 +64,7 @@ class PlansDataOwner implements DataOwner {
 
     @Override
     public List<Section> export(ExportRequest request) {
-        if (request instanceof Frozen frozen) return local.records(frozen);
+        if (request instanceof Selected selected) return local.records(selected);
         long account = ((Current) request).accountId();
         return List.of(
                 new Section(PortableField.GOALS, mapper.valueToTree(goals.ofAccount(account))),

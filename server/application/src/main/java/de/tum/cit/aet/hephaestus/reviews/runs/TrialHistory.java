@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
@@ -52,10 +51,6 @@ public class TrialHistory {
             List<JsonNode> steps,
             List<String> limits,
             @Nullable BigDecimal cost) {}
-
-    public List<UUID> recent(long ws, long account, UUID saved, String practiceVersion) {
-        return transactions.readOfWorkspace(ws, () -> runs.recent(ws, account, saved, practiceVersion));
-    }
 
     public List<Report> latest(
             long ws, long account, List<UUID> cases, String workflow, String version, long revision) {
@@ -209,8 +204,8 @@ public class TrialHistory {
         });
     }
 
-    /** @param act the request of the person who reads the step. A workflow conversation has none. */
-    public String detail(long ws, long account, @Nullable PersonAct act, UUID run, JsonNode ref) {
+    /** The words of one step, for a workflow conversation. */
+    public String detail(long ws, long account, UUID run, JsonNode ref) {
         var id = ref.required("id").asString();
         held(ws, run, locked -> {
             check(locked, account);
@@ -218,9 +213,7 @@ public class TrialHistory {
             if (!ref.equals(event.getEvent().at("/progress/detail"))) throw unknown();
             return locked.binding();
         });
-        var result = act == null
-                ? history.stepForRun(new RunHistory.Reader(ws, account, null, null, () -> true), run, id)
-                : history.step(RunHistory.Reader.of(ws, act, null, () -> true), run, id);
+        var result = history.stepForRun(new RunHistory.Reader(ws, account, null, false, () -> true), run, id);
         var value = result.value();
         if (value == null) throw unknown();
         held(ws, run, locked -> check(locked, account));

@@ -19,7 +19,7 @@ void test(
 	{ concurrency: true },
 	async (t) => {
 		const base = await reviewedWorkspace();
-		const { people, workspace, place, secrets, keys, onWork, review, ids, more } = base;
+		const { people, workspace, place, secrets, keys, onWork, review, ids } = base;
 		const { developer, colleague, owner, admin, instanceAdmin } = people;
 
 		const connection = `${place}/connections/${workspace.connectionId}`;
@@ -57,7 +57,7 @@ void test(
 
 		const reads: Read[] = [];
 		const read = async (reader: Person) => {
-			const { answers, notAsked } = await readEverything(reader, ids, more);
+			const { answers, notAsked } = await readEverything(reader, ids);
 			reads.push(...answers);
 			return { answers, notAsked };
 		};

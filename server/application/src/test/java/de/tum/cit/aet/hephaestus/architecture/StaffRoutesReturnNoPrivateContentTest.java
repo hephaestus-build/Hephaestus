@@ -31,8 +31,15 @@ import org.springframework.web.bind.annotation.RestController;
 class StaffRoutesReturnNoPrivateContentTest extends HephaestusArchitectureTest {
 
     /** The routes that only their person reads, as their controllers map them. */
-    private static final List<String> PRIVATE_PATHS =
-            List.of("/conversation", "/notes", "/plans/programs", "/plans/goals", "/user/plans/goals", "/user/profile");
+    private static final List<String> PRIVATE_PATHS = List.of(
+            "/mentoring/conversations",
+            "/mentoring/entries",
+            "/mentoring/turns",
+            "/notes",
+            "/plans/programs",
+            "/plans/goals",
+            "/user/plans/goals",
+            "/user/profile");
 
     /** One address that nobody serves any more would leave the types of its person unprotected without a word. */
     @Test
@@ -113,13 +120,19 @@ class StaffRoutesReturnNoPrivateContentTest extends HephaestusArchitectureTest {
 
     private static Stream<Method> ownRoutes(List<String> addresses) {
         return StaffResponses.handlers(classes)
-                .filter(handler -> Stream.concat(paths(handler.getDeclaringClass()), paths(handler))
-                        .anyMatch(path -> addresses.stream().anyMatch(path::startsWith)))
+                .filter(handler ->
+                        addresses(handler).anyMatch(path -> addresses.stream().anyMatch(path::startsWith)))
                 .filter(handler -> !StaffResponses.isStaff(handler));
+    }
+
+    /** The address of a handler is the one of its controller and then its own. */
+    private static Stream<String> addresses(Method handler) {
+        return paths(handler.getDeclaringClass())
+                .flatMap(first -> paths(handler).map(first::concat));
     }
 
     private static Stream<String> paths(AnnotatedElement element) {
         RequestMapping mapping = AnnotatedElementUtils.findMergedAnnotation(element, RequestMapping.class);
-        return mapping == null ? Stream.empty() : Arrays.stream(mapping.path());
+        return mapping == null || mapping.path().length == 0 ? Stream.of("") : Arrays.stream(mapping.path());
     }
 }

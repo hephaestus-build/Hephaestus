@@ -181,7 +181,6 @@ export const zAuthEventEventType = z.enum([
 	"ACCOUNT_DELETED",
 	"EXPORT_REQUESTED",
 	"PERSON_DATA_PREVIEWED",
-	"PERSON_DATA_EXPORTED",
 	"PERSON_DATA_ERASURE_REQUESTED",
 	"APP_ROLE_CHANGED",
 	"ORGANIZATION_ROLE_CHANGED",
@@ -347,17 +346,6 @@ export const zCapturedExtent = z.enum(["WHOLE_PAGE", "PART_OF_PAGE"]);
 export const zCase = z.object({
 	expectationVersion: z.string().min(0).max(64),
 	id: z.uuid(),
-});
-
-/**
- * An empty string removes the note.
- */
-export const zCaseNote = z.object({
-	note: z
-		.string()
-		.min(0)
-		.max(4000)
-		.regex(/[^\x00]*/),
 });
 
 export const zCaseSource = z.object({
@@ -3617,12 +3605,6 @@ export const zExternalDelivery = z.object({
 	workspaceId: z.int(),
 });
 
-export const zPersonDataDelivery = z.object({
-	deliveredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	id: z.uuid(),
-});
-
 export const zPersonDataProvider = z.object({
 	id: z.int(),
 	serverUrl: z.string(),
@@ -4395,11 +4377,6 @@ export const zReplaceConnectionTokenRequest = z.object({
 	token: z.string().min(1).max(512),
 });
 
-export const zReport = z.object({
-	path: z.string().min(0).max(512).optional(),
-	run: z.uuid(),
-});
-
 /**
  * What the end of a repository removes and keeps
  */
@@ -4479,7 +4456,6 @@ export const zPersonDataScope = z.object({
 
 export const zPersonDataRequest = z.object({
 	dataFound: z.boolean(),
-	deliveredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	externalDeliveries: z.array(zExternalDelivery),
 	failureCode: z.string().optional(),
@@ -6364,15 +6340,12 @@ export const zItemTestResult = z.object({
 export const zTrialView = z.object({
 	caseId: z.uuid(),
 	costUsd: z.number().optional(),
-	expected: z.string().optional(),
 	finding: z.string(),
-	gains: z.array(z.string()),
 	limits: z.array(z.string()),
 	mode: z.string(),
 	outcomes: z.array(z.string()),
 	pairs: z.array(zPair),
 	practiceVersion: z.string(),
-	regressions: z.array(z.string()),
 	review: z.uuid(),
 	run: z.uuid(),
 	sourceRun: z.uuid().optional(),
@@ -8091,18 +8064,6 @@ export const zReviewTrace = z.object({
 	day: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	reviewId: z.uuid(),
 	status: zReviewStatus,
-});
-
-export const zSavedCase = z.object({
-	capturedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	caseRef: z.uuid(),
-	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	itemId: z.string(),
-	itemVersion: z.string(),
-	limitations: z.array(z.string()),
-	note: z.string().optional(),
-	noteEditedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	reference: zProviderReference,
 });
 
 export const zSlackMessage = z.object({

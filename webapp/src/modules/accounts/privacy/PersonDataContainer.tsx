@@ -2,7 +2,6 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import {
-	adminDeliverPersonDataMutation,
 	adminErasePersonDataMutation,
 	adminGetPersonDataRequestOptions,
 	adminListPersonDataProvidersOptions,
@@ -33,7 +32,7 @@ interface PersonDataContainerProps extends PersonLabels {
 	onRequestOpen: (id: string) => void;
 }
 
-/** Finds a person's data across every workspace, and delivers or erases it. */
+/** Finds a person's data across every workspace, and erases it. */
 export function PersonDataContainer({
 	AccountRef,
 	ProviderLink,
@@ -72,18 +71,9 @@ export function PersonDataContainer({
 			await request.refetch();
 		},
 	});
-	// The admin gets back only the request with its delivery time, never the records.
-	const deliver = useMutation({
-		...adminDeliverPersonDataMutation(),
-		onError,
-		onSuccess: async () => {
-			await request.refetch();
-		},
-	});
 	// The form's native constraints guarantee positive integers and non-empty subjects here.
 	const onPreview = () => {
 		erase.reset();
-		deliver.reset();
 		preview.mutate({
 			body: {
 				accountId: selection.accountId === "" ? undefined : Number(selection.accountId),
@@ -96,12 +86,6 @@ export function PersonDataContainer({
 		});
 	};
 	const failure = combineReadFailures([providers, requestId === undefined ? undefined : request]);
-	let pendingAction: "deliver" | "erase" | undefined;
-	if (deliver.isPending) {
-		pendingAction = "deliver";
-	} else if (erase.isPending) {
-		pendingAction = "erase";
-	}
 	const currentRequest = request.data;
 	const loadError: unknown = providers.error ?? request.error ?? preview.error;
 	let state: InstancePersonDataPageState;
@@ -127,15 +111,9 @@ export function PersonDataContainer({
 		state = {
 			status: "ready",
 			request: currentRequest,
-			pendingAction,
-			actionError: erase.error ?? deliver.error ?? undefined,
-			// Each action drops what the server answered to the other one.
-			onDeliver: () => {
-				erase.reset();
-				deliver.mutate({ path: { id: currentRequest.id } });
-			},
+			erasing: erase.isPending,
+			eraseError: erase.error ?? undefined,
 			onErase: (resolution) => {
-				deliver.reset();
 				erase.mutate({ path: { id: currentRequest.id }, body: ERASURE_REQUESTS[resolution] });
 			},
 		};

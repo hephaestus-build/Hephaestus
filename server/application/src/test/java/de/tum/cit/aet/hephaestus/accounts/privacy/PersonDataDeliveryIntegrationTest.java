@@ -6,27 +6,19 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataDeliveryController.PersonDataDeliveryDTO;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRegistry;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataStoreReceipt;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonActFixture;
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,20 +26,14 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.web.reactive.server.StatusAssertions;
 import org.springframework.test.web.reactive.server.WebTestClient;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/**
- * ADR 0164 decision 2 (#5390): an organization admin answers an access request by delivering the preview's records to the
- * person's own data exports. Only the person downloads them. A download shows only the rows that the preview froze and
- * that the person's current scope still selects, as they are at the download.
- */
+/** What an admin sees of a request about a person: names, states and counts, and never a record (ADR 0164). */
 class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest {
-    private static final String TEAM = "TDELIVERY";
-    private static final String CHANNEL = "CDELIVERY";
+    private static final String TEAM = "TANSWERS";
+    private static final String CHANNEL = "CANSWERS";
 
     @Autowired
     private WebTestClient client;
@@ -60,18 +46,6 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
     private PersonDataService personData;
 
     @Autowired
-    private PersonDataRegistry registry;
-
-    @Autowired
-    private SlackMessageRepository slackMessages;
-
-    @Autowired
-    private TransactionTemplate transactions;
-
-    @Autowired
-    private PersonDataDelivery delivery;
-
-    @Autowired
     private ObjectMapper mapper;
 
     private Workspace workspace;
@@ -82,80 +56,11 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
     void setUpPerson() {
         String suffix = Long.toString(ThreadLocalRandom.current().nextLong(1_000_000L));
         workspace = createWorkspace(
-                "delivery-" + suffix, "Delivery", "delivery-" + suffix, AccountType.ORG, persistUser("dlv-" + suffix));
-        person = Objects.requireNonNull(persistAccount("Delivered person").getId());
+                "answers-" + suffix, "Answers", "answers-" + suffix, AccountType.ORG, persistUser("ans-" + suffix));
+        person = Objects.requireNonNull(persistAccount("Previewed person").getId());
         admin = Objects.requireNonNull(
-                persistOrganizationAdmin("Delivering admin").getId());
+                persistOrganizationAdmin("Previewing admin").getId());
         workspaceMembershipService.createMembership(workspace, person, Membership.WorkspaceRole.MEMBER);
-    }
-
-    @Test
-    void shouldServeTheRecordsOnlyToThePersonWhenAnAdminDeliversThem() {
-        slackMessage("1795680000.000001", "Text written in Slack");
-        UUID request = previewPerson();
-
-        deliver(request).isOk().expectBody().jsonPath("$.deliveredAt").exists();
-        assertThat(answerToTheAdmin(request).toString()).doesNotContain("Text written in Slack");
-
-        assertThat(deliveries(person)).extracting(PersonDataDeliveryDTO::id).containsExactly(request);
-        var file = download(person, request);
-        assertThat(file.propertyNames())
-                .containsExactly("schemaVersion", "generatedAt", "deliveredAt", "scope", "stores");
-        assertThat(file.path("schemaVersion").asString()).isEqualTo("1.0");
-        assertThat(file.path("scope").propertyNames())
-                .containsExactly(
-                        "accountId",
-                        "identities",
-                        "userIds",
-                        "conversationIds",
-                        "outlineDocumentIds",
-                        "scmArtifactIds",
-                        "derivedJobIds",
-                        "names",
-                        "derivedCheckIds");
-        var stores = file.path("stores");
-        assertThat(stores.propertyNames())
-                .containsExactlyElementsOf(registry.stores().stream()
-                        .map(PersonDataRegistry.Store::store)
-                        .toList());
-        assertThat(stores.path("account").path(0).propertyNames())
-                .containsExactlyInAnyOrder(
-                        "id",
-                        "display_name",
-                        "primary_email",
-                        "status",
-                        "ai_choice",
-                        "ai_choice_at",
-                        "ai_choice_wording",
-                        "ai_personal_scope_at",
-                        "first_agreement_answered_at",
-                        "restore_notice_dismissed_at",
-                        "feedback_delivery_enabled",
-                        "created_at",
-                        "time_zone",
-                        "passkey_protection_enabled");
-        assertThat(stores.path("slack_message").path(0).propertyNames())
-                .containsExactlyInAnyOrder(
-                        "id",
-                        "workspace_id",
-                        "slack_team_id",
-                        "slack_channel_id",
-                        "slack_ts",
-                        "slack_thread_ts",
-                        "author_slack_user_id",
-                        "text",
-                        "edited_at",
-                        "deleted_at",
-                        "ingested_at",
-                        "author_account_id");
-        assertThat(stores.path("slack_message"))
-                .singleElement()
-                .satisfies(row -> assertThat(row.path("text").asString()).isEqualTo("Text written in Slack"));
-        downloadStatus(admin, request).isNotFound().expectBody(Void.class);
-        long other = Objects.requireNonNull(persistAccount("Another person").getId());
-        downloadStatus(other, request).isNotFound().expectBody(Void.class);
-        assertThat(deliveries(admin)).extracting(PersonDataDeliveryDTO::id).doesNotContain(request);
-        assertThat(deliveries(other)).isEmpty();
     }
 
     @Test
@@ -191,7 +96,7 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
     void shouldShowNoNameWhenTheErasureStoppedAfterItDeletedTheAccount() {
         UUID request = previewPerson();
         assertThat(answerToTheAdmin(request).path("scope").path("accountName").asString())
-                .isEqualTo("Delivered person");
+                .isEqualTo("Previewed person");
 
         personData.requestErasure(request, admin, true, false);
         jdbc.update("UPDATE account SET status='DELETED',display_name='deleted-account' WHERE id=?", person);
@@ -323,55 +228,6 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .satisfies(identity -> assertThat(identity.has("login")).isFalse());
     }
 
-    /** The account row carries when the person last answered the first agreement choices. */
-    @Test
-    void shouldCarryTheFirstAgreementAnswerInTheAccountRow() {
-        jdbc.update(
-                "UPDATE account SET first_agreement_answered_at = TIMESTAMPTZ '2026-12-03 10:00:00+00' WHERE id=?",
-                person);
-        UUID request = previewPerson();
-
-        deliver(request).isOk().expectBody(Void.class);
-
-        assertThat(download(person, request).path("stores").path("account"))
-                .singleElement()
-                .satisfies(row -> {
-                    assertThat(row.path("id").asString()).isEqualTo(Long.toString(person));
-                    assertThat(row.path("first_agreement_answered_at").asString())
-                            .startsWith("2026-12-03");
-                });
-    }
-
-    @Test
-    void shouldKeepTheFirstDeliveryWhenAnAdminDeliversTwice() {
-        UUID request = previewPerson();
-        Instant expiry =
-                Objects.requireNonNull(personData.get(request).request().getExpiresAt());
-
-        deliver(request).isOk().expectBody(Void.class);
-        Instant delivered =
-                Objects.requireNonNull(personData.get(request).request().getDeliveredAt());
-        deliver(request).isOk().expectBody(Void.class);
-
-        assertThat(deliveries(person)).singleElement().satisfies(d -> {
-            assertThat(d.expiresAt()).isEqualTo(expiry);
-            assertThat(d.deliveredAt()).isEqualTo(delivered);
-        });
-        // The audit trail names the request, never the person. Each call records one event, and the repeat says so.
-        assertThat(auditDetails("PERSON_DATA_PREVIEWED", request)).containsExactly("{\"request\":\"" + request + "\"}");
-        assertThat(auditDetails("PERSON_DATA_EXPORTED", request))
-                .containsExactly(
-                        "{\"request\":\"" + request + "\",\"first\":true}",
-                        "{\"request\":\"" + request + "\",\"first\":false}");
-    }
-
-    private long exportEvents() {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM auth_event WHERE event_type='PERSON_DATA_EXPORTED' AND acting_account_id=?",
-                Long.class,
-                admin));
-    }
-
     private List<@Nullable String> auditDetails(String type, UUID request) {
         return jdbc.queryForList(
                 "SELECT details FROM auth_event WHERE event_type=? AND acting_account_id=? AND details LIKE ?"
@@ -383,189 +239,20 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     @Test
-    void shouldLeaveOutARowWhenItWasCreatedAfterThePreview() {
-        UUID request = previewPerson();
-        deliver(request).isOk().expectBody(Void.class);
-        slackMessage("1795680000.000002", "Written after the preview");
-
-        JsonNode stores = download(person, request).path("stores");
-
-        assertThat(stores.path("slack_message")).isEmpty();
-    }
-
-    /**
-     * A row whose transaction starts before the preview, with an earlier creation time, and commits after it is not in
-     * the preview's frozen keys.
-     */
-    @Test
-    void shouldLeaveOutARowWhenItCommitsAfterThePreview() throws Exception {
-        var inserted = new CountDownLatch(1);
-        var previewed = new CountDownLatch(1);
-        CompletableFuture<Void> late =
-                CompletableFuture.runAsync(OrganizationJobs.capture(() -> transactions.executeWithoutResult(status -> {
-                    slackMessage("1795680000.000004", "Committed after the preview");
-                    inserted.countDown();
-                    await(previewed);
-                })));
-        assertThat(inserted.await(30, TimeUnit.SECONDS)).isTrue();
-        UUID request = previewPerson();
-        previewed.countDown();
-        late.get(30, TimeUnit.SECONDS);
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM slack.message WHERE slack_ts=? AND workspace_id=?",
-                        Long.class,
-                        "1795680000.000004",
-                        workspace.getId()))
-                .isOne();
-
-        deliver(request).isOk().expectBody(Void.class);
-
-        assertThat(download(person, request).path("stores").path("slack_message"))
-                .isEmpty();
-    }
-
-    @Test
-    void shouldShowTheCurrentContentWhenAFrozenRowChangedAfterThePreview() {
-        String text = "Text the person deletes later";
-        slackMessage("1795680000.000003", text);
-        UUID request = previewPerson();
-        deliver(request).isOk().expectBody(Void.class);
-
-        slackMessages.tombstone(workspace.getId(), TEAM, CHANNEL, "1795680000.000003", Instant.now());
-
-        JsonNode stores = download(person, request).path("stores");
-        assertThat(stores.toString()).doesNotContain(text);
-    }
-
-    @Test
-    void shouldEndTheDeliveryWhenTheAccountNoLongerHoldsAnIdentityOfThePreview() {
-        var user = persistUser("delivery-linked-" + ThreadLocalRandom.current().nextLong(1_000_000L));
-        long linked = accountId(user);
-        // The roster creates an unclaimed account. Its first sign-in claims it, so it can download.
-        jdbc.update("UPDATE account SET status='ACTIVE' WHERE id=?", linked);
-        UUID request = preview(linked, List.of());
-        deliver(request).isOk().expectBody(Void.class);
-        assertThat(deliveries(linked)).extracting(PersonDataDeliveryDTO::id).containsExactly(request);
-
-        jdbc.update("DELETE FROM identity WHERE account_id=?", linked);
-        UUID kept = preview(linked, List.of());
-        deliver(kept).isOk().expectBody(Void.class);
-
-        assertThat(deliveries(linked)).extracting(PersonDataDeliveryDTO::id).containsExactly(kept);
-        downloadStatus(linked, request).isNotFound().expectBody(Void.class);
-    }
-
-    @Test
-    void shouldRefuseTheDeliveryWhenThePreviewNamesNoAccountOrAForeignIdentity() {
-        long provider = Objects.requireNonNull(ensureGitHubProvider().getId());
-        var identity = List.<Map<String, Object>>of(Map.of("serverId", provider, "subject", unlinkedUserId()));
-
-        deliver(preview(null, identity)).isEqualTo(409).expectBody(Void.class);
-        deliver(preview(person, identity)).isEqualTo(409).expectBody(Void.class);
-        assertThat(deliveries(person)).isEmpty();
-    }
-
-    @Test
-    void shouldEndTheDeliveryWhenThePreviewExpires() {
-        UUID request = previewPerson();
-        deliver(request).isOk().expectBody(Void.class);
-
-        jdbc.update("UPDATE person_data_request SET expires_at=now()-interval '1 second' WHERE id=?", request);
-
-        assertThat(deliveries(person)).isEmpty();
-        downloadStatus(person, request).isNotFound().expectBody(Void.class);
-        transactions.executeWithoutResult(status -> personData.expirePreviews());
-        downloadStatus(person, request).isNotFound().expectBody(Void.class);
-        deliver(request).isEqualTo(409).expectBody(Void.class);
-    }
-
-    @Test
-    void shouldEndTheDeliveryWhenTheErasureStarts() {
-        UUID request = previewPerson();
-        deliver(request).isOk().expectBody(Void.class);
-
-        client.post()
-                .uri("/admin/person-data/{id}/erase", request)
-                .headers(h -> h.setBearerAuth(admin(admin)))
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("externalCopiesRemoved", true))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(Void.class);
-
-        assertThat(deliveries(person)).isEmpty();
-        downloadStatus(person, request).isNotFound().expectBody(Void.class);
-        assertThat(auditDetails("PERSON_DATA_ERASURE_REQUESTED", request))
-                .containsExactly("{\"request\":\"" + request + "\"}");
-    }
-
-    @Test
-    void shouldWithholdAnOpenDeliveryWhenAnIdentityIsRestrictedForErasure() {
-        var user =
-                persistUser("delivery-restricted-" + ThreadLocalRandom.current().nextLong(1_000_000L));
-        long linked = accountId(user);
-        jdbc.update("UPDATE account SET status='ACTIVE' WHERE id=?", linked);
-        UUID request = preview(linked, List.of());
-        deliver(request).isOk().expectBody(Void.class);
-        var act = PersonActFixture.self(linked);
-        assertThat(delivery.render(request, act)).isPresent();
-
-        assertThat(jdbc.update("""
-                INSERT INTO identity_restriction(id,server_id,provider_user_key,provider_team_id,kind)
-                SELECT gen_random_uuid(),server_id,provider_user_key,provider_team_id,'ERASED'
-                  FROM identity WHERE account_id=?
-                """, linked)).isPositive();
-        assertThat(jdbc.queryForObject("SELECT status FROM account WHERE id=?", String.class, linked))
-                .isEqualTo("ACTIVE");
-        assertThat(delivery.render(request, act)).isEmpty();
-        assertThat(delivery.deliveries(act)).isEmpty();
-    }
-
-    @Test
-    void shouldRefuseTheDeliveryWhenTheAccountCannotSignIn() {
-        UUID request = previewPerson();
-
-        jdbc.update("UPDATE account SET status='BLOCKED' WHERE id=?", person);
-
-        deliver(request).isEqualTo(409).expectBody(Void.class);
-        assertThat(exportEvents()).isZero();
-        jdbc.update("UPDATE account SET status='ACTIVE' WHERE id=?", person);
-        deliver(request).isOk().expectBody(Void.class);
-    }
-
-    @Test
-    void shouldKeepNeitherTheDeliveryNorItsAuditEntryWhenTheDeliveryRollsBack() {
-        UUID request = previewPerson();
-
-        transactions.executeWithoutResult(status -> {
-            delivery.deliver(request, admin);
-            status.setRollbackOnly();
-        });
-
-        assertThat(personData.get(request).request().getDeliveredAt()).isNull();
-        assertThat(exportEvents()).isZero();
-        deliver(request).isOk().expectBody(Void.class);
-        assertThat(auditDetails("PERSON_DATA_EXPORTED", request))
-                .containsExactly("{\"request\":\"" + request + "\",\"first\":true}");
-    }
-
-    @Test
-    void shouldRefuseTheDeliveryWhenTheCallerIsNotAnOrganizationAdmin() {
-        UUID request = previewPerson();
-
+    void shouldRefuseThePreviewWhenTheCallerIsNotAnOrganizationAdmin() {
         String instanceAdmin =
                 "mock-jwt-admin-" + persistInstanceAdmin("Instance admin").getId();
         for (String caller : new String[] {member(person), instanceAdmin}) {
             client.post()
-                    .uri("/admin/person-data/{id}/delivery", request)
+                    .uri("/admin/person-data/preview")
                     .headers(h -> h.setBearerAuth(caller))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .bodyValue(Map.of("accountId", person, "identities", List.of()))
                     .exchange()
                     .expectStatus()
                     .isForbidden()
                     .expectBody(Void.class);
         }
-        assertThat(deliveries(person)).isEmpty();
     }
 
     private UUID previewPerson() {
@@ -619,57 +306,12 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .getResponseBody());
     }
 
-    private StatusAssertions deliver(UUID request) {
-        return client.post()
-                .uri("/admin/person-data/{id}/delivery", request)
-                .headers(h -> h.setBearerAuth(admin(admin)))
-                .exchange()
-                .expectStatus();
-    }
-
-    private List<PersonDataDeliveryDTO> deliveries(long account) {
-        return Objects.requireNonNull(client.get()
-                .uri("/user/person-data-deliveries")
-                .headers(h -> h.setBearerAuth(member(account)))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBodyList(PersonDataDeliveryDTO.class)
-                .returnResult()
-                .getResponseBody());
-    }
-
-    private JsonNode download(long account, UUID request) {
-        return Objects.requireNonNull(downloadStatus(account, request)
-                .isOk()
-                .expectBody(JsonNode.class)
-                .returnResult()
-                .getResponseBody());
-    }
-
-    private StatusAssertions downloadStatus(long account, UUID request) {
-        return client.get()
-                .uri("/user/person-data-deliveries/{id}/download", request)
-                .headers(h -> h.setBearerAuth(member(account)))
-                .exchange()
-                .expectStatus();
-    }
-
     private void slackMessage(String ts, String text) {
         jdbc.update("""
                 INSERT INTO slack.message (workspace_id, slack_team_id, slack_channel_id, slack_ts,
                                            author_account_id, text, ingested_at)
                 VALUES (?, ?, ?, ?, ?, ?, now())
                 """, workspace.getId(), TEAM, CHANNEL, ts, person, text);
-    }
-
-    private static void await(CountDownLatch latch) {
-        try {
-            if (!latch.await(30, TimeUnit.SECONDS)) throw new IllegalStateException("The preview did not run");
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(e);
-        }
     }
 
     /** A GitHub user id that no account links. */

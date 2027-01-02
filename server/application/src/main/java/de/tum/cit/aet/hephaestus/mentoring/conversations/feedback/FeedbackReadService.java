@@ -62,7 +62,7 @@ public class FeedbackReadService {
                 textHidden,
                 item == null || row.withdrawn() ? null : links.link(item.reference(), row.receipt()),
                 row.receipt(),
-                textHidden ? null : response(workspaceId, id, row.person()),
+                access.mayOpen(row.itemId()) ? response(workspaceId, id, row.person()) : null,
                 basisRead.finding(workspaceId, snapshot, access));
     }
 

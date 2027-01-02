@@ -46,7 +46,6 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureNotice;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureReplyRemovals;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PurgedWorkspaceObjects;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.RunningActions;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackDeliveries;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.platform.runtime.RestoreHold;
@@ -132,7 +131,6 @@ class ConnectionsStartsAloneIntegrationTest {
             ErasureNotice.class,
             ErasureReplyRemovals.class,
             PurgedWorkspaceObjects.class,
-            RunningActions.class,
             ScmIdentityLookup.class,
             SlackDeliveries.class,
             TextErasure.class);

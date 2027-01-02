@@ -37,7 +37,7 @@ function trend(values: number[]) {
 }
 
 /**
- * Asks one question at `base`, a workspace's `/conversation` path, as the owner of `token`: the ids of the
+ * Asks one question at `base`, a workspace's `/mentoring` path, as the owner of `token`: the ids of the
  * turn and of the question, or the refusal's `HTTP_<status>`.
  */
 export async function submitTurn(
@@ -46,7 +46,7 @@ export async function submitTurn(
 	question: { requestId: string; text: string; parentEntryId?: string },
 	signal?: AbortSignal,
 ): Promise<{ id: string; questionId: string } | { status: string }> {
-	const response = await fetch(`${base}/turns`, {
+	const response = await fetch(`${base}/conversations/main/turns`, {
 		method: "POST",
 		headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
 		signal,
@@ -141,7 +141,9 @@ export async function runCapacityChat(options: {
 			return;
 		}
 		const route =
-			turn.parent === null ? "/entries?limit=20" : `/entries/${turn.parent}/thread?limit=20`;
+			turn.parent === null
+				? "/conversations/main/entries?limit=20"
+				: `/entries/${turn.parent}/thread?limit=20`;
 		const response = await fetch(`${base}${route}`, {
 			headers: headers(turn.user),
 			signal: abort.signal,
@@ -192,7 +194,7 @@ export async function runCapacityChat(options: {
 	}
 	const subscriptions = tokens.map(async (_, user) => {
 		try {
-			const response = await fetch(`${base}/events`, {
+			const response = await fetch(`${base}/conversations/main/events`, {
 				headers: headers(user),
 				signal: abort.signal,
 			});

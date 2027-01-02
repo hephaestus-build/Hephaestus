@@ -86,6 +86,21 @@ class LearningEntriesDatabaseTest {
         helper of another type             | INSERT INTO learning_link(workspace_id,from_id,from_type,to_id,to_type,position) VALUES (979801,5,'ACTIVITY',1,'COMPETENCY',1) | fk_learning_link_from
         helper of another workspace        | INSERT INTO learning_link(workspace_id,from_id,from_type,to_id,to_type,position) VALUES (979801,4,'PRACTICE',1,'COMPETENCY',1) | fk_learning_link_from
         same link twice                    | INSERT INTO learning_link(workspace_id,from_id,from_type,to_id,to_type,position) VALUES (979801,2,'PRACTICE',1,'COMPETENCY',1) | learning_link_pkey
+        place before the first             | UPDATE learning_entry SET position=-1 WHERE id=1 | learning_entry_position_check
+        unknown state                      | UPDATE learning_entry SET state='HIDDEN' WHERE id=2 | learning_entry_state_check
+        number before the first            | INSERT INTO learning_entry_version(workspace_id,learning_entry_id,type,number,name,summary,source) VALUES (979801,7,'GUIDE',0,'G','s','PAGE') | learning_entry_version_number_check
+        blank name                         | INSERT INTO learning_entry_version(workspace_id,learning_entry_id,type,number,name,summary,source) VALUES (979801,7,'GUIDE',1,' ','s','PAGE') | learning_entry_version_name_check
+        blank end of an activity           | INSERT INTO learning_entry_version(workspace_id,learning_entry_id,type,number,name,summary,done_when) VALUES (979801,6,'ACTIVITY',1,'A','s',' ') | learning_entry_version_done_when_check
+        unknown source                     | INSERT INTO learning_entry_version(workspace_id,learning_entry_id,type,number,name,summary,source) VALUES (979801,7,'GUIDE',1,'G','s','FILE') | learning_entry_version_source_check
+        name of a part without an end      | INSERT INTO learning_entry_version(workspace_id,learning_entry_id,type,number,name,summary,source,item_id,part_type,part_key) VALUES (979801,7,'GUIDE',1,'G','s','ITEM',979821,'file',repeat('a',1025)) | learning_entry_version_part_key_check
+        revision before the first          | INSERT INTO learning_entry_version(workspace_id,learning_entry_id,type,number,name,summary,source,revision) VALUES (979801,7,'GUIDE',1,'G','s','PAGE',0) | learning_entry_version_revision_check
+        blank picture                      | INSERT INTO learning_entry_picture(workspace_id,learning_entry_version_id,file_name,svg) VALUES (979801,13,'b.svg',' ') | learning_entry_picture_svg_check
+        picture of another workspace       | INSERT INTO learning_entry_picture(workspace_id,learning_entry_version_id,file_name,svg) VALUES (979802,13,'b.svg','<svg/>') | fk_learning_entry_picture_version
+        short key in the catalog           | INSERT INTO learning_catalog_entry(key,type,excluded_at) VALUES ('ab','PRACTICE',now()) | ck_learning_catalog_entry_key
+        text of the catalog as a list      | INSERT INTO learning_catalog_entry(key,type,content) VALUES ('testing','COMPETENCY','[]') | ck_learning_catalog_entry_content
+        text of the release as a list      | INSERT INTO learning_catalog_entry(key,type,content,base) VALUES ('testing','COMPETENCY','{}','[]') | ck_learning_catalog_entry_base
+        catalog place before the first     | INSERT INTO learning_catalog_entry(key,type,position) VALUES ('testing','COMPETENCY',-1) | ck_learning_catalog_entry_position
+        link before the first              | INSERT INTO learning_link(workspace_id,from_id,from_type,to_id,to_type,position) VALUES (979801,5,'LEARNING_OUTCOME',1,'COMPETENCY',-1) | learning_link_position_check
         """)
     void shouldRefuse(String rule, String sql, String refusal) {
         assertThatThrownBy(() -> PracticeDatabase.execute(owner, sql)).as(rule).hasStackTraceContaining(refusal);

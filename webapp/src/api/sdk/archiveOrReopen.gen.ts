@@ -20,7 +20,7 @@ export const archiveOrReopen = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/conversations/{id}",
+		url: "/workspaces/{workspaceSlug}/mentoring/conversations/{conversationId}",
 		...options,
 		headers: {
 			"Content-Type": "application/json",

@@ -104,7 +104,6 @@ it("opens only the privacy settings when the organization is suspended", async (
 	const workspaces: string[] = [];
 	server.use(
 		http.get("*/user", () => HttpResponse.json({ ...currentUser, organizationSuspended: true })),
-		http.get("*/user/person-data-deliveries", () => HttpResponse.json([])),
 		http.get("*/workspaces", ({ request }) => {
 			workspaces.push(request.url);
 			return HttpResponse.json([]);

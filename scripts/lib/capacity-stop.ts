@@ -1,6 +1,6 @@
 import { asArray, asRecord, parseJson } from "./json.ts";
 
-/** The caller owns these synthetic sessions and this isolated release's loopback endpoint. */
+/** `base` is a workspace's `/mentoring` path. The caller owns these synthetic sessions and this isolated release. */
 export async function stopSyntheticTurns(base: string, tokens: readonly string[]) {
 	let stopped = 0;
 	let failures = 0;
@@ -9,7 +9,7 @@ export async function stopSyntheticTurns(base: string, tokens: readonly string[]
 	async function stopAccount(token: string) {
 		const headers = { authorization: `Bearer ${token}`, "content-type": "application/json" };
 		try {
-			const response = await fetch(base, {
+			const response = await fetch(`${base}/conversations/main`, {
 				headers,
 				signal: AbortSignal.any([deadline, AbortSignal.timeout(5000)]),
 			});
@@ -37,7 +37,7 @@ export async function stopSyntheticTurns(base: string, tokens: readonly string[]
 					failures += 1;
 				}
 			}
-			const verified = await fetch(base, {
+			const verified = await fetch(`${base}/conversations/main`, {
 				headers,
 				signal: AbortSignal.any([deadline, AbortSignal.timeout(5000)]),
 			});

@@ -58,8 +58,7 @@ class PersonDataAnswers {
                 locations,
                 r.getFailureCode(),
                 r.getState() == State.ERASING ? r.getWaitingFor() : null,
-                scope(r.getScopeJson()),
-                r.getDeliveredAt());
+                scope(r.getScopeJson()));
     }
 
     private @Nullable PersonDataScopeDTO scope(@Nullable String json) {

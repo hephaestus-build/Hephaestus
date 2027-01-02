@@ -4,8 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.actions.egress.EgressGuards;
@@ -20,7 +18,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.access.channel.Slack
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.settings.MentoringSwitchFixtures;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureReplyRecord;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackReplyDeletion.Outcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -50,7 +47,6 @@ class SlackReplyRemovalTest extends BaseUnitTest {
     private final JsonMapper mapper = JsonMapper.builder().build();
     private final SlackReplyDeletion port = mock(SlackReplyDeletion.class);
     private final SlackMessageService client = mock(SlackMessageService.class);
-    private final ErasureReplyRecord erasures = mock(ErasureReplyRecord.class);
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
 
     private SlackMessageAdapter adapter(Map<String, Object> slack) {
@@ -63,7 +59,7 @@ class SlackReplyRemovalTest extends BaseUnitTest {
                         mapper,
                         mock(Workspaces.class),
                         EgressGuards.open(),
-                        new SlackReplyRemoval(beans.getBeanProvider(SlackReplyDeletion.class), erasures, meters),
+                        new SlackReplyRemoval(beans.getBeanProvider(SlackReplyDeletion.class), meters),
                         mock(SlackChannelActivation.class),
                         List.of(MentoringSwitchFixtures.allOn()),
                         mock(MessageTeams.class))
@@ -145,8 +141,6 @@ class SlackReplyRemovalTest extends BaseUnitTest {
         when(port.delete(eq(WORKSPACE), eq(FROZEN), any())).thenReturn(outcome);
 
         assertThat(attempt(adapter(), erased(), 3)).isEqualTo(expected);
-        if (code == null) verifyNoInteractions(erasures);
-        else verify(erasures).note(WORKSPACE, QUESTION, code);
         assertThat(meters.get(SlackReplyRemoval.ERASED_REPLY_DELETES)
                         .tag("outcome", counted)
                         .tag("code", code == null ? "none" : code)
@@ -160,7 +154,8 @@ class SlackReplyRemovalTest extends BaseUnitTest {
         when(port.delete(eq(WORKSPACE), eq(FROZEN), any())).thenReturn(new Outcome.Transient("not_admitted", null));
 
         assertThat(attempt(adapter(), erased(), 1)).isEqualTo(new ActionResult.Abandoned());
-        verifyNoInteractions(erasures);
+        assertThat(meters.find(SlackReplyRemoval.ERASED_REPLY_DELETES).counters())
+                .isEmpty();
     }
 
     /** Slack was turned off on this server after the erasure froze the reply. */
@@ -168,7 +163,11 @@ class SlackReplyRemovalTest extends BaseUnitTest {
     void shouldTellTheErasureThatSlackIsOffOnThisServer() {
         assertThat(attempt(adapter(Map.of()), erased(), 1))
                 .isEqualTo(new ActionResult.Cancelled(ActionStopReason.NOT_CONFIGURED));
-        verify(erasures).note(WORKSPACE, QUESTION, "not_configured");
+        assertThat(meters.get(SlackReplyRemoval.ERASED_REPLY_DELETES)
+                        .tag("code", "not_configured")
+                        .counter()
+                        .count())
+                .isOne();
     }
 
     @Test

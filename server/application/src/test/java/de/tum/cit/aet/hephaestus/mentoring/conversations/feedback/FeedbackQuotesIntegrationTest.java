@@ -25,6 +25,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 
 /** What stored feedback shows of its quotes before and after its reader loses access to the quoted pull request. */
 class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
+    private static final String NOTE = "The generated file is checked elsewhere.";
     private static final String QUOTE = "changed();";
     private static final String PROSE = "Add a test for this call.";
 
@@ -57,7 +58,7 @@ class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
                         .update())
                 .isOne();
         review = data.answered(scenario, Instant.now(), ReviewAudience.OPERATIONAL);
-        changeTheEvidence("""
+        write("""
                 INSERT INTO reviews.evidence(id,workspace_id,check_id,finding_version_id,ordinal,kind,item_id,version,
                     part_type,part_key,quote,quoted,connection_id)
                 SELECT gen_random_uuid(),workspace_id,check_id,finding_version_id,ordinal+1,kind,item_id,version,
@@ -89,15 +90,32 @@ class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
                 .doesNotContain(PROSE, QUOTE);
     }
 
+    /** A comment that Hephaestus took back has no words to hide, and the answer to it still belongs to the work. */
+    @Test
+    void shouldShowTheAnswerToAWithdrawnCommentOnlyWithTheWork() {
+        var id = data.commentAt(review, Instant.now());
+        write("""
+                INSERT INTO feedback_response(id,workspace_id,account_id,finding_version_id,resolution,comment,
+                    created_at)
+                SELECT gen_random_uuid(),workspace_id,account_id,finding_version_id,'NOT_APPLICABLE','%s',now()
+                FROM feedback_delivery WHERE workspace_id=:ws AND place='WORK'
+                """.formatted(NOTE));
+        write("UPDATE feedback_delivery SET took_back=true WHERE workspace_id=:ws AND place='WORK'");
+        var detail = "/practices/reviews/feedback/" + id;
+        assertThat(read(detail)).contains("\"withdrawn\":true", "NOT_APPLICABLE", NOTE);
+        closeTheRepository();
+        assertThat(read(detail)).contains("\"withdrawn\":true").doesNotContain("NOT_APPLICABLE", NOTE);
+    }
+
     /** The reader still opens the work, through a connection that did not supply the words. */
     @Test
     void shouldHideOnlyTheQuoteWhenTheConnectionThatSuppliedItIsGone() {
         var routes = commented();
-        changeTheEvidence("UPDATE reviews.evidence SET connection_id = NULL WHERE workspace_id = :ws");
+        write("UPDATE reviews.evidence SET connection_id = NULL WHERE workspace_id = :ws");
         for (var path : routes) assertThat(read(path)).as(path).contains(PROSE).doesNotContain(QUOTE);
     }
 
-    private void changeTheEvidence(String sql) {
+    private void write(String sql) {
         int changed = WorkFixtures.inWorkspace(
                 workspace, () -> jdbc.sql(sql).param("ws", workspace).update());
         assertThat(changed).isPositive();

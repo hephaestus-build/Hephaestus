@@ -15,7 +15,7 @@ import type {
 export const updateUserSettings = <ThrowOnError extends boolean = false>(
 	options: Options<UpdateUserSettingsData, ThrowOnError>,
 ): RequestResult<UpdateUserSettingsResponses, UpdateUserSettingsErrors, ThrowOnError> =>
-	(options.client ?? client).post<
+	(options.client ?? client).patch<
 		UpdateUserSettingsResponses,
 		UpdateUserSettingsErrors,
 		ThrowOnError

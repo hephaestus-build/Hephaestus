@@ -52,7 +52,7 @@ declare global {
 export const APP = new URL(E2E_BASE_URL).origin;
 // On the app's own origin, as the server serves its API: the page's policy allows no other host to connect to.
 export const API = `${APP}/api`;
-const EVENTS = "/conversation/events";
+const EVENTS = "/mentoring/conversations/main/events";
 const LATENCY_MS = 100;
 /** The page's own request that marks the end of what it asked for so far (`journeySettled`). */
 const MARK = `${APP}/journey-mark`;

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.platform.privacy;
 
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackReplyDeletion;
 import java.util.Collection;
@@ -14,6 +15,21 @@ final class SlackReplyRows {
 
     static String locator(PersonDataSelection.RowKey row) {
         return Objects.requireNonNull(row.columns().get("locator"));
+    }
+
+    static ExternalDelivery delivery(PersonDataSelection.RowKey row) {
+        return new ExternalDelivery(
+                Long.parseLong(Objects.requireNonNull(row.columns().get("workspace_id"))), locator(row));
+    }
+
+    /** The frozen replies that a delete can reach. */
+    static List<ExternalDelivery> messages(@Nullable PersonDataSelection frozen) {
+        return frozen == null
+                ? List.of()
+                : frozen.rows().stream()
+                        .map(SlackReplyRows::delivery)
+                        .filter(reply -> SlackReplyDeletion.namesMessage(reply.locator()))
+                        .toList();
     }
 
     /** The message that a row names in its workspace, without the DM. */

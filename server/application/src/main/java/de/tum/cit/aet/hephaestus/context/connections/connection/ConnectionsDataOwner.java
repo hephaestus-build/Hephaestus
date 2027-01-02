@@ -40,7 +40,7 @@ final class ConnectionsDataOwner implements DataOwner {
 
     @Override
     public List<Section> export(ExportRequest request) {
-        if (request instanceof Frozen frozen) return local.records(frozen);
+        if (request instanceof Selected selected) return local.records(selected);
         // Provider events and installation records belong to access requests.
         return List.of();
     }

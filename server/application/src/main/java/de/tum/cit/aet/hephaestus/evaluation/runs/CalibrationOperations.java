@@ -27,7 +27,6 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
-import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -274,101 +273,29 @@ public class CalibrationOperations {
                 .orElseThrow(CalibrationOperations::invalid);
     }
 
-    public List<TrialViewDTO> listCalibrationReports(long ws, long account, UUID caseId, String practiceVersion) {
-        authorize(ws, account);
-        if (!practiceVersion.matches("[1-9][0-9]{0,17}")) throw invalid();
-        trials.pin(ws, account, caseId);
-        var runs = history.recent(ws, account, caseId, practiceVersion);
-        if (runs.isEmpty()) return List.of();
-        boolean opens = openable(ws, List.of(caseId)).contains(caseId);
-        return runs.stream()
-                .map(run -> inspect(ws, account, run, null, _ -> opens))
-                .toList();
-    }
-
-    public TrialViewDTO report(long ws, long account, CalibrationDTO.ReportDTO body) {
-        authorize(ws, account, body, false);
-        return inspect(
-                ws,
-                account,
-                body.run(),
-                body.path(),
-                saved -> openable(ws, List.of(saved)).contains(saved));
-    }
-
-    /** A test for a conversation or for a person whose access to the work was just checked. */
-    TrialViewDTO inspect(long ws, long account, UUID run, @Nullable String path) {
-        return inspect(ws, account, run, path, null);
-    }
-
     /**
-     * @param reader whether the admin who reads this report can open the work of the case now. Who cannot reads the
-     *     outcomes without the summaries and the steps. A conversation has no reader.
+     * What a conversation reads of a run.
+     *
+     * @param path the one step that it reads with its words, or null
      */
-    private TrialViewDTO inspect(
-            long ws, long account, UUID run, @Nullable String path, @Nullable Predicate<UUID> reader) {
-        boolean adminReport = reader != null;
+    TrialViewDTO inspect(long ws, long account, UUID run, @Nullable String path) {
         var r = history.read(ws, account, run);
-        boolean opens = reader == null || reader.test(r.caseId());
+        var opened = path == null ? null : reference(r, path);
         var spec = r.experiment();
         var source = spec.hasNonNull("sourceRun")
                 ? UUID.fromString(spec.path("sourceRun").asString())
                 : null;
-        var steps = new ArrayList<CalibrationDTO.StepDTO>();
-        var ref = path == null || !opens ? null : reference(r, path);
-        for (var step : opens ? r.steps() : List.<JsonNode>of()) {
-            String detail = ref != null && ref.equals(step.path("detail"))
-                    ? history.detail(ws, account, adminReport ? PersonAct.fromPrincipal() : null, run, ref)
-                    : null;
-            steps.add(new CalibrationDTO.StepDTO(
-                    step.path("path").toString(),
-                    step.path("state").asString(),
-                    step.path("attempt").asInt(),
-                    detail));
-        }
-        var gains = new ArrayList<String>();
-        var regressions = new ArrayList<String>();
-        var pairs = new ArrayList<CalibrationDTO.PairDTO>();
-        var expected = adminReport
-                ? trials.currentExpected(
-                                ws,
-                                account,
-                                r.caseId(),
-                                spec.required("practiceVersion").asString())
-                        .orElse(null)
-                : null;
         var before = source == null ? null : history.read(ws, account, source);
-        String finding = r.limits().isEmpty() ? "tested" : "incomplete";
-        if (expected != null
-                && before != null
-                && "fault".equals(before.experiment().path("mode").asString(""))
-                && "full".equals(spec.path("mode").asString(""))) {
-            var original = history.read(
-                    ws,
-                    account,
-                    UUID.fromString(before.experiment().required("sourceRun").asString()));
-            if (CalibrationProof.repaired(original, before, r, expected)) finding = "repaired";
-            before = original;
-        }
         var keys = new TreeSet<>(r.outcomes().keySet());
         if (before != null) keys.addAll(before.outcomes().keySet());
-        for (String key : keys) {
-            var prior = before == null ? null : before.outcomes().get(key);
-            var current = r.outcomes().get(key);
+        var pairs = new ArrayList<CalibrationDTO.PairDTO>();
+        for (String key : keys)
             pairs.add(new CalibrationDTO.PairDTO(
                     key,
-                    prior,
-                    current,
-                    before == null || !opens ? null : before.summaries().get(key),
-                    opens ? r.summaries().get(key) : null));
-            if (before == null || expected == null) continue;
-            if ((prior != null && current == null) || (expected.equals(prior) && !expected.equals(current)))
-                regressions.add(key);
-            if (prior != null
-                    && !expected.equals(prior)
-                    && expected.equals(current)
-                    && r.limits().isEmpty()) gains.add(key);
-        }
+                    before == null ? null : before.outcomes().get(key),
+                    r.outcomes().get(key),
+                    before == null ? null : before.summaries().get(key),
+                    r.summaries().get(key)));
         return new TrialViewDTO(
                 r.review(),
                 run,
@@ -376,15 +303,20 @@ public class CalibrationOperations {
                 spec.path("mode").asString("full"),
                 r.version(),
                 source,
-                steps,
+                r.steps().stream()
+                        .map(step -> new CalibrationDTO.StepDTO(
+                                step.path("path").toString(),
+                                step.path("state").asString(),
+                                step.path("attempt").asInt(),
+                                opened != null && opened.equals(step.path("detail"))
+                                        ? history.detail(ws, account, run, opened)
+                                        : null))
+                        .toList(),
                 List.copyOf(r.outcomes().values()),
-                gains,
-                regressions,
                 r.limits(),
                 r.cost(),
-                finding,
+                r.limits().isEmpty() ? "tested" : "incomplete",
                 r.caseId(),
-                expected,
                 pairs,
                 spec.required("practiceVersion").asString());
     }

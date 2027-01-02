@@ -67,12 +67,10 @@ class RunReaders {
         long ws = reader.workspace();
         long account = reader.account();
         var review = find(ws, run).orElseThrow(RunReaders::missing);
-        var own = reader.ownReview();
-        if (own != null) {
-            if (!review.getId().equals(own)
-                    || review.getAudience() != ReviewAudience.PERSONAL
-                    || !access.isMember(ws, account)) throw missing();
-            live.requireOwn(ws, review.getItemId(), own, account);
+        // The audience of the review says which proof its reader needs. An admin has no right to a personal review.
+        if (review.getAudience() == ReviewAudience.PERSONAL) {
+            if (!reader.ownWork() || !access.isMember(ws, account)) throw missing();
+            live.requireOwn(ws, review.getItemId(), review.getId(), account);
             if (!isAlone(review, account)) throw missing();
         } else {
             if (review.getAudience() != ReviewAudience.OPERATIONAL || !memberships.hasAdminMembership(account, ws))

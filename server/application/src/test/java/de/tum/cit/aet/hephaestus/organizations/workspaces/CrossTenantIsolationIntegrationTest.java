@@ -606,15 +606,14 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
                 assertThat(find(workspace, reader, "/counts?" + filter + CHANGES, "$.total.count"))
                         .isEqualTo(titles.length);
             }
-            assertThat(find(workspace, reader, "/github/pull-requests", "$.content[*].work.reference.title"))
-                    .asInstanceOf(InstanceOfAssertFactories.LIST)
-                    .containsExactlyInAnyOrder((Object[]) titles);
-            assertThat(find(workspace, reader, "/github/insights?" + PERIOD, "$.pullRequests.count"))
-                    .isEqualTo(titles.length);
+            assertThat(find(workspace, reader, "/github/repositories", "$[*].url"))
+                    .asInstanceOf(InstanceOfAssertFactories.list(String.class))
+                    .singleElement()
+                    .asString()
+                    .endsWith("/" + workspace.getWorkspaceSlug());
             var other = workspace.equals(workspaceA) ? workspaceB : workspaceA;
-            var id = find(workspace, reader, "/github/pull-requests", "$.content[0].work.id");
-            var repository = find(workspace, reader, "/github/pull-requests", "$.content[0].repositoryId");
-            for (var path : List.of("/github/pull-requests/" + id, "/github/repositories/" + repository + "/access")) {
+            var item = "/items/" + find(workspace, reader, "/items?" + CHANGES, "$.content[0].id");
+            for (var path : List.of(item, item + "/history")) {
                 work(workspace, reader, path).isOk().expectBody(Void.class);
                 work(other, reader, path).isNotFound().expectBody(Void.class);
             }
@@ -663,7 +662,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         void shouldAnswerNotFoundWhenNonMemberCallsScopedEndpoint() {
             webTestClient
                     .get()
-                    .uri("/workspaces/{slug}/practices/checks", outsiderWorkspace.getWorkspaceSlug())
+                    .uri("/workspaces/{slug}/people", outsiderWorkspace.getWorkspaceSlug())
                     .headers(TestAuthUtils.withCurrentUser())
                     .exchange()
                     .expectStatus()

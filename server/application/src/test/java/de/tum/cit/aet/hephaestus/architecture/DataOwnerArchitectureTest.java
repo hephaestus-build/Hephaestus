@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.tngtech.archunit.core.domain.Dependency;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaModifier;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataDeliveryController;
 import de.tum.cit.aet.hephaestus.accounts.privacy.export.ExportGenerationWorker;
 import de.tum.cit.aet.hephaestus.platform.privacy.ExportRunner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner;
@@ -60,9 +59,7 @@ class DataOwnerArchitectureTest extends HephaestusArchitectureTest {
                                 && call.getTargetOwner().isEquivalentTo(ExportRunner.class))
                         .map(call -> call.getOriginOwner().getName())
                         .distinct())
-                .containsExactlyInAnyOrder(
-                        ExportGenerationWorker.class.getName(),
-                        PersonDataDeliveryController.class.getPackageName() + ".PersonDataDelivery");
+                .containsExactly(ExportGenerationWorker.class.getName());
         assertThat(calls.stream()
                         .filter(call -> call.getName().equals("export")
                                 && call.getTargetOwner().isAssignableTo(PersonDataCatalog.Store.class))

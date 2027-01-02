@@ -34,7 +34,7 @@ async function follow(linked = false) {
 			HttpResponse.json([workspaceListItem("acme", { practicesEnabled: true })]),
 		),
 		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership())),
-		http.get("*/workspaces/acme/conversation", () =>
+		http.get("*/workspaces/acme/mentoring/conversations/:conversation", () =>
 			HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 }),
 		),
 		http.get("*/workspaces/acme/my-reviews", () =>

@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.evaluation.runs;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -96,7 +95,6 @@ class CalibrationAccessTest {
                         List.of(step),
                         List.of(),
                         null));
-        when(history.detail(eq(WS), eq(ADMIN), any(), eq(RUN), any())).thenReturn("the words of the step");
         when(conversations.savedCase(WS, ADMIN, CONVERSATION)).thenReturn(Optional.of(CASE));
         var view = new WorkflowConversationViewDTO(
                 CONVERSATION,
@@ -118,28 +116,6 @@ class CalibrationAccessTest {
 
     private void opens(boolean opens) {
         when(open.among(any(), eq(WS), any())).thenReturn(opens ? Set.of(CASE) : Set.of());
-    }
-
-    @Test
-    void shouldReportOnlyTheOutcomeWhenTheAdminCannotOpenTheWorkAnyMore() {
-        var body = new CalibrationDTO.ReportDTO(RUN, PATH);
-        opens(true);
-        var read = operations.report(WS, ADMIN, body);
-        assertThat(read.steps()).extracting(CalibrationDTO.StepDTO::detail).containsExactly("the words of the step");
-        assertThat(read.pairs())
-                .extracting(CalibrationDTO.PairDTO::after, CalibrationDTO.PairDTO::afterSummary)
-                .containsExactly(tuple("MET", "The description names the cup."));
-
-        opens(false);
-        var closed = operations.report(WS, ADMIN, body);
-
-        assertThat(closed.outcomes()).containsExactly("MET");
-        assertThat(closed.steps()).isEmpty();
-        assertThat(closed.pairs())
-                .extracting(CalibrationDTO.PairDTO::after, CalibrationDTO.PairDTO::afterSummary)
-                .containsExactly(tuple("MET", null));
-        when(history.recent(WS, ADMIN, CASE, "51")).thenReturn(List.of(RUN));
-        assertThat(operations.listCalibrationReports(WS, ADMIN, CASE, "51")).containsExactly(closed);
     }
 
     @Test

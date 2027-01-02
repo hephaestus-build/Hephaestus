@@ -32,7 +32,7 @@ import { E2E_BASE_URL } from "./urls.ts";
 const APP = new URL(E2E_BASE_URL).origin;
 // On the app's own origin, as the server serves its API: the page's policy allows no other host.
 const API = `${APP}/api`;
-const EVENTS = "/conversation/events";
+const EVENTS = "/mentoring/conversations/main/events";
 const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
 
 const completed = reviewDetail();

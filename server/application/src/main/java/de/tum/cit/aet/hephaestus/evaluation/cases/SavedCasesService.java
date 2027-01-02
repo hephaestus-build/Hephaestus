@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.reviews.runs.SavedCaseDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.SavedCases;
 import java.util.List;
 import java.util.UUID;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -73,26 +72,6 @@ class SavedCasesService implements SavedCases {
         if (page.size() <= size) return new CursorPageDTO<>(visible, null);
         var last = page.get(size - 1);
         return new CursorPageDTO<>(visible, new TimeUuidCursor(last.capturedAt(), last.id()).encode());
-    }
-
-    @Override
-    public SavedCaseDTO editNote(PersonAct act, long ws, UUID id, String note) {
-        return edited(act, ws, () -> {
-            var savedCase = editable(ws, hold.hold(act, ws), id);
-            rows.editNote(savedCase, note);
-            return savedCase;
-        });
-    }
-
-    private SavedCaseDTO edited(PersonAct act, long ws, Supplier<CaseAccess.SavedCase> change) {
-        var saved = transactions.write(() -> cases.saved(change.get()).orElseThrow(CaseHold::unknown));
-        return shown(act, ws, List.of(saved)).getFirst();
-    }
-
-    private CaseAccess.SavedCase editable(long ws, long owner, UUID id) {
-        var savedCase = rows.find(ws, owner, id).orElseThrow(CaseHold::unknown);
-        if (access.check(savedCase, false) != Access.AVAILABLE) throw CaseHold.unknown();
-        return savedCase;
     }
 
     @Override

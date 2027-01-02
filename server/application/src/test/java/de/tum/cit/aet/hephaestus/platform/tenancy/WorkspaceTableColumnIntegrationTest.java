@@ -65,10 +65,6 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
             Map.entry("integration_server", "an organization can share a server with its workspaces before sign-in"),
             Map.entry("integration_app", "an organization can share an app with its workspaces before sign-in"),
             Map.entry(
-                    "person_data_reply_deletion",
-                    "a reply that an instance admin's erasure deletes; workspace_id names the Slack connection that"
-                            + " deletes it"),
-            Map.entry(
                     "auth_event",
                     "an account's audit trail; workspace_id only names the workspace of an event that has one"),
             Map.entry(

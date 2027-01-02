@@ -285,7 +285,6 @@ class CascadeTableTest extends BaseUnitTest {
             Map.entry("PostgreSQL workspace support resources", EnumSet.noneOf(CascadeDependent.class)),
             // A restore check records a provider target and times. It carries no words or account.
             Map.entry("PostgreSQL restore checks", EnumSet.noneOf(CascadeDependent.class)),
-            Map.entry("PostgreSQL erasure reply deletes", EnumSet.noneOf(CascadeDependent.class)),
             // A request passes the address on once, to the outbox row of its email, which has a row of its own here.
             Map.entry("PostgreSQL erasure requests", EnumSet.noneOf(CascadeDependent.class)),
             // A removal names the mentor's post by workspace, effect id and Slack locator: no words and no account.

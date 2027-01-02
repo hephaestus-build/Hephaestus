@@ -16,13 +16,11 @@ import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 @ConditionalOnServerRole
 @WorkspaceScopedController
 @TeamOnly
-@RequestMapping("/practices/reviews")
 @RequireWorkspaceAdminMembership
 @RequiredArgsConstructor
 @Validated
@@ -30,10 +28,10 @@ public class PracticeReviewOutputController {
     private final ChangeReviews changes;
 
     @RateLimited(RateLimit.WORK_READ)
-    @GetMapping("/connections/{connectionId}/last-change")
+    @GetMapping("/reviews/last-change")
     @Operation(operationId = "getLastChangeReview", summary = "Show what happened to the last change on a connection")
     @ApiResponse(responseCode = "200", description = "The change and its review or the reason it did not start")
-    public LastChangeReviewDTO lastChange(WorkspaceContext ws, @PathVariable @Min(1) long connectionId) {
+    public LastChangeReviewDTO lastChange(WorkspaceContext ws, @RequestParam @Min(1) long connectionId) {
         return changes.last(
                 ws.id(), connectionId, SecurityUtils.getCurrentAccountId().orElseThrow());
     }

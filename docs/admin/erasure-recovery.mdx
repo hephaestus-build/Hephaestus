@@ -119,7 +119,6 @@ Restrict access to the recovery log and keep it while the oldest retained backup
 | `SLACK_PARTICIPANT_WITHDRAWN` | `workspaceId`, `slackTeamId`, `slackUserIds`, `scope`, `decidedAt` | the journal event |
 | `REPOSITORY_REMOVED` | `workspaceId` and one of `monitorId`, `repositoryId`, or `repositoryId` with `itemId` and optionally `nativeId`, `connectionId` | the journal event |
 | `PERSON_ERASED` | `identities`, `externalCopiesRemoved`, and optionally `accountId`, `externalCopiesUnconfirmed`, `copyDigests` | `account.deleted` for a self-deletion |
-| `SLACK_REPLIES_SETTLED` | `identities`, `replyDigests`, and optionally `accountId` | the fact's object in the journal bucket: the event does not carry `replyDigests` |
 | `ACCOUNT_ERASED` | `accountId` | the journal event |
 | `NAMESPACE_ERASED` | `workspaceId`, `connectionIds` | the fact's object in the journal bucket: the event does not carry `connectionIds` |
 | `ACCOUNT_SUSPENDED` | `accountId`, and `identities` when the fact has them | the journal event: it does not carry `identities` |
@@ -232,17 +231,6 @@ Rules for these kinds:
   The log event `account.deleted` names each account that its owner deleted, by its `account.id`.
   That account ID alone identifies the person: give it with an empty `identities` list.
   Include the account ID of each person, when you know it, and all known exact native identities.
-- `SLACK_REPLIES_SETTLED`: one erasure finished some of its Slack replies. Each of them is deleted, or an administrator resolved it.
-  `replyDigests` names each of these replies by a digest of its workspace and its location in Slack.
-  An erasure with many replies records more than one fact. List each fact as the journal recorded it, with every digest.
-  A frozen reply waits for an administrator when all of these are true:
-
-  - The restored database shows no delete outcome and no resolution for the reply.
-  - No replayed `SLACK_REPLIES_SETTLED` fact names the digest of the reply.
-
-  A reply that the restored database shows as deleted does not wait. An erasure with no frozen replies does not wait.
-  A fact without `replyDigests` stops startup with `MANIFEST_INVALID`.
-  It adds no person to the recovery.
 - `NAMESPACE_ERASED`: an instance admin removed a login from a purged workspace.
   See [A purged workspace still holds an erased person's login](./person-data-requests#a-purged-workspace-still-holds-an-erased-persons-login).
   `connectionIds` lists the connections that the admin named. It is an empty list if the admin named none.
@@ -304,11 +292,9 @@ For a native identity in `identities`:
    A decision from an earlier release without these digests cannot authorize a copy.
    This rule also applies to a person without an account. Startup continues.
    Recovery deletes no Slack reply, because the outbox does not run during it.
-   A Slack reply that the erasure deletes is not a provider copy. Recovery handles it by what the restored database shows:
-   - The reply is deleted or resolved: recovery needs nothing more.
-   - If the delete failed, the administrator’s decision must name the reply in `copyDigests`.
-   - The reply has no delete outcome: only a `SLACK_REPLIES_SETTLED` fact whose `replyDigests` names the reply covers it.
-   Without this evidence, the erasure waits for an administrator, and startup continues.
+   A Slack reply that Hephaestus can still delete is not a provider copy, and needs no decision.
+   If the delete failed before the backup, the administrator’s decision must name the reply in `copyDigests`.
+   Without that decision, the erasure waits for an administrator, and startup continues.
    If both values are `true` for a person, the recovery stops before it changes data. The startup failure gives the reason `MANIFEST_INVALID`.
 
 The manifest has this structure:
@@ -454,22 +440,16 @@ What each fact does:
   Only a running server can check the copy's delivery. It does so when you select **Resume erasure…**.
   The completion record counts the erasure as `erasures.waiting_for_administrator`.
   Resolve it as [A feedback copy has an unresolved provider write](./person-data-requests#a-feedback-copy-has-an-unresolved-provider-write) describes.
-- Recovery deletes no Slack reply. A reply that the restored database does not show as deleted or resolved needs evidence:
-  - If the delete failed before the restore, the decision must name the reply in `copyDigests`.
-  - A reply with no delete outcome needs a replayed `SLACK_REPLIES_SETTLED` fact that names that reply.
-    A fact covers only the replies that it names, not the other replies of the same person.
-  - Without that evidence, the erasure waits for an administrator, and startup continues.
-    The administrator resumes it in step 13 of [Recover the live installation](./backup-restore#recover-the-live-installation), after recovery ends.
-  - An erasure from an earlier release has no such fact for the answers in the person's own Slack direct messages.
-    If the restored database has such answers, this erasure waits for its own Resume.
-    If Slack never confirmed the answers, the digest must match the listed conversation, first question and answer count.
-    The other erasures and the startup continue.
-  - After Resume, Hephaestus tries again to delete a reply with no delete outcome.
-    If it cannot delete the reply, the request lists it, as [The erasure stops for a Slack reply](./person-data-requests#the-erasure-stops-for-a-slack-reply) describes.
-  - Hephaestus does not try a failed delete again.
-    Remove that reply by hand.
-    Then resolve it as [The erasure stops for a Slack reply](./person-data-requests#the-erasure-stops-for-a-slack-reply) describes.
-- A settled-replies fact changes no data. It is the evidence that each reply that it names is deleted or resolved.
+- Recovery deletes no Slack reply, because the outbox does not run during it.
+  It erases the data in Hephaestus and leaves the erasure waiting for Slack. Startup continues.
+  The completion record counts the erasure as `erasures.unfinished`.
+  The server deletes the replies after the recovery, and then completes the erasure.
+  If it cannot delete a reply, the request lists it, as [The erasure stops for a Slack reply](./person-data-requests#the-erasure-stops-for-a-slack-reply) describes.
+- If the delete of a reply failed before the backup, the decision must name the reply in `copyDigests`.
+  Without that decision, the erasure waits for an administrator. Hephaestus does not try the delete again.
+  Remove that reply by hand. Then resolve it as [The erasure stops for a Slack reply](./person-data-requests#the-erasure-stops-for-a-slack-reply) describes.
+- If Slack never confirmed some answers, the digest must match the listed conversation, first question and answer count.
+  Without such a digest, the erasure waits for an administrator.
 - A namespace erasure replaces the login of the purged workspace again.
   It also replaces the login on each connection that the fact lists.
   It runs after the purges and the people. A login that is replaced already stays as it is.
@@ -490,7 +470,7 @@ What each fact does:
   In that case, it waits for an administrator, unless the fact resolves the copies.
   One that no fact names and that still does not finish keeps its hold, and startup continues.
   The completion record counts it as `erasures.unfinished`.
-  Resolve it on the person data requests page, as [Person data requests](./person-data-requests) describes.
+  If it only waits for Slack, the server completes it. Otherwise, resolve it on the person data requests page, as [Person data requests](./person-data-requests) describes.
 - A fact needs nothing more if the restored database does not have its target.
   The same applies when the target is erased already.
 

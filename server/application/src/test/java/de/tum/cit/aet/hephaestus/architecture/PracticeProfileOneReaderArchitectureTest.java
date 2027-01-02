@@ -31,12 +31,12 @@ class PracticeProfileOneReaderArchitectureTest extends HephaestusArchitectureTes
     private static final List<String> PROFILE_PATHS = List.of(
             "/reviews",
             "/my-reviews",
+            "/runs",
             "/evaluation/traces/mine",
             "/evaluation/traces/items/{itemId}/mine",
             "/practice-profile",
             "/practices/standings",
             "/practice-groups/standings",
-            "/practices/checks",
             "/practices/feedback/practice-page");
 
     private static final Pattern NAMES_A_PERSON = Pattern.compile(

@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.response.Curre
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.RecurringFeedbackTexts;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataRows;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.reviews.privacy.spi.FeedbackErasure;
@@ -46,6 +47,9 @@ import tools.jackson.databind.ObjectMapper;
 @OwnerScope.StoredOwnerOperation
 class RecurringFeedbackRowsIntegrationTest extends BaseIntegrationTest {
     private static final Instant AT = Instant.now().minus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.MILLIS);
+
+    @Autowired
+    private PersonDataRows operations;
 
     @Autowired
     private RecurringFeedbackRows rows;
@@ -210,6 +214,11 @@ class RecurringFeedbackRowsIntegrationTest extends BaseIntegrationTest {
             assertThat(file.path(0).path("nextStep").asString()).isEqualTo("Write the reason first.");
             assertThat(file.path(1).path("erasurePending").asBoolean()).isTrue();
             assertThat(file.path(1).toString()).doesNotContain("description", "reason");
+            var records = records(account);
+            assertThat(records)
+                    .extracting(row -> row.has("headline"), row -> row.has("text"), row -> row.has("next_step"))
+                    .as("the records beside the named fields leave out the same words")
+                    .containsExactlyInAnyOrder(tuple(true, true, true), tuple(false, false, false));
         } finally {
             owner.update("DELETE FROM person_data_request WHERE id=?", request);
         }
@@ -245,6 +254,15 @@ class RecurringFeedbackRowsIntegrationTest extends BaseIntegrationTest {
 
         transactions.executeWithoutResult(_ -> erasure.deleteWorkspaceFeedback(workspace));
         assertThat(rows.current(workspace, account)).isEmpty();
+    }
+
+    private List<JsonNode> records(long reader) {
+        var store = person.contributors().getFirst();
+        var scope = new PersonScope(reader, List.of(), List.of());
+        return Objects.requireNonNull(transactions.execute(_ -> {
+            owners.ofJob(reader);
+            return operations.export(store, operations.select(store, scope), scope);
+        }));
     }
 
     private JsonNode exported(long reader) {

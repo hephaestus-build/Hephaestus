@@ -134,7 +134,9 @@ class ExportsOfAWorkspaceIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Test
     void shouldEndTheDownloadsOfTheMembersWhenTheWorkspaceIsDeleted() {
         purgeIdle(lifecycle, affected.getWorkspaceSlug());
-        assertOnlyTheMentorsOfTheWorkspaceLoseTheirDownload();
+        // The file has records of the workspace also about a member who never talked to Hephaestus there.
+        assertThat(List.of(first, second, withoutMentor)).noneMatch(this::isOffered);
+        assertThat(isOffered(elsewhere)).isTrue();
     }
 
     /** The command reaches each session of the workspace, also when the runtime refuses the first one, and no other. */

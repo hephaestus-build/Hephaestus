@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.CoreMetrics;
@@ -21,9 +22,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -129,7 +130,8 @@ public class PersonDataService implements AccountErasure {
         }
 
         static List<ExternalDelivery> deliveries(List<ListedCopy> copies) {
-            return PersonDataReplyDeletions.forAdministrator(copies).stream()
+            return copies.stream()
+                    .filter(copy -> copy.handler() != CopyHandler.HEPHAESTUS)
                     .map(copy -> new ExternalDelivery(copy.workspaceId(), copy.locator()))
                     .toList();
         }
@@ -147,21 +149,32 @@ public class PersonDataService implements AccountErasure {
         request.setSelectionsJson(mapper.writeValueAsString(selected));
         request.setCountsJson(mapper.writeValueAsString(registry.counts(selected)));
         requests.saveAndFlush(request);
-        return new Snapshot(request, ListedCopies.shown(registry, replies, selected, null), Set.of());
+        return new Snapshot(request, ListedCopies.shown(registry, selected), Set.of());
     }
 
     @Transactional(readOnly = true)
     public Snapshot get(UUID id) {
         PersonDataRequest r = require(id);
         if (r.getSelectionsJson() == null) return new Snapshot(r, List.of(), Set.of());
-        var copies = new ArrayList<>(ListedCopies.shown(registry, replies, selections(r), r.getId()));
+        var copies = new ArrayList<>(ListedCopies.shown(registry, selections(r)));
         var late = Set.copyOf(ListedCopies.late(mapper, r));
         var listed = Snapshot.deliveries(copies);
         // A place keeps the address that it had before the erasure deleted the work.
         for (var place : late)
             if (!listed.contains(place))
-                copies.add(new ListedCopy(place.workspaceId(), place.locator(), CopyHandler.ADMINISTRATOR));
-        return new Snapshot(r, copies, late);
+                copies.add(new ListedCopy(
+                        place.workspaceId(),
+                        place.locator(),
+                        SlackReplyDeletion.namesMessage(place.locator())
+                                ? CopyHandler.DELETE_FAILED
+                                : CopyHandler.ADMINISTRATOR));
+        // The confirmation already showed a reply that Hephaestus then could not delete.
+        return new Snapshot(
+                r,
+                copies,
+                late.stream()
+                        .filter(place -> !SlackReplyDeletion.namesMessage(place.locator()))
+                        .collect(Collectors.toUnmodifiableSet()));
     }
 
     /**
@@ -220,13 +233,23 @@ public class PersonDataService implements AccountErasure {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The request scope changed. Create a new preview.");
         if (r.getState() == PersonDataRequest.State.FAILED) {
             List<String> proofs;
-            List<ExternalDelivery> listedForAdministrator;
+            List<ExternalDelivery> late;
+            Set<ExternalDelivery> answered;
             try {
                 var resume = rebuildStopped(r, true);
                 var found = resume.found();
                 var selected = selections(r);
-                listedForAdministrator = resume.listing().deliveries();
-                proofs = List.copyOf(resume.listing().proofs(mapper, selected).values());
+                var listedForAdministrator = resume.listing().deliveries();
+                // No store lists a reply that Hephaestus could not delete, so the decision names it from the record.
+                late = ListedCopies.late(mapper, r);
+                var lateReplies = ListedCopies.replyProofs(late);
+                proofs = Stream.concat(
+                                resume.listing().proofs(mapper, selected).values().stream(),
+                                lateReplies.values().stream())
+                        .distinct()
+                        .toList();
+                answered = Stream.concat(listedForAdministrator.stream(), lateReplies.keySet().stream())
+                        .collect(Collectors.toUnmodifiableSet());
                 if (reviewedCopies != null) {
                     if (!reviewedCopies.containsAll(proofs)) {
                         r.setFailureCode(WAITING_FOR_ADMINISTRATOR);
@@ -241,7 +264,7 @@ public class PersonDataService implements AccountErasure {
                     throw new ExternalCopiesFoundOnResume(found);
                 }
                 // A resolution covers the copies that the request showed to the administrator.
-                var toRemove = Stream.concat(listedForAdministrator.stream(), ListedCopies.late(mapper, r).stream())
+                var toRemove = Stream.concat(listedForAdministrator.stream(), late.stream())
                         .toList();
                 requireExternalRemoval(toRemove, resolved || reviewedCopies != null);
                 if (externalCopiesUnconfirmed && !toRemove.isEmpty()) r.setCopiesUnconfirmed(true);
@@ -252,11 +275,8 @@ public class PersonDataService implements AccountErasure {
                 ListedCopies.stopped(meters, id, unresolved);
                 throw unresolved;
             }
-            if (resolved || reviewedCopies != null) replies.resolve(id, Set.copyOf(proofs));
-            // A replayed decision covers only the copies that the rows still list.
-            if (r.getSelectedAgainAt() != null
-                    && (resolved || listedForAdministrator.containsAll(ListedCopies.late(mapper, r))))
-                r.setListedCopiesJson(null);
+            // A replayed decision covers only the copies that the rows still list, and the Slack replies.
+            if (r.getSelectedAgainAt() != null && (resolved || answered.containsAll(late))) r.setListedCopiesJson(null);
             if (resolved)
                 ScopedValue.where(ErasureJournal.ERASURE_REQUEST, id)
                         .run(() -> ErasureJournal.recordErasure(
@@ -273,7 +293,7 @@ public class PersonDataService implements AccountErasure {
         }
         var selected = selections(r);
         // Before the check: a copy that is posted after the preview then fails it, or is not in the record.
-        r.setListedCopiesJson(ListedCopies.record(mapper, registry, replies, selected));
+        r.setListedCopiesJson(ListedCopies.record(mapper, registry, selected));
         requireUnchanged(r, selected);
         if (!runner.addReplies(r, selected, person, true).isEmpty())
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The preview scope changed. Create a new preview.");
@@ -281,7 +301,7 @@ public class PersonDataService implements AccountErasure {
         List<String> proofs = List.of();
         boolean needsReview = false;
         try {
-            var listing = ListedCopies.listed(registry, replies, selected, null);
+            var listing = ListedCopies.listed(registry, selected);
             requireExternalRemoval(listing.deliveries(), resolved || reviewedCopies != null);
             r.setCopiesUnconfirmed(
                     externalCopiesUnconfirmed && !listing.deliveries().isEmpty());
@@ -346,7 +366,7 @@ public class PersonDataService implements AccountErasure {
         var selected = registry.select(scopes.forErasure(person));
         request.setSelectionsJson(mapper.writeValueAsString(selected));
         request.setCountsJson(mapper.writeValueAsString(registry.counts(selected)));
-        request.setListedCopiesJson(ListedCopies.record(mapper, registry, replies, selected));
+        request.setListedCopiesJson(ListedCopies.record(mapper, registry, selected));
         request.startErasure(null);
         request.setNoticeAddress(noticeAddress);
         requests.saveAndFlush(request);
@@ -355,9 +375,7 @@ public class PersonDataService implements AccountErasure {
         // Hephaestus deletes its own replies during the erasure; only the other copies stop a self-deletion here.
         boolean waits;
         try {
-            waits = !ListedCopies.listed(registry, replies, selected, null)
-                    .deliveries()
-                    .isEmpty();
+            waits = !ListedCopies.listed(registry, selected).deliveries().isEmpty();
         } catch (PersonDataCopyUnresolved unresolved) {
             // The member sees only that the deletion waits for an administrator. The request page names the copy.
             ListedCopies.stopped(meters, request.getId(), unresolved);
@@ -405,10 +423,7 @@ public class PersonDataService implements AccountErasure {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void run(UUID id) {
         // Check for running deletes before taking the copy fence so captures can continue.
-        if (replies.stillDeleting(id)) {
-            replies.postpone(id);
-            return;
-        }
+        if (restsForReplies(id)) return;
         try {
             runner.runSteps(id, null);
         } catch (JournalPendingException pending) {
@@ -416,14 +431,27 @@ public class PersonDataService implements AccountErasure {
         }
     }
 
+    /** Sets the next check of a request that waits only for the outbox to delete its replies. */
+    private boolean restsForReplies(UUID id) {
+        return Boolean.TRUE.equals(new TransactionTemplate(transactions).execute(status -> {
+            var r = requests.lock(id).orElseThrow(() -> notFound());
+            if (r.getState() != PersonDataRequest.State.ERASING
+                    || r.getWaitingFor() != PersonDataRequest.WaitingFor.SLACK_REPLY_DELETION
+                    || !replies.stillDeleting(selections(r).get(SlackReplyDeletion.STORE))) return false;
+            runner.waitForReplies(r);
+            return true;
+        }));
+    }
+
     /**
-     * The recovery role replays as an isolated process with the shipment schedule disabled. No outbox runs, so a frozen
-     * reply that is not gone needs the replayed facts' {@code evidence}; without it the request waits for an
-     * administrator.
+     * The recovery role replays as an isolated process with the shipment schedule disabled. No outbox runs, so an
+     * erasure with Slack replies ends its stores here and waits. The server then deletes the replies.
+     *
+     * @param reviewedCopies the proofs of the copies that an administrator answered for in the original timeline
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public void runRecovery(UUID id, PersonDataReplyDeletions.Evidence evidence) {
-        runner.runSteps(id, evidence);
+    public void runRecovery(UUID id, Set<String> reviewedCopies) {
+        runner.runSteps(id, reviewedCopies);
     }
 
     @Transactional
@@ -452,11 +480,11 @@ public class PersonDataService implements AccountErasure {
     private Resume rebuildStopped(PersonDataRequest r, boolean confirming) {
         var frozen = selections(r);
         // The frozen rows can name a comment that was still being sent. Only the rebuilt ones tell whether it waits.
-        var shown = Snapshot.deliveries(ListedCopies.shown(registry, replies, frozen, r.getId()));
+        var shown = Snapshot.deliveries(ListedCopies.shown(registry, frozen));
         // A request that selected again, or that an earlier release admitted, has no record.
         var recorded = ListedCopies.recorded(mapper, r);
         var rebuilt = PersonDataSelectionRebuild.rebuild(scopes, registry, mapper, r, scope(r), frozen);
-        var listing = ListedCopies.listed(registry, replies, rebuilt, r.getId());
+        var listing = ListedCopies.listed(registry, rebuilt);
         var listed = listing.deliveries();
         var found = recorded == null
                 ? ListedCopies.added(shown, frozen, listed, rebuilt)
@@ -515,15 +543,6 @@ public class PersonDataService implements AccountErasure {
                 HttpStatus.NOT_FOUND,
                 "We could not find that request. It may have been deleted. Reload the page to see"
                         + " what is current.");
-    }
-
-    @Transactional(propagation = Propagation.MANDATORY)
-    public Optional<PersonRequest.Delivery> lockForDelivery(UUID id) {
-        return requests.lock(id).map(request -> request);
-    }
-
-    public Optional<PersonRequest> findDelivery(UUID id) {
-        return requests.findById(id).map(request -> request);
     }
 
     public List<UUID> interruptedFor(List<PersonIdentity> identities) {

@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.checks.CriterionChecks;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.SentFeedback;
 import de.tum.cit.aet.hephaestus.reviews.findings.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.privacy.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRepository;
@@ -38,6 +39,7 @@ public class CheckRetentionService {
     private final CheckRepository checks;
     private final ProblemRepository problems;
     private final CriterionChecks answers;
+    private final SentFeedback sent;
     private final ItemIndexService items;
     private final FeedbackErasure erasure;
     private final OwnerScope owners;
@@ -73,7 +75,7 @@ public class CheckRetentionService {
         do {
             erased = transaction.execute(status -> {
                 owners.keepWorkspaceJob(workspaceId);
-                var ids = checks.expiredIds(workspaceId, cutoff, CHECK_BATCH);
+                var ids = checks.expiredIds(workspaceId, cutoff, active(workspaceId, cutoff), CHECK_BATCH);
                 if (ids.isEmpty()) return 0;
                 // Lock the reviews that recorded the checks in ID order before the checks.
                 var touched = new TreeSet<UUID>(Comparator.comparing(UUID::toString));
@@ -92,7 +94,8 @@ public class CheckRetentionService {
                 if (!checks.lockInIdOrder(workspaceId, ids.toArray(UUID[]::new)).containsAll(ids))
                     throw new IllegalStateException("The retained check is missing.");
                 erasure.holdPlans(workspaceId, worked);
-                var deleted = checks.stillExpired(workspaceId, ids.toArray(UUID[]::new), cutoff);
+                var deleted =
+                        checks.stillExpired(workspaceId, ids.toArray(UUID[]::new), cutoff, active(workspaceId, cutoff));
                 if (deleted.isEmpty()) return 0;
                 var sighted = problems.findSightedIds(workspaceId, deleted.toArray(UUID[]::new));
                 erasure.forgetWords(workspaceId, new FeedbackErasure.Sighted(worked, sighted));
@@ -107,15 +110,19 @@ public class CheckRetentionService {
         } while (erased != null && erased == ITEM_BATCH);
     }
 
+    private Long[] active(long workspaceId, Instant cutoff) {
+        return sent.activeItems(workspaceId, cutoff).toArray(Long[]::new);
+    }
+
     /** The Checks and Findings of the next items, in the order of locks above. Returns how many items it looked at. */
     private int purgeAnswers(long workspaceId, Instant cutoff) {
         owners.keepWorkspaceJob(workspaceId);
-        var worked = answers.expired(workspaceId, cutoff, ITEM_BATCH);
+        var worked = answers.expired(workspaceId, cutoff, sent.activeItems(workspaceId, cutoff), ITEM_BATCH);
         if (worked.isEmpty()) return 0;
         for (var review : answers.reviewsOf(workspaceId, worked)) reviews.lockByIdAndWorkspaceId(review, workspaceId);
         for (long item : worked) items.lock(workspaceId, item);
         erasure.holdPlans(workspaceId, worked);
-        var ended = answers.stillExpired(workspaceId, cutoff, worked);
+        var ended = answers.stillExpired(workspaceId, cutoff, sent.activeItems(workspaceId, cutoff), worked);
         if (ended.isEmpty()) return 0;
         answers.deleteHistory(workspaceId, ended);
         return worked.size();

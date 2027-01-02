@@ -34,6 +34,7 @@ import {
 	resetWorkspaceReads,
 } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 import { isRemovedEntry, turnRequestOf } from "./conversation-entry";
+import { conversationPath } from "./conversation-path";
 import { isModelAnswer } from "./is-model-answer";
 
 /**
@@ -48,8 +49,7 @@ import { isModelAnswer } from "./is-model-answer";
  */
 export function conversationEntriesOptions(workspaceSlug: string, conversation?: string) {
 	const options = {
-		path: { workspaceSlug },
-		...roomQuery(conversation),
+		path: conversationPath(workspaceSlug, conversation),
 	};
 	const read = listConversationEntriesInfiniteOptions(options);
 	return {
@@ -125,8 +125,7 @@ export type ConversationThreadPage = Omit<ConversationThread, "replies"> &
 /** The conversation's state: its active turns, threads and read marker. */
 export function conversationOptions(workspaceSlug: string, conversation?: string) {
 	const read = getConversationOptions({
-		path: { workspaceSlug },
-		...roomQuery(conversation),
+		path: conversationPath(workspaceSlug, conversation),
 	});
 	return {
 		...read,
@@ -218,9 +217,6 @@ async function scopedRead<Data extends object>(
 		: data;
 }
 
-export function roomQuery(conversation?: string) {
-	return conversation === undefined ? {} : { query: { conversation } };
-}
 export const submitKey = (workspaceSlug: string, room?: string) =>
 	room === undefined
 		? (["submitConversationTurn", workspaceSlug] as const)
@@ -276,24 +272,27 @@ export function entriesOf(pages: { content: ConversationEntry[] }[]): Conversati
 }
 
 const entriesKey = (workspaceSlug: string, room?: string) =>
-	listConversationEntriesInfiniteQueryKey({ path: { workspaceSlug }, ...roomQuery(room) });
+	listConversationEntriesInfiniteQueryKey({ path: conversationPath(workspaceSlug, room) });
 
 const threadKey = (workspaceSlug: string, parentEntryId: string) =>
 	getConversationThreadInfiniteQueryKey({ path: { workspaceSlug, entryId: parentEntryId } });
 
 const conversationKey = (workspaceSlug: string, room?: string) =>
-	getConversationQueryKey({ path: { workspaceSlug }, ...roomQuery(room) });
+	getConversationQueryKey({ path: conversationPath(workspaceSlug, room) });
 
 const CONVERSATION_PAGES: ReadonlySet<string> = new Set(
 	[entriesKey(""), threadKey("", "")].map(([key]) => key._id),
 );
 
+const CONVERSATION_STATES: ReadonlySet<string> = new Set([conversationKey("")[0]._id]);
+
 const CONVERSATION_READS: ReadonlySet<string> = new Set([
-	conversationKey("")[0]._id,
+	...CONVERSATION_STATES,
 	...CONVERSATION_PAGES,
 ]);
 
-function isPageOf(workspaceSlug: string, reads = CONVERSATION_PAGES) {
+/** Matches the named reads in every conversation of the workspace. */
+function isReadOf(workspaceSlug: string, reads = CONVERSATION_PAGES) {
 	return ({ queryKey }: { queryKey: QueryKey }) => {
 		const id = queryOperationId(queryKey);
 		const [key] = queryKey;
@@ -314,7 +313,7 @@ function isPageOf(workspaceSlug: string, reads = CONVERSATION_PAGES) {
  * checked when it lands.
  */
 async function rereadScope(queryClient: QueryClient, workspaceSlug: string, landing: string) {
-	const isPage = isPageOf(workspaceSlug);
+	const isPage = isReadOf(workspaceSlug);
 	const cache = queryClient.getQueryCache();
 	const landingQuery = cache.get(landing);
 	if (landingQuery !== undefined && isPage(landingQuery) && landingQuery.state.data !== undefined) {
@@ -330,7 +329,7 @@ async function rereadScope(queryClient: QueryClient, workspaceSlug: string, land
 			}
 		});
 	}
-	const isRead = isPageOf(workspaceSlug, CONVERSATION_READS);
+	const isRead = isReadOf(workspaceSlug, CONVERSATION_READS);
 	await queryClient.invalidateQueries({
 		predicate: (query) =>
 			isRead(query) && query.queryHash !== landing && query.state.data !== undefined,
@@ -772,14 +771,14 @@ export function observeScopeEpoch(
 	// which, so every send of this workspace goes, with its words and its Retry. A send made after this scope
 	// is observed is not in the cache yet.
 	forgetSends(queryClient, workspaceSlug, () => true);
-	const isPage = isPageOf(workspaceSlug);
+	const isPage = isReadOf(workspaceSlug);
 	// A read in flight, such as a loader's before its screen mounts, is checked when it lands.
 	queryClient.removeQueries({
 		type: "inactive",
 		predicate: (query) => isPage(query) && query.state.fetchStatus !== "fetching",
 	});
 	queryClient.setQueriesData<Conversation>(
-		{ queryKey: conversationKey(workspaceSlug) },
+		{ predicate: isReadOf(workspaceSlug, CONVERSATION_STATES) },
 		(current) =>
 			current && {
 				...current,

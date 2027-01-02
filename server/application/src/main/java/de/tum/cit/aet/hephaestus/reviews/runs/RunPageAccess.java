@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.requests.dto.ReviewRequestOutcomeDTO;
@@ -7,7 +8,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.workflows.RuntimePackages;
-import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -79,15 +79,16 @@ class RunPageAccess {
     }
 
     private boolean ownsReview(RunHistory.Reader reader, Review review) {
-        return reader.ownReview() != null
+        return review.getAudience() == ReviewAudience.PERSONAL
                 && readers.isAlone(review, reader.account())
                 && runs.isAuthor(reader.workspace(), review.getId(), reader.account());
     }
 
     void stop(RunHistory.Reader reader, UUID run) {
         long ws = reader.workspace();
-        var id = Objects.requireNonNull(reader.ownReview());
         transactions.writeOfWorkspace(ws, () -> {
+            // The lock comes first, so the review that the checks read is the one that stops.
+            var id = runs.review(ws, run).orElseThrow(RunPageAccess::missing);
             if (reviews.lockByIdAndWorkspaceId(id, ws).isEmpty()) throw missing();
             if (!ownsReview(reader, readers.require(reader, run))) throw missing();
             return termination.cancel(ws, id);
@@ -99,6 +100,7 @@ class RunPageAccess {
         long ws = reader.workspace();
         var ended = transactions.writeOfWorkspace(ws, () -> {
             var review = readers.require(reader, run);
+            if (review.getAudience() != ReviewAudience.PERSONAL) throw missing();
             var workflow = runs.findByWorkspaceIdAndRunId(ws, run)
                     .filter(row -> row.getEndedAt() != null && review.getKind() == ReviewKind.ITEM)
                     .map(row -> row.getVersion().path("workflow").asString(""))

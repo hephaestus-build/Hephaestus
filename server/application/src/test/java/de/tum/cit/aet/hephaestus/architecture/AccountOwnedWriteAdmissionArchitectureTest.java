@@ -104,7 +104,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         "CaseSaving",
                         List.of("save"),
                         "SavedCasesService",
-                        List.of("editNote", "delete"),
+                        List.of("delete"),
                         "CalibrationTrials",
                         List.of("start"),
                         "TrialReviewsService",

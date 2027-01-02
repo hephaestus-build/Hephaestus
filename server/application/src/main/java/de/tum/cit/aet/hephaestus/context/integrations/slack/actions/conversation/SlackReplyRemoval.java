@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionExecutor;
 import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionResult;
 import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionStopReason;
 import de.tum.cit.aet.hephaestus.context.actions.outbox.SlackRefusal;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureReplyRecord;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -25,17 +24,13 @@ public class SlackReplyRemoval {
     public static final String ERASED_REPLY_DELETES = "person.data.slack.reply.deletes";
 
     private final ObjectProvider<SlackReplyDeletion> deletion;
-    private final ErasureReplyRecord erasures;
     private final MeterRegistry meters;
 
     public ActionResult erase(ActionAttempt attempt, String locator) {
         var port = deletion.getIfAvailable();
         if (port == null)
             return answered(
-                    attempt,
-                    "not_configured",
-                    "not_configured",
-                    new ActionResult.Cancelled(ActionStopReason.NOT_CONFIGURED));
+                    "not_configured", "not_configured", new ActionResult.Cancelled(ActionStopReason.NOT_CONFIGURED));
         var outcome = port.delete(
                 Objects.requireNonNull(attempt.workspaceId()),
                 locator,
@@ -54,34 +49,23 @@ public class SlackReplyRemoval {
                     // Slack does not show the message where the locator looks, which does not prove it gone.
                     case "channel_not_found", "message_not_found" ->
                         answered(
-                                attempt,
                                 "not_confirmed_gone",
                                 refused.code(),
                                 new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED));
                     case "no_active_slack_connection", "credential_unreadable" ->
-                        answered(attempt, "transient", refused.code(), notNow(attempt, null));
-                    default ->
-                        answered(
-                                attempt,
-                                "not_deletable",
-                                refused.code(),
-                                new SlackRefusal(refused.code()).end(attempt));
+                        answered("transient", refused.code(), notNow(attempt, null));
+                    default -> answered("not_deletable", refused.code(), new SlackRefusal(refused.code()).end(attempt));
                 };
             // The fence refused: another holder owns the action now, or its last time passed.
             case SlackReplyDeletion.Outcome.Transient refused
             when "not_admitted".equals(refused.code()) -> new ActionResult.Abandoned();
             case SlackReplyDeletion.Outcome.Transient refused ->
-                answered(attempt, "transient", refused.code(), notNow(attempt, refused.retryAfter()));
+                answered("transient", refused.code(), notNow(attempt, refused.retryAfter()));
         };
     }
 
-    private ActionResult answered(ActionAttempt attempt, String outcome, String code, ActionResult result) {
-        String known = SlackReplyDeleteCodes.of(code);
-        erasures.note(
-                Objects.requireNonNull(attempt.workspaceId()),
-                SlackReplyRemovals.entryOf(attempt.idempotencyKey()),
-                known);
-        count(outcome, known);
+    private ActionResult answered(String outcome, String code, ActionResult result) {
+        count(outcome, SlackReplyDeleteCodes.of(code));
         return result;
     }
 

@@ -28,7 +28,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MembershipRoster;
 import de.tum.cit.aet.hephaestus.platform.privacy.ExportRunner;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonActFixture;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
@@ -36,7 +36,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
@@ -64,10 +63,10 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
     private static final String WORDS = "needle in the words of the team";
 
     @Autowired
-    private PersonDataService service;
+    private OwnerScope owners;
 
     @Autowired
-    private PersonDataDelivery delivery;
+    private PersonDataService service;
 
     @Autowired
     private ExportRunner exportRunner;
@@ -272,9 +271,10 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
                 .doesNotContain(present);
         UUID request =
                 service.preview(administrator, person, List.of()).request().getId();
-        delivery.deliver(request, administrator);
-        String export = new String(
-                delivery.render(request, PersonActFixture.self(person)).orElseThrow(), StandardCharsets.UTF_8);
+        String export = inTransaction(() -> {
+            owners.ofJob(person);
+            return exportRunner.render(person).toString();
+        });
 
         assertThat(export)
                 .contains("own words", own.getDocumentId())

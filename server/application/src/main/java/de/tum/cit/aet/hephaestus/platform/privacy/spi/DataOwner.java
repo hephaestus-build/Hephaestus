@@ -123,18 +123,18 @@ public interface DataOwner {
         }
     }
 
-    sealed interface ExportRequest permits Current, Frozen {}
+    sealed interface ExportRequest permits Current, Selected {}
 
     record Current(long accountId) implements ExportRequest {}
 
-    /** The original scope and the visible keys of this module alone. */
-    record Frozen(PersonScope scope, Map<String, PersonDataSelection> selections) implements ExportRequest {
-        public Frozen {
+    /** The person, and the rows of this module alone that the file discloses. */
+    record Selected(PersonScope scope, Map<String, PersonDataSelection> selections) implements ExportRequest {
+        public Selected {
             selections = Map.copyOf(selections);
         }
     }
 
-    /** Fields of the portable file in wire order. Access requests use the stable store names instead. */
+    /** The named fields of the file in wire order. The records beside them use the stable store names. */
     enum PortableField {
         ACCOUNT,
         IDENTITIES,

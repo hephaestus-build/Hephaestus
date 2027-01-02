@@ -118,7 +118,7 @@ export async function reviewedWorkspace({ gitlab = STAND_IN } = {}) {
 	await developer.json("PUT", "/user/ai-choice", { choice: "CLOUD" });
 	await developer.json("POST", "/user/plans/goals", { words: secrets.goal });
 	const asked = asRecord(
-		await developer.json("POST", `${place}/conversation/turns`, {
+		await developer.json("POST", `${place}/mentoring/conversations/main/turns`, {
 			requestId: randomUUID(),
 			text: secrets.question,
 		}),
@@ -147,12 +147,6 @@ export async function reviewedWorkspace({ gitlab = STAND_IN } = {}) {
 		workspaceSlug: workspace.slug,
 	};
 
-	const lineage = `${place}/evaluation/traces/lineage`;
-	const more = [
-		`${lineage}?kind=ITEM&itemId=${mergeRequest.itemId}`,
-		`${lineage}?kind=FEEDBACK&feedbackId=${review.feedbackId}`,
-	];
-
 	return {
 		people: { developer, colleague, owner, admin, instanceAdmin },
 		workspace,
@@ -166,7 +160,6 @@ export async function reviewedWorkspace({ gitlab = STAND_IN } = {}) {
 		ids,
 		// Its answer can end the turn at any time, and the conversation then lists it no longer.
 		turnId: asString(asRecord(asked.turn, "the turn").id, "the turn's id"),
-		more,
 	};
 }
 

@@ -37,16 +37,17 @@ import {
 	observeScopeEpoch,
 	patchShownEntry,
 } from "./conversation-cache";
+import { conversationPath } from "./conversation-path";
 
 const SLUG = "acme";
 const MAIN = "c0000000-0000-4000-8000-000000000000";
 const PARENT = "e0000000-0000-4000-8000-000000000001";
 
-const entriesKey = listConversationEntriesInfiniteQueryKey({ path: { workspaceSlug: SLUG } });
+const entriesKey = listConversationEntriesInfiniteQueryKey({ path: conversationPath(SLUG) });
 const threadKey = getConversationThreadInfiniteQueryKey({
 	path: { workspaceSlug: SLUG, entryId: PARENT },
 });
-const conversationKey = getConversationQueryKey({ path: { workspaceSlug: SLUG } });
+const conversationKey = getConversationQueryKey({ path: conversationPath(SLUG) });
 
 function entry(seq: number, fields: Partial<ConversationEntry> = {}): ConversationEntry {
 	return {
@@ -608,21 +609,25 @@ describe("a read in flight", () => {
 		const read = () => HttpResponse.json({ content: [question] }, { headers: scopeEpochHeader(0) });
 		server.use(
 			http.get(
-				"*/workspaces/acme/conversation/entries",
+				"*/workspaces/acme/mentoring/conversations/:conversation/entries",
 				async () => {
 					await response.promise;
 					return read();
 				},
 				{ once: true },
 			),
-			http.get("*/workspaces/acme/conversation/entries", () =>
+			http.get("*/workspaces/acme/mentoring/conversations/:conversation/entries", () =>
 				HttpResponse.json(
 					{ content: [question, entry(2, { kind: "ANSWER", turnId })] },
 					{ headers: scopeEpochHeader(0, 2) },
 				),
 			),
 		);
-		server.use(http.get("*/workspaces/acme/conversation/entries", read, { once: true }));
+		server.use(
+			http.get("*/workspaces/acme/mentoring/conversations/:conversation/entries", read, {
+				once: true,
+			}),
+		);
 		const refetch = await refetchOnFocus(
 			(client) =>
 				new InfiniteQueryObserver(client, { ...conversationEntriesOptions(SLUG), staleTime: 0 }),
@@ -641,14 +646,14 @@ describe("a read in flight", () => {
 		const response = deferred();
 		server.use(
 			http.get(
-				"*/workspaces/acme/conversation/entries/:entryId/thread",
+				"*/workspaces/acme/mentoring/entries/:entryId/thread",
 				async () => {
 					await response.promise;
 					return readThreadWithReply();
 				},
 				{ once: true },
 			),
-			http.get("*/workspaces/acme/conversation/entries/:entryId/thread", () =>
+			http.get("*/workspaces/acme/mentoring/entries/:entryId/thread", () =>
 				HttpResponse.json(
 					{ parent: entry(1, { id: PARENT }), replies: { content: [reply(1), reply(2)] } },
 					{ headers: scopeEpochHeader(0, 2) },
@@ -656,7 +661,7 @@ describe("a read in flight", () => {
 			),
 		);
 		server.use(
-			http.get("*/workspaces/acme/conversation/entries/:entryId/thread", readThreadWithReply, {
+			http.get("*/workspaces/acme/mentoring/entries/:entryId/thread", readThreadWithReply, {
 				once: true,
 			}),
 		);
@@ -724,7 +729,7 @@ function serveEntries(
 ) {
 	const reads: number[] = [];
 	server.use(
-		http.get("*/workspaces/acme/conversation/entries", async () => {
+		http.get("*/workspaces/acme/mentoring/conversations/:conversation/entries", async () => {
 			const answer = answers[Math.min(reads.length, answers.length - 1)];
 			assert(answer !== undefined);
 			reads.push(answer.epoch);
@@ -745,7 +750,7 @@ function serveEntries(
 function pagedEntries() {
 	const state = { epoch: 0, advanceBeforeOlderPage: false };
 	server.use(
-		http.get("*/workspaces/acme/conversation/entries", ({ request }) => {
+		http.get("*/workspaces/acme/mentoring/conversations/:conversation/entries", ({ request }) => {
 			const older = new URL(request.url).searchParams.get("cursor") !== null;
 			if (older && state.advanceBeforeOlderPage) {
 				state.epoch = 1;
@@ -810,7 +815,7 @@ describe("a read from an older scope", () => {
 		const observer = observeEntries();
 		await vi.waitFor(() => expect(observer.getCurrentResult().isSuccess).toBe(true));
 		server.use(
-			http.get("*/workspaces/acme/conversation", () =>
+			http.get("*/workspaces/acme/mentoring/conversations/:conversation", () =>
 				HttpResponse.json(
 					{ id: MAIN, position: 0, latestSeq: 1, scopeEpoch: 1, activeTurns: [], threads: [] },
 					{ headers: scopeEpochHeader(1) },
@@ -853,7 +858,7 @@ describe("a read from an older scope", () => {
 
 	it("leaves a failed read of the conversation's state failed when a page shows a newer scope", async () => {
 		server.use(
-			http.get("*/workspaces/acme/conversation", () =>
+			http.get("*/workspaces/acme/mentoring/conversations/:conversation", () =>
 				HttpResponse.json({ status: 503 }, { status: 503 }),
 			),
 		);
@@ -873,7 +878,7 @@ describe("a read from an older scope", () => {
 	it("reads the conversation's state again when a page shows a newer scope", async () => {
 		const stateEpochs: number[] = [];
 		server.use(
-			http.get("*/workspaces/acme/conversation", () => {
+			http.get("*/workspaces/acme/mentoring/conversations/:conversation", () => {
 				// The first read is of scope 0; a removal then advances it to 1.
 				const epoch = Math.min(stateEpochs.length, 1);
 				stateEpochs.push(epoch);
@@ -907,7 +912,7 @@ describe("a read from an older scope", () => {
 
 	it("fails a read that names no scope", async () => {
 		server.use(
-			http.get("*/workspaces/acme/conversation/entries", () =>
+			http.get("*/workspaces/acme/mentoring/conversations/:conversation/entries", () =>
 				HttpResponse.json({ content: [entry(1)] }),
 			),
 		);
@@ -927,8 +932,7 @@ it("keeps other conversations out of the main page and each other", () => {
 		conversationOptions(SLUG).queryKey,
 	);
 	expect(first.initialPageParam).toStrictEqual({
-		path: { workspaceSlug: SLUG },
-		query: { conversation: "one" },
+		path: { workspaceSlug: SLUG, conversationId: "one" },
 	});
 });
 
@@ -980,9 +984,13 @@ it("reads edits on reconnect even when latestSeq is unchanged and rejects a late
 	const read = () =>
 		HttpResponse.json({ content: [original] }, { headers: scopeEpochHeader(0, 1) });
 	server.use(
-		http.get("*/workspaces/acme/conversation/entries", read, { once: true }),
-		http.get("*/workspaces/acme/conversation/entries", read, { once: true }),
-		http.get("*/workspaces/acme/conversation/entries", () =>
+		http.get("*/workspaces/acme/mentoring/conversations/:conversation/entries", read, {
+			once: true,
+		}),
+		http.get("*/workspaces/acme/mentoring/conversations/:conversation/entries", read, {
+			once: true,
+		}),
+		http.get("*/workspaces/acme/mentoring/conversations/:conversation/entries", () =>
 			HttpResponse.json({ content: [latest] }, { headers: scopeEpochHeader(0, 5) }),
 		),
 	);
@@ -1030,7 +1038,7 @@ it("does not roll back a partial answer within the same turn and attempt", () =>
 });
 it("rejects a page with no position", async () => {
 	server.use(
-		http.get("*/workspaces/acme/conversation/entries", () =>
+		http.get("*/workspaces/acme/mentoring/conversations/:conversation/entries", () =>
 			HttpResponse.json({ content: [] }, { headers: { "X-Conversation-Scope-Epoch": "0" } }),
 		),
 	);
@@ -1048,8 +1056,10 @@ it("keeps the active edit when an older cursor page completes after it", async (
 			{ headers: scopeEpochHeader(0, 2) },
 		);
 	server.use(
-		http.get("*/workspaces/acme/conversation/entries", read, { once: true }),
-		http.get("*/workspaces/acme/conversation/entries", async () => {
+		http.get("*/workspaces/acme/mentoring/conversations/:conversation/entries", read, {
+			once: true,
+		}),
+		http.get("*/workspaces/acme/mentoring/conversations/:conversation/entries", async () => {
 			waiting.resolve();
 			await release.promise;
 			return HttpResponse.json({ content: [entry(1)] }, { headers: scopeEpochHeader(0, 2) });
@@ -1068,7 +1078,7 @@ it("keeps the active edit when an older cursor page completes after it", async (
 
 it("does not restore a withdrawn answer from a late event after reconnect", async () => {
 	server.use(
-		http.get("*/workspaces/acme/conversation/entries", () =>
+		http.get("*/workspaces/acme/mentoring/conversations/:conversation/entries", () =>
 			HttpResponse.json({ content: [entry(1)] }, { headers: scopeEpochHeader(1, 5) }),
 		),
 	);

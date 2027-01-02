@@ -2,19 +2,16 @@ import { useMutation, useMutationState, useQuery } from "@tanstack/react-query";
 
 import {
 	getDataExportStatusOptions,
-	listPersonDataDeliveriesOptions,
 	requestDataExportMutation,
 } from "@/api/@tanstack/react-query.gen";
-import { downloadDataExport, downloadPersonDataDelivery } from "@/api/sdk.gen";
+import { downloadDataExport } from "@/api/sdk.gen";
 import { attachmentFilename, saveBlobFile } from "@/lib/download";
 import { filedUnder } from "@/lib/hooks/use-pending-mutation-ids";
 import { isRecord } from "@/lib/is-record";
-import { problemStatusOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 import { toast } from "@/lib/toast";
 import type {
 	DataExportState,
-	DeliveredRecordsState,
 	ExportDataSettingProps,
 } from "@/modules/accounts/privacy/ExportDataSetting";
 
@@ -27,7 +24,7 @@ const EXPORT_IN_PROGRESS = new Set(["PENDING", "PROCESSING"]);
 const MAX_EXPORT_WAIT_MS = 3 * 60 * 1000;
 
 /**
- * GDPR Art. 20 data export. Requests an export, polls its status while the server prepares it,
+ * The data export (GDPR Art. 15 and 20). Requests an export, polls its status while the server prepares it,
  * then saves the download as a JSON Blob.
  */
 export function useDataExport(): ExportDataSettingProps {
@@ -88,35 +85,6 @@ export function useDataExport(): ExportDataSettingProps {
 		},
 	});
 
-	// Records that an instance admin delivered for the reader's access request: only theirs.
-	const deliveries = useQuery(listPersonDataDeliveriesOptions());
-	let delivered: DeliveredRecordsState = { status: "loading" };
-	if (deliveries.isError) {
-		delivered = {
-			status: "error",
-			onRetry: () => {
-				void deliveries.refetch();
-			},
-		};
-	} else if (deliveries.data) {
-		delivered = {
-			status: "ready",
-			items: deliveries.data.map((entry) => ({ id: entry.id, expiresAt: entry.expiresAt })),
-		};
-	}
-	const deliveredDownload = useMutation({
-		mutationFn: saveDeliveredRecords,
-		onError: (error) => {
-			// A delivery that ended stays ended: trying again cannot help.
-			toast.error(
-				problemStatusOf(error) === 404
-					? "These records are no longer available. Ask your privacy contact to deliver them again."
-					: "We could not download these records. Try again.",
-			);
-			void deliveries.refetch();
-		},
-	});
-
 	return {
 		state,
 		downloading: download.isPending,
@@ -126,23 +94,7 @@ export function useDataExport(): ExportDataSettingProps {
 				download.mutate(exportId);
 			}
 		},
-		delivered,
-		downloadingDelivered: deliveredDownload.isPending ? deliveredDownload.variables : undefined,
-		onDownloadDelivered: (id) => deliveredDownload.mutate(id),
 	};
-}
-
-async function saveDeliveredRecords(id: string): Promise<void> {
-	const { data, response } = await downloadPersonDataDelivery({
-		path: { id },
-		parseAs: "blob",
-		throwOnError: true,
-	});
-	// The server names the file. The fallback serves only a proxy that drops the header.
-	saveBlobFile(
-		data,
-		attachmentFilename(response.headers.get("Content-Disposition")) ?? "hephaestus-records.json",
-	);
 }
 
 async function saveDataExport(exportId: number): Promise<void> {

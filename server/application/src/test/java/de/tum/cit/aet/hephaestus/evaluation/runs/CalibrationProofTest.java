@@ -127,7 +127,7 @@ class CalibrationProofTest {
     }
 
     @Test
-    void shouldNotReadTheExpectedAnswerForTheCalibrationAgent() {
+    void shouldNotReadTheSavedCaseForTheCalibrationAgent() {
         var trials = mock(CalibrationTrials.class);
         var history = mock(TrialHistory.class);
         var operations = new CalibrationOperations(
@@ -145,9 +145,6 @@ class CalibrationProofTest {
         var result = report(2, passing, BigDecimal.ONE, List.of());
         when(history.read(8, 3, result.run())).thenReturn(result);
         var view = operations.inspect(8, 3, result.run(), null);
-        assertThat(view.expected()).isNull();
-        assertThat(view.gains()).isEmpty();
-        assertThat(view.regressions()).isEmpty();
         assertThat(view.finding()).isEqualTo("tested");
         verifyNoInteractions(trials);
     }

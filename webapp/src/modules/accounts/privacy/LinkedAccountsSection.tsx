@@ -143,6 +143,7 @@ export function LinkedAccountsSection({
 									headingRef={headingRef}
 									name={name}
 									use={identity.use}
+									providerType={identity.providerType}
 									unlink={{
 										pending: unlinkingId === identity.id,
 										onConfirm: () => onUnlink(identity.id),
@@ -210,16 +211,22 @@ interface UnlinkControlProps {
 	headingRef: RefObject<HTMLHeadingElement | null>;
 	name: string;
 	use: IdentityView["use"];
+	providerType: IdentityView["providerType"];
 	unlink: { pending: boolean; onConfirm: () => void };
 }
 
-function UnlinkControl({ headingRef, name, use, unlink }: UnlinkControlProps) {
+function UnlinkControl({ headingRef, name, use, providerType, unlink }: UnlinkControlProps) {
 	const trigger = useRef<HTMLButtonElement>(null);
 
 	let description: string | undefined;
 	if (use === "LINK_ONLY") {
-		description =
-			"Hephaestus will stop attributing work from this account to you. You can connect it again at any time.";
+		description = [
+			"Hephaestus will stop attributing work from this account to you.",
+			loginProvider(providerType).staysAfterDisconnect,
+			"You can connect the account again at any time.",
+		]
+			.filter(Boolean)
+			.join(" ");
 	} else if (use === "SIGN_IN") {
 		description =
 			"You’ll no longer be able to sign in to Hephaestus with this account. You can connect it again at any time.";

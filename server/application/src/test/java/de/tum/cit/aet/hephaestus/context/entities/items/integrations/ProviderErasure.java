@@ -16,7 +16,7 @@ import org.jspecify.annotations.NullMarked;
 
 /** Select and erase via the same person boundary that an approved request uses. */
 @NullMarked
-public record ProviderErasure(OwnedStores stores, DataOwner.Frozen frozen) {
+public record ProviderErasure(OwnedStores stores, DataOwner.Selected frozen) {
     public static ProviderErasure select(OwnedStores stores, long person) {
         var scope = new PersonScope(null, List.of(), List.of(person));
         var selected = new HashMap<String, PersonDataSelection>();
@@ -30,7 +30,7 @@ public record ProviderErasure(OwnedStores stores, DataOwner.Frozen frozen) {
             assertThat(rows.rows()).as(name).hasSize(expected);
             selected.put(name, rows);
         }
-        return new ProviderErasure(stores, new DataOwner.Frozen(scope, selected));
+        return new ProviderErasure(stores, new DataOwner.Selected(scope, selected));
     }
 
     public long id(String store) {

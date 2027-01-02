@@ -9,7 +9,7 @@ import { reviewOnlyAgainst } from "./own-practice.ts";
 
 export async function askCourseQuestion(owner: Person, place: string, question: CourseQuestion) {
 	const submission = asRecord(
-		await owner.json("POST", `${place}/conversation/turns`, {
+		await owner.json("POST", `${place}/mentoring/conversations/main/turns`, {
 			requestId: randomUUID(),
 			text: question.text,
 		}),
@@ -20,7 +20,7 @@ export async function askCourseQuestion(owner: Person, place: string, question: 
 		"an answer from the opened search result",
 		async () => {
 			const entries = asRecord(
-				await owner.json("GET", `${place}/conversation/entries`),
+				await owner.json("GET", `${place}/mentoring/conversations/main/entries`),
 				"conversation",
 			);
 			const reply = asArray(entries.content, "entries")
@@ -144,10 +144,7 @@ export async function firstReview(
 			"the first Review",
 			async () => {
 				const last = asRecord(
-					await owner.json(
-						"GET",
-						`${place}/practices/reviews/connections/${connectionId}/last-change`,
-					),
+					await owner.json("GET", `${place}/reviews/last-change?connectionId=${connectionId}`),
 					"last change",
 				);
 				if (last.change == null) {

@@ -17,7 +17,7 @@ import {
 	workflowGraph,
 } from "@/modules/reviews/workflows/shared/workflow-graph";
 
-type Address = Pick<LiveReviewAddress, "workspaceSlug" | "reviewId" | "own">;
+type Address = Pick<LiveReviewAddress, "workspaceSlug" | "own">;
 
 interface LiveReviewRecordContainerProps extends Address {
 	feed: RunFeed;
@@ -34,7 +34,6 @@ interface LiveReviewRecordContainerProps extends Address {
  */
 export function LiveReviewRecordContainer({
 	workspaceSlug,
-	reviewId,
 	own,
 	feed,
 	selected,
@@ -54,7 +53,6 @@ export function LiveReviewRecordContainer({
 			<StoredRecord
 				key={JSON.stringify(selected)}
 				workspaceSlug={workspaceSlug}
-				reviewId={reviewId}
 				own={own}
 				feed={feed}
 				events={current.events}
@@ -94,7 +92,6 @@ function ReadRecord({
 /** The stored record of the open check or step: what it read, what it asked and what came back. */
 function StoredRecord({
 	workspaceSlug,
-	reviewId,
 	own,
 	feed,
 	events,
@@ -108,7 +105,10 @@ function StoredRecord({
 }) {
 	const { run, workflow, version } = feed.summary;
 	const selection = useStepRecords(events, feed.graph?.sequence, check?.outcome !== undefined);
-	const detail = useRunStep({ workspaceSlug, reviewId, own, run }, selection.id);
+	const detail = useRunStep(
+		workspaceSlug,
+		selection.id === undefined ? undefined : { run, detailId: selection.id },
+	);
 	const published = own ? undefined : workflowGraph.safeParse(feed.graph).data;
 	const nodeId =
 		events.find((event) => event.detailId === selection.id)?.node ?? step?.split("/").at(-1);

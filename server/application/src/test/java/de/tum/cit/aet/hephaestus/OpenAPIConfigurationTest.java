@@ -120,6 +120,24 @@ class OpenAPIConfigurationTest {
                 .isEqualTo("#/components/schemas/OAuthError");
     }
 
+    @Test
+    void shouldDeclareTheAnswersOfAMissingAndAStaleTagForEachWriteThatTakesIfMatch() {
+        var guarded = responseOperation("ProblemDetail").addParametersItem(new Parameter().name("If-Match"));
+        guarded.getResponses().addApiResponse("412", new ApiResponse().description("The statement changed"));
+        var open = responseOperation("ProblemDetail").addParametersItem(new Parameter().name("revision"));
+        var api = api(new Components().addSchemas("ProblemDetail", objectWithFields("type")), guarded);
+        api.getPaths().addPathItem("/open", new PathItem().get(open));
+
+        new OpenAPIConfiguration().schemaCustomizer("test").customise(api);
+
+        assertThat(guarded.getResponses()).containsOnlyKeys("200", "412", "428", "4XX", "5XX");
+        assertThat(Objects.requireNonNull(guarded.getResponses().get("412")).getDescription())
+                .isEqualTo("The statement changed");
+        assertThat(Objects.requireNonNull(guarded.getResponses().get("428")).getContent())
+                .containsOnlyKeys("application/problem+json");
+        assertThat(open.getResponses()).containsOnlyKeys("200", "4XX", "5XX");
+    }
+
     private static ApiResponse errorResponse(String media, String schema) {
         return new ApiResponse()
                 .description("Refused")

@@ -5,6 +5,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { asRecord, asString, parseJson } from "../lib/json.ts";
 import { completeTransparencyNotice } from "../lib/research-consent.ts";
+import { isInTheApi } from "./api-description.ts";
 
 export const SERVER_URL = process.env.E2E_SERVER_URL ?? "http://localhost:8080";
 
@@ -181,6 +182,8 @@ export class Person {
 		body?: unknown,
 		headers: Readonly<Record<string, string>> = {},
 	): Promise<Answer> {
+		// The server answers 404 at a dead address, which looks like a thing that is gone or hidden.
+		assert.ok(isInTheApi(method, path), `server/openapi.yaml has no ${method} ${path}`);
 		const response = await fetch(`${SERVER_URL}/api${path}`, {
 			method,
 			redirect: "manual",

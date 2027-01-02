@@ -64,7 +64,7 @@ final class WorkDataOwner implements DataOwner {
 
     @Override
     public List<Section> export(ExportRequest request) {
-        if (!(request instanceof Current current)) return local.records((Frozen) request);
+        if (!(request instanceof Current current)) return local.records((Selected) request);
         return List.of(
                 new Section(PortableField.CAPTURED_WORK, mapper.valueToTree(work.versions(current.accountId()))));
     }

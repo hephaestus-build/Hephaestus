@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.evidence.Retention;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.SentFeedback;
 import de.tum.cit.aet.hephaestus.reviews.findings.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.privacy.checks.CheckRetentionService;
 import de.tum.cit.aet.hephaestus.reviews.privacy.spi.FeedbackErasure;
@@ -44,17 +45,18 @@ class CheckRetentionLockOrderTest extends BaseUnitTest {
         var check = mock(ReviewCheck.class);
         when(check.getReviewId()).thenReturn(review);
         when(check.getItemId()).thenReturn(11L);
-        when(checks.expiredIds(eq(WORKSPACE), any(), anyInt())).thenReturn(List.of(candidate));
+        when(checks.expiredIds(eq(WORKSPACE), any(), any(), anyInt())).thenReturn(List.of(candidate));
         when(checks.findByWorkspaceIdAndIdIn(WORKSPACE, List.of(candidate))).thenReturn(List.of(check));
         when(reviews.lockByIdAndWorkspaceId(review, WORKSPACE)).thenReturn(Optional.of(mock(Review.class)));
         when(checks.lockInIdOrder(eq(WORKSPACE), any())).thenReturn(List.of(candidate));
-        when(checks.stillExpired(eq(WORKSPACE), any(), any())).thenReturn(List.of(candidate));
+        when(checks.stillExpired(eq(WORKSPACE), any(), any(), any())).thenReturn(List.of(candidate));
         var erasure = mock(FeedbackErasure.class);
         var service = new CheckRetentionService(
                 reviews,
                 checks,
                 problems,
                 mock(CriterionChecks.class),
+                mock(SentFeedback.class),
                 items,
                 erasure,
                 mock(OwnerScope.class),
@@ -70,7 +72,7 @@ class CheckRetentionLockOrderTest extends BaseUnitTest {
         order.verify(items).lock(WORKSPACE, 11L);
         order.verify(checks).lockInIdOrder(eq(WORKSPACE), any());
         order.verify(erasure).holdPlans(eq(WORKSPACE), any());
-        order.verify(checks).stillExpired(eq(WORKSPACE), any(), any());
+        order.verify(checks).stillExpired(eq(WORKSPACE), any(), any(), any());
         order.verify(checks).deleteExpired(eq(WORKSPACE), any());
     }
 }

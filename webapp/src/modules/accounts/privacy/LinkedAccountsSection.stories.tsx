@@ -234,6 +234,9 @@ export const OnlySignInBesideLinkOnly = meta.story({
 		await expect(canvas.queryByRole("button", { name: /^Disconnect The Octocat/u })).toBeNull();
 		await expect(canvas.getByRole("button", { name: /^Disconnect Octo Docs/u })).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Disconnect Octo in Slack" }));
+		await expect(
+			await screen.findByText(/still stores your Slack user ID.*turn off Slack messages/u),
+		).toBeVisible();
 		await userEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
 		await expect(args.onUnlink).toHaveBeenCalledWith(4);
 	},

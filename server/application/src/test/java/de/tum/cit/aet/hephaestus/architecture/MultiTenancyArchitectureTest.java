@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.accounts.account.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RequireOrganizationAdmin;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RequireOrganizationOrInstanceAdmin;
 import de.tum.cit.aet.hephaestus.accounts.account.operator.OperatorStatementController;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataDeliveryController;
 import de.tum.cit.aet.hephaestus.accounts.privacy.web.AccountExportController;
 import de.tum.cit.aet.hephaestus.accounts.privacy.web.AccountWebController;
 import de.tum.cit.aet.hephaestus.accounts.signin.web.AccountBootstrapController;
@@ -312,10 +311,6 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             // The caller's own memberships: the workspaces come from their active membership rows, and each one is
             // read through its own context and membership check (WorkAcrossWorkspacesIntegrationTest).
             WorkAcrossWorkspacesController.class,
-            // The records that an instance admin delivered for the caller's access request: a delivery answers only
-            // the account that its preview froze, across every workspace, and 404 to anyone else
-            // (PersonDataDeliveryIntegrationTest).
-            PersonDataDeliveryController.class,
             // Create and list workspaces, and check a GitLab token, before a workspace exists.
             WorkspaceRegistryController.class,
             // A nonmember proves the slug and token together under lock (WorkspaceInvitationIntegrationTest).

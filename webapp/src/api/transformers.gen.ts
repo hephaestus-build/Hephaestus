@@ -7,7 +7,6 @@ import type {
 	AdminCreateLlmConnectionResponse,
 	AdminCreateLlmModelResponse,
 	AdminCreateLoginProviderResponse,
-	AdminDeliverPersonDataResponse,
 	AdminErasePersonDataResponse,
 	AdminGetLlmUsageReportResponse,
 	AdminGetPersonDataRequestResponse,
@@ -49,7 +48,6 @@ import type {
 	CreateReviewScheduleResponse,
 	CreateWorkspaceResponse,
 	DismissRestoreNoticeResponse,
-	EditTestCaseNoteResponse,
 	EndEmergencyAccessResponse,
 	EvidenceComment,
 	EvidenceDiff,
@@ -156,7 +154,6 @@ import type {
 	ListMcpClientGrantsResponse,
 	ListMembershipsResponse,
 	ListMyReviewsResponse,
-	ListMyRunEventsResponse,
 	ListOpenFindingsResponse,
 	ListOrganizationAppsResponse,
 	ListOrganizationsResponse,
@@ -165,7 +162,6 @@ import type {
 	ListOwnItemFeedbackResponse,
 	ListOwnProgramsResponse,
 	ListPeopleResponse,
-	ListPersonDataDeliveriesResponse,
 	ListProgramsResponse,
 	ListProgramVersionsResponse,
 	ListReadableSlackChannelsResponse,
@@ -639,9 +635,6 @@ export const endEmergencyAccessResponseTransformer = async (
 };
 
 const personDataRequestSchemaResponseTransformer = (data: any) => {
-	if (data.deliveredAt) {
-		data.deliveredAt = new Date(data.deliveredAt);
-	}
 	data.expiresAt = new Date(data.expiresAt);
 	return data;
 };
@@ -656,13 +649,6 @@ export const adminPreviewPersonDataResponseTransformer = async (
 export const adminGetPersonDataRequestResponseTransformer = async (
 	data: any,
 ): Promise<AdminGetPersonDataRequestResponse> => {
-	data = personDataRequestSchemaResponseTransformer(data);
-	return data;
-};
-
-export const adminDeliverPersonDataResponseTransformer = async (
-	data: any,
-): Promise<AdminDeliverPersonDataResponse> => {
 	data = personDataRequestSchemaResponseTransformer(data);
 	return data;
 };
@@ -938,19 +924,6 @@ export const getPasskeyStatusResponseTransformer = async (
 	data: any,
 ): Promise<GetPasskeyStatusResponse> => {
 	data = passkeyStatusSchemaResponseTransformer(data);
-	return data;
-};
-
-const personDataDeliverySchemaResponseTransformer = (data: any) => {
-	data.deliveredAt = new Date(data.deliveredAt);
-	data.expiresAt = new Date(data.expiresAt);
-	return data;
-};
-
-export const listPersonDataDeliveriesResponseTransformer = async (
-	data: any,
-): Promise<ListPersonDataDeliveriesResponse> => {
-	data = data.map((item: any) => personDataDeliverySchemaResponseTransformer(item));
 	return data;
 };
 
@@ -1325,22 +1298,6 @@ export const setTestCaseExpectationResponseTransformer = async (
 	data: any,
 ): Promise<SetTestCaseExpectationResponse> => {
 	data = expectationSavedSchemaResponseTransformer(data);
-	return data;
-};
-
-const savedCaseSchemaResponseTransformer = (data: any) => {
-	data.capturedAt = new Date(data.capturedAt);
-	data.expiresAt = new Date(data.expiresAt);
-	if (data.noteEditedAt) {
-		data.noteEditedAt = new Date(data.noteEditedAt);
-	}
-	return data;
-};
-
-export const editTestCaseNoteResponseTransformer = async (
-	data: any,
-): Promise<EditTestCaseNoteResponse> => {
-	data = savedCaseSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -1924,160 +1881,6 @@ export const listUnconfirmedActionsResponseTransformer = async (
 
 export const readResponseTransformer = async (data: any): Promise<ReadResponse> => {
 	data = connectionDetailSchemaResponseTransformer(data);
-	return data;
-};
-
-const conversationTurnPartialSchemaResponseTransformer = (data: any) => {
-	if (data.stageLabel) {
-		data.stageLabel = labelSchemaResponseTransformer(data.stageLabel);
-	}
-	return data;
-};
-
-const conversationTurnSchemaResponseTransformer = (data: any) => {
-	data.createdAt = new Date(data.createdAt);
-	if (data.finishedAt) {
-		data.finishedAt = new Date(data.finishedAt);
-	}
-	if (data.partial) {
-		data.partial = conversationTurnPartialSchemaResponseTransformer(data.partial);
-	}
-	return data;
-};
-
-const conversationThreadSummarySchemaResponseTransformer = (data: any) => {
-	if (data.lastReplyAt) {
-		data.lastReplyAt = new Date(data.lastReplyAt);
-	}
-	return data;
-};
-
-const conversationSchemaResponseTransformer = (data: any) => {
-	data.activeTurns = data.activeTurns.map((item: any) =>
-		conversationTurnSchemaResponseTransformer(item),
-	);
-	if (data.lastAnswerAt) {
-		data.lastAnswerAt = new Date(data.lastAnswerAt);
-	}
-	if (data.lastReadAt) {
-		data.lastReadAt = new Date(data.lastReadAt);
-	}
-	data.threads = data.threads.map((item: any) =>
-		conversationThreadSummarySchemaResponseTransformer(item),
-	);
-	return data;
-};
-
-export const getConversationResponseTransformer = async (
-	data: any,
-): Promise<GetConversationResponse> => {
-	data = conversationSchemaResponseTransformer(data);
-	return data;
-};
-
-const providerStateSchemaResponseTransformer = (data: any) => {
-	if (data.observedAt) {
-		data.observedAt = new Date(data.observedAt);
-	}
-	return data;
-};
-
-const visibleReferenceSchemaResponseTransformer = (data: any) => {
-	if (data.state) {
-		data.state = providerStateSchemaResponseTransformer(data.state);
-	}
-	return data;
-};
-
-const conversationLinkSchemaResponseTransformer = (data: any) => {
-	if (data.itemReference) {
-		data.itemReference = visibleReferenceSchemaResponseTransformer(data.itemReference);
-	}
-	return data;
-};
-
-const conversationEntrySchemaResponseTransformer = (data: any) => {
-	data.createdAt = new Date(data.createdAt);
-	if (data.editedAt) {
-		data.editedAt = new Date(data.editedAt);
-	}
-	data.links = data.links.map((item: any) => conversationLinkSchemaResponseTransformer(item));
-	if (data.thread) {
-		data.thread = conversationThreadSummarySchemaResponseTransformer(data.thread);
-	}
-	return data;
-};
-
-const cursorPageDtoConversationEntrySchemaResponseTransformer = (data: any) => {
-	data.content = data.content.map((item: any) => conversationEntrySchemaResponseTransformer(item));
-	return data;
-};
-
-export const listConversationEntriesResponseTransformer = async (
-	data: any,
-): Promise<ListConversationEntriesResponse> => {
-	data = cursorPageDtoConversationEntrySchemaResponseTransformer(data);
-	return data;
-};
-
-const conversationThreadSchemaResponseTransformer = (data: any) => {
-	data.parent = conversationEntrySchemaResponseTransformer(data.parent);
-	data.replies = cursorPageDtoConversationEntrySchemaResponseTransformer(data.replies);
-	return data;
-};
-
-export const getConversationThreadResponseTransformer = async (
-	data: any,
-): Promise<GetConversationThreadResponse> => {
-	data = conversationThreadSchemaResponseTransformer(data);
-	return data;
-};
-
-export const clearConversationVoteResponseTransformer = async (
-	data: any,
-): Promise<ClearConversationVoteResponse> => {
-	data = conversationEntrySchemaResponseTransformer(data);
-	return data;
-};
-
-export const setConversationVoteResponseTransformer = async (
-	data: any,
-): Promise<SetConversationVoteResponse> => {
-	data = conversationEntrySchemaResponseTransformer(data);
-	return data;
-};
-
-const conversationReadSchemaResponseTransformer = (data: any) => {
-	if (data.lastReadAt) {
-		data.lastReadAt = new Date(data.lastReadAt);
-	}
-	return data;
-};
-
-export const markConversationReadResponseTransformer = async (
-	data: any,
-): Promise<MarkConversationReadResponse> => {
-	data = conversationReadSchemaResponseTransformer(data);
-	return data;
-};
-
-const conversationSubmissionSchemaResponseTransformer = (data: any) => {
-	data.question = conversationEntrySchemaResponseTransformer(data.question);
-	data.turn = conversationTurnSchemaResponseTransformer(data.turn);
-	return data;
-};
-
-export const submitConversationTurnResponseTransformer = async (
-	data: any,
-): Promise<SubmitConversationTurnResponse> => {
-	data = conversationSubmissionSchemaResponseTransformer(data);
-	return data;
-};
-
-export const updateConversationTurnStatusResponseTransformer = async (
-	data: any,
-): Promise<UpdateConversationTurnStatusResponse> => {
-	data = conversationTurnSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -3516,6 +3319,160 @@ export const getOwnMembershipResponseTransformer = async (
 	return data;
 };
 
+const conversationTurnPartialSchemaResponseTransformer = (data: any) => {
+	if (data.stageLabel) {
+		data.stageLabel = labelSchemaResponseTransformer(data.stageLabel);
+	}
+	return data;
+};
+
+const conversationTurnSchemaResponseTransformer = (data: any) => {
+	data.createdAt = new Date(data.createdAt);
+	if (data.finishedAt) {
+		data.finishedAt = new Date(data.finishedAt);
+	}
+	if (data.partial) {
+		data.partial = conversationTurnPartialSchemaResponseTransformer(data.partial);
+	}
+	return data;
+};
+
+const conversationThreadSummarySchemaResponseTransformer = (data: any) => {
+	if (data.lastReplyAt) {
+		data.lastReplyAt = new Date(data.lastReplyAt);
+	}
+	return data;
+};
+
+const conversationSchemaResponseTransformer = (data: any) => {
+	data.activeTurns = data.activeTurns.map((item: any) =>
+		conversationTurnSchemaResponseTransformer(item),
+	);
+	if (data.lastAnswerAt) {
+		data.lastAnswerAt = new Date(data.lastAnswerAt);
+	}
+	if (data.lastReadAt) {
+		data.lastReadAt = new Date(data.lastReadAt);
+	}
+	data.threads = data.threads.map((item: any) =>
+		conversationThreadSummarySchemaResponseTransformer(item),
+	);
+	return data;
+};
+
+export const getConversationResponseTransformer = async (
+	data: any,
+): Promise<GetConversationResponse> => {
+	data = conversationSchemaResponseTransformer(data);
+	return data;
+};
+
+const providerStateSchemaResponseTransformer = (data: any) => {
+	if (data.observedAt) {
+		data.observedAt = new Date(data.observedAt);
+	}
+	return data;
+};
+
+const visibleReferenceSchemaResponseTransformer = (data: any) => {
+	if (data.state) {
+		data.state = providerStateSchemaResponseTransformer(data.state);
+	}
+	return data;
+};
+
+const conversationLinkSchemaResponseTransformer = (data: any) => {
+	if (data.itemReference) {
+		data.itemReference = visibleReferenceSchemaResponseTransformer(data.itemReference);
+	}
+	return data;
+};
+
+const conversationEntrySchemaResponseTransformer = (data: any) => {
+	data.createdAt = new Date(data.createdAt);
+	if (data.editedAt) {
+		data.editedAt = new Date(data.editedAt);
+	}
+	data.links = data.links.map((item: any) => conversationLinkSchemaResponseTransformer(item));
+	if (data.thread) {
+		data.thread = conversationThreadSummarySchemaResponseTransformer(data.thread);
+	}
+	return data;
+};
+
+const cursorPageDtoConversationEntrySchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => conversationEntrySchemaResponseTransformer(item));
+	return data;
+};
+
+export const listConversationEntriesResponseTransformer = async (
+	data: any,
+): Promise<ListConversationEntriesResponse> => {
+	data = cursorPageDtoConversationEntrySchemaResponseTransformer(data);
+	return data;
+};
+
+const conversationReadSchemaResponseTransformer = (data: any) => {
+	if (data.lastReadAt) {
+		data.lastReadAt = new Date(data.lastReadAt);
+	}
+	return data;
+};
+
+export const markConversationReadResponseTransformer = async (
+	data: any,
+): Promise<MarkConversationReadResponse> => {
+	data = conversationReadSchemaResponseTransformer(data);
+	return data;
+};
+
+const conversationSubmissionSchemaResponseTransformer = (data: any) => {
+	data.question = conversationEntrySchemaResponseTransformer(data.question);
+	data.turn = conversationTurnSchemaResponseTransformer(data.turn);
+	return data;
+};
+
+export const submitConversationTurnResponseTransformer = async (
+	data: any,
+): Promise<SubmitConversationTurnResponse> => {
+	data = conversationSubmissionSchemaResponseTransformer(data);
+	return data;
+};
+
+const conversationThreadSchemaResponseTransformer = (data: any) => {
+	data.parent = conversationEntrySchemaResponseTransformer(data.parent);
+	data.replies = cursorPageDtoConversationEntrySchemaResponseTransformer(data.replies);
+	return data;
+};
+
+export const getConversationThreadResponseTransformer = async (
+	data: any,
+): Promise<GetConversationThreadResponse> => {
+	data = conversationThreadSchemaResponseTransformer(data);
+	return data;
+};
+
+export const clearConversationVoteResponseTransformer = async (
+	data: any,
+): Promise<ClearConversationVoteResponse> => {
+	data = conversationEntrySchemaResponseTransformer(data);
+	return data;
+};
+
+export const setConversationVoteResponseTransformer = async (
+	data: any,
+): Promise<SetConversationVoteResponse> => {
+	data = conversationEntrySchemaResponseTransformer(data);
+	return data;
+};
+
+export const updateConversationTurnStatusResponseTransformer = async (
+	data: any,
+): Promise<UpdateConversationTurnStatusResponse> => {
+	data = conversationTurnSchemaResponseTransformer(data);
+	return data;
+};
+
 const myReviewSchemaResponseTransformer = (data: any) => {
 	data.createdAt = new Date(data.createdAt);
 	return data;
@@ -3530,55 +3487,6 @@ export const listMyReviewsResponseTransformer = async (
 	data: any,
 ): Promise<ListMyReviewsResponse> => {
 	data = cursorPageDtoMyReviewSchemaResponseTransformer(data);
-	return data;
-};
-
-const reviewRequestOutcomeSchemaResponseTransformer = (data: any) => {
-	if (data.reasonLabel) {
-		data.reasonLabel = labelSchemaResponseTransformer(data.reasonLabel);
-	}
-	if (data.statusLabel) {
-		data.statusLabel = labelSchemaResponseTransformer(data.statusLabel);
-	}
-	return data;
-};
-
-export const repeatMyRunResponseTransformer = async (data: any): Promise<RepeatMyRunResponse> => {
-	data = reviewRequestOutcomeSchemaResponseTransformer(data);
-	return data;
-};
-
-const runAttemptSchemaResponseTransformer = (data: any) => {
-	if (data.dispatchedAt) {
-		data.dispatchedAt = new Date(data.dispatchedAt);
-	}
-	if (data.endedAt) {
-		data.endedAt = new Date(data.endedAt);
-	}
-	data.startedAt = new Date(data.startedAt);
-	return data;
-};
-
-const runEventSchemaResponseTransformer = (data: any) => {
-	if (data.at) {
-		data.at = new Date(data.at);
-	}
-	data.attempts = data.attempts.map((item: any) => runAttemptSchemaResponseTransformer(item));
-	if (data.until) {
-		data.until = new Date(data.until);
-	}
-	return data;
-};
-
-const cursorPageDtoRunEventSchemaResponseTransformer = (data: any) => {
-	data.content = data.content.map((item: any) => runEventSchemaResponseTransformer(item));
-	return data;
-};
-
-export const listMyRunEventsResponseTransformer = async (
-	data: any,
-): Promise<ListMyRunEventsResponse> => {
-	data = cursorPageDtoRunEventSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -4451,6 +4359,16 @@ export const resolveReviewContextResponseTransformer = async (
 	return data;
 };
 
+const reviewRequestOutcomeSchemaResponseTransformer = (data: any) => {
+	if (data.reasonLabel) {
+		data.reasonLabel = labelSchemaResponseTransformer(data.reasonLabel);
+	}
+	if (data.statusLabel) {
+		data.statusLabel = labelSchemaResponseTransformer(data.statusLabel);
+	}
+	return data;
+};
+
 export const requestReviewResponseTransformer = async (
 	data: any,
 ): Promise<RequestReviewResponse> => {
@@ -4519,28 +4437,6 @@ const offsetPageDtoReviewSummarySchemaResponseTransformer = (data: any) => {
 
 export const listReviewsResponseTransformer = async (data: any): Promise<ListReviewsResponse> => {
 	data = offsetPageDtoReviewSummarySchemaResponseTransformer(data);
-	return data;
-};
-
-const changeReviewSchemaResponseTransformer = (data: any) => {
-	if (data.explanation) {
-		data.explanation = labelSchemaResponseTransformer(data.explanation);
-	}
-	data.seenAt = new Date(data.seenAt);
-	return data;
-};
-
-const lastChangeReviewSchemaResponseTransformer = (data: any) => {
-	if (data.change) {
-		data.change = changeReviewSchemaResponseTransformer(data.change);
-	}
-	return data;
-};
-
-export const getLastChangeReviewResponseTransformer = async (
-	data: any,
-): Promise<GetLastChangeReviewResponse> => {
-	data = lastChangeReviewSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -4784,6 +4680,28 @@ export const listChecksOfItemResponseTransformer = async (
 	return data;
 };
 
+const changeReviewSchemaResponseTransformer = (data: any) => {
+	if (data.explanation) {
+		data.explanation = labelSchemaResponseTransformer(data.explanation);
+	}
+	data.seenAt = new Date(data.seenAt);
+	return data;
+};
+
+const lastChangeReviewSchemaResponseTransformer = (data: any) => {
+	if (data.change) {
+		data.change = changeReviewSchemaResponseTransformer(data.change);
+	}
+	return data;
+};
+
+export const getLastChangeReviewResponseTransformer = async (
+	data: any,
+): Promise<GetLastChangeReviewResponse> => {
+	data = lastChangeReviewSchemaResponseTransformer(data);
+	return data;
+};
+
 export const listChecksOfQuestionResponseTransformer = async (
 	data: any,
 ): Promise<ListChecksOfQuestionResponse> => {
@@ -4798,6 +4716,38 @@ const offsetPageDtoRunSummarySchemaResponseTransformer = (data: any) => {
 
 export const listRunsResponseTransformer = async (data: any): Promise<ListRunsResponse> => {
 	data = offsetPageDtoRunSummarySchemaResponseTransformer(data);
+	return data;
+};
+
+export const repeatMyRunResponseTransformer = async (data: any): Promise<RepeatMyRunResponse> => {
+	data = reviewRequestOutcomeSchemaResponseTransformer(data);
+	return data;
+};
+
+const runAttemptSchemaResponseTransformer = (data: any) => {
+	if (data.dispatchedAt) {
+		data.dispatchedAt = new Date(data.dispatchedAt);
+	}
+	if (data.endedAt) {
+		data.endedAt = new Date(data.endedAt);
+	}
+	data.startedAt = new Date(data.startedAt);
+	return data;
+};
+
+const runEventSchemaResponseTransformer = (data: any) => {
+	if (data.at) {
+		data.at = new Date(data.at);
+	}
+	data.attempts = data.attempts.map((item: any) => runAttemptSchemaResponseTransformer(item));
+	if (data.until) {
+		data.until = new Date(data.until);
+	}
+	return data;
+};
+
+const cursorPageDtoRunEventSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => runEventSchemaResponseTransformer(item));
 	return data;
 };
 

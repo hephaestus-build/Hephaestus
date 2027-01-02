@@ -1,4 +1,4 @@
-import { CheckCircle2Icon, ChevronDownIcon, UserSearchIcon } from "lucide-react";
+import { ChevronDownIcon, UserSearchIcon } from "lucide-react";
 import {
 	type ComponentProps,
 	type ComponentType,
@@ -65,11 +65,10 @@ export type InstancePersonDataPageState =
 	| {
 			status: "ready";
 			request: PersonDataRequest;
-			pendingAction?: "deliver" | "erase";
-			/** A rejected delivery or erasure; the preview stays on screen. */
-			actionError?: unknown;
-			/** Hands the preview's records to the person's own data exports. The admin never receives them. */
-			onDeliver: () => void;
+			/** The start of the erasure is on its way. */
+			erasing?: boolean;
+			/** A rejected erasure; the preview stays on screen. */
+			eraseError?: unknown;
 			onErase: (resolution: ExternalCopiesResolution) => void;
 	  };
 
@@ -195,8 +194,7 @@ export function InstancePersonDataPage({
 	const keepFocus = useFocusOnLeave(addIdentityRef);
 	const busy =
 		state.status === "loading" ||
-		(state.status === "ready" &&
-			(state.request.state === "ERASING" || state.pendingAction !== undefined));
+		(state.status === "ready" && (state.request.state === "ERASING" || state.erasing === true));
 	const providerItems = providers.map((provider) => ({
 		value: String(provider.id),
 		label: providerLabel(provider),
@@ -492,8 +490,8 @@ function RequestHeader({
 					: `An erasure covers ${storeCount}. `}
 				{request.state === "PREVIEW" && (
 					<>
-						A delivery covers only records that this preview found. An erasure searches for the data
-						again. This preview expires <RelativeTime value={request.expiresAt} upcoming />.
+						An erasure searches for the data again. This preview expires{" "}
+						<RelativeTime value={request.expiresAt} upcoming />.
 					</>
 				)}
 				{waitingForWrites &&
@@ -508,7 +506,7 @@ function RequestHeader({
 					`Stores already erased stay erased. Resume to finish the rest (failure code ${request.failureCode ?? "unknown"}).`}
 				{request.state === "COMPLETE" &&
 					"Some stores keep a limited record on purpose, for example the provider user ID, which marks the person as erased. The audit record keeps the request and the acting admin, not erased content or identities. Provider records that still exist upstream can be mirrored again, but Hephaestus does not process them."}
-				{request.state === "EXPIRED" && "Preview again to deliver or erase."}
+				{request.state === "EXPIRED" && "Preview again to erase."}
 			</CardDescription>
 		</CardHeader>
 	);
@@ -525,10 +523,10 @@ function RequestCard({
 }) {
 	const { request } = state;
 	const headingRef = useRef<HTMLHeadingElement>(null);
-	const actionConflict = problemStatusOf(state.actionError) === 409;
-	const actionError =
-		state.actionError === undefined ? null : (
-			<QueryErrorAlert error={state.actionError} title="The request was not accepted" />
+	const eraseConflict = problemStatusOf(state.eraseError) === 409;
+	const eraseError =
+		state.eraseError === undefined ? null : (
+			<QueryErrorAlert error={state.eraseError} title="The request was not accepted" />
 		);
 	const processed = isProcessed(request);
 	const storeCount = storeCountOf(request);
@@ -545,21 +543,8 @@ function RequestCard({
 		<Card>
 			<RequestHeader request={request} headingRef={headingRef} />
 			<CardContent className="space-y-6">
-				<AlertRegion>{actionConflict && actionError}</AlertRegion>
-				{!actionConflict && actionError}
-				<AlertRegion>
-					{request.state === "PREVIEW" && request.deliveredAt !== undefined && (
-						<Alert>
-							<CheckCircle2Icon aria-hidden />
-							<AlertTitle>Delivered to the person</AlertTitle>
-							<AlertDescription>
-								The person can download these records in their settings, under Export your data,
-								until this preview expires <RelativeTime value={request.expiresAt} upcoming />. You
-								do not receive them. Tell the person that the records are ready.
-							</AlertDescription>
-						</Alert>
-					)}
-				</AlertRegion>
+				<AlertRegion>{eraseConflict && eraseError}</AlertRegion>
+				{!eraseConflict && eraseError}
 				{request.scope && (
 					<ResolvedPerson
 						AccountRef={AccountRef}
@@ -680,20 +665,13 @@ function RequestActions({
 }) {
 	const [eraseOpen, setEraseOpen] = useState(false);
 	const keepFocus = useFocusOnLeave(headingRef);
-	const { request, pendingAction } = state;
+	const { request, erasing = false } = state;
 	return (
 		<>
 			<div ref={keepFocus} className="flex flex-wrap items-center gap-2">
-				{request.state === "PREVIEW" && <DeliverButton state={state} />}
-				<Button
-					pending={pendingAction === "erase"}
-					variant="destructive"
-					disabled={pendingAction !== undefined}
-					onClick={() => setEraseOpen(true)}
-				>
-					{pendingAction === "erase" && "Starting erasure…"}
-					{pendingAction !== "erase" &&
-						(request.state === "FAILED" ? "Resume erasure…" : "Erase data…")}
+				<Button pending={erasing} variant="destructive" onClick={() => setEraseOpen(true)}>
+					{erasing && "Starting erasure…"}
+					{!erasing && (request.state === "FAILED" ? "Resume erasure…" : "Erase data…")}
 				</Button>
 			</div>
 			<InstancePersonDataEraseDialog
@@ -704,38 +682,6 @@ function RequestActions({
 				externalDeliveryCount={externalDeliveryCount}
 				onConfirm={state.onErase}
 			/>
-		</>
-	);
-}
-
-/**
- * Hands the preview's records to the person, never to the admin (ADR 0164). Only a preview of an account can be
- * delivered: an identity without an account has nowhere to receive them.
- */
-function DeliverButton({
-	state,
-}: {
-	state: Extract<InstancePersonDataPageState, { status: "ready" }>;
-}) {
-	const { request, pendingAction } = state;
-	const hasAccount = request.scope?.accountId !== undefined;
-	const delivered = request.deliveredAt !== undefined;
-	return (
-		<>
-			<Button
-				pending={pendingAction === "deliver"}
-				variant="outline"
-				disabled={!hasAccount || delivered || pendingAction !== undefined}
-				onClick={state.onDeliver}
-			>
-				{pendingAction === "deliver" && "Delivering…"}
-				{pendingAction !== "deliver" && (delivered ? "Delivered" : "Deliver to the person")}
-			</Button>
-			{!hasAccount && (
-				<span className="text-sm text-muted-foreground">
-					Only a preview of an account can be delivered. Preview the account to deliver.
-				</span>
-			)}
 		</>
 	);
 }

@@ -96,15 +96,15 @@
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/conversation",
+		"operation": "DELETE /workspaces/{workspaceSlug}/mentoring/conversations/{conversationId}",
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/conversation/entries/{entryId}",
+		"operation": "DELETE /workspaces/{workspaceSlug}/mentoring/entries/{entryId}",
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/conversation/entries/{entryId}/vote",
+		"operation": "DELETE /workspaces/{workspaceSlug}/mentoring/entries/{entryId}/vote",
 		"access": "internal"
 	},
 	{
@@ -461,14 +461,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /user/person-data-deliveries",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /user/person-data-deliveries/{id}/download",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /user/personal-ai",
 		"access": "internal"
 	},
@@ -536,10 +528,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/calibration/cases/{caseId}/reports",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/calibration/test-cases",
 		"access": "internal"
 	},
@@ -604,23 +592,23 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/conversation",
+		"operation": "GET /workspaces/{workspaceSlug}/mentoring/conversations/{conversationId}",
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/conversation/entries",
+		"operation": "GET /workspaces/{workspaceSlug}/mentoring/conversations/{conversationId}/entries",
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/conversation/entries/{entryId}/thread",
+		"operation": "GET /workspaces/{workspaceSlug}/mentoring/entries/{entryId}/thread",
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/conversations",
+		"operation": "GET /workspaces/{workspaceSlug}/mentoring/conversations",
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/conversations/search",
+		"operation": "GET /workspaces/{workspaceSlug}/mentoring/messages",
 		"access": "internal"
 	},
 	{
@@ -763,18 +751,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/my-reviews/{review}/runs/{run}/events",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/my-reviews/{review}/runs/{run}/page",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/my-reviews/{review}/runs/{run}/steps/{path}",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/notices",
 		"access": "internal"
 	},
@@ -861,6 +837,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/runs/{run}/page",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/runs/{run}/steps/{path}",
 		"access": "internal"
 	},
@@ -893,7 +873,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "PATCH /workspaces/{workspaceSlug}/conversations/{id}",
+		"operation": "PATCH /workspaces/{workspaceSlug}/mentoring/conversations/{conversationId}",
 		"access": "internal"
 	},
 	{
@@ -1089,7 +1069,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "PATCH /workspaces/{workspaceSlug}/conversation/turns/{turnId}/status",
+		"operation": "PATCH /workspaces/{workspaceSlug}/mentoring/turns/{turnId}/status",
 		"access": "internal"
 	},
 	{
@@ -1177,10 +1157,6 @@
 	},
 	{
 		"operation": "POST /admin/person-data/preview",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /admin/person-data/{id}/delivery",
 		"access": "internal"
 	},
 	{
@@ -1349,7 +1325,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "POST /user/settings",
+		"operation": "PATCH /user/settings",
 		"access": "internal"
 	},
 	{
@@ -1398,10 +1374,6 @@
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/calibration/open",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /workspaces/{workspaceSlug}/calibration/report",
 		"access": "internal"
 	},
 	{
@@ -1460,14 +1432,14 @@
 		]
 	},
 	{
-		"operation": "POST /workspaces/{workspaceSlug}/conversation/turns",
+		"operation": "POST /workspaces/{workspaceSlug}/mentoring/conversations/{conversationId}/turns",
 		"access": "public",
 		"callers": [
 			"webapp"
 		]
 	},
 	{
-		"operation": "POST /workspaces/{workspaceSlug}/conversations",
+		"operation": "POST /workspaces/{workspaceSlug}/mentoring/conversations",
 		"access": "internal"
 	},
 	{
@@ -1540,14 +1512,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "POST /workspaces/{workspaceSlug}/my-reviews/{review}/runs/{run}/stop",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /workspaces/{workspaceSlug}/my-reviews/{review}/runs/{run}/again",
-		"access": "internal"
-	},
-	{
 		"operation": "POST /workspaces/{workspaceSlug}/practices/review-batches",
 		"access": "internal"
 	},
@@ -1573,6 +1537,14 @@
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/cancel",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/runs/{run}/again",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/runs/{run}/stop",
 		"access": "internal"
 	},
 	{
@@ -1706,10 +1678,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "PUT /workspaces/{workspaceSlug}/calibration/test-cases/{caseId}/note",
-		"access": "internal"
-	},
-	{
 		"operation": "PUT /workspaces/{workspaceSlug}/connections/{connectionId}/token",
 		"access": "public",
 		"callers": [
@@ -1718,11 +1686,11 @@
 		]
 	},
 	{
-		"operation": "PUT /workspaces/{workspaceSlug}/conversation/entries/{entryId}/vote",
+		"operation": "PUT /workspaces/{workspaceSlug}/mentoring/entries/{entryId}/vote",
 		"access": "internal"
 	},
 	{
-		"operation": "PUT /workspaces/{workspaceSlug}/conversation/read",
+		"operation": "PUT /workspaces/{workspaceSlug}/mentoring/conversations/{conversationId}/read",
 		"access": "internal"
 	},
 	{
@@ -1997,7 +1965,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/connections/{connectionId}/last-change",
+		"operation": "GET /workspaces/{workspaceSlug}/reviews/last-change",
 		"access": "internal"
 	},
 	{

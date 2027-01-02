@@ -38,7 +38,10 @@ void test('"No AI" means that no agent runs', async () => {
 			(await callsIn(workspace)) === expected ? true : undefined,
 		);
 	const ask = async (person: Person, text = "What is next?") =>
-		person.request("POST", `${place}/conversation/turns`, { requestId: randomUUID(), text });
+		person.request("POST", `${place}/mentoring/conversations/main/turns`, {
+			requestId: randomUUID(),
+			text,
+		});
 	const isRefused = async (person: Person, text: string) => {
 		const answer = await ask(person, text);
 		assert.equal(answer.status, 409);

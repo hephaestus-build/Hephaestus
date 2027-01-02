@@ -40,7 +40,7 @@ export function scopeEpochHeader(scopeEpoch: number, position = 0): Record<strin
 export class ConversationFake {
 	readonly entries: WireEntry[] = [];
 	readonly turns: WireTurn[] = [];
-	/** Every `POST /conversation/turns` body, a repeated `requestId` included. */
+	/** Every `POST /conversations/{conversationId}/turns` body, a repeated `requestId` included. */
 	readonly submissions: ConversationTurnRequest[] = [];
 	readonly stops: string[] = [];
 	/**
@@ -167,10 +167,11 @@ export class ConversationFake {
 	}
 
 	handlers() {
-		const base = `*/workspaces/${this.workspaceSlug}/conversation`;
+		const base = `*/workspaces/${this.workspaceSlug}/mentoring`;
+		const conversation = `${base}/conversations/:conversation`;
 		return [
-			http.get(base, () => this.read(this.conversation())),
-			http.put<PathParams, { at: string }>(`${base}/read`, async ({ request }) => {
+			http.get(conversation, () => this.read(this.conversation())),
+			http.put<PathParams, { at: string }>(`${conversation}/read`, async ({ request }) => {
 				const { at } = await request.json();
 				// The server keeps the later time.
 				if (this.lastReadAt === undefined || at > this.lastReadAt) {
@@ -178,7 +179,7 @@ export class ConversationFake {
 				}
 				return HttpResponse.json({ lastReadAt: this.lastReadAt, position: this.nextPosition() });
 			}),
-			http.get(`${base}/entries`, ({ request }) =>
+			http.get(`${conversation}/entries`, ({ request }) =>
 				this.read(this.page(this.scope(undefined), beforeOf(request))),
 			),
 			http.get<{ entryId: string }>(`${base}/entries/:entryId/thread`, ({ params, request }) => {
@@ -192,23 +193,29 @@ export class ConversationFake {
 					replies: this.page(this.scope(parent.id), beforeOf(request)),
 				} satisfies Wire<ConversationThread>);
 			}),
-			http.post<PathParams, ConversationTurnRequest>(`${base}/turns`, async ({ request }) => {
-				const body = await request.json();
-				this.submissions.push(body);
-				const turn = this.addTurn({
-					status: "QUEUED",
-					requestId: body.requestId,
-					...(body.parentEntryId === undefined ? {} : { parentEntryId: body.parentEntryId }),
-				});
-				const stored = this.add({
-					kind: "USER",
-					text: body.text,
-					requestId: body.requestId,
-					turnId: turn.id,
-					...(body.parentEntryId === undefined ? {} : { parentEntryId: body.parentEntryId }),
-				});
-				return HttpResponse.json({ turn, question: stored } satisfies Wire<ConversationSubmission>);
-			}),
+			http.post<PathParams, ConversationTurnRequest>(
+				`${conversation}/turns`,
+				async ({ request }) => {
+					const body = await request.json();
+					this.submissions.push(body);
+					const turn = this.addTurn({
+						status: "QUEUED",
+						requestId: body.requestId,
+						...(body.parentEntryId === undefined ? {} : { parentEntryId: body.parentEntryId }),
+					});
+					const stored = this.add({
+						kind: "USER",
+						text: body.text,
+						requestId: body.requestId,
+						turnId: turn.id,
+						...(body.parentEntryId === undefined ? {} : { parentEntryId: body.parentEntryId }),
+					});
+					return HttpResponse.json({
+						turn,
+						question: stored,
+					} satisfies Wire<ConversationSubmission>);
+				},
+			),
 			http.patch<{ turnId: string }>(`${base}/turns/:turnId/status`, ({ params }) => {
 				const turn = this.turns.find(({ id }) => id === params.turnId);
 				if (!turn) {
@@ -232,7 +239,7 @@ export class ConversationFake {
 					return this.vote(params.entryId, vote);
 				},
 			),
-			http.delete(base, () => {
+			http.delete(conversation, () => {
 				this.conversationDeletes += 1;
 				this.entries.length = 0;
 				this.scopeEpoch += 1;

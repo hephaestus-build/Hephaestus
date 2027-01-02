@@ -9,11 +9,11 @@ import { COMMON, commitOf, commonFrom, sleep } from "./lib/qual-args.ts";
 import { Evidence, RULES } from "./lib/qual-evidence.ts";
 
 const USAGE =
-	"node scripts/qual-turn-smoke.ts --target k3d|staging --conversation-url <https://host/api/workspaces/<slug>/conversation> --token-file <file> [--question <text>] [--minutes 5]";
+	"node scripts/qual-turn-smoke.ts --target k3d|staging --mentoring-url <https://host/api/workspaces/<slug>/mentoring> --token-file <file> [--question <text>] [--minutes 5]";
 const { values } = parseArgs({
 	options: {
 		...COMMON,
-		"conversation-url": { type: "string" },
+		"mentoring-url": { type: "string" },
 		"token-file": { type: "string" },
 		question: {
 			type: "string",
@@ -24,14 +24,14 @@ const { values } = parseArgs({
 });
 const common = commonFrom(values, USAGE);
 const { cluster } = common;
-const conversationUrl = values["conversation-url"];
+const mentoringUrl = values["mentoring-url"];
 const tokenFile = values["token-file"];
 if (
-	conversationUrl === undefined ||
+	mentoringUrl === undefined ||
 	tokenFile === undefined ||
 	tokenFile === "" ||
-	!conversationUrl.startsWith("https://") ||
-	!conversationUrl.endsWith("/conversation") ||
+	!mentoringUrl.startsWith("https://") ||
+	!mentoringUrl.endsWith("/mentoring") ||
 	!Number.isSafeInteger(Number(values.minutes)) ||
 	Number(values.minutes) < 1
 ) {
@@ -56,7 +56,10 @@ async function smoke(base: string, file: string) {
 	}
 	const deadline = Date.now() + Number(values.minutes) * 60_000;
 	while (Date.now() < deadline) {
-		const turn = history(await ownerPage(`${base}/entries`, token), submitted.id);
+		const turn = history(
+			await ownerPage(`${base}/conversations/main/entries`, token),
+			submitted.id,
+		);
 		if (
 			turn.status === "DONE" &&
 			turn.question?.id === submitted.questionId &&
@@ -84,7 +87,7 @@ async function smoke(base: string, file: string) {
 const description = await cluster.describe();
 evidence.raw("cluster.json", description);
 try {
-	await smoke(conversationUrl, tokenFile);
+	await smoke(mentoringUrl, tokenFile);
 } catch (error) {
 	evidence.check({
 		id: "turn-smoke",

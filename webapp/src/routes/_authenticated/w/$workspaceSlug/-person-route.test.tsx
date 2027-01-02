@@ -33,7 +33,7 @@ beforeAll(async () => loadRouteCode(address, "/w/acme/people"), ROUTE_RENDER_WAI
 beforeEach(() => {
 	vi.stubGlobal("IntersectionObserver", ObserverStub);
 	server.use(
-		http.get("*/workspaces/acme/conversation", () =>
+		http.get("*/workspaces/acme/mentoring/conversations/:conversation", () =>
 			HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 }),
 		),
 		http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])),

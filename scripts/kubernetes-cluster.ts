@@ -1960,7 +1960,7 @@ async function slackSnapshot(
 	const { requestId, replyTs } = receipt;
 	// Read after the receipt: the delivery that the owner sees is then never older than the receipt beside it.
 	const workspace = `${base}/workspaces/${ROLL_WORKSPACE}`;
-	const rows = await ownerPage(`${workspace}/conversation/entries`, token, signal);
+	const rows = await ownerPage(`${workspace}/mentoring/conversations/main/entries`, token, signal);
 
 	const question = rows.find((row) => row.requestId === requestId && row.surface === "TOOL");
 	if (!question) {
@@ -2409,7 +2409,7 @@ async function switchRollProvider(to: "release" | "hold"): Promise<void> {
 async function turnRoll({ base, token }: TurnDrill): Promise<void> {
 	const workspace = `${base}/workspaces/${ROLL_WORKSPACE}`;
 	const marker = `turn-roll-${randomUUID()}`;
-	const turn = await ask(`${workspace}/conversation`, token, marker);
+	const turn = await ask(`${workspace}/mentoring`, token, marker);
 	await waitForSearch(marker);
 	const runtime = await runtimePod(RELEASE);
 	for (const stage of ["before", "after"]) {
@@ -2658,14 +2658,14 @@ export function anchorChecks(counts: AnchorCounts): RollCheck[] {
 }
 
 /** Asks a question, in the thread on `parentEntryId` when one is given, and refuses a refusal. */
-async function ask(conversation: string, token: string, text: string, parentEntryId?: string) {
+async function ask(mentoring: string, token: string, text: string, parentEntryId?: string) {
 	const requestId = randomUUID();
 	// A new runtime Pod is ready before every node routes to it. The same request ID asks once.
 	const submitted = await until(
 		"the runtime did not take the question",
 		1,
 		async () =>
-			submitTurn(conversation, token, {
+			submitTurn(mentoring, token, {
 				requestId,
 				text,
 				...(parentEntryId === undefined ? {} : { parentEntryId }),
@@ -2677,12 +2677,12 @@ async function ask(conversation: string, token: string, text: string, parentEntr
 		throw new Error(`turn removal: the question was refused: ${JSON.stringify(submitted)}`);
 	}
 	process.stdout.write(`turn removal: asked turn ${submitted.id}\n`);
-	return { ...submitted, conversation, token, parentEntryId };
+	return { ...submitted, mentoring, token, parentEntryId };
 }
 
 /** Deletes the developer's own message, as the app's delete does. */
-async function deleteEntry(conversation: string, token: string, entryId: string): Promise<void> {
-	const response = await fetch(`${conversation}/entries/${entryId}`, {
+async function deleteEntry(mentoring: string, token: string, entryId: string): Promise<void> {
+	const response = await fetch(`${mentoring}/entries/${entryId}`, {
 		method: "DELETE",
 		headers: { authorization: `Bearer ${token}` },
 	});
@@ -2697,7 +2697,7 @@ async function observe(turn: Asked) {
 	const room = turn.parentEntryId === undefined ? "main" : `thread:${turn.parentEntryId}`;
 	return ownerHistory(
 		await ownerPage(
-			`${turn.conversation}/entries?conversation=${encodeURIComponent(room)}`,
+			`${turn.mentoring}/conversations/${encodeURIComponent(room)}/entries`,
 			turn.token,
 		),
 		turn.id,
@@ -2791,7 +2791,7 @@ async function seenByFake(marker: string): Promise<Seen> {
  * model request.
  */
 async function turnRemoval({ base, token }: TurnDrill): Promise<void> {
-	const conversation = `${base}/workspaces/${ROLL_WORKSPACE}/conversation`;
+	const mentoring = `${base}/workspaces/${ROLL_WORKSPACE}/mentoring`;
 	const readyReplicas = await kubectl([
 		"-n",
 		NAMESPACE,
@@ -2829,7 +2829,7 @@ async function turnRemoval({ base, token }: TurnDrill): Promise<void> {
 	);
 	const hold = async (person: string) => {
 		const marker = `held-drill-${randomUUID().slice(0, 8)}`;
-		const turn = await ask(conversation, person, `${ROLL_BRIEF}Search for turn-roll. ${marker}`);
+		const turn = await ask(mentoring, person, `${ROLL_BRIEF}Search for turn-roll. ${marker}`);
 		await waitForSearch(marker);
 		return { turn, marker };
 	};
@@ -2840,7 +2840,7 @@ async function turnRemoval({ base, token }: TurnDrill): Promise<void> {
 		seenByFake(left.marker),
 		seenByFake(kept.marker),
 	]);
-	const formerAccess = await fetch(`${conversation}/entries`, {
+	const formerAccess = await fetch(`${mentoring}/conversations/main/entries`, {
 		headers: { authorization: `Bearer ${leaver}` },
 		redirect: "error",
 	});
@@ -2875,9 +2875,9 @@ async function turnRemoval({ base, token }: TurnDrill): Promise<void> {
 	]);
 
 	const heldMarker = randomUUID();
-	const held = await ask(conversation, token, `${ROLL_BRIEF}${heldMarker}`);
+	const held = await ask(mentoring, token, `${ROLL_BRIEF}${heldMarker}`);
 	await waitForSearch(heldMarker);
-	await deleteEntry(conversation, token, held.questionId);
+	await deleteEntry(mentoring, token, held.questionId);
 	const atRemoval = await observe(held);
 	await switchRollProvider("release");
 	// These two parts need nothing of each other, so they run at the same time.
@@ -2885,25 +2885,20 @@ async function turnRemoval({ base, token }: TurnDrill): Promise<void> {
 		// A removed question's text, quoted by an answer that anchors its own thread (#5279). A reply in each thread
 		// reads the text while its source exists; after the source's removal no model request may hold it.
 		const marker = `removal-drill-${randomUUID().slice(0, 8)}`;
-		const anchor = await ask(conversation, token, `${ROLL_ECHO}Pin the image by ${marker}.`);
+		const anchor = await ask(mentoring, token, `${ROLL_ECHO}Pin the image by ${marker}.`);
 		await answered(anchor);
 		const quoting = await quotingAnswer(anchor, marker);
 		const beforeReply = await seenByFake(marker);
-		const onQuestion = await ask(
-			conversation,
-			token,
-			"What should I check next?",
-			anchor.questionId,
-		);
+		const onQuestion = await ask(mentoring, token, "What should I check next?", anchor.questionId);
 		await answered(onQuestion);
 		const afterQuestionReply = await seenByFake(marker);
-		const onAnswer = await ask(conversation, token, "Which tag was it?", quoting);
+		const onAnswer = await ask(mentoring, token, "Which tag was it?", quoting);
 		await answered(onAnswer);
 		const afterAnswerReply = await seenByFake(marker);
-		await deleteEntry(conversation, token, anchor.questionId);
+		await deleteEntry(mentoring, token, anchor.questionId);
 		const beforeNext = await seenByFake(marker);
 		// Erasing the quoting answer with its source also leaves its thread without a parent to reply to.
-		const remaining = await ownerPage(`${conversation}/entries`, token);
+		const remaining = await ownerPage(`${mentoring}/conversations/main/entries`, token);
 		if (remaining.find((row) => row.id === quoting)?.deleted === true) {
 			process.stdout.write(
 				"turn removal: the quoting answer was erased with its question, so its thread takes no reply\n",
@@ -2912,10 +2907,10 @@ async function turnRemoval({ base, token }: TurnDrill): Promise<void> {
 			process.stdout.write(
 				"turn removal: the quoting answer stays; a reply in its thread must not carry the quote\n",
 			);
-			const inThread = await ask(conversation, token, "What should I check next?", quoting);
+			const inThread = await ask(mentoring, token, "What should I check next?", quoting);
 			await answered(inThread);
 		}
-		const next = await ask(conversation, token, "What threads are open?");
+		const next = await ask(mentoring, token, "What threads are open?");
 		await answered(next);
 		const afterNext = await seenByFake(marker);
 		report(
@@ -2927,11 +2922,11 @@ async function turnRemoval({ base, token }: TurnDrill): Promise<void> {
 	// text, so an answer holds the marker too.
 	const waits = async () => {
 		const marker = `account-drill-${randomUUID().slice(0, 8)}`;
-		const first = await ask(conversation, deleter, `${ROLL_ECHO}Pin the image by ${marker}.`);
+		const first = await ask(mentoring, deleter, `${ROLL_ECHO}Pin the image by ${marker}.`);
 		await answered(first);
 		await quotingAnswer(first, marker);
 		const prior = await seenByFake(marker);
-		await ask(conversation, deleter, `${ROLL_HOLD}Is ${marker} the right tag?`);
+		await ask(mentoring, deleter, `${ROLL_HOLD}Is ${marker} the right tag?`);
 		await waitForSearch(marker, prior.containing);
 		return { marker };
 	};
@@ -2973,7 +2968,7 @@ async function turnRemoval({ base, token }: TurnDrill): Promise<void> {
 	}
 
 	// The model answers once more, so it gets requests after the deletion.
-	const afterwards = await ask(conversation, token, "What should I check next?");
+	const afterwards = await ask(mentoring, token, "What should I check next?");
 	await answered(afterwards);
 	report(fencedChecks(atRemoval, await observe(held)), "turn removal");
 	report(

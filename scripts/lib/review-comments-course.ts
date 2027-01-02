@@ -21,10 +21,7 @@ async function nextReview(owner: Person, place: string, connection: string, seen
 			"the answers of the next Review",
 			async () => {
 				const { change } = asRecord(
-					await owner.json(
-						"GET",
-						`${place}/practices/reviews/connections/${connection}/last-change`,
-					),
+					await owner.json("GET", `${place}/reviews/last-change?connectionId=${connection}`),
 					"last change",
 				);
 				last = change;

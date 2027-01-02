@@ -104,7 +104,6 @@ enum TableScope {
                         "login_provider",
                         "mentoring_organization",
                         "operator_statement",
-                        "person_data_reply_deletion",
                         "person_data_request",
                         "personal_model_assignment",
                         "privacy_journal",

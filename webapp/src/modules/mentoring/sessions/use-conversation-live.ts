@@ -16,6 +16,7 @@ import {
 	rereadConversation,
 } from "./conversation-cache";
 import { parseLiveEvent } from "./conversation-entry";
+import { conversationPath } from "./conversation-path";
 
 /**
  * Keeps the conversation live while the page is visible. A hidden tab closes its
@@ -78,7 +79,7 @@ export function useConversationLive(workspaceSlug: string, room?: string): boole
 			}
 		};
 		const close = openEventStream(
-			`${environment.serverUrl}/workspaces/${workspaceSlug}/conversation/events${room === undefined ? "" : `?conversation=${encodeURIComponent(room)}`}`,
+			`${environment.serverUrl}/workspaces/${workspaceSlug}/mentoring/conversations/${encodeURIComponent(conversationPath(workspaceSlug, room).conversationId)}/events`,
 			{
 				events: { snapshot: handle, turn: handle, entry: handle, read: handle },
 				onPausedChange: setPaused,

@@ -37,7 +37,7 @@ export async function readWorkflow(
 }
 
 export async function turnOffAutomaticAdoption(workspaceSlug: string, view: WorkflowView) {
-	const { data } = await calibrationSetting({
+	await calibrationSetting({
 		path: { workspaceSlug },
 		body: {
 			workflow: view.workflow,
@@ -48,9 +48,6 @@ export async function turnOffAutomaticAdoption(workspaceSlug: string, view: Work
 		},
 		throwOnError: true,
 	});
-	if (data.state !== "saved") {
-		throw new Error("Conflict");
-	}
 }
 
 export async function saveWorkflowDraft(workspaceSlug: string, view: WorkflowView, source: string) {
@@ -66,9 +63,6 @@ export async function saveWorkflowDraft(workspaceSlug: string, view: WorkflowVie
 		},
 		throwOnError: true,
 	});
-	if (data.state !== "saved") {
-		throw new Error("Conflict");
-	}
 	return data.draft ?? undefined;
 }
 
@@ -78,7 +72,7 @@ export async function adoptWorkflow(
 	version: string,
 	runs: readonly string[],
 ) {
-	const { data } = await calibrationAdopt({
+	await calibrationAdopt({
 		path: { workspaceSlug },
 		body: {
 			workflow: view.workflow,
@@ -91,9 +85,6 @@ export async function adoptWorkflow(
 		},
 		throwOnError: true,
 	});
-	if (data.state !== "adopted") {
-		throw new Error("Conflict");
-	}
 }
 
 export async function workflowGuidance(

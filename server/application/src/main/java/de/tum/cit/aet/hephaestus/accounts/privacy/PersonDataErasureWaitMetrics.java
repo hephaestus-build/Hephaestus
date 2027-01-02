@@ -8,7 +8,6 @@ import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -21,10 +20,6 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 class PersonDataErasureWaitMetrics {
-    /** The "not now" answers that an operator can fix, by the label that the blocked gauge carries. */
-    static final List<String> BLOCKING_CODES =
-            List.of("credential_key_missing", "credential_unreadable", "no_active_slack_connection", "restore_hold");
-
     private final JdbcTemplate jdbc;
     private final Cache<String, Map<String, Double>> samples = Caffeine.newBuilder()
             .maximumSize(1)
@@ -44,14 +39,6 @@ class PersonDataErasureWaitMetrics {
         Gauge.builder(CoreMetrics.PERSON_DATA_COPY_FENCE_WAITING_OLDEST, this, owner -> owner.sample("fence"))
                 .description("Seconds since the oldest request for the copy fence started to wait; 0 when none waits")
                 .register(meters);
-        for (String code : BLOCKING_CODES)
-            Gauge.builder(
-                            CoreMetrics.PERSON_DATA_SLACK_REPLY_DELETES_BLOCKED,
-                            this,
-                            owner -> owner.sample("blocked/" + code))
-                    .description("Reply deletes that may still run and whose latest answer was this code")
-                    .tag("code", code)
-                    .register(meters);
     }
 
     private double sample(String key) {
@@ -72,12 +59,6 @@ class PersonDataErasureWaitMetrics {
                     """, rs -> {
                 values.put("fence", rs.getDouble(1));
             });
-            jdbc.query(
-                    "SELECT last_code, count(*) FROM person_data_reply_deletion WHERE outcome IS NULL"
-                            + " AND last_code IS NOT NULL GROUP BY last_code",
-                    rs -> {
-                        values.put("blocked/" + rs.getString(1), rs.getDouble(2));
-                    });
             return values;
         });
         return sample.getOrDefault(key, 0.0);

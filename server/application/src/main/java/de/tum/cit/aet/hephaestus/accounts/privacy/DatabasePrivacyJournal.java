@@ -206,8 +206,7 @@ class DatabasePrivacyJournal implements PrivacyJournal {
             case Enum<?> state -> state.name();
             case null, default -> value;
         });
-        if ((kind == PrivacyJournalKind.PERSON_ERASED || kind == PrivacyJournalKind.SLACK_REPLIES_SETTLED)
-                && recovery.get("identities") instanceof List<?> identities) {
+        if (kind == PrivacyJournalKind.PERSON_ERASED && recovery.get("identities") instanceof List<?> identities) {
             List<PersonIdentityResolver.Provider> providers = identities.isEmpty()
                     ? List.of()
                     : resolver.orElseThrow(
@@ -220,7 +219,7 @@ class DatabasePrivacyJournal implements PrivacyJournal {
                                     ? recoveryIdentity(nativeIdentity, providers)
                                     : identity)
                             .toList());
-            if (kind == PrivacyJournalKind.PERSON_ERASED) recovery.putIfAbsent("externalCopiesRemoved", false);
+            recovery.putIfAbsent("externalCopiesRemoved", false);
         }
         return recovery;
     }

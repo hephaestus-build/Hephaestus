@@ -59,9 +59,9 @@ final class ErasureOrder {
             new Step(REVIEWS, "evaluator_output_actor"),
             // Before the step that clears who asked for a review.
             new Step(REVIEWS, "board_answer"),
-            new Step(MENTORING, "review"),
-            new Step(MENTORING, "review_batch"),
-            new Step(MENTORING, "review_schedule"),
+            new Step(REVIEWS, "review"),
+            new Step(REVIEWS, "review_batch"),
+            new Step(REVIEWS, "review_schedule"),
             new Step(MENTORING, "review_feedback"),
             new Step(MENTORING, "review_item"),
             // Keep the people of a review until the trial report and review items that identify them are erased.

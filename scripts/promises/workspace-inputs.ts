@@ -57,7 +57,6 @@ const KIND: Readonly<Record<string, string>> = {
 
 /** The kinds below a part of the API, where the same name means another thing. The first entry that fits counts. */
 const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = [
-	[/^\/(?:public|user)\//u, { slug: "workspace" }],
 	[/^\/work\/gitlab\/groups\//u, { id: "groupAtProvider" }],
 	[/^\/work\/github\//u, { id: "groupAtProvider" }],
 	[
@@ -88,11 +87,11 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 	[/^\/learning\/outcomes\//u, { key: "competency" }],
 	[/^\/reviews\/findings$/u, { entry: "learningEntry" }],
 	[/^\/learning\/releases\//u, { key: "learningEntry" }],
-	[/^\/plans\/goals(?:\/|$)/u, { id: "goal", outcome: "competency" }],
+	[/^\/plans\/goals$/u, { outcome: "competency" }],
 	[/^\/integration-apps\//u, { id: "appRegistration" }],
 	[/^\/connections$/u, { connectionId: "reconnect" }],
 	[/^\/connections\//u, { id: "connection", groupId: "groupAtProvider" }],
-	[/^\/conversations\//u, { id: "conversation" }],
+	[/^\/mentoring\//u, { conversationId: "conversation" }],
 	[
 		/^\/calibration\/tests(?:\/|$)/u,
 		{ workflow: "practice", version: "workflowVersion", compareWith: "comparisonVersion" },
@@ -113,7 +112,6 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 		/^\/runs(?:\/|$)/u,
 		{ run: "workRun", id: "runTarget", path: "workDetail", reviewId: "workReview" },
 	],
-	[/^\/my-reviews\//u, { review: "review", run: "personalRun", path: "personalDetail" }],
 	[/^\/llm\/connections\//u, { id: "modelConnection", connectionId: "modelConnection" }],
 	[/^\/llm\/models\//u, { id: "model" }],
 	[/^\/workflows\/from-practices\//u, { practiceKey: "boardWorkflow" }],
@@ -131,22 +129,16 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 	],
 	// The calls of a personal review stay with its person.
 	[/^\/evaluation\/traces\/reviews\/\{reviewId\}\/calls\/\{/u, { reviewId: "workReview" }],
-	[/^\/my-reviews\/\{reviewId\}\/calls\/\{callId\}$/u, { callId: "privateCall" }],
 	// An owner reads there what a review says of the work, and never what one person was told.
-	[
-		/^\/(?:practices\/reviews\/(?:checks|problems|tab-counts)|evaluation\/traces\/lineage)/u,
-		{
-			problemId: "workProblem",
-			checkId: "workResult",
-			reviewId: "workReview",
-		},
-	],
+	[/^\/practices\/reviews\/tab-counts$/u, { reviewId: "workReview" }],
 ];
+
+/** The parts of the API for which `AT` has an entry. */
+export const KIND_PATTERNS = AT.map(([route]) => route);
 
 /** Inputs that name no thing of a workspace, by the reason. An entry with a route counts only there. */
 const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 	"The person's own words, a name or a look for something new.": [
-		"budgetUsd",
 		"channelName",
 		"color",
 		"comment",
@@ -164,7 +156,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"instruction",
 		"find",
 		"replacement",
-		"GET /conversations/search query",
+		"GET /mentoring/messages query",
 		"liveLink",
 		"message",
 		"name",
@@ -188,8 +180,6 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"POST /learning/entries key",
 	],
 	"A choice from a list, or a type of work.": [
-		"PUT /action-settings/{tool}/{action} action",
-		"DELETE /action-settings/{tool}/{action} action",
 		"answered",
 		"role",
 		"sort",
@@ -234,12 +224,11 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"DELETE /connections/{connectionId}/repositories/{nativeId} version",
 		"DELETE /admin/plans/programs/{programId}/contact revision",
 		"PATCH /admin/plans/programs/{programId}/status revision",
-		"POST /conversation/turns revision",
+		"POST /mentoring/conversations/{conversationId}/turns revision",
 		"PUT /admin/plans/programs/{programId}/audience revision",
 		"PUT /admin/plans/programs/{programId}/contact revision",
 		"PUT /admin/plans/programs/{programId}/draft revision",
 		"PUT /onboarding/settings revision",
-		"PUT /plans/goals/{id} revision",
 	],
 	"A secret or an address of a provider, or its name for a model.": [
 		"POST /integration-apps clientId",
@@ -259,7 +248,6 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 	],
 	"The words of the admin on their own case.": [
 		"POST /calibration/test-cases note",
-		"PUT /calibration/test-cases/{caseId}/note note",
 		"PUT /calibration/test-cases/{caseId}/expectation why",
 	],
 	"A digest of what the caller has seen.": ["identityHash", "offeredTag", "textDigest"],
@@ -348,7 +336,7 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 /** Reads that answer the same for a thing of the own workspace, so that they show nothing here, by the reason. */
 export const NO_CONTROL: Readonly<Record<string, RegExp>> = {
 	"No workspace here has a workflow package, so no saved case has a test.":
-		/\/calibration\/(?:cases\/\{caseId\}\/reports query practiceVersion|tests query cases)$/u,
+		/\/calibration\/tests query cases$/u,
 	"The workspace has no Outline connection or document revisions.":
 		/\/work\/outline\/documents\/\{itemId\}(?:\/comparison)? path itemId$/u,
 	"The connection of the workspace is to another tool, and only the tool of the address answers there.":
@@ -359,12 +347,9 @@ export const NO_CONTROL: Readonly<Record<string, RegExp>> = {
 		/\/work\/figma\/boards\/\{itemId\} path itemId$/u,
 	"The workspace gets its work from GitLab, so it has no organization, team, account or repository on GitHub.":
 		/\/work\/(?:(?:items|counts) query (?:repository|team)|github\/(?:memberships query person|(?:organizations|teams)\/\{id\}\/members path id))$|\/members query team$/u,
-	"A general review comment has no inline discussion to open for the problem.":
-		/\/practices\/checks\/\{checkId\}\/evidence\/\{piece\} query problemId$/u,
 	"An owner reads the same with one of ours and with none, so this test does not show that the filter works.":
-		/\/practices\/reviews\/(?:feedback(?:\/destinations)? query practiceSlug|feedback\/reasons query)|\/practices\/items\/\{itemId\}\/reviews path itemId/u,
-	"The workspace has no review of a repository and no removal at the provider.":
-		/\/practices\/reviews\/\{reviewId\}\/report\S* (?:query practiceSlug|path reviewId)|\/provider-resource-cleanup path connectionId/u,
+		/\/practices\/reviews\/feedback(?:\/destinations)? query practiceSlug/u,
+	"The workspace has no removal at the provider.": /\/provider-resource-cleanup path connectionId/u,
 };
 
 const HERE = "/workspaces/{workspaceSlug}";

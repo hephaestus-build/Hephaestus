@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.mentoring.privacy.adapter.FeedbackExportAdapter
 import de.tum.cit.aet.hephaestus.mentoring.privacy.adapter.PersonalMessageData;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.ExportRunner;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Current;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
@@ -39,6 +38,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 class AccountContentExportIntegrationTest extends BaseIntegrationTest implements EmptyConversationHistory {
     private static final Instant AT = Instant.parse("2026-01-01T00:00:00Z");
@@ -170,7 +170,8 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
             assertThat(message.path("removed").asBoolean()).isFalse();
             assertThat(message.path("delivery").asString()).isEqualTo("confirmed");
         });
-        assertThat(file.toString()).doesNotContain("UUNLINKED", "DPRIVATE", "secret-key");
+        assertThat(file.toString()).doesNotContain("secret-key");
+        assertThat(namedFields(file)).doesNotContain("UUNLINKED", "DPRIVATE");
         assertThat(file.path("planSteps")).singleElement().satisfies(change -> {
             assertThat(change.path("programId").asString()).isEqualTo(program.toString());
             assertThat(change.path("step").asString()).isEqualTo("merged");
@@ -199,7 +200,9 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
         var second = data.operationalCheck(data.onOtherWork(scenario), CheckOutcome.NOT_MET, AT.plusSeconds(1));
         var withdrawn = data.commentAt(second, AT.plusSeconds(1));
         data.removeComment(second, withdrawn);
-        data.operationalCheck(data.onOtherWork(scenario), CheckOutcome.NOT_MET, AT.plusSeconds(2));
+        var untold = data.operationalCheck(data.onOtherWork(scenario), CheckOutcome.NOT_MET, AT.plusSeconds(2));
+        slackMessage(workspace, account, "1795680000.000001", "I merge it today.");
+        slackMessage(workspace, Objects.requireNonNull(other.getId()), "1795680000.000002", "Words of a colleague.");
         var work = data.onOtherWork(scenario);
         var unrelated = new ReviewIntegrationData.Scenario(work.workspace(), other, work.practice(), work.item());
         var foreign = data.commentAt(data.operationalCheck(unrelated, CheckOutcome.NOT_MET, AT), AT);
@@ -232,7 +235,16 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
             assertThat(response.resolution()).isEqualTo("NOT_APPLICABLE");
             assertThat(response.comment()).isEqualTo("The tests already say it.");
         });
-        assertThat(mapper.writeValueAsString(file)).doesNotContain(foreign.toString(), "Another person's words.");
+        // Every Check about the person is in the records, also when its feedback was taken back or never sent.
+        assertThat(file.path("stores").path("review_check").toString())
+                .contains(
+                        check.getId().toString(),
+                        second.getId().toString(),
+                        withdrawn.toString(),
+                        untold.getId().toString());
+        assertThat(file.path("stores").path("slack_message").toString()).contains("I merge it today.");
+        assertThat(file.toString())
+                .doesNotContain(foreign.toString(), "Another person's words.", "Words of a colleague.");
     }
 
     /**
@@ -281,8 +293,8 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
                                 deleted.reviewId()))
                 .as("the hourly job has not deleted the checks yet")
                 .hasSize(2);
-        assertThat(mapper.writeValueAsString(file))
-                .doesNotContain("Another member's board", "An ended board", "A deleted board");
+        assertThat(file.toString()).doesNotContain("Another member's board");
+        assertThat(namedFields(file)).doesNotContain("An ended board", "A deleted board");
     }
 
     @Test
@@ -315,14 +327,14 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
     private JsonNode export(long account) {
         var file = Objects.requireNonNull(transactions.execute(status -> {
             owners.ofJob(account);
-            return runner.render(new Current(account), null);
+            return runner.render(account);
         }));
-        assertThat(file.path("schemaVersion").asString()).isEqualTo("3.0");
+        assertThat(file.path("schemaVersion").asString()).isEqualTo("4.0");
         fields(
                 file,
-                "schemaVersion generatedAt account identities workspaceMemberships featureFlags preferences authEvents"
+                "schemaVersion generatedAt leftOut account identities workspaceMemberships featureFlags preferences authEvents"
                         + " aiChoice? notificationPreferences passkeys feedbackReceived feedbackResponses recurringFeedback"
-                        + " profile? conversationHistory? slackDirectMessages personalMessages capturedWork boardReviewChecks goals planSteps");
+                        + " profile? conversationHistory? slackDirectMessages personalMessages capturedWork boardReviewChecks goals planSteps stores");
         fields(
                 file.path("account"),
                 "id displayName primaryEmail? timeZone? status createdAt passkeyProtectionEnabled");
@@ -359,6 +371,21 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
                 .map(name -> name.replace("?", ""))
                 .toList();
         assertThat(node.propertyNames()).containsExactlyElementsOf(expected);
+    }
+
+    /** The file without the records of the stores. */
+    private static String namedFields(JsonNode file) {
+        var named = (ObjectNode) file.deepCopy();
+        named.remove("stores");
+        return named.toString();
+    }
+
+    private static void slackMessage(long workspace, long author, String ts, String text) {
+        PostgreSQLTestContainer.ownerJdbc().update("""
+                INSERT INTO slack.message(workspace_id,slack_team_id,slack_channel_id,slack_ts,author_account_id,text,
+                    ingested_at)
+                VALUES (?,'T-EXPORT','C-EXPORT',?,?,?,now())
+                """, workspace, ts, author, text);
     }
 
     private void response(UUID feedback, long workspace, String resolution, String comment) {

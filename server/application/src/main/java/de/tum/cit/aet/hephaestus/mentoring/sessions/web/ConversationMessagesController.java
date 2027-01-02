@@ -53,7 +53,7 @@ import tools.jackson.databind.JsonNode;
 @TeamOnly
 @ConditionalOnServerRole
 @ConditionalOnProperty("hephaestus.runtime.url")
-@RequestMapping("/conversation")
+@RequestMapping("/mentoring")
 @Tag(name = "Conversation")
 @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
 @RequiredArgsConstructor
@@ -77,15 +77,15 @@ public class ConversationMessagesController {
     }
 
     @RateLimitExempt(reason = PersonalSessionOperations.STARTS_NO_MODEL)
-    @GetMapping
+    @GetMapping("/conversations/{conversationId}")
     public ResponseEntity<ConversationDTO> getConversation(
-            WorkspaceContext workspace, @RequestParam(defaultValue = "main") String conversation) {
-        var snapshot = timeline.snapshot(workspace.id(), conversation);
+            WorkspaceContext workspace, @PathVariable String conversationId) {
+        var snapshot = timeline.snapshot(workspace.id(), conversationId);
         return scoped(snapshot, timeline.conversation(snapshot));
     }
 
     @RateLimitExempt(reason = PersonalSessionOperations.STARTS_NO_MODEL)
-    @GetMapping("/entries")
+    @GetMapping("/conversations/{conversationId}/entries")
     @ApiResponse(
             responseCode = "200",
             description = "The conversation page",
@@ -101,10 +101,10 @@ public class ConversationMessagesController {
             })
     public ResponseEntity<CursorPageDTO<ConversationEntryDTO>> listConversationEntries(
             WorkspaceContext workspace,
-            @RequestParam(defaultValue = "main") String conversation,
+            @PathVariable String conversationId,
             @RequestParam(required = false) @Nullable String cursor,
             @RequestParam(defaultValue = ConversationTimeline.DEFAULT_PAGE) int size) {
-        var page = timeline.page(workspace.id(), conversation, cursor, size);
+        var page = timeline.page(workspace.id(), conversationId, cursor, size);
         return scoped(page, timeline.entries(workspace.id(), page));
     }
 
@@ -132,7 +132,7 @@ public class ConversationMessagesController {
         return scoped(thread, timeline.threaded(workspace.id(), thread));
     }
 
-    @PostMapping("/turns")
+    @PostMapping("/conversations/{conversationId}/turns")
     @RateLimited(RateLimit.CONVERSATION_TURNS)
     @Operation(
             summary = "Ask Hephaestus",
@@ -167,9 +167,9 @@ public class ConversationMessagesController {
                             schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<ConversationSubmissionDTO> submitConversationTurn(
             WorkspaceContext workspace,
-            @RequestParam(defaultValue = "main") String conversation,
+            @PathVariable String conversationId,
             @Valid @RequestBody ConversationTurnRequestDTO request) {
-        var submission = questions.ask(workspace.id(), conversation, request);
+        var submission = questions.ask(workspace.id(), conversationId, request);
         var turn = submission.required("turn");
         return scoped(
                 turn,
@@ -204,13 +204,13 @@ public class ConversationMessagesController {
     }
 
     @RateLimitExempt(reason = PersonalSessionOperations.STARTS_NO_MODEL)
-    @PutMapping("/read")
+    @PutMapping("/conversations/{conversationId}/read")
     public ResponseEntity<ConversationReadDTO> markConversationRead(
             WorkspaceContext workspace,
-            @RequestParam(defaultValue = "main") String conversation,
+            @PathVariable String conversationId,
             @Valid @RequestBody ConversationReadRequestDTO read) {
-        mark(workspace.id(), conversation, "at:" + read.at(), "read");
-        var snapshot = timeline.snapshot(workspace.id(), conversation);
+        mark(workspace.id(), conversationId, "at:" + read.at(), "read");
+        var snapshot = timeline.snapshot(workspace.id(), conversationId);
         var shown = timeline.conversation(snapshot);
         return scoped(snapshot, new ConversationReadDTO(shown.lastReadAt(), shown.position()));
     }
@@ -266,13 +266,12 @@ public class ConversationMessagesController {
     }
 
     @RateLimitExempt(reason = PersonalSessionOperations.STARTS_NO_MODEL)
-    @DeleteMapping
+    @DeleteMapping("/conversations/{conversationId}")
     @RecentSignInExempt(reason = "Removes a private conversation")
-    public ResponseEntity<Void> deleteConversation(
-            WorkspaceContext workspace, @RequestParam(defaultValue = "main") String conversation) {
+    public ResponseEntity<Void> deleteConversation(WorkspaceContext workspace, @PathVariable String conversationId) {
         operations.change(
                 workspace.id(),
-                operations.input("conversation").put("id", conversation).put("op", "erase"));
+                operations.input("conversation").put("id", conversationId).put("op", "erase"));
         return removed(workspace.id());
     }
 
@@ -282,14 +281,12 @@ public class ConversationMessagesController {
     }
 
     @Hidden
-    @GetMapping(value = "/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    @GetMapping(value = "/conversations/{conversationId}/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     @RateLimitExempt(reason = "Reads committed messages without requesting a model")
     public SseEmitter streamConversationEvents(
-            WorkspaceContext workspace,
-            HttpServletResponse response,
-            @RequestParam(defaultValue = "main") String conversation) {
+            WorkspaceContext workspace, HttpServletResponse response, @PathVariable String conversationId) {
         long account = PersonalSessionOperations.account();
-        var first = timeline.snapshot(workspace.id(), conversation);
+        var first = timeline.snapshot(workspace.id(), conversationId);
         response.setHeader(
                 ConversationScopeEpoch.HEADER, first.required("scopeEpoch").asString());
         response.setHeader(
@@ -297,6 +294,6 @@ public class ConversationMessagesController {
                 first.required("position").asString());
         response.setHeader("Cache-Control", "no-cache");
         response.setHeader("X-Accel-Buffering", "no");
-        return streams.open(workspace.id(), account, conversation, first, new ConversationEventEmitter(response));
+        return streams.open(workspace.id(), account, conversationId, first, new ConversationEventEmitter(response));
     }
 }

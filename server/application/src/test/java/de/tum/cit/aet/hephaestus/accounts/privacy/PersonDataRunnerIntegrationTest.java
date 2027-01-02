@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.AdministratorWorkspaceHold;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureNotice;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureReplyOutcome;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureReplyRemovals;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
@@ -45,7 +46,6 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.RunningActions;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackDeliveries;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure;
@@ -58,6 +58,8 @@ import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -65,6 +67,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -443,7 +447,7 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
         var erasure = service(new SimpleMeterRegistry(), copies, late);
         UUID id = admit(erasure);
 
-        erasure.runRecovery(id, new PersonDataReplyDeletions.Evidence(Set.of("a".repeat(64)), Set.of()));
+        erasure.runRecovery(id, Set.of("a".repeat(64)));
 
         assertStopped(id, PersonDataService.WAITING_FOR_ADMINISTRATOR);
         assertThat(erasure.get(id).externalDeliveries())
@@ -460,16 +464,22 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
         var deliveries = mock(SlackDeliveries.class);
         when(deliveries.forAccount(personId)).thenReturn(new SlackDeliveries.Status(false, List.of()));
         replyDeletions = (PersonDataReplyDeletions) beans.initializeBean(
-                new RequestReplyDeletions(
-                        jdbc,
-                        mock(RunningActions.class),
-                        deliveries,
-                        (workspace, replies, limit) -> {
-                            var reply = replies.getFirst();
-                            deleted.add(reply.locator());
-                            return Map.of(reply.id(), ErasureReplyOutcome.DELETED);
-                        },
-                        mock(PrivacyJournal.class)),
+                new PersonDataReplyDeletions(deliveries, new ErasureReplyRemovals() {
+                    @Override
+                    public Map<String, ErasureReplyOutcome> remove(
+                            long workspace, List<String> locators, Instant since, Duration limit) {
+                        locators.stream()
+                                .filter(locator -> !deleted.contains(locator))
+                                .forEach(deleted::add);
+                        return locators.stream()
+                                .collect(Collectors.toMap(Function.identity(), locator -> ErasureReplyOutcome.DELETED));
+                    }
+
+                    @Override
+                    public boolean anyRunning(List<String> locators) {
+                        return false;
+                    }
+                }),
                 "lateSlackReplyDeletions");
         var replies = new Step(SlackReplyDeletion.STORE);
         var first =

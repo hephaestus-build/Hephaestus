@@ -30,11 +30,10 @@ const REFUSED_BY_THE_THING = [
 	"PUT /workspaces/{workspaceSlug}/learning/entries/{key}/helps-with body to",
 	"PUT /workspaces/{workspaceSlug}/learning/outcomes/order body from",
 	"PUT /workspaces/{workspaceSlug}/learning/outcomes/order body to",
-	'PUT /workspaces/{workspaceSlug}/plans/goals/{id} path id: 409 {"status":409,"title":"Conflict"',
 	"POST /workspaces/{workspaceSlug}/calibration/test-cases body trial.itemUrl",
-	'PATCH /workspaces/{workspaceSlug}/conversations/{id} path id: 409 {"status":409,"title":"Conflict"',
-	'POST /workspaces/{workspaceSlug}/conversation/turns body parentEntryId: 409 {"status":409,"title":"Conflict"',
-	'POST /workspaces/{workspaceSlug}/conversation/turns query conversation: 409 {"status":409,"title":"Conflict"',
+	'PATCH /workspaces/{workspaceSlug}/mentoring/conversations/{conversationId} path conversationId: 409 {"status":409,"title":"Conflict"',
+	'POST /workspaces/{workspaceSlug}/mentoring/conversations/{conversationId}/turns body parentEntryId: 409 {"status":409,"title":"Conflict"',
+	'POST /workspaces/{workspaceSlug}/mentoring/conversations/{conversationId}/turns path conversationId: 409 {"status":409,"title":"Conflict"',
 	"POST /workspaces/{workspaceSlug}/host/reviews body workflows",
 	"POST /workspaces/{workspaceSlug}/host/reviews body versionId",
 	"POST /workspaces/{workspaceSlug}/admin/review-settings/scope-preview body accountIds",
@@ -77,7 +76,7 @@ const actorOf =
 		if (route.endsWith("/members/owner") || route.includes("/provider-resource-cleanup/{")) {
 			return one.people.instanceAdmin;
 		}
-		return /\/(?:conversations?|mentor|discussion|practice-profile|own-trace|my-reviews|practices\/feedback|practices\/results|\{workspaceSlug\}\/reviews)(?:\/|$)/u.test(
+		return /\/(?:mentoring|notes|mine|my-reviews|practices\/feedback|\{workspaceSlug\}\/reviews)(?:\/|$)/u.test(
 			route,
 		) && !route.includes("/admin/")
 			? one.people.developer
@@ -131,13 +130,12 @@ async function readableRuns(home: Workspace) {
 	const workReview = asString(values.workReview, "work review");
 	const workRun = asString(values.workRun, "work run");
 	const runTarget = asString(values.runTarget, "run target");
-	const review = asString(values.review, "developer's review");
 	const personalRun = asString(values.personalRun, "developer's run");
 	await makeRunReadable(home.workspace, developer, home.runs.own);
 	await makeRunReadable(home.workspace, owner, home.runs.operational);
 	const page = asRecord(await owner.json("GET", `${place}/runs?reviewId=${workReview}`), "runs");
 	assert.ok(asArray(page.content, "runs").some((row) => asRecord(row, "run").run === workRun));
-	const personal = `${place}/my-reviews/${review}/runs/${personalRun}`;
+	const personal = `${place}/runs/${personalRun}`;
 	const operational = `${place}/runs/${workRun}`;
 	assert.equal(
 		asRecord(await developer.json("GET", `${personal}/page`), "page").availability,
@@ -170,7 +168,10 @@ function controlFor({ route }: Operation, kind: string, values: Values): Values 
 		return { connection: values.reconnect ?? "" };
 	}
 	// The developer asked in the main conversation. The probes use their second one, which is empty.
-	if (kind === "conversation" && route === `${HERE}/conversation/entries`) {
+	if (
+		kind === "conversation" &&
+		route === `${HERE}/mentoring/conversations/{conversationId}/entries`
+	) {
 		return { conversation: "main" };
 	}
 	return {};

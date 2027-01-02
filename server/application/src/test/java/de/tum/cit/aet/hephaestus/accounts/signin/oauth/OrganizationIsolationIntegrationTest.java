@@ -212,7 +212,7 @@ class OrganizationIsolationIntegrationTest extends RealAuthIntegrationTest {
                     .isTrue();
         assertThat(owner.queryForList("SELECT instance_admin_id FROM emergency_access", Long.class))
                 .containsExactly(admin.account());
-        get(first, token, route + "/conversations").expectStatus().isNotFound();
+        get(first, token, route + "/mentoring/conversations").expectStatus().isNotFound();
         http.delete()
                 .uri(access + "/" + grant)
                 .header(HttpHeaders.HOST, first.host())
@@ -389,7 +389,6 @@ class OrganizationIsolationIntegrationTest extends RealAuthIntegrationTest {
         get(other, customer, "/user/identities").expectStatus().isNotFound();
         get(other, customer, "/admin/users").expectStatus().isNotFound();
         get(other, customer, "/workspaces").expectStatus().isNotFound();
-        get(other, customer, "/user/person-data-deliveries").expectStatus().isOk();
         change(first, token, target, 0, "RESUME").expectStatus().isEqualTo(409);
         change(first, token, target, 1, "REQUEST_ERASURE")
                 .expectStatus()

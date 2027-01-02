@@ -181,11 +181,11 @@ public class ReviewSignals {
                 attempts.stream().map(Attempt::checkId).filter(Objects::nonNull).collect(Collectors.toSet());
         if (ids.isEmpty()) return Map.of();
         owners.keepWorkspaceJob(ws);
-        return communication.matchingAnswers(ws, ids, signal.name(), PageRequest.ofSize(MAX_ROWS + 1)).stream()
+        return communication.matchingAnswers(ws, ids, signal.name(), MAX_ROWS + 1).stream()
                 .collect(Collectors.groupingBy(
-                        CheckCommunicationRepository.Answer::getCheckId,
+                        CheckCommunicationRepository.Answer::checkId,
                         Collectors.mapping(
-                                CheckCommunicationRepository.Answer::getFindingVersionId, Collectors.toList())));
+                                CheckCommunicationRepository.Answer::findingVersionId, Collectors.toList())));
     }
 
     private static Day count(LocalDate day, List<Attempt> attempts, Map<UUID, List<UUID>> links) {

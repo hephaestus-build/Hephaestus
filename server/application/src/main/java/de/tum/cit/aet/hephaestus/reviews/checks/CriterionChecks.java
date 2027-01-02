@@ -623,25 +623,29 @@ public class CriterionChecks {
             AND e.recorded_at>:cutoff)
           AND NOT EXISTS (SELECT FROM public.review q WHERE q.workspace_id=:workspaceId AND q.item_id=r.item_id
             AND (q.completed_at IS NULL OR q.completed_at>:cutoff))
-          AND NOT EXISTS (SELECT FROM public.feedback_delivery p WHERE p.workspace_id=:workspaceId AND p.item_id=r.item_id
-            AND (p.delivered_at>:cutoff OR p.state='SAYING'))
+          AND r.item_id<>ALL(CAST(:active AS bigint[]))
           AND NOT EXISTS (SELECT FROM public.review_check o WHERE o.workspace_id=:workspaceId AND o.item_id=r.item_id)
           AND NOT (
         """ + SAID_LATER + ")";
 
-    /** The next items whose Checks and Findings retention deletes. Repeat it under the locks. */
-    public List<Long> expired(long workspace, Instant cutoff, int limit) {
-        return expired(workspace, cutoff, " ORDER BY r.item_id LIMIT " + limit, List.of());
+    /**
+     * The next items whose Checks and Findings retention deletes. Repeat it under the locks.
+     *
+     * @param active the items that feedback or an answer keeps
+     */
+    public List<Long> expired(long workspace, Instant cutoff, Set<Long> active, int limit) {
+        return expired(workspace, cutoff, active, " ORDER BY r.item_id LIMIT " + limit, List.of());
     }
 
-    public List<Long> stillExpired(long workspace, Instant cutoff, List<Long> items) {
-        return expired(workspace, cutoff, " AND r.item_id IN (:items)", items);
+    public List<Long> stillExpired(long workspace, Instant cutoff, Set<Long> active, List<Long> items) {
+        return expired(workspace, cutoff, active, " AND r.item_id IN (:items)", items);
     }
 
-    private List<Long> expired(long workspace, Instant cutoff, String which, List<Long> items) {
+    private List<Long> expired(long workspace, Instant cutoff, Set<Long> active, String which, List<Long> items) {
         return jdbc.sql(EXPIRED + which)
                 .param("workspaceId", workspace)
                 .param("cutoff", Timestamp.from(cutoff))
+                .param("active", active.toArray(Long[]::new))
                 .param("items", items)
                 .query((row, _) -> row.getLong(1))
                 .list();

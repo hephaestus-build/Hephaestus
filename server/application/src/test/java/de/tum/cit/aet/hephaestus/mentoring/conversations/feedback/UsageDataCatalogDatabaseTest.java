@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackDeliveries;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SourceItems;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SourceItems.Match;
+import de.tum.cit.aet.hephaestus.reviews.privacy.adapter.ReviewPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.requests.spi.BoardReviewRequesters;
 import de.tum.cit.aet.hephaestus.reviews.runs.adapter.ReviewPersonalSources;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
@@ -122,6 +123,8 @@ class UsageDataCatalogDatabaseTest {
         var runtime = new UsageDataCatalog(jdbc, mapper, new ReviewPersonalSources(jdbc, sources(jdbc)));
         var stores = new ArrayList<PersonDataContributor>(runtime.contributors());
         stores.addAll(products.contributors());
+        stores.addAll(new ReviewPersonDataCatalog(jdbc, mapper, new InPlaceActorPlaces(jdbc.getJdbcOperations()))
+                .contributors());
         var frozen = stores.stream()
                 .map(store -> new Selected(store, store.select(person)))
                 .toList();
@@ -295,7 +298,6 @@ class UsageDataCatalogDatabaseTest {
                 new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),
                 mock(ConversationContextLocks.class),
                 mock(OwnerScope.class),
-                new InPlaceActorPlaces(jdbc.getJdbcOperations()),
                 mock(ErasedPlanWords.class));
     }
 

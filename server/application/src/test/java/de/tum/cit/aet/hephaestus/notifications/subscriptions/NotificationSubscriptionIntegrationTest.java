@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.notifications.subscriptions.NotificationPrefere
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import java.time.Instant;
 import java.util.List;
@@ -22,7 +21,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.ObjectMapper;
 
@@ -45,24 +43,11 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ObjectMapper mapper;
 
-    @Autowired
-    @FixtureSql.Rows
-    private JdbcTemplate fixtureRows;
-
-    private void assertOneOptOut(long account) {
-        assertThat(fixtureRows.queryForObject(
-                        "SELECT count(*) FROM privacy_journal WHERE kind = 'CONNECTION_ALERTS_CHANGED' AND refs->>'accountId' = ?",
-                        Long.class,
-                        Long.toString(account)))
-                .isEqualTo(1L);
-    }
-
     @Test
     void shouldReadAndUpdateOnlyTheAuthenticatedAccountsChoicesWithoutExposingTokens() {
         long first = account();
         long second = account();
         update(second, false);
-        assertOneOptOut(second);
         String path = "/user/notification-preferences?accountId=" + second;
         var initial = web.get()
                 .uri(path)
@@ -304,7 +289,6 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
             // A used, an unknown and a malformed token open the same page, so the link tells nobody which is valid.
             assertOpensTheConfirmation(candidate);
         }
-        assertOneOptOut(account);
         assertThat(subscriptions.get(account).workspaceAlerts()).isFalse();
     }
 
@@ -334,23 +318,6 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void laterOptInSurvivesOlderAndRepeatedRecoveryFacts() {
-        long account = account();
-        Instant optedOut = Instant.parse("2026-11-02T09:00:00.123456789Z");
-        Instant optedIn = optedOut.plusSeconds(5);
-        subscriptions.restoreConnectionAlerts(account, false, optedOut);
-        assertThat(subscriptions.get(account).workspaceAlerts()).isFalse();
-        subscriptions.restoreConnectionAlerts(account, true, optedIn);
-        var restored = subscriptions.get(account);
-        assertThat(restored.workspaceAlerts()).isTrue();
-        subscriptions.restoreConnectionAlerts(account, false, optedOut);
-        subscriptions.restoreConnectionAlerts(account, true, optedIn);
-        assertThat(subscriptions.get(account)).isEqualTo(restored);
-        assertThat(subscriptions.unsubscribeToken(account, NotificationSubscriptionKind.WORKSPACE_ALERTS, optedOut))
-                .isEmpty();
-    }
-
-    @Test
     void shouldKeepAStoredChoiceWhenAWorkspaceAlertIsPrepared() {
         long account = account();
         update(account, false);
@@ -369,7 +336,6 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
         long account = Objects.requireNonNull(erased.getId());
 
         assertThat(subscriptions.prepareWorkspaceAlerts(account)).isFalse();
-        subscriptions.restoreConnectionAlerts(account, false, Instant.now());
 
         assertThat(subscriptions.get(account).etag()).isEqualTo(EntityTagPrecondition.format("-1"));
     }
@@ -397,11 +363,6 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
                 .isNotEqualTo(token);
         subscriptions.unsubscribe(token);
         assertThat(subscriptions.get(account).workspaceAlerts()).isTrue();
-        assertThat(fixtureRows.queryForList("""
-                SELECT (refs->>'enabled')::boolean FROM privacy_journal
-                WHERE kind = 'CONNECTION_ALERTS_CHANGED' AND refs->>'accountId' = ? ORDER BY id
-                """, Boolean.class, Long.toString(account)))
-                .containsExactly(false, true);
     }
 
     @Test

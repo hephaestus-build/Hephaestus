@@ -719,7 +719,6 @@ const stepDetail = { state: "available", value: "Read README.md, lines 3–9." }
 
 /** The workflow runs, the workflows and the mentor's activity of the workspace `acme`. */
 function runtimeHandlers() {
-	const ownRun = `*/workspaces/${WORKSPACE}/my-reviews/${RUN_ADDRESS.review}/runs/${RUN_ADDRESS.run}`;
 	const run = `*/workspaces/${WORKSPACE}/runs/${RUN_ADDRESS.run}`;
 	return [
 		http.get(`*/workspaces/${WORKSPACE}/runs`, () =>
@@ -733,15 +732,13 @@ function runtimeHandlers() {
 				? HttpResponse.json(ownTrace)
 				: new HttpResponse(null, { status: 404 }),
 		),
-		http.get(`${ownRun}/page`, () =>
+		http.get(`${run}/page`, () =>
 			HttpResponse.json({
 				canStop: false,
 				availability: "available",
 				graph: { name: workflow.name, sequence: workflow.sequence },
 			}),
 		),
-		http.get(`${ownRun}/events`, () => HttpResponse.json({ content: runEvents })),
-		http.get(`${ownRun}/steps/:path`, () => HttpResponse.json(stepDetail)),
 		http.get(`*/workspaces/${WORKSPACE}/calibration/workflows`, () =>
 			HttpResponse.json([
 				{ key: RUN_ADDRESS.workflow, name: workflow.name, active: "420", draft: "429" },
@@ -754,9 +751,6 @@ function runtimeHandlers() {
 				typeof body === "object" && body !== null && "version" in body ? body.version : undefined;
 			return HttpResponse.json({ ...workflowView, version: version ?? workflowView.version });
 		}),
-		http.get(`*/workspaces/${WORKSPACE}/calibration/cases/:caseId/reports`, () =>
-			HttpResponse.json([]),
-		),
 		http.get(`*/workspaces/${WORKSPACE}/calibration/test-cases`, () =>
 			HttpResponse.json({
 				content: [
@@ -796,10 +790,10 @@ function runtimeHandlers() {
 				{ id: "n1", revision: 1, own: true, text: "I prefer short pull requests." },
 			]),
 		),
-		http.get(`*/workspaces/${WORKSPACE}/conversations`, () =>
+		http.get(`*/workspaces/${WORKSPACE}/mentoring/conversations`, () =>
 			HttpResponse.json([{ id: "ec480f4b-44fe-43b7-af14-e764be71976e", archived: false }]),
 		),
-		http.get(`*/workspaces/${WORKSPACE}/conversations/search`, () =>
+		http.get(`*/workspaces/${WORKSPACE}/mentoring/messages`, () =>
 			HttpResponse.json({ content: [] }),
 		),
 		http.get(`*/workspaces/${WORKSPACE}/evaluation/traces/items/:itemId/mine`, () =>
@@ -880,10 +874,7 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/slack/scopes", () =>
 			HttpResponse.json({ missingScopes: [] }),
 		),
-		http.get(
-			"*/workspaces/:workspaceSlug/practices/reviews/connections/:connectionId/last-change",
-			() => HttpResponse.json({}),
-		),
+		http.get("*/workspaces/:workspaceSlug/reviews/last-change", () => HttpResponse.json({})),
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/conversations", () =>
 			HttpResponse.json({ sharedConversations: { enabled: false } }),
 		),

@@ -102,9 +102,6 @@ export const WITHOUT_A_ROW: Reasons = {
 		"workspace_onboarding_settings",
 	],
 	"The removal writes it.": ["identity_restriction", "person_data_request", "privacy_journal"],
-	"A removal deletes replies in Slack: SlackAnswerErasureIntegrationTest.": [
-		"person_data_reply_deletion",
-	],
 	"A removal at a provider is not settled: ProviderResourceOperationDeletionIntegrationTest.": [
 		"provider_resource_operation",
 	],

@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredAccounts;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredCollectionErasures;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredDisconnects;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredNotificationPreferences;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredSessionDeletions;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredSlackChannelErasures;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredSlackMessageChanges;
@@ -38,7 +37,6 @@ class RecoverySteps {
     private final RestoredSlackChannelErasures slackChannels;
     private final RestoredSlackMessageChanges slackMessages;
     private final RestoredAccounts accounts;
-    private final RestoredNotificationPreferences notifications;
     private final RecoveryPeople people;
 
     /** Reads the identities that the facts about accounts name, and refuses a malformed one before the first step. */
@@ -141,12 +139,6 @@ class RecoverySteps {
     void reapplyAccountFacts(List<Replay> replays, Instant restorePoint, RecoveryPeople.Reach reach) {
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.ACCOUNT_SUSPENDED))
             for (long accountId : reach.accountsOrNew(fact)) accounts.blockAgain(accountId);
-        for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.CONNECTION_ALERTS_CHANGED))
-            for (long accountId : reach.accountsOrNew(fact))
-                notifications.restoreConnectionAlerts(
-                        accountId,
-                        Boolean.TRUE.equals(fact.refs().get("enabled")),
-                        RecoveryOrder.instant(fact, "decidedAt"));
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.SESSION_REVOKED)) {
             String target = (String) Objects.requireNonNull(fact.refs().get("target"));
             accounts.revokeAgain(

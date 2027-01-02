@@ -613,7 +613,8 @@ groups:
           summary: The restricted-identity sweep has not finished a pass for more than 30 minutes
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusSlackCredentialKeyMissing
-        expr: max(person_data_slack_reply_deletes_blocked{job="hephaestus",code="credential_key_missing"}) > 0
+        # A delete that gets this answer is tried again at least once an hour.
+        expr: sum(increase(person_data_slack_reply_deletes_total{job="hephaestus",code="credential_key_missing"}[2h])) > 0
         for: 1h
         labels:
           severity: warning

@@ -73,7 +73,7 @@ export async function twoPeople(
 	};
 	await colleague.json("PUT", "/user/ai-choice", { choice: "CLOUD" });
 	await colleague.json("POST", "/user/plans/goals", { words: theirs.goal });
-	await colleague.json("POST", `${place}/conversation/turns`, {
+	await colleague.json("POST", `${place}/mentoring/conversations/main/turns`, {
 		requestId: randomUUID(),
 		text: theirs.question,
 	});

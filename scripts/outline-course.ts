@@ -406,10 +406,7 @@ async function course() {
 			`the ${event} occasion`,
 			async () => {
 				const latest = asRecord(
-					await owner.json(
-						"GET",
-						`${place}/practices/reviews/connections/${connectionId}/last-change`,
-					),
+					await owner.json("GET", `${place}/reviews/last-change?connectionId=${connectionId}`),
 					"latest Review",
 				);
 				if (latest.change == null) {

@@ -111,9 +111,7 @@ function mockIntegrationPage(entry = SLACK) {
 			HttpResponse.json({ channels: [] }),
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/7/opt-outs", () => HttpResponse.json([])),
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/connections/7/last-change", () =>
-			HttpResponse.json({}),
-		),
+		http.get("*/workspaces/:workspaceSlug/reviews/last-change", () => HttpResponse.json({})),
 		http.get("*/workspaces/:workspaceSlug/connections/7/conversations", () =>
 			HttpResponse.json({ sharedConversations: { enabled: false } }),
 		),

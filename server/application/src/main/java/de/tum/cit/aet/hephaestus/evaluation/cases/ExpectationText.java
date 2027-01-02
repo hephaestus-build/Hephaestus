@@ -7,14 +7,16 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure.Request;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Set;
-import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Keep the expected answer when its explanation contains the words of a person who left. */
+/**
+ * An explanation is a text of its author. It goes with its author, also from the case of another admin, and the expected
+ * answer stays. What it quotes of somebody else stays too.
+ */
 @Component
 @ConditionalOnServerRole
 @OwnerScope.StoredOwnerOperation
@@ -43,15 +45,11 @@ class ExpectationText implements TextErasure.Store {
     @Override
     @Transactional
     public long replace(Request request, UnaryOperator<String> redact) {
+        var account = request.person().accountId();
+        if (account == null) return 0;
         long ws = request.workspaceId();
         owners.ofWorkspaceJob(ws);
         context.exclude(List.of(ws));
-        List<UUID> ids;
-        try (var rows = expectations.explanations(ws)) {
-            ids = rows.filter(row -> !row.getWords().equals(redact.apply(row.getWords())))
-                    .map(CaseExpectationRepository.Explanation::getId)
-                    .toList();
-        }
-        return ids.isEmpty() ? 0 : expectations.eraseExplanations(ws, ids);
+        return expectations.eraseExplanationsOf(ws, account);
     }
 }

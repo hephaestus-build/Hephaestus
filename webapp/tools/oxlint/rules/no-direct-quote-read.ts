@@ -2,14 +2,13 @@ import { defineRule, type ESTree } from "@oxlint/plugins";
 
 /**
  * The reads whose answer holds text from a person's work. The generated types show a `quote` in
- * each, and the test of this rule compares them with this list. `getEvidence`, `getMyRunStep`
- * and `getStep` answer with the text itself, so the types cannot show it.
+ * each, and the test of this rule compares them with this list. `getEvidence` and
+ * `getStep` answer with the text itself, so the types cannot show it.
  */
 export const QUOTE_READS = [
 	"getBoardEvidence",
 	"getEvaluationTraceCall",
 	"getEvidence",
-	"getMyRunStep",
 	"getOwnPracticePageFeedback",
 	"getPracticeComparison",
 	"getWorkflowTest",

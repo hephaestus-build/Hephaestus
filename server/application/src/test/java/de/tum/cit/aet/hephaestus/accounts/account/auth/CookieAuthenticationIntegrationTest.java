@@ -33,6 +33,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
+import org.springframework.test.web.reactive.server.StatusAssertions;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -90,6 +91,41 @@ class CookieAuthenticationIntegrationTest extends RealAuthIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .expectBody()
                 .json(payload);
+    }
+
+    @Test
+    void shouldRefuseTheOwnExportOfAnAccountThatAnAdminBlocked() {
+        IssuedAccount owner = issueRealTokenForNewAccount("Blocked export");
+        long id = readyExport(owner, "{\"export\":\"ready\"}");
+        var admin = new Account("Blocking admin");
+        admin.setAppRole(Account.AppRole.APP_ADMIN);
+        admin.setOrganizationAdmin(true);
+        IssuedAccount signedInAdmin = issueRealTokenFor(admin);
+        String download = "/user/exports/" + id + "/download";
+        exportRequest(owner, HttpMethod.GET, download).isOk().expectBody(Void.class);
+
+        webTestClient
+                .patch()
+                .uri("/admin/users/{id}/status", owner.accountId())
+                .headers(headers -> headers.setBearerAuth(signedInAdmin.token()))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"status\":\"BLOCKED\"}")
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+
+        exportRequest(owner, HttpMethod.GET, download).isUnauthorized().expectBody(Void.class);
+        exportRequest(owner, HttpMethod.POST, "/user/exports").isUnauthorized().expectBody(Void.class);
+    }
+
+    private StatusAssertions exportRequest(IssuedAccount account, HttpMethod method, String path) {
+        return webTestClient
+                .method(method)
+                .uri(path)
+                .headers(headers -> headers.setBearerAuth(account.token()))
+                .exchange()
+                .expectStatus();
     }
 
     @Test
@@ -411,7 +447,11 @@ class CookieAuthenticationIntegrationTest extends RealAuthIntegrationTest {
     private record IssuedAccount(String token, long accountId) {}
 
     private IssuedAccount issueRealTokenForNewAccount(String displayName) {
-        Account account = accountRepository.save(new Account(displayName));
+        return issueRealTokenFor(new Account(displayName));
+    }
+
+    private IssuedAccount issueRealTokenFor(Account unsaved) {
+        Account account = accountRepository.save(unsaved);
         HephaestusJwtIssuer.Token token = jwtIssuer.issue(
                 Objects.requireNonNull(account.getId()), TokenConstraints.session(null, Instant.now()), null);
         return new IssuedAccount(token.value(), persistedId(account.getId()));

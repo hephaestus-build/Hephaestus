@@ -8,6 +8,8 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.LiveJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure.Request;
@@ -15,19 +17,25 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /** The person whom feedback on a practice addresses gets it in their exports, and it goes with them. */
 @Repository
@@ -48,15 +56,48 @@ public class RecurringFeedbackPersonData
 
     @Override
     public List<PersonDataCatalog.Store> contributors() {
-        return List.of(new LiveJdbcPersonDataStore(
-                jdbc,
-                mapper,
-                "recurring_feedback",
-                "recurring_feedback",
-                "t.account_id = :account",
-                "id,workspace_id,criterion_id,headline,text,next_step,prepared_at,read_at,replaces_id",
-                "id,workspace_id",
-                ""));
+        return List.of(
+                new LiveJdbcPersonDataStore(
+                        jdbc,
+                        mapper,
+                        "recurring_feedback",
+                        "recurring_feedback",
+                        "t.account_id = :account",
+                        "id,workspace_id,criterion_id,headline,text,next_step,prepared_at,read_at,replaces_id",
+                        "id,workspace_id",
+                        "") {
+                    @Override
+                    public List<JsonNode> export(PersonDataSelection selection, PersonScope person) {
+                        var rows = super.export(selection, person);
+                        var held = repeatingHeldChecks(rows.stream()
+                                .map(row -> UUID.fromString(row.path("id").asString()))
+                                .toList());
+                        for (var row : rows) {
+                            if (row instanceof ObjectNode words
+                                    && held.contains(
+                                            UUID.fromString(row.path("id").asString())))
+                                words.remove(List.of("headline", "text", "next_step"));
+                        }
+                        return rows;
+                    }
+                });
+    }
+
+    /** The feedback that rests on a check which the erasure of another person is deleting. */
+    private Set<UUID> repeatingHeldChecks(List<UUID> feedback) {
+        if (feedback.isEmpty()) return Set.of();
+        var basis = new HashMap<UUID, Set<UUID>>();
+        jdbc.query(
+                "SELECT recurring_feedback_id,check_id FROM recurring_feedback_basis"
+                        + " WHERE recurring_feedback_id IN (:feedback)",
+                Map.of("feedback", feedback),
+                row -> {
+                    basis.computeIfAbsent(row.getObject(2, UUID.class), check -> new HashSet<>())
+                            .add(row.getObject(1, UUID.class));
+                });
+        return removals.heldInSnapshot(Removals.Held.CHECK, basis.keySet()).stream()
+                .flatMap(check -> Objects.requireNonNull(basis.get(check)).stream())
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     private record Row(Feedback feedback, List<UUID> checks) {}

@@ -16,7 +16,7 @@ void test("a message sent while the member skips the setup starts one turn", asy
 	await colleague.json("PUT", "/user/ai-choice", { choice: "CLOUD" });
 	const requestId = randomUUID();
 	const text = marker("question");
-	const at = `${place}/conversation`;
+	const at = `${place}/mentoring/conversations/main`;
 	const answer = await whileSkippingTheSetup(workspace, colleague, async () =>
 		colleague.request("POST", `${at}/turns`, { requestId, text }),
 	);

@@ -28,7 +28,7 @@ class ListRunEventsToolTest {
     void shouldContinueALargeRunEventPageAtTheSamePosition() {
         var access = mock(RunToolAccess.class);
         var history = mock(RunHistory.class);
-        var reader = RunHistory.Reader.of(WORKSPACE, PersonActFixture.self(ACCOUNT), null, () -> false);
+        var reader = RunHistory.Reader.of(WORKSPACE, PersonActFixture.self(ACCOUNT), false, () -> false);
         when(access.reader()).thenReturn(reader);
         var run = UUID.randomUUID();
         var event = new RunEventDTO(

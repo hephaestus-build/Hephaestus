@@ -24,7 +24,7 @@ import org.jspecify.annotations.Nullable;
 @MappedSuperclass
 @Getter
 @Setter
-public class PersonDataRequest extends OrganizationOwned implements PersonRequest.Delivery {
+public class PersonDataRequest extends OrganizationOwned implements PersonRequest {
     @Id
     private UUID id = UUID.randomUUID();
 
@@ -116,28 +116,8 @@ public class PersonDataRequest extends OrganizationOwned implements PersonReques
     @Column(name = "completed_at")
     private @Nullable Instant completedAt;
 
-    /**
-     * When an instance admin delivered this preview to the person's own data exports. The request stores no
-     * copy: each download renders the frozen rows then. The delivery ends when the preview ends.
-     */
-    @Column(name = "delivered_at")
-    @Setter(AccessLevel.NONE)
-    private @Nullable Instant deliveredAt;
-
     @Version
     private long version;
-
-    /**
-     * Delivers an open preview to its person, until the preview expires. Returns whether this call delivered it: a
-     * second delivery changes nothing.
-     */
-    @Override
-    public boolean deliver(Instant now) {
-        if (state != State.PREVIEW) throw new IllegalStateException("Only a preview can be delivered");
-        if (deliveredAt != null) return false;
-        deliveredAt = now;
-        return true;
-    }
 
     @Override
     public boolean isNoticeFollowing() {

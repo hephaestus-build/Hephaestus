@@ -2,7 +2,7 @@
 import { asArray, asRecord } from "../lib/json.ts";
 import { reviewedWorkspace } from "./reviewed-workspace.ts";
 import { eventually } from "./server.ts";
-import { hold, received } from "./stand-in.ts";
+import { hold, isAbout, received } from "./stand-in.ts";
 import { listedReaders } from "./state.ts";
 import { say } from "./work-session.ts";
 
@@ -36,7 +36,7 @@ export type Ready = Awaited<ReturnType<typeof readyToSend>>;
 /** What the server has asked GitLab about the project. */
 export const questions = async (project: string) => {
 	const all = await received();
-	return all.filter(({ path, body }) => `${decodeURIComponent(path)} ${body}`.includes(project));
+	return all.filter((request) => isAbout(project, request));
 };
 
 /** The session of the merge request decides to send the comment. */

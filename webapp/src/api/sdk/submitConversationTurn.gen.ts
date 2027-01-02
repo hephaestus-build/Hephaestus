@@ -31,7 +31,7 @@ export const submitConversationTurn = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/conversation/turns",
+		url: "/workspaces/{workspaceSlug}/mentoring/conversations/{conversationId}/turns",
 		...options,
 		headers: {
 			"Content-Type": "application/json",

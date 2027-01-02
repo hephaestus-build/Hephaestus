@@ -89,6 +89,23 @@ class GoalsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     @WithMentorUser
+    void shouldRefuseAChangeOfAnOlderRevision() {
+        var workspace = joined("goals-stale");
+        var read =
+                add(workspace, new AddGoalRequestDTO("Ask sooner", null, null)).getFirst();
+        save(read, new SaveGoalRequestDTO(read.revision(), read.state(), "Ask first", null, null));
+        var saved = goals(workspace).getFirst();
+        var stale = new SaveGoalRequestDTO(read.revision(), read.state(), "Ask later", null, null);
+
+        ofTheAccount(HttpMethod.PUT, "/" + read.id(), stale, HttpStatus.CONFLICT);
+        ofTheAccount(
+                HttpMethod.DELETE, "/" + read.id() + "?revision=" + read.revision(), Map.of(), HttpStatus.CONFLICT);
+
+        assertThat(goals(workspace)).containsExactly(saved);
+    }
+
+    @Test
+    @WithMentorUser
     void shouldGiveTheMentorAGoalOnlyWhereItCounts() {
         var one = joined("goals-mentor-one");
         var two = joined("goals-mentor-two");

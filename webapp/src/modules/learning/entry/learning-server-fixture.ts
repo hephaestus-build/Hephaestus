@@ -59,8 +59,8 @@ export function serveWorkspace(role: WorkspaceMembership["role"]) {
 		http.get("*/workspaces/:workspaceSlug/members/me", () =>
 			HttpResponse.json(ownMembership(role)),
 		),
-		http.get("*/workspaces/:workspaceSlug/conversation", () => notFound()),
-		http.get("*/workspaces/:workspaceSlug/conversation/*", () => notFound()),
+		http.get("*/workspaces/:workspaceSlug/mentoring/conversations/:conversation", () => notFound()),
+		http.get("*/workspaces/:workspaceSlug/mentoring/*", () => notFound()),
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", () => HttpResponse.json([])),
 	);
 }

@@ -14,7 +14,10 @@ export function useLastChangeReview(
 	pollInterval: (waiting: boolean) => number | false,
 ) {
 	const client = useQueryClient();
-	const options = getLastChangeReviewOptions({ path: { workspaceSlug, connectionId } });
+	const options = getLastChangeReviewOptions({
+		path: { workspaceSlug },
+		query: { connectionId },
+	});
 	const query = useQuery({
 		...options,
 		select: ({ change }) => {

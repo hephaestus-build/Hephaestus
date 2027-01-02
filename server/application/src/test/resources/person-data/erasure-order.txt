@@ -20,9 +20,9 @@ REVIEWS dispute_created_actor
 REVIEWS dispute_decided_actor
 REVIEWS evaluator_output_actor
 REVIEWS board_answer
-MENTORING review
-MENTORING review_batch
-MENTORING review_schedule
+REVIEWS review
+REVIEWS review_batch
+REVIEWS review_schedule
 MENTORING review_feedback
 MENTORING review_item
 REVIEWS review_person

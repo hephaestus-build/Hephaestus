@@ -35,7 +35,7 @@ import {
 	type AcceptedReviewRequest,
 	useRequestPracticeReview,
 } from "@/modules/reviews/runs/use-request-practice-review";
-import { useStaffRunStep } from "@/modules/reviews/runs/use-run-step";
+import { useRunStep } from "@/modules/reviews/runs/use-run-step";
 
 import { useReviewController } from "./-use-review-controller";
 
@@ -164,7 +164,7 @@ export function ReviewLevelRead({
 		review,
 		controller.calls,
 	);
-	const step = useStaffRunStep(workspaceSlug, detail.link, 15_000);
+	const step = useRunStep(workspaceSlug, detail.link, 15_000);
 	const item = review?.item;
 	const requestable = item !== undefined && REVIEWABLE_ON_DEMAND.has(item.kind);
 	const otherActive = useWorkHasActiveReview(workspaceSlug, requestable ? item.id : undefined);

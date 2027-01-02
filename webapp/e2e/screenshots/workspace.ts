@@ -545,7 +545,6 @@ export const handlers = (role: WorkspaceMembership["role"]) => [
 	http.get("*/user/settings", () => HttpResponse.json({ practiceFeedbackDeliveryEnabled: true })),
 	http.get("*/user/passkeys", () => HttpResponse.json(passkeys)),
 	http.get("*/user/identities", () => HttpResponse.json([])),
-	http.get("*/user/person-data-deliveries", () => HttpResponse.json([])),
 	http.get("*/identity-providers", () => HttpResponse.json([])),
 	// Never restored: no banner shows.
 	http.get("*/user/restore-notice", () => new HttpResponse(null, { status: 204 })),
@@ -591,12 +590,16 @@ export const handlers = (role: WorkspaceMembership["role"]) => [
 	http.get(`${ws}/learning/releases`, () => HttpResponse.json([])),
 	http.get(`${ws}/plans/goals`, () => HttpResponse.json([])),
 	// Every conversation read names the scope and the position it answered at.
-	http.get(`${ws}/conversation`, () => HttpResponse.json(conversation, { headers: AT })),
-	http.get(`${ws}/conversation/entries`, () => HttpResponse.json(entries, { headers: AT })),
+	http.get(`${ws}/mentoring/conversations/:conversation`, () =>
+		HttpResponse.json(conversation, { headers: AT }),
+	),
+	http.get(`${ws}/mentoring/conversations/:conversation/entries`, () =>
+		HttpResponse.json(entries, { headers: AT }),
+	),
 	// An open stream with no events: each screen shows one moment. The long retry keeps the browser
 	// from reconnecting, and from showing that live updates paused, while it captures.
 	http.get(
-		`${ws}/conversation/events`,
+		`${ws}/mentoring/conversations/:conversation/events`,
 		() =>
 			new HttpResponse("retry: 3600000\n\n", {
 				headers: { "Content-Type": "text/event-stream" },

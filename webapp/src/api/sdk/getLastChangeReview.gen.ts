@@ -29,6 +29,6 @@ export const getLastChangeReview = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/practices/reviews/connections/{connectionId}/last-change",
+		url: "/workspaces/{workspaceSlug}/reviews/last-change",
 		...options,
 	});

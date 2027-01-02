@@ -4,10 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
@@ -33,6 +35,8 @@ import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationMani
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.StoredWorkReads;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.WorkReferences;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
@@ -122,6 +126,7 @@ class AdmittedSourceOperationsTest {
         when(shared.visibility(address)).thenReturn(Optional.of("selected"));
         when(readers.bind(1, 31, 7, ItemReaders.Purpose.VIEW)).thenReturn(person);
         when(person.visibility(address)).thenReturn(Optional.of("selected"));
+        when(source.pin(ITEM, new ItemVersion("v2", null))).thenReturn(pinned(31));
         var snapshot = operations.capture(owner, "9", "v2").orElseThrow();
         assertThat(snapshot.sections()).isEmpty();
         assertThat(snapshot.accounts()).isEmpty();
@@ -135,7 +140,42 @@ class AdmittedSourceOperationsTest {
         when(shared.visibility(address)).thenReturn(Optional.empty());
         assertThat(operations.capture(owner, "9", "v2")).isEmpty();
         assertThat(operations.permits(run, "9", "v2", keys)).isFalse();
+    }
+
+    @Test
+    void shouldAskTheToolOnceForWhatIsMissingAndOnlyForWorkThatTheReviewMayRead() {
+        var operations = documents();
+        var owner = new Access(1, 0, "review", "review-id", 1, "PERSONAL");
+        var kind = ITEM.kind().value();
+        var address = Address.item(kind, "9").at("v2");
+        PartReads<?> shared = mock(PartReads.class);
+        when(readers.review(1, 31, kind, "9", "v2")).thenReturn(new ItemReaders.Destination(shared, address));
+        var pin = pinned(31);
+        when(source.pin(ITEM, pin.version())).thenReturn(pin);
+
+        when(shared.visibility(address)).thenReturn(Optional.empty());
+        assertThat(operations.capture(owner, "9", "v2")).isEmpty();
         verifyNoInteractions(reader);
+
+        when(shared.visibility(address)).thenReturn(Optional.of("selected"));
+        assertThat(operations.capture(owner, "9", "v2")).isPresent();
+        verify(reader).prepare(owner, pin);
+
+        when(source.pin(ITEM, pin.version()))
+                .thenThrow(new ItemCaptureException(ItemCaptureCode.VERSION_UNAVAILABLE, "The page has changed."));
+        assertThat(operations.capture(owner, "9", "v2")).isPresent();
+        verifyNoMoreInteractions(reader);
+
+        doReturn(pin).when(source).pin(ITEM, pin.version());
+        // The fetch can find that a comment is gone. The copy then rests on the proof from after the fetch.
+        var before = new Proof(PROOF.expiresAt(), List.of("epoch", "selection", "deleted comment"), List.of(8L));
+        when(reader.authorize(any(), any(), any()))
+                .thenReturn(Optional.of(before))
+                .thenReturn(Optional.of(PROOF));
+        when(reader.prepare(REVIEW, pin)).thenReturn(true);
+        assertThat(operations.capture(REVIEW, "9", "v2").orElseThrow().dependencies())
+                .contains("epoch", "selection")
+                .doesNotContain("deleted comment");
     }
 
     @Test

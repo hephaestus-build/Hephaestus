@@ -16,24 +16,24 @@ const HERE = "/workspaces/{workspaceSlug}";
  * `FeedbackDeliveryControllerIntegrationTest` proves the refusal of another member.
  */
 const MEMBER_MAY = [
-	`DELETE ${HERE}/conversation`,
-	`DELETE ${HERE}/conversation/entries/{entryId}`,
-	`DELETE ${HERE}/conversation/entries/{entryId}/vote`,
-	`DELETE ${HERE}/mentor/notes/{id}`,
+	`DELETE ${HERE}/mentoring/conversations/{conversationId}`,
+	`DELETE ${HERE}/mentoring/entries/{entryId}`,
+	`DELETE ${HERE}/mentoring/entries/{entryId}/vote`,
+	`DELETE ${HERE}/notes/{id}`,
 	`DELETE ${HERE}/plans/programs/{programId}/contact`,
 	`DELETE ${HERE}/practices/feedback/{feedbackId}/response`,
 	`DELETE ${HERE}/slack/me/direct-messages`,
-	`PATCH ${HERE}/conversation/turns/{turnId}/status`,
-	`PATCH ${HERE}/conversations/{id}`,
+	`PATCH ${HERE}/mentoring/turns/{turnId}/status`,
+	`PATCH ${HERE}/mentoring/conversations/{conversationId}`,
 	`PATCH ${HERE}/slack/me/preferences`,
-	`POST ${HERE}/conversation/turns`,
-	`POST ${HERE}/conversations`,
-	`POST ${HERE}/my-reviews/{review}/runs/{run}/stop`,
-	`POST ${HERE}/my-reviews/{review}/runs/{run}/again`,
+	`POST ${HERE}/mentoring/conversations/{conversationId}/turns`,
+	`POST ${HERE}/mentoring/conversations`,
 	`POST ${HERE}/practices/review-requests`,
-	`PUT ${HERE}/conversation/entries/{entryId}/vote`,
-	`PUT ${HERE}/conversation/read`,
-	`PUT ${HERE}/mentor/notes/{id}`,
+	`POST ${HERE}/runs/{run}/again`,
+	`POST ${HERE}/runs/{run}/stop`,
+	`PUT ${HERE}/mentoring/entries/{entryId}/vote`,
+	`PUT ${HERE}/mentoring/conversations/{conversationId}/read`,
+	`PUT ${HERE}/notes/{id}`,
 	`PUT ${HERE}/plans/programs/{programId}/steps/{step}`,
 	`PUT ${HERE}/onboarding/me/ai-choice`,
 	`PUT ${HERE}/onboarding/me/dismissal`,
@@ -41,7 +41,7 @@ const MEMBER_MAY = [
 	`PUT ${HERE}/practices/items/{itemId}/feedback-deliveries/sends/{sendKey}/posted`,
 	`PUT ${HERE}/practices/items/{itemId}/feedback-deliveries/sends/{sendKey}/removal`,
 	`PUT ${HERE}/slack/me/direct-messages`,
-];
+].toSorted();
 
 /** What an admin of the workspace may not change, because it is for its owner. */
 const ONLY_THE_OWNER = [

@@ -26,7 +26,7 @@ export const markConversationRead = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/conversation/read",
+		url: "/workspaces/{workspaceSlug}/mentoring/conversations/{conversationId}/read",
 		...options,
 		headers: {
 			"Content-Type": "application/json",

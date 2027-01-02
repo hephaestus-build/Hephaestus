@@ -13,4 +13,7 @@ export const login = {
 	slackSettings: true,
 	scopes: openIdScopes,
 	rationale: "Ask Hephaestus questions in Slack.",
+	// Slack still lists the person as a member, so the next read of the channel stores the ID again.
+	staysAfterDisconnect:
+		"It still stores your Slack user ID while you’re in a channel that it reads. To prevent that, also turn off Slack messages under Privacy.",
 } satisfies LoginSettings;

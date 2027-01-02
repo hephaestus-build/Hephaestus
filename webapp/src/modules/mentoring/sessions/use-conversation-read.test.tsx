@@ -9,6 +9,7 @@ import type { Conversation } from "@/api/types.gen";
 import { server } from "@/mocks/server";
 
 import { applyRead } from "./conversation-cache";
+import { conversationPath } from "./conversation-path";
 import { useMarkConversationRead } from "./use-conversation";
 import { useConversationUnread } from "./use-conversation-unread";
 
@@ -27,7 +28,7 @@ function wrapper({ children }: { children: ReactNode }) {
 /** The conversation as this device holds it: one answer, read before it landed. */
 function seed() {
 	queryClient.setQueryData<Conversation>(
-		getConversationQueryKey({ path: { workspaceSlug: SLUG } }),
+		getConversationQueryKey({ path: conversationPath(SLUG) }),
 		{
 			id: "c0000000-0000-4000-8000-000000000000",
 			position: 1,
@@ -44,9 +45,12 @@ function seed() {
 /** The server answers the read with these statuses in turn, then with the marker it keeps. */
 function serveRead(failures: number[], keeps?: string) {
 	server.use(
-		http.get(`*/workspaces/${SLUG}/conversation`, () => new HttpResponse(null, { status: 500 })),
+		http.get(
+			`*/workspaces/${SLUG}/mentoring/conversations/:conversation`,
+			() => new HttpResponse(null, { status: 500 }),
+		),
 		http.put<PathParams, { at: string }>(
-			`*/workspaces/${SLUG}/conversation/read`,
+			`*/workspaces/${SLUG}/mentoring/conversations/:conversation/read`,
 			async ({ request }) => {
 				const body = await request.json();
 				puts.push(body.at);
@@ -62,7 +66,7 @@ function serveRead(failures: number[], keeps?: string) {
 /** The server's marker as this device holds it. */
 const confirmed = () =>
 	queryClient
-		.getQueryData<Conversation>(getConversationQueryKey({ path: { workspaceSlug: SLUG } }))
+		.getQueryData<Conversation>(getConversationQueryKey({ path: conversationPath(SLUG) }))
 		?.lastReadAt?.toISOString();
 
 /** Marks the conversation read, and says whether this device shows it unread. */

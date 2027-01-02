@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -147,6 +148,11 @@ public class OrganizationAdminController {
     @Operation(
             operationId = "changeOrganization",
             summary = "Rename, move, suspend, resume or schedule the erasure of an organization")
+    @ApiResponse(responseCode = "200", description = "Changed", useReturnTypeSchema = true)
+    @ApiResponse(
+            responseCode = "409",
+            description =
+                    "The organization changed since it was read, or its state does not allow the change. Nothing is stored")
     public ResponseEntity<OrganizationViewDTO> change(
             @PathVariable long id, @Valid @RequestBody ChangeOrganizationRequestDTO body) {
         return ResponseEntity.ok(OrganizationViewDTO.from(administration.change(CurrentAccount.requireId(), id, body)));

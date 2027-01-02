@@ -33,8 +33,9 @@ public class RunHistoryController {
     private final RunPageAccess pages;
     private final RunUpdates updates;
 
-    private static RunHistory.Reader reader(WorkspaceContext ws, @Nullable UUID review) {
-        return RunHistory.Reader.of(ws.id(), PersonAct.fromPrincipal(), review, () -> true);
+    /** The review of the run decides who reads it: an admin of the workspace, or the person whose work it is about. */
+    private static RunHistory.Reader reader(WorkspaceContext ws) {
+        return RunHistory.Reader.of(ws.id(), PersonAct.fromPrincipal(), true, () -> true);
     }
 
     @GetMapping("/runs")
@@ -45,27 +46,27 @@ public class RunHistoryController {
             @RequestParam(required = false) @Nullable UUID reviewId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "25") int size) {
-        return history.list(ws.id(), reader(ws, null).account(), reviewId, page, size);
+        return history.list(ws.id(), reader(ws).account(), reviewId, page, size);
     }
 
     @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/runs/{run}/events")
-    @RequireWorkspaceAdminMembership
+    @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
     @Operation(operationId = "listRunEvents", summary = "Read recorded run events after a position")
     public CursorPageDTO<RunEventDTO> events(
             WorkspaceContext ws,
             @PathVariable UUID run,
             @RequestParam(required = false) @Nullable String cursor,
             @RequestParam(defaultValue = "50") int size) {
-        return history.events(reader(ws, null), run, cursor, size);
+        return history.events(reader(ws), run, cursor, size);
     }
 
     @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/runs/{run}/steps/{path}")
-    @RequireWorkspaceAdminMembership
+    @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
     @Operation(operationId = "getStep", summary = "Read a step by its recorded detail ID")
     public RunDetailDTO step(WorkspaceContext ws, @PathVariable UUID run, @PathVariable String path) {
-        return history.step(reader(ws, null), run, path);
+        return history.step(reader(ws), run, path);
     }
 
     @RateLimited(RateLimit.WORK_READ)
@@ -73,76 +74,41 @@ public class RunHistoryController {
     @RequireWorkspaceAdminMembership
     @Operation(operationId = "getEvidence", summary = "Read the recorded evidence coverage of a target")
     public RunDetailDTO evidence(WorkspaceContext ws, @PathVariable UUID run, @PathVariable UUID id) {
-        return history.evidence(reader(ws, null), run, id);
-    }
-
-    @RateLimited(RateLimit.WORK_READ)
-    @GetMapping("/my-reviews/{review}/runs/{run}/events")
-    @PreAuthorize("@workspaceSecure.isMember()")
-    @Operation(operationId = "listMyRunEvents", summary = "Read the events of a run for your work")
-    public CursorPageDTO<RunEventDTO> ownEvents(
-            WorkspaceContext ws,
-            @PathVariable UUID review,
-            @PathVariable UUID run,
-            @RequestParam(required = false) @Nullable String cursor,
-            @RequestParam(defaultValue = "50") int size) {
-        return history.events(reader(ws, review), run, cursor, size);
-    }
-
-    @RateLimited(RateLimit.WORK_READ)
-    @GetMapping("/my-reviews/{review}/runs/{run}/steps/{path}")
-    @PreAuthorize("@workspaceSecure.isMember()")
-    @Operation(operationId = "getMyRunStep", summary = "Read a step of a run for your work")
-    public RunDetailDTO ownStep(
-            WorkspaceContext ws, @PathVariable UUID review, @PathVariable UUID run, @PathVariable String path) {
-        return history.step(reader(ws, review), run, path);
-    }
-
-    @Hidden
-    @RateLimited(RateLimit.WORK_READ)
-    @GetMapping(value = "/my-reviews/{review}/runs/{run}/live", produces = "text/event-stream")
-    @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
-    public SseEmitter ownLive(
-            WorkspaceContext ws, @PathVariable UUID review, @PathVariable UUID run, HttpServletResponse response) {
-        return live(reader(ws, review), run, response);
+        return history.evidence(reader(ws), run, id);
     }
 
     @Hidden
     @RateLimited(RateLimit.WORK_READ)
     @GetMapping(value = "/runs/{run}/live", produces = "text/event-stream")
-    @RequireWorkspaceAdminMembership
-    public SseEmitter adminLive(WorkspaceContext ws, @PathVariable UUID run, HttpServletResponse response) {
-        return live(reader(ws, null), run, response);
-    }
-
-    private SseEmitter live(RunHistory.Reader reader, UUID run, HttpServletResponse response) {
+    @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
+    public SseEmitter live(WorkspaceContext ws, @PathVariable UUID run, HttpServletResponse response) {
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("X-Accel-Buffering", "no");
-        return updates.subscribe(reader, run);
+        return updates.subscribe(reader(ws), run);
     }
 
     @RateLimited(RateLimit.WORK_READ)
-    @GetMapping("/my-reviews/{review}/runs/{run}/page")
-    @PreAuthorize("@workspaceSecure.isMember()")
-    @Operation(operationId = "getMyRunPage", summary = "Read the workflow pinned to your run")
-    public RunPageDataDTO ownPage(WorkspaceContext ws, @PathVariable UUID review, @PathVariable UUID run) {
-        return pages.page(reader(ws, review), run);
+    @GetMapping("/runs/{run}/page")
+    @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
+    @Operation(operationId = "getRunPage", summary = "Read the workflow pinned to a run")
+    public RunPageDataDTO page(WorkspaceContext ws, @PathVariable UUID run) {
+        return pages.page(reader(ws), run);
     }
 
-    @PostMapping("/my-reviews/{review}/runs/{run}/stop")
+    @PostMapping("/runs/{run}/stop")
     @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
     @Operation(operationId = "stopMyReview", summary = "Stop a review of your work")
-    public void stopMyReview(WorkspaceContext ws, @PathVariable UUID review, @PathVariable UUID run) {
+    public void stopMyReview(WorkspaceContext ws, @PathVariable UUID run) {
         PersonAct.fromPrincipal().requireSelf();
-        pages.stop(reader(ws, review), run);
+        pages.stop(reader(ws), run);
     }
 
-    @PostMapping("/my-reviews/{review}/runs/{run}/again")
+    @PostMapping("/runs/{run}/again")
     @RateLimited(RateLimit.REVIEW_REQUEST)
     @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
     @Operation(operationId = "repeatMyRun", summary = "Run one Workflow again on the current work")
-    public ReviewRequestOutcomeDTO repeatMyRun(WorkspaceContext ws, @PathVariable UUID review, @PathVariable UUID run) {
+    public ReviewRequestOutcomeDTO repeatMyRun(WorkspaceContext ws, @PathVariable UUID run) {
         PersonAct.fromPrincipal().requireSelf();
-        return pages.again(reader(ws, review), run);
+        return pages.again(reader(ws), run);
     }
 }

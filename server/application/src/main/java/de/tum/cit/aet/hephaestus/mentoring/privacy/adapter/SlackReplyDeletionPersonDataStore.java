@@ -14,11 +14,11 @@ import tools.jackson.databind.JsonNode;
 /**
  * Freezes the Slack replies that a person's erasure deletes (#5447 C1): one row key per reply, by its workspace and
  * locator. They are the Hephaestus answers in the person's own DMs (#5842). The erasure takes them when it is admitted,
- * and adds each reply that Slack confirmed since. The erasure step of this store waits until Slack answered every
- * delete, and an administrator resolves a reply that Hephaestus could not delete. It holds no table: the rows stay in
- * their own store, and the request keeps each delete's outcome. With Slack off on this server, it freezes no reply to
- * delete, and the replies stay the administrator's. It still freezes the line of the answers that Slack did not
- * confirm: an answer whose send never ended is in no other store.
+ * and adds each reply that Slack confirmed since. After the last store, the erasure asks the outbox to delete them, and
+ * it ends only when Slack answered every delete. An administrator resolves a reply that Hephaestus could not delete. It
+ * holds no table: the rows stay in their own store, and the outbox keeps each delete's outcome. With Slack off on this
+ * server, it freezes no reply to delete, and the replies stay the administrator's. It still freezes the line of the
+ * answers that Slack did not confirm: an answer whose send never ended is in no other store.
  */
 final class SlackReplyDeletionPersonDataStore implements PersonDataCatalog.Store {
     private final SlackDeliveries deliveries;
@@ -67,10 +67,7 @@ final class SlackReplyDeletionPersonDataStore implements PersonDataCatalog.Store
         return List.of();
     }
 
-    /**
-     * Slack deleted the replies before this step, or an administrator resolved them, and the request's completion drops
-     * their record.
-     */
+    /** The erasure deletes the replies in Slack after its last store. */
     @Override
     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
         return selection.rows().size();

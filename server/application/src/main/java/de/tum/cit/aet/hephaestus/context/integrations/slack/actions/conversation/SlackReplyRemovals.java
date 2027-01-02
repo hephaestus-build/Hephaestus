@@ -45,11 +45,6 @@ class SlackReplyRemovals {
         return REPLY + id;
     }
 
-    /** The question that a removal names. */
-    static UUID entryOf(String idempotencyKey) {
-        return UUID.fromString(idempotencyKey.substring(idempotencyKey.indexOf(':') + 1));
-    }
-
     public Payload payload(JsonNode payload) {
         return mapper.treeToValue(payload, Payload.class);
     }

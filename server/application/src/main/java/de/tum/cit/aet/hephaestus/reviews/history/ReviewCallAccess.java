@@ -62,7 +62,7 @@ public class ReviewCallAccess {
     }
 
     private static RunHistory.Reader reader(long workspaceId) {
-        return RunHistory.Reader.of(workspaceId, PersonAct.fromPrincipal(), null, () -> true);
+        return RunHistory.Reader.of(workspaceId, PersonAct.fromPrincipal(), false, () -> true);
     }
 
     /** The calls of a trial show lines of the work, and of the issues it links, to the admin who tried the practice. */

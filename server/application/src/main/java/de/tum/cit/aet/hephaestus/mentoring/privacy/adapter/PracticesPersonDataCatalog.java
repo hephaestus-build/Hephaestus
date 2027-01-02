@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.mentoring.privacy.adapter;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.adapter.CopiedIdentityMatch;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.ErasedCheckLocks;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ErasedPlanWords;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationAccountErasure;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasesColumns;
@@ -175,7 +173,6 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog.Conversatio
     private final ObjectProvider<SlackReplyDeletion> slackReplyDeletion;
     private final ConversationContextLocks context;
     private final OwnerScope owners;
-    private final ActorPlaces actorPlaces;
     private final ErasedPlanWords planWords;
 
     @Override
@@ -190,31 +187,6 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog.Conversatio
         return List.<PersonDataCatalog.Store>of(
                         new ReviewFeedbackPersonDataStore(jdbc, mapper),
                         trials(),
-                        ActorStore.inWorkspaces(actorPlaces, reviews()),
-                        ActorStore.inOrganizations(
-                                actorPlaces,
-                                new JdbcPersonDataStore(
-                                        jdbc,
-                                        mapper,
-                                        "review_batch",
-                                        "review_batch",
-                                        "t.requested_by_account_id=:account OR t.confirmed_by_account_id=:account",
-                                        "id,workspace_id,kind,origin,status,requested_by_account_id,confirmed_by_account_id,created_at,started_at,finished_at",
-                                        "id,workspace_id",
-                                        "version=version+1,requested_by_account_id=CASE WHEN requested_by_account_id=:account"
-                                                + " THEN NULL ELSE requested_by_account_id END,confirmed_by_account_id=CASE WHEN"
-                                                + " confirmed_by_account_id=:account THEN NULL ELSE confirmed_by_account_id END")),
-                        ActorStore.inOrganizations(
-                                actorPlaces,
-                                new JdbcPersonDataStore(
-                                        jdbc,
-                                        mapper,
-                                        "review_schedule",
-                                        "review_schedule",
-                                        "t.created_by_account_id=:account",
-                                        "id,workspace_id,kind,cadence,enabled,created_by_account_id,created_at,last_run_at,moment_id",
-                                        "id,workspace_id",
-                                        "created_by_account_id=NULL")),
                         new JdbcPersonDataStore(
                                 jdbc,
                                 mapper,
@@ -418,50 +390,8 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog.Conversatio
                                 "removed_by_id=NULL,removal_reason=CASE WHEN removal_reason IS NULL THEN NULL ELSE "
                                         + REDACTED + " END"))
                 .stream()
-                // An actor store finds its rows by the account alone, so a captured copy adds none.
-                .map(store -> store instanceof ActorStore
-                        ? store
-                        : new CapturedPersonDataContributor(store, bindings, jdbc, mapper))
+                .<PersonDataCatalog.Store>map(store -> new CapturedPersonDataContributor(store, bindings, jdbc, mapper))
                 .toList();
-    }
-
-    private JdbcPersonDataStore reviews() {
-        return new JdbcPersonDataStore(
-                jdbc,
-                mapper,
-                "review",
-                "review",
-                // A session writes its question about the work of these people.
-                "t.requested_by_id=:account OR (t.cause_source='SESSION' AND t.question IS NOT NULL"
-                        + " AND EXISTS(SELECT 1 FROM review_person rp WHERE rp.workspace_id=t.workspace_id"
-                        + " AND rp.review_id=t.id AND rp.account_id=:account))",
-                "id,workspace_id,kind,origin,requested_by_id,question,created_at,ordered_at,completed_at",
-                "id,workspace_id",
-                "requested_by_id=NULL,saved_case_id=NULL,question=NULL,question_sources=NULL") {
-            @Override
-            public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
-                var rows = exportMatchingScope(selection, frozenScope);
-                var account = frozenScope.accountId();
-                if (account == null || rows.isEmpty()) return rows;
-                // The requester keeps the outcome. A report can quote work they can no longer open.
-                var results = querySelected("""
-                        jsonb_build_object('id', t.id, 'requester', t.requested_by_id,
-                            'outcome', CASE WHEN t.origin='TRIAL' THEN t.report #>> '{candidates,0,outcome}' END)
-                        """, "review t", selection);
-                var outcomes = new HashMap<String, String>();
-                for (var result : results) {
-                    if (result.path("requester").asLong(-1) != account.longValue()) continue;
-                    var outcome = result.path("outcome").asString("");
-                    if (Set.of("MET", "NOT_MET", "DOES_NOT_APPLY", "COULD_NOT_DETERMINE")
-                            .contains(outcome)) outcomes.put(result.path("id").asString(), outcome);
-                }
-                for (var row : rows) {
-                    var outcome = outcomes.get(row.path("id").asString());
-                    if (outcome != null && row instanceof ObjectNode review) review.put("outcome", outcome);
-                }
-                return rows;
-            }
-        };
     }
 
     private JdbcPersonDataStore trials() {

@@ -110,14 +110,35 @@ class PublishedViewsDatabaseTest {
                 VALUES (gen_random_uuid(),978001,978006,'github.pull_request','TRIAL','native-v1',
                         'TRIAL',now(),'ITEM_REVISION','OPERATIONAL')
                 """);
-        String subjects = "SELECT item_id FROM review_subject";
-        assertThat(column(first, subjects)).containsExactly("978006");
+        String subjects = "SELECT concat_ws('|',item_id,item_kind,kind,audience) FROM review_subject";
+        assertThat(column(first, subjects)).containsExactly("978006|github.pull_request|TRIAL|OPERATIONAL");
         assertThat(column(second, subjects)).isEmpty();
         assertReadOnly(first, "review_subject");
 
         var workspace = NativeOrganization.inWorkspace(first, 978001);
         var otherWorkspace = NativeOrganization.inWorkspace(first, 978002);
         var otherOrganization = NativeOrganization.inWorkspace(second, 978101);
+
+        execute(workspace, """
+                INSERT INTO reviews.finding(id,workspace_id,item_id,kind)
+                VALUES ('00000000-0000-0000-0000-000000000001',978001,978006,'POSITIVE');
+                INSERT INTO reviews.finding_version(id,workspace_id,finding_id,kind,number,review_id,item_version,state,statement)
+                SELECT gen_random_uuid(),978001,'00000000-0000-0000-0000-000000000001','POSITIVE',n,
+                       CASE n WHEN 2 THEN r.id END,'native-v1','WITHDRAWN','It is clear.'
+                FROM review r CROSS JOIN generate_series(1,3) n
+                """);
+        // What a person decides after the review still belongs to it. What was there before the review does not.
+        String findings = """
+                SELECT concat_ws('|',v.item_id,v.review_id IS NULL,r.kind,v.leaving) FROM finding_version_view v
+                LEFT JOIN review_subject r ON r.id=v.said_review_id
+                JOIN reviews.finding_version n ON n.id=v.id ORDER BY n.number
+                """;
+        assertThat(column(workspace, findings)).containsExactly("978006|t|f", "978006|f|TRIAL|f", "978006|t|TRIAL|f");
+        assertThat(column(otherWorkspace, findings)).isEmpty();
+        assertThat(column(otherOrganization, findings)).isEmpty();
+        assertReadOnly(first, "finding_version_view");
+        assertReadOnly(first, "finding_entry_view");
+
         execute(first, """
                 INSERT INTO provider_user(id,server_id,provider_user_key,name,login,avatar_url,html_url)
                 VALUES (978011,978007,'42','First','first','https://example.test/a','https://example.test/first')
