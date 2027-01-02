@@ -19,7 +19,7 @@ class CalibrationCriteria {
     private final OwnerScope owners;
 
     @Transactional(readOnly = true)
-    void addTo(ObjectNode view, long ws, String version) {
+    public void addTo(ObjectNode view, long ws, String version) {
         owners.ofWorkspaceJob(ws);
         var questions = criteria.of(ws, Long.parseLong(version)).orElse(null);
         if (questions == null) return;

@@ -176,7 +176,7 @@ public class ProductItemQuery {
      */
     @Transactional(readOnly = true)
     public void requireToolAnswers(long workspaceId, String url) {
-        requireToolAnswers(workspaceId, url, null);
+        address(url).ifPresent(link -> requireToolAnswers(workspaceId, link, null));
     }
 
     @Transactional(readOnly = true)

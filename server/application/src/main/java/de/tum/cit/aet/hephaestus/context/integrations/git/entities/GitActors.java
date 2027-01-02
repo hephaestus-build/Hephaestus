@@ -22,13 +22,12 @@ public class GitActors {
     private final GitActorAccountRepository accounts;
     private final CommitErasureRepository erasures;
 
-    record Credit(String role, int ordinal, Actor actor) {}
+    public record Credit(String role, int ordinal, Actor actor) {}
 
-    record Stored(long id, boolean erased) {}
+    public record Stored(long id, boolean erased) {}
 
     /** A capture has the original spelling. A push can omit the name, the address or both. */
-    @Nullable
-    Stored actor(
+    public @Nullable Stored actor(
             long repository, long server, String sha, Credit credit, boolean fromHost, boolean capture, boolean push) {
         boolean host = fromHost;
         Actor supplied = credit.actor();
@@ -122,7 +121,7 @@ public class GitActors {
             @Nullable Long user,
             @Nullable String source) {}
 
-    void credit(long repository, long commit, Map<Credit, Stored> credits) {
+    public void credit(long repository, long commit, Map<Credit, Stored> credits) {
         var replaced = new LinkedHashSet<Long>();
         boolean erase = false;
         for (var entry : credits.entrySet()) {
