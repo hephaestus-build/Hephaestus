@@ -164,7 +164,8 @@ public class ReviewQueries {
                 where.append("""
                      AND q.audience='OPERATIONAL' AND q.kind='ITEM' AND q.origin<>'TRIAL'
                      AND EXISTS (SELECT FROM reviews.review_check c WHERE c.workspace_id=q.workspace_id
-                       AND c.review_id=q.id AND\s""").append(ItemQuestions.VISIBLE_ANSWER);
+                       AND c.review_id=q.id AND
+                    """).append(ItemQuestions.VISIBLE_ANSWER);
             }
             String alias = attempts ? "a" : "c";
             where.append("""

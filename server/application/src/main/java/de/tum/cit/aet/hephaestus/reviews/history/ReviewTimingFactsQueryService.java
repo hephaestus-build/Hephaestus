@@ -141,7 +141,7 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
                         fact.createdAt(),
                         fact.eventAt(),
                         fact.completedAt(),
-                        fact.publicCompletedAt(),
+                        fact.feedbackStoredAt(),
                         fact.firstAutomaticPostedAt(),
                         merged.get(row.item().itemId()),
                         fact.finished(),
@@ -169,7 +169,7 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
                         row.getCreatedAt(),
                         event == null ? null : changedAtTheTool(event),
                         completed,
-                        row.getWorkFeedbackAt(),
+                        first == null ? null : first.storedAt(),
                         first == null ? null : first.postedAt(),
                         null,
                         completed != null

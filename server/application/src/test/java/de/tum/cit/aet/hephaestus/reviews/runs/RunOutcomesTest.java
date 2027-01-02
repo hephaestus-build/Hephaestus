@@ -539,7 +539,7 @@ class RunOutcomesTest {
                         eq(ReviewStatus.PARTIAL),
                         eq(ReviewStopReason.EXECUTION_INCOMPLETE),
                         any(),
-                        eq(true));
+                        eq(false));
         verify(events).publishEvent(new RunUpdates.Change(7, run.getRunId()));
         verifyNoMoreInteractions(events);
     }
@@ -590,7 +590,7 @@ class RunOutcomesTest {
                         eq(ReviewStatus.PARTIAL),
                         eq(ReviewStopReason.EXECUTION_INCOMPLETE),
                         any(),
-                        eq(true));
+                        eq(false));
         verify(events).publishEvent(new RunUpdates.Change(7, run.getRunId()));
         verifyNoMoreInteractions(events);
     }

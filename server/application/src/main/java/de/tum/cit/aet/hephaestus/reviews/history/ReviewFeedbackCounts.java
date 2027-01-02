@@ -55,8 +55,9 @@ public class ReviewFeedbackCounts {
     @NamedInterface(name = "review", propagate = false)
     public record BucketReview(int bucket, UUID reviewId, int pieces) {}
 
+    /** When the first comment of a review was posted, and when the review had stored the Finding that it tells. */
     @NamedInterface(name = "review", propagate = false)
-    public record FirstTimes(UUID reviewId, Instant postedAt) {}
+    public record FirstTimes(UUID reviewId, Instant storedAt, Instant postedAt) {}
 
     public record Tally(UUID owner, int delivered) {}
 

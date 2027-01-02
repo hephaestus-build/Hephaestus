@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.BoardAnswerRows;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PublishedCriteria;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -89,8 +88,8 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
 
         assertThat(overview.at("/buckets/0/reviews").isNull()).isTrue();
         assertThat(overview.at("/buckets/0/feedback").isNull()).isTrue();
-        assertThat(overview.at("/feedback/withheld").isInt()).isTrue();
-        assertThat(overview.at("/feedback/withheld").asInt()).isZero();
+        assertThat(overview.at("/feedback/delivered").isInt()).isTrue();
+        assertThat(overview.at("/feedback/delivered").asInt()).isZero();
     }
 
     @Test
@@ -326,7 +325,7 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldWithholdCompletionSharesWhenOnlyOneReviewRunsPastPublicAcceptance() {
+    void shouldWithholdCompletionSharesWhenOnlyOneReviewRunsPastItsFinding() {
         IntStream.range(0, 5).forEach(i -> timedWithComment(data.onOtherWork(scenario), i == 0 ? 60 : 0));
 
         var timing = body("/timing" + ONE_DAY);
@@ -338,7 +337,7 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldShowBothShareSetsWhenFiveReviewsRunPastPublicAcceptance() {
+    void shouldShowBothShareSetsWhenFiveReviewsRunPastTheirFinding() {
         IntStream.range(0, 5).forEach(i -> timedWithComment(data.onOtherWork(scenario), 60));
 
         var timing = body("/timing" + ONE_DAY);
@@ -370,21 +369,17 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
         data.run(check.getWorkspaceId(), check.getId(), at.plusSeconds(30), at.plusSeconds(60), at.plusSeconds(600));
     }
 
-    private void timedWithComment(Scenario of, int secondsPastAcceptance) {
+    private void timedWithComment(Scenario of, int secondsPastItsFinding) {
         var at = DAY.plusSeconds(3600);
-        var accepted = at.plusSeconds(150);
-        var completed = accepted.plusSeconds(secondsPastAcceptance);
-        var check = data.answered(of, at, accepted, ReviewAudience.PERSONAL, Outcome.MET, List.of(of.practice()));
-        data.run(check.getWorkspaceId(), check.getId(), at.plusSeconds(30), at.plusSeconds(60), completed);
+        var stored = at.plusSeconds(150);
+        var completed = stored.plusSeconds(secondsPastItsFinding);
+        var review = data.answered(of, at, stored, ReviewAudience.OPERATIONAL, Outcome.NOT_MET, List.of(of.practice()));
+        data.run(review.getWorkspaceId(), review.getId(), at.plusSeconds(30), at.plusSeconds(60), completed);
+        data.commentAt(review, stored.plusSeconds(10));
         fixtureRows
                 .sql("UPDATE review SET completed_at = :completed WHERE id = :id")
                 .param("completed", Timestamp.from(completed))
-                .param("id", check.getId())
-                .update();
-        JdbcClient.create(PostgreSQLTestContainer.ownerJdbc())
-                .sql("UPDATE review SET work_feedback_at = :accepted WHERE id = :id")
-                .param("accepted", Timestamp.from(accepted))
-                .param("id", check.getId())
+                .param("id", review.getId())
                 .update();
     }
 

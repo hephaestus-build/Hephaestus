@@ -858,13 +858,12 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             Future<?> sourceWrite;
             Future<List<UUID>> admitted;
             if (admissionFirst) {
-                // An admission keeps the lock of its item until it commits.
-                admitted = executor.submit(() -> Objects.requireNonNull(transactions.execute(ignored -> {
-                    var ids = admissions.admit(pending, admissions.candidate(pending, CheckOutcome.MET));
+                admitted = executor.submit(() -> write(prepared, () -> {
+                    var stored = admissions.admit(pending, admissions.candidate(pending, CheckOutcome.MET));
                     held.countDown();
                     awaitLatch(release);
-                    return ids;
-                })));
+                    return stored;
+                }));
                 awaitLatch(held);
                 sourceWrite = executor.submit(() -> pushNewHead(prepared, type, false, held, release, changed));
                 awaitLatch(changed);

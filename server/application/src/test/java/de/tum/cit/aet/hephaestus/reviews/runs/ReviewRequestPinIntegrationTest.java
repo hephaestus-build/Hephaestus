@@ -116,6 +116,10 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
         return OrganizationJobs.workspace(request.workspaceId()).call(() -> service.request(request));
     }
 
+    private List<UUID> compareTests(ReviewRequest first, ReviewRequest second) {
+        return OrganizationJobs.workspace(first.workspaceId()).call(() -> service.compareTests(first, second));
+    }
+
     @Test
     void shouldLeaveTheRequestAvailableForRetryWhenAMigrationStartsDuringPinning() throws Exception {
         var review = itemReview();
@@ -234,7 +238,7 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
                 .testWorkflow(new ReviewRequest.TestWorkflow("pair", second.version()))
                 .build();
 
-        var ids = service.compareTests(left, right);
+        var ids = compareTests(left, right);
         assertThat(ids).hasSize(2).doesNotHaveDuplicates();
         assertThat(ids)
                 .extracting(id -> reviews.findById(id)
@@ -243,7 +247,7 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
                         .required("trialWorkflowVersion")
                         .asLong())
                 .containsExactly(first.version(), second.version());
-        assertThat(service.compareTests(left, right)).isEqualTo(ids);
+        assertThat(compareTests(left, right)).isEqualTo(ids);
         assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(
                         workspace, review.ref().itemId()))
                 .hasSize(2)
@@ -273,7 +277,7 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
                         .basis(review.practice().key())
                         .build());
         published.turnOff(workspace, review.workflow());
-        assertThatThrownBy(() -> service.request(trial))
+        assertThatThrownBy(() -> requestReview(trial))
                 .isInstanceOfSatisfying(
                         ReviewRequestRejected.class,
                         refusal -> assertThat(refusal.getBody().getProperties())
@@ -288,7 +292,7 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
                         .item("pull_request")
                         .basis(review.practice().key())
                         .build());
-        assertThatThrownBy(() -> service.request(trial))
+        assertThatThrownBy(() -> requestReview(trial))
                 .isInstanceOfSatisfying(
                         ReviewRequestRejected.class,
                         refusal -> assertThat(refusal.getBody().getProperties())
@@ -301,7 +305,7 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
         var wrongKey = trial.toBuilder()
                 .testWorkflow(new ReviewRequest.TestWorkflow(review.workflow(), second.version()))
                 .build();
-        assertThatThrownBy(() -> service.request(wrongKey))
+        assertThatThrownBy(() -> requestReview(wrongKey))
                 .isInstanceOfSatisfying(
                         ReviewRequestRejected.class,
                         refusal -> assertThat(refusal.getBody().getProperties())
@@ -313,7 +317,8 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
         var draft = trial.toBuilder()
                 .testWorkflow(new ReviewRequest.TestWorkflow("second-match", second.version()))
                 .build();
-        assertThat(service.estimateTest(draft)).contains(BigDecimal.ZERO);
+        assertThat(OrganizationJobs.workspace(workspace).call(() -> service.estimateTest(draft)))
+                .contains(BigDecimal.ZERO);
         assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(
                         workspace, review.ref().itemId()))
                 .isEmpty();
@@ -322,19 +327,18 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
                 .requestDigest("e".repeat(64))
                 .testWorkflow(new ReviewRequest.TestWorkflow("second-match", Long.MAX_VALUE))
                 .build();
-        assertThatThrownBy(() -> service.compareTests(draft, missing)).isInstanceOf(ReviewRequestRejected.class);
+        assertThatThrownBy(() -> compareTests(draft, missing)).isInstanceOf(ReviewRequestRejected.class);
         assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(
                         workspace, review.ref().itemId()))
                 .isEmpty();
-        var id = service.request(draft);
+        var id = requestReview(draft);
         assertThat(reviews.findById(id)
                         .orElseThrow()
                         .getChecks()
                         .required("trialWorkflowVersion")
                         .asLong())
                 .isEqualTo(second.version());
-        assertThat(service.request(
-                        trial.toBuilder().requestKey(UUID.randomUUID()).build()))
+        assertThat(requestReview(trial.toBuilder().requestKey(UUID.randomUUID()).build()))
                 .isNotNull();
     }
 

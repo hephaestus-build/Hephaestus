@@ -29,7 +29,10 @@ interface FeedbackFiguresRepository extends Repository<Review, UUID> {
         """, nativeQuery = true)
     List<ReviewFeedbackCounts.Tally> byCheck(long ws, Collection<UUID> ids);
 
-    @Query(value = "SELECT r.id, min(p.delivered_at) " + TOLD + " AND r.id IN (:ids) GROUP BY r.id", nativeQuery = true)
+    @Query(
+            value = "SELECT DISTINCT ON (r.id) r.id, v.recorded_at, p.delivered_at " + TOLD
+                    + " AND r.id IN (:ids) ORDER BY r.id, p.delivered_at, v.recorded_at",
+            nativeQuery = true)
     List<ReviewFeedbackCounts.FirstTimes> firstTimes(long ws, Collection<UUID> ids);
 
     String IN_WINDOW = TOLD + " AND p.delivered_at >= :from AND p.delivered_at < :to";

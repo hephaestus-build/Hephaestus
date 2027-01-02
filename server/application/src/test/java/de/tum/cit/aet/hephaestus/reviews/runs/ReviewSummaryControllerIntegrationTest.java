@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
@@ -21,7 +20,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -450,40 +448,32 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @EnumSource(names = {"PERSONAL", "OPERATIONAL"})
     void shouldTellAnAdminThatAPersonsSettingStoppedTheReview(ReviewAudience audience) {
-        var check = audience == ReviewAudience.PERSONAL
-                ? data.check(scenario, CheckOutcome.MET, Instant.now())
-                : data.operationalCheck(scenario, CheckOutcome.MET, Instant.now());
+        var review = data.answered(scenario, Instant.now(), audience);
         var event = UUID.randomUUID();
         jdbc.sql(
                         "INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by) VALUES (:id,:ws,:item,'new_version','v1',now(),'WEBHOOK')")
                 .param("id", event)
-                .param("ws", check.getWorkspaceId())
-                .param("item", check.getItemId())
+                .param("ws", review.getWorkspaceId())
+                .param("item", review.getItemId())
                 .update();
+        jdbc.sql(
+                        "UPDATE reviews.review_workflow SET state='WITHHELD', reason='ROLE_UNAVAILABLE' WHERE review_id=:review")
+                .param("review", review.getId())
+                .update();
+        OccasionHistory.decide(event, "WITHHELD", "CONSENT_WITHHELD", null);
 
-        var answers = staffAnswers(check, event, "ROLE_UNAVAILABLE", "CONSENT_WITHHELD");
-
-        assertThat(answers).allSatisfy(answer -> assertThat(answer).contains("ROLE_UNAVAILABLE"));
-        assertThat(answers.getLast()).contains("CONSENT_WITHHELD");
+        assertThat(staffRead("/practices/reviews")).contains("ROLE_UNAVAILABLE");
+        assertThat(staffRead("/practices/reviews/" + review.getId())).contains("ROLE_UNAVAILABLE");
+        assertThat(staffRead("/evaluation/traces/items/" + review.getItemId())).contains("CONSENT_WITHHELD");
     }
 
-    private List<String> staffAnswers(ReviewCheck check, UUID event, String practiceReason, String eventReason) {
-        jdbc.sql("UPDATE review_practice SET status='WITHHELD', reason=:reason WHERE review_id=:review")
-                .param("reason", practiceReason)
-                .param("review", check.getReviewId())
-                .update();
-        OccasionHistory.decide(event, "WITHHELD", eventReason, null);
-        return Stream.of(
-                        "/practices/reviews",
-                        "/practices/reviews/" + check.getReviewId(),
-                        "/evaluation/traces/items/" + check.getItemId())
-                .map(path -> Objects.requireNonNull(get(path)
-                        .expectStatus()
-                        .isOk()
-                        .expectBody(String.class)
-                        .returnResult()
-                        .getResponseBody()))
-                .toList();
+    private String staffRead(String path) {
+        return Objects.requireNonNull(get(path)
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult()
+                .getResponseBody());
     }
 
     @Test
@@ -560,9 +550,10 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldFindAReviewByItsPracticeWhetherOrNotAPersonalCheckIsMarkedIncorrect() {
-        var check = data.check(scenario, CheckOutcome.MET, Instant.now());
-        data.mark(check, CheckMarkKind.INCORRECT, scenarioAccountId);
+    void shouldFindADisputedReviewByItsPracticeButNoPersonalOne() {
+        var review = data.answered(scenario, Instant.now(), ReviewAudience.OPERATIONAL);
+        data.disputeAnswer(review.getWorkspaceId(), BoardAnswerRows.answerOf(review.getId()), scenarioAccountId);
+        data.answered(data.onOtherWork(scenario), Instant.now(), ReviewAudience.PERSONAL);
         get("/practices/reviews?practiceSlug=" + scenario.practice().key())
                 .expectStatus()
                 .isOk()
@@ -570,7 +561,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.totalElements")
                 .isEqualTo(1)
                 .jsonPath("$.content[0].id")
-                .isEqualTo(check.getReviewId().toString());
+                .isEqualTo(review.getId().toString());
     }
 
     @Test

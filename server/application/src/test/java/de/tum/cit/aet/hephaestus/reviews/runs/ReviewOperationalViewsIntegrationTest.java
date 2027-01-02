@@ -5,8 +5,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckMarkKind;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.OwnChecks.Outcome;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewQueueJob;
@@ -15,6 +17,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewTimingSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewTimingStage;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewTimingSums;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.BoardAnswerRows;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import java.time.Instant;
 import java.util.List;
@@ -66,15 +69,15 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldCountActualProductRowsWithinTheHalfOpenRangeAndWorkspace() {
-        data.operationalCheck(data.onOtherWork(scenario), CheckOutcome.MET, FROM.minusSeconds(1));
+        answered(data.onOtherWork(scenario), Outcome.MET, FROM.minusSeconds(1));
         for (int i = 0; i < 5; i++) {
-            data.operationalCheck(data.onOtherWork(scenario), CheckOutcome.MET, FROM.plusSeconds(i));
-            var marked =
-                    data.operationalCheck(data.onOtherWork(scenario), CheckOutcome.NOT_MET, FROM.plusSeconds(3600 + i));
-            data.mark(marked, CheckMarkKind.INCORRECT, scenarioAccountId);
+            answered(data.onOtherWork(scenario), Outcome.MET, FROM.plusSeconds(i));
+            var disputed = answered(data.onOtherWork(scenario), Outcome.NOT_MET, FROM.plusSeconds(3600 + i));
+            data.disputeAnswer(
+                    disputed.getWorkspaceId(), BoardAnswerRows.answerOf(disputed.getId()), scenarioAccountId);
         }
-        data.operationalCheck(data.onOtherWork(scenario), CheckOutcome.COULD_NOT_DETERMINE, TO);
-        data.operationalCheck(data.scenario(), CheckOutcome.DOES_NOT_APPLY, FROM);
+        answered(data.onOtherWork(scenario), Outcome.NOT_MET, TO);
+        answered(data.scenario(), Outcome.NOT_MET, FROM);
         get("/overview" + RANGE)
                 .expectStatus()
                 .isOk()
@@ -89,12 +92,16 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(0)
                 .jsonPath("$.checks.couldNotDetermine")
                 .isEqualTo(0)
-                .jsonPath("$.resultsMarkedIncorrect")
+                .jsonPath("$.disputedAnswers")
                 .isEqualTo(5)
                 .jsonPath("$.practices.length()")
                 .isEqualTo(1)
                 .jsonPath("$.buckets[0].reviews")
                 .isEqualTo(10);
+    }
+
+    private Review answered(ReviewIntegrationData.Scenario on, Outcome outcome, Instant at) {
+        return data.answered(on, at, at, ReviewAudience.OPERATIONAL, outcome, List.of(on.practice()));
     }
 
     @Test

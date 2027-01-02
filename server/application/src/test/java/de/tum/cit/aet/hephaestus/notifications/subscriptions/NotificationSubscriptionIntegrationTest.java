@@ -276,16 +276,7 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
                 .unsubscribeToken(account, NotificationSubscriptionKind.WORKSPACE_ALERTS, Instant.now())
                 .orElseThrow();
         String path = "/notifications/unsubscribe/" + token;
-        web.get()
-                .uri(path)
-                .exchange()
-                .expectStatus()
-                .isEqualTo(HttpStatus.SEE_OTHER)
-                .expectHeader()
-                .value("Location", url -> assertThat(url).endsWith("/unsubscribe?token=" + token))
-                .expectHeader()
-                .valueEquals("Cache-Control", "no-store")
-                .expectBody(Void.class);
+        assertOpensTheConfirmation(token);
         assertThat(subscriptions.get(account).workspaceAlerts()).isTrue();
         web.post()
                 .uri(path)
@@ -310,9 +301,24 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
                     .expectBody(EmailUnsubscribeResultDTO.class)
                     .isEqualTo(new EmailUnsubscribeResultDTO(active));
             active = false;
+            // A used, an unknown and a malformed token open the same page, so the link tells nobody which is valid.
+            assertOpensTheConfirmation(candidate);
         }
         assertOneOptOut(account);
         assertThat(subscriptions.get(account).workspaceAlerts()).isFalse();
+    }
+
+    private void assertOpensTheConfirmation(String token) {
+        web.get()
+                .uri("/notifications/unsubscribe/" + token)
+                .exchange()
+                .expectStatus()
+                .isEqualTo(HttpStatus.SEE_OTHER)
+                .expectHeader()
+                .value("Location", url -> assertThat(url).endsWith("/unsubscribe?token=" + token))
+                .expectHeader()
+                .valueEquals("Cache-Control", "no-store")
+                .expectBody(Void.class);
     }
 
     @Test

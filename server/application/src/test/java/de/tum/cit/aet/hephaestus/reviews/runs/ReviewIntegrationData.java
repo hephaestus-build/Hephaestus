@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.context.entities.items.item.Item;
 import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.learning.LearningEntries;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Answer;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.EntryKey;
@@ -519,6 +520,12 @@ public class ReviewIntegrationData {
         public Scenario(Workspace workspace, Account account, LearningEntries.Entry practice, Item item) {
             this(workspace, account, practice, item, AboutRole.AUTHOR);
         }
+    }
+
+    /** The work that a test of another module imported, for a review of its author. */
+    public Scenario onWork(Workspace workspace, Account account, LearningEntries.Entry practice, ItemRef work) {
+        return new Scenario(
+                workspace, account, practice, WorkFixtures.item(items, work).orElseThrow());
     }
 
     /** A personal request receipt before any checks exist. */
@@ -1057,10 +1064,12 @@ public class ReviewIntegrationData {
                 .itemKind(s.item().getKind().value())
                 .kind(kind)
                 .origin(origin)
-                .versionKind(versionKind)
+                .versionKind(audience == ReviewAudience.BOARD ? ReviewVersionKind.SUBMITTED_VERSION : versionKind)
                 .audience(audience)
                 .requestedById(requester)
                 .status(status)
+                .stopReason(stopReason(status))
+                .completedAt(status.isTerminal() ? orderedAt : null)
                 .itemVersion(revision(s))
                 .orderedAt(orderedAt)
                 .createdAt(orderedAt)

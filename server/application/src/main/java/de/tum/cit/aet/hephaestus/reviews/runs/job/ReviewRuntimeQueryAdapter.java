@@ -181,12 +181,12 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
             if (model != null) samples.add("MODEL", review, model / 1000.0);
             // Parallel model calls can overlap. Their sum cannot partition wall time.
             var fact = Objects.requireNonNull(byReview.get(review));
-            var published = fact.publicCompletedAt();
+            var stored = fact.feedbackStoredAt();
             if (fact.firstAutomaticPostedAt() != null
-                    && published != null
-                    && row.queuedAt().isBefore(published)) {
-                total.add(Part.QUEUE, review, interval(row.queuedAt(), start, published));
-                total.add(Part.RUN_UNSPLIT, review, interval(start, row.end(), published));
+                    && stored != null
+                    && row.queuedAt().isBefore(stored)) {
+                total.add(Part.QUEUE, review, interval(row.queuedAt(), start, stored));
+                total.add(Part.RUN_UNSPLIT, review, interval(start, row.end(), stored));
             }
             var end = row.end();
             if (fact.finished() && end != null) {
@@ -205,9 +205,9 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
                 if (fact.finished() && fact.completedAt() != null)
                     samples.add("FINISHED", review, seconds(basis, fact.completedAt()));
             }
-            var publicAt = fact.publicCompletedAt();
-            if (publicAt != null && fact.firstAutomaticPostedAt() != null) {
-                double delay = seconds(publicAt, fact.firstAutomaticPostedAt());
+            var storedAt = fact.feedbackStoredAt();
+            if (storedAt != null && fact.firstAutomaticPostedAt() != null) {
+                double delay = seconds(storedAt, fact.firstAutomaticPostedAt());
                 samples.add("POSTED", review, delay);
                 total.add(Part.POSTED, review, delay);
                 posted = true;

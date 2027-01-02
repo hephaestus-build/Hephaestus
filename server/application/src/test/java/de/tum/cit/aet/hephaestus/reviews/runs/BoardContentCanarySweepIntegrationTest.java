@@ -138,6 +138,9 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
     /** The version that the former member sent: theirs to export. */
     private static final String OWN = "OWNCANARY8R3V";
 
+    /** The link of an email opens for everybody. It checks its token only when the person confirms. */
+    private static final String UNSUBSCRIBE_TOKEN = "canary-unsubscribe-token";
+
     private static final String OWN_EXPORT = "/user/exports/{id}/download";
     private static final String OWN_DELIVERY = "/user/person-data-deliveries/{id}/download";
     /** The person's own copies of their data: their export and an access request's delivery (ADR 0164). */
@@ -315,6 +318,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(W + "/host/workflows", "HostWorkflowChoiceDTO: the keys and names of Workflows."),
             Map.entry("/identity-providers", "IdentityProviderViewDTO: sign-in providers by name, type and base URL."),
             Map.entry("/mcp/oauth/authorize", "A redirect with no body."),
+            Map.entry("/notifications/unsubscribe/{token}", "A redirect to the confirmation page, with no body."),
             Map.entry("/operator", "OperatorStatementDTO: the operator's statement and support links."),
             Map.entry("/public/usage", "PublicUsageDTO: instance-wide counts."),
             Map.entry("/user", "CurrentUserViewDTO: the account's identity, roles and consent."),
@@ -1133,6 +1137,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     "version",
                     "practiceVersion")) sample.put(name, uuid);
             sample.put("workflow", "s");
+            sample.put("token", UNSUBSCRIBE_TOKEN);
             sample.put("query", "words");
             sample.put("itemId", "1");
             sample.put("questionId", "1");
@@ -1164,6 +1169,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
 
         Map<String, String> values(Reader reader) {
             var values = new LinkedHashMap<>(shared);
+            values.put("token", UNSUBSCRIBE_TOKEN);
             values.put("id", Objects.requireNonNull(exports.get(reader)));
             values.put("id:UUID", Objects.requireNonNull(deliveries.get(reader)));
             values.put("testId", Objects.requireNonNull(trials.get(reader)));

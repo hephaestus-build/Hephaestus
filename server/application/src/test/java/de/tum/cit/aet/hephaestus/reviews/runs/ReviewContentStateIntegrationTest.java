@@ -11,10 +11,8 @@ import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.BoardAnswerRows;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -153,15 +151,8 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     /** A board review's stage times are exact, so no figure holds them (ADR 0125 decision 14). */
     @Test
     void shouldLeaveBoardReviewsOutOfTheTimingFigures() {
-        var timed = new ArrayList<>(List.of(shown, ofBoard));
         for (int i = 0; i < 4; i++) {
-            timed.add(shownReview());
-        }
-        for (var review : timed) {
-            JdbcClient.create(PostgreSQLTestContainer.ownerJdbc())
-                    .sql("UPDATE review SET work_feedback_at = completed_at WHERE id = :id")
-                    .param("id", review.getId())
-                    .update();
+            data.answered(data.onOtherWork(scm), at, ReviewAudience.OPERATIONAL);
         }
 
         var timing = body("/practices/reviews/timing?from=" + at.minusSeconds(120) + "&to=" + at.plusSeconds(120));
@@ -226,11 +217,6 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                 .expectStatus()
                 .isForbidden()
                 .expectBody(Void.class);
-    }
-
-    /** Another operational review, on other work, that every reader of the workspace reads. */
-    private Review shownReview() {
-        return data.answered(data.onOtherWork(scm), at, ReviewAudience.OPERATIONAL);
     }
 
     private static void assertShown(JsonNode review) {

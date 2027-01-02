@@ -68,6 +68,7 @@ class ReviewEstimatesIntegrationTest extends BaseIntegrationTest implements Serv
         long workspace = scenario.workspace().getId();
         var from = Instant.now().minus(Duration.ofDays(1));
         var to = Instant.now().plus(Duration.ofDays(1));
+        overview = fixtureSql.asWorkspaceCaller(overview);
         completed(ReviewOrigin.TRIAL, "8.00");
         assertThat(overview.first(workspace)).isEmpty();
         var live = completed(ReviewOrigin.EVENT, "0.40");

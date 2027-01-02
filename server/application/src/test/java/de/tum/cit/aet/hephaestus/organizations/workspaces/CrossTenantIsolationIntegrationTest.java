@@ -29,8 +29,10 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRo
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.reviews.findings.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.testconfig.BoardAnswerRows;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PracticeModelTestFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.PublishedCriteria;
 import de.tum.cit.aet.hephaestus.testconfig.RunCallFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
@@ -85,6 +87,9 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private ReviewIntegrationData data;
+
+    @Autowired
+    private PublishedCriteria published;
 
     @Autowired
     private TogetherCalls together;
@@ -380,27 +385,27 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         @Test
         @WithMentorUser
         void answersAndFindingsAreScopedToWorkspace() {
-            signedIn(overlapUser);
-            expectFinding(workspaceA, reviewedChange(workspaceA));
-            var other = reviewedChange(workspaceB);
-            expectFinding(workspaceB, other);
-            expectDetailStatus("/practices/reviews/{key}/answers", other.reviewId())
+            var own = answered(workspaceA);
+            var foreign = answered(workspaceB);
+            expectFinding(workspaceA, own);
+            expectFinding(workspaceB, foreign);
+            expectDetailStatus("/practices/reviews/{key}/answers", foreign)
                     .isNotFound()
                     .expectBody(Void.class);
         }
 
-        private TenantData reviewedChange(Workspace workspace) {
-            var change = importWork(workspace, overlapUser, overlapUser).getFirst();
-            return seed(workspace, "change-" + workspace.getWorkspaceSlug(), change);
+        private UUID answered(Workspace workspace) {
+            var work = importWork(workspace, overlapUser, overlapUser).getFirst();
+            var person = accountRepository.findById(signedIn(overlapUser)).orElseThrow();
+            var practice = published.practiceInUse(work.workspaceId(), "answers");
+            return data.answered(data.onWork(workspace, person, practice, work), Instant.now(), ReviewAudience.PERSONAL)
+                    .getId();
         }
 
-        private void expectFinding(Workspace workspace, TenantData tenant) {
+        private void expectFinding(Workspace workspace, UUID review) {
             webTestClient
                     .get()
-                    .uri(
-                            "/workspaces/{slug}/practices/reviews/{key}/answers",
-                            workspace.getWorkspaceSlug(),
-                            tenant.reviewId())
+                    .uri("/workspaces/{slug}/practices/reviews/{key}/answers", workspace.getWorkspaceSlug(), review)
                     .headers(TestAuthUtils.withCurrentUser())
                     .exchange()
                     .expectStatus()
@@ -409,7 +414,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
                     .jsonPath("$.findings.length()")
                     .isEqualTo(1)
                     .jsonPath("$.findings[0].versionId")
-                    .isEqualTo(tenant.feedbackId().toString());
+                    .isEqualTo(BoardAnswerRows.findingVersionOf(review).toString());
         }
     }
 

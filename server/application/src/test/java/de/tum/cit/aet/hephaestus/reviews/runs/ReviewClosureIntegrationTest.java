@@ -337,11 +337,12 @@ class ReviewClosureIntegrationTest extends AbstractCheckAdmissionIntegrationTest
     @ValueSource(strings = {"COMPLETE", "PARTIAL"})
     void shouldWaitForTheSessionOfTheWorkWhenAReviewEndsWithSavedChecks(String status) {
         var scenario = data.scenario();
-        known(scenario.account());
+        long known = known(scenario.account());
         var check = data.check(scenario, CheckOutcome.NOT_MET, Instant.now(), ReviewStatus.RUNNING);
         long workspace = check.getWorkspaceId();
         var reviewId = check.getReviewId();
         var now = Instant.now();
+        data.storeNotMet(check, known);
         nameTheAuthorOfThePractice(workspace, reviewId);
         var settled = new ReviewCompletion(ReviewStatus.valueOf(status), null, now, now, true);
 
