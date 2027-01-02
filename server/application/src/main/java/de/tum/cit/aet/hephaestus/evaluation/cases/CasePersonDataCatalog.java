@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.runs.TrialLocks;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.CaseAbsorption;
 import java.util.List;
@@ -24,6 +25,7 @@ import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /** The saved cases of admins and the captured work in them. */
 @Component
@@ -37,6 +39,7 @@ import tools.jackson.databind.ObjectMapper;
     "case_expectation.changed_by"
 })
 public class CasePersonDataCatalog implements PersonDataCatalog, CaseAbsorption {
+    private final Expectations expectations;
     private final TrialLocks locks;
     private final ObjectProvider<CalibrationCleanup> calibration;
     private final JdbcTemplate jdbc;
@@ -45,6 +48,7 @@ public class CasePersonDataCatalog implements PersonDataCatalog, CaseAbsorption 
     private final RecordedScmWork recordedWork;
 
     public CasePersonDataCatalog(
+            Expectations expectations,
             TrialLocks locks,
             JdbcTemplate jdbc,
             NamedParameterJdbcTemplate namedJdbc,
@@ -52,6 +56,7 @@ public class CasePersonDataCatalog implements PersonDataCatalog, CaseAbsorption 
             RecordedScmWork recordedWork,
             ObjectProvider<CalibrationCleanup> calibration) {
         this.calibration = calibration;
+        this.expectations = expectations;
         this.locks = locks;
         this.jdbc = jdbc;
         this.namedJdbc = namedJdbc;
@@ -109,7 +114,27 @@ public class CasePersonDataCatalog implements PersonDataCatalog, CaseAbsorption 
 
         @Override
         public List<JsonNode> export(PersonDataSelection selection, PersonScope person) {
-            return exportMatchingScope(selection, person);
+            var rows = exportMatchingScope(selection, person);
+            var account = person.accountId();
+            if (account == null) return List.of();
+            var owned = rows.stream()
+                    .collect(Collectors.groupingBy(
+                            row -> row.path("workspace_id").asLong()));
+            owned.forEach((workspace, cases) -> {
+                var ids = cases.stream()
+                        .map(row -> UUID.fromString(row.path("id").asString()))
+                        .toList();
+                var answers = OrganizationJobs.workspace(workspace)
+                        .call(() -> expectations.authored(workspace, account, ids));
+                for (var row : cases) {
+                    var id = UUID.fromString(row.path("id").asString());
+                    if (row instanceof ObjectNode saved)
+                        saved.set(
+                                "expectations",
+                                CasePersonDataCatalog.this.mapper.valueToTree(answers.getOrDefault(id, List.of())));
+                }
+            });
+            return rows;
         }
 
         @Override

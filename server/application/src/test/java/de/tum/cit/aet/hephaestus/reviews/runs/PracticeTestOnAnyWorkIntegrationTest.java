@@ -421,15 +421,19 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
     void shouldExportAndEraseTheCaseWithItsOwner(
             @Autowired List<PersonDataCatalog> catalogs, @Autowired OwnerScope owners) throws Exception {
         var tried = tried(Kind.DOCUMENT);
-        var id = save(tried).caseRef();
+        var id = caseForAdoption(tried).id();
         var person = new PersonScope(tried.admin(), List.of(), List.of());
         var store = store(catalogs, "evaluation_case");
         transactions.run(() -> {
             owners.fromPrincipal(PersonActFixture.self(tried.admin()));
             var selection = store.select(person);
-            assertThat(store.export(selection, person))
-                    .singleElement()
-                    .satisfies(row -> assertThat(row.path("id").asString()).isEqualTo(id.toString()));
+            assertThat(store.export(selection, person)).singleElement().satisfies(row -> {
+                assertThat(row.path("id").asString()).isEqualTo(id.toString());
+                var answer = row.path("expectations").path(0);
+                assertThat(answer.path("expected").asString()).isEqualTo("MET");
+                assertThat(answer.path("why").asString()).isEqualTo("The decision is clear.");
+                assertThat(answer.propertyNames()).containsExactlyInAnyOrder("practiceVersionId", "expected", "why");
+            });
             assertThat(store.erase(selection, person)).isOne();
         });
         assertThat(storedCases(tried)).isZero();
