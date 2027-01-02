@@ -43,32 +43,6 @@ const feedbackLocations = [
 	"PRACTICE_PAGES",
 ] as const satisfies readonly FeedbackLocation[];
 
-export const PRACTICE_REVIEW_READS: ReadonlySet<string> = new Set([
-	"getReviewOverview",
-	"getReviewTabCounts",
-	"listReviews",
-	"getReview",
-	"getReviewReport",
-	"listReviewReportItems",
-	"listReviewReportProblems",
-	"listReviewChecks",
-	"getReviewCheck",
-	"listCheckMarks",
-	"listReviewProblems",
-	"getReviewProblem",
-	"listReviewFeedback",
-	"getReviewFeedback",
-	"listEvaluationTraceCalls",
-	"getEvaluationTraceCall",
-	"getEvaluationTraceLineage",
-	"getReviewQueue",
-	"getReviewTiming",
-	"countReviewFeedbackByLocation",
-	"countReviewFeedbackByReason",
-	"listReviewItems",
-	"getItemEvaluationTrace",
-]);
-
 /** The checks list's orderings: the shared time order, then "Most actionable first", which is its own. */
 export const RESULT_SORTS = [...TIME_ORDERS, "ACTIONABILITY"] as const;
 

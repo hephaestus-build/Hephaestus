@@ -5,7 +5,7 @@ import {
 	getReviewTabCountsQueryKey,
 	listReviewsQueryKey,
 } from "@/api/@tanstack/react-query.gen";
-import { PRACTICE_REVIEW_READS } from "@/areas/reviews/runs/admin/review-search";
+import { PRACTICE_REVIEW_READS } from "@/areas/reviews/runs/review-reads";
 import { feedbackPending, isActiveReview } from "@/domain/reviews/review-status-defs";
 import { useInvalidateOnSettle } from "@/lib/hooks/use-invalidate-on-settle";
 import { problemDetailOf } from "@/lib/problem-detail";

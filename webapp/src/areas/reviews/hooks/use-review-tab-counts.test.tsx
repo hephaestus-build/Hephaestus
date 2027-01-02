@@ -4,7 +4,7 @@ import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { PRACTICE_REVIEW_READS } from "@/areas/reviews/runs/admin/review-search";
+import { PRACTICE_REVIEW_READS } from "@/areas/reviews/runs/review-reads";
 import { server } from "@/mocks/server";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 import { apiPathOf } from "@/test/api-path";

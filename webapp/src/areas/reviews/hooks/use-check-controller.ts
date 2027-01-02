@@ -9,7 +9,7 @@ import {
 	removeCheckMarkMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { CheckLevelProps } from "@/areas/reviews/runs/admin/CheckLevel";
-import { PRACTICE_REVIEW_READS } from "@/areas/reviews/runs/admin/review-search";
+import { PRACTICE_REVIEW_READS } from "@/areas/reviews/runs/review-reads";
 import { CHECK_MARK_DEFS } from "@/areas/reviews/vocabulary/check-mark-defs";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
