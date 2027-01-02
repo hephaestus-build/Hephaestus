@@ -207,7 +207,7 @@ If the detail changes between calls, the server refuses the cursor. Discard the 
 
 ### Read a trial
 
-A trial result has a status, two reason codes, an outcome and a next step.
+A trial result has a status, reason codes, an outcome and a next step.
 The output schema of `try_practice` and `get_practice_trial` describes each value, so the client can explain a trial to you.
 
 - **Status.** `COMPLETE`, `PARTIAL`, `FAILED` and `CANCELLED` are final. While a trial is `QUEUED` or `RUNNING`, the client reads it again with `get_practice_trial`.
@@ -226,7 +226,11 @@ The output schema of `try_practice` and `get_practice_trial` describes each valu
   For a saved case from a repository, Hephaestus checks that the owner can still read the repository.
   A trial on a saved case reads the version of the work that the case holds, also after the work changed.
   If a person in the work changes their AI choice, save the case again before the next trial.
-- **Withheld detail.** For a live trial with an outcome, `detailWithheld` is `true` if the admin cannot open the work now or the source withholds access.
+- **Withheld detail.** When a trial has an outcome, the requester can still read it if access to the work ends.
+  The web app and the MCP client show why the details are missing.
+  The MCP client gets `detailWithheld` set to `true`.
+  If the work or the saved case is gone, `detailWithheldReason` is `SOURCE_REMOVED`.
+  If Hephaestus cannot confirm access, the reason is `ACCESS_REQUIRED`.
   For example, this happens while a Slack channel is paused or Slack refuses the token.
   An author can turn off the use of their Slack messages.
   After that choice or the start of person erasure, Hephaestus withholds details until it clears the affected report.
@@ -234,7 +238,7 @@ The output schema of `try_practice` and `get_practice_trial` describes each valu
   The client still gets the outcome, status and recorded reason codes.
   As with any trial that has an outcome, `nextStep` is `null`.
   Hephaestus omits the summary, explanation, `notRead`, problems and citations.
-  If a saved case is unavailable, the client cannot read the trial or its outcome.
+  The reason names neither the work nor its location.
 
 Use the result to improve the practice. It is no feedback for the person and no judgement of them.
 Your client sends what it reads to its own model provider, also text from the work.

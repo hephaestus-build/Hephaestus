@@ -966,3 +966,10 @@ An organization admin can turn Mentoring or Reviews off for every workspace.
 - No tool changes the switches of a connection or of the organization.
 
 `McpWriteToolsIntegrationTest` changes one switch and reads the other one unchanged.
+
+## Update — 2027-01-02: a test result outlives access to its source
+
+This replaces the rule of 23 December about a report after removal of the work.
+The report can quote work that the requester can no longer open.
+A stored report gives no right to read those words.
+[Read a trial](../admin/mcp-clients.mdx#read-a-trial) gives the rule for the web app, the MCP client and the account export.
