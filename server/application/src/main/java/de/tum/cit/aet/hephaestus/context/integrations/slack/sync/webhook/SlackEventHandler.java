@@ -18,7 +18,7 @@ public final class SlackEventHandler extends ProviderEventHandling<JsonNode> {
     }
 
     @FunctionalInterface
-    interface Handling {
+    public interface Handling {
         void handle(Receiver receiver, String teamId, JsonNode root, EventSteps attempt);
     }
 

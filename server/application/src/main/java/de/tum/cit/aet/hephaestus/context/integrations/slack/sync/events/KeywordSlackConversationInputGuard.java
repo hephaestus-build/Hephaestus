@@ -31,13 +31,13 @@ public class KeywordSlackConversationInputGuard implements SlackConversationInpu
     private static final List<String> HARASSMENT_CUES = List.of(
             "kill you", "kys", "i hate you", "you're worthless", "you are worthless", "shut up you", "stupid bot");
 
-    static final String SELF_HARM_RESPONSE =
+    public static final String SELF_HARM_RESPONSE =
             "It sounds like you may be going through something really hard. Hephaestus is not the right kind of help for "
                     + "this, and it is not a crisis service. Please reach out to someone who can support you right now. In "
                     + "many countries you can call or text a crisis line (for example 988 in the US/Canada), or contact your "
                     + "local emergency services. You deserve real support, and it’s okay to ask for it.";
 
-    static final String THREADING_RESPONSE =
+    public static final String THREADING_RESPONSE =
             "I reply where you ask. In a connected channel, start your question with @Hephaestus and I’ll answer in the thread.";
 
     private final OperatorStatementQuery operator;
