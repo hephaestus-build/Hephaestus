@@ -1,7 +1,5 @@
 import { type HistoryState, linkOptions } from "@tanstack/react-router";
 
-import { privacySettings, reviewKeywords, toolNames } from "@/domain/integrations/tool-navigation";
-
 /**
  * The sections of the settings dialog, in groups. Each id ends the address of its section, which
  * sign-in, emails and posted comments return to, so it stays when a label changes.
@@ -28,60 +26,72 @@ export const SETTINGS_LABELS = {
 
 export const FIRST_SETTINGS_SECTION = "account" satisfies SettingsSectionId;
 
-/** The settings that Search finds one by one. Each id is a fragment of its section's address. */
+/**
+ * The settings of each section, in their order. Each id is a fragment of its section's address, and it
+ * stays like the id of a section.
+ */
+const SECTION_SETTINGS = {
+	account: ["connected-accounts", "workspaces", "export", "delete-account"],
+	security: ["passkeys", "sessions"],
+	general: ["theme", "time-zone"],
+	notifications: ["email"],
+	ai: ["ai-choice", "practice-feedback", "browser-assistant"],
+	privacy: ["slack", "research", "operator"],
+} as const satisfies Record<SettingsSectionId, readonly string[]>;
+
+export type SettingId = (typeof SECTION_SETTINGS)[SettingsSectionId][number];
+
+/** Every setting with its section, in the order of the dialog. */
+export const SETTING_PLACES: readonly { id: SettingId; section: SettingsSectionId }[] =
+	SETTINGS_GROUPS.flat().flatMap((section) =>
+		SECTION_SETTINGS[section].map((id) => ({ id, section })),
+	);
+
+export interface SettingWords {
+	label: string;
+	/** Other words that find the setting. */
+	keywords: readonly string[];
+}
+
+/** The words of each setting that no tool declares. `app/settings` adds the words of the tools. */
 export const SETTINGS = {
 	"connected-accounts": {
-		section: "account",
 		label: "Connected accounts",
-		keywords: [...toolNames, "sign-in", "login", "password"],
+		keywords: ["sign-in", "login", "password"],
 	},
-	workspaces: { section: "account", label: "Workspaces", keywords: ["leave a workspace"] },
+	workspaces: { label: "Workspaces", keywords: ["leave a workspace"] },
 	export: {
-		section: "account",
 		label: "Export data",
 		keywords: ["your data", "download", "privacy", "GDPR"],
 	},
-	"delete-account": { section: "account", label: "Delete account", keywords: ["erase"] },
+	"delete-account": { label: "Delete account", keywords: ["erase"] },
 	passkeys: {
-		section: "security",
 		label: "Passkeys",
 		keywords: ["recovery codes", "two-factor", "password", "login"],
 	},
 	sessions: {
-		section: "security",
 		label: "Sessions",
 		keywords: ["devices", "sign out", "log out"],
 	},
 	theme: {
-		section: "general",
 		label: "Theme",
 		keywords: ["appearance", "color mode", "dark mode", "light mode"],
 	},
-	"time-zone": { section: "general", label: "Time zone", keywords: ["dates", "UTC"] },
-	email: { section: "notifications", label: "Email", keywords: ["e-mail", "mail", "alerts"] },
-	"ai-choice": { section: "ai", label: "AI choice", keywords: ["model", "cloud", "No AI"] },
+	"time-zone": { label: "Time zone", keywords: ["dates", "UTC"] },
+	email: { label: "Email", keywords: ["e-mail", "mail", "alerts"] },
+	"ai-choice": { label: "AI choice", keywords: ["model", "cloud", "No AI"] },
 	"practice-feedback": {
-		section: "ai",
 		label: "Comments on your work",
-		keywords: ["practice feedback", ...reviewKeywords],
+		keywords: ["practice feedback"],
 	},
-	"browser-assistant": { section: "ai", label: "Browser assistant", keywords: ["agent"] },
-	...privacySettings,
-	research: { section: "privacy", label: "Research", keywords: ["study", "consent"] },
-	operator: { section: "privacy", label: "This server", keywords: ["employer", "who runs it"] },
-} as const satisfies Record<
-	string,
-	{ section: SettingsSectionId; label: string; keywords: readonly string[] }
->;
+	"browser-assistant": { label: "Browser assistant", keywords: ["agent"] },
+	research: { label: "Research", keywords: ["study", "consent"] },
+	operator: { label: "This server", keywords: ["employer", "who runs it"] },
+} as const satisfies Partial<Record<SettingId, SettingWords>>;
 
-export type SettingId = keyof typeof SETTINGS;
-
-export function settingOf(fragment: string): SettingId | undefined {
-	return isSetting(fragment) ? fragment : undefined;
-}
-
-function isSetting(id: string): id is SettingId {
-	return Object.hasOwn(SETTINGS, id);
+/** The setting that a fragment names, and the section it is in. */
+export function settingPlace(fragment: string) {
+	return SETTING_PLACES.find(({ id }) => id === fragment);
 }
 
 export function isSettingsSection(id: string): id is SettingsSectionId {

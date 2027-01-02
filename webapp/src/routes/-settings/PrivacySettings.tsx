@@ -7,24 +7,24 @@ import type { SettingsPaneProps } from "./settings-pane";
 
 export function PrivacySettings({
 	returnTo,
-	hasSlack,
+	slackTitle,
 	hasResearch,
 }: SettingsPaneProps & {
-	/** This server connects Slack, or this account is connected to it. */
-	hasSlack: boolean;
+	/** Absent when this server does not connect Slack and this account is not connected to it. */
+	slackTitle: string | undefined;
 	/** This server runs research, and the person has answered its question. */
 	hasResearch: boolean;
 }) {
 	const { operatorStatement, research } = usePrivacySettings();
 	return (
 		<>
-			{hasSlack && <SlackSettings returnTo={returnTo} />}
+			{slackTitle !== undefined && <SlackSettings title={slackTitle} returnTo={returnTo} />}
 			{hasResearch && <ResearchSetting {...research} />}
 			<OperatorStatementSection {...operatorStatement} />
 		</>
 	);
 }
 
-function SlackSettings({ returnTo }: SettingsPaneProps) {
-	return <SlackPreferencesSection {...useSlackPreferences(returnTo)} />;
+function SlackSettings({ title, returnTo }: SettingsPaneProps & { title: string }) {
+	return <SlackPreferencesSection title={title} {...useSlackPreferences(returnTo)} />;
 }

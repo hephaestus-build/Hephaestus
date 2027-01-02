@@ -2,6 +2,7 @@ import { useLocation, useNavigate, useSearch } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { fn } from "storybook/test";
 
+import { searchableSettings } from "@/app/settings/searchable-settings";
 import { AccountProfile } from "@/areas/accounts/account/settings/AccountProfile";
 import { AiChoiceSection } from "@/areas/accounts/account/settings/AiChoiceSection";
 import { DeleteAccountSetting } from "@/areas/accounts/account/settings/DeleteAccountSetting";
@@ -23,10 +24,8 @@ import { SessionsSection } from "@/areas/accounts/sessions/SessionsSection";
 import type { MemberAiChoice } from "@/domain/accounts/member-ai-choice";
 import {
 	FIRST_SETTINGS_SECTION,
-	SETTINGS,
-	settingOf,
+	settingPlace,
 	settingsLink,
-	type SettingId,
 	type SettingsSectionId,
 	settingsViewOf,
 } from "@/domain/navigation/settings-pages";
@@ -41,9 +40,6 @@ import {
 import { ada } from "@/stories/activity-story-data";
 import { storySessions } from "@/stories/sessions-story-mock-data";
 import { Stateful } from "@/stories/stateful";
-
-/** Every setting that an account can have. */
-export const ALL_SETTINGS = Object.keys(SETTINGS).filter((id): id is SettingId => id in SETTINGS);
 
 /** Each section as it is once everything has loaded. */
 const PANES = {
@@ -223,6 +219,7 @@ const PANES = {
 	privacy: (
 		<>
 			<SlackPreferencesSection
+				title="Slack messages"
 				state={{ status: "ready", pending: false, onReload: fn() }}
 				workspaces={[
 					{
@@ -279,7 +276,7 @@ export interface SettingsExampleProps extends Partial<
  * `children` replaces what a section shows, such as for a failed read.
  */
 export function SettingsExample({
-	available = ALL_SETTINGS,
+	available = searchableSettings,
 	finalFocus,
 	onClose,
 	children,
@@ -290,7 +287,7 @@ export function SettingsExample({
 	const depth = state.settingsDepth ?? 0;
 	const view = requested ?? "menu";
 	const section = view === "menu" ? FIRST_SETTINGS_SECTION : view;
-	const target = settingOf(maskedLocation?.hash ?? hash);
+	const target = settingPlace(maskedLocation?.hash ?? hash)?.id;
 	return (
 		<SettingsDialog
 			open={requested !== undefined}

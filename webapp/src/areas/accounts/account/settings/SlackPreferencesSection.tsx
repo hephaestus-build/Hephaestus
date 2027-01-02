@@ -9,7 +9,6 @@ import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { providerGrammar } from "@/domain/items/grammar";
-import { SETTINGS } from "@/domain/navigation/settings-pages";
 import { hasText } from "@/lib/text";
 
 import {
@@ -23,6 +22,8 @@ import { SlackDirectMessagesField } from "./SlackDirectMessagesField";
 const SlackMark = providerGrammar({ kinds: [] }).source({ provider: "SLACK" }).mark;
 
 export interface SlackPreferencesSectionProps {
+	/** What Search calls these settings. */
+	title: string;
 	workspaces: WorkspaceSlackPreferences[];
 	isSlackLinked: boolean;
 	canConnectSlack: boolean;
@@ -53,6 +54,7 @@ const NO_WORKSPACES: ReadonlySet<string> = new Set();
 const NO_ERRORS: ReadonlyMap<string, unknown> = new Map();
 
 export function SlackPreferencesSection({
+	title,
 	workspaces,
 	isSlackLinked,
 	canConnectSlack,
@@ -146,7 +148,7 @@ export function SlackPreferencesSection({
 	return (
 		<SettingsGroup
 			id="slack"
-			title={SETTINGS.slack.label}
+			title={title}
 			description={
 				rows.length > 0 &&
 				"Hephaestus reviews what you write in monitored channels. It uses your messages in reviews and answers for you and for people who can read the thread in Hephaestus. A workspace admin must have access to the thread to try a practice on it and read the quoted messages."

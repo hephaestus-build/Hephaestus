@@ -6,12 +6,10 @@ import {
 	getConsentStatusOptions,
 } from "@/api/@tanstack/react-query.gen";
 import { useBrowserAssistantSetting } from "@/areas/accounts/privacy/hooks/use-browser-assistant-setting";
-import { SETTINGS, type SettingId } from "@/domain/navigation/settings-pages";
+import { SETTING_PLACES, type SettingId } from "@/domain/navigation/settings-pages";
 import { hasText } from "@/lib/text";
 
 import { useConnectedAccounts } from "@/areas/accounts/account/hooks/use-connected-accounts";
-
-const SETTING_IDS = Object.keys(SETTINGS).filter((id): id is SettingId => id in SETTINGS);
 
 /** The settings that apply to this account on this server. The others are neither shown nor found. */
 export function useAvailableSettings() {
@@ -45,8 +43,7 @@ export function useAvailableSettings() {
 		absent.add("browser-assistant");
 	}
 	return {
-		available: SETTING_IDS.filter((id) => !absent.has(id)),
-		hasSlack,
+		available: SETTING_PLACES.flatMap(({ id }) => (absent.has(id) ? [] : [id])),
 		hasResearch,
 		/** Setup is owed again, such as after a new research organisation. */
 		setupOwed: consent.data?.completed === false,

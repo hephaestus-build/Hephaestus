@@ -1,11 +1,15 @@
 import { matchSegments } from "@ui-sdk/core/text-match";
 import { describe, expect, it } from "vitest";
 
-import type { SettingId } from "@/domain/navigation/settings-pages";
+import { SETTINGS } from "@/domain/navigation/settings-pages";
 
-import { findMatch, findSettings } from "./find-settings";
+import { findMatch, findSettings, type SearchableSetting } from "./find-settings";
 
-const AVAILABLE: SettingId[] = ["connected-accounts", "export", "research"];
+const AVAILABLE: SearchableSetting[] = [
+	{ id: "connected-accounts", section: "account", ...SETTINGS["connected-accounts"] },
+	{ id: "export", section: "account", ...SETTINGS.export },
+	{ id: "research", section: "privacy", ...SETTINGS.research },
+];
 const labels = (query: string) => findSettings(query, AVAILABLE).map(({ label }) => label);
 
 describe("findSettings", () => {

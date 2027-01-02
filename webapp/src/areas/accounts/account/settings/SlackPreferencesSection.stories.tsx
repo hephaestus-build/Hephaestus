@@ -17,6 +17,7 @@ const meta = preview.meta({
 		layout: "centered",
 	},
 	args: {
+		title: "Slack messages",
 		state: { status: "ready", pending: false, onReload: fn() },
 		onConnectSlack: fn(),
 		onToggleChannelMessages: fn(),

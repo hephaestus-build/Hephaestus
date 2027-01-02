@@ -10,9 +10,6 @@ if (host === undefined) {
 /** The tool whose public site holds the repository of this project. */
 export const projectHost = host;
 
-/** These destinations have their own settings fragments in this app. */
-export { messagePrivacy as privacySettings } from "@/integrations/slack/navigation";
-
 export const toolNames = tools.map(({ name }) => name);
 export const connectionKeywords = tools.flatMap(({ name, connectionKeywords: aliases = [] }) => [
 	name,
@@ -31,4 +28,3 @@ export const memberships = new Intl.ListFormat("en-GB", { type: "disjunction" })
 		}),
 	),
 );
-export { teamNames } from "@/domain/items/team-noun";
