@@ -441,6 +441,12 @@ class OrganizationIsolationIntegrationTest extends RealAuthIntegrationTest {
             owner.update("INSERT INTO passkey_recovery_code(hash,account_id) VALUES (?,?)", "code-" + account, account);
         }
 
+        owner.update("""
+                INSERT INTO passkey_challenge(organization_id,id,expires_at,options_json,purpose,token_id)
+                SELECT id,gen_random_uuid(),now()+interval '1 minute','{}','SIGN_IN',gen_random_uuid()
+                FROM organization WHERE id IN (?,?)
+                """, first.id(), target);
+
         move(second, session, target, "moved.example.test").expectStatus().isForbidden();
         move(first, token, first.id(), "moved.example.test").expectStatus().isEqualTo(409);
         move(first, token, target, "third.example.test").expectStatus().isEqualTo(409);
@@ -461,6 +467,8 @@ class OrganizationIsolationIntegrationTest extends RealAuthIntegrationTest {
                 .containsExactly(admin.account());
         assertThat(owner.queryForList("SELECT account_id FROM passkey_recovery_code", Long.class))
                 .containsExactly(admin.account());
+        assertThat(owner.queryForList("SELECT organization_id FROM passkey_challenge", Long.class))
+                .containsExactly(first.id());
         var moved = new OrganizationContext(target, "new.second.example.test", false);
         get(second, session, "/user").expectStatus().isNotFound();
         get(moved, session, "/user").expectStatus().isUnauthorized();

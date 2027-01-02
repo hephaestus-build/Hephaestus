@@ -3,12 +3,12 @@ package de.tum.cit.aet.hephaestus.testconfig;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemEventService;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemImports;
 import de.tum.cit.aet.hephaestus.context.entities.items.item.Item;
 import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.context.queries.ItemEventService;
-import de.tum.cit.aet.hephaestus.context.queries.ItemImports;
 import de.tum.cit.aet.hephaestus.platform.security.SecretBinding;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
@@ -165,6 +165,11 @@ public final class WorkFixtures {
                 .param(workspaceId)
                 .query((row, index) -> new SlackApp(row.getObject(1, UUID.class), row.getLong(2), row.getString(3)))
                 .single();
+    }
+
+    /** An active connection, for a test whose module may not name one. */
+    public static long connectSlack(long workspaceId) {
+        return write(jdbc -> connectSlack(jdbc, workspaceId));
     }
 
     private static long connectSlack(JdbcClient jdbc, long workspaceId) {

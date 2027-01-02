@@ -10,7 +10,7 @@ import { workQuestion } from "@/areas/context/items/work-question";
 import { WorkIcon } from "@/components/icons/concept-icons";
 import { LevelLoading } from "@/components/patterns/status/LevelStates";
 import { DrawerBody } from "@/components/ui/drawer";
-import { typeOfReference, workTypeOfKey } from "@/domain/integrations/registry";
+import { typeOfReference, workTypeOfKind } from "@/domain/integrations/registry";
 import { itemLevel, type WorkLevel } from "@/domain/items/levels/level-kinds";
 import { LevelBody } from "@/domain/items/levels/LevelBody";
 import { ListLevelHeader } from "@/domain/items/levels/ListLevelHeader";
@@ -30,7 +30,7 @@ const WorkListBody = lazyRouteComponent(async () => import("./-WorkListBody"), "
  */
 export function listTitle(id: string) {
 	const { chart, query } = chartLevelOf(id);
-	const types = (query.type ?? []).flatMap((key) => workTypeOfKey(key)?.label ?? []);
+	const types = (query.type ?? []).flatMap((key) => workTypeOfKind(key)?.label ?? []);
 	if (types.length > 0) {
 		return types.join(", ");
 	}

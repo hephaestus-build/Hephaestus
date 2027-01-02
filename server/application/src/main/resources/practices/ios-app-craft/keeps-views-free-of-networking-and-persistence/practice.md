@@ -1,7 +1,7 @@
 ---
 format: hephaestus.practice/1
 name: Keep networking and persistence out of views
-kind: change
+kind: pull_request
 group: ios-app-craft
 reviewOn:
   events:

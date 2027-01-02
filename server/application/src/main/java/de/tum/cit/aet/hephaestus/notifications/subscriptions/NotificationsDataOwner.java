@@ -30,20 +30,13 @@ final class NotificationsDataOwner implements DataOwner {
     }
 
     @Override
-    public Map<String, Policy> stores() {
-        return local.policies();
+    public Map<String, Step> stores() {
+        return local.steps();
     }
 
     @Override
-    public Found find(Search search) {
-        return local.find(search);
-    }
-
-    @Override
-    public Result erase(Removal removal) {
-        if (!(removal instanceof EraseReferences account)) return local.erase(removal);
-        erasure.eraseAccount(account.accountId());
-        return new Done(0);
+    public void eraseReferences(long accountId) {
+        erasure.eraseAccount(accountId);
     }
 
     @Override

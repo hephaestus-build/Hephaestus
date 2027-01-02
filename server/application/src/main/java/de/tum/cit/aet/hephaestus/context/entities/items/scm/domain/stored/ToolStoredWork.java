@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * The issues, changes and reviews that one source-control tool stores. The caller checks the workspace, the connection
+ * The issues and changes that one source-control tool stores. The caller checks the workspace, the connection
  * and the reader. Every id is the id of a row, and a tool has no answer for the row of another tool. Deleted work is in
  * the answers, because only the caller knows what its absence means.
  */
@@ -34,7 +34,4 @@ public interface ToolStoredWork {
      * apart: a number that names an issue there never names a change.
      */
     Map<Integer, Long> changesNumbered(long repositoryId, Collection<Integer> numbers);
-
-    /** The reviews with these ids, in any state. */
-    List<StoredReview> reviews(Collection<Long> ids);
 }

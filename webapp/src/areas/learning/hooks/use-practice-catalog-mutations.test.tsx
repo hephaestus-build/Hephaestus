@@ -7,11 +7,9 @@ import {
 	deletePracticeGroupMutation,
 	deletePracticeMutation,
 	getPracticeQueryKey,
-	listAdoptablePracticesQueryKey,
 	listPracticeGroupsQueryKey,
 	listPracticesQueryKey,
 	movePracticeMutation,
-	previewGroupAdoptionQueryKey,
 	setPracticeStateMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type * as ReactQueryGen from "@/api/@tanstack/react-query.gen";
@@ -37,9 +35,6 @@ vi.mock("@/api/@tanstack/react-query.gen", async (importOriginal) => {
 const WORKSPACE = "acme";
 const queryKey = listPracticesQueryKey({ path: { workspaceSlug: WORKSPACE } });
 const groupsQueryKey = listPracticeGroupsQueryKey({ path: { workspaceSlug: WORKSPACE } });
-const adoptionCatalogQueryKey = listAdoptablePracticesQueryKey({
-	path: { workspaceSlug: WORKSPACE },
-});
 
 function switchingOff(slug: string) {
 	return (current: Practice[] = []) =>
@@ -200,7 +195,6 @@ describe("usePracticeCatalogMutations", () => {
 			practice("deleting", "quality", 0),
 			practice("elsewhere", "delivery", 0),
 		]);
-		client.setQueryData(adoptionCatalogQueryKey, []);
 		const deletion = deferred();
 		vi.mocked(deletePracticeMutation).mockReturnValue({
 			mutationFn: async () => deletion.promise,
@@ -220,7 +214,6 @@ describe("usePracticeCatalogMutations", () => {
 		expect(result.current.blockedMoveDestinationSlugs).toStrictEqual(new Set(["quality"]));
 		deletion.resolve();
 		await waitFor(() => expect(result.current.deletePractice.isSuccess).toBe(true));
-		expect(client.getQueryState(adoptionCatalogQueryKey)?.isInvalidated).toBe(true);
 	});
 
 	it("removes a deleting group from move destinations", async () => {
@@ -232,10 +225,6 @@ describe("usePracticeCatalogMutations", () => {
 			path: { workspaceSlug: WORKSPACE, practiceSlug: affected.slug },
 		});
 		client.setQueryData(affectedDetailKey, affected);
-		const groupPreviewKey = previewGroupAdoptionQueryKey({
-			path: { workspaceSlug: WORKSPACE, slug: "quality" },
-		});
-		client.setQueryData(groupPreviewKey, {});
 		const deletion = deferred();
 		vi.mocked(deletePracticeGroupMutation).mockReturnValue({
 			mutationFn: async () => deletion.promise,
@@ -256,7 +245,6 @@ describe("usePracticeCatalogMutations", () => {
 		);
 		deletion.resolve();
 		await waitFor(() => expect(result.current.deleteGroup.isSuccess).toBe(true));
-		expect(client.getQueryState(groupPreviewKey)?.isInvalidated).toBe(true);
 		expect(client.getQueryState(affectedDetailKey)?.isInvalidated).toBe(true);
 	});
 

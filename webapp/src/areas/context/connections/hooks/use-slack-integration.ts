@@ -29,7 +29,10 @@ import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-ref
 
 export function useSlackIntegration(
 	workspaceSlug: string,
-	{ connectionId: selectedId }: { connectionId?: number } = {},
+	{
+		connectionId: selectedId,
+		onSyncEnded,
+	}: { connectionId?: number; onSyncEnded: () => Promise<void> },
 ) {
 	const queryClient = useQueryClient();
 
@@ -56,6 +59,7 @@ export function useSlackIntegration(
 	const loadFailure = combineReadFailures([catalogQuery]);
 
 	const sync = useConnectionSync({
+		onSyncEnded,
 		workspaceSlug,
 		connectionId,
 		isConnectionActive,

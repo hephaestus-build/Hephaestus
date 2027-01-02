@@ -6,18 +6,19 @@ import type { WorkOption } from "@/domain/items/work-options";
  * end of "Hephaestus reviews your work when …".
  */
 const PHRASES: Record<string, (options: readonly WorkOption[]) => string> = {
-	"change.opened": (options) => `you open a ${itemKindNoun("change", 1, options)}`,
-	"change.ready_for_review": (options) =>
-		`you mark a ${itemKindNoun("change", 1, options)} ready for review`,
-	"change.new_version": (options) =>
-		`you push new commits to a ${itemKindNoun("change", 1, options)}`,
-	"change.merged": (options) => `a ${itemKindNoun("change", 1, options)} of yours is merged`,
-	"review.submitted": () => "you submit a review",
+	"pull_request.opened": (options) => `you open a ${itemKindNoun("pull_request", 1, options)}`,
+	"pull_request.ready_for_review": (options) =>
+		`you mark a ${itemKindNoun("pull_request", 1, options)} ready for review`,
+	"pull_request.new_version": (options) =>
+		`you push new commits to a ${itemKindNoun("pull_request", 1, options)}`,
+	"pull_request.merged": (options) =>
+		`a ${itemKindNoun("pull_request", 1, options)} of yours is merged`,
+	"pull_request.review_submitted": () => "you submit a review",
 	"issue.opened": () => "you open an issue",
 	"issue.new_version": () => "you update an issue",
 	"issue.closed": () => "an issue of yours is closed",
-	"conversation.settled": (options) =>
-		`a ${itemKindNoun("conversation", 1, options)} you took part in goes quiet`,
+	"thread.settled": (options) =>
+		`a ${itemKindNoun("thread", 1, options)} you took part in goes quiet`,
 	"document.published": () => "you publish a document",
 	"document.new_version": () => "you update a document",
 };
@@ -38,10 +39,8 @@ export function reviewEventPhrases(
 					options.flatMap((option) =>
 						option.events
 							.filter(
-								({ practiceEvent }) =>
-									option.practiceKind !== undefined &&
-									practiceEvent !== undefined &&
-									`${option.practiceKind}.${practiceEvent}` === event,
+								({ key }) =>
+									option.practiceKind !== undefined && `${option.practiceKind}.${key}` === event,
 							)
 							.map(({ label }) => label),
 					),

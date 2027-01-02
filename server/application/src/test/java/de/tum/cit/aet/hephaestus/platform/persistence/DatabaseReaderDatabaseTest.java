@@ -66,7 +66,7 @@ class DatabaseReaderDatabaseTest {
             statement.execute("""
                     INSERT INTO public.review_occasion (id,workspace_id,item_id,event_id,name,recorded_at,state,reason,decided_at,
                         retry_at,waiting_since,source_unavailable)
-                    VALUES ('%s',%d,%d,'%s','github.pull_request.opened',now(),'WAITING','QUIET_WINDOW',now(),
+                    VALUES ('%s',%d,%d,'%s','opened',now(),'WAITING','QUIET_WINDOW',now(),
                         '2026-01-02T00:05:00Z',now(),true)
                     """.formatted(JOB_ID, WORKSPACE, ITEM_ID, JOB_ID));
             // Model calls of the review job and of its practice script, which pass, and of a private conversation, a
@@ -113,7 +113,7 @@ class DatabaseReaderDatabaseTest {
                             'anthropic-messages', 'BEARER', 'sk-reader-secret', false, now())""");
             statement.execute("""
                     INSERT INTO public.practice (id, workspace_id, slug, kind, current_version_id)
-                    VALUES (11, %d, 'first', 'change', 111), (22, %d, 'second', 'change', 222)
+                    VALUES (11, %d, 'first', 'pull_request', 111), (22, %d, 'second', 'pull_request', 222)
                     """.formatted(WORKSPACE, WORKSPACE));
             statement.execute(
                     "UPDATE public.llm_usage_event SET practice_id=11 WHERE source_type='REVIEW_JOB' AND source_id='"
@@ -340,7 +340,7 @@ class DatabaseReaderDatabaseTest {
                 "SELECT count(*) FROM public.finding",
                 "SELECT count(*) FROM public.evidence",
                 "SELECT body FROM public.feedback",
-                "SELECT count(*) FROM public.learning_goal",
+                "SELECT count(*) FROM public.plan_goal",
                 "SELECT count(*) FROM public.account_export",
                 "SELECT count(*) FROM public.account",
             })

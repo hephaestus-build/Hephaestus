@@ -113,8 +113,7 @@ class WorkOverview {
                                             .map(counted -> count(
                                                     query,
                                                     counted,
-                                                    groups.get(types.key(counted.type()
-                                                                    .code()) + " " + counted.measure()),
+                                                    groups.get(counted.type().key() + " " + counted.measure()),
                                                     !activity.covers(tool)
                                                             ? Missing.UNAVAILABLE
                                                             : !complete
@@ -132,7 +131,7 @@ class WorkOverview {
                                             .toList(),
                                     types.ofTool(tool.path()).stream()
                                             .filter(WorkTypes.Type::stored)
-                                            .map(type -> types.key(type.code()))
+                                            .map(WorkTypes.Type::key)
                                             .sorted()
                                             .map(type -> open(workspaceId, act, query, type))
                                             .toList());
@@ -152,7 +151,7 @@ class WorkOverview {
             @Nullable WorkCountGroupDTO group,
             @Nullable Missing missing,
             boolean compared) {
-        var type = types.key(counted.type().code());
+        var type = counted.type().key();
         var from = query.day("from");
         boolean daily = query.days() <= DAYS;
         var starts = daily

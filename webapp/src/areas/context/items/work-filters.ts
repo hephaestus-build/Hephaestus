@@ -1,6 +1,6 @@
 import type { Tool, WorkType } from "@/api/types.gen";
 import type { FacetOption } from "@/components/patterns/results/FacetMultiSelect";
-import { workTypeOfKey } from "@/domain/integrations/registry";
+import { workTypeOfKind } from "@/domain/integrations/registry";
 import { ITEM_KIND } from "@/domain/items/item-kinds";
 import { capitalise } from "@/lib/text";
 
@@ -9,7 +9,7 @@ import { toolKey } from "./work-address";
 import { WORK_STATUSES } from "./work-question";
 
 export type WorkTypeTool = Pick<Tool, "key" | "name"> & {
-	types: readonly Pick<WorkType, "key" | "kind" | "name" | "statuses">[];
+	types: readonly Pick<WorkType, "kind" | "name" | "statuses">[];
 };
 
 export interface WorkFilterChoices {
@@ -49,7 +49,7 @@ export function workFilterChoices(
 		.filter(({ key }) => search.tool === undefined || search.tool.includes(toolKey(key)))
 		.flatMap((tool) =>
 			tool.types
-				.filter(({ key }) => workTypeOfKey(key) !== undefined)
+				.filter(({ kind }) => workTypeOfKind(kind) !== undefined)
 				.map((type) => ({
 					...type,
 					statuses: listedStatuses(type),
@@ -57,7 +57,7 @@ export function workFilterChoices(
 					label: capitalise(type.name.many),
 				})),
 		);
-	const chosen = offered.filter(({ key }) => search.type?.includes(key) === true);
+	const chosen = offered.filter(({ kind }) => search.type?.includes(kind) === true);
 	const shown = search.type === undefined ? offered : chosen;
 	// Only stored work has a status, and only it says who has which role.
 	const stored = shown.filter(({ statuses }) => statuses.length > 0);
@@ -66,10 +66,10 @@ export function workFilterChoices(
 	);
 	const [one, ...more] = shown;
 	return {
-		types: offered.map(({ key, kind, label, tool }) => ({
-			value: key,
+		types: offered.map(({ kind, label, tool }) => ({
+			value: kind,
 			// Two tools can have one word for a type, such as "Issues".
-			label: offered.some((other) => other.key !== key && other.label === label)
+			label: offered.some((other) => other.kind !== kind && other.label === label)
 				? `${label} (${tool.name})`
 				: label,
 			kind,

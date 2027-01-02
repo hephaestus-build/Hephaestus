@@ -3,7 +3,7 @@ import { useId } from "react";
 import type { PracticeVisual as PracticeVisualValue } from "@/api/types.gen";
 import { hasText } from "@/lib/text";
 
-import { PRACTICE_VISUAL_WIDTH, PracticeVisual } from "./PracticeVisual";
+import { PRACTICE_VISUAL_WIDTH, PracticeVisual } from "@/domain/learning/PracticeVisual";
 
 export interface PracticeFigureProps {
 	visual: PracticeVisualValue;

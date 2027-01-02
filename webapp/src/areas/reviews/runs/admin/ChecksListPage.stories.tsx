@@ -1,7 +1,7 @@
 import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import { STORY_GROUPS, STORY_PRACTICES } from "./story-scope-sources";
+import { STORY_GROUPS, STORY_PRACTICES } from "./story-scope-fixtures";
 
 import type { ReviewCheck } from "@/api/types.gen";
 import type { PagedListState } from "@/runtime/tanstack-query/infinite-list";

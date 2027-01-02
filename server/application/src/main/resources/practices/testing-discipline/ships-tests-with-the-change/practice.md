@@ -1,7 +1,7 @@
 ---
 format: hephaestus.practice/1
 name: Include tests with the change
-kind: change
+kind: pull_request
 group: testing-discipline
 reviewOn:
   events:

@@ -21,5 +21,12 @@ public interface TextErasure {
 
         /** Return the number of replacements. Repeat calls after interruption must be safe. */
         long replace(Request request, UnaryOperator<String> redact);
+
+        /**
+         * Clear the texts of the person that no step of the erasure names. This runs once, outside a transaction, after
+         * every workspace was searched. An earlier call would take the words that the search needs. Repeat calls must
+         * be safe.
+         */
+        default void clear(PersonScope person) {}
     }
 }

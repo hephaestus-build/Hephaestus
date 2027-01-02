@@ -5,7 +5,6 @@ import { LoadingRegion } from "@/components/ui/loading-region";
 import type { PanelState } from "@/lib/panel-state";
 
 import type { ProviderResourceCleanup } from "@/api/types.gen";
-import { needsManualTokenRevocation } from "@/areas/context/connections/lib/settings";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -22,6 +21,7 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
+import { setupByProvider } from "@/domain/integrations/setup";
 import { toolSource } from "@/domain/integrations/tools";
 import { SourceLabel } from "@/domain/items/SourceLabel";
 
@@ -50,25 +50,15 @@ const STATE_COPY: Record<ProviderResourceCleanup["state"], string> = {
 		"Hephaestus cannot verify removal with the available credentials. An instance admin must check at the provider.",
 };
 
-const REVOKE_IN_GITLAB =
-	"First check that no workspace uses this token. Then open the group or project of the token in GitLab, go to Settings → Access tokens and revoke it there.";
-
-const ACCESS_TOKEN_COPY: Record<ProviderResourceCleanup["state"], string> = {
-	REGISTERING: STATE_COPY.REGISTERING,
-	PENDING:
-		"This token still works. Hephaestus revokes it once no webhook removal needs it, and not during recovery.",
-	CHECKING: "Hephaestus is asking GitLab whether this token still works.",
-	DISPATCHING: "Hephaestus asked GitLab to revoke this token and waits for the answer.",
-	AWAITING_CONFIRMATION: `GitLab has not confirmed that this token is revoked, so it can still work. ${REVOKE_IN_GITLAB}`,
-	CONFIRMATION_REQUIRED: `GitLab has not confirmed that this token is revoked, so it can still work. ${REVOKE_IN_GITLAB}`,
-	NEEDS_AUTHORIZATION: `Hephaestus could not revoke this token, so it can still work. ${REVOKE_IN_GITLAB}`,
-};
-
-/** A GitLab token is one that a person made, and not one that an app of Hephaestus got. */
 function wordsOf({ kind, resourceType, state }: ProviderResourceCleanup) {
-	return needsManualTokenRevocation(kind, resourceType)
-		? { label: "Access token", state: ACCESS_TOKEN_COPY[state] }
-		: { label: RESOURCE_LABELS[resourceType], state: STATE_COPY[state] };
+	const manual = setupByProvider.get(kind)?.manualTokenRevocation;
+	if (manual?.resourceType === resourceType) {
+		return {
+			label: "Access token",
+			state: state === "REGISTERING" ? STATE_COPY.REGISTERING : manual.states[state],
+		};
+	}
+	return { label: RESOURCE_LABELS[resourceType], state: STATE_COPY[state] };
 }
 
 /** Why a removal has no release button here. */

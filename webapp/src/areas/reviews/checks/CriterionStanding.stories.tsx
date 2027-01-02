@@ -5,12 +5,10 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { CheckRecord } from "./CheckRecord";
 import { CriterionStanding } from "./CriterionStanding";
-import { FindingRecord } from "./FindingRecord";
 import {
 	answered,
 	CATEGORY,
 	COMMENT,
-	commentEvidence,
 	DECISION,
 	PULL_REQUEST,
 	RUBRIC,
@@ -149,16 +147,7 @@ export const WithTheChecksBehindIt = meta.story({
 						time={time}
 						question={RUBRIC.question}
 						result={answered("rubric", clear)}
-						findings={
-							<FindingRecord
-								kind="POSITIVE"
-								headingLevel={5}
-								claim="Your comment on the cache names the change and the reason for it."
-								basis="the practice Clear review comments"
-								answers={[{ question: RUBRIC.question, answer: clear.label }]}
-								evidence={commentEvidence}
-							/>
-						}
+						findings={<p className="text-xs">Finding: Your comment names the change.</p>}
 					/>
 				</SubjectChecks>
 				<SubjectChecks subject={subject} headingLevel={4}>
@@ -173,8 +162,8 @@ export const WithTheChecksBehindIt = meta.story({
 		),
 	},
 	play: async ({ canvas }) => {
-		// Two pieces of work, and the Finding of the first.
-		await expect(canvas.getAllByRole("article")).toHaveLength(3);
+		await expect(canvas.getAllByRole("article")).toHaveLength(2);
+		await expect(canvas.getByText("Finding: Your comment names the change.")).toBeVisible();
 		await expect(
 			canvas.getByText("Partly clear", { selector: "[data-slot=badge] *" }),
 		).toBeVisible();

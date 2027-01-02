@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items;
 
 import static de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind.GITLAB_MERGE_REQUEST;
-import static de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind.GITLAB_WORK_ITEM;
+import static de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind.GITLAB_PROJECT;
 
 import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
@@ -9,20 +9,17 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads.ItemAccess;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads.Snapshot;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.Location;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartList;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncRun;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmReviewHold;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmToolPause;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.workurl.ReviewedWorkUrls;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryKey;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Source;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkRead;
 import de.tum.cit.aet.hephaestus.context.evidence.capture.CapturedReferences;
@@ -31,13 +28,10 @@ import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitCommits;
 import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitFiles;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabNotes;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabWorkRequests;
-import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabSelection.Scope;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabSelection.Work;
-import de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.jobs.status.GitLabIntegrationSyncRunner;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.net.URI;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -45,6 +39,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
@@ -56,75 +51,12 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true")
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class GitLabRead implements WorkRead<Void, Void, Scope>, ItemParts<Scope> {
+class GitLabRead implements WorkRead<GitLabScope>, ItemParts<GitLabScope> {
     private static final Pattern PATH = Pattern.compile(
             "/([A-Za-z0-9_-][A-Za-z0-9._-]*(?:/[A-Za-z0-9_-][A-Za-z0-9._-]*)+)/-/(merge_requests|issues)/([1-9][0-9]{0,8})");
     /** The key of the one text of an item. */
     private static final String TEXT = "text";
 
-    private static final Map<String, Kind> KINDS = Map.of(
-            GITLAB_MERGE_REQUEST,
-                    new Kind(
-                            "change",
-                            "Open the merge request for its title and state, its text, or search the changed files.",
-                            "Search by title, project or !number.",
-                            Map.of(
-                                    PartType.TEXT,
-                                    Declared.text("The description").own(),
-                                    PartType.CHANGED_FILE,
-                                    new Declared(
-                                            "One changed file with its patch from base to head, by its path. An empty search lists the changed files.",
-                                            Set.of(Location.Form.LINES, Location.Form.TEXT),
-                                            false,
-                                            false),
-                                    PartType.COMMIT,
-                                    Declared.text("One commit from base to head, by its SHA"),
-                                    PartType.FILE,
-                                    new Declared(
-                                            "One file at the head commit, by its path. Search the files to find one.",
-                                            Set.of(Location.Form.LINES, Location.Form.TEXT),
-                                            false,
-                                            false),
-                                    PartType.REVIEW,
-                                    Declared.text("One review decision of a person, in submission order")
-                                            .own()
-                                            .written(),
-                                    PartType.COMMENT,
-                                    Declared.text("One note of a discussion")
-                                            .own()
-                                            .written(),
-                                    PartType.CI_JOB,
-                                    Declared.text(
-                                                    "One job of the head pipeline with its failed tests. The answer for all of them has the tested commit and the state of the pipeline")
-                                            .own()),
-                            Map.of(
-                                    "closes",
-                                    "Issues this merge request closes",
-                                    "mentions",
-                                    "Follow references in the title and description"),
-                            List.of("Comments", "Reviews", "Commits", "Files")),
-            GITLAB_WORK_ITEM,
-                    new Kind(
-                            "issue",
-                            "Open the issue or follow its closing merge requests.",
-                            "Search by title, project or #number.",
-                            Map.of(
-                                    PartType.TEXT,
-                                    Declared.text("The description"),
-                                    PartType.COMMENT,
-                                    Declared.text("One note of the issue").own().written()),
-                            Map.of(
-                                    "closes",
-                                    "Merge requests that close this issue",
-                                    "parent",
-                                    "Parent issue or child issues",
-                                    "blocks",
-                                    "Issues this issue blocks or depends on",
-                                    "related",
-                                    "Related issues",
-                                    "mentions",
-                                    "Follow references in the title and description"),
-                            List.of("Comments")));
     /** What only a reader of the files of the project can open. */
     private static final Set<PartType> NEEDS_FILES =
             Set.of(PartType.COMMIT, PartType.FILE, PartType.REVIEW, PartType.CHANGED_FILE, PartType.CI_JOB);
@@ -146,12 +78,10 @@ class GitLabRead implements WorkRead<Void, Void, Scope>, ItemParts<Scope> {
     private final GitChanges changes;
     private final GitLabChecks checks;
     private final GitLabDiscussionReads discussion;
-    private final GitLabIntegrationSyncRunner sync;
 
     private final ScmItemService pins;
     private final ScmItemSourceAccess permissions;
     private final ScmReviewHold holds;
-    private final ScmToolPause pauses;
 
     @Override
     public ScmItemService pins() {
@@ -169,18 +99,13 @@ class GitLabRead implements WorkRead<Void, Void, Scope>, ItemParts<Scope> {
     }
 
     @Override
-    public boolean paused(ItemRef item) {
-        return pauses.paused(item);
-    }
-
-    @Override
-    public ItemParts<Scope> parts() {
+    public ItemParts<GitLabScope> parts() {
         return this;
     }
 
     @Override
     public Map<String, Kind> kinds() {
-        return KINDS;
+        return GitLabManifest.KINDS;
     }
 
     @Override
@@ -194,7 +119,7 @@ class GitLabRead implements WorkRead<Void, Void, Scope>, ItemParts<Scope> {
                 || revision.state() == null
                 || revision.locked()
                 || revision.updated() == null) return Optional.empty();
-        var state = revision.draft() ? "draft" : revision.state();
+        var state = Boolean.TRUE.equals(revision.draft()) ? "draft" : revision.state();
         var conversation = new CanonicalDigest().add(revision.updated().toString());
         if (thread.isPresent()) {
             var discussion = client.send(GitLabNotes.DISCUSSIONS, subject).stream()
@@ -217,8 +142,8 @@ class GitLabRead implements WorkRead<Void, Void, Scope>, ItemParts<Scope> {
                         state));
     }
 
-    private Optional<Work> selected(ItemAccess<Scope> access, Address address) {
-        var kind = KINDS.get(address.kind());
+    private Optional<Work> selected(ItemAccess<GitLabScope> access, Address address) {
+        var kind = GitLabManifest.KINDS.get(address.kind());
         var type = address.partType().orElse(null);
         if (kind == null
                 || (type != null && !kind.parts().containsKey(type))
@@ -234,14 +159,24 @@ class GitLabRead implements WorkRead<Void, Void, Scope>, ItemParts<Scope> {
     }
 
     @Override
-    public boolean visibleToReadersOf(ItemAccess<Scope> access, Address destination, Address target) {
-        return selected(access, destination)
-                .filter(root -> selection.visibleToProjectReaders(access, root.repositoryId(), target))
+    public boolean visibleToReadersOf(ItemAccess<GitLabScope> access, Address destination, Address target) {
+        var home = selected(access, destination).map(Work::repositoryId);
+        if (GITLAB_PROJECT.equals(target.kind()))
+            return home.isPresent()
+                    && project(access, target)
+                            .map(GitLabSelection.Root::projectId)
+                            .equals(home);
+        return home.filter(project -> selection.visibleToProjectReaders(access, project, target))
                 .isPresent();
     }
 
     @Override
-    public Optional<String> visibility(ItemAccess<Scope> access, Address address) {
+    public Optional<String> visibility(ItemAccess<GitLabScope> access, Address address) {
+        if (GITLAB_PROJECT.equals(address.kind()))
+            return project(access, address).map(root -> {
+                CapturedReferences.repository(root.projectId());
+                return "gitlab:" + root.projectId() + ":repository";
+            });
         return selected(access, address).map(row -> {
             CapturedReferences.repository(row.repositoryId());
             return "gitlab:" + row.repositoryId() + ":"
@@ -250,7 +185,7 @@ class GitLabRead implements WorkRead<Void, Void, Scope>, ItemParts<Scope> {
     }
 
     @Override
-    public boolean restricted(ItemAccess<Scope> access, Address address) {
+    public boolean restricted(ItemAccess<GitLabScope> access, Address address) {
         return address.is(PartType.CI_JOB) && access.parameters().internalChecks();
     }
 
@@ -258,7 +193,7 @@ class GitLabRead implements WorkRead<Void, Void, Scope>, ItemParts<Scope> {
      * The item with its fields and people. The version is that of the item: the head commit of a merge request.
      */
     private static ItemContent root(Work row) {
-        return new ItemContent(row.id(), row.version(), fields(row), people(row), Map.of());
+        return new ItemContent(row.id(), row.version(), fields(row), row.people(), Map.of());
     }
 
     private static Map<String, String> fields(Work row) {
@@ -274,19 +209,31 @@ class GitLabRead implements WorkRead<Void, Void, Scope>, ItemParts<Scope> {
         }
         if (GITLAB_MERGE_REQUEST.equals(row.kind())) {
             fields.put("head", row.version());
+            if (row.draft() != null) fields.put("draft", row.draft().toString());
             if (row.base() != null) fields.put("base", row.base());
         }
         return fields;
     }
 
-    private static List<ItemContent.Person> people(Work row) {
-        var people = new ArrayList<ItemContent.Person>();
-        for (var author : row.writers()) {
-            people.add(new ItemContent.Person(ItemContent.Person.AUTHOR, author, null));
-            if (row.mergedAt() != null && Boolean.TRUE.equals(row.mergedByAuthor()))
-                people.add(new ItemContent.Person(ItemContent.Person.MERGED_BY, author, null));
-        }
-        return people;
+    private Optional<GitLabSelection.Root> project(ItemAccess<GitLabScope> access, Address address) {
+        return address.partType().isPresent() ? Optional.empty() : selection.root(access, address.item());
+    }
+
+    /** The facts count the work that this reader can open. So the version is a digest of the fields. */
+    private Answer project(ItemAccess<GitLabScope> access, GitLabSelection.Root root, Address address) {
+        var scope = access.parameters();
+        var allowed = scope.system()
+                ? selection.openToProjectReaders(
+                        new Receiver(scope.workspaceId(), scope.connectionId()), root.projectId())
+                : scope.features().getOrDefault(new Source(scope.connectionId(), root.projectId()), Set.of());
+        var fields = new TreeMap<>(selection.repositoryFacts(access, Long.parseLong(root.id()), allowed));
+        fields.put("name", root.path());
+        var digest = new CanonicalDigest();
+        fields.forEach((name, value) -> digest.add(name).add(value));
+        var version = digest.hex();
+        if (address.version().filter(asked -> !asked.equals(version)).isPresent()) return Gap.UNAVAILABLE;
+        return new Content(
+                new ItemContent(root.id(), version, fields, List.of(), Map.of()), Set.of(), Optional.empty());
     }
 
     /** The fields change while the head commit stays. So the answer names their version. */
@@ -295,7 +242,7 @@ class GitLabRead implements WorkRead<Void, Void, Scope>, ItemParts<Scope> {
                 .filter(version -> !version.equals(row.version()) && !version.equals(row.updated()))
                 .isPresent()) return Gap.UNAVAILABLE;
         return new Content(
-                new ItemContent(row.id(), row.updated(), fields(row), people(row), Map.of()),
+                new ItemContent(row.id(), row.updated(), fields(row), row.people(), Map.of()),
                 row.writers(),
                 Optional.empty());
     }
@@ -308,19 +255,23 @@ class GitLabRead implements WorkRead<Void, Void, Scope>, ItemParts<Scope> {
     }
 
     @Override
-    public Optional<Messages> messages(ItemAccess<Scope> access, Address address) {
+    public Optional<Messages> messages(ItemAccess<GitLabScope> access, Address address) {
         return selected(access, address).flatMap(row -> discussion.messages(row, address));
     }
 
     @Override
-    public ImageRead image(ItemAccess<Scope> access, Address address) {
+    public ImageRead image(ItemAccess<GitLabScope> access, Address address) {
         if (!address.is(PartType.FILE)) return Gap.UNSUPPORTED;
         var row = selected(access, address).orElse(null);
         return row == null ? Gap.REFUSED : files.image(tree(row), address);
     }
 
     @Override
-    public Answer open(ItemAccess<Scope> access, Address address) {
+    public Answer open(ItemAccess<GitLabScope> access, Address address) {
+        if (GITLAB_PROJECT.equals(address.kind()))
+            return project(access, address)
+                    .map(root -> project(access, root, address))
+                    .orElse(Gap.REFUSED);
         var row = selected(access, address).orElse(null);
         if (row == null) return Gap.REFUSED;
         var type = address.partType().orElse(null);
@@ -329,7 +280,7 @@ class GitLabRead implements WorkRead<Void, Void, Scope>, ItemParts<Scope> {
             case COMMIT -> commits.open(range(row), address);
             case FILE -> files.open(tree(row), address);
             case REVIEW -> selection.reviews(row).open(address);
-            case COMMENT -> discussion.open(row, address);
+            case COMMENT, THREAD -> discussion.open(row, address);
             case CI_JOB -> checks.open(row, access.parameters().origin(), address);
             case CHANGED_FILE -> changes.open(row.change(), address);
             case TEXT -> text(row).open(address, Optional.of(row.updated()));
@@ -338,29 +289,30 @@ class GitLabRead implements WorkRead<Void, Void, Scope>, ItemParts<Scope> {
     }
 
     @Override
-    public List<ItemContent> list(ItemAccess<Scope> access, int offset, int limit) {
+    public List<ItemContent> list(ItemAccess<GitLabScope> access, int offset, int limit) {
         return selection.list(access, offset, limit).stream()
                 .map(GitLabRead::root)
                 .toList();
     }
 
     @Override
-    public long count(ItemAccess<Scope> access) {
+    public long count(ItemAccess<GitLabScope> access) {
         return selection.count(access);
     }
 
     @Override
-    public Optional<ItemContent> get(ItemAccess<Scope> access, String id) {
+    public Optional<ItemContent> get(ItemAccess<GitLabScope> access, String id) {
         return selection.one(access, id, false).map(GitLabRead::root);
     }
 
     @Override
-    public Optional<ItemContent> evidence(ItemAccess<Scope> access, Snapshot snapshot) {
+    public Optional<ItemContent> evidence(ItemAccess<GitLabScope> access, Snapshot snapshot) {
         return get(access, snapshot.item()).filter(value -> value.version().equals(snapshot.evidenceVersion()));
     }
 
     @Override
-    public Matches find(List<ItemAccess<Scope>> grants, Find find) {
+    public Matches find(List<ItemAccess<GitLabScope>> grants, Find find) {
+        if (GITLAB_PROJECT.equals(find.kind())) return Matches.gap(Gap.UNSUPPORTED);
         var page = find.page();
         var rows = selection.find(grants, find);
         return new Matches(
@@ -381,7 +333,7 @@ class GitLabRead implements WorkRead<Void, Void, Scope>, ItemParts<Scope> {
     }
 
     @Override
-    public Candidates query(ItemAccess<Scope> access, Query query) {
+    public Candidates query(ItemAccess<GitLabScope> access, Query query) {
         if (query instanceof Find find) {
             var result = find(List.of(access), find);
             return new Candidates(
@@ -401,7 +353,7 @@ class GitLabRead implements WorkRead<Void, Void, Scope>, ItemParts<Scope> {
             case COMMIT -> commits.search(range(row), search);
             case FILE -> files.search(tree(row), search);
             case REVIEW -> selection.reviews(row).search(search);
-            case COMMENT -> discussion.search(row, search);
+            case COMMENT, THREAD -> discussion.search(row, search);
             case CI_JOB -> checks.search(row, access.parameters().origin(), search);
             case CHANGED_FILE -> changes.search(row.change(), search);
             case TEXT -> text(row).search(search, Optional.of(row.updated()));
@@ -435,7 +387,7 @@ class GitLabRead implements WorkRead<Void, Void, Scope>, ItemParts<Scope> {
     }
 
     @Override
-    public Optional<Address> parse(ItemAccess<Scope> access, URI origin, URI link) {
+    public Optional<Address> parse(ItemAccess<GitLabScope> access, URI origin, URI link) {
         return ReviewedWorkUrls.page(origin, link)
                 .flatMap(GitLabManifest::workAddress)
                 .flatMap(work -> selection.byNumber(
@@ -447,36 +399,11 @@ class GitLabRead implements WorkRead<Void, Void, Scope>, ItemParts<Scope> {
     }
 
     @Override
-    public URI link(ItemAccess<Scope> access, URI origin, Address target) {
+    public URI link(ItemAccess<GitLabScope> access, URI origin, Address target) {
         var row = selected(access, target).orElseThrow(SecurityException::new);
         String path = "/" + row.path() + (row.kind().equals(GITLAB_MERGE_REQUEST) ? "/-/merge_requests/" : "/-/issues/")
                 + row.iid();
         if (!PATH.matcher(path).matches()) throw new SecurityException("Invalid GitLab link");
         return origin.resolve(path);
-    }
-
-    @Override
-    public String schedule() {
-        return sync.schedule();
-    }
-
-    @Override
-    public boolean sourcesWait(Receiver receiver) {
-        return sync.sourcesWait(receiver);
-    }
-
-    @Override
-    public boolean initialOnResume() {
-        return sync.initialOnResume();
-    }
-
-    @Override
-    public boolean supportsBackfill() {
-        return sync.supportsBackfill();
-    }
-
-    @Override
-    public void sync(SyncRun<Void, Void> run) {
-        sync.sync(run);
     }
 }

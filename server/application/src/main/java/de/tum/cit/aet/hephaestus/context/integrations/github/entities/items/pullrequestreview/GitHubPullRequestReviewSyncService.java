@@ -7,8 +7,6 @@ import static de.tum.cit.aet.hephaestus.platform.telemetry.logging.LoggingUtils.
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.context.connections.contract.Connection.Grant;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ListRead.Incomplete;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ListRead.Stop;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ListRead.Whole;
@@ -27,6 +25,8 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pull
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreview.dto.GitHubPullRequestReviewEventDTO.GitHubReviewDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRunLostException;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWrites;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWrites.SourceGrant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -74,8 +74,8 @@ public class GitHubPullRequestReviewSyncService {
     }
 
     /** Reads all reviews of a pull request from the first page. */
-    public SyncResult syncForPullRequest(Long scopeId, PullRequest pullRequest) {
-        return syncRemainingReviews(scopeId, pullRequest, null);
+    public SyncResult syncForPullRequest(Long scopeId, PullRequest pullRequest, ReviewRead reviews) {
+        return syncRemainingReviews(scopeId, pullRequest, null, reviews);
     }
 
     /**
@@ -88,9 +88,11 @@ public class GitHubPullRequestReviewSyncService {
      * @param scopeId  the scope ID for authentication
      * @param pullRequest  the pull request to sync reviews for
      * @param startCursor  the cursor to start from (null to fetch all reviews)
+     * @param reviews coverage of the review decisions, including the first page when it was embedded
      * @return the reviews synced, and whether the read reached the end of them
      */
-    public SyncResult syncRemainingReviews(Long scopeId, PullRequest pullRequest, @Nullable String startCursor) {
+    public SyncResult syncRemainingReviews(
+            Long scopeId, PullRequest pullRequest, @Nullable String startCursor, ReviewRead reviews) {
         if (pullRequest == null || pullRequest.getRepository() == null) {
             log.warn(
                     "Skipped review sync: reason=prOrRepositoryNull, prId={}",
@@ -135,8 +137,12 @@ public class GitHubPullRequestReviewSyncService {
                     pullRequest.getNumber());
             if (count < 0) return Stop.FAILED;
             stored.addAndGet(count);
+            reviews.page(page.total());
+            for (var review : page.items())
+                reviews.stored(review.getId(), count == page.items().size() && review.getState() != null);
             return throttled;
         });
+        if (stop == null) reviews.finish();
         if (stop == Stop.NOT_VISIBLE && startCursor == null) return SyncResult.abortedError(stored.get());
         if (stop == null || stop == Stop.HIDDEN_ENTRY) stop = commentsCut.get();
         log.debug(

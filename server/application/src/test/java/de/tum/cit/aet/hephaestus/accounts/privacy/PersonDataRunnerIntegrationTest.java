@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataStoreReceipt;
 import de.tum.cit.aet.hephaestus.platform.privacy.PostgresPersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.AdministratorWorkspaceHold;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureNotice;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureReplyOutcome;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
@@ -686,7 +687,8 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
                 mock(PrivacyJournal.class),
                 mock(PrivacyJournalShipping.class),
                 replyDeletions,
-                textErasure);
+                textErasure,
+                mock(ErasureNotice.class));
     }
 
     /** A step that deletes its rows, which the test keeps in memory. */

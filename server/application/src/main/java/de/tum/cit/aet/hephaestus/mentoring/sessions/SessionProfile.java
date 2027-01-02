@@ -6,12 +6,15 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingT
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingUse;
+import de.tum.cit.aet.hephaestus.plans.goals.GoalDTO;
+import de.tum.cit.aet.hephaestus.plans.goals.Goals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.StorableText;
 import de.tum.cit.aet.hephaestus.profile.ProfileDTO;
 import de.tum.cit.aet.hephaestus.profile.Profiles;
 import java.time.Clock;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
@@ -22,18 +25,20 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
-/** The person's profile as Hephaestus reads it, and the changes that the person asked Hephaestus for. */
+/** The goals and the profile of the person as the Mentor reads them, and the changes that the person asked it for. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class SessionProfile {
+    private final Goals goals;
     private final Profiles profiles;
     private final Members members;
     private final Clock clock;
     private final ConversationAddress conversation;
 
     JsonNode read(long workspace, long account) {
-        return shape(profiles.forSession(workspace, account)).put("app", conversation.of(workspace));
+        return shape(goals.forSession(workspace, account), profiles.forSession(account))
+                .put("app", conversation.of(workspace));
     }
 
     JsonNode change(long workspace, long account, String key, JsonNode change) {
@@ -41,7 +46,7 @@ class SessionProfile {
             case "goal" -> {
                 var goal = change.path("goal");
                 var id = goal.has("id") ? UUID.fromString(text(goal, "id")) : null;
-                profiles.saveGoalFromSession(workspace, account, id, key, text(goal, "words"), text(goal, "state"));
+                goals.saveFromSession(workspace, account, id, key, text(goal, "words"), text(goal, "state"));
             }
             case "preference" -> {
                 var preference = change.path("preference");
@@ -89,10 +94,10 @@ class SessionProfile {
         return value.asString();
     }
 
-    private static ObjectNode shape(ProfileDTO profile) {
+    private static ObjectNode shape(List<GoalDTO> own, ProfileDTO profile) {
         var result = JsonNodeFactory.instance.objectNode();
         var goals = result.putArray("goals");
-        for (var goal : profile.goals())
+        for (var goal : own)
             goals.addObject()
                     .put("id", goal.id().toString())
                     .put("words", goal.words())

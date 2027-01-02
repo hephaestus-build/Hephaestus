@@ -33,7 +33,6 @@ const choice = {
 };
 export function EmailPreferencesSection({ state }: EmailPreferencesSectionProps) {
 	const showSpinner = usePendingSpinner(state.status === "ready" && state.pending);
-	const busy = state.status === "ready" && (state.pending || showSpinner);
 	const canSend = state.status === "ready" && state.preferences.deliveryConfigured;
 	let description: string | undefined;
 	if (state.status === "ready" && !canSend) {
@@ -83,14 +82,13 @@ export function EmailPreferencesSection({ state }: EmailPreferencesSectionProps)
 					label={choice.label}
 					description={choice.description}
 					checked={state.preferences.workspaceAlerts}
-					onChange={(checked) => {
-						if (!busy) {
-							state.onChange({ workspaceAlerts: checked });
-						}
-					}}
-					loading={state.pending}
+					onChange={(checked) => state.onChange({ workspaceAlerts: checked })}
+					// A disabled switch would lose the keyboard focus while the choice is saved.
+					pending={state.pending || showSpinner}
 					disabled={
-						busy || (!state.preferences.emailAvailable && !state.preferences.workspaceAlerts)
+						!state.pending &&
+						!state.preferences.emailAvailable &&
+						!state.preferences.workspaceAlerts
 					}
 					data-agent-confirm={choice.confirm}
 				/>

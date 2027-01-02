@@ -141,7 +141,6 @@ export const reviewIds: Readonly<Record<string, string>> = {
 	StatusTooltip: "PT-77",
 	WrittenByHephaestusNote: "PT-78",
 	ResultCount: "PT-79",
-	DetailBoundary: "PT-80",
 	ReviewLink: "PT-81",
 	RemovableToken: "PT-82",
 	PasskeySignInButton: "PT-83",

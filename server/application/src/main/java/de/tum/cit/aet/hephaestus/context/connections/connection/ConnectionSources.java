@@ -30,6 +30,7 @@ public interface ConnectionSources {
             @Nullable Instant activatedAt,
             @Nullable Instant rotationFailedAt,
             Map<ConnectionProblemType, ReportedProblem> reported,
+            @Nullable Instant pausedAt,
             @Nullable Long serverId,
             boolean setsRoles) {}
 }

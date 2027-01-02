@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
+import de.tum.cit.aet.hephaestus.organizations.workspaces.RuntimeDirectory;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
@@ -19,7 +20,7 @@ class RuntimeOrganizations {
     private final OrganizationJobs jobs;
 
     <T> T inWorkspace(long workspace, Supplier<T> callback) {
-        return resolve(directory.workspace(workspace))
+        return resolve(directory.organizationOf(workspace))
                 .bind()
                 .call(() -> OrganizationJobs.workspace(workspace).call(callback::get));
     }

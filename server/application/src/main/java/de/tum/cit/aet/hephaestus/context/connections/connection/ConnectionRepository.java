@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.context.connections.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.identities.apps.AppConnections;
-import de.tum.cit.aet.hephaestus.accounts.identities.apps.AppRegistrations.AppConnectionDTO;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection.ReportedProblem;
 import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnections.EndedConnection;
@@ -21,7 +19,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.UUID;
 import org.hibernate.jpa.HibernateHints;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.EmptyResultDataAccessException;
@@ -39,19 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 @Transactional(readOnly = true)
-public interface ConnectionRepository
-        extends JpaRepository<Connection, Long>, AppConnections, ConnectionSources, ConnectionAccounts {
-    @Override
-    @WorkspaceAgnostic("An organization administrator sees the connections that use an app in that organization")
-    @NativeQuery("""
-            SELECT c.workspace_id,c.id AS connection_id FROM connection c
-            JOIN public.workspace_directory w ON w.id=c.workspace_id
-            WHERE c.app_id=:app AND w.organization_id=current_organization() AND c.state='ACTIVE'
-              AND (CAST(:workspace AS bigint) IS NULL OR c.workspace_id=:workspace)
-            ORDER BY c.workspace_id,c.id
-            """)
-    List<AppConnectionDTO> activeForApp(UUID app, @Nullable Long workspace);
-
+public interface ConnectionRepository extends JpaRepository<Connection, Long>, ConnectionSources, ConnectionAccounts {
     record SourcePath(long connectionId, String path) {}
 
     @WorkspaceAgnostic("Operator gauges match waiting repository proofs to the configured account of each connection")
@@ -109,7 +94,8 @@ public interface ConnectionRepository
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionSources$SourceConnectionRow(
                 c.id, c.kind, c.state, c.lifecycleGeneration, c.credentialsGeneration, c.version, c.config,
-                c.providerAccountId, c.root, c.activatedAt, c.credentialsReencryptionFailedAt, c.problems, c.serverId, c.setsRoles)
+                c.providerAccountId, c.root, c.activatedAt, c.credentialsReencryptionFailedAt, c.problems,
+                c.pausedAt, c.serverId, c.setsRoles)
             FROM Connection c
             WHERE c.workspaceId = :workspaceId
               AND ((:connectionId IS NOT NULL AND c.id = :connectionId)
@@ -120,7 +106,8 @@ public interface ConnectionRepository
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionSources$SourceConnectionRow(
                 c.id, c.kind, c.state, c.lifecycleGeneration, c.credentialsGeneration, c.version, c.config,
-                c.providerAccountId, c.root, c.activatedAt, c.credentialsReencryptionFailedAt, c.problems, c.serverId, c.setsRoles)
+                c.providerAccountId, c.root, c.activatedAt, c.credentialsReencryptionFailedAt, c.problems,
+                c.pausedAt, c.serverId, c.setsRoles)
             FROM Connection c
             WHERE c.workspaceId = :workspaceId AND c.kind IN :kinds
             ORDER BY c.activatedAt DESC NULLS LAST, c.id DESC
@@ -143,7 +130,9 @@ public interface ConnectionRepository
             Map<ConnectionProblemType, ReportedProblem> reported,
             @Nullable Instant eraseAfter,
             long lifecycleGeneration,
-            Connection.@Nullable Root root) {
+            Connection.@Nullable Root root,
+            @Nullable Instant pausedAt,
+            @Nullable Long pausedBy) {
         /** Whether the provider manages the access, as for an installation of its app, and no credential is stored. */
         public boolean managedAtProvider() {
             return config.credentialUse() == CredentialUse.IDENTITY;
@@ -171,7 +160,7 @@ public interface ConnectionRepository
                 c.credentialsReencryptionFailedAt, c.problems,
                 CASE WHEN c.state = de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState.DISCONNECTED
                      THEN c.eraseAfter END,
-                c.lifecycleGeneration, c.root)
+                c.lifecycleGeneration, c.root, c.pausedAt, c.pausedBy)
             FROM Connection c
             """;
 
@@ -479,7 +468,8 @@ public interface ConnectionRepository
     String SELECT_STORED = """
             SELECT new de.tum.cit.aet.hephaestus.context.connections.connection.StoredConnectionQuery$StoredConnection(
                 c.workspaceId, c.id, c.kind, c.lifecycleGeneration, c.credentialsGeneration, c.state, c.config,
-                CASE WHEN c.credentialsEncrypted IS NULL THEN false ELSE true END, c.activatedAt,c.serverId)
+                CASE WHEN c.credentialsEncrypted IS NULL THEN false ELSE true END, c.activatedAt,
+                c.pausedAt, c.serverId)
             FROM Connection c
             """;
 

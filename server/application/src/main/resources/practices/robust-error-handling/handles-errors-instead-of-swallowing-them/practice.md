@@ -1,7 +1,7 @@
 ---
 format: hephaestus.practice/1
 name: Handle errors instead of swallowing them
-kind: change
+kind: pull_request
 group: robust-error-handling
 reviewOn:
   events:

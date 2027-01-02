@@ -3,10 +3,10 @@ import { type ReactNode, useId, useState } from "react";
 import { cn } from "cn";
 
 import type { GroupRef, CheckList } from "@/api/types.gen";
-import { AppliedFacetPills, listFacet } from "@/areas/reviews/vocabulary/AppliedFacetPills";
 import { CHECK_MARK_DEFS } from "@/areas/reviews/vocabulary/check-mark-defs";
-import { OPEN_ROW_BAR } from "@/areas/reviews/vocabulary/PracticeTable";
+import { AppliedFacetPills, listFacet } from "@/components/patterns/results/AppliedFacetPills";
 import { FilterToolbar } from "@/components/patterns/results/FilterToolbar";
+import { OPEN_ROW_BAR } from "@/components/patterns/results/RecordRow";
 import { ResultCount } from "@/components/patterns/results/ResultCount";
 import { definitionFor, statusFacetOptions } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";

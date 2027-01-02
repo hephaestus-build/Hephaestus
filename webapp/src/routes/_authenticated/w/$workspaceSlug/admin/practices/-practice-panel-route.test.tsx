@@ -2,18 +2,15 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { releaseProposal } from "@/areas/learning/catalog/adoption/admin/fixtures";
 import { currentDefinition } from "@/domain/learning/practice-definition";
-import { removedPackage } from "@/domain/learning/practice-package-fixtures";
 
 import {
 	getPracticeDefinitionOptionsQueryKey,
 	getPracticeQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import { getPractice } from "@/api/sdk.gen";
-import type { PracticeReleaseProposal, UpdatePracticeRequest } from "@/api/types.gen";
+import type { UpdatePracticeRequest } from "@/api/types.gen";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
-import type { Wire } from "@/lib/dates";
 import { stringifySearch } from "@/lib/router-search";
 import { definitionOf } from "@/mocks/fixtures/practice";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
@@ -124,134 +121,6 @@ it("keeps the practice Retry focused when one read is refused", async () => {
 		options.finish();
 	}
 	await waitFor(() => expect(retry.isConnected).toBe(false));
-});
-
-describe("resetting a practice to the catalog after declining its update", () => {
-	const ours = definitionOf({ name: "Explain the change", criteria: "Our criteria" });
-	const offered = { ...ours, criteria: "New catalog criteria" };
-	const declined = wirePractice({
-		slug: "explain-the-change",
-		definition: ours,
-		versionId: "803",
-		versionNumber: 3,
-		catalogOrigin: {
-			catalogSlug: "explain-the-change",
-			state: "EDITED_HERE",
-			localEdits: ["CRITERIA"],
-			offeredDigest: "sha256:offered",
-		},
-	});
-	const proposal: Wire<PracticeReleaseProposal> = {
-		...releaseProposal(),
-		packageChanges: removedPackage,
-		practiceSlug: "explain-the-change",
-		currentVersionId: "803",
-		base: offered,
-		current: ours,
-		offered,
-		offeredDigest: "sha256:offered",
-		etag: "reset-basis",
-		fields: [
-			{
-				field: "CRITERIA",
-				changedLocally: true,
-				suggestion: "CURRENT",
-				offeredChanged: false,
-				conflict: false,
-			},
-		],
-	};
-
-	it("shows the concrete difference, then saves the catalog's version as a new version", async () => {
-		const seenIfMatch = vi.fn<(tag: string | null) => void>();
-		const reset = wirePractice({
-			slug: "explain-the-change",
-			definition: offered,
-			versionId: "804",
-			versionNumber: 4,
-			catalogOrigin: { ...declined.catalogOrigin, state: "FROM_HEPHAESTUS", localEdits: [] },
-		});
-		server.use(
-			...practicesHandlers([declined]),
-			http.post("*/workspaces/:workspaceSlug/practices/releases/:slug/preview", () =>
-				HttpResponse.json(proposal),
-			),
-			http.delete(
-				"*/workspaces/:workspaceSlug/practices/:practiceSlug/catalog-customization",
-				({ request }) => {
-					expect(new URL(request.url).searchParams.get("expectedVersionId")).toBe("803");
-					seenIfMatch(request.headers.get("If-Match"));
-					server.use(...practicesHandlers([reset]));
-					return HttpResponse.json(reset);
-				},
-			),
-		);
-
-		renderRouteAt(at("practice", "explain-the-change"));
-		fireEvent.click(
-			await screen.findByRole("button", { name: "Reset to catalog" }, ROUTE_RENDER_WAIT),
-		);
-
-		const dialog = await screen.findByRole("alertdialog", {
-			name: "Reset “Explain the change” to the catalog?",
-		});
-		const criteria = await within(dialog).findByRole("group", { name: "Review criteria" });
-		within(dialog).getByText("Resetting removes the workflow package from this practice");
-		within(dialog).getByText("prompts/check.md");
-		expect(within(criteria).getByText("Yours").nextElementSibling?.textContent).toBe(
-			"Our criteria",
-		);
-		expect(within(criteria).getByText("Catalog").nextElementSibling?.textContent).toBe(
-			"New catalog criteria",
-		);
-		within(dialog).getByText(/saved as a new version/u);
-		expect(seenIfMatch).not.toHaveBeenCalled();
-
-		fireEvent.click(within(dialog).getByRole("button", { name: "Reset to catalog" }));
-
-		await waitFor(() => expect(seenIfMatch).toHaveBeenCalledWith('"reset-basis"'));
-		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull(), ROUTE_RENDER_WAIT);
-		const panel = await screen.findByRole("dialog", { name: /Explain the change/u });
-		await within(panel).findByText("Version 4", {}, ROUTE_RENDER_WAIT);
-		await within(panel).findByText("Same as the catalog");
-		expect(screen.queryByRole("button", { name: "Reset to catalog" })).toBeNull();
-	});
-
-	it("keeps the practice and shows the new comparison when the offer changed meanwhile", async () => {
-		server.use(
-			...practicesHandlers([declined]),
-			http.post(
-				"*/workspaces/:workspaceSlug/practices/releases/:slug/preview",
-				() => HttpResponse.json(proposal),
-				{ once: true },
-			),
-			http.post("*/workspaces/:workspaceSlug/practices/releases/:slug/preview", () =>
-				HttpResponse.json({
-					...proposal,
-					offered: { ...offered, criteria: "Newer catalog criteria" },
-					etag: "newer-basis",
-				}),
-			),
-			http.delete("*/workspaces/:workspaceSlug/practices/:practiceSlug/catalog-customization", () =>
-				HttpResponse.json(
-					{ title: "Practice release changed", status: 412, detail: "The offer changed." },
-					{ status: 412 },
-				),
-			),
-		);
-
-		renderRouteAt(at("practice", "explain-the-change"));
-		fireEvent.click(
-			await screen.findByRole("button", { name: "Reset to catalog" }, ROUTE_RENDER_WAIT),
-		);
-		const dialog = await screen.findByRole("alertdialog");
-		fireEvent.click(await within(dialog).findByRole("button", { name: "Reset to catalog" }));
-
-		const refused = await within(dialog).findByRole("alert", {}, ROUTE_RENDER_WAIT);
-		expect(refused.textContent).toContain("Nothing was reset.");
-		await within(dialog).findByText("Newer catalog criteria");
-		screen.getByText("Version 3");
-	});
 });
 
 describe("editing a workspace practice", () => {

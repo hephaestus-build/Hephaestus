@@ -121,7 +121,7 @@ class CalibrationCallbacks implements SessionCallbacks {
                 if (saved != null) view.set("pin", trials.pin(ws, account, saved));
                 yield view;
             }
-            case "find", "open", "search", "follow" -> {
+            case "find", "open", "search", "follow", "history" -> {
                 if (saved == null || data.has("op")) throw WorkflowConversations.denied();
                 var pin = trials.pin(ws, account, saved);
                 var result = evidence.readCase(

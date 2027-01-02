@@ -4,17 +4,12 @@ import de.tum.cit.aet.hephaestus.context.entities.items.ReviewPart;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventDefinition;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersionScheme;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.OccasionKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewLimitation;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
@@ -32,41 +27,6 @@ public class ThreadItemDescriptor implements ItemDescriptor {
     @Override
     public ItemKind kind() {
         return ThreadEvents.THREAD;
-    }
-
-    /** A thread is known by its team, its channel and its first message. The people of a channel read all its threads. */
-    @Override
-    public Optional<String> sharedPlace(String nativeId) {
-        return Optional.of(nativeId.substring(0, nativeId.lastIndexOf('/')));
-    }
-
-    @Override
-    public WorkWords words() {
-        return new WorkWords(
-                "Conversation thread",
-                new Words("thread", "threads"),
-                new Words("message", "messages"),
-                "Conversation thread",
-                List.of("PARTICIPANT"));
-    }
-
-    @Override
-    public List<ItemEventDefinition> events() {
-        return List.of(new ItemEventDefinition(
-                ThreadEvents.SETTLED,
-                "Discussion settled",
-                ItemEventDefinition.Trigger.SCHEDULED,
-                ItemVersionScheme.CONTENT_DIGEST,
-                true,
-                true,
-                OccasionKind.CONTINUING,
-                ItemEventDefinition.Signal.OTHER,
-                true));
-    }
-
-    @Override
-    public Set<AboutRole> roles() {
-        return Set.of(AboutRole.AUTHOR);
     }
 
     @Override

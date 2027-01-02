@@ -38,7 +38,7 @@ public class ReviewSignals {
     // Bound the keys passed between Reviews, Work and Mentoring. Never return counts for a partial selection.
     static final int MAX_ROWS = 4096;
 
-    private final ReviewRepository reviews;
+    private final ReviewQueries reviews;
     private final WorkReadAccess access;
     private final CheckCommunicationRepository communication;
     private final CheckFactsQuery checks;

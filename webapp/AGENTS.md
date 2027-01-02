@@ -227,8 +227,8 @@ Never re-invent `role === "ADMIN"`. Use the shared pieces:
   A file that maps to an `/admin` URL outside that layout silently skips the gate.
   `admin/-route.test.ts` drives every admin URL through the real router as a MEMBER to catch it. Do not weaken it.
 - **Individual controls**: `useWorkspaceAccess()` returns `role` and `isAdmin`. The role math is
-  `hasMinimumWorkspaceRole` (`src/domain/workspaces/workspace-roles.ts`).
-  Fetch membership only through `workspaceMembershipQueryOptions` (`src/runtime/auth/guard.ts`), so every caller shares one cache entry.
+  `hasMinimumWorkspaceRole` (`src/modules/organizations/workspaces/shared/workspace-roles.ts`).
+  Fetch membership only through `ownMembershipOptions` (`src/modules/organizations/workspaces/workspace-cache.ts`), so every caller shares one cache entry.
 - **Hide rather than disable** — specifically for permissions.
   If the user could still unlock a control, disabling it is the better default.
   A control that the role never unlocks is hidden
@@ -264,13 +264,13 @@ file is covered.
 `src/api.ts` is the owned type facade. See `docs/contributor/local-development.mdx` § OpenAPI client.
 
 Regenerating **empties** `src/api/`, so nothing hand-written survives there, not even a test about the
-generated client. `src/test/response-transformers.test.ts` lives outside that directory for exactly
+generated client. `src/areas/reviews/runs/review-dates.test.ts` lives outside that directory for exactly
 this reason.
 
 ### Dates from the API
 
 An SDK call returns a `format: date-time` field as a real `Date`, because `scripts/api-generator/webapp.config.ts` sets `transformer: true`.
-`tsc` cannot see that setting. `src/test/response-transformers.test.ts` fails if it is lost.
+`tsc` cannot see that setting. `src/areas/reviews/runs/review-dates.test.ts` fails if it is lost.
 
 - **Fixtures passed straight to a prop use `new Date(…)`.**
   Fixtures served through **MSW** are JSON with ISO strings. Type them with `Wire<T>` (`@/lib/dates`).

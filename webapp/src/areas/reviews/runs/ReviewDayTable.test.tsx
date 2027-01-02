@@ -5,7 +5,7 @@ import type { ItemRef } from "@/api/types.gen";
 import { Table, TableBody, TableRow } from "@/components/ui/table";
 import { outlineDocument, reviewItem, trackerIssue } from "@/mocks/fixtures/review-items";
 
-import { ReviewItemCell } from "./ReviewDayTable";
+import { ReviewItemCell } from "./ReviewItemCell";
 
 /** The cell's text: the name, then the line under it. */
 function workCell(item: ItemRef): string | null {

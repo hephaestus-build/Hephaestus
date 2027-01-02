@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubCalls;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubPatConfig;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;

@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.context.integrations.git.queries;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections;
-import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ReviewRepositoryPreparer;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ScmCapturedWork;
@@ -141,13 +141,14 @@ public class GitReviewRepository implements ReviewRepositoryPreparer {
                         .reviewHead(remote.kind(), remote.work().number())
                         .ifPresent(ref -> git.fetchRemoteCommit(key, remote.cloneUrl(), ref, range.head(), credential));
         } catch (RepositoryFetchException e) {
-            // The token can be a cached one that the provider refuses since it suspended the access: the reader waits.
+            // The token can be a cached one that the provider refuses since it suspended the access, or an admin paused
+            // the connection meanwhile: the reader waits.
             if (connections
                     .findActive(key.workspaceId(), remote.connectionId())
-                    .filter(source -> source.has(ConnectionProblemType.PROVIDER_SUSPENDED))
+                    .filter(ActiveConnection::paused)
                     .isPresent())
                 throw new ItemCaptureException(
-                        ItemCaptureCode.SOURCE_NOT_READY, "The provider suspends access to the repository", e);
+                        ItemCaptureCode.SOURCE_NOT_READY, "The connection to the repository is paused", e);
             throw e;
         }
     }

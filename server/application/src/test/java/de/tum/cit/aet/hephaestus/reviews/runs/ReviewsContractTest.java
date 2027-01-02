@@ -86,7 +86,7 @@ class ReviewsContractTest {
         for (var review : fixture().get("reviews").properties()) {
             var summary = review.getValue().get("summary");
             var kind = summary.get("item").get("kind").asString();
-            if (!List.of("github.pull_request", "design.board").contains(kind))
+            if (!List.of("github.pull_request", "figma.board").contains(kind))
                 impossible.add(review.getKey() + " item kind " + kind);
             if (!summary.get("contentState").asString().equals("SHOWN")) {
                 // A read that does not show the content sends no practice and no count of outcomes, never zeros.
@@ -130,13 +130,13 @@ class ReviewsContractTest {
     private static ReviewCase boardReview(String id, ReviewStatus status) {
         var board = new ItemRefDTO(
                 "9001",
-                "design.board",
+                "figma.board",
                 null,
                 null,
                 new ProviderReference.Visible(
                         "AVAILABLE",
                         "9001",
-                        "design.board",
+                        "figma.board",
                         ProviderReference.Origin.connection(1L, IntegrationKind.FIGMA, null),
                         new ProviderReference.Noun("work", "work"),
                         "Checkout flow",

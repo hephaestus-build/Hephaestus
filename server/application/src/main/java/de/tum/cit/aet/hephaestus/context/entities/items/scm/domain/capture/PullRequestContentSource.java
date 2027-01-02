@@ -2,12 +2,12 @@ package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture;
 
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.LeftOutWords;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.PullRequestChecksRecord;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredChange;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredLineComment;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewCommand;
-import de.tum.cit.aet.hephaestus.context.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -56,12 +56,11 @@ public class PullRequestContentSource {
         result.put("target_branch", work.targetBranch());
         String reviewedHead = Objects.requireNonNull(work.head(), "Pinned pull request has no head");
         result.put("commit_sha", reviewedHead);
-        result.put("subject_role", work.reviewSourceId() == null ? "AUTHOR" : "REVIEWER");
 
         result.put("title", work.title());
         result.put("body", work.body());
         if (stored.state() != null) result.put("state", stored.state().name());
-        result.put("is_draft", change.draft());
+        if (change.draft() != null) result.put("is_draft", change.draft());
         // Stated on its own because state alone does not carry it: a pull request the webhook
         // closed after the merge is stored CLOSED with merged_at set, and is merged.
         result.put("is_merged", change.merged());

@@ -18,6 +18,7 @@ class GitHubAppSubscriptionMonitorTest extends BaseUnitTest {
     void shouldReportSubscriptionDifferencesAndClearThemAfterTheAppIsFixed() throws Exception {
         // Same default_events as the guide, in an order GitHub could return.
         String expected = """
+                "discussion", "discussion_comment", "projects_v2", "projects_v2_item", "projects_v2_status_update",
                 "check_suite", "issue_comment", "issue_dependencies", "issues", "label", "member", "membership",
                 "milestone", "organization", "pull_request", "pull_request_review", "pull_request_review_comment",
                 "pull_request_review_thread", "push", "repository", "status", "sub_issues", "team"

@@ -338,7 +338,7 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
                 """
                 INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v) || jsonb_build_object(
                   'id', ?::text, 'event_id', NULL, 'request_key', NULL, 'request_digest', NULL, 'item_id', ?::bigint,
-                  'item_kind', 'design.board', 'audience', 'BOARD', 'version_kind', 'SUBMITTED_VERSION',
+                  'item_kind', 'figma.board', 'audience', 'BOARD', 'version_kind', 'SUBMITTED_VERSION',
                   'feedback_approved', ?::boolean, 'sealed_at', ?::timestamptz))).*
                 FROM review v WHERE v.id = ? AND v.workspace_id = ?
                 """, review.toString(), item, approved, Timestamp.from(sealedAt), base.getReviewId(), id(course));
@@ -349,7 +349,7 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
                 """, review.toString(), base.getReviewId(), id(course));
         fixtureRows.update("""
                 INSERT INTO review_item SELECT (jsonb_populate_record(NULL::review_item, to_jsonb(m)
-                  || jsonb_build_object('review_id', ?::text, 'item_id', ?::bigint, 'item_kind', 'design.board', 'state', 'LISTED',
+                  || jsonb_build_object('review_id', ?::text, 'item_id', ?::bigint, 'item_kind', 'figma.board', 'state', 'LISTED',
                     'job_id', NULL))).*
                 FROM review_item m WHERE m.review_id = ? AND m.workspace_id = ?
                 """, review.toString(), item, base.getReviewId(), id(course));
@@ -362,7 +362,7 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
             WITH copied AS (
               INSERT INTO review_check SELECT (jsonb_populate_record(NULL::review_check, to_jsonb(r) || jsonb_build_object(
                 'id', CAST(:check AS text), 'review_id', CAST(:review AS text), 'item_id', CAST(:item AS bigint),
-                'item_kind', 'design.board', 'about_account_id', CAST(:person AS bigint),
+                'item_kind', 'figma.board', 'about_account_id', CAST(:person AS bigint),
                 'about_role', CASE WHEN CAST(:person AS bigint) IS NOT NULL THEN 'AUTHOR' END,
                 'outcome', CAST(:outcome AS text),
                 'warrants', CASE WHEN CAST(:outcome AS text) = 'DOES_NOT_APPLY' THEN r.warrants END))).*

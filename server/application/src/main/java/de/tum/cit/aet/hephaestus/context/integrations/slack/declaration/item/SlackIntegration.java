@@ -11,8 +11,6 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads.Item
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads.Snapshot;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Read;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncRun;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkRead;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackRequests;
@@ -29,18 +27,16 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Lazy;
 
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 @RequiredArgsConstructor
-class SlackIntegration implements Integration.Connect, WorkRead<Void, Void, Scope> {
-    // Sync can erase a channel. Erasure needs the evidence readers that this bean registers.
-    private final ObjectProvider<SlackSync> scheduler;
+class SlackIntegration implements Integration.Connect, WorkRead<Scope> {
     private final SlackParts threads;
 
     private final ThreadItemSource pins;
@@ -62,6 +58,8 @@ class SlackIntegration implements Integration.Connect, WorkRead<Void, Void, Scop
 
     @Bean
     Integration<Void, Void, SlackMessageEvents.Delivery, Scope> slackIntegrationProvider(
+            // Sync can erase a channel. Erasure needs the evidence readers that this bean registers.
+            @Lazy SlackSync sync,
             SlackReplies replies,
             MessageTeams teams,
             AccountIdentityQuery identities,
@@ -70,6 +68,7 @@ class SlackIntegration implements Integration.Connect, WorkRead<Void, Void, Scop
         return new Integration<>(
                 this,
                 this,
+                sync,
                 Scope::new,
                 new SlackMessageEvents(teams, identities, members, hosts),
                 replies.declarations());
@@ -88,26 +87,6 @@ class SlackIntegration implements Integration.Connect, WorkRead<Void, Void, Scop
     @Override
     public Set<Read<?, ?>> reads() {
         return SlackRequests.READS;
-    }
-
-    @Override
-    public String schedule() {
-        return scheduler.getObject().schedule();
-    }
-
-    @Override
-    public boolean sourcesWait(Receiver receiver) {
-        return scheduler.getObject().sourcesWait(receiver);
-    }
-
-    @Override
-    public boolean initialOnResume() {
-        return true;
-    }
-
-    @Override
-    public void sync(SyncRun<Void, Void> run) {
-        scheduler.getObject().sync(run);
     }
 
     @Override

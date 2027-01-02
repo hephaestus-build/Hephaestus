@@ -10,6 +10,7 @@ import { runReason } from "@/domain/reviews/run-state";
 import {
 	isOpen,
 	type LiveReviewData,
+	type RecordedRun,
 	type RunStep,
 	type Selection,
 	type Span,
@@ -17,7 +18,10 @@ import {
 	type StepState,
 	type WorkflowRun,
 } from "./live-review";
-import type { RecordedRun } from "./live-review-data";
+
+/** What a trace takes from its review: the results, and the practices where the reader sees them. */
+export type TracedReview = Pick<ReviewDetail | FollowedItemTrace, "outcomes"> &
+	Partial<Pick<ReviewDetail, "practices">>;
 
 /** One workflow run of the review, with what the page read about it. */
 export interface RunFeed {
@@ -207,12 +211,7 @@ export interface RunTrace extends RecordedRun {
 }
 
 /** `costs`: the reader may see what the run cost. */
-export function runTrace(
-	feed: RunFeed,
-	review: Pick<ReviewDetail | FollowedItemTrace, "outcomes"> &
-		Partial<Pick<ReviewDetail, "practices">>,
-	costs: boolean,
-): RunTrace {
+export function runTrace(feed: RunFeed, review: TracedReview, costs: boolean): RunTrace {
 	const { summary, events } = feed;
 	const history = runHistory(summary, review, events, feed.graph?.sequence ?? []);
 	const state = STATES.get(summary.state) ?? "queued";

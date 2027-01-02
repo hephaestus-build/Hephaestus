@@ -67,6 +67,8 @@ class ConnectionDetailDTOTest {
                 reported,
                 null,
                 1L,
+                null,
+                null,
                 null);
         return ConnectionDetailDTO.from(
                 row,
@@ -76,6 +78,7 @@ class ConnectionDetailDTOTest {
                 ConnectionProblemDTO.from(kind, row.problem(), List.of(), false),
                 null,
                 "\"1\"",
+                null,
                 null,
                 null);
     }

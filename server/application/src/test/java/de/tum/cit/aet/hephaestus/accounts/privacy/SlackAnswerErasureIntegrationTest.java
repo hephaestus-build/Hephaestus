@@ -7,14 +7,14 @@ import static org.assertj.core.api.Assertions.within;
 import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionAdapter;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionExecutor;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionAdapter;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionExecutor;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.commands.conversation.SlackPostTestSupport;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.actions.conversation.SlackPostTestSupport;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
@@ -246,7 +246,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
     void shouldFinishTheAccountDeletionAfterHephaestusDeletesTheDeliveredReply() {
         Asked asked = delivered();
 
-        assertThat(deletions.requestDeletion(developer)).isEqualTo(AccountDeletionAdmission.Finish.HEPHAESTUS);
+        assertThat(deletions.requestDeletion(developer).finish()).isEqualTo(AccountDeletionAdmission.Finish.HEPHAESTUS);
         UUID request = accountDeletionRequest();
         personData.eraseForAccount(developer);
         assertThat(personData.get(request).request().getWaitingFor())
@@ -286,6 +286,10 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
                 request);
         assertThat(fact).contains("\"externalCopiesUnconfirmed\": true").contains("\"externalCopiesRemoved\"");
         assertThat(fact).doesNotContain("\"externalCopiesRemoved\": true");
+        assertThat(fixtureRows.queryForObject(
+                        "SELECT copies_unconfirmed FROM person_data_request WHERE id=?", Boolean.class, request))
+                .as("the last email names it")
+                .isTrue();
     }
 
     /** #5447 B2-1: the administrator chooses "removed" in the dialog; the journal records that the copies are gone. */

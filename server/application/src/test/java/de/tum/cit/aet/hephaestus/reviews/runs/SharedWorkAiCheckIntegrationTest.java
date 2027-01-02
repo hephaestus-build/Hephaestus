@@ -128,7 +128,7 @@ class SharedWorkAiCheckIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID boardReview() {
-        return review(item("design.board"), "ITEM", "SUBMITTED_VERSION", "BOARD");
+        return review(item("figma.board"), "ITEM", "SUBMITTED_VERSION", "BOARD");
     }
 
     private long item(String kind) {
@@ -136,7 +136,7 @@ class SharedWorkAiCheckIntegrationTest extends BaseIntegrationTest {
         if (selected.isCapturedWork()) {
             return Objects.requireNonNull(jdbc.queryForObject("""
                     INSERT INTO item(workspace_id,kind,submission_id,created_at)
-                    VALUES (?, 'design.board', ?, now()) RETURNING id
+                    VALUES (?, 'figma.board', ?, now()) RETURNING id
                     """, Long.class, workspace, BoardRows.board(workspace)));
         }
         return WorkFixtures.supply(

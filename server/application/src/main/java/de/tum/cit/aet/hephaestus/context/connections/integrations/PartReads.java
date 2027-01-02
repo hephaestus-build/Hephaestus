@@ -233,9 +233,10 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
             var listed = address.is(type) ? address.whole() : (own ? root.now() : root).parts(type);
             if (visibility(listed).isPresent()) parts.put(type, declared);
         });
-        if (parts.isEmpty() || !before.equals(visibility(address))) return Optional.empty();
-        return Optional.of(new Kind(
-                kind.common(), kind.instructions(), kind.filterHelp(), parts, kind.relations(), kind.notSearched()));
+        // A kind without parts is only its item. Another kind is nothing for a reader of none of its parts.
+        if ((parts.isEmpty() && !kind.parts().isEmpty()) || !before.equals(visibility(address)))
+            return Optional.empty();
+        return Optional.of(kind.withParts(parts));
     }
 
     private boolean session() {
@@ -293,7 +294,8 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
     public Answer open(Address asked) {
         var kind = kinds.get(asked.kind());
         if (kind == null || !declared(asked)) return Gap.UNSUPPORTED;
-        var address = provided(asked);
+        // A field can be large or cost a call of its own. So the integration sees which one is asked for.
+        var address = asked.location().isPresent() ? provided(asked) : asked;
         var before = visibility(address);
         if (before.isEmpty()) return Gap.REFUSED;
         Answer answer;
@@ -337,7 +339,7 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
                 named(checked, passage.get()),
                 checked.withheld(),
                 checked.gap(),
-                Optional.empty());
+                checked.missing());
     }
 
     /** The authors that the provider names for one part of what was opened, so a later read can ask them again. */
@@ -387,7 +389,8 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
     }
 
     /** Only a page of Hephaestus shows the words of a person who chose No AI. Every other purpose can feed a model. */
-    private Set<PersonIdentity> refusing(Collection<PersonIdentity> authors) {
+    @Override
+    public Set<PersonIdentity> refusing(Collection<PersonIdentity> authors) {
         return purpose.equals("VIEW") || authors.isEmpty() ? Set.of() : choices.refusing(authors);
     }
 

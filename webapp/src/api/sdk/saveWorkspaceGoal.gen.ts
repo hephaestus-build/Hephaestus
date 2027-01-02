@@ -12,7 +12,7 @@ import type {
 /**
  * Save what you work on
  *
- * A change of the state alone keeps the words and the competency.
+ * A change of the state alone keeps the words and the outcome.
  */
 export const saveWorkspaceGoal = <ThrowOnError extends boolean = false>(
 	options: Options<SaveWorkspaceGoalData, ThrowOnError>,
@@ -26,7 +26,7 @@ export const saveWorkspaceGoal = <ThrowOnError extends boolean = false>(
 					type: "http",
 				},
 			],
-			url: "/workspaces/{workspaceSlug}/profile/goals/{id}",
+			url: "/workspaces/{workspaceSlug}/plans/goals/{id}",
 			...options,
 			headers: {
 				"Content-Type": "application/json",

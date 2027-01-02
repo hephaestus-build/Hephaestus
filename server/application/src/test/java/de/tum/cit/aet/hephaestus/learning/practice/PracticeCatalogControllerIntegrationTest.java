@@ -9,8 +9,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.learning.catalog.CatalogCustomizationService;
-import de.tum.cit.aet.hephaestus.learning.catalog.CatalogService;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.learning.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.learning.contract.ReviewedByKind;
@@ -70,12 +68,6 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
     PracticeVersionService versions;
 
     @Autowired
-    CatalogService catalog;
-
-    @Autowired
-    CatalogCustomizationService customization;
-
-    @Autowired
     PracticeRepository practices;
 
     @Autowired
@@ -96,6 +88,56 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
 
     @Test
     @WithAdminUser
+    void shouldGiveTheSameReasonsTheSameCodesAndKeepAWrittenCode() {
+        var owner = persistUser("admin");
+        var workspace = connectedWorkspace("practice-codes", "Codes", "codes-org", AccountType.ORG, owner);
+        var first = reviewedByPeople(workspace, "reviewed-by-people");
+
+        assertThat(first.humanReason()).isNotNull();
+        assertThat(first.humanReason().description()).isEqualTo("The team reviews this decision together.");
+        assertThat(first.limits())
+                .extracting(limit -> limit.description())
+                .containsExactlyInAnyOrder("Runtime behavior was not observed.", "Keep this recorded code.");
+        assertThat(first.limits())
+                .filteredOn(limit -> limit.description().equals("Keep this recorded code."))
+                .extracting(limit -> limit.code())
+                .containsExactly("AUTHORED_LIMIT");
+        assertThat(reviewedByPeople(workspace, "reviewed-by-people-again")).isEqualTo(first);
+    }
+
+    private ReviewedBy reviewedByPeople(Workspace workspace, String slug) {
+        ObjectNode body = JsonMapper.builder()
+                .build()
+                .valueToTree(new CreatePracticeRequestDTO(
+                        slug,
+                        "change",
+                        DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition()),
+                        null,
+                        null));
+        var reviewedBy = (ObjectNode) body.path("definition").path("reviewedBy");
+        reviewedBy.put("by", "PEOPLE");
+        reviewedBy.putObject("humanReason").put("description", "The team reviews this decision together.");
+        var limits = reviewedBy.putArray("limits");
+        limits.addObject().put("description", "Runtime behavior was not observed.");
+        limits.addObject().put("code", "AUTHORED_LIMIT").put("description", "Keep this recorded code.");
+        client.post()
+                .uri("/workspaces/{workspace}/practices", workspace.getWorkspaceSlug())
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(body)
+                .exchange()
+                .expectStatus()
+                .isCreated()
+                .expectBody(Void.class);
+        return versions.definitionOf(practices
+                        .findByWorkspaceIdAndSlug(workspace.getId(), slug)
+                        .orElseThrow()
+                        .getCurrentVersion())
+                .reviewedBy();
+    }
+
+    @Test
+    @WithAdminUser
     void shouldSaveEveryOfferedKindAndSelectItForAllItsProviders() {
         var owner = persistUser("admin");
         var workspace = connectedWorkspace("practice-kinds", "Kinds", "kinds-org", AccountType.ORG, owner);
@@ -113,19 +155,31 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 new PracticeGuidance(null, null, null, null, null));
         var reviewable =
                 descriptors.all().stream().filter(ItemDescriptor::reviewable).toList();
-        // GitHub offers changes and issues. Every workspace can review submitted work.
+        // GitHub offers changes, their reviews and issues. Every workspace can review submitted work.
         var offered = Stream.concat(
-                        Stream.of("change", "issue"),
+                        Stream.of("pull_request", "issue"),
                         reviewable.stream()
                                 .map(ItemDescriptor::kind)
                                 .filter(ItemKind::isCapturedWork)
-                                .map(ItemKind::common))
+                                .map(descriptors::common))
                 .distinct()
                 .toList();
-        var kinds = options.options(ws).itemTypes().stream()
-                .map(PracticeItemTypeOptionDTO::kind)
-                .toList();
+        var types = options.options(ws).itemTypes();
+        var kinds = types.stream().map(PracticeItemTypeOptionDTO::kind).toList();
         assertThat(kinds).containsExactlyInAnyOrderElementsOf(offered);
+        assertThat(types)
+                .filteredOn(type -> type.kind().equals("change"))
+                .flatExtracting(PracticeItemTypeOptionDTO::applicabilitySources)
+                .extracting(source -> source.source(), source -> source.label())
+                .containsExactly(
+                        tuple("scm.review-threads", "Review threads"),
+                        tuple("scm.review-decision-bodies", "Review decision bodies"),
+                        tuple("scm.inline-review-comments", "Inline review comments"),
+                        tuple("scm.general-review-comments", "General review comments"));
+        assertThat(types)
+                .filteredOn(type -> type.kind().equals("issue"))
+                .flatExtracting(PracticeItemTypeOptionDTO::applicabilitySources)
+                .isEmpty();
         for (String kind : kinds) {
             String slug = "practice-" + kinds.indexOf(kind);
             client.post()
@@ -147,7 +201,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                         .anyMatch(practice -> practice.id() == saved.getId());
                 assertThat(selected)
                         .as("%s for %s", kind, item.kind().value())
-                        .isEqualTo(kind.equals(item.kind().common()));
+                        .isEqualTo(kind.equals(descriptors.common(item.kind())));
             }
         }
     }
@@ -163,7 +217,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(new CreatePracticeRequestDTO(
                         "reviews",
-                        "change",
+                        "pull_request",
                         DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition()),
                         null,
                         null))
@@ -213,7 +267,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 false,
                 new PracticeGuidance(null, null, null, null, null));
         var request = new CreatePracticeRequestDTO(
-                "code-changes", "change", DefinitionTestFixtures.authoring(definition), null, null);
+                "code-changes", "pull_request", DefinitionTestFixtures.authoring(definition), null, null);
         ObjectNode old = JsonMapper.builder().build().valueToTree(request);
         ((ObjectNode) old.at("/definition/reads")).put("contract", "3.0.0");
         client.post()
@@ -255,7 +309,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 .isOk()
                 .expectBody()
                 .jsonPath("$.kind")
-                .isEqualTo("change")
+                .isEqualTo("pull_request")
                 .jsonPath("$.currentVersion.definition.reads.contract")
                 .doesNotExist()
                 .jsonPath("$.currentVersion.definition.reads.sources[0].source")
@@ -285,7 +339,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(new CreatePracticeRequestDTO(
-                        "team-decisions", "change", DefinitionTestFixtures.authoring(definition), null, null))
+                        "team-decisions", "pull_request", DefinitionTestFixtures.authoring(definition), null, null))
                 .exchange()
                 .expectStatus()
                 .isCreated()
@@ -319,7 +373,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "wire-definition",
-                new PracticeKind("change"),
+                new PracticeKind("pull_request"),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,
@@ -345,7 +399,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "mode-definition",
-                new PracticeKind("change"),
+                new PracticeKind("pull_request"),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,
@@ -388,7 +442,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "copy-definition",
-                new PracticeKind("change"),
+                new PracticeKind("pull_request"),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,
@@ -584,7 +638,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
         return versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 slug,
-                new PracticeKind("change"),
+                new PracticeKind("pull_request"),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,
@@ -647,7 +701,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
         versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "slug-in-use",
-                new PracticeKind("change"),
+                new PracticeKind("pull_request"),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,
@@ -659,7 +713,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(new CreatePracticeRequestDTO(
                         "slug-in-use",
-                        "change",
+                        "pull_request",
                         DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition()),
                         null,
                         null))
@@ -679,7 +733,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "stale-definition",
-                new PracticeKind("change"),
+                new PracticeKind("pull_request"),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,
@@ -728,7 +782,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "practice-save",
-                new PracticeKind("change"),
+                new PracticeKind("pull_request"),
                 definition,
                 originalGroup.getId(),
                 3,
@@ -817,11 +871,17 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
         var foreignGroup =
                 groups.findByWorkspaceIdAndSlug(foreign.getId(), "foreign-only").orElseThrow();
         var practice = versions.create(new PracticeVersionService.NewPractice(
-                local.getId(), "local-practice", new PracticeKind("change"), definition, localGroup.getId(), 3, null));
+                local.getId(),
+                "local-practice",
+                new PracticeKind("pull_request"),
+                definition,
+                localGroup.getId(),
+                3,
+                null));
         versions.create(new PracticeVersionService.NewPractice(
                 foreign.getId(),
                 "foreign-practice",
-                new PracticeKind("change"),
+                new PracticeKind("pull_request"),
                 definition,
                 foreignGroup.getId(),
                 0,
@@ -887,7 +947,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
         versions.create(new PracticeVersionService.NewPractice(
                 foreign.getId(),
                 "foreign-practice",
-                new PracticeKind("change"),
+                new PracticeKind("pull_request"),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,
@@ -916,7 +976,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "invalid-definition",
-                new PracticeKind("change"),
+                new PracticeKind("pull_request"),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,
@@ -944,7 +1004,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "stored-guidance",
-                new PracticeKind("change"),
+                new PracticeKind("pull_request"),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,
@@ -991,7 +1051,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(new CreatePracticeRequestDTO(
                         "move-practice",
-                        "change",
+                        "pull_request",
                         DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition()),
                         null,
                         null))

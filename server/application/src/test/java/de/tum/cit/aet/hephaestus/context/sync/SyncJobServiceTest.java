@@ -245,12 +245,12 @@ class SyncJobServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRejectTheJobWhileTheProviderSuspendsTheConnection() {
-        when(syncConnections.providerSuspended(WORKSPACE_ID, CONNECTION_ID)).thenReturn(true);
+    void shouldRejectTheJobWhileTheConnectionIsPaused() {
+        when(syncConnections.paused(WORKSPACE_ID, CONNECTION_ID)).thenReturn(true);
 
         assertThatThrownBy(() -> requests.request(defaultRequest(), null))
                 .isInstanceOf(SyncStateConflictException.class)
-                .hasMessageContaining("while its provider suspends it");
+                .hasMessageContaining("while it is paused");
 
         verify(syncJobRepository, never()).saveAndFlush(any());
     }

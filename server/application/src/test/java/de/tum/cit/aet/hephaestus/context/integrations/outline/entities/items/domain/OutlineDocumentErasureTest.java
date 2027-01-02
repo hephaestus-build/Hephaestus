@@ -13,10 +13,10 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemImports;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemErasure.Reason;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.documentation.OutlineDocumentAccess;
-import de.tum.cit.aet.hephaestus.context.queries.ItemImports;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;

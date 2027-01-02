@@ -112,6 +112,36 @@ await describe("route, server and docs redirects", async () => {
 		);
 	});
 });
+const redirectTo = (id: string, to: string) =>
+	`createFileRoute("${id}")({ beforeLoad: () => { throw redirect({ to: "${to}" }); } });`;
+await describe("a route of a module", async () => {
+	const moduleRoute = "webapp/src/modules/learning/entry/learning.route.tsx";
+	await it("is refused when it only sends the reader to another address", () => {
+		for (const source of [
+			redirectTo("/_authenticated/previous", "/current"),
+			redirectTo("/_authenticated/previous/", "/current/page"),
+			redirectTo("/_authenticated/previous/", "/previous-work"),
+			redirectTo("/_authenticated/previous/", "/previous/"),
+		]) {
+			assert.ok(
+				findings(moduleRoute, source).some(({ rule }) => rule === "route-alias"),
+				source,
+			);
+		}
+	});
+	await it("may open a page below its own section", () => {
+		assert.deepEqual(
+			findings(
+				moduleRoute,
+				redirectTo(
+					"/_authenticated/w/$workspaceSlug/learning/",
+					"/w/$workspaceSlug/learning/outcomes",
+				),
+			),
+			[],
+		);
+	});
+});
 await it("scans tracked and untracked source through the real git boundary", () => {
 	const root = mkdtempSync(path.join(tmpdir(), "no-legacy-"));
 	try {
@@ -349,6 +379,27 @@ await describe("the former name of a failed event", async () => {
 		assert.deepEqual(findings(page, `| **Failed event** | An event. | ${former(" ")} |`), []);
 		assert.equal(findings(page, `| **Webhook** | A ${former(" ")}. |  |`).length, 1);
 	});
+});
+
+await describe("the former names of a part of an item", async () => {
+	for (const [file, source] of [
+		[
+			"server/application/src/main/java/Reader.java",
+			`row.get("${["discussion", "Part"].join("")}")`,
+		],
+		["docs/contributor/context.mdx", `The address names a \`${["shared", "Part"].join("")}\`.`],
+	] satisfies [string, string][]) {
+		await it(`rejects ${source}`, () =>
+			assert.deepEqual(
+				findings(file, source).map(({ rule }) => rule),
+				["part-name"],
+			));
+	}
+	await it("permits a part type", () =>
+		assert.deepEqual(
+			findings("docs/contributor/context.mdx", "The address names a `partType`."),
+			[],
+		));
 });
 
 void describe("file names", () => {

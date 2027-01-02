@@ -1,4 +1,5 @@
 import { cn } from "cn";
+import { CircleDotDashedIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import {
 	definitionFor,
@@ -8,18 +9,24 @@ import {
 } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { ItemReference } from "@/domain/items/ItemReference";
-import { OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
+import { NOT_REVIEWED_DEF, OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
+import {
+	type KnownReviewStatus,
+	OWN_REVIEW_STATUS_DEFS,
+	REVIEW_STATUS_DEFS,
+} from "@/domain/reviews/review-status-defs";
 import { durationText, exactDurationText, formatDateTime } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
+import type { LiveReviewData } from "./live-review";
+import { costText, STEP_STATE_DEFS } from "./live-review-defs";
 import {
-	activeSteps,
+	type ReviewState,
+	type TallyKey,
 	shownState,
 	tally,
 	uncheckedPractices,
-	type LiveReviewData,
-	type TallyKey,
-} from "./live-review";
-import { costText, NOT_REVIEWED_DEF, reviewStateDef, STEP_STATE_DEFS } from "./live-review-defs";
+} from "./review-tally";
+import { activeSteps } from "./run-times";
 
 const FILL: Record<BadgeVariant, string> = {
 	default: "bg-foreground",
@@ -185,4 +192,28 @@ export function ReviewGlance({ review, now, actions }: ReviewGlanceProps) {
 			</dl>
 		</section>
 	);
+}
+
+const REVIEW_STATUS = {
+	queued: "QUEUED",
+	running: "RUNNING",
+	finished: "COMPLETE",
+	partial: "PARTIAL",
+	failed: "FAILED",
+	stopped: "CANCELLED",
+} satisfies Record<Exclude<ReviewState, "stopping">, KnownReviewStatus>;
+
+const CANCELING_DEF = {
+	label: "Canceling",
+	icon: CircleDotDashedIcon,
+	badgeVariant: "outline",
+	description: "Someone canceled the review. Its workflows end their current step.",
+} satisfies StatusDef;
+
+/** The status of a review, in the words that the reader's other pages use for it. */
+export function reviewStateDef(state: ReviewState, personal: boolean): StatusDef {
+	if (state === "stopping") {
+		return CANCELING_DEF;
+	}
+	return (personal ? OWN_REVIEW_STATUS_DEFS : REVIEW_STATUS_DEFS)[REVIEW_STATUS[state]];
 }

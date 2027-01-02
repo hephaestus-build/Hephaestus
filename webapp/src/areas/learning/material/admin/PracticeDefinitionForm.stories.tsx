@@ -2,7 +2,6 @@ import type { Decorator } from "@storybook/react-vite";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { handOffWorkflow } from "@/areas/learning/catalog/admin/fixtures";
 import { Button } from "@/components/ui/button";
 import { WorkOptionsContext } from "@/domain/items/work-options";
 import { expectNoOverflowingElement } from "@/stories/reflow";
@@ -316,15 +315,5 @@ export const ReservedIdentifier = meta.story({
 		await expect(canvas.getByRole("textbox", { name: "Identifier" })).toHaveValue("reviews");
 		await expect(canvas.getByRole("textbox", { name: "Identifier" })).toHaveFocus();
 		await expect(submit).not.toHaveBeenCalled();
-	},
-});
-
-export const WorkflowPackage = meta.story({
-	args: { ...editing(), workflowPackage: handOffWorkflow },
-	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByText(/Issue handoff · Read the description → Check the issue link/u),
-		).toBeVisible();
-		await expect(canvas.queryByRole("button", { name: /^Script/u })).toBeNull();
 	},
 });

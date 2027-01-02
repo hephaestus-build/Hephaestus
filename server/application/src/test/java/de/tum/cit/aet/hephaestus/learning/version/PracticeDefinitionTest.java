@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
-import de.tum.cit.aet.hephaestus.learning.catalog.dto.AcceptPracticeReleaseRequestDTO;
 import de.tum.cit.aet.hephaestus.learning.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.learning.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.learning.practice.dto.SetFeedbackModeRequestDTO;
@@ -116,15 +115,9 @@ class PracticeDefinitionTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRequireExplicitFeedbackModeAndKnownReleaseFields() {
+    void shouldRequireAnExplicitFeedbackMode() {
         var mapper = JsonMapper.builder().build();
         assertThatThrownBy(() -> mapper.readValue("{}", SetFeedbackModeRequestDTO.class))
-                .isInstanceOf(RuntimeException.class);
-        assertThatThrownBy(() -> mapper.readValue(
-                        "{\"choices\":{\"UNKNOWN\":\"OFFERED\"}}", AcceptPracticeReleaseRequestDTO.class))
-                .isInstanceOf(RuntimeException.class);
-        assertThatThrownBy(
-                        () -> mapper.readValue("{\"choices\":{\"NAME\":null}}", AcceptPracticeReleaseRequestDTO.class))
                 .isInstanceOf(RuntimeException.class);
     }
 }

@@ -14,7 +14,6 @@ import {
 	getMentoringSettingsOptions,
 	getPracticeSettingsOptions,
 } from "@/api/@tanstack/react-query.gen";
-import { useReviewSelection } from "@/areas/reviews/hooks/use-review-selection";
 import { useReviewTabCounts } from "@/areas/reviews/hooks/use-review-tab-counts";
 import { PracticeReviewsLayout } from "@/areas/reviews/runs/admin/PracticeReviewsLayout";
 import { levelRecord, recordLevel } from "@/areas/reviews/runs/admin/review-layers";
@@ -36,6 +35,7 @@ import type { RecordRef } from "@/domain/reviews/review-runs";
 import { useSearchState } from "@/lib/search-params";
 
 import { PracticeReviewDrawer } from "./reviews/-PracticeReviewDrawer";
+import { useSelectedRecord } from "./reviews/-use-selected-record";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/practices/reviews")({
 	validateSearch: practiceReviewsSearchSchema,
@@ -70,7 +70,7 @@ function ReviewsLayoutRoute() {
 	const controls = useDetailStack();
 	// The selection is in every tab's own search, which this layout's schema does not declare.
 	const selectionScope = useSearch({ strict: false, select: parseSelectionSearch });
-	const selected = useReviewSelection(workspaceSlug, selectionScope);
+	const selected = useSelectedRecord(workspaceSlug, selectionScope);
 	// The shared scope is in every tab's own search too; each tab's count reads what its link carries.
 	const scope = useSearch({ strict: false, select: parseScopeSearch });
 	const setSearch = useSearchState();

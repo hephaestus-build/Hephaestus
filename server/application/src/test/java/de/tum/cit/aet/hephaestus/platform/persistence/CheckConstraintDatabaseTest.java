@@ -46,7 +46,7 @@ class CheckConstraintDatabaseTest {
             """);
         assertThatThrownBy(() -> PracticeDatabase.execute(
                         database, insert.replace(REVIEW, "00000000-0000-0000-0000-000000978012")))
-                .hasMessageContaining("a trial review has no results");
+                .hasMessageContaining("a trial review has no checks");
 
         // Match the assignment but disagree with the review. The assignment is immutable, so its guard is off here.
         PracticeDatabase.execute(

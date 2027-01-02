@@ -7,8 +7,6 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubAccessReader;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
@@ -18,6 +16,8 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.team
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.team.permission.TeamRepositoryPermission;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.team.permission.TeamRepositoryPermissionRepository;
 import de.tum.cit.aet.hephaestus.context.sync.events.WorkEventHandling;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWrites;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWrites.SourceGrant;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;

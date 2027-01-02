@@ -13,7 +13,7 @@ import { CheckFilters } from "./CheckFilters";
 import { PracticeReviewsLayout } from "./PracticeReviewsLayout";
 import type { ChecksSearch } from "./review-search";
 import { ReviewSelectionBar } from "./ReviewSelectionBar";
-import { STORY_GROUPS, STORY_PRACTICES } from "./story-scope-sources";
+import { STORY_GROUPS, STORY_PRACTICES } from "./story-scope-fixtures";
 
 const meta = preview.meta({
 	component: PracticeReviewsLayout,

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.privacy.conversations.feedback;
 
-import de.tum.cit.aet.hephaestus.context.commands.spi.IntegrationActions;
+import de.tum.cit.aet.hephaestus.context.actions.spi.IntegrationActions;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.RestingComment;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.WorkForgotten;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.CommentRemovals;

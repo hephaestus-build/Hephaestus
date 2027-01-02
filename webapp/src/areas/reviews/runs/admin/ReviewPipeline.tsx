@@ -10,13 +10,15 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { REVIEW_STATUS_DEFS } from "@/domain/reviews/review-status-defs";
 import { exactCount, REVIEW_FIGURE_WITHHELD } from "@/lib/small-counts";
 
+import { percentText, shareOf } from "@/lib/numbers";
 import { CardTitleLink } from "./CardTitleLink";
 import { OutcomeMix } from "./OutcomeMix";
+import type { PreviousReviewPeriodState } from "./overview-section";
 import { OVERVIEW_TYPE } from "./overview-type-scale";
 import type { StageDef } from "./pipeline-stages";
-import { percentText, shareOf } from "./review-attention";
-import { finishedCount, type OutcomeScope, scopeSearch } from "./review-outcomes";
-import type { OverviewRegionState, PreviousReviewPeriodState } from "./review-states";
+import { type OutcomeScope, scopeSearch } from "./review-list-target";
+import { finishedCount } from "./review-outcomes";
+import type { OverviewRegionState } from "./review-states";
 import { ReviewListLink } from "./ReviewListLink";
 
 export interface ReviewPipelineProps {

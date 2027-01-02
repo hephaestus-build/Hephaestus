@@ -4,10 +4,15 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.context.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionVersion;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemImports;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemText;
+import de.tum.cit.aet.hephaestus.context.entities.items.ProviderStateVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventInput.ProviderTime;
@@ -30,11 +35,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.dom
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineMembershipRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.identity.OutlineAuthors;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.sync.jobs.OutlineMirrorRetentionService.Cleanup;
-import de.tum.cit.aet.hephaestus.context.queries.ItemImports;
-import de.tum.cit.aet.hephaestus.context.queries.ItemText;
-import de.tum.cit.aet.hephaestus.context.sync.ProviderStateVersion;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRunFence;
-import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -349,7 +350,7 @@ public class OutlineMirrorTransactions {
         var sync = attempt.eventReceipt() == null;
         events.publishEvent(new ProviderOccasion(
                 item,
-                DocumentEvents.ARCHIVED,
+                EventType.ARCHIVED,
                 null,
                 at,
                 sync ? FoundBy.SYNC : FoundBy.WEBHOOK,

@@ -10,8 +10,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.MonitoredRepositorie
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitors;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.WorkspaceScopeFilter;
-import de.tum.cit.aet.hephaestus.context.sync.SyncRuns;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncSourceRequests;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLookup;
@@ -288,7 +287,8 @@ public class WorkspaceRepositoryMonitorService {
         var source = sources.findActive(monitor.workspaceId(), monitor.connectionId())
                 .orElse(null);
         if (source != null && workspaceScopeFilter.isRepositoryAllowed(monitor.path())) {
-            eventPublisher.publishEvent(new SyncRuns.SourceAdded(workspace.id(), source.connectionId(), source.kind()));
+            eventPublisher.publishEvent(
+                    new SyncSourceRequests.SourceAdded(workspace.id(), source.connectionId(), source.kind()));
         } else {
             log.debug(
                     "Persisted repository without sync: reason=filteredByScope, repoName={}",

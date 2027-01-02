@@ -10,11 +10,11 @@ import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelCalls;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations;
 import de.tum.cit.aet.hephaestus.context.evidence.pin.InMemoryEvidenceObjects;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubAppUserAuthorizationClient;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.client.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.credential.GitLabTokenRotationClient;
-import de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.webhooks.ingress.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineContent;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.credential.OutlineApiKeyClient;
-import de.tum.cit.aet.hephaestus.context.integrations.outline.sync.webhooks.ingress.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.connection.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspacePurgeContributor;
@@ -228,12 +228,22 @@ public class SharedTestDoubles {
         return new LateFailingWorkspacePurgeContributor();
     }
 
+    /** An error that no code catches stands for the end of the server: nothing after it runs. */
+    public static final class ServerStopped extends Error {
+        private static final long serialVersionUID = 1L;
+    }
+
     public static final class LateFailingWorkspacePurgeContributor implements WorkspacePurgeContributor {
 
         private final AtomicBoolean fail = new AtomicBoolean();
+        private final AtomicBoolean serverStops = new AtomicBoolean();
 
         public void setFail(boolean fail) {
             this.fail.set(fail);
+        }
+
+        public void setServerStops(boolean serverStops) {
+            this.serverStops.set(serverStops);
         }
 
         @Override
@@ -241,6 +251,7 @@ public class SharedTestDoubles {
             if (fail.get()) {
                 throw new IllegalStateException("late purge failure");
             }
+            if (serverStops.get()) throw new ServerStopped();
         }
 
         @Override

@@ -2,11 +2,11 @@ import { act, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { beforeAll, expect, it } from "vitest";
 
-import { getMemberOnboardingQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { WorkspaceOnboarding } from "@/api/types.gen";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { memberSetupOptions } from "@/modules/organizations/membership/member-setup-cache";
 import { ConversationFake } from "@/test/conversation-server";
 import { loadRouteCode, renderRouteAtWithRouter, ROUTE_RENDER_WAIT } from "@/test/router-harness";
 
@@ -54,10 +54,7 @@ it("keeps an existing conversation readable under No AI and restores its compose
 		],
 	};
 	await act(async () => {
-		queryClient.setQueryData<WorkspaceOnboarding>(
-			getMemberOnboardingQueryKey({ path: { workspaceSlug: "acme" } }),
-			preference,
-		);
+		queryClient.setQueryData<WorkspaceOnboarding>(memberSetupOptions("acme").queryKey, preference);
 	});
 	await screen.findByRole("textbox", { name: "Message Hephaestus" }, ROUTE_RENDER_WAIT);
 	expect(screen.queryByRole("heading", { name: "Ask Hephaestus is off for you" })).toBeNull();
@@ -279,10 +276,9 @@ it("keeps Hephaestus out of the navigation of a workspace where only practice re
 	});
 	await waitFor(
 		() =>
-			expect(
-				queryClient.getQueryState(getMemberOnboardingQueryKey({ path: { workspaceSlug: "other" } }))
-					?.status,
-			).toBe("success"),
+			expect(queryClient.getQueryState(memberSetupOptions("other").queryKey)?.status).toBe(
+				"success",
+			),
 		ROUTE_RENDER_WAIT,
 	);
 	expect(mentoringAddress()).toBe("/our-work?chromeWorkspace=other");

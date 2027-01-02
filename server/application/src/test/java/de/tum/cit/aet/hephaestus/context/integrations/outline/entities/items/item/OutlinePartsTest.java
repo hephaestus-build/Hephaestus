@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionClient
 import de.tum.cit.aet.hephaestus.context.connections.contract.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.AccessRule.Reader;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionVersion;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent.About;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent.PartRef;
@@ -38,6 +39,8 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Recei
 import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.Outline;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineRequests;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineWebhookEvents;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineWebhookEvents.Payload;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.documentation.OutlineDocumentPermission;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.documentation.OutlineReaders;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineActions;
@@ -46,7 +49,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.dom
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineWorkRepository.Entry;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineWorkRepository.Occurrence;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineWorkRepository.Stored;
-import de.tum.cit.aet.hephaestus.context.integrations.outline.sync.jobs.OutlineOpenedDocuments;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import java.net.URI;
 import java.time.Instant;
@@ -89,7 +91,7 @@ class OutlinePartsTest {
     private final ObjectProvider<ConnectionClients> clients = mock();
     private final ApplicationEventPublisher events = mock();
     private Authorized reads;
-    private OutlineIntegration reader;
+    private Integration<Void, Void, Payload, OutlineParts.Scope> integration;
 
     @BeforeEach
     void bind() {
@@ -114,8 +116,15 @@ class OutlinePartsTest {
                 clients,
                 TransactionOperations.withoutTransaction(),
                 events);
-        reader = new OutlineIntegration(sources, mock(), mock(), parts, mock(), mock());
-        var integration = reader.outline(new OutlineActions(mock()));
+        var connect = mock(Integration.Connect.class);
+        when(connect.provider()).thenReturn("outline");
+        integration = new Integration<>(
+                connect,
+                new OutlineRead(mock(), parts, mock()),
+                mock(),
+                OutlineParts.Scope::new,
+                new OutlineWebhookEvents(),
+                new OutlineActions(mock()).declarations());
         reads = new PartReads<>(integration, grants, "VIEW", mock());
     }
 
@@ -134,7 +143,6 @@ class OutlinePartsTest {
                 .thenReturn(Optional.of(new OutlineWorkRepository.Content(19, "Review", null, null)));
         when(documents.comments(7, server, selected, 41, first))
                 .thenReturn(List.of(new Comment(COMMENT, null, "writer", null, NOW, NOW, "Why?", null, null, null)));
-        var integration = reader.outline(new OutlineActions(mock()));
         var origin = new PartReads<>(integration, grants, purpose, mock());
         var destination =
                 "REVIEW".equals(purpose) ? origin.reviewDestination(KIND, "41", "2") : origin.destination(KIND, "41");
@@ -322,7 +330,7 @@ class OutlinePartsTest {
 
         when(documents.stored(7, 21, first)).thenReturn(Optional.of(new Stored(0L, null)));
         assertThat(reads.open(TEXT.at("2"))).isInstanceOf(Content.class);
-        verify(events).publishEvent(new OutlineOpenedDocuments.Opened(7, 21, 19));
+        verify(events).publishEvent(new OutlineDocumentOpened(7, 21, 19));
     }
 
     private Content versions() {
@@ -350,12 +358,7 @@ class OutlinePartsTest {
         assertThat(reads.messages(DOCUMENT.at("2")))
                 .as("a person does not read for everybody")
                 .isEmpty();
-        var shared = new PartReads<>(
-                reader.outline(new OutlineActions(mock())),
-                grants,
-                "SHARED",
-                mock(),
-                Optional.of((_, _, _, _, _) -> true));
+        var shared = new PartReads<>(integration, grants, "SHARED", mock(), Optional.of((_, _, _, _, _) -> true));
         assertThat(shared.messages(DOCUMENT.at("2")).orElseThrow().messages())
                 .extracting(
                         ItemParts.Posted::thread,

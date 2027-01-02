@@ -152,7 +152,6 @@ const lookups = new Map([
 	["login", "login"],
 	["setup", "setup"],
 	["structure-tree", "people"],
-	["reads", "people-reads"],
 	["tool-navigation", "membership"],
 ]);
 
@@ -587,6 +586,10 @@ function crossesModule(from: string, to: string, routes: ReadonlySet<string>) {
 	if (/^(?:app\/|routes\/|routeTree\.gen\.ts$)/u.test(from) || routes.has(from)) {
 		return false;
 	}
+	// A test of the whole app takes the example data that a part keeps beside its screens.
+	if (/^(?:stories|test|mocks)\//u.test(from) && examples.test(to)) {
+		return false;
+	}
 	if (tree !== "modules" && tree !== "areas") {
 		return true;
 	}
@@ -713,9 +716,16 @@ export function project(root: string) {
 	const tools = integrationTools(dir, files);
 	const routes = registeredRoutes(dir, files);
 	const operations = operationOwners(root);
-	const migrated = new Set(
-		[...files].filter((file) => file.startsWith("modules/")).map((file) => file.split("/")[1]),
+	const folders = new Set(
+		[...files].flatMap((file) => [2, 3].map((depth) => file.split("/").slice(0, depth).join("/"))),
 	);
+	// A module owns all its operations. While old files are left in its area, only the parts that have moved own theirs.
+	const migrated = (part: string) => {
+		const [module = "", folder] = part.split("/");
+		return folders.has(`areas/${module}`)
+			? folder !== undefined && folders.has(`modules/${part}`)
+			: folders.has(`modules/${module}`);
+	};
 	function wrongOperation(from: string, to: string, names: ReadonlySet<string>) {
 		const ids = operationIds(to, names);
 		if (!ids || from.startsWith("api/")) {
@@ -724,7 +734,7 @@ export function project(root: string) {
 		const [tree, owner = "", part = ""] = from.split("/");
 		const owners = ids.map((id) => operations.get(id));
 		if (tree !== "modules") {
-			return owners.some((caller) => migrated.has(caller?.split("/")[0]));
+			return owners.some((caller) => caller !== undefined && migrated(caller));
 		}
 		return (
 			publicFile.test(from) ||

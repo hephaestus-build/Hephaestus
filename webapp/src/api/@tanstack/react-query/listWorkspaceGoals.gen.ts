@@ -12,12 +12,12 @@ import type {
 } from "../../types.gen";
 
 export const listWorkspaceGoalsQueryKey = (options: Options<ListWorkspaceGoalsData>) =>
-	createQueryKey("listWorkspaceGoals", options, false, ["Account"]);
+	createQueryKey("listWorkspaceGoals", options, false, ["Plans"]);
 
 /**
  * List what you work on in this workspace
  *
- * Your goals that you tied to a competency of this workspace, and your goals for every workspace. A goal stays in its workspace when the competency is deleted.
+ * Your goals that you or your Mentor wrote here, and those that count everywhere.
  */
 export const listWorkspaceGoalsOptions = (options: Options<ListWorkspaceGoalsData>) =>
 	queryOptions<

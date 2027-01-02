@@ -24,13 +24,13 @@ export function useWorkspaceTools() {
 export const isFirstImport = ({ importing, updatedAt }: Tool) =>
 	importing === true && updatedAt === undefined;
 
-/** The type with this key, such as `github.pull_request`, and the tool that has it. */
+/** The type of this kind, such as `github.pull_request`, and the tool that has it. */
 export function workTypeOf(
 	tools: readonly Tool[],
-	key: string,
+	kind: string,
 ): { tool: Tool; type: WorkType } | undefined {
 	for (const tool of tools) {
-		const type = tool.types.find((candidate) => candidate.key === key);
+		const type = tool.types.find((candidate) => candidate.kind === kind);
 		if (type !== undefined) {
 			return { tool, type };
 		}

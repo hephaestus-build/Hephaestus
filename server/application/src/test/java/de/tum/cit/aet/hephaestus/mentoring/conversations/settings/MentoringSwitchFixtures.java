@@ -4,7 +4,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.context.commands.spi.SendPermission;
+import de.tum.cit.aet.hephaestus.context.actions.spi.SendPermission;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.util.Objects;
 

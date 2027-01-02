@@ -1,9 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.OccasionKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.learning.contract.Practices;
 import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries.PracticeFacts;
@@ -44,7 +42,6 @@ class ReviewReadinessEdge {
     private final OffPracticeMilestones offMilestones;
     private final Clock clock;
     private final ReviewWindows windows;
-    private final ItemDescriptorRegistry itemOptions;
     private final CheckRepository checks;
     private final CheckFreshness freshness;
     private final ReviewRuntimeQuery runtime;
@@ -57,8 +54,7 @@ class ReviewReadinessEdge {
      */
     Map<UUID, Currentness> currentness(ReviewRequest request, ItemSnapshot pinned) {
         if (request.origin() != ReviewOrigin.EVENT
-                || request.occasions().stream()
-                        .anyMatch(name -> itemOptions.occasion(pinned.item().kind(), name) == OccasionKind.MILESTONE))
+                || request.occasions().stream().anyMatch(name -> OccasionKind.of(name) == OccasionKind.MILESTONE))
             return Map.of();
         var claims = checks.findNewestOfItem(request.workspaceId(), request.itemId());
         return freshness.states(request.workspaceId(), claims);
@@ -77,14 +73,14 @@ class ReviewReadinessEdge {
      */
     List<PracticeFacts> pending(
             ItemSnapshot pinned,
-            Set<ItemEventName> occasions,
+            Set<EventType> occasions,
             List<PracticeFacts> gated,
             Map<UUID, Currentness> currentness) {
         long workspaceId = pinned.item().workspaceId();
         long itemId = pinned.item().itemId();
         var kind = pinned.item().kind();
         var waiting = new HashSet<Long>();
-        if (offMilestones.continuing(kind, occasions)) {
+        if (offMilestones.continuing(occasions)) {
             waiting.addAll(offMilestones.waitingForAMilestone(workspaceId, kind, gated));
             waiting.removeAll(
                     owed.atVersion(workspaceId, itemId, pinned.version().value(), ReviewWithholdings.CARRIED));
@@ -97,8 +93,8 @@ class ReviewReadinessEdge {
         // An event review that never started holds a window whatever it lists: the edge replaced it already if its
         // sources moved, and otherwise its claim replaces it once they move. Only an occasion that joins a window can
         // replace it.
-        boolean replaceable = occasions.stream()
-                .allMatch(name -> itemOptions.occasion(kind, name).joinsWindow());
+        boolean replaceable =
+                occasions.stream().allMatch(name -> OccasionKind.of(name).joinsWindow());
         boolean measured = memberships.listedPractices(workspaceId, itemId).stream()
                 .anyMatch(listed -> (replaceable
                                 && listed.getStatus().equals(ReviewStatus.QUEUED.name())
@@ -119,8 +115,7 @@ class ReviewReadinessEdge {
                     ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
                     ReviewRefusal.FEEDBACK_MODE_OFF,
                     ReviewRequestReason.FEEDBACK_MODE_OFF);
-        if (occasions.stream().anyMatch(name -> itemOptions.occasion(kind, name) == OccasionKind.MILESTONE))
-            return selected;
+        if (occasions.stream().anyMatch(name -> OccasionKind.of(name) == OccasionKind.MILESTONE)) return selected;
         var current = checks.findNewestOfItem(workspaceId, itemId).stream()
                 .filter(check ->
                         currentness.get(check.getId()) == Currentness.CURRENT && check.getPracticeVersionId() != null)

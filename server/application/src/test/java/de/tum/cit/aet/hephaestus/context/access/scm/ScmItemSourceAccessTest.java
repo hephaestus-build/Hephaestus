@@ -21,11 +21,13 @@ import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.ScmPersonSourceIdentityContributor;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.RepositoryTreeContentSource;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemQueryRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemRowFixtures;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemRows;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmLabelFixtures;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmRepositoryAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredRevision;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
@@ -34,9 +36,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceSuppressions;
-import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.GitHubStoredWorkFixtures;
-import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
@@ -207,47 +206,6 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldDecideASubmittedReviewByItsReviewerAndNotByThePullRequestAuthor() {
-        var fixture = fixture();
-        var pullRequestRef = pull(10);
-        var reviewRef = new ItemRef(1, 12, ScmItemEvents.PULL_REQUEST_REVIEW, GRANT.connectionId());
-        fixture.store(pullRequestRef);
-        fixture.store(reviewRef);
-        var pullRequest = new PullRequest();
-        pullRequest.setId(11L);
-        var stored = stored(3L, false);
-        when(fixture.stored().revision(11L)).thenReturn(Optional.of(stored));
-        var review = new PullRequestReview();
-        review.setPullRequest(pullRequest);
-        var submitted = GitHubStoredWorkFixtures.stored(review);
-        when(fixture.stored().review(13L)).thenReturn(Optional.of(submitted));
-        when(fixture.contributors().subjectsForSource(1, "github.pull_request", 11))
-                .thenReturn(List.of(new PersonIdentity(7, "author", null)));
-        when(fixture.contributors().subjectsForSource(1, ScmItemEvents.PULL_REQUEST_REVIEW.value(), 13))
-                .thenReturn(List.of(new PersonIdentity(7, "reviewer", null)));
-        when(fixture.identities().accountFor(new PersonIdentity(7L, "author", null)))
-                .thenReturn(Optional.of(8L));
-        when(fixture.identities().accountFor(new PersonIdentity(7L, "reviewer", null)))
-                .thenReturn(Optional.of(9L));
-        when(fixture.accounts().find(8L))
-                .thenReturn(Optional.of(
-                        new People.AccountView(8, Account.Status.ACTIVE, "Author", AiChoice.NO_AI, null, true)));
-        when(fixture.accounts().find(9L))
-                .thenReturn(Optional.of(
-                        new People.AccountView(9, Account.Status.ACTIVE, "Reviewer", AiChoice.CLOUD, null, true)));
-
-        assertThat(fixture.service().permits(pullRequestRef, PURPOSE)).isFalse();
-        assertThat(fixture.service().permits(reviewRef, PURPOSE)).isTrue();
-
-        when(fixture.accounts().find(9L))
-                .thenReturn(Optional.of(
-                        new People.AccountView(9, Account.Status.ACTIVE, "Reviewer", AiChoice.NO_AI, null, true)));
-        assertThat(fixture.service().permits(reviewRef, PURPOSE)).isFalse();
-        assertThat(fixture.service().permits(reviewRef, PURPOSE, SourceReadAudience.HUMAN_RECORDED_STANDING))
-                .isTrue();
-    }
-
-    @Test
     void shouldWithholdOnlyTheChangeWhenSomeoneWhoWroteItChoseNoAi() {
         var fixture = fixture();
         var theirs = pull(5);
@@ -391,13 +349,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         var stored = mock(StoredWorkReader.class);
         var selections = mock(ScmItemQueryRepository.class);
         lenient().when(selections.repositoryRow(1L, 41L, 2L)).thenReturn(Optional.of(3L));
-        var items = new ScmItemAccess(
-                index,
-                mock(ScmItemRows.class),
-                selections,
-                stored,
-                ScmLabelFixtures.manifests(),
-                ScmLabelFixtures.descriptors());
+        var items = new ScmItemAccess(index, mock(ScmItemRows.class), selections, stored, ScmLabelFixtures.manifests());
         var access = mock(ScmRepositoryAccess.class);
         var contributors = mock(ScmPersonSourceIdentityContributor.class);
         var removals = mock(Removals.class);

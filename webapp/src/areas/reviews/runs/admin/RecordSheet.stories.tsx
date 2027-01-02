@@ -1,6 +1,7 @@
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { reviewAccounts } from "@/mocks/fixtures/review-records";
+import { ReviewActor } from "./ReviewActor";
 
 import { forgetSectionFold } from "@/components/patterns/page/section-folds";
 import { minutesBefore } from "@/stories/story-clock";
@@ -19,7 +20,12 @@ const meta = preview.meta({
 		events: [
 			{ key: "delivered", at: minutesBefore(5), title: "Delivered as a summary comment" },
 			{ key: "created", at: minutesBefore(60), title: "Review created" },
-			{ key: "unknown", at: undefined, title: "Marked incorrect", by: reviewAccounts.ada },
+			{
+				key: "unknown",
+				at: undefined,
+				title: "Marked incorrect",
+				by: <ReviewActor account={reviewAccounts.ada} />,
+			},
 		],
 		now: "The feedback stands as delivered.",
 	},

@@ -12,7 +12,7 @@ import { minutesBefore } from "./story-clock";
 function latestOf(reference: VisibleReference, minutes: number) {
 	return {
 		id: reference.id,
-		type: workType(reference.origin.provider, reference.kind)?.key ?? reference.kind,
+		type: workType(reference.origin.provider, reference.kind)?.kind ?? reference.kind,
 		reference,
 		at: minutesBefore(minutes),
 	};
@@ -148,7 +148,7 @@ export function workPage(nextCursor?: string): CursorPageDtoWorkItemRow {
 	return {
 		content: [openPull, merge, thread, notes, board].map((reference, index) => ({
 			id: reference.id,
-			type: workType(reference.origin.provider, reference.kind)?.key ?? reference.kind,
+			type: workType(reference.origin.provider, reference.kind)?.kind ?? reference.kind,
 			reference,
 			people: [
 				{

@@ -1,10 +1,4 @@
-import {
-	type QueryKey,
-	useMutation,
-	useQueries,
-	useQuery,
-	useQueryClient,
-} from "@tanstack/react-query";
+import { type QueryKey, useMutation, useQueries, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, retainSearchParams } from "@tanstack/react-router";
 import { lazy, Suspense, type ReactNode, useId, useRef, useState } from "react";
 import { downloadPracticeFiles } from "@/api/sdk.gen";
@@ -15,37 +9,19 @@ import { toast } from "@/lib/toast";
 import { ImportPractice } from "./-ImportPractice";
 
 import {
-	adoptGroupMutation,
-	adoptPracticeMutation,
 	getPracticeDefinitionOptionsOptions,
 	getPracticeOptions,
-	listAdoptablePracticesOptions,
-	listAdoptablePracticesQueryKey,
 	listPracticeGroupsOptions,
 	listPracticeProposalsOptions,
-	listPracticeGroupsQueryKey,
 	listPracticesOptions,
-	listPracticesQueryKey,
-	listPracticeReleasesOptions,
-	previewGroupAdoptionOptions,
-	previewPracticeAdoptionOptions,
 } from "@/api/@tanstack/react-query.gen";
 import type {
-	CatalogGroupAdoptionPreview,
-	CatalogPracticePreview,
 	Practice,
 	PracticeGroup,
 	UpdatePracticeGroupRequest,
 	UpdatePracticeRequest,
 } from "@/api/types.gen";
 import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
-import {
-	type GroupAdoptionPreview,
-	parseAdoptablePractices,
-	parseGroupAdoptionPreview,
-	parsePracticeAdoptionPreview,
-	type PracticeAdoptionPreview,
-} from "@/areas/learning/catalog/adoption/admin/catalog-adoption";
 import {
 	GUARDED_LEVEL_KINDS,
 	PRACTICE_SEARCH_PARAMS,
@@ -54,36 +30,21 @@ import {
 } from "@/areas/learning/catalog/adoption/admin/practice-search";
 import { PracticeDeletionChangedDialog } from "@/areas/learning/catalog/adoption/admin/PracticeDeletionChangedDialog";
 import { PracticeTreeSkeleton } from "@/areas/learning/catalog/adoption/admin/PracticeSkeletons";
-import { WorkspaceCatalogUpdatesLink } from "@/areas/learning/catalog/adoption/admin/WorkspaceCatalogUpdatesLink";
 import { WorkspaceDeletePracticeDialog } from "@/areas/learning/catalog/adoption/admin/WorkspaceDeletePracticeDialog";
 import { WorkspaceDeletePracticeGroupDialog } from "@/areas/learning/catalog/adoption/admin/WorkspaceDeletePracticeGroupDialog";
 import {
-	WorkspaceGroupAdoptionPanel,
-	type GroupAdoptionState,
-} from "@/areas/learning/catalog/adoption/admin/WorkspaceGroupAdoptionPanel";
-import {
-	WorkspacePracticeAdoptionPanel,
-	type PracticeAdoptionState,
-} from "@/areas/learning/catalog/adoption/admin/WorkspacePracticeAdoptionPanel";
-import {
 	type FocusFilter,
-	type LibraryState,
 	WorkspacePracticeCatalog,
 } from "@/areas/learning/catalog/adoption/admin/WorkspacePracticeCatalog";
 import { WorkspacePracticeForm } from "@/areas/learning/catalog/adoption/admin/WorkspacePracticeForm";
 import { WorkspacePracticeFormLevel } from "@/areas/learning/catalog/adoption/admin/WorkspacePracticeFormLevel";
 import type { WorkspacePracticeState } from "@/areas/learning/catalog/adoption/admin/WorkspacePracticePanel";
-import { WorkspaceResetToCatalogDialog } from "@/areas/learning/catalog/adoption/admin/WorkspaceResetToCatalogDialog";
 import { WorkspaceStopPracticeDialog } from "@/areas/learning/catalog/adoption/admin/WorkspaceStopPracticeDialog";
-import { practiceCatalogStructureScope } from "@/areas/learning/hooks/practice-catalog-cache";
-import { refreshPracticeGuidance } from "@/areas/learning/hooks/practice-guidance-cache";
 import { usePracticeCatalogMutations } from "@/areas/learning/hooks/use-practice-catalog-mutations";
-import { usePracticeCatalogReset } from "@/areas/learning/hooks/use-practice-catalog-reset";
 import { usePracticeEditor } from "@/areas/learning/hooks/use-practice-editor";
 import { generateSlug } from "@/areas/learning/material/admin/constants";
 import {
 	type DetailStackEntry,
-	detailStackKey,
 	parseDetailStack,
 } from "@/components/patterns/details/drawer/detail-stack";
 import {
@@ -108,10 +69,8 @@ import {
 	PRACTICE_SETUP_LEVEL_KINDS,
 	type PracticeSetupLevelKind,
 } from "@/domain/navigation/practice-setup-address";
-import { isRecord } from "@/lib/is-record";
-import { combineReadFailures, panelState } from "@/lib/panel-state";
+import { combineReadFailures } from "@/lib/panel-state";
 import { problemIsRetryable, problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
-import { queryOperationId } from "@/lib/query-operation-id";
 import { useSearchState } from "@/lib/search-params";
 import { workspaceAdminHead } from "@/modules/platform/navigation/shared/page-title";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
@@ -134,59 +93,13 @@ const PracticeWorkflowPanel = lazy(async () => {
 
 type LevelEntry = DetailStackEntry<PracticeSetupLevelKind>;
 
-/** A level's payload, tagged by the kind of entry that produced it; a level not yet created has none. */
-type LevelPayload =
-	| { kind: "catalog-group"; data: GroupAdoptionPreview }
-	| { kind: "catalog-practice"; data: PracticeAdoptionPreview }
-	| { kind: "practice"; data: Practice };
-type LevelQuery = { data: LevelPayload | null | undefined } | undefined;
-
-/**
- * The read behind one level, keyed by that level's slug. `useQueries` cannot correlate a result with
- * the entry that produced it, so each payload is tagged: without it every read is a union, and a
- * mis-ordered stack is a runtime `undefined.name` rather than a type error.
- */
+/** The read behind one level, keyed by that level's slug. */
 function levelQueryOptions(workspaceSlug: string, entry: LevelEntry) {
-	if (entry.kind === "catalog-group") {
-		return {
-			...previewGroupAdoptionOptions({ path: { workspaceSlug, slug: entry.id } }),
-			select: (data: CatalogGroupAdoptionPreview) =>
-				({ kind: "catalog-group", data: parseGroupAdoptionPreview(data) }) as const,
-		};
-	}
-	if (entry.kind === "catalog-practice") {
-		return {
-			...previewPracticeAdoptionOptions({ path: { workspaceSlug, slug: entry.id } }),
-			select: (data: CatalogPracticePreview) =>
-				({ kind: "catalog-practice", data: parsePracticeAdoptionPreview(data) }) as const,
-		};
-	}
-	if (entry.kind === "practice-new") {
-		// oxlint-disable-next-line hephaestus/no-manual-query-key -- A practice that does not exist yet has nothing on the server to key against; this placeholder only keeps `levelQueries` the same length as the stack.
-		return { queryKey: ["practice-new", entry.id], queryFn: () => null, staleTime: Infinity };
-	}
 	return {
 		...getPracticeOptions({ path: { workspaceSlug, practiceSlug: entry.id } }),
-		select: (data: Practice) => ({ kind: "practice", data }) as const,
+		// A practice that does not exist yet has nothing to read.
+		enabled: entry.kind !== "practice-new",
 	};
-}
-
-/**
- * Reads a level's payload only when it is the kind the caller is rendering. One reader per kind
- * rather than one that takes the kind: a `===` against a value typed by a type parameter narrows
- * nothing, so a shared reader would have to assert back what the tag already proves.
- */
-function groupAdoptionAt(query: LevelQuery) {
-	const tagged = query?.data;
-	return tagged?.kind === "catalog-group" ? tagged.data : undefined;
-}
-function practiceAdoptionAt(query: LevelQuery) {
-	const tagged = query?.data;
-	return tagged?.kind === "catalog-practice" ? tagged.data : undefined;
-}
-function workspacePracticeAt(query: LevelQuery) {
-	const tagged = query?.data;
-	return tagged?.kind === "practice" ? tagged.data : undefined;
 }
 
 function groupDetails(
@@ -195,14 +108,6 @@ function groupDetails(
 ): UpdatePracticeGroupRequest {
 	const { name, description, icon, color, shownToPeople } = group;
 	return { name, description, icon, color, shownToPeople, ...patch };
-}
-
-/** What the adoption panel's primary action reads as, once the preview it acts on is known. */
-function adoptionAction(stale: boolean, adding: boolean) {
-	if (stale) {
-		return "stale";
-	}
-	return adding ? "adding" : "idle";
 }
 
 /** A refusal removes the cached view even when another read has a retryable error. */
@@ -240,7 +145,7 @@ function PracticeCatalogRoute() {
 	const reviewDraftsId = useId();
 	const { workspaceSlug } = Route.useParams();
 	const { chromeWorkspace } = useWorkspaceAccess();
-	const { focus, library, detail } = Route.useSearch();
+	const { focus, detail } = Route.useSearch();
 	const setSearch = useSearchState();
 
 	const [deletingGroup, setDeletingGroup] = useState<PracticeGroup | null>(null);
@@ -259,7 +164,6 @@ function PracticeCatalogRoute() {
 		onError: () =>
 			toast.error("We could not download the practice. Nothing was changed. Try again."),
 	});
-	const [staleLevelKey, setStaleLevelKey] = useState<string | null>(null);
 	// The practice whose save the server refused with 409, and the version that save was based on.
 	const [conflict, setConflict] = useState<{ slug: string; expectedVersionId: string } | null>(
 		null,
@@ -277,10 +181,7 @@ function PracticeCatalogRoute() {
 			body: { state: "ACTIVE" },
 		});
 	const editor = usePracticeEditor(workspaceSlug);
-	const queryClient = useQueryClient();
 
-	// Every open level owns its own preview query, keyed by that level's slug. Sharing one query per
-	// kind would let `?detail=practice:a&detail=practice:b` show a's definition while adding b.
 	const detailStack = parseDetailStack(detail, PRACTICE_SETUP_LEVEL_KINDS);
 	const stackControls = useDetailStack();
 
@@ -292,9 +193,6 @@ function PracticeCatalogRoute() {
 	const proposalOptions = listPracticeProposalsOptions({ path: { workspaceSlug } });
 	const proposals = useQuery(proposalOptions);
 	useQueryReadRefusal(proposalOptions.queryKey, proposals.isError, proposals.error);
-	const releasesQuery = useQuery({
-		...listPracticeReleasesOptions({ path: { workspaceSlug } }),
-	});
 	const definitionOptionsQuery = useQuery(definitionOptionsOptions);
 	useQueryReadRefusal(groupsOptions.queryKey, groupsQuery.isError, groupsQuery.error);
 	useQueryReadRefusal(practicesOptions.queryKey, practicesQuery.isError, practicesQuery.error);
@@ -303,12 +201,6 @@ function PracticeCatalogRoute() {
 		definitionOptionsQuery.isError,
 		definitionOptionsQuery.error,
 	);
-	const catalogQuery = useQuery({
-		...listAdoptablePracticesOptions({ path: { workspaceSlug } }),
-		select: parseAdoptablePractices,
-		enabled: library === true,
-	});
-	// Tag query payloads because useQueries cannot correlate a union result with its source entry.
 	const levelQueries = useQueries({
 		queries: detailStack.map((entry) => levelQueryOptions(workspaceSlug, entry)),
 	});
@@ -324,139 +216,20 @@ function PracticeCatalogRoute() {
 	const pathAt = levelPathAt(detailStack, {
 		pageLabel: "Practice setup",
 		labelOf: (entry, index) => {
-			const query = levelQueries[index];
 			const label = PRACTICE_SETUP_LEVEL_LABELS[entry.kind];
-			if (entry.kind === "catalog-group") {
-				return groupAdoptionAt(query)?.definition.name ?? label;
-			}
-			if (entry.kind === "catalog-practice") {
-				return practiceAdoptionAt(query)?.definition.name ?? label;
-			}
 			if (entry.kind === "practice") {
-				const practice = workspacePracticeAt(query);
+				const practice = levelQueries[index]?.data;
 				return practice === undefined ? label : currentDefinition(practice).name;
 			}
 			return label;
 		},
 	});
 
-	const libraryState: LibraryState = panelState(catalogQuery, (practices) => ({
-		status: "ready" as const,
-		practices,
-	}));
-
 	const groups = groupsQuery.data;
 	const practices = practicesQuery.data;
 	const definitionOptions = definitionOptionsQuery.data;
 	/** The groups the editor offers. A hidden group still holds practices but is not a destination. */
 	const editableGroups = groupsQuery.data?.filter((group) => group.shownToPeople);
-
-	const catalogReset = usePracticeCatalogReset({
-		workspaceSlug,
-		groups,
-		practices,
-		mutations: catalog,
-	});
-
-	const invalidateCatalogQueries = async () =>
-		Promise.all([
-			queryClient.invalidateQueries({
-				queryKey: listPracticeGroupsQueryKey({ path: { workspaceSlug } }),
-			}),
-			queryClient.invalidateQueries({
-				queryKey: listPracticesQueryKey({ path: { workspaceSlug } }),
-			}),
-			queryClient.invalidateQueries({
-				queryKey: listAdoptablePracticesQueryKey({ path: { workspaceSlug } }),
-			}),
-			queryClient.invalidateQueries({
-				predicate: ({ queryKey }) => {
-					if (queryOperationId(queryKey) !== "previewGroupAdoption") {
-						return false;
-					}
-					const [key] = queryKey;
-					return isRecord(key) && isRecord(key.path) && key.path.workspaceSlug === workspaceSlug;
-				},
-			}),
-		]);
-	const adoptCatalogGroup = useMutation({
-		...adoptGroupMutation(),
-		onSuccess: async (result) => {
-			stackControls.close(0);
-			await Promise.all([
-				invalidateCatalogQueries(),
-				...result.added.map(async (practice) =>
-					refreshPracticeGuidance(queryClient, workspaceSlug, practice.slug),
-				),
-			]);
-			const changes = [
-				result.added.length > 0 &&
-					`${result.added.length} ${result.added.length === 1 ? "practice" : "practices"} added`,
-				result.moved.length > 0 && `${result.moved.length} moved`,
-			].filter(Boolean);
-			toast.success("Group updated", { description: changes.join(", ") });
-		},
-		onError: (error) => {
-			if (problemStatusOf(error) !== 412) {
-				toast.error("We could not add the group. Nothing was changed. Try again.");
-			}
-		},
-	});
-	const adoptCatalogPractice = useMutation({
-		...adoptPracticeMutation(),
-		scope: practiceCatalogStructureScope(workspaceSlug),
-	});
-
-	// A 412 means that the preview no longer holds. The level reads it again and asks for a new
-	// confirmation; when that read fails, the level shows the failure with Retry.
-	const adoptGroup = async (preview: GroupAdoptionPreview, entry: LevelEntry, depth: number) => {
-		setStaleLevelKey(null);
-		try {
-			await adoptCatalogGroup.mutateAsync({
-				path: { workspaceSlug, slug: entry.id },
-				headers: { "If-Match": preview.etag },
-			});
-		} catch (error) {
-			if (problemStatusOf(error) === 412) {
-				await levelQueries[depth]?.refetch();
-				setStaleLevelKey(detailStackKey(entry));
-			}
-		}
-	};
-
-	// Closes only the practice level, so the reader lands back in the catalog they were working through.
-	const adoptPractice = async (
-		preview: PracticeAdoptionPreview,
-		entry: LevelEntry,
-		depth: number,
-	) => {
-		setStaleLevelKey(null);
-		try {
-			const adopted = await adoptCatalogPractice.mutateAsync({
-				path: { workspaceSlug, slug: entry.id },
-				headers: { "If-Match": preview.etag },
-			});
-			stackControls.close(depth);
-			await Promise.all([
-				invalidateCatalogQueries(),
-				refreshPracticeGuidance(queryClient, workspaceSlug, adopted.slug),
-			]);
-			toast.success("Practice added", { description: preview.definition.name });
-		} catch (error) {
-			if (problemStatusOf(error) !== 412) {
-				toast.error("We could not add the practice. Try again.");
-				return;
-			}
-			const refreshed = practiceAdoptionAt(await levelQueries[depth]?.refetch());
-			if (refreshed?.availability === "ADOPTED") {
-				await invalidateCatalogQueries();
-				toast.info("This practice is already in the workspace");
-				stackControls.close(depth);
-			} else {
-				setStaleLevelKey(detailStackKey(entry));
-			}
-		}
-	};
 
 	// A refusal hides the tree even over cached data. Any other failure leaves the loaded tree, and a
 	// group being named in it, on screen beside the retry.
@@ -495,13 +268,6 @@ function PracticeCatalogRoute() {
 						creatingGroup: catalog.createGroup.isPending,
 					}}
 					focusFilter={focus ?? "ALL"}
-					library={{
-						open: library === true,
-						onOpenChange: (open) => {
-							void setSearch((previous) => ({ ...previous, library: open || undefined }));
-						},
-						state: libraryState,
-					}}
 					onFocusFilterChange={(next: FocusFilter) => {
 						void setSearch((previous) => ({
 							...previous,
@@ -544,7 +310,6 @@ function PracticeCatalogRoute() {
 						groupDeleted.current = false;
 						setDeletingGroup(group);
 					}}
-					onResetGroup={(groupSlug) => catalogReset.open({ kind: "group", slug: groupSlug })}
 					onReorderGroups={(slugs) =>
 						catalog.reorderGroups.mutate({ path: { workspaceSlug }, body: { slugs } })
 					}
@@ -554,9 +319,6 @@ function PracticeCatalogRoute() {
 					onDeletePractice={setDeletingPractice}
 					onStopPractice={stopPractice}
 					onResumePractice={resumePractice}
-					onResetPractice={(practice) =>
-						catalogReset.open({ kind: "practice", slug: practice.slug })
-					}
 					onDownloadPractice={(practice) => {
 						if (!downloadPractice.isPending) {
 							downloadPractice.mutate(practice.slug);
@@ -591,7 +353,7 @@ function PracticeCatalogRoute() {
 		query: (typeof levelQueries)[number] | undefined,
 	): ReactNode => {
 		const creating = entry.kind === "practice-new";
-		const editing = creating ? undefined : workspacePracticeAt(query);
+		const editing = creating ? undefined : query?.data;
 		// The form saves and then leaves. It must reject on failure, or the unsaved-changes
 		// guard lifts and the draft goes with the level.
 		const saved = async (work: Promise<unknown>) => {
@@ -710,119 +472,52 @@ function PracticeCatalogRoute() {
 		// state of its own, and it reads as loading.
 		const query = levelQueries[level.depth];
 		const levelPending = query === undefined || query.isPending;
-		if (entry.kind === "catalog-group") {
-			const groupPreview = groupAdoptionAt(query);
-			const failure = readFailure([query]);
-			let state: GroupAdoptionState;
-			if (failure !== undefined) {
-				state = failure;
-			} else if (groupPreview === undefined || levelPending) {
-				state = { status: "loading" };
-			} else {
-				state = {
-					status: "ready",
-					preview: groupPreview,
-					action: adoptionAction(
-						staleLevelKey === detailStackKey(entry),
-						adoptCatalogGroup.isPending,
-					),
-				};
-			}
-			return (
-				<WorkspaceGroupAdoptionPanel
-					nested={level.nested}
-					path={pathAt(level)}
-					state={state}
-					onOpenPractice={(catalogSlug) =>
-						stackControls.open({ kind: "catalog-practice", id: catalogSlug })
-					}
-					onConfirm={(preview) => {
-						void adoptGroup(preview, entry, level.depth);
-					}}
-				/>
-			);
-		}
-		if (entry.kind === "practice") {
-			const workspacePractice = workspacePracticeAt(query);
-			const failure = readFailure([query, definitionOptionsQuery]);
-			let state: WorkspacePracticeState;
-			if (failure !== undefined) {
-				state = failure;
-			} else if (
-				workspacePractice === undefined ||
-				levelPending ||
-				definitionOptions === undefined
-			) {
-				state = { status: "loading" };
-			} else {
-				state = {
-					status: "ready",
-					practice: workspacePractice,
-					definitionOptions,
-					groupName: groups?.find((group) => group.slug === workspacePractice.groupSlug)?.name,
-				};
-			}
-			return (
-				<Suspense
-					fallback={
-						<>
-							<LevelHeader
-								nested={level.nested}
-								path={pathAt(level)}
-								current={PRACTICE_SETUP_LEVEL_LABELS.practice}
-								loading
-							/>
-							<DrawerBody>
-								<PracticeDefinitionSkeleton />
-							</DrawerBody>
-						</>
-					}
-				>
-					<PracticeWorkflowPanel
-						key={entry.id}
-						practiceSlug={entry.id}
-						workspaceSlug={workspaceSlug}
-						nested={level.nested}
-						path={pathAt(level)}
-						state={state}
-						onResetToCatalog={() => catalogReset.open({ kind: "practice", slug: entry.id })}
-						onStop={stopPractice}
-						onResume={resumePractice}
-						statePending={catalog.pendingPracticeSlugs.has(entry.id)}
-					/>
-				</Suspense>
-			);
-		}
-		if (entry.kind === "practice-edit" || entry.kind === "practice-new") {
+		if (entry.kind !== "practice") {
 			return renderEditorLevel(entry, level, query);
 		}
-		const catalogPreview = practiceAdoptionAt(query);
+		const workspacePractice = query?.data;
 		const failure = readFailure([query, definitionOptionsQuery]);
-		let state: PracticeAdoptionState;
+		let state: WorkspacePracticeState;
 		if (failure !== undefined) {
 			state = failure;
-		} else if (catalogPreview === undefined || levelPending || definitionOptions === undefined) {
+		} else if (workspacePractice === undefined || levelPending || definitionOptions === undefined) {
 			state = { status: "loading" };
 		} else {
 			state = {
 				status: "ready",
-				preview: catalogPreview,
+				practice: workspacePractice,
 				definitionOptions,
-				action: adoptionAction(
-					staleLevelKey === detailStackKey(entry),
-					adoptCatalogPractice.isPending,
-				),
+				groupName: groups?.find((group) => group.slug === workspacePractice.groupSlug)?.name,
 			};
 		}
 		return (
-			<WorkspacePracticeAdoptionPanel
-				nested={level.nested}
-				path={pathAt(level)}
-				state={state}
-				onAdopt={(preview) => {
-					void adoptPractice(preview, entry, level.depth);
-				}}
-			/>
+			<Suspense
+				fallback={
+					<>
+						<LevelHeader
+							nested={level.nested}
+							path={pathAt(level)}
+							current={PRACTICE_SETUP_LEVEL_LABELS.practice}
+							loading
+						/>
+						<DrawerBody>
+							<PracticeDefinitionSkeleton />
+						</DrawerBody>
+					</>
+				}
+			>
+				<PracticeWorkflowPanel
+					key={entry.id}
+					practiceSlug={entry.id}
+					workspaceSlug={workspaceSlug}
+					nested={level.nested}
+					path={pathAt(level)}
+					state={state}
+					onStop={stopPractice}
+					onResume={resumePractice}
+					statePending={catalog.pendingPracticeSlugs.has(entry.id)}
+				/>
+			</Suspense>
 		);
 	};
 
@@ -841,16 +536,10 @@ function PracticeCatalogRoute() {
 				}
 				title={PAGE_LABELS["practice-setup"]}
 				headingId={HEADING_ID}
-				actions={
-					<WorkspaceCatalogUpdatesLink
-						workspaceSlug={workspaceSlug}
-						count={releasesQuery.data?.length}
-					/>
-				}
 				description={
 					<>
-						Organize this workspace’s practices and add suggestions from the instance catalog.
-						Whether each practice is reviewed, and how far its reviews go on their own, is set in{" "}
+						Organize this workspace’s practices. Whether each practice is reviewed, and how far its
+						reviews go on their own, is set in{" "}
 						<Link
 							to="/w/$workspaceSlug/admin/practices/review"
 							params={{ workspaceSlug }}
@@ -975,20 +664,6 @@ function PracticeCatalogRoute() {
 						{ onSuccess: () => setStoppingPractice(null) },
 					);
 				}}
-			/>
-
-			<WorkspaceResetToCatalogDialog
-				open={catalogReset.target !== null}
-				onOpenChange={(open) => {
-					if (!open) {
-						catalogReset.close();
-					}
-				}}
-				name={catalogReset.name}
-				state={catalogReset.state}
-				pending={catalog.resetPractice.isPending || catalog.resetGroup.isPending}
-				stale={catalogReset.stale}
-				onConfirm={catalogReset.confirm}
 			/>
 		</PageLayout>
 	);

@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.context.entities.items.spi;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolWorkPeople.Part;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolWorkPeople.Role;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolWorkPeople.StoredReview;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolWorkPeople.StoredWork;
 import java.util.Arrays;
 import java.util.Collection;
@@ -39,15 +38,6 @@ public class WorkPeople {
 
     public Map<Long, StoredWork> stored(Collection<Long> itemIds) {
         return of(itemIds, tool -> tool.stored(itemIds)).collect(Collectors.toMap(StoredWork::id, Function.identity()));
-    }
-
-    public Map<Long, StoredReview> reviews(Collection<Long> reviewIds) {
-        return of(reviewIds, tool -> tool.reviews(reviewIds))
-                .collect(Collectors.toMap(StoredReview::id, Function.identity()));
-    }
-
-    public Set<Long> reviewsOf(Collection<Long> changeIds) {
-        return ids(changeIds, tool -> tool.reviewsOf(changeIds));
     }
 
     public Set<Long> changesWrittenBy(Collection<Long> userIds) {

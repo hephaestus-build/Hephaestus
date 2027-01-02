@@ -7,7 +7,7 @@ import java.time.Instant;
 public interface ProviderUninstalls {
     /**
      * Ends the workspace's connection to this account at the provider. A connection that already ended stays as it is.
-     * The workspace keeps its data.
+     * The workspace keeps its data, except copies that a listener withdraws when access ends.
      *
      * @return whether this call ended an active connection; a repeated report did not
      */

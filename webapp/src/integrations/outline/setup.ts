@@ -4,6 +4,10 @@ import { tool } from "./tool";
 
 export const setup = {
 	source: tool,
+	sharedConversation:
+		"Hephaestus comments and answers in the collections of this connection. Everybody who can read the document can read that.",
+	reviewChange: "document",
+
 	scope: { one: "collection", many: "collections" },
 	add: { label: "Connect", rest: tool.name },
 	offers:
@@ -14,6 +18,9 @@ export const setup = {
 		replace: "Enter a new key under API key.",
 		webhookAccess:
 			"Check that the owner of the API key can manage webhooks in Outline. If they can, ask your instance operator to check the server log.",
+	},
+	deletion: {
+		keeps: "Outline API keys",
 	},
 	disconnect: () => ({
 		name: tool.name,

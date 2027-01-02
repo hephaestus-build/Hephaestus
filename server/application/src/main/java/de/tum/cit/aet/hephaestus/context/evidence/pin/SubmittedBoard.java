@@ -41,7 +41,7 @@ final class SubmittedBoard {
                 .createObjectNode()
                 .put("state", "opened")
                 .put("kind", board.value())
-                .put("common", board.common())
+                .put("common", "design")
                 .put("item", EvidenceQuery.text(work.pin(), "work"))
                 .put("partType", part)
                 .put("version", snapshot.revision())

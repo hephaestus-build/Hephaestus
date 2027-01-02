@@ -55,7 +55,7 @@ erDiagram
 | **Practice stage** | The status of one practice in a review. | ReviewPracticeStage |
 | **Practice status**     | Where one practice stands in its review. Queued until capture decides it is Ready or Withheld. The review's closure ends each practice of an item review: Done when its run produced a candidate Check, also one that Hephaestus refused. A Done practice whose candidates were all refused shows the reason of a refusal, except in a personal review. That reason comes from the membership, so an erasure removes it with the membership. A practice that nothing measured ends Withheld with the reason of its membership or its review's stop reason, and never Done. | review_practice.status                              |
 | **Figma file** | A connected design or FigJam board with the item kind `figma.file`. A shared review can open a frame in a file that the workspace shares. | |
-| **Board submission** | A copy of a FigJam selection that a member sent for a review, with the item kind `design.board`. [Practice feedback language](./practice-feedback-language.mdx#people-and-product-surfaces) defines the term. | captured_work, captured_version |
+| **Board submission** | A copy of a FigJam selection that a member sent for a review, with the item kind `figma.board`. [Practice feedback language](./practice-feedback-language.mdx#people-and-product-surfaces) defines the term. | captured_work, captured_version |
 | **Board key** | The random key that the plugin stores on a board. It finds the board in one workspace. | captured_work.source_key |
 | **Captured work** | The technical name of the stored board. One row for each workspace and board key has no account. Each sent copy is a version that belongs to its sender. A version is immutable and goes at its expiry, or when its sender deletes it. | captured_work, captured_version |
 | **Board review** | A review of one version of a board (ADR 0165). | review.audience = BOARD |
@@ -82,7 +82,7 @@ erDiagram
 | **Problem key**         | What finds a problem again in the next review. It is the key that the workflow gives, or a hash of the source and quote of its first citation. It is unique for one item, practice and subject. | problem.key |
 | **Repeat**              | A text of the review on the work that cites a problem that another note already cites. That note is an earlier comment at a place in the same draft. It can also be a note of an earlier review on the work that Hephaestus did not close, that cites the same problem. The mirror of the provider does not hold that note's thread as resolved. `check_package` lists it and does not refuse the draft. | check_package `repeats` |
 | **Readiness edge**      | The moment the server decides which selected practices of an item run. It comes when the quiet window closes, or at once for an occasion that never joins a window. A milestone measures every practice it selects. Any other occasion measures only those with no current Check. | review_occasion.reason, review_item.reason |
-| **Milestone**           | An occasion that is the first or a renewed moment for feedback: opened, ready, or a request. Its readiness edge measures every practice it selects, also one with a current Check. The item kind decides which of its events are milestones. | ItemEventDefinition.occasion |
+| **Milestone**           | An occasion that is the first or a renewed moment for feedback. Its readiness edge measures every practice it selects, also one with a current Check. The type of the event decides it: an item that is opened, published or ready for review. | OccasionKind.MILESTONE |
 | **Read receipt** | Evidence of one operation on a part of an item. A receipt identifies the question and the version that the provider returned. A receipt for a list also identifies its members and whether the list was complete. | `StoredReceipts` |
 | **What was not read** | A line that gives the limits of the reads behind a Check. The server derives it from the coverage that the workflow recorded. | `NotReadLine` |
 | **Own source**          | A source of the item itself, such as its record or a file submitted with it. Other sources, such as a linked issue or the repository around a change, are context. | ItemEvidence.itemSources() |
@@ -92,7 +92,7 @@ A board review shows no content while a data restriction covers a member who sen
 Use review when the context is clear.
 Use Hephaestus review when a reader could mistake it for a review by a person.
 A provider's review is always a pull request review or a merge request review.
-It is an item, not a Hephaestus review.
+It is a part of that request and not an item. It is not a Hephaestus review either.
 
 In product text, name the concrete item kind.
 Write “212 files,” not “212 items.”
@@ -108,7 +108,7 @@ An erased actor keeps its role and loses its name, email and account links.
 If the actor wrote or co-wrote a commit, the commit also gets a mark (`git.commit.text_erased`) and loses its message and file list.
 [Person data requests](/admin/person-data-requests) states the effect for operators.
 
-**Retained occasion evidence** is the record of a pull request or submitted review that an item event keeps when it is recorded.
+**Retained occasion evidence** is the record of a pull request or merge request that an item event keeps when it is recorded.
 It holds the version, review state, roles and work record as Hephaestus stored them at that moment.
 It also keeps the native identity of each person it names.
 
@@ -190,7 +190,6 @@ A **review batch skip reason** tells why a scheduled review batch or a backfill 
 | Reason | Meaning |
 | --- | --- |
 | `BOT_AUTHOR` | A bot is the author of the work. |
-| `BOT_REVIEWER` | A bot is the reviewer of the work. |
 | `GATE_WITHHELD` | The workspace settings stop requested reviews. |
 | `ITEM_INELIGIBLE` | The request refused the work without a more specific batch reason. |
 | `ITEM_NOT_VISIBLE` | Hephaestus can no longer see the work. |

@@ -697,7 +697,7 @@ async function course() {
 	);
 	await takePart(owner, place, endpoint);
 	await configureCourse(owner, place, port, {
-		kind: "change",
+		kind: "pull_request",
 		event: "opened",
 		sources: ["scm.pull-request.core", "scm.pull-request.diff", "scm.pull-request.comments"],
 		criteria: "Explain why the code uses this fallback value.",

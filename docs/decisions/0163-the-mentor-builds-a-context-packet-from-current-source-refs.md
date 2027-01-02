@@ -6,7 +6,7 @@
 
 **Amends:** [ADR 0154](0154-a-conversation-stores-no-output-of-a-context-tool.md) (summary coverage and replay), [ADR 0157](0157-the-mentor-core-keeps-what-the-person-saves-and-each-answer-shows-what-it-used.md) decision 8 (What Hephaestus used)
 
-**Amended by:** [ADR 0196](0196-a-mentoring-plan-is-shared-and-hephaestus-writes-first-only-after-the-persons-yes.md) (a plan has no checkpoints, so COMMITMENTS gains none)
+**Amended by:** [ADR 0196](0196-a-program-is-shared-and-hephaestus-writes-first-only-after-the-persons-yes.md) (a program has no checkpoints, so COMMITMENTS gains none)
 
 **Builds on:** [ADR 0128](0128-a-derived-record-keeps-its-basis-and-revocation-travels-by-generation.md) (source basis and revocation), [ADR 0158](0158-the-mentor-orders-commitments-per-person-and-answers-per-request.md) (attempts and audiences)
 

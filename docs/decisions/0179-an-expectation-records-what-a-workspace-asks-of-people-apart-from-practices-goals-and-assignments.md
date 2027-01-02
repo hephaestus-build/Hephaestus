@@ -7,12 +7,12 @@
 **Not built yet.** The accepted part requires a person to put an Expectation in force. The record type remains a proposal.
 **Requirements decided:** Felix, 12-05 call (W2).
 **Amended by:** the [amendment of 2026-12-07](#amendment-of-2026-12-07-the-smallest-expectation) (accepted, Felix 2026-12-07, voice): the smallest model, set by a person, with no grouping and no silent conversion.
-**Amends (proposed):** [ADR 0162](0162-a-team-owns-its-growth-record-in-its-workspace.md) decision 2. It references [ADR 0196](0196-a-mentoring-plan-is-shared-and-hephaestus-writes-first-only-after-the-persons-yes.md).
+**Amends (proposed):** [ADR 0162](0162-a-team-owns-its-growth-record-in-its-workspace.md) decision 2. It references [ADR 0196](0196-a-program-is-shared-and-hephaestus-writes-first-only-after-the-persons-yes.md).
 
 ## Context
 
 A course states learning outcomes. A team agrees on how it works. A role carries expectations. Today Hephaestus has no record for any of them.
-ADR 0162 decision 2 says that workspace admins "select the practices that express project expectations". A Mentoring Plan keeps one-off expectations as its milestones (ADR 0196).
+ADR 0162 decision 2 says that workspace admins "select the practices that express project expectations". A program keeps one-off expectations as its steps (ADR 0196).
 
 A practice is a way of working, and a goal belongs to the person. Neither can hold a requirement that a workspace states. If a requirement is forced into a practice, it becomes a review criterion. If it is forced into a goal, the person's own aim is lost.
 

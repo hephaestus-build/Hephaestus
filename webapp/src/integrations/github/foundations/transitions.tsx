@@ -85,7 +85,7 @@ export const lifecycle = [
 		"Pull request",
 		merge.READY,
 		src.stage,
-		available("ItemEventDTO.name = github.pull_request.ready"),
+		available("ItemEventDTO.name = ready_for_review"),
 		"This event records the change from draft to open.",
 	),
 	piece(45, "Merge", merge.DIRTY, src.pull, mergeState),

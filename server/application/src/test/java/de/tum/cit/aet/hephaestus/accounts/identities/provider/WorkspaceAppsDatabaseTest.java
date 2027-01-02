@@ -106,6 +106,11 @@ class WorkspaceAppsDatabaseTest {
         var other = client(NativeOrganization.otherApplication(owner));
         var offer = app(first, null, null, null);
         var id = offer.appId();
+        String counts = "SELECT linked_accounts FROM public.app_dependents(?)";
+        assertThat(first.sql(counts).param(id).query(Long.class).single()).isZero();
+        assertThat(other.sql(counts).param(id).query(Long.class).optional()).isEmpty();
+        assertThat(first.sql(counts).param(UUID.randomUUID()).query(Long.class).optional())
+                .isEmpty();
         assertThat(other.sql("SELECT type FROM integration_app WHERE id=?")
                         .param(id)
                         .query(String.class)

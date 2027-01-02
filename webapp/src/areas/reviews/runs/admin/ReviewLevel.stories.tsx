@@ -1,5 +1,6 @@
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
+import { reviewFeedback } from "@/app/review-feedback-example";
 import { DrawerBody, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 
 import type { ReviewDetail } from "@/api/types.gen";
@@ -47,14 +48,12 @@ import {
 	withheldReview,
 } from "@/mocks/fixtures/review-records";
 import { reviewCallsExample, retryCalls } from "@/stories/review-calls-example";
-import { FeedbackCountLinks } from "./FeedbackCountLinks";
-import { forgetLevelFolds } from "./level-folds";
-import { PracticeFeedback } from "./PracticeFeedback";
-import { SHEET_SECTIONS } from "./RecordSheet";
+import { forgetFolds } from "@/stories/section-folds";
 import { REQUEST_BLOCKED } from "./RequestReviewAction";
 import { reviewLevel } from "./review-levels";
 
 import { ReviewLevel, type ReviewLevelProps, NO_RUNS } from "./ReviewLevel";
+import { ReviewPageWorkspace } from "./ReviewRecordLink";
 
 const ready = (review: ReviewDetail): ReviewLevelProps["review"] => ({ status: "ready", review });
 
@@ -99,8 +98,7 @@ const meta = preview.meta({
 		eventLabel,
 		cancellation: { onCancel: fn(), pending: false },
 		onRequestReview: fn(),
-		renderPracticeFeedback: (check) => <PracticeFeedback {...check} />,
-		renderFeedbackCounts: (review) => <FeedbackCountLinks workspaceSlug="demo" review={review} />,
+		...reviewFeedback,
 	},
 	argTypes: { path: { control: false }, eventLabel: { control: false } },
 	render: (args) => (
@@ -115,8 +113,8 @@ const meta = preview.meta({
 	),
 	// A fold is kept in this browser, so every story starts with all sections open.
 	beforeEach: () => {
-		forgetLevelFolds("review");
-		return () => forgetLevelFolds("review");
+		forgetFolds("review-level:");
+		return () => forgetFolds("review-level:");
 	},
 });
 
@@ -154,9 +152,9 @@ export const Default = meta.story({
 			.map((heading) => heading.textContent);
 		await expect(headings).toStrictEqual([
 			"Results",
-			SHEET_SECTIONS.what,
-			SHEET_SECTIONS.state,
-			SHEET_SECTIONS.technical,
+			"What it is",
+			"State and history",
+			"Technical",
 		]);
 		// Each practice stands under its state, and a withheld one says why.
 		await expect(practiceGroup(panel, "Withheld (1)")).toHaveTextContent(
@@ -829,7 +827,7 @@ export const WithCalls = meta.story({
 		const headings = panel
 			.getAllByRole("heading", { level: 3 })
 			.map((heading) => heading.textContent);
-		await expect(headings.indexOf("Review calls")).toBe(headings.indexOf(SHEET_SECTIONS.state) + 1);
+		await expect(headings.indexOf("Review calls")).toBe(headings.indexOf("State and history") + 1);
 		await expect(panel.getByText("Check issue link")).toBeVisible();
 	},
 });
@@ -935,7 +933,7 @@ export const Loading = meta.story({
 	args: { review: { status: "loading" } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.queryByRole("heading", { name: SHEET_SECTIONS.what })).toBeNull();
+		await expect(panel.queryByRole("heading", { name: "What it is" })).toBeNull();
 	},
 });
 
@@ -1059,7 +1057,9 @@ export const CommentPending = meta.story({
 export const Standalone = meta.story({
 	render: (args) => (
 		<div className="mx-auto max-w-3xl">
-			<ReviewLevel {...args} path={undefined} />
+			<ReviewPageWorkspace value={args.workspaceSlug}>
+				<ReviewLevel {...args} path={undefined} />
+			</ReviewPageWorkspace>
 		</div>
 	),
 	play: async ({ canvas }) => {

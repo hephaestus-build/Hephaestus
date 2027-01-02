@@ -6,12 +6,12 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionRequest;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionTestSupport;
-import de.tum.cit.aet.hephaestus.context.commands.action.AgentActions;
-import de.tum.cit.aet.hephaestus.context.commands.action.RestoreBarrier;
-import de.tum.cit.aet.hephaestus.context.commands.action.RestoreChecks;
-import de.tum.cit.aet.hephaestus.context.commands.action.RestoreScope;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionRequest;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.AgentActions;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.RestoreBarrier;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.RestoreChecks;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.RestoreScope;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;

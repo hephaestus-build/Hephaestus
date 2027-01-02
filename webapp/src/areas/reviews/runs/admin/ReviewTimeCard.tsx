@@ -13,7 +13,7 @@ import { exactCount, SMALLEST_COUNT, sumText } from "@/lib/small-counts";
 
 import { type CardFigure, FigureCaption, FigureRow } from "./CardFigures";
 import { OVERVIEW_TYPE } from "./overview-type-scale";
-import type { ReviewListTarget } from "./review-outcomes";
+import type { ReviewListTarget } from "./review-list-target";
 import type { ReviewCountState } from "./review-states";
 import {
 	REVIEW_STAGES,

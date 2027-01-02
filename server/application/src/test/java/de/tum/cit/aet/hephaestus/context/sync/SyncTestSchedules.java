@@ -31,6 +31,11 @@ public record SyncTestSchedules(SyncConnections connections) implements Connecti
     }
 
     @Override
+    public ConnectionClient openForRemoval(Receiver receiver) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public <T, P> SyncRun<T, P> sync(
             Receiver receiver,
             SyncRun.Pass pass,

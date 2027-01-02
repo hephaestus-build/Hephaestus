@@ -11,10 +11,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
-import de.tum.cit.aet.hephaestus.context.commands.spi.IntegrationActions;
+import de.tum.cit.aet.hephaestus.context.actions.spi.IntegrationActions;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionInput;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DeliveryId;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation;
@@ -28,6 +29,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.settings.MentoringSwitc
 import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalMessageIntake;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceMemberships;
+import de.tum.cit.aet.hephaestus.reviews.triggers.ReviewTriggers;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -61,7 +63,7 @@ class IntegrationRoutingTest {
                 Optional.of(intake));
         var principal = new Principal(1, 2, 3, "chat", "team", "bot");
         var fact = new Observation(
-                Observation.Kind.MESSAGE_ADDED,
+                EventType.COMMENT_ADDED,
                 null,
                 "open",
                 Optional.empty(),
@@ -95,7 +97,7 @@ class IntegrationRoutingTest {
                 items, mock(), mock(), actions, mock(), mock(), plans, mock(), mock(), permission, Optional.empty());
         var principal = new Principal(1, 2, 3, "notes", "team", "bot");
         var fact = new Observation(
-                Observation.Kind.MESSAGE_ADDED,
+                EventType.COMMENT_ADDED,
                 "4",
                 "open",
                 Optional.of(new ProviderVersion("head")),
@@ -132,6 +134,36 @@ class IntegrationRoutingTest {
         assertThat(authority.hold(source.getValue())).isFalse();
         when(deliveries.answering(1, 4, 2, wake.id(), cause.id())).thenReturn(true);
         assertThat(authority.hold(source.getValue())).isTrue();
+    }
+
+    @Test
+    void recordsANewVersionOnlyOfAnItemThatTheConnectionSupplies() {
+        var items = mock(ObservedItems.class);
+        var reviews = mock(ReviewTriggers.class);
+        var routing = new IntegrationRouting(
+                items, mock(), mock(), mock(), reviews, mock(), mock(), mock(), mock(), permission, Optional.empty());
+        var principal = new Principal(1, 2, 3, "notes", "team", "bot");
+        var fact = new Observation(
+                EventType.NEW_VERSION,
+                "4",
+                "open",
+                Optional.of(new ProviderVersion("head")),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Observation.Actor.BOT,
+                Optional.of("writer"),
+                Optional.empty(),
+                Observation.Address.SHARED);
+        var cause = new Observation.Cause(new Receiver(1, 2), Optional.empty(), "inbox:1", Instant.EPOCH);
+        var observed = new Observation.Observed(cause, Optional.of(new DeliveryId("1")), fact);
+        when(items.hold(principal, 4)).thenReturn(Optional.empty());
+        routing.record(observed, principal);
+        verifyNoInteractions(reviews);
+        var kind = new ItemKind("outline.document");
+        when(items.hold(principal, 4)).thenReturn(Optional.of(kind));
+        routing.record(observed, principal);
+        verify(reviews).record(observed, 4, kind);
     }
 
     /** The plan keeps who wrote to Hephaestus, so the session can write to them as they want. */
@@ -172,7 +204,7 @@ class IntegrationRoutingTest {
             Observation.Address address) {
         clearInvocations(step);
         var fact = new Observation(
-                Observation.Kind.MESSAGE_ADDED,
+                EventType.COMMENT_ADDED,
                 "4",
                 "open",
                 Optional.of(new ProviderVersion("head")),

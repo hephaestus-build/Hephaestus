@@ -185,6 +185,22 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(oldestQuestion()).isEmpty();
     }
 
+    @Test
+    void shouldDropAQuestionOnRemovedWorkFromTheOrganizationGauge() {
+        fixtureSql.write(jdbc -> jdbc.update("UPDATE workspace SET practices_enabled = true WHERE id = ?", ws));
+        long connection = WorkFixtures.active(ws, new ItemKind(ItemKind.GITHUB_PULL_REQUEST));
+        var asked = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+        ask("inbox:1", connection, 41, asked);
+        assertThat(deliveries.oldestQuestion()).contains(asked);
+
+        fixtureSql.write(jdbc -> {
+            owners.ofWorkspaceJob(ws);
+            assertThat(jdbc.update("UPDATE item SET removed_at = now() WHERE workspace_id = ? AND id = ?", ws, item))
+                    .isOne();
+        });
+        assertThat(deliveries.oldestQuestion()).isEmpty();
+    }
+
     private void waits(String id, String until) {
         fixtureSql.write(jdbc -> {
             owners.ofWorkspaceJob(ws);

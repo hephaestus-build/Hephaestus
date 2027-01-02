@@ -5,16 +5,10 @@ import type { WorkOption } from "./work-options";
 const options = [
 	{
 		kind: "tracker.ticket",
-		key: "gitlab.ticket",
 		statuses: [],
 		provider: "GITLAB",
-		group: "Tickets",
 		name: { one: "ticket", many: "tickets" },
-		part: { one: "entry", many: "entries" },
 		events: [],
-		roles: [],
-		peopleRoles: [],
-		onWork: [],
 	},
 ] satisfies WorkOption[];
 

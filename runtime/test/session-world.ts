@@ -82,7 +82,7 @@ const always = new Map<string, object>([
 			state: "opened",
 			item: "pr1",
 			kind: "pull_request",
-			common: "change",
+			common: "pull_request",
 			partType: "comment",
 			instructions: "Read the thread.",
 			filterHelp: "",

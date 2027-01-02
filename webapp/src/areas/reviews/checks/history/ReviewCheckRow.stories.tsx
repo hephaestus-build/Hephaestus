@@ -5,10 +5,10 @@ import { first as recordedDiff } from "@/domain/evidence/reviewed-fixtures";
 import { openProfileReview, tracedMergeRequest } from "@/stories/profile-reviews-story-mock-data";
 
 import type { CheckDetail, CheckList } from "@/api/types.gen";
+import { checkFeedbackRows } from "@/app/own-feedback-example";
 import { WRITTEN_BY_HEPHAESTUS } from "@/domain/learning/WrittenByHephaestusNote";
 import { SEVERITY_DEFS } from "@/domain/reviews/severity-defs";
 import { formatDate, formatDay, formatTime } from "@/lib/dates";
-import { checkFeedbackRows } from "@/stories/feedback-rows";
 import { expectSettledVisible } from "@/stories/overlay";
 import {
 	detailCheck,

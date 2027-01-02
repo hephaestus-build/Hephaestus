@@ -9,7 +9,7 @@
 
 **Amended by:** [ADR 0202](0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) (2026-12-28). It ends the two limits of the amendment of 2026-12-07, which this file no longer holds: a count needs at least 5 people, and `explain_review` returns results only inside a validation or a correction. `explain_review` and `get_practice_insights` do not exist yet.
 
-**Builds on:** [ADR 0196](0196-a-mentoring-plan-is-shared-and-hephaestus-writes-first-only-after-the-persons-yes.md) (one scope for each tool, and a consent page that narrows the scopes), [ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md) (trial output follows each person's AI choice)
+**Builds on:** [ADR 0196](0196-a-program-is-shared-and-hephaestus-writes-first-only-after-the-persons-yes.md) (one scope for each tool, and a consent page that narrows the scopes), [ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md) (trial output follows each person's AI choice)
 
 ## Context
 

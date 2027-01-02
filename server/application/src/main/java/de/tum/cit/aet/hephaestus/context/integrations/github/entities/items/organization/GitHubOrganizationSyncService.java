@@ -7,8 +7,6 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.connections.contract.Connection.Grant;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ListRead;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ListRead.Incomplete;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ListRead.Stop;
@@ -27,6 +25,8 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.grap
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.graphql.model.GHOrganizationMemberRole;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.graphql.model.GHUser;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.organization.dto.GitHubOrganizationEventDTO;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWrites;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWrites.SourceGrant;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;

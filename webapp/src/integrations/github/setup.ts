@@ -17,6 +17,7 @@ const scm = {
 	requestNumber: (number: number) => `#${number}`,
 	pathExample: "owner/name",
 	change: pullRequest,
+	otherWork: ["Discussions", "Projects"],
 	scope: repository,
 	teams: capitalise(team.many),
 	organization: "Organization",
@@ -34,6 +35,34 @@ const common = {
 
 export const setup = {
 	source: tool,
+	sharedConversation:
+		"Hephaestus comments and answers in the repositories of this connection. Everybody who can read the work can read that.",
+	connectionFailures: [
+		[
+			"owner_approval_needed",
+			"An owner of the GitHub account must approve the installation request. When the owner approves it, connect GitHub again.",
+		],
+		[
+			"authorization_missing",
+			"GitHub did not confirm who installed the app. Ask your instance operator to let the GitHub App request user authorization during installation.",
+		],
+		["no_access", "Your GitHub account cannot access this installation of the app."],
+		["not_owner", "Only an owner of the GitHub account can connect its installation."],
+		[
+			"not_confirmed",
+			"GitHub could not confirm your access to this installation. Connect GitHub again.",
+		],
+		[
+			"other_account",
+			"Hephaestus could not confirm that the app is installed on the GitHub organization or account that this workspace used before. Install it on that one.",
+		],
+		[
+			"installation_unusable",
+			"Hephaestus cannot use this installation. On GitHub, check that the app is still installed, that it is not suspended, and that it belongs to a user or an organization.",
+		],
+	],
+	reviewChange: scm.change.one,
+
 	scm,
 	scope: scm.scope,
 	syncProgress: true,
@@ -46,6 +75,9 @@ export const setup = {
 			? address(entry.reference.url)?.href
 			: undefined,
 	credentials: { ...TOKEN, replace: "Enter a new token under Personal access token." },
+	deletion: {
+		keeps: "GitHub access tokens",
+	},
 	disconnect: ({ managedAtProvider }) =>
 		managedAtProvider === true
 			? {

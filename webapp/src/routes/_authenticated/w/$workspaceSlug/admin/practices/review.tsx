@@ -15,14 +15,10 @@ import {
 	getFeedbackModeRollupOptions,
 	getReviewSettingsOptions,
 	getPracticeSettingsOptions,
-	getWorkspaceOptions,
-	listModelAssignmentsOptions,
-	listMembershipsInfiniteOptions,
 	listPracticeGroupsOptions,
 	listPracticesOptions,
 	listReviewBatchesOptions,
 	listReviewBatchesQueryKey,
-	listReviewItemsInfiniteOptions,
 	listReviewSchedulesOptions,
 	listReviewSchedulesQueryKey,
 	previewReviewScopeMutation,
@@ -63,10 +59,9 @@ import { useBulkReviewerChange } from "@/areas/learning/hooks/use-bulk-reviewer-
 import { usePracticeFeedbackModeMutations } from "@/areas/learning/hooks/use-practice-feedback-mode-mutations";
 import { usePracticeReviewSettingsMutation } from "@/areas/learning/hooks/use-practice-review-settings";
 import { usePracticeSettingsMutation } from "@/areas/learning/hooks/use-practice-settings";
-import { reviewModelOf, useReviewReadiness } from "@/areas/learning/hooks/use-review-readiness";
-import { useUpdateWorkspaceFeatures } from "@/areas/organizations/workspaces/hooks/use-update-workspace-features";
 import { useReviewTabCounts } from "@/areas/reviews/hooks/use-review-tab-counts";
 import { ReviewTabs } from "@/areas/reviews/runs/admin/ReviewTabs";
+import { useReviewedRepositories } from "@/areas/reviews/runs/use-reviewed-repositories";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { refText } from "@/domain/items/ladder";
 import { RefGroup } from "@/domain/items/RefGroup";
@@ -79,11 +74,16 @@ import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { useSearchState } from "@/lib/search-params";
 import { hasText } from "@/lib/text";
 import { toast } from "@/lib/toast";
+import { useModelBindings } from "@/modules/ai/models/assignments/use-model-bindings";
+import { useUpdateWorkspaceFeatures } from "@/modules/organizations/workspaces/use-update-workspace-features";
+import {
+	memberPagesOptions,
+	workspaceDetailsOptions,
+} from "@/modules/organizations/workspaces/workspace-cache";
 import { workspaceAdminHead } from "@/modules/platform/navigation/shared/page-title";
-import { pagedListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { loadedPages, offsetPageParams } from "@/runtime/tanstack-query/list-pages";
 import { useEveryPage } from "@/runtime/tanstack-query/use-every-page";
-import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+import { reviewModelOf, useReviewReadiness } from "./-use-review-readiness";
 
 const NO_SCOPE = {};
 
@@ -105,7 +105,9 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/pra
 						context.queryClient
 							.query({ ...getReviewSettingsOptions({ path }), ...read })
 							.catch(noop),
-						context.queryClient.query({ ...getWorkspaceOptions({ path }), ...read }).catch(noop),
+						context.queryClient
+							.query({ ...workspaceDetailsOptions(path.workspaceSlug), ...read })
+							.catch(noop),
 					]
 				: [
 						context.queryClient
@@ -125,7 +127,7 @@ function ReviewRoute() {
 	const { section, overrides } = Route.useSearch();
 	const setSearch = useSearchState();
 
-	const readiness = useReviewReadiness(workspaceSlug);
+	const readiness = useReviewReadiness(workspaceSlug, useModelBindings(workspaceSlug));
 	const tabCounts = useReviewTabCounts(workspaceSlug, NO_SCOPE);
 
 	return (
@@ -311,9 +313,9 @@ const scheduleTag = (schedule: ReviewSchedule) => `"${schedule.version}"`;
 function AutomatedReviewSection({ workspaceSlug }: { workspaceSlug: string }) {
 	const queryClient = useQueryClient();
 	const reviewSettingsQuery = useQuery(getReviewSettingsOptions({ path: { workspaceSlug } }));
-	const bindingsQuery = useQuery(listModelAssignmentsOptions({ path: { workspaceSlug } }));
+	const bindingsQuery = useModelBindings(workspaceSlug);
 	const settingsReviewModel = reviewModelOf(bindingsQuery);
-	const workspaceQuery = useQuery(getWorkspaceOptions({ path: { workspaceSlug } }));
+	const workspaceQuery = useQuery(workspaceDetailsOptions(workspaceSlug));
 	const schedulesQuery = useQuery(listReviewSchedulesOptions({ path: { workspaceSlug } }));
 	const scheduledBatchesQuery = useQuery({
 		...listReviewBatchesOptions({ path: { workspaceSlug }, query: { origin: "SCHEDULE" } }),
@@ -324,22 +326,10 @@ function AutomatedReviewSection({ workspaceSlug }: { workspaceSlug: string }) {
 				? ACTIVE_BATCH_POLL_MS
 				: false,
 	});
-	const repositoriesOptions = listReviewItemsInfiniteOptions({
-		path: { workspaceSlug },
-		query: { itemKind: "repository", size: PICKER_PAGE_SIZE },
-	});
-	const repositoriesQuery = useInfiniteQuery({ ...repositoriesOptions, ...offsetPageParams });
-	useQueryReadRefusal(
-		repositoriesOptions.queryKey,
-		repositoriesQuery.isError,
-		repositoriesQuery.error,
-	);
+	const repositoryRows = useReviewedRepositories(workspaceSlug, PICKER_PAGE_SIZE);
 	// A count of the chosen people needs all of a workspace's members.
 	const membersQuery = useInfiniteQuery({
-		...listMembershipsInfiniteOptions({
-			path: { workspaceSlug },
-			query: { size: PICKER_PAGE_SIZE },
-		}),
+		...memberPagesOptions(workspaceSlug, { size: PICKER_PAGE_SIZE }),
 		...offsetPageParams,
 	});
 	useEveryPage(membersQuery);
@@ -408,15 +398,6 @@ function AutomatedReviewSection({ workspaceSlug }: { workspaceSlug: string }) {
 
 	const failure = combineReadFailures([reviewSettingsQuery, workspaceQuery]);
 
-	const pausedNextPage = usePausedNextPage(
-		repositoriesOptions.queryKey,
-		repositoriesQuery.fetchStatus,
-	);
-	const repositoryRows = pagedListState(
-		repositoriesQuery,
-		(repository) => repository.id,
-		pausedNextPage,
-	);
 	let repositoryOptions: RepositoryScopeOptions;
 	if (repositoryRows.status === "ready") {
 		const { status, rows, total, ...more } = repositoryRows;

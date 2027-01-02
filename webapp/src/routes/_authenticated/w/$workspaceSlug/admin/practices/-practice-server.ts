@@ -1,7 +1,6 @@
 import { HttpResponse, http } from "msw";
 
 import type {
-	CatalogOrigin,
 	FeedbackModeAssignment,
 	Practice,
 	PracticeDefinition,
@@ -11,7 +10,7 @@ import type {
 import { practiceGroup } from "@/areas/learning/catalog/adoption/admin/fixtures";
 import { mockDefinitionOptions } from "@/areas/learning/material/admin/fixtures";
 import type { Wire } from "@/lib/dates";
-import { mockPracticeOf, mockAdmin, OWN_ORIGIN } from "@/mocks/fixtures/practice";
+import { mockPracticeOf, mockAdmin } from "@/mocks/fixtures/practice";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { toWire } from "@/test/to-wire";
 
@@ -31,18 +30,16 @@ interface WirePracticeInput {
 	position?: number;
 	versionId?: string;
 	versionNumber?: number;
-	catalogOrigin?: CatalogOrigin;
 }
 
 export function wirePractice({
 	slug,
 	definition,
-	kind = "change",
+	kind = "pull_request",
 	groupSlug = null,
 	position = 0,
 	versionId = "501",
 	versionNumber = 1,
-	catalogOrigin = OWN_ORIGIN,
 }: WirePracticeInput): Wire<Practice> {
 	return toWire({
 		...mockPracticeOf({
@@ -53,7 +50,6 @@ export function wirePractice({
 			position,
 			definition,
 			feedbackMode: FOLLOWS_WORKSPACE,
-			catalogOrigin,
 			version: {
 				id: versionId,
 				number: versionNumber,
@@ -110,7 +106,6 @@ export function practiceSetupHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practices/definition-options", () =>
 			HttpResponse.json(mockDefinitionOptions),
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/releases", () => HttpResponse.json([])),
 	];
 }
 
@@ -121,7 +116,6 @@ export function practicesHandlers(practices: Wire<Practice>[]) {
 		http.get("*/workspaces/:workspaceSlug/practices/definition-options", () =>
 			HttpResponse.json(mockDefinitionOptions),
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/releases", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/practices/:practiceSlug", ({ params }) => {
 			const practice = practices.find(({ slug }) => slug === params.practiceSlug);
 			return practice

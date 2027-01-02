@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.context.entities.items.scm.sync.status;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncPhase;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncTarget;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncTargetTestBuilder;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import org.jspecify.annotations.Nullable;

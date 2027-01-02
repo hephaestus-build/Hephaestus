@@ -1,16 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { getOutlineComparisonOptions } from "@/api/@tanstack/react-query.gen";
+import { documentComparison } from "@/areas/context/items/outline/outline-document-cache";
 import { type ComparisonProps, WorkComparison } from "@/domain/items/WorkComparison";
 import { panelState, readRetry } from "@/lib/panel-state";
 import { problemStatusOf } from "@/lib/problem-detail";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 function OutlineComparison({ workspaceSlug, itemId, from, to, children }: ComparisonProps) {
-	const options = getOutlineComparisonOptions({
-		path: { workspaceSlug, itemId },
-		query: { from, to },
-	});
+	const options = documentComparison({ workspaceSlug, itemId }, { from, to });
 	const result = useQuery({
 		...options,
 		staleTime: 0,

@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Told
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Location;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
+import de.tum.cit.aet.hephaestus.context.entities.events.ItemHistory;
 import de.tum.cit.aet.hephaestus.context.entities.items.ReviewPart;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
@@ -28,6 +29,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecordedScmWork;
+import de.tum.cit.aet.hephaestus.context.evidence.WorkReads.History;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkReads.Opened;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkReads.Read;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkReads.Unread;
@@ -42,6 +44,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
@@ -210,11 +213,7 @@ public class WorkTools {
         var selected = selected(access.workspaceId(), item);
         var root = selected.orElseThrow(SecurityException::new);
         long connection = Objects.requireNonNull(root.connectionId());
-        var nativeRevision = descriptors.all().stream()
-                .filter(descriptor -> descriptor.kind().value().equals(root.kind()))
-                .findFirst()
-                .map(descriptor -> descriptor.providerVersion(revision))
-                .orElseGet(() -> new ProviderVersion(revision.value()));
+        var nativeRevision = revision.provider();
         boolean saved = access.savedCase() != null || access.ownerKind().equals("case");
         if (!saved && access.accountId() == 0) {
             var bound = readers.review(
@@ -472,6 +471,9 @@ public class WorkTools {
         }
     }
 
+    /** What the host keeps of an answer beside the answer: whom it shows, and the stored object of an open. */
+    private record Answered(List<PersonIdentity> people, Optional<UUID> object) {}
+
     private Answer atRoot(
             Read read, String name, String item, ProviderVersion revision, String operation, JsonNode input) {
         return atRoot(read, name, item, revision, operation, input, false);
@@ -506,11 +508,11 @@ public class WorkTools {
                         name,
                         input.path("partType").asString(""),
                         input.path("relation").asString(""))) return new Answer(gap(Gap.UNSUPPORTED), List.of());
-        var opened = new ArrayList<Opened>();
-        var answer = invoke(read, rootToken ? fixed : List.of(), operation, args, opened::add, compare);
-        var part = opened.stream().findFirst();
-        var writers = part.map(Opened::writers).orElse(List.of());
-        var object = part.map(value -> value.reference().object());
+        var answered = new ArrayList<Answered>();
+        var answer = invoke(read, rootToken ? fixed : List.of(), operation, args, answered::add, compare);
+        var shown = answered.stream().findFirst();
+        var writers = shown.map(Answered::people).orElse(List.of());
+        var object = shown.flatMap(Answered::object);
         if (bare && answer instanceof ObjectNode value && value.has("item")) value.put("item", item);
         // A linked item or an independent part can change while the reviewed revision stays the same.
         var fixedVersion = rootToken && (operation.equals("open") || operation.equals("search"))
@@ -551,7 +553,7 @@ public class WorkTools {
             List<Address> fixed,
             String operation,
             JsonNode input,
-            Consumer<Opened> onOpen,
+            Consumer<Answered> onAnswer,
             boolean compare) {
         if (!valid(inputs.path(operation), input)) return gap(Gap.UNSUPPORTED);
         try {
@@ -654,7 +656,7 @@ public class WorkTools {
             boolean versions =
                     operation.equals("open") && input.path("versions").asBoolean(false);
             if (picture && versions) return gap(Gap.UNSUPPORTED);
-            var prior = compare || picture || versions
+            var prior = compare || picture || versions || operation.equals("history")
                     ? Optional.<WorkReads.Reference>empty()
                     : work.previous(bound, requested);
             var address = prior.map(WorkReads.Reference::address).orElse(requested);
@@ -692,7 +694,7 @@ public class WorkTools {
                             : versions
                                     ? work.versions(bound, address)
                                     : prior.isPresent() ? work.open(bound, prior.get()) : work.open(bound, address);
-                    var answer = open(source, opened, page.offset(), token, onOpen);
+                    var answer = open(source, opened, page.offset(), token, onAnswer);
                     if (talk && answer instanceof ObjectNode shown) told(shown, address, said);
                     code(source, address, answer);
                     yield answer;
@@ -726,6 +728,12 @@ public class WorkTools {
                                             input.path("incoming").asBoolean(false),
                                             page)));
                 }
+                case "history" -> {
+                    // Newer events move the recorded ones down the list, so a comparison looks further.
+                    var length = compare ? new Page(page.offset(), 100) : page;
+                    var query = new History(address, time(input, "after"), time(input, "before"), length);
+                    yield events(source, work.history(bound, query), token, onAnswer);
+                }
                 default -> gap(Gap.UNSUPPORTED);
             };
         } catch (SecurityException denied) {
@@ -735,6 +743,14 @@ public class WorkTools {
             return gap(Gap.UNAVAILABLE).put("away", true);
         } catch (IllegalArgumentException invalid) {
             return gap(Gap.UNSUPPORTED);
+        }
+    }
+
+    private static Optional<Instant> time(JsonNode input, String field) {
+        try {
+            return optional(input, field).map(Instant::parse);
+        } catch (DateTimeParseException invalid) {
+            throw new IllegalArgumentException("Expected a time in UTC", invalid);
         }
     }
 
@@ -821,34 +837,80 @@ public class WorkTools {
                         query);
         var result = list(connections, matches);
         if (!query.filter().isBlank() && matches.gap().equals(Optional.of(Gap.INCOMPLETE))) {
-            var skipped =
-                    Objects.requireNonNull(first.kinds().get(query.kind())).notSearched();
+            var skipped = Objects.requireNonNull(first.kinds().get(query.kind()))
+                    .help()
+                    .notSearched();
             if (!skipped.isEmpty()) result.set("notSearched", JSON.valueToTree(skipped));
         }
         return result;
     }
 
     private JsonNode open(
-            Authorized reader, WorkReads.Result result, int offset, String token, Consumer<Opened> onOpen) {
+            Authorized reader, WorkReads.Result result, int offset, String token, Consumer<Answered> onAnswer) {
         if (result instanceof Unread unread) return gap(unread.reason());
         var opened = (Opened) result;
-        onOpen.accept(opened);
+        onAnswer.accept(
+                new Answered(opened.writers(), Optional.of(opened.reference().object())));
         var address = opened.reference().address();
         var answer = describe(reader, address);
         names(reader, Map.of(address, List.of(answer)));
         answer.put("item", token)
                 .put("state", "opened")
                 .put("evidence", opened.reference().object().toString());
-        return page(
-                answer,
-                opened.content(),
-                opened.image(),
-                opened.gap(),
-                offset,
-                writer -> people.accountFor(writer)
-                        .filter(account -> members.activeRole(reader.workspaceId(), account)
-                                .isPresent())
-                        .map(Object::toString));
+        return page(answer, opened.content(), opened.image(), opened.gap(), opened.missing(), offset, accounts(reader));
+    }
+
+    private Function<PersonIdentity, Optional<String>> accounts(Authorized reader) {
+        return person -> people.accountFor(person)
+                .filter(account ->
+                        members.activeRole(reader.workspaceId(), account).isPresent())
+                .map(Object::toString);
+    }
+
+    private JsonNode events(Authorized reader, WorkReads.Past past, String token, Consumer<Answered> onAnswer) {
+        if (past instanceof Unread unread) return gap(unread.reason());
+        var events = (WorkReads.Events) past;
+        onAnswer.accept(new Answered(
+                events.events().stream()
+                        .flatMap(event -> event.people().stream())
+                        .distinct()
+                        .toList(),
+                Optional.empty()));
+        var accounts = accounts(reader);
+        var answer = JSON.createObjectNode()
+                .put("state", "events")
+                .put("item", token)
+                .put("since", events.since().toString());
+        var list = answer.putArray("events");
+        for (var event : events.events()) {
+            var entry = list.addObject().put("event", event.name()).put("label", event.label());
+            event.part()
+                    .flatMap(Address::part)
+                    .ifPresent(part ->
+                            entry.put("partType", part.partType().wire()).put("partKey", part.partKey()));
+            event.version().ifPresent(version -> entry.put("version", version));
+            event.occurredAt().ifPresent(time -> entry.put("time", time.toString()));
+            entry.put("recorded", event.recordedAt().toString());
+            event.by().ifPresent(person -> person(accounts, person, entry.putObject("by")));
+            event.onBehalfOf().ifPresent(person -> person(accounts, person, entry.putObject("onBehalfOf")));
+            var changes = entry.putArray("changes");
+            for (var change : event.changes()) {
+                var side = changes.addObject().put("field", change.field()).put("side", lower(change.side()));
+                change.value().ifPresent(value -> side.put("value", value));
+                change.person().ifPresent(person -> person(accounts, person, side.putObject("person")));
+                change.item()
+                        .ifPresent(item ->
+                                side.put("item", reference(reader, item.item())).put("kind", item.kind()));
+            }
+        }
+        events.next().ifPresent(page -> answer.put("cursor", Integer.toString(page.offset())));
+        // A tool can fail to report an event, so this list is never known to be whole.
+        return answer.put("gap", lower(Gap.INCOMPLETE));
+    }
+
+    private static void person(
+            Function<PersonIdentity, Optional<String>> accounts, ItemHistory.Person person, ObjectNode entry) {
+        identity(accounts, person.identity(), person.name().orElse(null), entry);
     }
 
     /** The same part and page boundary produce the same passages when a Review verifies its stored reads. */
@@ -857,6 +919,7 @@ public class WorkTools {
             ItemContent value,
             Optional<WorkReads.Image> imageBytes,
             Optional<Gap> gap,
+            Optional<String> missing,
             int offset,
             Function<PersonIdentity, Optional<String>> accounts) {
         if (offset == 0) {
@@ -933,6 +996,7 @@ public class WorkTools {
                     .put("data", Base64.getEncoder().encodeToString(image.data()))
                     .put("sha256", image.sha256()));
         gap.ifPresent(reason -> answer.put("gap", lower(reason)));
+        missing.ifPresent(what -> answer.put("missing", what));
         return answer;
     }
 
@@ -1036,8 +1100,8 @@ public class WorkTools {
                 .put("item", reference(reader, address.item()))
                 .put("kind", address.kind())
                 .put("common", type.common())
-                .put("instructions", type.instructions())
-                .put("filterHelp", type.filterHelp());
+                .put("instructions", type.help().instructions())
+                .put("filterHelp", type.help().filter());
         var types = result.putObject("partTypes");
         type.parts().entrySet().stream()
                 .sorted(Map.Entry.comparingByKey(Comparator.comparing(PartType::wire)))

@@ -7,7 +7,7 @@
             "accounts::current-account",
             "accounts::identity",
             "accounts::restore-hold",
-            "context::action",
+            "context::actions",
             "context::contract",
             "context::items",
             "organizations::context",

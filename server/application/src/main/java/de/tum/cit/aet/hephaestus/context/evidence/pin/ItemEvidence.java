@@ -11,12 +11,13 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Find
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Follow;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Matches;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Search;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
+import de.tum.cit.aet.hephaestus.context.entities.events.ItemHistory;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.context.entities.relations.ItemRelations;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkReads;
-import de.tum.cit.aet.hephaestus.context.evidence.WorkReads.Form;
 import de.tum.cit.aet.hephaestus.context.evidence.capture.CapturedReferences;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
@@ -24,6 +25,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -45,6 +47,7 @@ class ItemEvidence implements WorkReads {
     private static final JsonMapper JSON = EvidenceService.JSON;
     private final ItemReaders readers;
     private final ItemRelations relations;
+    private final ItemHistory history;
     private final ArtifactIndex index;
     private final PersonDataCopyFence fence;
     private final @Nullable SharedParts parts;
@@ -54,12 +57,14 @@ class ItemEvidence implements WorkReads {
     ItemEvidence(
             ItemReaders readers,
             ItemRelations relations,
+            ItemHistory history,
             ArtifactIndex index,
             PersonDataCopyFence fence,
             Clock clock,
             @Nullable EvidenceObjects objects) {
         this.readers = readers;
         this.relations = relations;
+        this.history = history;
         this.index = index;
         this.fence = fence;
         parts = objects == null ? null : new SharedParts(index, objects, clock);
@@ -109,7 +114,7 @@ class ItemEvidence implements WorkReads {
     public ItemParts.Candidates search(Read read, Search query) {
         var root = query.root();
         var kind = read.reader().kinds().get(root.kind());
-        if (!root.is(PartType.CHANGED_FILE) || kind == null || !kind.common().equals("change")) {
+        if (!root.is(PartType.CHANGED_FILE) || kind == null || !kind.common().equals("pull_request")) {
             if (read.saved()) return cases == null ? ChangeInventory.gap(Gap.UNAVAILABLE) : cases.search(read, query);
             return WorkReads.super.search(read, query);
         }
@@ -128,6 +133,7 @@ class ItemEvidence implements WorkReads {
     record Body(
             ItemContent content,
             Optional<Gap> gap,
+            Optional<String> missing,
             List<PersonIdentity> writers,
             List<PersonIdentity> fieldAuthors,
             List<Named> authors,
@@ -142,7 +148,13 @@ class ItemEvidence implements WorkReads {
                             .thenComparing(named -> named.part().partKey()))
                     .toList();
             return new Body(
-                    content.value(), gap, sorted(content.writers()), sorted(content.fieldAuthors()), authors, image);
+                    content.value(),
+                    gap,
+                    gap.isEmpty() ? Optional.empty() : content.missing(),
+                    sorted(content.writers()),
+                    sorted(content.fieldAuthors()),
+                    authors,
+                    image);
         }
 
         private static List<PersonIdentity> sorted(Set<PersonIdentity> people) {
@@ -159,7 +171,7 @@ class ItemEvidence implements WorkReads {
                     authors.stream().collect(Collectors.toMap(Named::part, named -> Set.copyOf(named.people()))),
                     false,
                     gap,
-                    Optional.empty());
+                    missing);
         }
     }
 
@@ -379,7 +391,7 @@ class ItemEvidence implements WorkReads {
                     occurrence(reader.connectionId(), reference),
                     read.owner() == Owner.WORK ? reader.connectionId() : null);
         if (read.saving()) body.writers().forEach(CapturedReferences::writer);
-        return new Opened(reference, body.content(), body.gap(), body.image(), body.writers());
+        return new Opened(reference, body.content(), body.gap(), body.missing(), body.image(), body.writers());
     }
 
     @Override
@@ -446,5 +458,46 @@ class ItemEvidence implements WorkReads {
             return cases.follow(read, query);
         }
         return relations.follow(reader, query);
+    }
+
+    @Override
+    public Past history(Read read, History query) {
+        // A saved Case keeps what was opened. No event is opened.
+        if (read.saved()) return new Unread(Gap.UNAVAILABLE);
+        var reader = read.reader();
+        var root = query.root();
+        var before = reader.visibility(root);
+        if (before.isEmpty()) return new Unread(Gap.REFUSED);
+        var recorded = history.find(
+                reader.workspaceId(),
+                reader.connectionId(),
+                root,
+                query.after().orElse(null),
+                query.before().orElse(null));
+        if (recorded.isEmpty()) return new Unread(Gap.UNAVAILABLE);
+        var events = recorded.get().events();
+        var refusing = reader.refusing(
+                events.stream().flatMap(event -> event.people().stream()).collect(Collectors.toSet()));
+        var open = new HashMap<Address, Boolean>();
+        var shown = events.stream()
+                .filter(event -> Collections.disjoint(event.people(), refusing))
+                .filter(event -> event.names().stream()
+                        .allMatch(named -> open.computeIfAbsent(named, address -> covers(reader, address))))
+                .toList();
+        if (!before.equals(reader.visibility(root))) return new Unread(Gap.REFUSED);
+        var page = query.page();
+        int end = page.offset() + page.limit();
+        return new Events(
+                shown.stream().skip(page.offset()).limit(page.limit()).toList(),
+                recorded.get().since(),
+                end < shown.size() ? Optional.of(new Page(end, page.limit())) : Optional.empty());
+    }
+
+    private static boolean covers(Authorized reader, Address address) {
+        try {
+            return reader.covers(address);
+        } catch (SecurityException denied) {
+            return false;
+        }
     }
 }

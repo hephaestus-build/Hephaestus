@@ -19,11 +19,10 @@ import { exampleReference } from "@/stories/integrations/test-data";
  */
 
 const EVENT_LABELS: Record<string, string> = {
-	"github.pull_request.opened": "Opened",
-	"github.pull_request.ready": "Marked ready for review",
-	"github.pull_request.synchronized": "New commits pushed",
-	"github.pull_request.edited": "Edited",
-	"github.issue.opened": "Opened",
+	opened: "Opened",
+	ready_for_review: "Marked ready for review",
+	new_version: "New commits pushed",
+	edited: "Edited",
 };
 
 export function eventLabel(name: string): string {
@@ -211,7 +210,7 @@ export const itemEvents: ItemEvent[] = [
 	{
 		id: "event-opened",
 		itemId: "1423",
-		name: "github.pull_request.opened",
+		name: "opened",
 		itemVersion: "27f4e88c",
 		occurredAt: new Date("2026-08-05T08:02:00Z"),
 		foundBy: "WEBHOOK",
@@ -223,7 +222,7 @@ export const itemEvents: ItemEvent[] = [
 	{
 		id: "event-ready",
 		itemId: "1423",
-		name: "github.pull_request.ready",
+		name: "ready_for_review",
 		itemVersion: "27f4e88c",
 		occurredAt: new Date("2026-08-06T10:15:00Z"),
 		foundBy: "WEBHOOK",
@@ -235,7 +234,7 @@ export const itemEvents: ItemEvent[] = [
 	{
 		id: "event-sync-9ab3c410",
 		itemId: "1423",
-		name: "github.pull_request.synchronized",
+		name: "new_version",
 		itemVersion: "9ab3c410",
 		occurredAt: new Date("2026-08-06T14:48:00Z"),
 		foundBy: "SYNC",
@@ -247,7 +246,7 @@ export const itemEvents: ItemEvent[] = [
 	{
 		id: "event-sync-b71d0a52",
 		itemId: "1423",
-		name: "github.pull_request.synchronized",
+		name: "new_version",
 		itemVersion: "b71d0a52",
 		occurredAt: new Date("2026-08-07T08:30:00Z"),
 		foundBy: "WEBHOOK",
@@ -259,7 +258,7 @@ export const itemEvents: ItemEvent[] = [
 	{
 		id: "event-edited",
 		itemId: "1423",
-		name: "github.pull_request.edited",
+		name: "edited",
 		itemVersion: "b71d0a52",
 		occurredAt: new Date("2026-08-07T09:12:00Z"),
 		foundBy: "BACKFILL",
@@ -275,7 +274,7 @@ const practiceTraceEntries: PracticeTraceEntry[] = [
 		practiceSlug: "thin-controllers",
 		feedbackMode: "AUTOMATIC",
 		reviewOn: {
-			events: ["github.pull_request.ready", "github.pull_request.synchronized"],
+			events: ["ready_for_review", "new_version"],
 			state: {},
 		},
 		about: "AUTHOR",
@@ -292,7 +291,7 @@ const practiceTraceEntries: PracticeTraceEntry[] = [
 	{
 		practiceSlug: "product-language",
 		feedbackMode: "AUTOMATIC",
-		reviewOn: { events: ["github.pull_request.ready"], state: {} },
+		reviewOn: { events: ["ready_for_review"], state: {} },
 		about: "AUTHOR",
 		review: readyReview,
 		checks: { ...NO_CHECKS, notMet: 2 },
@@ -307,7 +306,7 @@ const practiceTraceEntries: PracticeTraceEntry[] = [
 	{
 		practiceSlug: "meaningful-commits",
 		feedbackMode: "AUTOMATIC",
-		reviewOn: { events: ["github.pull_request.synchronized"], state: {} },
+		reviewOn: { events: ["new_version"], state: {} },
 		about: "AUTHOR",
 		review: pushReview,
 		checks: NO_CHECKS,
@@ -316,7 +315,7 @@ const practiceTraceEntries: PracticeTraceEntry[] = [
 	{
 		practiceSlug: "descriptive-pull-requests",
 		feedbackMode: "OFF",
-		reviewOn: { events: ["github.pull_request.ready"], state: {} },
+		reviewOn: { events: ["ready_for_review"], state: {} },
 		about: null,
 		review: readyReview,
 		checks: { ...NO_CHECKS, met: 1 },
@@ -325,7 +324,7 @@ const practiceTraceEntries: PracticeTraceEntry[] = [
 	{
 		practiceSlug: "timely-review-response",
 		feedbackMode: "AUTOMATIC",
-		reviewOn: { events: ["github.pull_request_review.submitted"], state: {} },
+		reviewOn: { events: ["review_submitted"], state: {} },
 		about: "REVIEWER",
 		review: null,
 		checks: NO_CHECKS,
@@ -372,7 +371,7 @@ export const untouchedItemTrace: ItemTrace = {
 		{
 			id: "event-issue-opened",
 			itemId: "1430",
-			name: "github.issue.opened",
+			name: "opened",
 			itemVersion: "1",
 			occurredAt: new Date("2026-08-05T11:02:00Z"),
 			foundBy: "SYNC",
@@ -387,7 +386,7 @@ export const untouchedItemTrace: ItemTrace = {
 		{
 			practiceSlug: "issue-hygiene",
 			feedbackMode: "OFF",
-			reviewOn: { events: ["github.issue.opened"], state: {} },
+			reviewOn: { events: ["opened"], state: {} },
 			about: "AUTHOR",
 			review: null,
 			checks: NO_CHECKS,
@@ -451,12 +450,12 @@ export const ownItemTrace: OwnItemReview = {
 	review: readyReview,
 	events: [
 		{
-			name: "github.pull_request.opened",
+			name: "opened",
 			displayName: "Opened",
 			occurredAt: new Date("2026-08-05T08:02:00Z"),
 		},
 		{
-			name: "github.pull_request.ready",
+			name: "ready_for_review",
 			displayName: "Marked ready for review",
 			occurredAt: new Date("2026-08-06T10:15:00Z"),
 		},

@@ -1,22 +1,22 @@
 package de.tum.cit.aet.hephaestus.reviews.triggers;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemEventRecorded;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemEventService;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemEventTiming;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
-import de.tum.cit.aet.hephaestus.context.queries.ItemEventRecorded;
-import de.tum.cit.aet.hephaestus.context.queries.ItemEventService;
-import de.tum.cit.aet.hephaestus.context.queries.ItemEventTiming;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.checks.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.requests.ReviewStarts;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.runs.ItemEventState;
 import de.tum.cit.aet.hephaestus.reviews.runs.OccasionSettlement;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewOccasionRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewOccasions;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewRequest;
 import io.micrometer.core.instrument.Tags;
 import jakarta.annotation.PostConstruct;
@@ -52,7 +52,7 @@ public class ReviewDue {
 
     void requestPins(Instant now, int limit) {
         transactions.run(() -> {
-            if (occasions.maintenanceBarrierLifted()) events.requestPins(now, limit);
+            if (transactions.maintenanceBarrierLifted()) events.requestPins(now, limit);
         });
     }
 

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.context.integrations.outline.sync.jobs;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncPhase;
+import de.tum.cit.aet.hephaestus.context.entities.items.ProviderStateVersion;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.Outline;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.Outline.Access;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.Outline.Resource;
@@ -20,8 +21,8 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.dom
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentSnapshot;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.item.OutlineDocumentUsers;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.sync.jobs.OutlineCollectionSync.CollectionOutcome;
-import de.tum.cit.aet.hephaestus.context.sync.ProviderStateVersion;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.errors.DeferredUntilException;
@@ -430,7 +431,7 @@ public class OutlineDocumentSyncService {
             BooleanSupplier cancelled,
             EventSteps attempt) {
         var collectionId = collection.getCollectionId();
-        var access = OutlineMembershipSync.list(content, ctx.grant(), collectionId, ctx.mode(), pass.groupMembers);
+        var access = OutlineDocumentUsers.collection(content, ctx.grant(), collectionId, ctx.mode(), pass.groupMembers);
         if (access.isEmpty()) {
             recordCollectionError(ctx, collection, "Outline could not list the collection memberships.", attempt);
             return false;

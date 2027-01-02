@@ -164,8 +164,11 @@ final class ToolChanges {
         return beans.getBean(StoredWorkReader.class).repository(id).orElseThrow();
     }
 
-    StoredReview review(long id) {
-        return beans.getBean(StoredWorkReader.class).review(id).orElseThrow();
+    private StoredReview review(long changeId, long id) {
+        return beans.getBean(StoredWorkReader.class).reviewsOf(changeId).stream()
+                .filter(review -> Long.valueOf(id).equals(review.id()))
+                .findFirst()
+                .orElseThrow();
     }
 
     /** A public repository that the connection reads. */
@@ -271,13 +274,15 @@ final class ToolChanges {
 
     StoredReview comment(long changeId, ProviderUser reviewer, String body) {
         if (!(findById(changeId).orElseThrow() instanceof OfGitHub(PullRequest change)))
-            throw new IllegalArgumentException("Only a GitHub review has its own item");
+            throw new IllegalArgumentException("Only GitHub sends an event for a review");
         var review = submitted(change, reviewer, PullRequestReview.State.COMMENTED, Instant.now());
         review.setBody(body);
         review.setCommitId(change.getHeadRefOid());
-        return review(beans.getBean(PullRequestReviewRepository.class)
-                .saveAndFlush(review)
-                .getId());
+        return review(
+                changeId,
+                beans.getBean(PullRequestReviewRepository.class)
+                        .saveAndFlush(review)
+                        .getId());
     }
 
     record ApprovalRef(long id, long nativeId) {}
@@ -315,12 +320,6 @@ final class ToolChanges {
         }
         var review = pullRequestReview(approvalId);
         review.setDismissed(true);
-        beans.getBean(PullRequestReviewRepository.class).saveAndFlush(review);
-    }
-
-    void rewriteReview(long id, String body) {
-        var review = pullRequestReview(id);
-        review.setBody(body);
         beans.getBean(PullRequestReviewRepository.class).saveAndFlush(review);
     }
 

@@ -3,7 +3,6 @@ import { useRef, useState } from "react";
 
 import type { PracticeGuide } from "@/api/types.gen";
 import { PracticeGuideMarkdown } from "@/areas/learning/material/guidance/PracticeGuideMarkdown";
-import { PracticeVisual } from "@/areas/learning/material/guidance/PracticeVisual";
 import { DocLink } from "@/components/patterns/details/DocLink";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,6 +15,7 @@ import {
 } from "@/components/ui/field";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { PracticeVisual } from "@/domain/learning/PracticeVisual";
 import { hasText } from "@/lib/text";
 
 import {
@@ -23,15 +23,13 @@ import {
 	figureDescription,
 	figureLine,
 	figureName,
-	guideFigurePath,
-	hasGuide,
 	insertBlock,
 	MAX_GUIDE_FIGURES,
 	MAX_GUIDE_LENGTH,
-	NO_GUIDE,
 	withoutFigure,
-} from "./practice-guidance-draft";
-import { SvgFileInput } from "./SvgFileInput";
+} from "@/domain/learning/page-pictures";
+import { SvgFileInput } from "@/domain/learning/SvgFileInput";
+import { guideFigurePath, hasGuide, NO_GUIDE } from "./practice-guidance-draft";
 
 export type PracticeGuideView = "write" | "preview";
 

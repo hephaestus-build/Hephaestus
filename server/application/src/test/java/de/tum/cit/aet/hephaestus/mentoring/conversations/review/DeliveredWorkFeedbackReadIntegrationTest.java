@@ -7,13 +7,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.queries.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackPractices;
 import de.tum.cit.aet.hephaestus.learning.contract.Practices;
 import de.tum.cit.aet.hephaestus.learning.practice.Practice;
-import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.DeliveredFeedback;
@@ -28,6 +27,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PracticeKinds;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -123,7 +123,7 @@ class DeliveredWorkFeedbackReadIntegrationTest extends BaseIntegrationTest {
         return versions.create(new PracticeVersionService.NewPractice(
                 scenario.workspace().getId(),
                 slug,
-                PracticeKind.of(scenario.item().getKind()),
+                PracticeKinds.of(scenario.item().getKind()),
                 DefinitionTestFixtures.definition("Checked title", "Checked criteria."),
                 null,
                 0,

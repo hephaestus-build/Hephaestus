@@ -14,6 +14,8 @@ import org.jspecify.annotations.Nullable;
 public enum GitHubEventType {
     // Repository events
     REPOSITORY("repository"),
+    DISCUSSION("discussion"),
+    DISCUSSION_COMMENT("discussion_comment"),
     ISSUES("issues"),
     ISSUE_COMMENT("issue_comment"),
     PULL_REQUEST("pull_request"),
@@ -35,6 +37,9 @@ public enum GitHubEventType {
 
     // Organization events
     ORGANIZATION("organization"),
+    PROJECTS_V2("projects_v2"),
+    PROJECTS_V2_ITEM("projects_v2_item"),
+    PROJECTS_V2_STATUS_UPDATE("projects_v2_status_update"),
     TEAM("team"),
     MEMBERSHIP("membership"),
 

@@ -1,7 +1,7 @@
 ---
 format: hephaestus.practice/1
 name: Neutralize untrusted input before a dangerous sink
-kind: change
+kind: pull_request
 group: secure-by-default-changes
 reviewOn:
   events:

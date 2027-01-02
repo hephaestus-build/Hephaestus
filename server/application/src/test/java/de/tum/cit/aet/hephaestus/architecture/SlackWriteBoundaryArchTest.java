@@ -12,10 +12,10 @@ import com.slack.api.Slack;
 import com.slack.api.methods.AsyncMethodsClient;
 import com.slack.api.methods.MethodsClient;
 import com.slack.api.util.http.SlackHttpClient;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionAdapter;
-import de.tum.cit.aet.hephaestus.context.commands.action.SlackMessageAdapter;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionAdapter;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.commands.messaging.SlackInteractiveReplyAdapter;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.actions.messaging.SlackInteractiveReplyAdapter;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messaging.SlackMessageService;
 import org.junit.jupiter.api.Test;
 
@@ -75,7 +75,7 @@ class SlackWriteBoundaryArchTest extends HephaestusArchitectureTest {
                 .resideInAnyPackage(
                         "..hephaestus.mentoring..",
                         "..hephaestus.profile..",
-                        "..context.integrations.slack.[access|commands|declaration|entities|privacy|queries|sync]..",
+                        "..context.integrations.slack.[access|actions|declaration|entities|privacy|queries|sync]..",
                         "..context.integrations.slack.connections.messaging..")
                 .should()
                 .dependOnClassesThat(assignableTo(CredentialBundle.class)

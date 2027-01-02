@@ -8,7 +8,7 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 
 import { Skeleton } from "@/components/ui/skeleton";
 
-import type { ReviewEntry, ReviewFeedState } from "./reviews";
+import type { ReviewEntry, ReviewFeedState } from "@/areas/reviews/runs/reviews";
 import { ReviewTimeline, type ReviewTimelineProps } from "./ReviewTimeline";
 
 export interface ReviewFeedProps extends Pick<

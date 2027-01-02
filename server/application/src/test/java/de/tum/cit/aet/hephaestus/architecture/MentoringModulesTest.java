@@ -43,13 +43,13 @@ class MentoringModulesTest extends HephaestusArchitectureTest {
 
     @Test
     void shouldHoldANewPackageOfTheMentor() {
-        assertThat(holds("plans.definitions")).isTrue();
+        assertThat(holds("plans.programs")).isTrue();
         assertThat(holds("mentoring.conversations.settings")).isTrue();
         assertThat(holds("mentoring.unheard")).isTrue();
         assertThat(holds("mentoring.integrations.unheard")).isTrue();
         assertThat(holds("mentoring.integrations.slack")).isTrue();
         assertThat(holds("mentoring.slack")).isTrue();
-        assertThat(holds("context.integrations.slack.commands")).isFalse();
+        assertThat(holds("context.integrations.slack.actions")).isFalse();
         assertThat(holds("mentoringfeed")).isFalse();
     }
 

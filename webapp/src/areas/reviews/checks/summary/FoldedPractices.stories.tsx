@@ -2,12 +2,8 @@ import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { PracticeStanding } from "@/api/types.gen";
-import {
-	PracticeTable,
-	PracticeTableRow,
-	StandingCell,
-	SubjectCell,
-} from "@/areas/reviews/vocabulary/PracticeTable";
+import { PracticeTable, StandingCell } from "@/areas/reviews/checks/summary/PracticeTable";
+import { PracticeTableRow, SubjectCell } from "@/components/patterns/results/RecordRow";
 import { PracticePill } from "@/domain/learning/PracticePill";
 
 import { expectFoldOnTableColumns } from "@/stories/fold-columns";

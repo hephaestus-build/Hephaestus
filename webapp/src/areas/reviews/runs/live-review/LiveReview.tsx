@@ -6,8 +6,9 @@ import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/lib/hooks/use-now";
 import type { PanelState } from "@/lib/panel-state";
-import { axisOf, type LiveReviewData, type Selection, type WorkflowRun } from "./live-review";
-import type { RunsFailure } from "./live-review-data";
+import type { LiveReviewData, ReviewRuns, Selection, WorkflowRun } from "./live-review";
+import { axisOf } from "./run-times";
+
 import { ReviewChecks } from "./ReviewChecks";
 import { ReviewControls, type RepeatAction, type ReviewAction } from "./ReviewControls";
 import { ReviewGlance } from "./ReviewGlance";
@@ -16,7 +17,7 @@ import { WorkflowRuns } from "./WorkflowRuns";
 export type LiveReviewState = PanelState<{
 	review: LiveReviewData;
 	/** The review was read, and the history of one of its runs was not. */
-	runsFailure?: RunsFailure;
+	runsFailure?: ReviewRuns["failure"];
 	/** How many runs have a history that the reader cannot open: it expired, was deleted, or is refused. */
 	unavailableRuns?: number;
 }>;

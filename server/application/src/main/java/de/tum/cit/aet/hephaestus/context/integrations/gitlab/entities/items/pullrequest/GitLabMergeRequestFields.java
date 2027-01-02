@@ -8,6 +8,7 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.client.ClientGraphQlResponse;
@@ -171,7 +172,7 @@ final class GitLabMergeRequestFields {
     /**
      * The nodes of the connection {@code name} of the merge request at {@code mergeRequestPath}, or {@code null} where
      * GitLab failed to give them: an error at or below the connection, or no list of nodes. It says nothing about
-     * further pages; see {@link #overflows}.
+     * further pages; see {@link #wholePage}.
      */
     @SuppressWarnings("unchecked")
     static @Nullable List<Map<String, Object>> nodes(
@@ -184,14 +185,12 @@ final class GitLabMergeRequestFields {
         return (List<Map<String, Object>>) nodes;
     }
 
-    /** Whether the connection {@code name} holds more than the page read: GitLab counts more, or says more follows. */
-    static boolean overflows(Map<String, Object> mergeRequest, String name, int read) {
-        if (!(mergeRequest.get(name) instanceof Map<?, ?> connection)) {
-            return false;
-        }
-        boolean more = connection.get("pageInfo") instanceof Map<?, ?> pageInfo
-                && Boolean.TRUE.equals(pageInfo.get("hasNextPage"));
-        return more || (connection.get("count") instanceof Number count && count.intValue() > read);
+    /** A last page without entries cannot prove that a larger list was empty. */
+    static boolean counted(Map<String, Object> mergeRequest, String name, @Nullable List<?> entries) {
+        return entries != null
+                && mergeRequest.get(name) instanceof Map<?, ?> connection
+                && connection.get("count") instanceof Number count
+                && count.longValue() == entries.size();
     }
 
     /**
@@ -205,7 +204,12 @@ final class GitLabMergeRequestFields {
             String name,
             Function<Map<String, Object>, T> mapping) {
         List<Map<String, Object>> nodes = nodes(response, mergeRequestPath, mergeRequest, name);
-        if (nodes == null || overflows(mergeRequest, name, nodes.size())) {
+        if (nodes == null
+                || !(mergeRequest.get(name) instanceof Map<?, ?> connection)
+                || !(connection.get("pageInfo") instanceof Map<?, ?> pageInfo)
+                || !Boolean.FALSE.equals(pageInfo.get("hasNextPage"))
+                || !counted(mergeRequest, name, nodes)
+                || nodes.stream().anyMatch(Objects::isNull)) {
             return null;
         }
         List<T> mapped = new ArrayList<>(nodes.size());

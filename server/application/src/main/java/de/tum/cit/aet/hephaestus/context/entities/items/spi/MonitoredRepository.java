@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.spi;
 
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess.Feature;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Feature;
 import java.time.Instant;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;

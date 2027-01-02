@@ -1,6 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
-import { listModelAssignmentsOptions } from "@/api/@tanstack/react-query.gen";
 import { reviewModelServes } from "@/domain/reviews/review-readiness";
+import { useModelBindings } from "@/modules/ai/models/assignments/use-model-bindings";
 
 import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
 
@@ -8,14 +7,16 @@ import { connectionName } from "@/areas/context/connections/admin/integrations/c
 import { WorkspaceSlackConnection } from "@/areas/context/connections/admin/integrations/WorkspaceSlackConnection";
 import { useSlackIntegration } from "@/areas/context/connections/hooks/use-slack-integration";
 import { toolSource } from "@/domain/integrations/tools";
+import { useRefreshWorkspace } from "@/modules/organizations/workspaces/use-workspace-details";
 import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
 
 import { ConversationSetup } from "./-ConversationSetup";
 import { MissingConnection } from "./-MissingConnection";
+import { pauseSetup } from "./-PauseSetup";
 import type { ConnectionLevelProps } from "./-RepositoryConnection";
 
 function useReviewModel(workspaceSlug: string, enabled: boolean) {
-	const models = useQuery({ ...listModelAssignmentsOptions({ path: { workspaceSlug } }), enabled });
+	const models = useModelBindings(workspaceSlug, enabled);
 	if (models.isError) {
 		return "unknown";
 	}
@@ -31,7 +32,11 @@ export function SlackConnection({
 	kind,
 	header,
 }: ConnectionLevelProps) {
-	const slack = useSlackIntegration(slug, { connectionId });
+	const refreshWorkspace = useRefreshWorkspace(slug);
+	const slack = useSlackIntegration(slug, {
+		connectionId,
+		onSyncEnded: refreshWorkspace,
+	});
 	const { channels, hasConnection } = slack;
 	const reviewModel = useReviewModel(slug, channels.activating != null);
 	const cleanupId = slack.cleanupConnectionId ?? connectionId;
@@ -84,6 +89,7 @@ export function SlackConnection({
 				)
 			}
 			history={hasConnection ? slack.jobHistoryProps : undefined}
+			pause={ready && pauseSetup(slug, slack.entry, toolSource(kind).name)}
 			cleanup={
 				typeof cleanupId === "number" && (
 					<WorkspaceProviderResourceCleanups

@@ -1,0 +1,255 @@
+import { type RefObject, useRef } from "react";
+import type { IdentityLabels } from "@/domain/people/identity-labels";
+
+import type { IdentityProviderView, IdentityView } from "@/api/types.gen";
+import { ConfirmDialogContent } from "@/components/patterns/forms/ConfirmDialog";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { loginProvider } from "@/domain/accounts/login";
+import { SETTINGS } from "@/domain/navigation/settings-pages";
+import { asDate, formatDate } from "@/lib/dates";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
+import type { LoadState } from "@/lib/panel-state";
+import { hasRegistrationId, isSignInProvider } from "@/lib/sign-in-providers";
+import { firstNonBlank } from "@/lib/text";
+
+import {
+	SettingsGroup,
+	type SettingsGroupProps,
+	SettingsRow,
+} from "@/modules/platform/navigation/shared/SettingsGroup";
+
+export interface LinkedAccountsSectionProps {
+	identityLabels: Pick<IdentityLabels, "Scope" | "linked">;
+	identities: IdentityView[];
+	providers: IdentityProviderView[];
+	/**
+	 * Start the link flow for a provider. Re-runs sign-in with that provider and
+	 * attaches the resulting identity to the current account (top-level redirect).
+	 */
+	onLink: (registrationId: string) => void;
+	onUnlink: (identityId: number) => void;
+	/** Id of the identity currently being disconnected — shows a spinner and blocks repeat clicks. */
+	unlinkingId?: number | null;
+	state: LoadState;
+}
+
+/**
+ * Settings section for federated identities (ADR 0017 native auth).
+ *
+ * Users can connect additional providers (re-running sign-in, which links the resulting
+ * identity to this account) and disconnect ones they no longer want. The server says which ones it
+ * lets go, and checks again when the person disconnects an account.
+ */
+export function LinkedAccountsSection({
+	identityLabels,
+	identities,
+	providers,
+	onLink,
+	onUnlink,
+	unlinkingId = null,
+	state,
+}: LinkedAccountsSectionProps) {
+	// A disconnect unmounts the row and its trigger, and focus would otherwise drop to <body>.
+	const headingRef = useRef<HTMLHeadingElement>(null);
+	const focusHeading = useFocusOnLeave(headingRef);
+
+	if (state.status === "loading") {
+		return (
+			<LinkedAccountsFrame headingRef={headingRef} list="Loading linked accounts…" aria-busy>
+				{Array.from({ length: 2 }, (_, index) => (
+					<SettingsRow
+						key={index}
+						role="listitem"
+						media={<Skeleton className="size-4" />}
+						label={<Skeleton className="h-4 w-32" />}
+						description={<Skeleton className="h-4 w-44" />}
+					>
+						<Skeleton className="h-8 w-28" />
+					</SettingsRow>
+				))}
+			</LinkedAccountsFrame>
+		);
+	}
+	if (state.status === "error") {
+		return (
+			<LinkedAccountsFrame
+				headingRef={headingRef}
+				notice={<QueryErrorAlert title="We could not load your linked accounts" {...state} />}
+			/>
+		);
+	}
+
+	// A workspace link at the same address does not connect the account to the organization's sign-in method.
+	const linkableProviders = providers.filter(
+		(provider) =>
+			provider.use !== "DEV_SIGN_IN" &&
+			!identities.some(
+				(identity) =>
+					identity.serverId === provider.serverId &&
+					provider.serverId !== undefined &&
+					(identity.use !== "LINK_ONLY" || provider.use === "LINK_ONLY"),
+			),
+	);
+
+	// A provider without a stated use is no way to connect anything, so it is not offered.
+	const offeredProviders = linkableProviders.filter(
+		(provider) =>
+			provider.use === "SIGN_IN" ||
+			(provider.use === "LINK_ONLY" && hasRegistrationId(provider.registrationId)),
+	);
+
+	const canConnectSignIn = offeredProviders.some(isSignInProvider);
+
+	const references = identities.map(({ reference }) => reference);
+	return (
+		<LinkedAccountsFrame headingRef={headingRef} list>
+			<identityLabels.Scope items={references}>
+				{identities.map((identity) => {
+					const { reference } = identity;
+					const linkedAt = asDate(identity.linkedAt);
+					const lastLogin = asDate(identity.lastLoginAt);
+					const { name, label } = identityLabels.linked(reference, references);
+					return (
+						<SettingsRow
+							key={identity.id}
+							ref={focusHeading}
+							role="listitem"
+							label={label}
+							description={
+								<>
+									{linkedAt && <p>Connected {formatDate(linkedAt)}</p>}
+									{identity.use === "LINK_ONLY" ? (
+										<p>This account identifies your work. You can’t use it to sign in.</p>
+									) : (
+										lastLogin && <p>Last sign-in {formatDate(lastLogin)}</p>
+									)}
+									{!identity.canDisconnect && (
+										// The server refuses to disconnect it. A disabled button's reason would be out of
+										// reach of the keyboard, so a sentence stands in for the control.
+										<p>
+											{canConnectSignIn
+												? "To disconnect this account, connect another one you can sign in with first."
+												: "This account stays connected because you have no other account to sign in with."}
+										</p>
+									)}
+								</>
+							}
+						>
+							{identity.canDisconnect && (
+								<UnlinkControl
+									headingRef={headingRef}
+									name={name}
+									use={identity.use}
+									unlink={{
+										pending: unlinkingId === identity.id,
+										onConfirm: () => onUnlink(identity.id),
+									}}
+								/>
+							)}
+						</SettingsRow>
+					);
+				})}
+			</identityLabels.Scope>
+			{offeredProviders.map((provider) => {
+				const { mark: Icon, name, rationale } = loginProvider(provider.providerType);
+				const label =
+					firstNonBlank(
+						provider.displayName,
+						provider.use === "LINK_ONLY" ? undefined : provider.registrationId,
+					) ?? name;
+				const { registrationId } = provider;
+				return (
+					<SettingsRow
+						key={registrationId ?? label}
+						role="listitem"
+						media={Icon && <Icon aria-hidden />}
+						label={label}
+						description={provider.use === "LINK_ONLY" ? rationale : undefined}
+					>
+						<Button
+							variant="outline"
+							size="sm"
+							disabled={!hasRegistrationId(registrationId)}
+							onClick={() => {
+								if (hasRegistrationId(registrationId)) {
+									onLink(registrationId);
+								}
+							}}
+							aria-label={`Connect ${label}`}
+						>
+							Connect
+						</Button>
+					</SettingsRow>
+				);
+			})}
+		</LinkedAccountsFrame>
+	);
+}
+
+function LinkedAccountsFrame({
+	headingRef,
+	...group
+}: Pick<SettingsGroupProps, "list" | "aria-busy" | "notice" | "children"> & {
+	headingRef: RefObject<HTMLHeadingElement | null>;
+}) {
+	return (
+		<SettingsGroup
+			id="connected-accounts"
+			title={SETTINGS["connected-accounts"].label}
+			headingRef={headingRef}
+			description="Hephaestus recognizes your work by these accounts."
+			{...group}
+		/>
+	);
+}
+
+interface UnlinkControlProps {
+	headingRef: RefObject<HTMLHeadingElement | null>;
+	name: string;
+	use: IdentityView["use"];
+	unlink: { pending: boolean; onConfirm: () => void };
+}
+
+function UnlinkControl({ headingRef, name, use, unlink }: UnlinkControlProps) {
+	const trigger = useRef<HTMLButtonElement>(null);
+
+	let description: string | undefined;
+	if (use === "LINK_ONLY") {
+		description =
+			"Hephaestus will stop attributing work from this account to you. You can connect it again at any time.";
+	} else if (use === "SIGN_IN") {
+		description =
+			"You’ll no longer be able to sign in to Hephaestus with this account. You can connect it again at any time.";
+	}
+	return (
+		<AlertDialog>
+			<AlertDialogTrigger
+				render={
+					<Button
+						ref={trigger}
+						pending={unlink.pending}
+						variant="outline"
+						size="sm"
+						aria-busy={unlink.pending}
+						aria-disabled={unlink.pending}
+						aria-label={unlink.pending ? `Disconnecting… ${name}` : `Disconnect ${name}`}
+						data-agent-hidden
+					>
+						{unlink.pending ? "Disconnecting…" : "Disconnect"}
+					</Button>
+				}
+			/>
+			<ConfirmDialogContent
+				title={`Disconnect ${name}?`}
+				description={description}
+				confirmLabel="Disconnect"
+				confirmVariant="destructive"
+				finalFocus={() => trigger.current ?? headingRef.current}
+				onConfirm={unlink.onConfirm}
+			/>
+		</AlertDialog>
+	);
+}

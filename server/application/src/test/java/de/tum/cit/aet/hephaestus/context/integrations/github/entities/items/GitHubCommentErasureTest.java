@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.CommentErasure;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.DeletedComments;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemEvents;
@@ -16,7 +17,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemR
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.ArrayList;

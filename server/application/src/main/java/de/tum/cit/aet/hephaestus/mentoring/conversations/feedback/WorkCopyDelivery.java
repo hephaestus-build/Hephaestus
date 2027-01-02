@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
-import de.tum.cit.aet.hephaestus.context.commands.action.DeliveryKeys;
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackSendAction;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackSendAction;
 import java.util.Collection;
 import java.util.UUID;
 

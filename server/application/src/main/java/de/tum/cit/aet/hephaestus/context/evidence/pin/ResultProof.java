@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.Place;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.Spot;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.VerifiedResult;
 import de.tum.cit.aet.hephaestus.context.evidence.pin.EvidenceCoverage.Opened;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.time.Instant;
 import java.util.HashMap;
@@ -32,8 +31,10 @@ record ResultProof(EvidenceCoverage coverage) {
                     .map(one -> new Place(one.partType(), one.partKey(), one.version()))
                     .collect(Collectors.toSet());
             for (var check : result.path("checks")) {
-                if (!exists(check.path("subject"), known) || !quotes(check) || !searched(check))
-                    return Optional.empty();
+                if (!exists(check.path("subject"), known)
+                        || !quotes(check)
+                        || (check.has("requirement") && !coverage.quote(check.path("requirement")))
+                        || !searched(check)) return Optional.empty();
             }
             for (var finding : result.path("findings")) {
                 if (!exists(finding.path("subject"), known) || !quotes(finding) || !searched(finding))
@@ -44,7 +45,14 @@ record ResultProof(EvidenceCoverage coverage) {
                     if (left.has("subject") && !exists(left.path("subject"), known)) return Optional.empty();
             }
             return Optional.of(new VerifiedResult(
-                    coverage.cited(), addresses(known), makers(known), listed, read(listed, all), digests(known)));
+                    coverage.cited(),
+                    addresses(known),
+                    coverage.searched(),
+                    makers(known),
+                    coverage.people(),
+                    listed,
+                    read(listed, all),
+                    digests(known)));
         } catch (IllegalArgumentException invalid) {
             return Optional.empty();
         }
@@ -64,11 +72,19 @@ record ResultProof(EvidenceCoverage coverage) {
         return true;
     }
 
-    /** A search proves something only when the run read it to its end. */
+    /** A search proves something only when the run read it to its end, and a search for words only when it found none. */
     private boolean searched(JsonNode claim) {
         var receipts = coverage.receipts();
-        for (var receipt : claim.path("searched")) if (!receipts.contains(receipt) || !status(receipt)) return false;
+        for (var receipt : claim.path("searched"))
+            if (!receipts.contains(receipt) || !status(receipt) || foundWords(receipt)) return false;
         return true;
+    }
+
+    private static boolean foundWords(JsonNode receipt) {
+        var query = receipt.path("query");
+        return "search".equals(query.path("op").asString(""))
+                && !query.path("text").asString("").isEmpty()
+                && receipt.path("matches").asInt() > 0;
     }
 
     private static boolean status(JsonNode receipt) {
@@ -212,11 +228,6 @@ record ResultProof(EvidenceCoverage coverage) {
     }
 
     private static Maker maker(JsonNode writer) {
-        return new Maker(
-                new PersonIdentity(
-                        Long.parseLong(EvidenceQuery.text(writer, "serverId")),
-                        EvidenceQuery.text(writer, "subject"),
-                        writer.has("teamId") ? EvidenceQuery.text(writer, "teamId") : null),
-                Instant.parse(EvidenceQuery.text(writer, "time")));
+        return new Maker(EvidenceCoverage.identity(writer), Instant.parse(EvidenceQuery.text(writer, "time")));
     }
 }

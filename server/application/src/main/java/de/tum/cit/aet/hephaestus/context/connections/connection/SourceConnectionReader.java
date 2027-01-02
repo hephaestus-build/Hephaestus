@@ -79,8 +79,7 @@ class SourceConnectionReader implements ActiveConnections, RecordedConnections, 
     }
 
     private Optional<ActiveConnection> forRequests(long workspaceId, Optional<ActiveConnection> active) {
-        return active.filter(source -> !source.has(ConnectionProblemType.PROVIDER_SUSPENDED))
-                .filter(source -> mayAsk(workspaces, workspaceId));
+        return active.filter(source -> !source.paused()).filter(source -> mayAsk(workspaces, workspaceId));
     }
 
     /** Ask this after the read of the connection, so that a workspace that stops between the two reads is refused. */
@@ -174,6 +173,7 @@ class SourceConnectionReader implements ActiveConnections, RecordedConnections, 
                 row.root() == null ? null : row.root().path(),
                 row.activatedAt(),
                 problems.stream().map(ConnectionProblem::type).collect(Collectors.toUnmodifiableSet()),
+                row.pausedAt() != null,
                 facts(row.config(), access),
                 row.serverId(),
                 row.setsRoles());

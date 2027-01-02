@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration.Operation;
@@ -37,7 +38,10 @@ class GitHubTransportTest extends BaseUnitTest {
 
     @BeforeEach
     void select() {
-        when(calls.ofWorkspace(1, new ConnectionFencingToken(2, IntegrationKind.GITHUB, 4, 5)))
+        when(calls.ofWorkspace(
+                        1,
+                        new ConnectionFencingToken(2, IntegrationKind.GITHUB, 4, 5),
+                        ConnectionPurpose.PERSON_ERASURE))
                 .thenReturn(access);
     }
 
@@ -48,12 +52,19 @@ class GitHubTransportTest extends BaseUnitTest {
                 """, GitHubWorkRequests.Revision.class);
         assertThat(issue.version(false)).contains("2026-01-01T10:00:00Z");
         assertThat(issue.version(true)).isEmpty();
-        assertThat(issue.draft()).isFalse();
+        assertThat(issue.draft()).isNull();
         assertThat(issue.merged()).isFalse();
     }
 
     private Requests.Transport bind(Optional<CredentialBundle> credential) {
-        return transport.bind(OWNER, 3, URI.create("https://github.com"), "123", VERSION, credential);
+        return transport.bind(
+                OWNER,
+                3,
+                URI.create("https://github.com"),
+                "123",
+                VERSION,
+                credential,
+                ConnectionPurpose.PERSON_ERASURE);
     }
 
     @Test

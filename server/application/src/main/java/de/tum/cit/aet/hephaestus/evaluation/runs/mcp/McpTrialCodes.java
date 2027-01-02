@@ -155,7 +155,6 @@ final class McpTrialCodes {
         return switch (code) {
             case ReviewWithholdings.ROLE_UNAVAILABLE,
                     ReviewWithholdings.BOT_AUTHOR,
-                    ReviewWithholdings.BOT_REVIEWER,
                     ReviewWithholdings.OUTSIDE_REVIEW_SCOPE,
                     ReviewWithholdings.CONSENT_WITHHELD -> Step.NOT_PERMITTED;
             case ReviewWithholdings.WORKSPACE_INACTIVE -> Step.WORKSPACE_INACTIVE;

@@ -5,15 +5,15 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.context.evidence.EvidenceWriters;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.context.evidence.pin.adapter.ArtifactErasure;
 import de.tum.cit.aet.hephaestus.learning.version.RuntimePackages;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewAdmissionData.Pending;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
@@ -183,7 +183,7 @@ class KnownWorkIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
 
     private void erase(PersonIdentity person) {
         var scope = new PersonScope(null, List.of(person), List.of());
-        var store = (PersonDataCatalog.Store) copies.contributors().getFirst();
+        var store = copies.contributors().getFirst();
         tx.executeWithoutResult(status -> store.erase(store.select(scope), scope));
     }
 

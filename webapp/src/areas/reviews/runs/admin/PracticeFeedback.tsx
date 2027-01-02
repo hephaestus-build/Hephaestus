@@ -9,11 +9,13 @@ import {
 import { ProviderLink } from "@/domain/items/ProviderLink";
 import { address } from "@/lib/external-address";
 
-import { feedbackLevel } from "./review-levels";
-import type { TracedCheck } from "./review-practices";
+import { feedbackLevel } from "./record-levels";
 import { ReviewRecordLink } from "./ReviewRecordLink";
 
-export type PracticeFeedbackProps = Pick<TracedCheck, "onWork" | "onPracticePage">;
+export interface PracticeFeedbackProps {
+	onWork: ReviewTraceFeedbackOnWork[];
+	onPracticePage: boolean;
+}
 
 /** The feedback that rests on one check, in the row of its practice: the way to each piece and its comments. */
 export function PracticeFeedback({ onWork, onPracticePage }: PracticeFeedbackProps) {

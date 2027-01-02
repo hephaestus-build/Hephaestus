@@ -29,7 +29,7 @@ async function sameSteps(
 	const texts = {
 		run: marker("run"),
 		answer: marker("answer"),
-		learningGoal: marker("learninggoal"),
+		laterGoal: marker("latergoal"),
 		preference: marker("preference"),
 		note: marker("note"),
 	};
@@ -38,14 +38,14 @@ async function sameSteps(
 		usefulness: "HELPFUL",
 		comment: texts.answer,
 	});
-	await person.json("POST", "/user/profile/goals", { words: texts.learningGoal });
+	await person.json("POST", "/user/plans/goals", { words: texts.laterGoal });
 	await person.json("PUT", "/user/profile/preferences", { words: texts.preference });
 	await person.json("POST", "/user/profile/notes", { text: texts.note });
 	await storedRun(review.resultId, texts.run);
 	await person.json(
 		"PUT",
-		`${place}/mentoring-plans/${asString(values.plan, "plan")}/milestones/${asString(values.milestone, "milestone")}`,
-		{ status: "DONE", daysLater: 3 },
+		`${place}/plans/programs/${asString(values.program, "program")}/steps/${asString(values.step, "step")}`,
+		{ status: "DONE", leftOut: false, daysLater: 3 },
 	);
 	await person.json("POST", "/user/passkeys/registration-options");
 	const known = workspace.people.find(({ username }) => username === person.name);
@@ -76,7 +76,7 @@ export async function twoPeople(
 		...boardTexts(),
 	};
 	await colleague.json("PUT", "/user/ai-choice", { choice: "CLOUD" });
-	await colleague.json("POST", "/user/profile/goals", { words: theirs.goal });
+	await colleague.json("POST", "/user/plans/goals", { words: theirs.goal });
 	await colleague.json("POST", `${place}/conversation/turns`, {
 		requestId: randomUUID(),
 		text: theirs.question,

@@ -12,8 +12,10 @@ import de.tum.cit.aet.hephaestus.reviews.checks.spi.DeveloperPracticeStandings;
 import de.tum.cit.aet.hephaestus.reviews.findings.spi.CheckHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.findings.spi.CheckHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewAssignmentQuery;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -67,8 +69,8 @@ public final class PracticeAssessmentsFixture {
         }
 
         @Override
-        public @Nullable String link(@Nullable Long itemId) {
-            return null;
+        public Map<Long, String> links(Collection<Long> items) {
+            return Map.of();
         }
     }
 }

@@ -282,7 +282,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
         plans.quiet(ws, "q1", personal, maya, quietUntil);
         owner.update("""
                 INSERT INTO item_news(item_id,workspace_id,n,news_id,what,touches,stops)
-                VALUES(?,?,1000,'question','MESSAGE_ADDED',ARRAY['thread:9',?,?],'ONCE')
+                VALUES(?,?,1000,'question','comment_added',ARRAY['thread:9',?,?],'ONCE')
                 """, item, ws, Touch.person(maya), Touch.person(jonas));
         owner.update("""
                 INSERT INTO agreed_moment(id,workspace_id,item_id,connection_id,account_id,destination,cause_id,due_at,step,delivered)

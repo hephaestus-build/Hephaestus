@@ -1,11 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.context.queries.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.DeliveredAnswers;
@@ -55,7 +53,6 @@ public class DeliveredFeedback {
     private final CheckFactsQuery checks;
     private final CheckVisibilityPolicy visibility;
     private final CommentRemovals removals;
-    private final ItemDescriptorRegistry descriptors;
 
     public record Card(
             UUID id,
@@ -202,8 +199,7 @@ public class DeliveredFeedback {
                     || check == null
                     || check.itemId() != point.item()
                     || (proof.check() != null
-                            && (!check.id().equals(proof.check())
-                                    || !sameVersion(descriptors, item.kind(), check, proof.version())))) {
+                            && (!check.id().equals(proof.check()) || !sameVersion(check, proof.version())))) {
                 blocked.add(point.receipt());
                 continue;
             }
@@ -227,14 +223,10 @@ public class DeliveredFeedback {
                 .toList();
     }
 
-    static boolean sameVersion(
-            ItemDescriptorRegistry descriptors, String kind, CheckFacts check, @Nullable ProviderVersion version) {
+    static boolean sameVersion(CheckFacts check, @Nullable ProviderVersion version) {
         return version != null
                 && check.revision() != null
-                && descriptors
-                        .require(new ItemKind(kind))
-                        .providerVersion(new ItemVersion(check.revision(), null))
-                        .equals(version);
+                && new ItemVersion(check.revision(), null).provider().equals(version);
     }
 
     /** Serialize answers and comment removal with any correction of this delivery. */

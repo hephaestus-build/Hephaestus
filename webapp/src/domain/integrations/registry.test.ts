@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 import { projectHost, reviewKeywords } from "@/domain/integrations/tool-navigation";
 import { itemKindNoun } from "@/domain/items/item-kinds";
 import { useArtwork, workGlyph } from "./artwork";
-import { adapters, workType, workTypeOfKey } from "./registry";
+import { adapters, workType, workTypeOfKind } from "./registry";
 
 const loaded = vi.hoisted(() => new Set<string>());
 vi.mock(import("@/integrations/github/artwork"), async (load) => {
@@ -39,7 +39,7 @@ it("loads artwork for each displayed tool and leaves unknown history neutral", a
 it("names connected design files before the provider artwork loads", () => {
 	expect(itemKindNoun("figma.file", 2)).toBe("design files");
 	expect(workGlyph("figma.file")).not.toBe(workGlyph("unknown.item"));
-	expect(workGlyph("figma.file")).not.toBe(workGlyph("design.board"));
+	expect(workGlyph("figma.file")).not.toBe(workGlyph("figma.board"));
 });
 
 it("finds the tool that hosts the repository of this project", () => {
@@ -52,11 +52,11 @@ it("finds review settings by the terms of both code hosts", () => {
 
 it("keeps native work types and their states specific to the provider", () => {
 	const merge = workType("GITLAB", "gitlab.merge_request");
-	expect(merge?.key).toBe("gitlab.merge_request");
+	expect(merge?.label).toBe("Merge requests");
 	expect(workType("GITLAB", "github.pull_request")).toBeUndefined();
 	expect(merge?.states).toContain("MERGED");
 	expect(workType("GITHUB", "gitlab.merge_request")).toBeUndefined();
-	expect(workType("GITHUB", "github.pull_request")?.key).toBe("github.pull_request");
+	expect(workType("GITHUB", "github.pull_request")?.label).toBe("Pull requests");
 	expect(workType("GITHUB", "github.issue")?.states).not.toContain("MERGED");
 	expect(workType("SLACK", "slack.thread")?.states).toStrictEqual([]);
 	expect(workType("OUTLINE", "outline.document")?.states).toContain("ARCHIVED");
@@ -64,8 +64,8 @@ it("keeps native work types and their states specific to the provider", () => {
 	expect(workType("FIGMA", "figma.file")?.states).toStrictEqual([]);
 });
 
-it("resolves native keys from Work addresses without guessing a provider from an API kind", () => {
-	expect(workTypeOfKey("gitlab.merge_request")).toMatchObject({
+it("finds the tool of each kind in a work address and none for an unknown one", () => {
+	expect(workTypeOfKind("gitlab.merge_request")).toMatchObject({
 		provider: "GITLAB",
 		tool: "GitLab",
 		kind: "gitlab.merge_request",
@@ -73,10 +73,10 @@ it("resolves native keys from Work addresses without guessing a provider from an
 	});
 	for (const { provider, activityMeasures = [] } of adapters) {
 		for (const type of activityMeasures) {
-			expect(workTypeOfKey(type.key)).toMatchObject({ provider, key: type.key, kind: type.kind });
+			expect(workTypeOfKind(type.kind)).toMatchObject({ provider, kind: type.kind });
 		}
 	}
-	for (const key of ["change", "github", "", "unknown.item"]) {
-		expect(workTypeOfKey(key)).toBeUndefined();
+	for (const kind of ["pull_request", "github", "", "unknown.item"]) {
+		expect(workTypeOfKind(kind)).toBeUndefined();
 	}
 });

@@ -17,9 +17,9 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contra
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineApiException.Reason;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineContent.Deletion;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineContent.Person;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineWebhookEvents;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.credential.OutlineApiKeyClient;
-import de.tum.cit.aet.hephaestus.context.integrations.outline.sync.webhooks.ingress.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import java.net.URI;
 import java.time.Duration;

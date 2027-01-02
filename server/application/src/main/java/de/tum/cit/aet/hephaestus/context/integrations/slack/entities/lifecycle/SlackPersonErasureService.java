@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.context.commands.action.AgentActions;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.AgentActions;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.context.evidence.ConversationFeedbackErasure;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackDependencies;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackThreadRepository;

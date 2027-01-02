@@ -527,7 +527,6 @@
 					"itemKind": {
 						"enum": [
 							"github.pull_request",
-							"github.pull_request_review",
 							"gitlab.merge_request"
 						]
 					}

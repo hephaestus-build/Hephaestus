@@ -1,10 +1,20 @@
-import type { IdentityProviderView, LoginProviderProviderType } from "@/api/types.gen";
+import type {
+	IdentityProviderView,
+	InstalledClientKind,
+	LoginProviderProviderType,
+} from "@/api/types.gen";
 import type { Glyph } from "@/components/patterns/status/status-def";
 
 export type LoginSettings = (
 	| {
 			type: LoginProviderProviderType;
-			choice: { order: number; label?: string; initial?: boolean };
+			choice: {
+				order: number;
+				label?: string;
+				initial?: boolean;
+				/** An organization can name its first administrator by an account at this provider. */
+				firstAdministrator?: boolean;
+			};
 	  }
 	| { type: string; choice?: never }
 ) & {
@@ -12,7 +22,10 @@ export type LoginSettings = (
 	mark?: Glyph;
 	instance?: { address: "issuer" | "origin"; example: string; initial?: string };
 	workspaceId?: boolean;
-	documents?: boolean;
+	/** What an administrator registers at the provider. The redirect URI of the provider follows it. */
+	setup?: string;
+	/** The client that people install in the tool and that signs in on its own. */
+	installedClient?: { kind: InstalledClientKind; name: string };
 	managed?: boolean;
 	scopes?: string;
 	rationale?: string;
@@ -22,7 +35,11 @@ export type LoginSettings = (
 
 interface SignInProviders {
 	byType: ReadonlyMap<string, LoginSettings>;
-	choices: readonly { value: LoginProviderProviderType; label: string }[];
+	choices: readonly {
+		value: LoginProviderProviderType;
+		label: string;
+		firstAdministrator: boolean;
+	}[];
 	initial: LoginProviderProviderType;
 }
 
@@ -45,7 +62,11 @@ export function installLoginProviders(declarations: readonly LoginSettings[]) {
 	}
 	installed = {
 		byType,
-		choices: choices.map(({ value, label }) => ({ value, label })),
+		choices: choices.map(({ value, label, firstAdministrator = false }) => ({
+			value,
+			label,
+			firstAdministrator,
+		})),
 		initial: initial.value,
 	};
 }
@@ -73,13 +94,27 @@ export function loginProvider(type?: string | null) {
 		initialUrl: registration?.instance?.initial,
 		issuer: registration?.instance?.address === "issuer",
 		workspaceId: registration?.workspaceId === true,
-		documents: registration?.documents === true,
+		setup: registration?.setup,
 		managed: registration?.managed === true,
 		pairingPriority: registration?.pairingPriority ?? 0,
 		slackSettings: registration?.slackSettings === true,
 		scopes: registration?.scopes,
 		rationale: registration?.rationale,
 	};
+}
+
+/** How a person recognizes a client that they installed, by the kind that the server recorded. */
+export function installedClientName(kind: InstalledClientKind) {
+	if (kind === "BROWSER_EXTENSION") {
+		return "Browser extension";
+	}
+	if (kind === "MCP_CLIENT") {
+		return "MCP client";
+	}
+	const declared = [...signInProviders().byType.values()].find(
+		({ installedClient }) => installedClient?.kind === kind,
+	);
+	return declared?.installedClient?.name ?? "Another client";
 }
 
 export function signInChoice(provider: IdentityProviderView) {

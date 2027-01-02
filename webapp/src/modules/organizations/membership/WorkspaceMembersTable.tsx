@@ -1,0 +1,480 @@
+import {
+	type ColumnVisibilityState,
+	createColumnHelper,
+	functionalUpdate,
+	type SortingState,
+	useTable,
+} from "@tanstack/react-table";
+import { ChevronDown, EyeIcon, EyeOffIcon, Filter, Users } from "lucide-react";
+// oxlint-disable-next-line no-restricted-imports -- TanStack Table keys its caches on identity, which the compiler memoises as an optimisation rather than promises; each `useMemo` below says what breaks without it.
+import { type ReactElement, useId, useMemo, useState } from "react";
+import type { IdentityLabels } from "@/domain/people/identity-labels";
+import { useSpinDelay } from "@/lib/use-spin-delay";
+
+import {
+	ACCOUNT_STATUS_LABELS,
+	accountStatusLabel,
+} from "@/components/patterns/access/account-status";
+import {
+	type DataTableFeatures,
+	dataTableFeatures,
+} from "@/components/patterns/results/data-table";
+import { DataTableHeader, DataTableCells } from "@/components/patterns/results/DataTableHeader";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+	DropdownMenu,
+	DropdownMenuCheckboxItem,
+	DropdownMenuContent,
+	DropdownMenuGroup,
+	DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { SearchInput } from "@/components/ui/input-group";
+import { Label } from "@/components/ui/label";
+import { Pagination, type PaginationLinks } from "@/components/ui/pagination";
+import {
+	requireSelection,
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/components/ui/select";
+import { TableSkeleton, Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
+import { formatDate } from "@/lib/dates";
+
+import { hasText } from "@/lib/text";
+import type { WorkspaceRole } from "@/modules/organizations/workspaces/shared/workspace-roles";
+
+import { PendingMembers } from "./pending-members";
+import type { WorkspaceMemberRow } from "./workspace-members";
+
+import {
+	MemberActions,
+	MemberRole,
+	type MemberControls,
+	roleOptions,
+} from "./WorkspaceMemberAccess";
+
+const columnHelper = createColumnHelper<DataTableFeatures, WorkspaceMemberRow>();
+
+const ALL_ROLES: readonly WorkspaceRole[] = ["OWNER", "ADMIN", "MEMBER"];
+
+/** The width each column's placeholder promises, by column id; a column the reader hid has none. */
+const SKELETON_WIDTHS: Record<string, string> = {
+	name: "w-32",
+	username: "w-24",
+	account: "w-16",
+	role: "w-20",
+	joined: "w-20",
+	"review scope": "w-16",
+	visibility: "w-6",
+	actions: "w-6",
+};
+
+export interface WorkspaceMembersTableProps extends MemberControls {
+	identityLabels: Pick<IdentityLabels, "Scope" | "usernames" | "member">;
+	members: WorkspaceMemberRow[];
+	rowCount: number;
+	/** GitHub teams to narrow the list by. Without one, the filter is not shown. */
+	teams: MemberTeam[];
+	loading?: boolean;
+	/**
+	 * Previous rows stay readable while the next answer loads. Hide their count until it arrives,
+	 * and announce a wait only if it lasts longer than a second.
+	 */
+	updating?: boolean;
+	onToggleHidden?: (accountId: string, hidden: boolean) => void;
+	view: WorkspaceMembersTableView;
+	onViewChange: (patch: Partial<WorkspaceMembersTableView>) => void;
+	pageLinks?: PaginationLinks;
+}
+
+/** A GitHub team, by the id that the member list filters by. */
+export interface MemberTeam {
+	id: string;
+	name: string;
+}
+
+export interface WorkspaceMembersTableView {
+	q: string;
+	team: string;
+	sort: "name" | "username";
+	desc: boolean;
+	page: number;
+	size: number;
+}
+
+// An unclaimed account has not signed in; it does not indicate a fault.
+function AccountStatus({ row }: { row: WorkspaceMemberRow }) {
+	const { account, leftAt } = row.membership;
+	if (leftAt !== null) {
+		return <span className="text-muted-foreground">Left {formatDate(leftAt)}</span>;
+	}
+	if (account.status === "ACTIVE") {
+		return <span className="text-muted-foreground">{ACCOUNT_STATUS_LABELS.ACTIVE}</span>;
+	}
+	return (
+		<Badge variant={account.status === "UNCLAIMED" ? "outline" : "destructive"}>
+			{accountStatusLabel(account.status)}
+		</Badge>
+	);
+}
+
+export function WorkspaceMembersTable({
+	identityLabels,
+	members,
+	rowCount,
+	teams,
+	loading = false,
+	updating = false,
+	onToggleHidden,
+	onRoleChange,
+	assignableRoles = ALL_ROLES,
+	hasRoster,
+	onFollowProvider,
+	pendingFollowAccountId,
+	onRemove,
+	pendingAccountIds,
+	onAddBack,
+	readerAccountId,
+	view,
+	onViewChange,
+	pageLinks,
+}: WorkspaceMembersTableProps) {
+	const showUpdating = useSpinDelay(updating, { delay: 1000, minDuration: 0 });
+	const searchId = useId();
+	const rowsPerPageId = useId();
+	const rowsPerPageLabelId = useId();
+	const [columnVisibility, setColumnVisibility] = useState<ColumnVisibilityState>({});
+	// Identity matters as much as the value: `useTable` republishes controlled state on every render,
+	// so a fresh array here writes the sorting atom every time the parent re-renders.
+	const sorting = useMemo<SortingState>(
+		() => [{ id: view.sort, desc: view.desc }],
+		[view.sort, view.desc],
+	);
+
+	// TanStack Table caches its column model — and every row model derived from it — against the
+	// identity of this array, so a fresh one each render rebuilds all of them.
+	const columns = useMemo(() => {
+		const roleItems = roleOptions(assignableRoles);
+		return columnHelper.columns([
+			columnHelper.accessor((row) => row.name, {
+				id: "name",
+				header: "Name",
+				cell: ({ row }) => <div className="font-medium">{row.original.name}</div>,
+			}),
+			columnHelper.accessor((row) => identityLabels.usernames(row.identities), {
+				id: "username",
+				header: "Username",
+				cell: ({ row }) => identityLabels.member(row.original.identities),
+			}),
+			columnHelper.display({
+				id: "account",
+				header: () => "Account",
+				cell: ({ row }) => <AccountStatus row={row.original} />,
+			}),
+			columnHelper.display({
+				id: "role",
+				header: () => "Role",
+				cell: ({ row }) => (
+					<MemberRole
+						items={roleItems}
+						member={row.original}
+						assignableRoles={assignableRoles}
+						onRoleChange={onRoleChange}
+						hasRoster={hasRoster}
+						onFollowProvider={onFollowProvider}
+						pendingFollowAccountId={pendingFollowAccountId}
+					/>
+				),
+			}),
+			columnHelper.display({
+				id: "joined",
+				header: () => "Joined",
+				cell: ({ row }) => (
+					<span className="text-muted-foreground">
+						{formatDate(row.original.membership.joinedAt)}
+					</span>
+				),
+			}),
+			columnHelper.display({
+				id: "review scope",
+				header: () => "Review scope",
+				cell: ({ row }) => (
+					<span className="text-muted-foreground">
+						{row.original.membership.inReviewScope ? "Included" : "Excluded"}
+					</span>
+				),
+			}),
+			...(onToggleHidden
+				? [
+						columnHelper.display({
+							id: "visibility",
+							// Hiding a row's own controls is not a useful affordance.
+							enableHiding: false,
+							header: () => "Visible",
+							cell: ({ row }) => (
+								<Button
+									variant="ghost"
+									size="icon-xs"
+									data-agent-confirm={`Hides or shows ${row.original.name} in workspace activity.`}
+									onClick={() =>
+										onToggleHidden(
+											row.original.membership.account.id,
+											!row.original.membership.hidden,
+										)
+									}
+									aria-label={
+										row.original.membership.hidden
+											? `Show ${row.original.name} in workspace activity`
+											: `Hide ${row.original.name} from workspace activity`
+									}
+								>
+									{row.original.membership.hidden ? (
+										<EyeOffIcon className="size-4 text-muted-foreground" />
+									) : (
+										<EyeIcon className="size-4" />
+									)}
+								</Button>
+							),
+						}),
+					]
+				: []),
+			...(onRemove || onAddBack
+				? [
+						columnHelper.display({
+							id: "actions",
+							enableHiding: false,
+							header: () => <span className="sr-only">Actions</span>,
+							cell: ({ row }) => (
+								<MemberActions
+									member={row.original}
+									onRemove={onRemove}
+									onAddBack={onAddBack}
+									readerAccountId={readerAccountId}
+									assignableRoles={assignableRoles}
+								/>
+							),
+						}),
+					]
+				: []),
+		]);
+	}, [
+		identityLabels,
+		onToggleHidden,
+		onRoleChange,
+		assignableRoles,
+		hasRoster,
+		onFollowProvider,
+		pendingFollowAccountId,
+		onRemove,
+		onAddBack,
+		readerAccountId,
+	]);
+
+	const teamFilterItems = [
+		{ value: "all", label: "All teams" },
+		...teams
+			.map((team) => ({ value: team.id, label: team.name }))
+			.sort((a, b) => a.label.localeCompare(b.label)),
+	];
+	const filtersByTeam = teams.length > 0 || view.team !== "all";
+	const pageSizeItems = [10, 20, 30, 40, 50].map((size) => ({
+		value: `${size}`,
+		label: `${size}`,
+	}));
+
+	// Every controlled slice gets its own change handler: v9 republishes `options.state` on each
+	// render, so a slice supplied without one is frozen — the table's setter writes it, the next
+	// render overwrites it.
+	const table = useTable({
+		features: dataTableFeatures,
+		data: members,
+		rowCount,
+		manualFiltering: true,
+		manualSorting: true,
+		manualPagination: true,
+		columns,
+		autoResetPageIndex: false,
+		onSortingChange: (updater) => {
+			const [next] = functionalUpdate(updater, sorting);
+			onViewChange({
+				sort: next?.id === "username" ? "username" : "name",
+				desc: next?.desc ?? false,
+				page: 0,
+			});
+		},
+		onColumnVisibilityChange: setColumnVisibility,
+		onPaginationChange: (updater) => {
+			const next = functionalUpdate(updater, { pageIndex: view.page, pageSize: view.size });
+			if (next.pageIndex !== view.page || next.pageSize !== view.size) {
+				onViewChange({ page: next.pageIndex, size: next.pageSize });
+			}
+		},
+		state: {
+			sorting,
+			columnVisibility,
+			pagination: { pageIndex: view.page, pageSize: view.size },
+		},
+	});
+
+	const noMatchesMessage =
+		hasText(view.q) || view.team !== "all"
+			? "Try a different search or team."
+			: "This workspace has no members yet.";
+	const emptyMessage = rowCount > 0 ? "Choose another page." : noMatchesMessage;
+
+	let body: ReactElement | ReactElement[];
+	if (table.getRowModel().rows.length > 0) {
+		body = table.getRowModel().rows.map((row) => (
+			<TableRow key={row.id}>
+				<DataTableCells cells={row.getVisibleCells()} />
+			</TableRow>
+		));
+	} else {
+		body = (
+			<TableRow>
+				<TableCell colSpan={table.getVisibleLeafColumns().length} className="h-32 text-center">
+					<EmptyState
+						variant="plain"
+						icon={<Users />}
+						title={rowCount > 0 ? "No members on this page" : "No members found"}
+						description={emptyMessage}
+						action={
+							rowCount > 0 && view.page > 0 ? (
+								<Button variant="outline" size="sm" onClick={() => onViewChange({ page: 0 })}>
+									Go to first page
+								</Button>
+							) : undefined
+						}
+					/>
+				</TableCell>
+			</TableRow>
+		);
+	}
+
+	return (
+		<div className="w-full space-y-4">
+			<div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:flex-wrap sm:items-center">
+				<div className="flex w-full flex-col items-start gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+					<Label htmlFor={searchId} className="sr-only">
+						Search members
+					</Label>
+					<SearchInput
+						className="w-full sm:w-[300px]"
+						id={searchId}
+						placeholder="Search by name or username…"
+						value={view.q}
+						onChange={(event) => onViewChange({ q: event.target.value, page: 0 })}
+					/>
+					{filtersByTeam && (
+						<Select
+							value={view.team}
+							onValueChange={requireSelection((team) => onViewChange({ team, page: 0 }))}
+							items={teamFilterItems}
+						>
+							<SelectTrigger className="w-full sm:w-[200px]" aria-label="Filter members by team">
+								{view.team === "all" && <Filter />}
+								<SelectValue placeholder="Filter by team" />
+							</SelectTrigger>
+							<SelectContent aria-label="Filter members by team">
+								{teamFilterItems.map(({ value, label }) => (
+									<SelectItem key={value} value={value} label={label}>
+										{label}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					)}
+				</div>
+				<div className="flex items-center gap-2">
+					<DropdownMenu>
+						<DropdownMenuTrigger render={<Button variant="outline" />}>
+							Columns <ChevronDown />
+						</DropdownMenuTrigger>
+						<DropdownMenuContent align="end">
+							<DropdownMenuGroup>
+								{table
+									.getAllColumns()
+									.filter((column) => column.getCanHide())
+									.map((column) => (
+										<DropdownMenuCheckboxItem
+											key={column.id}
+											value={column.id}
+											className="capitalize"
+											checked={column.getIsVisible()}
+											onCheckedChange={(value) => column.toggleVisibility(value)}
+										>
+											{column.id}
+										</DropdownMenuCheckboxItem>
+									))}
+							</DropdownMenuGroup>
+						</DropdownMenuContent>
+					</DropdownMenu>
+				</div>
+			</div>
+
+			<identityLabels.Scope items={members.flatMap((member) => member.identities)}>
+				<Table bordered aria-label="Workspace members" aria-busy={loading || updating || undefined}>
+					<DataTableHeader table={table} />
+					{loading ? (
+						// A page of placeholder rows under the real header, one cell per visible column.
+						<TableSkeleton
+							columns={table
+								.getVisibleLeafColumns()
+								.map((column) => SKELETON_WIDTHS[column.id] ?? null)}
+							rows={view.size}
+						/>
+					) : (
+						<PendingMembers value={pendingAccountIds}>
+							<TableBody>{body}</TableBody>
+						</PendingMembers>
+					)}
+				</Table>
+			</identityLabels.Scope>
+
+			<div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
+				<div role="status" className="order-2 flex-1 text-sm text-muted-foreground sm:order-1">
+					{/* No count until the members are in: "0 of 0" while loading would read as a result. */}
+					{!loading && (
+						<span>
+							{updating ? (
+								showUpdating && "Updating members…"
+							) : (
+								<>
+									Showing {table.getRowModel().rows.length} of {table.getRowCount()}{" "}
+									{table.getRowCount() === 1 ? "member" : "members"}
+								</>
+							)}
+						</span>
+					)}
+				</div>
+				<div className="order-1 flex flex-col items-center gap-4 sm:order-2 sm:flex-row sm:gap-6">
+					<div className="flex items-center gap-2">
+						<Label id={rowsPerPageLabelId} htmlFor={rowsPerPageId} className="whitespace-nowrap">
+							Rows per page
+						</Label>
+						<Select
+							value={`${table.state.pagination.pageSize}`}
+							onValueChange={requireSelection((value) => table.setPageSize(Number(value)))}
+							items={pageSizeItems}
+						>
+							<SelectTrigger id={rowsPerPageId} className="w-[70px]">
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent side="top" aria-labelledby={rowsPerPageLabelId} />
+						</Select>
+					</div>
+
+					<Pagination
+						page={table.state.pagination.pageIndex + 1}
+						pageCount={table.getPageCount()}
+						{...(pageLinks ?? { onPageChange: (page: number) => table.setPageIndex(page - 1) })}
+					/>
+				</div>
+			</div>
+		</div>
+	);
+}

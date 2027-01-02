@@ -11,10 +11,10 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.metrics.ScmMetrics;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryScopeProvider;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitErasure;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitIdentityResolutionProperties;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitIdentityResolutionService;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitAccountQuestionRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.privacy.CommitErasure;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;

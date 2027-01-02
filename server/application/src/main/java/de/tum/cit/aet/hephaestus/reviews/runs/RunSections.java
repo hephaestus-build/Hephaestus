@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceSections;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceSections;
 import de.tum.cit.aet.hephaestus.learning.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.PinnedPractice;

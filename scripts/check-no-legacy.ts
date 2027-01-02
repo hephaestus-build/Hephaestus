@@ -52,12 +52,33 @@ function formerFailedEvent(file: string, source: string): Finding[] {
 	});
 }
 
+/** The former names of a part of an item in the reading contract. One pattern in two parts, because this gate reads this file too. */
+const formerPartNames = new RegExp(
+	["discussion", "shared"].map((name) => `${name}Part`).join("|"),
+	"gu",
+);
+
+/** The index page of a section in a module, which opens a page below itself. Its id names the section. */
+function opensPageBelow(source: string): boolean {
+	const id = /\bcreateFileRoute\(\s*"(?<id>[^"]+\/)"/u.exec(source)?.groups?.id;
+	const target = /\bto:\s*"(?<to>[^"]+)"/u.exec(source)?.groups?.to;
+	if (id === undefined || target === undefined) {
+		return false;
+	}
+	const section = id.replaceAll(/\/_[^/]+/gu, "");
+	return section !== "/" && target.length > section.length && target.startsWith(section);
+}
+
 function redirectOnlyRoute(
 	file: string,
 	source: string,
 	files: readonly string[],
 ): string | undefined {
-	if (!file.startsWith("webapp/src/routes/")) {
+	const inModule = file.startsWith("webapp/src/modules/") && file.endsWith(".route.tsx");
+	if (!file.startsWith("webapp/src/routes/") && !inModule) {
+		return undefined;
+	}
+	if (inModule && opensPageBelow(source)) {
 		return undefined;
 	}
 	const directory = file.slice(0, file.lastIndexOf("/") + 1);
@@ -179,6 +200,7 @@ export function findings(file: string, source: string, files: readonly string[] 
 			add(rule, match.index);
 		}
 	};
+	matches("part-name", formerPartNames);
 	if (code.test(file) && ownSource.test(file)) {
 		matches("source-deprecation", /@(?:java\.lang\.)?Deprecated\b/gu);
 		matches("source-deprecation", /^\s*\/\/[^\n]*@deprecated\b/gmu);

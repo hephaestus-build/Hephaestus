@@ -1,9 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import type { ComponentProps } from "react";
 
-import type { ReviewListTarget } from "./review-outcomes";
+import type { ReviewListTarget } from "./review-list-target";
 
-export interface ReviewListLinkProps extends Omit<ComponentProps<"a">, "href"> {
+interface ReviewListLinkProps extends Omit<ComponentProps<"a">, "href"> {
 	workspaceSlug: string;
 	destination: ReviewListTarget;
 }

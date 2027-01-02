@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.checks.dto;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.context.queries.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.platform.web.LabelDTO;

@@ -12,9 +12,9 @@ import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.export.AccountExport;
 import de.tum.cit.aet.hephaestus.accounts.privacy.export.AccountExportRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.export.AccountExportWriter;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonOwned;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import jakarta.persistence.Table;
@@ -23,7 +23,6 @@ import jakarta.persistence.criteria.CriteriaUpdate;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -59,7 +58,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
             "de.tum.cit.aet.hephaestus.accounts.privacy.auth.AccountErasureRepository";
 
     @Test
-    void shouldEnforceAdmissionForEveryEnrolledAccountOwnedStore() {
+    void shouldEnforceAdmissionForEveryEnrolledAccountOwnedStore() throws IOException {
         var tables = classes.stream()
                 .filter(type -> type.isAnnotatedWith(PersonOwned.class))
                 .map(type -> type.getAnnotationOfType(Table.class).name())
@@ -68,20 +67,18 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                 .as("Enroll each @PersonOwned store in this rule when it enters the person data inventory")
                 .containsExactlyInAnyOrder(
                         EXPORT_TABLE,
-                        "learning_goal",
+                        "plan_goal",
                         "feedback_preference",
                         "own_note",
                         "notification_subscription",
                         "evaluation_case",
                         "workflow_conversation",
                         "captured_version",
-                        "mentoring_plan_person_milestone");
-        assertThat(classes.stream()
-                        .filter(type -> type.isAnnotatedWith(PersonDataStores.class))
-                        .flatMap(type -> Arrays.stream(
-                                type.getAnnotationOfType(PersonDataStores.class).value())))
+                        "plan_step");
+        assertThat(PersonalDataInventoryArchTest.storesByCatalog().values().stream()
+                        .flatMap(List::stream))
                 .contains(EXPORT_TABLE, "notification_subscription")
-                .doesNotContain("learning_goal", "feedback_preference", "own_note");
+                .doesNotContain("plan_goal", "feedback_preference", "own_note", "plan_step");
     }
 
     @Test
@@ -158,17 +155,27 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
 
     @Test
     void shouldAdmitProfileWritesUnderTheAccountLifecycleFence() {
-        var profiles = classes.get("de.tum.cit.aet.hephaestus.profile.Profiles");
-        holdsAccountFor(Removals.AccountWrite.RECORD, Stream.of(profiles.getMethod("lock", long.class)));
-        assertThat(profiles.getMethod("lockOwn").getMethodCallsFromSelf())
+        holdsAccountInEachWrite("de.tum.cit.aet.hephaestus.profile.Profiles", 7);
+    }
+
+    @Test
+    void shouldAdmitGoalWritesUnderTheAccountLifecycleFence() {
+        holdsAccountInEachWrite("de.tum.cit.aet.hephaestus.plans.goals.Goals", 4);
+    }
+
+    /** Each public write takes the fence of the account: from the principal, or from the account of a session. */
+    private void holdsAccountInEachWrite(String service, int writes) {
+        var type = classes.get(service);
+        holdsAccountFor(Removals.AccountWrite.RECORD, Stream.of(type.getMethod("lock", long.class)));
+        assertThat(type.getMethod("lockOwn").getMethodCallsFromSelf())
                 .anyMatch(call -> call.getTargetOwner().isEquivalentTo(OwnerScope.class)
                         && call.getName().equals("fromPrincipal"))
                 .anyMatch(call -> call.getName().equals("lock"));
-        var writers = profiles.getMethods().stream()
+        var writers = type.getMethods().stream()
                 .filter(method -> method.getModifiers().contains(JavaModifier.PUBLIC))
-                .filter(method -> method.getName().matches("(save|remove).*"))
+                .filter(method -> method.getName().matches("(add|save|remove).*"))
                 .toList();
-        assertThat(writers).hasSize(11);
+        assertThat(writers).hasSize(writes);
         for (var writer : writers) {
             String fence = writer.getName().endsWith("FromSession") ? "lock" : "lockOwn";
             assertThat(writer.getMethodCallsFromSelf())
@@ -177,31 +184,43 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
         }
     }
 
-    /** One method writes a person's own change to a Mentoring Plan. It binds the owner and holds the account for a record. */
+    /**
+     * One method writes a person's own change to a step. It binds the owner and holds the account for a record. Only the
+     * erasure of the account deletes past it.
+     */
     @Test
-    void shouldAdmitOwnMilestoneWritesUnderTheAccountLifecycleFence() {
-        String repository = "de.tum.cit.aet.hephaestus.plans.participants.MentoringPlanPersonMilestoneRepository";
-        var ownPlans = classes.get("de.tum.cit.aet.hephaestus.plans.participants.OwnMentoringPlans");
-        var writers = classes.stream()
+    void shouldAdmitOwnStepWritesUnderTheAccountLifecycleFence() {
+        String repository = "de.tum.cit.aet.hephaestus.plans.steps.PlanStepRepository";
+        var ownPrograms = classes.get("de.tum.cit.aet.hephaestus.plans.steps.OwnPrograms");
+        var writes = classes.stream()
                 .flatMap(type -> type.getMethodCallsFromSelf().stream())
                 .filter(call -> call.getTargetOwner().getName().equals(repository))
                 .filter(call -> !call.getName().startsWith("find"))
+                .toList();
+        assertThat(writes.stream().filter(call -> call.getName().equals("deleteAllOf")))
+                .as("Delete all changes of a person only in their erasure")
+                .singleElement()
+                .satisfies(call -> assertThat(call.getOriginOwner().isAssignableTo(DataOwner.class))
+                        .isTrue());
+        var writers = writes.stream()
+                .filter(call -> !call.getName().equals("deleteAllOf"))
                 .map(call -> call.getOrigin())
                 .distinct()
                 .toList();
         assertThat(writers)
-                .as("Write an own change through OwnMentoringPlans.setMilestone")
+                .as("Write an own change through OwnPrograms.setStep")
                 .singleElement()
                 .satisfies(writer -> {
-                    assertThat(writer.getOwner()).isEqualTo(ownPlans);
-                    assertThat(writer.getName()).isEqualTo("setMilestone");
+                    assertThat(writer.getOwner()).isEqualTo(ownPrograms);
+                    assertThat(writer.getName()).isEqualTo("setStep");
                     assertThat(writer.getMethodCallsFromSelf())
                             .anyMatch(call -> call.getTargetOwner().isEquivalentTo(OwnerScope.class)
                                     && call.getName().equals("ofJob"));
                 });
         holdsAccountFor(
                 Removals.AccountWrite.RECORD,
-                ownPlans.getMethods().stream().filter(method -> method.getName().equals("setMilestone")));
+                ownPrograms.getMethods().stream()
+                        .filter(method -> method.getName().equals("setStep")));
     }
 
     /** The methods hold the account, and {@code kind} is the only kind of write that they name. */

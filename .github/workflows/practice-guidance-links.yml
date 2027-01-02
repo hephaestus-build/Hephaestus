@@ -1,11 +1,13 @@
 name: Docs / Practice guidance links
 
-# The links in a bundled guide's Sources rot without any change here, so a weekly run catches what
-# a pull request cannot. scripts/practice-guidance.test.ts owns the offline rules for these files.
+# The links in a bundled guide's Sources and the web addresses of the shipped Learning resources rot without any
+# change here, so a weekly run catches what a pull request cannot. scripts/practice-guidance.test.ts and
+# scripts/learning-content.test.ts own the offline rules for these files.
 on:
   pull_request:
     paths:
       - "server/application/src/main/resources/practices/**"
+      - "server/application/src/main/resources/learning/**"
       - ".github/workflows/practice-guidance-links.yml"
   schedule:
     - cron: "41 5 * * 1"
@@ -44,3 +46,4 @@ jobs:
             --exclude '^https://doi\.org/10\.1145/' --exclude '^https://www\.chiark\.greenend\.org\.uk/'
             --exclude '^https://research\.tudelft\.nl/'
             'server/application/src/main/resources/practices/*/*/guide.md'
+            'server/application/src/main/resources/learning/*/*/*.md'

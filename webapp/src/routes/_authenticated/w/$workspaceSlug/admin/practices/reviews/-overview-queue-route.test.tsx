@@ -4,13 +4,14 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getReviewQueueQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { ReviewQueue as ReviewQueueAnswer } from "@/api/types.gen";
-import { practiceReviewOverview } from "@/areas/reviews/runs/admin/overview-fixtures";
-import { QUEUE_POLL_MS, type QueueState } from "@/areas/reviews/runs/admin/review-queue";
+import type { QueueState } from "@/areas/reviews/runs/admin/queue-filter";
+import { QUEUE_POLL_MS } from "@/areas/reviews/runs/admin/review-queue";
+import { practiceReviewOverview } from "@/mocks/fixtures/review-overview";
 import { busyReviewQueue, idleReviewQueue, reviews } from "@/mocks/fixtures/review-records";
 import { server } from "@/mocks/server";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
+import { cachedReadKey } from "@/test/cached-read-key";
 import { ObserverStub } from "@/test/observers";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
@@ -53,7 +54,10 @@ function serveQueue(...answers: ReviewQueueAnswer[]) {
 }
 
 async function poll(queryClient: QueryClient) {
-	const query = { queryKey: getReviewQueueQueryKey({ path: { workspaceSlug: "acme" } }) };
+	const query = {
+		queryKey: cachedReadKey("getReviewQueue", { workspaceSlug: "acme" }),
+		exact: false,
+	};
 	await act(async () => {
 		await vi.advanceTimersByTimeAsync(QUEUE_POLL_MS);
 		const queued = queryClient.getQueryCache().find(query);

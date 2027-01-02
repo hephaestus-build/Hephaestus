@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.adapter.CopiedIdentityM
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
@@ -30,11 +29,11 @@ final class CapturedPersonDataContributor implements PersonDataCatalog.Store {
     private final ObjectMapper mapper;
 
     CapturedPersonDataContributor(
-            PersonDataContributor store,
+            PersonDataCatalog.Store store,
             PersonBindings bindings,
             NamedParameterJdbcTemplate jdbc,
             ObjectMapper mapper) {
-        this.store = PersonDataCatalog.Store.class.cast(store);
+        this.store = store;
         this.bindings = bindings;
         this.jdbc = jdbc;
         this.mapper = mapper;
@@ -43,6 +42,11 @@ final class CapturedPersonDataContributor implements PersonDataCatalog.Store {
     @Override
     public String store() {
         return store.store();
+    }
+
+    @Override
+    public List<String> dependentTables() {
+        return store.dependentTables();
     }
 
     @Override

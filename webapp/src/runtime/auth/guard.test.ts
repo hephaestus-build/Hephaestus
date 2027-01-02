@@ -2,6 +2,7 @@ import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
+import { installSession } from "@/app/access/install-session";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
@@ -15,9 +16,10 @@ import {
 	isAppAdmin,
 	IDENTITY_READ_TIMEOUT_MS,
 	resolveCurrentUser,
-	resolveWorkspaceMembership,
 	serverUnreachable,
 } from "./guard";
+
+installSession();
 
 describe("safeReturnTo", () => {
 	describe("accepts same-origin absolute paths", () => {
@@ -261,29 +263,6 @@ describe("serverUnreachable", () => {
 	});
 });
 
-const membership = (answer: () => Response) =>
-	server.use(http.get("*/workspaces/:workspaceSlug/members/me", answer));
-
-describe("resolveWorkspaceMembership", () => {
-	it.each([400, 403, 404])("reads HTTP %i as no membership", async (status) => {
-		membership(() => HttpResponse.json({ status }, { status }));
-		await expect(resolveWorkspaceMembership(client(), "acme")).resolves.toBeNull();
-	});
-
-	it("passes on a server that cannot answer instead of reading it as no membership", async () => {
-		vi.useFakeTimers({ shouldAdvanceTime: true });
-		try {
-			membership(() => HttpResponse.json({ status: 503 }, { status: 503 }));
-			// The membership read asks twice more, with TanStack Query's backoff, before it gives up.
-			await Promise.all([
-				expect(resolveWorkspaceMembership(client(), "acme")).rejects.toSatisfy(serverUnreachable),
-				vi.advanceTimersByTimeAsync(5000),
-			]);
-		} finally {
-			vi.useRealTimers();
-		}
-	});
-});
 describe("consentIsPending with the application's client", () => {
 	it("keeps a consented reader in the app when the identity cannot be revalidated", async () => {
 		const { queryClient } = getContext();

@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.notifications.delivery;
 import de.tum.cit.aet.hephaestus.accounts.account.people.People;
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountContactQuery;
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountMembershipQuery;
-import de.tum.cit.aet.hephaestus.context.commands.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.context.actions.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailKind;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailMessage;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailNotice;

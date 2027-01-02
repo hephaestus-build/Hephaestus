@@ -4,8 +4,6 @@ import static de.tum.cit.aet.hephaestus.context.integrations.github.entities.ite
 
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ListRead.Stop;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.contract.GitHubContent.Arguments;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.contract.GitHubContent.Page;
@@ -20,6 +18,8 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repo
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.collaborator.GitHubCollaboratorSyncService.CollaboratorListing.Outcome;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWrites;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWrites.SourceGrant;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;

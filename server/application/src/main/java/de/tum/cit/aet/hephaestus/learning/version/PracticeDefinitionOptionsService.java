@@ -1,9 +1,11 @@
 package de.tum.cit.aet.hephaestus.learning.version;
 
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Kind;
+import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventCoverage;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventDefinition;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.evidence.EvidenceCollection;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkDeclarations;
@@ -19,45 +21,40 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
 @Service
 @RequiredArgsConstructor
 public class PracticeDefinitionOptionsService {
     private final ItemDescriptorRegistry items;
+    private final IntegrationManifestRegistry manifests;
     private final WorkDeclarations work;
-    private final ItemEventCoverage coverage;
 
-    public PracticeDefinitionOptionsDTO options(@Nullable Long workspaceId) {
-        var connected = workspaceId == null
-                ? Map.<ItemKind, WorkDeclarations.Declaration>of()
-                : work.connected(workspaceId).stream()
-                        .collect(Collectors.toMap(WorkDeclarations.Declaration::kind, Function.identity()));
+    public PracticeDefinitionOptionsDTO options(long workspaceId) {
+        var connected = work.connected(workspaceId).stream()
+                .collect(Collectors.toMap(WorkDeclarations.Declaration::kind, Function.identity()));
         var available = items.all().stream()
-                .filter(d -> workspaceId == null || d.kind().isCapturedWork() || connected.containsKey(d.kind()))
+                .filter(d -> d.kind().isCapturedWork() || connected.containsKey(d.kind()))
                 .toList();
         return new PracticeDefinitionOptionsDTO(available.stream()
                 .filter(ItemDescriptor::reviewable)
-                .map(item -> item.kind().common())
+                .map(item -> items.common(item.kind()))
                 .distinct()
                 .sorted()
-                .map(kind -> options(new PracticeKind(kind), workspaceId, available, connected))
+                .map(kind -> options(new PracticeKind(kind), available, connected))
                 .toList());
     }
 
     private PracticeItemTypeOptionDTO options(
-            PracticeKind kind,
-            @Nullable Long workspaceId,
-            List<ItemDescriptor> available,
-            Map<ItemKind, WorkDeclarations.Declaration> connected) {
-        var variants = kind.descriptors(available);
+            PracticeKind kind, List<ItemDescriptor> available, Map<ItemKind, WorkDeclarations.Declaration> connected) {
+        var variants = items.reviewable(kind.value()).stream()
+                .filter(available::contains)
+                .toList();
         // A submission has its own reads. It neither emits events nor names an author of the work.
         var live = variants.stream().filter(d -> !d.kind().isCapturedWork()).toList();
         var descriptors = live.isEmpty() ? variants : live;
@@ -67,17 +64,21 @@ public class PracticeDefinitionOptionsService {
                 .toList();
         var item = descriptors.getFirst();
         var events = descriptors.stream()
-                .flatMap(d -> d.events().stream())
-                .filter(ItemEventDefinition::bindableForAuthoring)
-                .collect(Collectors.groupingBy(event -> event.name().common()));
+                .flatMap(d -> declared(d).events().keySet().stream())
+                .filter(ReviewOn::offers)
+                .distinct()
+                .sorted()
+                .toList();
+        var roles = Arrays.stream(AboutRole.values())
+                .filter(role -> declared(item).roles().contains(role.person()))
+                .toList();
         var capabilities = item.reviewCapabilities();
         var readSources = Stream.concat(item.reviewParts().stream(), submitted.stream())
                 .distinct()
                 .filter(source -> submitted.contains(source)
                         || descriptors.stream()
                                 .allMatch(d -> d.reviewParts().contains(source)
-                                        && (workspaceId == null
-                                                || d.kind().isCapturedWork()
+                                        && (d.kind().isCapturedWork()
                                                 || Objects.requireNonNull(connected.get(d.kind()))
                                                         .sources()
                                                         .contains(source.kind()))))
@@ -86,8 +87,7 @@ public class PracticeDefinitionOptionsService {
                         source.displayName(),
                         descriptors.stream()
                                         .filter(d -> d.reviewParts().contains(source))
-                                        .allMatch(d -> workspaceId == null
-                                                || d.kind().isCapturedWork()
+                                        .allMatch(d -> d.kind().isCapturedWork()
                                                 || Objects.requireNonNull(connected.get(d.kind()))
                                                         .complete()
                                                         .contains(source.kind()))
@@ -97,25 +97,12 @@ public class PracticeDefinitionOptionsService {
                 .toList();
         return new PracticeItemTypeOptionDTO(
                 kind.value(),
-                Character.toUpperCase(kind.value().charAt(0)) + kind.value().substring(1),
-                events.entrySet().stream()
-                        .filter(entry -> entry.getValue().size() == descriptors.size())
-                        .sorted(Entry.comparingByKey())
-                        .map(entry -> new ItemEventOptionDTO(
-                                entry.getKey(),
-                                entry.getValue().getFirst().displayName(),
-                                entry.getValue().stream().allMatch(ItemEventDefinition::recommendedForAuthoring),
-                                workspaceId != null
-                                        && entry.getValue().stream()
-                                                .anyMatch(event -> coverage.connectedCoverage(workspaceId)
-                                                        .contains(event.name())),
-                                entry.getValue().stream()
-                                        .flatMap(event -> coverage.raisedBy(event.name()).stream())
-                                        .distinct()
-                                        .sorted()
-                                        .toList()))
+                Character.toUpperCase(kind.value().charAt(0))
+                        + kind.value().substring(1).replace('_', ' '),
+                events.stream()
+                        .map(event -> option(event, descriptors, connected))
                         .toList(),
-                item.roles().stream().sorted().toList(),
+                roles,
                 readSources,
                 capabilities.reviewOnStateDimensions().stream()
                         .map(dimension -> new StateDimensionDTO(
@@ -138,7 +125,29 @@ public class PracticeDefinitionOptionsService {
                                 .map(source -> new ReadSourceOptionDTO(
                                         collection.id(), collection.label(), source.needs(), source.citation())))
                         .toList(),
-                item.roles().contains(AboutRole.AUTHOR)
-                        && descriptors.stream().anyMatch(d -> work.commentsOn(d.kind())));
+                roles.contains(AboutRole.AUTHOR) && descriptors.stream().anyMatch(d -> work.commentsOn(d.kind())));
+    }
+
+    private Kind declared(ItemDescriptor item) {
+        return manifests.kind(item.kind()).orElseThrow();
+    }
+
+    private ItemEventOptionDTO option(
+            EventType event, List<ItemDescriptor> descriptors, Map<ItemKind, WorkDeclarations.Declaration> connected) {
+        var tools = descriptors.stream()
+                .filter(d -> declared(d).events().containsKey(event))
+                .toList();
+        return new ItemEventOptionDTO(
+                event.wire(),
+                Objects.requireNonNull(declared(tools.getFirst()).events().get(event))
+                        .label(),
+                ReviewOn.recommends(event),
+                tools.stream().anyMatch(d -> connected.containsKey(d.kind())),
+                tools.stream()
+                        .flatMap(d -> Stream.ofNullable(d.kind().sourceTool()))
+                        .map(IntegrationKind::fromName)
+                        .distinct()
+                        .sorted()
+                        .toList());
     }
 }

@@ -138,21 +138,21 @@ class WorkActivity {
                         .flatMap(event -> Stream.ofNullable(event.actor()))
                         .toList(),
                 accountId);
-        var codes = filter.types() == null
+        var asked = filter.types() == null
                 ? null
-                : filter.types().stream().map(WorkTypes.Type::code).collect(Collectors.toSet());
+                : filter.types().stream().map(WorkTypes.Type::key).collect(Collectors.toSet());
         var rows = new ArrayList<Row>();
         for (var event : events) {
             Person actor = event.actor();
             var person = actor == null ? null : standing.key(actor);
             // Nothing shows what a hidden person did, and an event without a name would.
             if (actor != null && person == null) continue;
-            var code = event.origin().provider() + ":" + event.item().kind().value();
-            if ((codes != null && !codes.contains(code))
+            var type = event.item().kind().value();
+            if ((asked != null && !asked.contains(type))
                     || (filter.people() != null && !filter.people().contains(person))) continue;
             var measure = types.measure(event.origin().provider(), event.kind());
             if (filter.measure() != null && !filter.measure().equals(measure)) continue;
-            rows.add(new Row(event, types.key(code), measure, person));
+            rows.add(new Row(event, type, measure, person));
         }
         return new Found(rows, incomplete);
     }

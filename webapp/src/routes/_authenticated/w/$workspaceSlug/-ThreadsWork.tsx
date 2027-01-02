@@ -1,11 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import {
-	getSlackInsightsOptions,
-	listReadableSlackChannelsOptions,
-	listSlackThreadsInfiniteOptions,
-} from "@/api/@tanstack/react-query.gen";
 import { periodFromSearch, periodUtcDays } from "@/areas/context/items/activity/activity-period";
 import type { WorkSearch } from "@/areas/context/items/activity/activity-search";
 import { readPerConnection } from "@/areas/context/items/hooks/read-per-connection";
@@ -16,6 +11,11 @@ import {
 	slackFilterOf,
 	slackFilterSchema,
 } from "@/areas/context/items/slack/slack-filter";
+import {
+	slackInsights,
+	readableChannels,
+	slackThreads,
+} from "@/areas/context/items/slack/slack-thread-cache";
 import { ThreadFilters } from "@/areas/context/items/slack/ThreadFilters";
 import { ThreadNumbers } from "@/areas/context/items/slack/ThreadNumbers";
 import { ThreadTable } from "@/areas/context/items/slack/ThreadTable";
@@ -66,7 +66,7 @@ export default function ThreadsWork({ workspaceSlug, search, frame }: ToolWorkPr
 	};
 
 	const threadsOptions = {
-		...listSlackThreadsInfiniteOptions({ path, query: { ...listed, size: SIZE } }),
+		...slackThreads(workspaceSlug, { ...listed, size: SIZE }),
 		initialPageParam: { path, query: { cursor: undefined } },
 		getNextPageParam: nextCursorOf,
 	};
@@ -76,10 +76,10 @@ export default function ThreadsWork({ workspaceSlug, search, frame }: ToolWorkPr
 
 	// The same filter as the list, so the numbers are those of the threads below them.
 	const insights = useQuery({
-		...getSlackInsightsOptions({ path, query: listed }),
+		...slackInsights(workspaceSlug, listed),
 		queryKeyHashFn,
 	});
-	const channels = useQuery({ ...listReadableSlackChannelsOptions({ path }), queryKeyHashFn });
+	const channels = useQuery({ ...readableChannels(workspaceSlug), queryKeyHashFn });
 	const readable = channels.data ?? [];
 
 	const threadList = infiniteListState(

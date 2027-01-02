@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Cont
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Messages;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Search;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Location;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartList;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.entities.items.ProviderReadFailure;
@@ -23,6 +24,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
@@ -71,6 +73,12 @@ class GitLabDiscussionReads {
                         || discussion.notes().stream().anyMatch(n -> !n.internal() && !n.system())) incomplete = true;
                 continue;
             }
+            if (address.is(PartType.THREAD)) {
+                if (address.partKey()
+                        .filter(asked -> !asked.equals(discussion.id()))
+                        .isEmpty()) thread(work, server, discussion, times).ifPresent(result::add);
+                continue;
+            }
             for (var note : discussion.notes()) {
                 String member = note.location(discussion.id()).object();
                 if (address.partKey().filter(m -> !member.equals(m)).isPresent()) continue;
@@ -87,6 +95,42 @@ class GitLabDiscussionReads {
                 .digested(Address.item(work.kind(), work.id())));
     }
 
+    /** A thread stays when its first note is deleted. Then it has the writer and the time of the first note left. */
+    private Optional<ItemContent.Part> thread(
+            Work work, long server, GitLabNotes.Discussion discussion, Map<String, GitLabSelection.Times> times) {
+        var first = discussion.notes().stream()
+                .filter(note ->
+                        !removals.isRemoved(server, Long.toString(note.author().id()), null))
+                .findFirst()
+                .orElse(null);
+        if (first == null) return Optional.empty();
+        var dates = times.get(first.location(discussion.id()).object());
+        include(first, dates);
+        var writer = new PersonIdentity(server, Long.toString(first.author().id()), null);
+        var fields = new HashMap<String, String>();
+        // GitLab gives no state to a thread that nobody can resolve.
+        var resolved = discussion.resolved();
+        resolved.ifPresent(state -> fields.put("resolved", state.toString()));
+        if (resolved.orElse(false) && dates != null && dates.resolvedAt() != null)
+            fields.put("resolvedAt", dates.resolvedAt().toString());
+        if (!work.writers().isEmpty())
+            fields.put("byAuthor", Boolean.toString(work.writers().contains(writer)));
+        var part = new ItemContent.Part(PartType.THREAD, discussion.id(), discussion.id(), ItemContent.Format.TEXT, "")
+                .fields(fields);
+        var about = about(first);
+        if (about != null) part = part.about(about);
+        var created = first.createdAt() == null && dates != null ? dates.createdAt() : first.createdAt();
+        return Optional.of(part.by(writer, null, created));
+    }
+
+    private static void include(GitLabNotes.Note note, GitLabSelection.@Nullable Times dates) {
+        CapturedReferences.include(
+                dates != null && dates.onCode()
+                        ? DiscussionEntries.Kind.INLINE_COMMENT
+                        : DiscussionEntries.Kind.ISSUE_COMMENT,
+                note.id());
+    }
+
     private Optional<ItemContent.Part> comment(
             Work work,
             long server,
@@ -96,11 +140,7 @@ class GitLabDiscussionReads {
             GitLabSelection.@Nullable Times dates) {
         String author = Long.toString(note.author().id());
         if (removals.isRemoved(server, author, null)) return Optional.empty();
-        CapturedReferences.include(
-                dates != null && dates.onCode()
-                        ? DiscussionEntries.Kind.INLINE_COMMENT
-                        : DiscussionEntries.Kind.ISSUE_COMMENT,
-                note.id());
+        include(note, dates);
         var writer = new PersonIdentity(server, author, null);
         var fields = new HashMap<String, String>();
         fields.put(PartList.THREAD, thread);
@@ -108,12 +148,34 @@ class GitLabDiscussionReads {
             fields.put("byAuthor", Boolean.toString(work.writers().contains(writer)));
         // The reply may already be visible before the mirror has its timestamps.
         var created = note.createdAt() == null && dates != null ? dates.createdAt() : note.createdAt();
-        if (dates != null && dates.resolvedAt() != null)
-            fields.put("resolvedAt", dates.resolvedAt().toString());
         var part = new ItemContent.Part(
                         PartType.COMMENT, key, key, ItemContent.Format.TEXT, Objects.requireNonNull(note.body()))
-                .fields(fields);
+                .fields(fields)
+                .in(ItemContent.PartRef.of(PartType.THREAD, thread));
+        var about = about(note);
+        if (about != null) part = part.about(about);
         return Optional.of(part.by(writer, null, created));
+    }
+
+    /**
+     * What a note on the change is about: the file under its path in the change, as GitHub names it, and the lines.
+     * GitLab names both lines for a line that did not change.
+     */
+    private static ItemContent.@Nullable About about(GitLabNotes.Note note) {
+        var place = note.position();
+        if (place == null) return null;
+        var path = place.newPath() == null || place.newPath().isBlank() ? place.oldPath() : place.newPath();
+        if (path == null || path.isBlank()) return null;
+        var file = ItemContent.PartRef.of(PartType.CHANGED_FILE, path);
+        var commit = Optional.ofNullable(place.head()).filter(sha -> !sha.isBlank());
+        boolean removed = place.newLine() == null;
+        var end = removed ? place.oldLine() : place.newLine();
+        if (end == null || end < 1) return new ItemContent.About(file, Optional.empty(), commit);
+        var from = place.range() == null ? null : place.range().start();
+        var start = from == null ? null : removed ? from.oldLine() : from.newLine();
+        int first = start == null || start < 1 || start > end ? end : start;
+        var side = removed ? Location.Side.OLD : Location.Side.NEW;
+        return new ItemContent.About(file, Optional.of(Location.lines(side, first, end)), commit);
     }
 
     Optional<Address> pin(Work work, long server, GitLabNotes.Discussion discussion, GitLabNotes.Note note) {

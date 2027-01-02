@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.access.events.SlackParticipantConsentService;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messaging.SlackTs;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.consent.SlackChannelConsentGate;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.consent.SlackParticipantConsentGate;
@@ -30,7 +31,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.Slac
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackChannelErasure;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.sync.webhook.SlackAdmissionTestSupport;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.sync.webhook.SlackMessageAdmission;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.sync.webhooks.ingress.SlackSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.EventTraceContext;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.InboxArrivals.Arrival;

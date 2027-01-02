@@ -5,6 +5,7 @@ import { hasText } from "@/lib/text";
 
 import type { ActivityPeriod } from "./activity/activity-period";
 import type { ChartPeriod } from "./overview/chart-detail";
+import { CHART_PRESETS } from "./overview/chart-presets";
 import { OVERVIEW_ORDER, type OverviewBlock } from "./overview/overview-order";
 import { filtersOf, filterText, type WorkQuery } from "./work-address";
 
@@ -62,9 +63,6 @@ export function chartLevelId({ chart, provider, period, query }: ChartLevel): st
 	}
 	return [parts.toString(), filterText(query)].filter(hasText).join("&");
 }
-
-/** The period of the page that a period of the switch stands for. A week is no period of the page. */
-export const CHART_PRESETS = { month: "30d", quarter: "90d", year: "1y" } as const;
 
 function pagePeriod(page: ActivityPeriod): ChartPeriod {
 	const named =

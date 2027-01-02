@@ -1,16 +1,12 @@
 import { createFileRoute, retainSearchParams } from "@tanstack/react-router";
-import { useWorkspaceBudget } from "@/areas/ai/budgets/hooks/use-workspace-budget";
-import {
-	monthOf,
-	USAGE_SEARCH_PARAMS,
-	usageSearchSchema,
-} from "@/areas/ai/usage/admin/usage-search";
-import { canStepForwardFrom, isCurrentMonthUtc } from "@/areas/ai/usage/admin/usage-utils";
-import { WorkspaceLlmUsagePage } from "@/areas/ai/usage/admin/WorkspaceLlmUsagePage";
-import { WorkspaceSetOwnProviderBudgetDialog } from "@/areas/ai/usage/admin/WorkspaceSetOwnProviderBudgetDialog";
-import { useWorkspaceUsage } from "@/areas/ai/usage/hooks/use-workspace-usage";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { useNow } from "@/lib/hooks/use-now";
+import { useWorkspaceBudget } from "@/modules/ai/budgets/use-workspace-budget";
+import { useWorkspaceUsage } from "@/modules/ai/budgets/use-workspace-usage";
+import { WorkspaceLlmUsagePage } from "@/modules/ai/budgets/WorkspaceLlmUsagePage";
+import { WorkspaceSetOwnProviderBudgetDialog } from "@/modules/ai/budgets/WorkspaceSetOwnProviderBudgetDialog";
+import { monthOf, USAGE_SEARCH_PARAMS, usageSearchSchema } from "@/modules/ai/usage/usage-search";
+import { canStepForwardFrom, isCurrentMonthUtc } from "@/modules/ai/usage/usage-utils";
 import { workspaceAdminHead } from "@/modules/platform/navigation/shared/page-title";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/usage")({

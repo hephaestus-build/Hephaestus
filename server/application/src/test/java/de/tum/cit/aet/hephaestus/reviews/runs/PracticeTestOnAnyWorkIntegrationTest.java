@@ -38,7 +38,6 @@ import de.tum.cit.aet.hephaestus.evaluation.cases.Expectations;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.TrialOutcomeDTO;
 import de.tum.cit.aet.hephaestus.learning.practice.Practice;
-import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
@@ -57,12 +56,14 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.TrialReviews.DetailWithheldReason;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.TrialFinished;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.PracticeKinds;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
@@ -470,6 +471,14 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
         var other = persistUser("other-" + System.nanoTime());
         ensureMembership(workspaces.findById(tried.workspace()).orElseThrow(), other, Membership.WorkspaceRole.ADMIN);
         cancel(as(claimed(accountId(other)), tried), trial).expectStatus().isNotFound();
+        // A running test keeps its case available even after the original capture would expire.
+        assertThat(PostgreSQLTestContainer.ownerJdbc().update("""
+                        UPDATE evaluation_case SET captured_at=now()-interval '25 months'
+                        WHERE workspace_id=? AND account_id=?
+                        """, tried.workspace(), tried.admin()))
+                .isOne();
+        purge();
+        assertThat(storedCases(tried)).isOne();
         endAccess(Kind.THREAD, tried);
         cancel(tried, trial).expectStatus().isNotFound();
         var requested = "SELECT cancel_requested FROM review WHERE workspace_id=? AND id=?";
@@ -750,7 +759,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
                         false,
                         base.guidance());
         var practice = versions.create(new PracticeVersionService.NewPractice(
-                workspace.getId(), "decision", PracticeKind.of(kind.item()), definition, null, 0, null));
+                workspace.getId(), "decision", PracticeKinds.of(kind.item()), definition, null, 0, null));
         return new Tried(workspace.getId(), workspace.getWorkspaceSlug(), admin, item, practice);
     }
 

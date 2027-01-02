@@ -82,7 +82,7 @@ class StoppedPractices {
     }
 
     private Optional<TrialRefusal> refusal(PracticeFacts practice) {
-        var descriptors = practice.kind().descriptors(items.all());
+        var descriptors = items.reviewable(practice.kind().value());
         if (descriptors.isEmpty()) return gate.refusal(practice, null);
         // A submission is an independent way to request a review. Connected providers share the event rules.
         var connected = descriptors.stream()

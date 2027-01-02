@@ -2,9 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.privacy.adapter;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkEvents;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.privacy.spi.ReviewStores;
@@ -27,7 +26,6 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
-@PersonDataStores("review_occasion")
 public class ReviewOccasionPersonDataCatalog implements ReviewStores {
     private final WorkEvents work;
     private final OwnerScope owners;
@@ -36,7 +34,7 @@ public class ReviewOccasionPersonDataCatalog implements ReviewStores {
     private final ObjectMapper mapper;
 
     @Override
-    public List<PersonDataContributor> contributors() {
+    public List<PersonDataCatalog.Store> contributors() {
         return List.of(new Store() {
             @Override
             public String store() {

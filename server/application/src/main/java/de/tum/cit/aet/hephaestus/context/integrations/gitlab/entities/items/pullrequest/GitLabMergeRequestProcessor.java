@@ -8,9 +8,9 @@ import static de.tum.cit.aet.hephaestus.platform.telemetry.logging.LoggingUtils.
 
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.ProviderStateVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.issue.ListedItems;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmEventIdentity;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.actors.GitLabUserService;
@@ -37,7 +37,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.proj
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.Project;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.pullrequest.dto.GitLabMergeRequestEventDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.pullrequest.dto.GitLabMergeRequestReviewerDTO;
-import de.tum.cit.aet.hephaestus.context.sync.ProviderStateVersion;
+import de.tum.cit.aet.hephaestus.context.sync.scm.ScmWorkItemIndex;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -220,7 +220,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
             @Nullable String title,
             @Nullable String description,
             @Nullable String state,
-            boolean draft,
+            @Nullable Boolean draft,
             @Nullable Boolean mergeable,
             @Nullable String detailedMergeStatus,
             @Nullable Boolean approved,
@@ -274,9 +274,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
      * <p>
      * Detects draft-to-ready and ready-to-draft transitions on UPDATE events
      * and emits {@link ScmDomainEvent.PullRequestReady} or {@link ScmDomainEvent.PullRequestDrafted}.
-     * GitLab does not send separate webhook actions for these transitions (unlike GitHub's
-     * {@code ready_for_review} and {@code converted_to_draft}), so we compare the stored
-     * draft state against the incoming value.
+     * The changes in the webhook must name both values. Learning an unknown state proves no transition.
      */
     @Transactional
     @Nullable
@@ -431,9 +429,15 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
                 if (eventUpdatedAt != null
                         && eventUpdatedAt.equals(stored.getUpdatedAt())
                         && stored.getDeletedAt() == null
-                        && stored.isDraft() == attrs.draft()
+                        && (attrs.draft() == null
+                                || stored.getDraft() == null
+                                || attrs.draft().equals(stored.getDraft()))
                         && stored.getState() == MergeRequest.State.of(attrs.state())
                         && (head == null || head.equals(stored.getHeadSha()))) {
+                    if (stored.getDraft() == null && attrs.draft() != null) {
+                        stored.setDraft(attrs.draft());
+                        stored = store(stored);
+                    }
                     reportWebhook(event, context, stored, attrs.oldrev());
                 } else if ("open".equals(attrs.action())
                         && before == MergeRequest.State.OPENED
@@ -530,7 +534,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
             eventPublisher.publishEvent(new ScmDomainEvent.PullRequestSynchronized(
                     data, eventCtx.withSourceKey(ScmEventIdentity.push(mergeRequest.getId(), before, head))));
         }
-        if (changes != null && changes.changedDraft(attrs.draft())) {
+        if (attrs.draft() != null && changes != null && changes.changedDraft(attrs.draft())) {
             var dated = eventCtx.withSourceKey(ScmEventIdentity.transition(
                     mergeRequest.getId(), attrs.draft() ? "draft" : "ready", mergeRequest.getUpdatedAt()));
             eventPublisher.publishEvent(
@@ -781,7 +785,9 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
         if (sameVersion
                 && (!Objects.equals(data.diffHeadSha(), stored.getHeadSha())
                         || state != stored.getState()
-                        || data.draft() != stored.isDraft())) {
+                        || (data.draft() != null
+                                && stored.getDraft() != null
+                                && !Objects.equals(data.draft(), stored.getDraft())))) {
             return new GitLabItemWrite.Stored<>(stored);
         }
         MergeRequestBefore before = known ? MergeRequestBefore.of(stored) : null;
@@ -866,7 +872,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
             labels.replace(mergeRequest.getLabels(), data.syncLabels(), project);
             updateSyncAssignees(data.syncAssignees(), mergeRequest.getAssignees(), serverId);
         }
-        readiness.updateSyncReviewers(data.syncReviewers(), mergeRequest, context);
+        boolean reviewersWhole = readiness.updateSyncReviewers(data.syncReviewers(), mergeRequest, context);
         if (headCaptured || data.headPipeline().kind() == GitLabHeadPipeline.Kind.REPORTED) {
             data.headPipeline().observeOn(mergeRequest, context.observedAt());
         }
@@ -876,8 +882,9 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
 
         // Approvers that GitLab still computes again after a push are not a settled list.
         if (reviewsCurrent && !settling) {
-            readiness.reconcileApprovals(
+            boolean approvalsWhole = readiness.reconcileApprovals(
                     data.syncApprovers(), mergeRequest, filling ? null : context, data.approvalRows());
+            mergeRequest.setReviewsReadWhole(reviewersWhole && approvalsWhole);
         }
         if (filling) return new GitLabItemWrite.Stored<>(mergeRequest);
         var payload = GitLabPayloads.pullRequest(mergeRequest);

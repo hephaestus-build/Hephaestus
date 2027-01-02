@@ -11,10 +11,10 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedE
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncPhase;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.ScmGraphQlRead;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncCursorKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncPass;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncTarget;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubGraphQlClientProvider;
@@ -32,15 +32,16 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pull
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreview.GitHubPullRequestReviewSyncService;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreview.ReviewRead;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncPass;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncSession;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.context.sync.HistoricalBackfill;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRunLostException;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWrites;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWrites.SourceGrant;
+import de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider.SyncSession;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.platform.web.errors.TransientFailures;
 import java.io.Serial;
@@ -560,14 +561,20 @@ public class GitHubHistoricalBackfillService implements HistoricalBackfill {
                 if (pullRequestsProcessed == batchSize || !canReadDiscussion(scopeId)) break;
                 var seen = pullRequestRepository.discussionVersion(pull.getId());
                 if (seen.isEmpty()) break;
-                var status = readDiscussion(scopeId, pull);
-                if (Thread.currentThread().isInterrupted() || status == SyncResult.Status.ABORTED_RATE_LIMIT) break;
-                if (status == SyncResult.Status.COMPLETED) {
+                var decisions = new ReviewRead(Instant.now());
+                var status = readDiscussion(scopeId, pull, decisions);
+                if (Thread.currentThread().isInterrupted()) break;
+                var wholeAt = decisions.wholeAt();
+                if (status == SyncResult.Status.COMPLETED || wholeAt != null) {
                     sourceWrites.write(grant, () -> {
-                        pullRequestRepository.completeDiscussionRead(pull.getId(), seen.orElseThrow());
+                        if (status == SyncResult.Status.COMPLETED)
+                            pullRequestRepository.completeDiscussionRead(pull.getId(), seen.orElseThrow());
+                        if (wholeAt != null) pullRequestRepository.recordReviewsRead(pull.getId(), wholeAt);
                         return null;
                     });
-                } else {
+                }
+                if (status == SyncResult.Status.ABORTED_RATE_LIMIT) break;
+                if (status != SyncResult.Status.COMPLETED) {
                     log.warn(
                             "GitHub discussion still partial after history repair: status={}, workspaceId={}, repositoryId={}, number={}",
                             status,
@@ -645,8 +652,8 @@ public class GitHubHistoricalBackfillService implements HistoricalBackfill {
                 && !graphQlClientProvider.isRateLimitCritical(scopeId);
     }
 
-    private SyncResult.Status readDiscussion(long scopeId, PullRequest pull) {
-        var reviews = reviewSyncService.syncForPullRequest(scopeId, pull);
+    private SyncResult.Status readDiscussion(long scopeId, PullRequest pull, ReviewRead decisions) {
+        var reviews = reviewSyncService.syncForPullRequest(scopeId, pull, decisions);
         if (reviews.status() != SyncResult.Status.COMPLETED) return reviews.status();
         if (!canReadDiscussion(scopeId)) return SyncResult.Status.ABORTED_RATE_LIMIT;
         var threads = reviewCommentSyncService.syncRemainingThreads(scopeId, pull, null);

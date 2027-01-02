@@ -24,7 +24,7 @@ import type {
 	Span,
 } from "#src/reviews/workflows/contract/kit.ts";
 import { readSchemas, type ReadName } from "#src/reviews/workflows/contract/work.ts";
-import type { CheckForm } from "./checks.ts";
+import type { CheckForm, Evidence } from "./checks.ts";
 import { decision } from "./decision.ts";
 
 // A workflow can bound its own agent. The runtime sets no bound.
@@ -134,7 +134,7 @@ const span = ({ source, revision, from, to }: Span) => ({ source, revision, from
 export function selectPages(
 	reads: Read[],
 	selection: { receipt: string; pages: { id: string; from: number; to: number }[] },
-): Read {
+): Read & { cut?: boolean } {
 	const full = reads.find((r) => r.receipt.id === selection.receipt);
 	if (!full) {
 		throw new WorkflowError("UNAVAILABLE");
@@ -155,7 +155,15 @@ export function selectPages(
 		return { ...page, from, to, text: lines(page.text), plain: lines(page.plain) };
 	});
 	const image = imageOf(full);
-	return { receipt: full.receipt, pages, ...(image ? { image } : {}) };
+	const cut = pages.some((page) => !full.pages.includes(page));
+	const facts = factsOf(full);
+	return {
+		receipt: full.receipt,
+		pages,
+		...(image ? { image } : {}),
+		...(cut ? { cut } : {}),
+		...(facts ? { facts } : {}),
+	};
 }
 const opened = readResult("open");
 function imageOf(read: Read) {
@@ -167,6 +175,24 @@ function imageOf(read: Read) {
 	}
 	const result = opened.safeParse(read.result);
 	return result.success && result.data.state === "opened" ? result.data.image : undefined;
+}
+/** What the tool says about the item itself. An open of a part repeats it, so only the open of the item gives it. */
+export function factsOf(read: Evidence): Evidence["facts"] {
+	if (read.facts !== undefined || !("result" in read) || read.receipt.query.op !== "open") {
+		return read.facts;
+	}
+	const { data } = opened.safeParse(read.result);
+	if (data?.state !== "opened" || data.partType !== undefined) {
+		return;
+	}
+	const { common, title, fields, people, counts } = data;
+	return {
+		kind: common,
+		title,
+		...fields,
+		people: people?.map(({ role, name }) => ({ role, name })),
+		counts,
+	};
 }
 // A diff can contain file line numbers that differ from the coordinates of the pinned evidence.
 export function numbered(read: Read) {

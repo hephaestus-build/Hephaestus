@@ -2,9 +2,10 @@ import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
+import { useFeedbackRatings } from "@/stories/feedback-ratings";
 import { Stateful } from "@/stories/stateful";
 
-import { useExampleCards } from "@/domain/feedback/feedback-card-examples";
+import { exampleCards } from "@/domain/feedback/feedback-card-examples";
 import { CARD_GUIDANCE } from "@/domain/feedback/feedback-card-guidance";
 import { ADMINS_CAN_READ_ANSWERS } from "@/domain/feedback/FeedbackCardList";
 import { FeedbackFromHephaestus, type FeedbackFromHephaestusProps } from "./FeedbackFromHephaestus";
@@ -30,7 +31,7 @@ function WithTabs(props: FeedbackFromHephaestusProps) {
 }
 
 function WithCards(props: FeedbackFromHephaestusProps) {
-	return <WithTabs {...props} cards={useExampleCards()} />;
+	return <WithTabs {...props} cards={exampleCards(useFeedbackRatings())} />;
 }
 
 const meta = preview.meta({

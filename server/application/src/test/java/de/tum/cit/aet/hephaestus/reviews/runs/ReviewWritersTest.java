@@ -68,24 +68,6 @@ class ReviewWritersTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldNameTheReviewerOfASubmittedReviewAndNotTheAuthorOfItsPullRequest() {
-        assertThat(writers.refusing(
-                        source,
-                        work(
-                                "github.pull_request_review",
-                                holder(AboutRole.AUTHOR, COLLEAGUE),
-                                holder(AboutRole.REVIEWER, WRITER))))
-                .containsExactly(5L);
-        assertThat(writers.refusing(
-                        source,
-                        work(
-                                "github.pull_request_review",
-                                holder(AboutRole.AUTHOR, WRITER),
-                                holder(AboutRole.REVIEWER, COLLEAGUE))))
-                .isEmpty();
-    }
-
-    @Test
     void shouldLeaveAnUnlinkedWriterWithoutAnAccount() {
         when(identities.accountFor(WRITER)).thenReturn(Optional.empty());
         assertThat(writers.refusing(source, work("github.pull_request", holder(AboutRole.AUTHOR, WRITER))))

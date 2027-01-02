@@ -126,10 +126,10 @@ export function memberEntries({
 			],
 		});
 	} else if (isAdmin) {
-		// A workspace adopts its practices before it turns reviews on.
+		// A workspace sets up its practices before it turns reviews on.
 		entries.push(practiceSetupEntry(workspaceSlug));
 	}
-	entries.push({
+	entries.push(learningEntry(workspaceSlug, isAdmin), {
 		id: "teams",
 		link: people,
 		pages: [
@@ -178,24 +178,93 @@ export function mentoringEntry({
 		...(practicesEnabled ? [feedback] : []),
 		goals,
 		{
-			id: "your-mentoring-plans",
-			tab: "Plans",
-			link: linkOptions({ to: "/w/$workspaceSlug/mentoring-plans", params }),
-			keywords: ["mentoring plans", "milestones"],
+			id: "your-programs",
+			tab: "Programs",
+			link: linkOptions({ to: "/w/$workspaceSlug/plans/programs", params }),
+			keywords: ["programs", "steps", "due dates"],
 		},
-		...(isAdmin ? [planSetupPage(workspaceSlug)] : []),
+		...(isAdmin ? [manageProgramsPage(workspaceSlug)] : []),
 	];
 	const [first = goals] = pages;
 	const opens = choseNoAi && practicesEnabled ? feedback : first;
 	return { id: opens.id, link: opens.link, pages };
 }
 
-/** Where an admin writes the plans of the workspace. The person's own plans lead to it. */
-function planSetupPage(workspaceSlug: string) {
+/** What somebody can get better at, what to try and what helps. Every member reads it. */
+function learningEntry(workspaceSlug: string, isAdmin: boolean): NavigationEntry {
+	const params = { workspaceSlug };
+	const outcomes = linkOptions({ to: "/w/$workspaceSlug/learning/outcomes", params });
 	return {
-		id: "mentoring-plans",
-		link: linkOptions({ to: "/w/$workspaceSlug/admin/mentoring-plans", params: { workspaceSlug } }),
-		keywords: ["manage mentoring plans", "milestones"],
+		id: "learning-outcomes",
+		link: outcomes,
+		pages: [
+			{
+				id: "learning-outcomes",
+				tab: "Outcomes",
+				link: outcomes,
+				keywords: ["learning outcomes", "competencies", "skills"],
+			},
+			{
+				id: "learning-activities",
+				tab: "Activities",
+				link: linkOptions({ to: "/w/$workspaceSlug/learning/activities", params }),
+				keywords: ["learning activities", "exercises", "something to try"],
+			},
+			{
+				id: "learning-resources",
+				tab: "Resources",
+				link: linkOptions({ to: "/w/$workspaceSlug/learning/resources", params }),
+				keywords: ["learning resources", "guides", "examples", "cases"],
+			},
+			...(isAdmin ? learningSetupPages(workspaceSlug, { asTabs: false }) : []),
+		],
+	};
+}
+
+/**
+ * Where an admin keeps the three lists. The catalog and its new texts open from each of them. They
+ * are the tabs only for an admin who cannot open the lists that members read.
+ */
+function learningSetupPages(workspaceSlug: string, { asTabs }: { asTabs: boolean }) {
+	const params = { workspaceSlug };
+	return [
+		{
+			id: "learning-outcomes-setup",
+			tab: asTabs ? "Outcomes" : undefined,
+			link: linkOptions({ to: "/w/$workspaceSlug/admin/learning/outcomes", params }),
+			keywords: ["manage learning outcomes", "competencies"],
+		},
+		{
+			id: "learning-activities-setup",
+			tab: asTabs ? "Activities" : undefined,
+			link: linkOptions({ to: "/w/$workspaceSlug/admin/learning/activities", params }),
+			keywords: ["manage learning activities"],
+		},
+		{
+			id: "learning-resources-setup",
+			tab: asTabs ? "Resources" : undefined,
+			link: linkOptions({ to: "/w/$workspaceSlug/admin/learning/resources", params }),
+			keywords: ["manage learning resources", "guides", "examples", "cases"],
+		},
+		{
+			id: "learning-catalog",
+			link: linkOptions({ to: "/w/$workspaceSlug/admin/learning/catalog", params }),
+			keywords: ["learning catalog"],
+		},
+		{
+			id: "learning-releases",
+			link: linkOptions({ to: "/w/$workspaceSlug/admin/learning/releases", params }),
+			keywords: ["learning catalog updates"],
+		},
+	] satisfies NavigationPage[];
+}
+
+/** Where an admin writes the programs of the workspace. The person's own programs lead to it. */
+function manageProgramsPage(workspaceSlug: string) {
+	return {
+		id: "programs",
+		link: linkOptions({ to: "/w/$workspaceSlug/admin/plans/programs", params: { workspaceSlug } }),
+		keywords: ["manage programs", "steps", "due dates"],
 	} satisfies NavigationPage;
 }
 
@@ -205,7 +274,7 @@ function goalsPage(workspaceSlug?: string) {
 		id: "personal-goal",
 		tab: "Goals",
 		link: linkOptions({ to: "/our-work", search: { chromeWorkspace: workspaceSlug } }),
-		keywords: ["our work", "learning goal", "personal goal", "preferences", "about me"],
+		keywords: ["our work", "personal goal", "preferences", "about me"],
 	} satisfies NavigationPage;
 }
 
@@ -217,12 +286,20 @@ function practiceSetupEntry(workspaceSlug: string): NavigationEntry {
 	};
 }
 
-/** Mentoring, Practices and People for an instance admin who is not a member: only the pages behind the gate. */
+/** The entries for an instance admin who is not a member: only the pages behind the gate. */
 export function nonMemberEntries(workspaceSlug: string): NavigationEntry[] {
-	const plans = planSetupPage(workspaceSlug);
+	const programs = manageProgramsPage(workspaceSlug);
 	return [
-		{ id: "your-mentoring-plans", link: plans.link, pages: [plans] },
+		{ id: "your-programs", link: programs.link, pages: [programs] },
 		practiceSetupEntry(workspaceSlug),
+		{
+			id: "learning-outcomes",
+			link: linkOptions({
+				to: "/w/$workspaceSlug/admin/learning/outcomes",
+				params: { workspaceSlug },
+			}),
+			pages: learningSetupPages(workspaceSlug, { asTabs: true }),
+		},
 		{
 			id: "teams",
 			link: linkOptions({ to: "/w/$workspaceSlug/admin/members", params: { workspaceSlug } }),

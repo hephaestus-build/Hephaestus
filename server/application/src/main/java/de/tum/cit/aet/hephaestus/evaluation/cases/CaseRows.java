@@ -11,10 +11,12 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.web.TimeUuidCursor;
 import de.tum.cit.aet.hephaestus.reviews.runs.CaseHold;
 import de.tum.cit.aet.hephaestus.reviews.runs.SavedCaseDTO;
+import de.tum.cit.aet.hephaestus.reviews.runs.SavedCaseTrials;
 import de.tum.cit.aet.hephaestus.reviews.runs.TrialCases;
 import de.tum.cit.aet.hephaestus.reviews.runs.TrialCases.Material;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -34,6 +36,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 class CaseRows {
     private final SavedCaseRepository store;
+    private final SavedCaseTrials trials;
     private final Retention retention;
     private final JsonMapper json;
     private final OwnerScope owners;
@@ -47,7 +50,6 @@ class CaseRows {
                         c.account(),
                         c.item(),
                         c.version(),
-                        c.capturedAt(),
                         c.capturedAt(),
                         json.writeValueAsString(c.dependencies())),
                 text(note));
@@ -101,7 +103,8 @@ class CaseRows {
                 .map(details -> new Listed(savedCase.id(), savedCase.capturedAt(), details, savedCase));
     }
 
-    private SavedCase savedCase(CaseRow row) {
+    private SavedCase savedCase(CaseRow row, Map<UUID, Instant> activity) {
+        var last = activity.getOrDefault(row.id(), row.capturedAt());
         return new SavedCase(
                 row.id(),
                 row.workspaceId(),
@@ -109,12 +112,13 @@ class CaseRows {
                 row.itemId(),
                 row.itemVersion(),
                 row.capturedAt(),
-                retention.historyEnd(row.lastActivity()),
+                retention.historyEnd(last.isAfter(row.capturedAt()) ? last : row.capturedAt()),
                 json.readValue(row.dependencies(), Dependencies.class));
     }
 
     Optional<SavedCase> find(long workspace, long owner, UUID id) {
-        return store.findCase(workspace, owner, id).map(this::readable);
+        return store.findCase(workspace, owner, id)
+                .map(row -> readable(row, trials.lastActivity(workspace, owner, List.of(id))));
     }
 
     // The transaction of a trial's caller can belong to the workspace. The case belongs to a person.
@@ -125,21 +129,20 @@ class CaseRows {
     }
 
     List<Listed> list(long workspace, long owner, @Nullable TimeUuidCursor cursor, int limit) {
-        return store
-                .findPage(
-                        workspace,
-                        owner,
-                        cursor == null ? null : cursor.at(),
-                        cursor == null ? null : cursor.id(),
-                        limit)
-                .stream()
-                .map(row -> new Listed(row.id(), row.capturedAt(), row.details(), readable(row.savedCase())))
+        var page = store.findPage(
+                workspace, owner, cursor == null ? null : cursor.at(), cursor == null ? null : cursor.id(), limit);
+        var activity = trials.lastActivity(
+                workspace,
+                owner,
+                page.stream().map(SavedCaseRepository.ListedRow::id).toList());
+        return page.stream()
+                .map(row -> new Listed(row.id(), row.capturedAt(), row.details(), readable(row.savedCase(), activity)))
                 .toList();
     }
 
-    private @Nullable SavedCase readable(CaseRow row) {
+    private @Nullable SavedCase readable(CaseRow row, Map<UUID, Instant> activity) {
         try {
-            return savedCase(row);
+            return savedCase(row, activity);
         } catch (JacksonException invalid) {
             log.warn("case.read: cannot read saved case {}", row.id());
             return null;
@@ -152,7 +155,7 @@ class CaseRows {
 
     /** SET NULL updates these same trials. As for source erasure, take their locks before the case. */
     boolean delete(long workspace, long owner, UUID savedCase) {
-        store.lockTrials(workspace, owner, savedCase);
+        trials.lockForDeletion(workspace, owner, savedCase);
         cleanup.ifPresent(c -> c.deleting(workspace, owner, savedCase));
         return store.deleteCase(workspace, owner, savedCase) == 1;
     }
@@ -162,6 +165,7 @@ class CaseRows {
     }
 
     Optional<SavedCase> findCase(long workspace, long owner, UUID id) {
-        return store.findCase(workspace, owner, id).map(this::savedCase);
+        return store.findCase(workspace, owner, id)
+                .map(row -> savedCase(row, trials.lastActivity(workspace, owner, List.of(id))));
     }
 }

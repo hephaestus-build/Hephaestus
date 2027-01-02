@@ -1,7 +1,7 @@
 ---
 format: hephaestus.practice/1
 name: Avoid insecure defaults and over-broad permissions
-kind: change
+kind: pull_request
 group: secure-by-default-changes
 reviewOn:
   events:

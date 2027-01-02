@@ -2,11 +2,11 @@ package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.OpenableItems;
+import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventDefinition;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.LastChangeReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.LastChangeReviewDTO.ChangeReviewDTO;
@@ -27,12 +27,15 @@ public class ChangeReviews {
     private final ProductReferenceQuery references;
     private final OpenableItems access;
     private final ItemDescriptorRegistry descriptors;
+    private final IntegrationManifestRegistry manifests;
 
     List<String> providerKinds() {
         return descriptors.all().stream()
                 .filter(ItemDescriptor::reviewable)
-                .filter(descriptor -> descriptor.events().stream()
-                        .anyMatch(event -> event.trigger() == ItemEventDefinition.Trigger.PROVIDER))
+                .filter(descriptor -> manifests
+                        .kind(descriptor.kind())
+                        .filter(kind -> kind.events().values().stream().anyMatch(event -> !event.byClock()))
+                        .isPresent())
                 .map(descriptor -> descriptor.kind().value())
                 .toList();
     }
@@ -60,7 +63,7 @@ public class ChangeReviews {
                 visible.title() == null ? visible.noun().one() : visible.title(),
                 visible.url(),
                 row.seenAt(),
-                new ItemEventName(row.event()).common(),
+                row.event(),
                 row.reviewId(),
                 row.status() == null ? null : ReviewStatus.valueOf(row.status()),
                 reason,

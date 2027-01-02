@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
  *   <li>{@code context/entities/items/scm/sync/} holds no production code of its own, only its subpackages do.
  *       The unified consumer fleet lives under {@code context/sync/inbox/}, and each sync driver
  *       lives with its provider. New code there would re-grow the coupling this boundary exists to prevent.</li>
- *   <li>The code that runs for the agent role never imports {@code context.sync.inbox..}.
+ *   <li>The code that runs for the agent role never imports {@code context.sync.inbox..} or {@code context.connections.inbox..}.
  *       Consumer beans are server-role-only ({@link de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole#SERVER_PROPERTY});
  *       letting the agent role link against them would re-introduce the bean-cluster
  *       leak that ADR 0008 separates by role.</li>
@@ -52,9 +52,10 @@ class IntegrationConsumerBoundaryTest extends HephaestusArchitectureTest {
                 .resideInAnyPackage(BASE_PACKAGE + ".reviews..", BASE_PACKAGE + ".evaluation..")
                 .should()
                 .dependOnClassesThat()
-                .resideInAPackage("de.tum.cit.aet.hephaestus.context.sync.inbox..")
+                .resideInAnyPackage(
+                        BASE_PACKAGE + ".context.sync.inbox..", BASE_PACKAGE + ".context.connections.inbox..")
                 .because("the agent run queue is PostgreSQL-backed; depending on "
-                        + "context.sync.inbox would mix bean clusters across roles and break the "
+                        + "the inbox would mix bean clusters across roles and break the "
                         + "runtime-role isolation locked by RuntimeRoleBoundaryTest")
                 .check(classes);
     }

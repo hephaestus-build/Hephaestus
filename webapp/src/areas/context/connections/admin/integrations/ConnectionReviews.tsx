@@ -7,11 +7,12 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
+import { setupForName } from "@/domain/integrations/setup";
 import { REVIEW_STATUS_DEFS, shownReviewStatusDef } from "@/domain/reviews/review-status-defs";
 import type { PanelState } from "@/lib/panel-state";
 
 interface ConnectionReviewsProps {
-	source: "GitHub" | "GitLab" | "Outline" | "Figma";
+	source: string;
 	/**
 	 * Whether Hephaestus reads the work that it reviews. `stopped` means that a problem of the
 	 * connection stops the sync. `unavailable` means that the list could not confirm a reader.
@@ -41,12 +42,13 @@ export function ConnectionReviews({
 	onTurnOn,
 	latest,
 }: ConnectionReviewsProps) {
-	const { entries, changeName } = {
-		GitHub: { entries: "repositories", changeName: "pull request" },
-		GitLab: { entries: "projects", changeName: "merge request" },
-		Outline: { entries: "collections", changeName: "document" },
-		Figma: { entries: "files", changeName: "design" },
-	}[source];
+	const {
+		scope: { many: entries },
+		reviewChange: changeName,
+	} = setupForName(source);
+	if (changeName === undefined) {
+		throw new Error(`Missing review settings for ${source}`);
+	}
 	const readingStatus = {
 		loading: "Checking what Hephaestus can read…",
 		empty: `Choose ${entries} to review.`,

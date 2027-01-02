@@ -30,30 +30,31 @@ public class AuditedEchoController {
     }
 
     @PostMapping("/{id}/silent")
-    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "CATALOG_GROUP")
+    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "LEARNING_CATALOG_ENTRY")
     ResponseEntity<Void> silent(@PathVariable String id) {
         return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/{id}/recorded")
-    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "CATALOG_GROUP")
+    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "LEARNING_CATALOG_ENTRY")
     ResponseEntity<Void> recorded(@PathVariable String id) {
-        write(new ConfigAuditEntry(ConfigAuditEntityType.CATALOG_GROUP, id, null, null, new EchoSnapshot(id)));
+        write(new ConfigAuditEntry(ConfigAuditEntityType.LEARNING_CATALOG_ENTRY, id, null, null, new EchoSnapshot(id)));
         return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/{id}/unchanged")
-    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "CATALOG_GROUP")
+    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "LEARNING_CATALOG_ENTRY")
     ResponseEntity<Void> unchanged(@PathVariable String id) {
         EchoSnapshot same = new EchoSnapshot(id);
-        write(new ConfigAuditEntry(ConfigAuditEntityType.CATALOG_GROUP, id, null, same, same));
+        write(new ConfigAuditEntry(ConfigAuditEntityType.LEARNING_CATALOG_ENTRY, id, null, same, same));
         return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/{id}/other-type")
-    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "CATALOG_GROUP")
+    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "LEARNING_CATALOG_ENTRY")
     ResponseEntity<Void> otherType(@PathVariable String id) {
-        write(new ConfigAuditEntry(ConfigAuditEntityType.CATALOG_PRACTICE, id, null, null, new EchoSnapshot(id)));
+        write(new ConfigAuditEntry(
+                ConfigAuditEntityType.PROVIDER_RESOURCE_RELEASE, id, null, null, new EchoSnapshot(id)));
         return ResponseEntity.noContent().build();
     }
 

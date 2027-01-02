@@ -10,7 +10,7 @@ import type {
 } from "../types.gen";
 
 /**
- * Start a competency or a material as a draft
+ * Start an entry as a draft
  */
 export const createLearningEntry = <ThrowOnError extends boolean = false>(
 	options: Options<CreateLearningEntryData, ThrowOnError>,

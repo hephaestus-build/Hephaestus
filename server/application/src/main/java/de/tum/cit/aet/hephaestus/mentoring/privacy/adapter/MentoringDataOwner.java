@@ -28,20 +28,13 @@ final class MentoringDataOwner implements DataOwner {
     }
 
     @Override
-    public Map<String, Policy> stores() {
-        return local.policies();
+    public Map<String, Step> stores() {
+        return local.steps();
     }
 
     @Override
-    public Found find(Search search) {
-        return local.find(search);
-    }
-
-    @Override
-    public Result erase(Removal removal) {
-        if (!(removal instanceof EraseReferences account)) return local.erase(removal);
-        references.forEach(reference -> reference.eraseAccount(account.accountId()));
-        return new Done(0);
+    public void eraseReferences(long accountId) {
+        references.forEach(reference -> reference.eraseAccount(accountId));
     }
 
     @Override

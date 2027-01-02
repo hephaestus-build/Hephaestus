@@ -2,16 +2,16 @@ import type { Decorator } from "@storybook/react-vite";
 import { useLocation, useRouter } from "@tanstack/react-router";
 import { useState, type ComponentProps } from "react";
 import { fn } from "storybook/test";
+import { ShellExample, ORBIT } from "@/app/shell-example";
+import type { DirectoryData } from "@/areas/context/people/directory";
 import {
 	PeopleDirectory,
 	PeopleTable,
 	type DirectoryView,
-	type DirectoryData,
-} from "@/areas/organizations/membership/people/PeopleDirectory";
+} from "@/areas/context/people/PeopleDirectory";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { allStructures } from "@/domain/people/structure";
-import { ShellExample, ORBIT } from "@/stories/shell-pages";
 import { researchGroup } from "./research-group";
 
 export const atlas = researchGroup();

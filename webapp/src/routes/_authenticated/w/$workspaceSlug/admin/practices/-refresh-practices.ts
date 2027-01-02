@@ -13,9 +13,6 @@ const PRACTICE_READS = new Set([
 	"getPracticeGuidance",
 	"listPracticeVersions",
 	"listPracticeProposals",
-	"listAdoptablePractices",
-	"listPracticeReleases",
-	"getPracticeRelease",
 	"getFeedbackModeRollup",
 ]);
 

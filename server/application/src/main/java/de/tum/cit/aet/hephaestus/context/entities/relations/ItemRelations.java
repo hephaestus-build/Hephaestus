@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.entities.relations.RelationRows.Pending;
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -30,10 +31,7 @@ public class ItemRelations {
     private final RelationRows rows;
     private final ObjectProvider<ItemReaders> readers;
 
-    /**
-     * @param from the key of the part of the source that states the relation, or the name of the relation for a fact
-     *     of the item
-     */
+    /** @param from the word of the tool for this fact of the item, such as {@code duplicateOf} */
     public record Target(Address address, String from) {
         public Target {
             if (from.isBlank()) throw new IllegalArgumentException("Invalid relation source");
@@ -47,15 +45,11 @@ public class ItemRelations {
             throw new IllegalArgumentException("Missing relation or version");
         if (relation.equals("parent")
                 && targets.stream().anyMatch(t -> t.address().item().equals(source.item()))) return false;
-        return rows.replace(
-                workspaceId,
-                connectionId,
-                source,
-                relation,
-                targets.stream()
-                        .filter(target -> !target.address().item().equals(source.item()))
-                        .distinct()
-                        .toList());
+        // The tool states a relation between two items once, whatever words it has for it.
+        var facts = new LinkedHashMap<Address, Target>();
+        for (var target : targets)
+            if (!target.address().item().equals(source.item())) facts.putIfAbsent(target.address(), target);
+        return rows.replace(workspaceId, connectionId, source, relation, List.copyOf(facts.values()));
     }
 
     @Transactional
@@ -67,11 +61,13 @@ public class ItemRelations {
 
     /**
      * Parse text under its own origin. Links may resolve on other connections of the same workspace. The source names
-     * a part type, and the content has its parts.
+     * a part type, and the content has its parts. An item without text is a source without parts: links lead to it.
      */
     @Transactional
     public void mentions(Authorized reader, Address source, ItemContent content, List<URI> own, boolean imported) {
-        if (!source.item().equals(content.item()) || !source.version().equals(Optional.of(content.version())))
+        if ((source.partType().isEmpty() && !content.parts().isEmpty())
+                || !source.item().equals(content.item())
+                || !source.version().equals(Optional.of(content.version())))
             throw new IllegalArgumentException("The text does not belong to this version");
         long workspace = reader.workspaceId();
         long connection = reader.connectionId();
@@ -157,6 +153,7 @@ public class ItemRelations {
             }
         }
         var found = new LinkedHashMap<Destination, LinkedHashSet<ItemContent.PartRef>>();
+        var facts = new HashMap<Destination, Map<String, String>>();
         var links = new ArrayList<>(rows.links(reader.workspaceId(), reader.connectionId(), query));
         if (query.relation().equals("related")) {
             var reverse = new Follow(root, query.relation(), !query.incoming(), query.page());
@@ -166,9 +163,8 @@ public class ItemRelations {
             boolean incoming = root.item().equals(edge.target().item());
             // The part that states the relation. A fact of the item, such as its parent, has none.
             var source = edge.source();
-            var stating =
-                    source.part().or(() -> source.partType().map(type -> new ItemContent.PartRef(type, edge.from())));
-            var other = incoming ? stating.map(source::part).orElse(source) : edge.target();
+            var stating = source.part();
+            var other = incoming ? source : edge.target();
             for (var candidate : sources.values()) {
                 if (incoming && candidate.connectionId() != edge.connectionId()) continue;
                 try {
@@ -176,8 +172,9 @@ public class ItemRelations {
                 } catch (SecurityException denied) {
                     continue;
                 }
-                var occurrences = found.computeIfAbsent(
-                        new Destination(candidate.connectionId(), other), ignored -> new LinkedHashSet<>());
+                var destination = new Destination(candidate.connectionId(), other);
+                var occurrences = found.computeIfAbsent(destination, ignored -> new LinkedHashSet<>());
+                facts.putIfAbsent(destination, edge.fields());
                 if (!incoming) stating.ifPresent(occurrences::add);
                 break;
             }
@@ -194,7 +191,11 @@ public class ItemRelations {
                 .limit(page.limit())
                 .map(entry -> {
                     var to = entry.getKey();
-                    return new Located(to.connectionId(), to.address(), List.copyOf(entry.getValue()), Map.of());
+                    return new Located(
+                            to.connectionId(),
+                            to.address(),
+                            List.copyOf(entry.getValue()),
+                            facts.getOrDefault(to, Map.of()));
                 })
                 .toList();
         // An inaccessible or as yet unimported item can still have a link.

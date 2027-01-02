@@ -16,11 +16,11 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.client
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.connection.OutlineConnectionResolver;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.Outline.Removal;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.Outline.Resource;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.webhook.OutlineSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.sync.jobs.OutlineDocumentNotice;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.sync.jobs.OutlineDocumentSyncService;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.sync.jobs.OutlineMirrorRetentionService;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.sync.webhooks.ingress.OutlineDeliveryFixture;
-import de.tum.cit.aet.hephaestus.context.integrations.outline.sync.webhooks.ingress.OutlineSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.sync.webhooks.ingress.OutlineSubjectParser;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.sync.webhooks.ingress.OutlineWebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.sync.webhooks.ingress.OutlineWebhookSigningSecret;

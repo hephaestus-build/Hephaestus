@@ -15,7 +15,7 @@ export const listLearningCatalogQueryKey = (options?: Options<ListLearningCatalo
 	createQueryKey("listLearningCatalog", options, false, ["learning-catalog"]);
 
 /**
- * List the catalog: the competencies in their order, then the material by its name
+ * List the catalog: outcomes, activities and resources
  */
 export const listLearningCatalogOptions = (options?: Options<ListLearningCatalogData>) =>
 	queryOptions<

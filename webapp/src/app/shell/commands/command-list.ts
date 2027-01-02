@@ -37,7 +37,7 @@ export type CommandGroup = (typeof COMMAND_GROUPS)[number];
 export const GO_TO_LETTERS: ReadonlyMap<string, string> = new Map([
 	["practice-profile", "p"],
 	["activity", "a"],
-	["your-mentoring-plans", "m"],
+	["your-programs", "m"],
 	["ask-hephaestus", "h"],
 	["workspace-activity", "w"],
 	["teams", "t"],

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.privacy.adapter;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataRows;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.privacy.spi.ReviewStores;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.UnattributedChecks;
@@ -35,24 +36,17 @@ final class ReviewsDataOwner implements DataOwner {
     }
 
     @Override
-    public Map<String, Policy> stores() {
-        return local.policies();
+    public Map<String, Step> stores() {
+        return local.steps();
     }
 
     @Override
-    public Found find(Search search) {
-        if (!(search instanceof Sources(var person))) return local.find(search);
-        return new Person(
-                person.withEvidence(person.derivedJobIds(), union(person.derivedCheckIds(), unattributed.of(person))));
+    public PersonScope withSources(PersonScope person) {
+        return person.withEvidence(person.derivedJobIds(), union(person.derivedCheckIds(), unattributed.of(person)));
     }
 
     private static List<UUID> union(List<UUID> known, Set<UUID> found) {
         return Stream.concat(known.stream(), found.stream()).distinct().sorted().toList();
-    }
-
-    @Override
-    public Result erase(Removal removal) {
-        return local.erase(removal);
     }
 
     @Override

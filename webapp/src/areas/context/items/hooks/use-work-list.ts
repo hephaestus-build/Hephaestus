@@ -7,7 +7,7 @@ import {
 import type { WorkQuestion } from "@/areas/context/items/work-question";
 import { itemOfRow } from "@/areas/context/items/work-rows";
 import type { WorkListProps } from "@/areas/context/items/WorkList";
-import { workTypeOfKey } from "@/domain/integrations/registry";
+import { workTypeOfKind } from "@/domain/integrations/registry";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
@@ -48,7 +48,7 @@ export function useWorkList({
 	const paused = usePausedNextPage(options.queryKey, read.fetchStatus);
 	// Types are never added up, so only the work of one type has a total.
 	const [key, ...others] = question?.filters.type ?? [];
-	const type = key === undefined || others.length > 0 ? undefined : workTypeOfKey(key);
+	const type = key === undefined || others.length > 0 ? undefined : workTypeOfKind(key);
 	const counts = useQuery({
 		...getWorkCountsOptions({ path, query: question?.filters }),
 		queryKeyHashFn,

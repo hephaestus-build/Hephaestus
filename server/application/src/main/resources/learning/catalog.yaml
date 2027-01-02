@@ -1,134 +1,558 @@
-version: 2.1.0
-competencies:
+version: 3.0.0
+# The learning outcomes of a competency go from easy to hard. After them come the activities and practices that help with it directly.
+outcomes:
   - key: review-ready-work
+    type: competency
     name: Packaging work for review
     summary: Handing over your work so that others understand it, can check it, and know that it’s ready.
     icon: Package
     color: sky
-    material:
-      - key: scope-one-reviewable-change
-      - key: describe-what-and-why
-      - key: links-the-change-to-its-issue
-      - key: states-how-to-verify-the-change
-      - key: ready-and-traceable-handoff
-      - key: commit-subjects-explain-each-change
-      - key: honours-linked-issue-acceptance-criteria
+    helped-by:
+      - hand-over-a-change-to-check-without-asking
+      - deliver-large-work-in-small-steps
+      - scope-one-reviewable-change
+      - describe-what-and-why
+      - links-the-change-to-its-issue
+      - states-how-to-verify-the-change
+      - ready-and-traceable-handoff
+      - commit-subjects-explain-each-change
+      - honours-linked-issue-acceptance-criteria
   - key: acting-on-review-feedback
+    type: competency
     name: Acting on review feedback
     summary: Having someone else look at your work, deciding what to do about what they say, and showing what became of it.
     icon: MessageSquareReply
     color: cyan
-    material:
-      - key: engaging-with-inline-review-comments
-      - key: defers-review-asks-into-tracked-work
-      - key: merged-past-unresolved-review-threads
-      - key: merges-only-after-approval
+    helped-by:
+      - finish-a-review-with-no-question-left-open
+      - compare-two-proposals-with-facts
+      - engaging-with-inline-review-comments
+      - defers-review-asks-into-tracked-work
+      - merged-past-unresolved-review-threads
+      - merges-only-after-approval
   - key: actionable-issue-authoring
+    type: competency
     name: Writing issues a maintainer can act on
     summary: Describing a problem or a wish so that someone else can start on it, and everyone can tell when it’s done.
     icon: FileText
     color: violet
-    material:
-      - key: issue-states-an-actionable-problem
-      - key: issue-scoped-to-single-concern
-      - key: issue-has-checkable-outcome
-      - key: issue-points-to-relevant-context
+    helped-by:
+      - write-an-issue-to-start-on-and-check
+      - find-the-need-behind-a-wish
+      - issue-states-an-actionable-problem
+      - issue-scoped-to-single-concern
+      - issue-has-checkable-outcome
+      - issue-points-to-relevant-context
   - key: constructive-code-review
-    name: Reviewing a teammate's work constructively
+    type: competency
+    name: Reviewing a teammate’s work constructively
     summary: Finding what matters most in someone else’s work, and saying it clearly and with respect, so that they can use it.
     icon: Eye
     color: teal
-    material:
-      - key: leaves-useful-specific-review-comments
-      - key: reviews-respectfully-asks-rather-than-demands
-      - key: reviews-substantively-with-understanding
+    helped-by:
+      - find-the-risk-in-a-change-and-say-what-must-change
+      - explain-what-unfamiliar-code-does
+      - compare-two-proposals-with-facts
+      - leaves-useful-specific-review-comments
+      - reviews-respectfully-asks-rather-than-demands
+      - reviews-substantively-with-understanding
   - key: testing-discipline
+    type: competency
     name: Testing your changes
     summary: Showing with tests that a change works, and making sure that someone notices when it stops working.
     icon: TestTube
     color: amber
-    material:
-      - key: ships-tests-with-the-change
-      - key: keeps-the-test-suite-honest
+    helped-by:
+      - choose-the-cases-that-would-find-a-mistake
+      - tell-what-a-passing-test-run-proves
+      - narrow-a-bug-down-to-its-cause
+      - find-why-a-test-fails-only-sometimes
+      - ships-tests-with-the-change
+      - keeps-the-test-suite-honest
   - key: code-craftsmanship
+    type: competency
     name: Writing maintainable code
     summary: Writing and choosing code that the next person can understand, change and look after without having to guess.
     icon: Wrench
     color: emerald
-    material:
-      - key: removes-duplication-instead-of-copy-pasting
-      - key: keeps-functions-small-and-single-purpose
-      - key: leaves-the-code-clean-with-intent-revealing-comments
-      - key: changes-dependencies-deliberately
+    helped-by:
+      - explain-what-unfamiliar-code-does
+      - change-old-code-without-breaking-it
+      - ask-each-comment-what-it-adds
+      - look-inside-before-you-add-a-package
+      - removes-duplication-instead-of-copy-pasting
+      - keeps-functions-small-and-single-purpose
+      - leaves-the-code-clean-with-intent-revealing-comments
+      - changes-dependencies-deliberately
   - key: robust-error-handling
+    type: competency
     name: Handling failure well
     summary: Expecting what can go wrong in a program, so that people can go on and someone who can help finds out why.
     icon: ShieldAlert
     color: rose
-    material:
-      - key: handles-errors-instead-of-swallowing-them
-      - key: logs-through-the-platform-logger
-      - key: validates-inputs-and-edge-cases-at-the-boundary
-      - key: avoids-unsafe-panics-and-chosen-crashes
+    helped-by:
+      - find-the-failures-that-nobody-hears-about
+      - narrow-a-bug-down-to-its-cause
+      - describe-how-a-feature-can-fail
+      - handles-errors-instead-of-swallowing-them
+      - logs-through-the-platform-logger
+      - validates-inputs-and-edge-cases-at-the-boundary
+      - avoids-unsafe-panics-and-chosen-crashes
   - key: secure-by-default-changes
+    type: competency
     name: Making changes secure by default
     summary: Changing a system without opening it further than it needs, and seeing where outside input, access or foreign code could do harm.
     icon: ShieldCheck
     color: red
-    material:
-      - key: validates-and-escapes-untrusted-input
-      - key: avoids-insecure-defaults-and-over-broad-permissions
-      - key: changes-dependencies-deliberately
+    helped-by:
+      - check-access-against-what-is-needed
+      - name-a-use-to-refuse-and-its-check
+      - look-inside-before-you-add-a-package
+      - validates-and-escapes-untrusted-input
+      - avoids-insecure-defaults-and-over-broad-permissions
+      - changes-dependencies-deliberately
   - key: decisions-and-documentation
+    type: competency
     name: Recording decisions and documenting changes
     summary: Passing on what others need to know later, such as why something was decided, what changed, and what it means for them.
     icon: BookText
     color: slate
-    material:
-      - key: records-significant-decisions-with-rationale
-      - key: documents-public-api-and-behaviour-changes
-      - key: change-keeps-linked-docs-consistent
-      - key: published-decisions-name-the-alternatives
+    helped-by:
+      - keep-the-docs-in-step-with-the-program
+      - record-a-decision-that-others-can-question
+      - records-significant-decisions-with-rationale
+      - documents-public-api-and-behaviour-changes
+      - change-keeps-linked-docs-consistent
+      - published-decisions-name-the-alternatives
   - key: delivery-and-version-control-discipline
+    type: competency
     name: Keeping a clear commit history
     summary: Keeping a commit history that people can read and undo step by step, with nothing in it that doesn’t belong there.
     icon: GitBranch
     color: fuchsia
-    material:
-      - key: commits-are-atomic-and-cohesive
-      - key: commit-subjects-explain-each-change
-      - key: excludes-generated-and-build-artifacts
+    helped-by:
+      - leave-a-history-to-search-and-undo
+      - rework-commits-without-losing-work
+      - narrow-a-bug-down-to-its-cause
+      - commits-are-atomic-and-cohesive
+      - commit-subjects-explain-each-change
+      - excludes-generated-and-build-artifacts
   - key: issue-traceability-and-lifecycle
+    type: competency
     name: Tracking work from issue to merge
     summary: Planning and following work in the open, so that everyone can see why it’s done, how far it is, and how it ended.
     icon: ListChecks
     color: indigo
-    material:
-      - key: breaks-large-work-into-trackable-subtasks
-      - key: triages-the-issue-with-labels-and-ownership
-      - key: closed-issue-outcome-recorded
-      - key: links-the-change-to-its-issue
-      - key: defers-review-asks-into-tracked-work
-      - key: plans-the-work-in-an-issue-first
+    helped-by:
+      - let-others-see-where-the-work-stands
+      - deliver-large-work-in-small-steps
+      - ask-one-question-before-you-build
+      - breaks-large-work-into-trackable-subtasks
+      - triages-the-issue-with-labels-and-ownership
+      - closed-issue-outcome-recorded
+      - links-the-change-to-its-issue
+      - defers-review-asks-into-tracked-work
+      - plans-the-work-in-an-issue-first
   - key: ios-app-craft
+    type: competency
     name: Building iOS apps well
     summary: Building iOS apps that everyone can use, that treat people’s data with care, and that stay easy to change.
     icon: Monitor
     color: orange
-    material:
-      - key: keeps-views-free-of-networking-and-persistence
-      - key: owns-state-at-the-right-level
-      - key: makes-ui-accessible-by-default
-      - key: uses-structured-concurrency-safely
-      - key: ships-a-preview-with-each-new-view
-      - key: declares-permissions-truthfully-at-point-of-use
-      - key: uses-adaptive-colors-for-every-appearance
+    helped-by:
+      - reproduce-a-screen-problem-with-sample-data
+      - check-a-task-with-voiceover-large-text-and-dark
+      - keep-a-screen-usable-after-a-refusal
+      - keeps-views-free-of-networking-and-persistence
+      - owns-state-at-the-right-level
+      - makes-ui-accessible-by-default
+      - uses-structured-concurrency-safely
+      - ships-a-preview-with-each-new-view
+      - declares-permissions-truthfully-at-point-of-use
+      - uses-adaptive-colors-for-every-appearance
   - key: communication
+    type: competency
     name: Communicating in the open
     summary: Asking, answering and sharing where things stand in shared channels, so that the team can help each other and go on.
     icon: MessageCircle
     color: violet
-    material:
-      - key: asks-answerable-questions
-      - key: gives-actionable-answers
-      - key: posts-clear-status-and-blocker-updates
+    helped-by:
+      - ask-for-help-and-say-what-comes-next
+      - let-others-see-where-the-work-stands
+      - help-someone-check-the-next-step
+      - asks-answerable-questions
+      - gives-actionable-answers
+      - posts-clear-status-and-blocker-updates
+
+  # Packaging work, reviews and issues
+  - key: hand-over-a-change-to-check-without-asking
+    type: learning-outcome
+    name: Hand over a change that a reviewer can check without asking first
+    summary: The reason, the steps to try it and what’s still open are all there, so the review can start while you’re away.
+    helped-by:
+      - have-someone-retell-your-description
+      - follow-your-own-steps-from-zero
+      - hold-your-change-next-to-its-issue
+      - describe-what-and-why
+      - states-how-to-verify-the-change
+      - honours-linked-issue-acceptance-criteria
+      - links-the-change-to-its-issue
+      - ready-and-traceable-handoff
+      - code-reviews-from-the-authors-side
+  - key: deliver-large-work-in-small-steps
+    type: learning-outcome
+    name: Deliver large work in small steps that can each be merged
+    summary: For each step, you can say what it makes possible and how to check it alone. If time runs out, what’s there can stay.
+    helped-by:
+      - find-the-smallest-part-you-could-show
+      - take-one-part-out-of-a-large-change
+      - breaks-large-work-into-trackable-subtasks
+      - scope-one-reviewable-change
+      - two-ways-to-cut-a-calendar
+  - key: finish-a-review-with-no-question-left-open
+    type: learning-outcome
+    name: Finish a review with no question left open
+    summary: Everyone who commented can see what came of it, and what has to wait has a place where it isn’t forgotten.
+    helped-by:
+      - sort-the-comments-before-you-answer
+      - look-back-before-you-merge
+      - give-a-later-a-home
+      - engaging-with-inline-review-comments
+      - defers-review-asks-into-tracked-work
+      - merged-past-unresolved-review-threads
+      - merges-only-after-approval
+      - handling-reviewer-comments
+  - key: compare-two-proposals-with-facts
+    type: learning-outcome
+    name: Compare two proposals with facts and name the price of each
+    summary: Show what you measured, which cost matters here, and what would change your mind.
+    helped-by:
+      - argue-for-the-other-side-first
+      - three-ways-to-say-no-in-a-review
+      - handling-reviewer-comments
+      - code-reviews-like-a-human
+  - key: write-an-issue-to-start-on-and-check
+    type: learning-outcome
+    name: Write an issue that someone else can start on and check
+    summary: They can see the problem, know where the background is, and can tell when it’s done.
+    helped-by:
+      - repeat-a-bug-from-your-own-words
+      - turn-a-wish-into-yes-or-no
+      - close-the-issue-in-your-head
+      - issue-states-an-actionable-problem
+      - issue-has-checkable-outcome
+      - issue-scoped-to-single-concern
+      - issue-points-to-relevant-context
+  - key: find-the-need-behind-a-wish
+    type: learning-outcome
+    name: Find the need behind a wish
+    summary: Describe one real situation behind a request, and compare two ways to help.
+    helped-by:
+      - ask-for-the-last-time-it-happened
+      - what-does-faster-mean
+      - example-mapping
+  - key: find-the-risk-in-a-change-and-say-what-must-change
+    type: learning-outcome
+    name: Find the riskiest part of a change and say what has to change
+    summary: The author can tell what’s required, what’s only an idea, and which risk is behind each request.
+    helped-by:
+      - guess-the-risky-part-before-you-read
+      - complete-your-shortest-comment
+      - read-your-review-as-its-author
+      - replace-one-lgtm
+      - reviews-substantively-with-understanding
+      - leaves-useful-specific-review-comments
+      - reviews-respectfully-asks-rather-than-demands
+      - where-would-you-look-first
+      - conventional-comments
+      - code-reviews-like-a-human
+  - key: explain-what-unfamiliar-code-does
+    type: learning-outcome
+    name: Explain what unfamiliar code does, and check the explanation
+    summary: Predict what it does with one input, compare that with a run, and explain any difference.
+    helped-by:
+      - predict-before-you-run
+      - reviews-substantively-with-understanding
+
+  # Code, tests and failures
+  - key: choose-the-cases-that-would-find-a-mistake
+    type: learning-outcome
+    name: Choose the few cases that would find a mistake
+    summary: You can’t test every value. Take a normal case, one exactly at a limit, and one just past it.
+    helped-by:
+      - list-five-inputs-before-you-test
+      - one-discount-three-tests
+      - choosing-test-cases
+  - key: tell-what-a-passing-test-run-proves
+    type: learning-outcome
+    name: Tell what a passing test run proves and what it doesn’t
+    summary: Name one failure that the tests would catch, and one that they’d miss.
+    helped-by:
+      - break-your-code-and-watch-the-test
+      - ask-a-failing-test-what-it-protects
+      - ships-tests-with-the-change
+      - keeps-the-test-suite-honest
+      - what-is-mutation-testing
+  - key: narrow-a-bug-down-to-its-cause
+    type: learning-outcome
+    name: Narrow a bug down to its cause
+    summary: Show what tells two possible causes apart. At the end, you can explain the bug, and not only make it go away.
+    helped-by:
+      - catch-the-bug-before-you-fix-it
+      - tell-two-causes-apart
+      - let-git-find-the-commit
+      - how-to-debug
+      - debugging-with-git
+  - key: find-why-a-test-fails-only-sometimes
+    type: learning-outcome
+    name: Find out why a test fails only sometimes
+    summary: Compare runs with and without one suspected cause, such as time, order, or data that another test left behind.
+    helped-by:
+      - corner-a-flaky-test
+      - eradicating-non-determinism-in-tests
+  - key: change-old-code-without-breaking-it
+    type: learning-outcome
+    name: Change old code in small steps without breaking it
+    summary: After each step the program still works, so you can stop at any time, and know which step was wrong.
+    helped-by:
+      - write-a-phrase-above-each-block
+      - change-one-copy-in-your-head
+      - keeps-functions-small-and-single-purpose
+      - removes-duplication-instead-of-copy-pasting
+      - extract-function
+  - key: find-the-failures-that-nobody-hears-about
+    type: learning-outcome
+    name: Find the failures that nobody would hear about
+    summary: Before one of them happens for real, you can make sure that the person using the app and your team both notice.
+    helped-by:
+      - pull-the-plug-on-purpose
+      - find-the-cause-from-the-log-alone
+      - handles-errors-instead-of-swallowing-them
+      - logs-through-the-platform-logger
+      - the-backups-that-werent-there
+      - error-message-guidelines
+  - key: describe-how-a-feature-can-fail
+    type: learning-outcome
+    name: Describe how a feature can fail and what should happen then
+    summary: For a likely failure, the plan names an early sign and an answer, before you build it.
+    helped-by:
+      - send-nothing-zero-and-far-too-much
+      - question-every-place-that-can-crash
+      - imagine-the-bad-day
+      - validates-inputs-and-edge-cases-at-the-boundary
+      - avoids-unsafe-panics-and-chosen-crashes
+      - one-unwrap-and-a-large-outage
+      - the-length-that-nobody-checked
+  - key: check-access-against-what-is-needed
+    type: learning-outcome
+    name: Check what a job, a key or an app may do against what it needs
+    summary: List what each permission allows. Show one operation that works and one that’s refused, and note what you haven’t checked.
+    helped-by:
+      - take-one-right-away
+      - avoids-insecure-defaults-and-over-broad-permissions
+      - declares-permissions-truthfully-at-point-of-use
+      - a-report-job-with-fewer-rights
+  - key: name-a-use-to-refuse-and-its-check
+    type: learning-outcome
+    name: Name a use that a feature must refuse, and the check that refuses it
+    summary: Someone may try what you never planned. You can point to the line that stops them.
+    helped-by:
+      - sign-up-as-obrien
+      - follow-one-value-through-your-code
+      - validates-and-escapes-untrusted-input
+      - sql-injection-explained
+      - four-questions-about-threats
+
+  # Writing down and working together
+  - key: keep-the-docs-in-step-with-the-program
+    type: learning-outcome
+    name: Keep the docs in step with what the program does
+    summary: People can rely on what they read, and those who depend on your work know what to do when it changes.
+    helped-by:
+      - search-for-the-old-name
+      - upgrade-with-your-own-note
+      - change-keeps-linked-docs-consistent
+      - documents-public-api-and-behaviour-changes
+      - keep-a-changelog
+  - key: record-a-decision-that-others-can-question
+    type: learning-outcome
+    name: Record a decision so that others can question it later
+    summary: When the facts change, they can see what it rested on, and don’t have to start the search again.
+    helped-by:
+      - write-down-one-decision-from-this-week
+      - defend-the-runner-up
+      - records-significant-decisions-with-rationale
+      - published-decisions-name-the-alternatives
+      - design-docs-at-google
+      - why-python-got-an-at-sign
+  - key: leave-a-history-to-search-and-undo
+    type: learning-outcome
+    name: Leave a history in which others can find and undo a change
+    summary: Months later, someone can find the one commit that matters, understand it, and take it back without losing anything else.
+    helped-by:
+      - question-the-file-you-never-opened
+      - guess-an-old-commit-from-its-first-line
+      - sort-one-messy-afternoon
+      - excludes-generated-and-build-artifacts
+      - commit-subjects-explain-each-change
+      - commits-are-atomic-and-cohesive
+  - key: rework-commits-without-losing-work
+    type: learning-outcome
+    name: Rework commits without losing any work
+    summary: Sort or reword commits before you share them, show that the files are still the same, and know the way back.
+    helped-by:
+      - lose-a-commit-and-get-it-back
+      - learn-git-branching
+  - key: let-others-see-where-the-work-stands
+    type: learning-outcome
+    name: Let others see where the work stands without asking
+    summary: They can plan around it or help, and someone who finds the issue in a year still learns how it ended.
+    helped-by:
+      - look-through-someone-elses-filter
+      - write-the-update-while-youre-stuck
+      - hold-your-change-next-to-its-issue
+      - posts-clear-status-and-blocker-updates
+      - triages-the-issue-with-labels-and-ownership
+      - links-the-change-to-its-issue
+      - closed-issue-outcome-recorded
+  - key: ask-for-help-and-say-what-comes-next
+    type: learning-outcome
+    name: Ask for help so that someone can start, and say what comes next
+    summary: The message has the goal, what happened and one question, and says what you’ll do until the answer comes.
+    helped-by:
+      - answer-the-questions-you-would-get
+      - write-the-update-while-youre-stuck
+      - asks-answerable-questions
+      - posts-clear-status-and-blocker-updates
+      - how-to-ask-good-questions
+      - minimal-reproducible-example
+  - key: help-someone-check-the-next-step
+    type: learning-outcome
+    name: Help someone take the next step and check it themselves
+    summary: Ask how much help they’d like, and show how to tell that the step worked.
+    helped-by:
+      - give-a-hint-before-the-answer
+      - turn-one-link-into-a-step
+      - gives-actionable-answers
+      - how-to-answer-questions
+
+  # iOS
+  - key: reproduce-a-screen-problem-with-sample-data
+    type: learning-outcome
+    name: Reproduce a problem on a screen with sample data and check the repair in a preview
+    summary: Choose the state that shows the problem, and compare the same preview before and after.
+    helped-by:
+      - preview-the-state-you-never-see
+      - draw-who-owns-what
+      - ships-a-preview-with-each-new-view
+      - keeps-views-free-of-networking-and-persistence
+      - owns-state-at-the-right-level
+      - three-values-two-owners
+  - key: check-a-task-with-voiceover-large-text-and-dark
+    type: learning-outcome
+    name: Check that a task can be done with VoiceOver, large text and dark appearance
+    summary: Each step stays within reach, and someone can tell when it worked.
+    helped-by:
+      - turn-everything-up
+      - use-your-screen-with-your-eyes-closed
+      - makes-ui-accessible-by-default
+      - uses-adaptive-colors-for-every-appearance
+      - accessibility-testing-for-your-app
+  - key: keep-a-screen-usable-after-a-refusal
+    type: learning-outcome
+    name: Keep a screen usable after a refused permission or an early exit
+    summary: After denying access, people can go on or leave. A late answer for the last item never replaces the one they see now.
+    helped-by:
+      - say-no-to-your-own-app
+      - leave-before-its-done
+      - declares-permissions-truthfully-at-point-of-use
+      - uses-structured-concurrency-safely
+
+# What helps with an activity, and the guides, examples and cases of a practice.
+helped-by:
+  # Activities
+  have-someone-retell-your-description: [describe-what-and-why, a-description-in-three-drafts]
+  follow-your-own-steps-from-zero: [states-how-to-verify-the-change]
+  hold-your-change-next-to-its-issue:
+    - honours-linked-issue-acceptance-criteria
+    - links-the-change-to-its-issue
+    - ready-and-traceable-handoff
+    - closed-issue-outcome-recorded
+  find-the-smallest-part-you-could-show: [breaks-large-work-into-trackable-subtasks, two-ways-to-cut-a-calendar]
+  take-one-part-out-of-a-large-change: [scope-one-reviewable-change, code-reviews-from-the-authors-side]
+  sort-the-comments-before-you-answer: [engaging-with-inline-review-comments]
+  look-back-before-you-merge: [merged-past-unresolved-review-threads, merges-only-after-approval]
+  give-a-later-a-home: [defers-review-asks-into-tracked-work]
+  argue-for-the-other-side-first: [engaging-with-inline-review-comments, three-ways-to-say-no-in-a-review]
+  repeat-a-bug-from-your-own-words: [issue-states-an-actionable-problem, minimal-reproducible-example]
+  turn-a-wish-into-yes-or-no: [issue-has-checkable-outcome, what-does-faster-mean, example-mapping]
+  close-the-issue-in-your-head: [issue-scoped-to-single-concern]
+  complete-your-shortest-comment: [leaves-useful-specific-review-comments, conventional-comments]
+  read-your-review-as-its-author: [reviews-respectfully-asks-rather-than-demands, code-reviews-like-a-human]
+  replace-one-lgtm: [reviews-substantively-with-understanding]
+  guess-the-risky-part-before-you-read: [reviews-substantively-with-understanding, where-would-you-look-first]
+  list-five-inputs-before-you-test: [ships-tests-with-the-change, one-discount-three-tests, choosing-test-cases]
+  break-your-code-and-watch-the-test: [ships-tests-with-the-change, what-is-mutation-testing]
+  ask-a-failing-test-what-it-protects: [keeps-the-test-suite-honest, unit-testing-at-google]
+  catch-the-bug-before-you-fix-it: [ships-tests-with-the-change, how-to-debug]
+  corner-a-flaky-test: [keeps-the-test-suite-honest, eradicating-non-determinism-in-tests]
+  tell-two-causes-apart: [how-to-debug]
+  let-git-find-the-commit: [commits-are-atomic-and-cohesive, debugging-with-git]
+  write-a-phrase-above-each-block: [keeps-functions-small-and-single-purpose, extract-function]
+  change-one-copy-in-your-head: [removes-duplication-instead-of-copy-pasting, same-code-two-rules]
+  ask-each-comment-what-it-adds: [leaves-the-code-clean-with-intent-revealing-comments]
+  look-inside-before-you-add-a-package: [changes-dependencies-deliberately, open-source-insights]
+  pull-the-plug-on-purpose: [handles-errors-instead-of-swallowing-them, error-message-guidelines]
+  find-the-cause-from-the-log-alone: [logs-through-the-platform-logger]
+  send-nothing-zero-and-far-too-much: [validates-inputs-and-edge-cases-at-the-boundary]
+  question-every-place-that-can-crash: [avoids-unsafe-panics-and-chosen-crashes, one-unwrap-and-a-large-outage]
+  sign-up-as-obrien: [validates-and-escapes-untrusted-input, sql-injection-explained]
+  follow-one-value-through-your-code: [validates-and-escapes-untrusted-input]
+  take-one-right-away: [avoids-insecure-defaults-and-over-broad-permissions, a-report-job-with-fewer-rights]
+  search-for-the-old-name: [change-keeps-linked-docs-consistent]
+  upgrade-with-your-own-note: [documents-public-api-and-behaviour-changes, keep-a-changelog]
+  write-down-one-decision-from-this-week: [records-significant-decisions-with-rationale]
+  defend-the-runner-up: [published-decisions-name-the-alternatives, why-python-got-an-at-sign]
+  question-the-file-you-never-opened: [excludes-generated-and-build-artifacts]
+  guess-an-old-commit-from-its-first-line: [commit-subjects-explain-each-change, a-favorite-commit]
+  sort-one-messy-afternoon: [commits-are-atomic-and-cohesive]
+  ask-one-question-before-you-build: [plans-the-work-in-an-issue-first, design-docs-at-google]
+  look-through-someone-elses-filter: [triages-the-issue-with-labels-and-ownership]
+  answer-the-questions-you-would-get: [asks-answerable-questions, how-to-ask-good-questions]
+  turn-one-link-into-a-step: [gives-actionable-answers, how-to-answer-questions]
+  write-the-update-while-youre-stuck: [posts-clear-status-and-blocker-updates]
+  preview-the-state-you-never-see: [ships-a-preview-with-each-new-view, keeps-views-free-of-networking-and-persistence]
+  draw-who-owns-what: [owns-state-at-the-right-level, three-values-two-owners]
+  turn-everything-up: [uses-adaptive-colors-for-every-appearance, makes-ui-accessible-by-default]
+  use-your-screen-with-your-eyes-closed: [makes-ui-accessible-by-default, accessibility-testing-for-your-app]
+  leave-before-its-done: [uses-structured-concurrency-safely]
+  say-no-to-your-own-app: [declares-permissions-truthfully-at-point-of-use]
+  # Practices
+  describe-what-and-why: [a-description-in-three-drafts]
+  scope-one-reviewable-change: [code-reviews-from-the-authors-side]
+  engaging-with-inline-review-comments: [three-ways-to-say-no-in-a-review, handling-reviewer-comments]
+  issue-states-an-actionable-problem: [minimal-reproducible-example]
+  issue-has-checkable-outcome: [what-does-faster-mean, example-mapping]
+  leaves-useful-specific-review-comments: [conventional-comments]
+  reviews-respectfully-asks-rather-than-demands: [code-reviews-like-a-human]
+  reviews-substantively-with-understanding: [where-would-you-look-first]
+  ships-tests-with-the-change: [one-discount-three-tests]
+  keeps-the-test-suite-honest: [unit-testing-at-google, eradicating-non-determinism-in-tests]
+  keeps-functions-small-and-single-purpose: [extract-function]
+  removes-duplication-instead-of-copy-pasting: [same-code-two-rules]
+  changes-dependencies-deliberately: [a-package-disappears, a-package-changes-hands, open-source-insights]
+  handles-errors-instead-of-swallowing-them: [the-backups-that-werent-there, error-message-guidelines]
+  validates-inputs-and-edge-cases-at-the-boundary: [the-length-that-nobody-checked]
+  avoids-unsafe-panics-and-chosen-crashes: [one-unwrap-and-a-large-outage]
+  validates-and-escapes-untrusted-input: [sql-injection-explained]
+  avoids-insecure-defaults-and-over-broad-permissions: [a-report-job-with-fewer-rights]
+  records-significant-decisions-with-rationale: [design-docs-at-google]
+  published-decisions-name-the-alternatives: [why-python-got-an-at-sign]
+  documents-public-api-and-behaviour-changes: [keep-a-changelog]
+  commit-subjects-explain-each-change: [a-favorite-commit]
+  breaks-large-work-into-trackable-subtasks: [two-ways-to-cut-a-calendar]
+  plans-the-work-in-an-issue-first: [design-docs-at-google]
+  asks-answerable-questions: [how-to-ask-good-questions]
+  gives-actionable-answers: [how-to-answer-questions]
+  owns-state-at-the-right-level: [three-values-two-owners]
+  makes-ui-accessible-by-default: [accessibility-testing-for-your-app]

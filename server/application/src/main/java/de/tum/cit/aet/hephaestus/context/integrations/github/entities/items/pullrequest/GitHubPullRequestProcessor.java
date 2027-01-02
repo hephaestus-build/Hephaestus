@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pul
 
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.ProviderStateVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmEventIdentity;
@@ -27,7 +27,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pull
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.team.Team;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.team.TeamRepository;
-import de.tum.cit.aet.hephaestus.context.sync.ProviderStateVersion;
+import de.tum.cit.aet.hephaestus.context.sync.scm.ScmWorkItemIndex;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -538,7 +538,9 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
         if (oldPr.getState() != newPr.getState()) {
             changedFields.add("state");
         }
-        if (oldPr.isDraft() != newPr.isDraft()) {
+        if (oldPr.getDraft() != null
+                && newPr.getDraft() != null
+                && !oldPr.getDraft().equals(newPr.getDraft())) {
             changedFields.add("draft");
         }
         if (oldPr.isMerged() != newPr.isMerged()) {
@@ -617,7 +619,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
     @Nullable
     public PullRequest processReadyForReview(GitHubPullRequestDTO dto, ProcessingContext context) {
         return processLifecycle(dto, context, Set.of(ScmDomainEvent.PullRequestReady.class), (pr, eventContext) -> {
-            if (pr.isDraft()) {
+            if (!Boolean.FALSE.equals(pr.getDraft())) {
                 return;
             }
             eventPublisher.publishEvent(
@@ -633,7 +635,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
     @Nullable
     public PullRequest processConvertedToDraft(GitHubPullRequestDTO dto, ProcessingContext context) {
         return processLifecycle(dto, context, Set.of(ScmDomainEvent.PullRequestDrafted.class), (pr, eventContext) -> {
-            if (!pr.isDraft()) {
+            if (!Boolean.TRUE.equals(pr.getDraft())) {
                 return;
             }
             eventPublisher.publishEvent(

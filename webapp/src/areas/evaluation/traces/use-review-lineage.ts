@@ -1,7 +1,11 @@
 import { skipToken, useQuery } from "@tanstack/react-query";
 
-import { getEvaluationTraceLineageOptions } from "@/api/@tanstack/react-query.gen";
+import {
+	getItemEvaluationTraceOptions,
+	getEvaluationTraceLineageOptions,
+} from "@/api/@tanstack/react-query.gen";
 import type { GetEvaluationTraceLineageData, ReviewLineage } from "@/api/types.gen";
+import type { RecordRef } from "@/domain/reviews/review-runs";
 import { isActiveReview } from "@/domain/reviews/review-status-defs";
 import {
 	combineReadFailures,
@@ -45,4 +49,60 @@ export function useReviewLineage(
 		lineage,
 		...(keepsLastRead(query) && { refreshFailure: combineReadFailures([query]) }),
 	}));
+}
+
+function lineageTarget(
+	record: RecordRef,
+	newestResult: string | undefined,
+): ReviewLineageTarget | undefined {
+	switch (record.kind) {
+		case "review": {
+			return { kind: "REVIEW", reviewId: record.id };
+		}
+		case "check": {
+			return { kind: "CHECK", checkId: record.id };
+		}
+		case "problem": {
+			return { kind: "PROBLEM", problemId: record.id };
+		}
+		case "feedback": {
+			return { kind: "FEEDBACK", feedbackId: record.id };
+		}
+		case "item": {
+			return { kind: "ITEM", itemId: record.id };
+		}
+		case "practice": {
+			return newestResult === undefined ? undefined : { kind: "CHECK", checkId: newestResult };
+		}
+	}
+}
+
+// Items with no review have no lineage graph; use their latest recorded event instead.
+function useRecordedItem(workspaceSlug: string, record: RecordRef) {
+	const itemId = record.kind === "item" ? record.id : undefined;
+	const traceOptions = getItemEvaluationTraceOptions({
+		path: { workspaceSlug, itemId: itemId ?? "" },
+	});
+	const traced = useQuery({
+		...traceOptions,
+		queryFn: itemId === undefined ? skipToken : traceOptions.queryFn,
+	});
+	const withoutReview = traced.isSuccess && traced.data.reviews.length === 0;
+	const askChain = itemId === undefined || !(traced.isPending || withoutReview);
+	return { itemId, traced, askChain };
+}
+
+export function useRecordLineage(
+	workspaceSlug: string,
+	record: RecordRef,
+	newestResult: string | undefined,
+) {
+	const { itemId, traced, askChain } = useRecordedItem(workspaceSlug, record);
+	const target = askChain ? lineageTarget(record, newestResult) : undefined;
+	const lineage = useReviewLineage(workspaceSlug, target);
+	const reviewId =
+		lineage?.status === "ready"
+			? lineage.lineage.nodes.find((node) => node.kind === "REVIEW")?.review?.id
+			: undefined;
+	return { itemId, traced, target, lineage, reviewId };
 }

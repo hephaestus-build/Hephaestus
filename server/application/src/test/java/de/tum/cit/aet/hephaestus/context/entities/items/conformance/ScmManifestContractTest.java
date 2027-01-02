@@ -13,29 +13,29 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.account.people.People;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemSourceAccess;
-import de.tum.cit.aet.hephaestus.context.access.scm.ScmRepositoryAccess;
-import de.tum.cit.aet.hephaestus.context.commands.scm.feedback.ScmCommentTargetResolver;
-import de.tum.cit.aet.hephaestus.context.commands.scm.feedback.ScmFeedbackFixtures;
-import de.tum.cit.aet.hephaestus.context.commands.spi.CommentTarget;
-import de.tum.cit.aet.hephaestus.context.commands.spi.CopyUpdateKind;
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackNotSentException;
-import de.tum.cit.aet.hephaestus.context.commands.spi.SummaryCommentWriter;
-import de.tum.cit.aet.hephaestus.context.commands.spi.SummaryReceipt;
+import de.tum.cit.aet.hephaestus.context.actions.scm.feedback.ScmCommentTargetResolver;
+import de.tum.cit.aet.hephaestus.context.actions.scm.feedback.ScmFeedbackFixtures;
+import de.tum.cit.aet.hephaestus.context.actions.spi.CommentTarget;
+import de.tum.cit.aet.hephaestus.context.actions.spi.CopyUpdateKind;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackNotSentException;
+import de.tum.cit.aet.hephaestus.context.actions.spi.SummaryCommentWriter;
+import de.tum.cit.aet.hephaestus.context.actions.spi.SummaryReceipt;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.ScmPersonSourceIdentityContributor;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.IssueItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.PullRequestItemDescriptor;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.PullRequestReviewItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.RepositoryItemDescriptor;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemQueryRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemRowFixtures;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemRows;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmMonitoredRepositoryQuery;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmRepositoryAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
@@ -45,6 +45,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabMergeRequestDescriptor;
@@ -54,6 +55,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -204,7 +206,7 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
     }
 
     @Test
-    void shouldDeclareSubmittedReviewEventsAndDeliveryOnTheirOwnItemKind() {
+    void shouldDeclareASubmittedReviewAsAnEventOfThePullRequest() {
         var contribution = manifest().reviewContribution();
         if (!github()) {
             assertThat(contribution.observes())
@@ -213,13 +215,10 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
             assertThat(contribution.delivers()).containsOnlyKeys(ScmItemEvents.MERGE_REQUEST);
             return;
         }
-        assertThat(contribution.observes()).contains(ScmItemEvents.PULL_REQUEST_REVIEW, ScmItemEvents.REPOSITORY);
-        assertThat(contribution.raises())
-                .contains(ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED)
-                .doesNotContain(ScmItemEvents.ISSUE_DELETED);
-        assertThat(contribution.delivers())
-                .containsEntry(
-                        ScmItemEvents.PULL_REQUEST_REVIEW, Set.of(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE));
+        assertThat(contribution.observes()).contains(ScmItemEvents.PULL_REQUEST, ScmItemEvents.REPOSITORY);
+        assertThat(Objects.requireNonNull(manifest().kinds().get(ItemKind.GITHUB_PULL_REQUEST))
+                        .events())
+                .containsKey(EventType.REVIEW_SUBMITTED);
     }
 
     @Test
@@ -270,10 +269,6 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
         if (!github())
             return List.of(
                     new GitLabMergeRequestDescriptor(), new GitLabWorkItemDescriptor(), new GitLabProjectDescriptor());
-        return List.of(
-                new PullRequestItemDescriptor(),
-                new IssueItemDescriptor(),
-                new PullRequestReviewItemDescriptor(),
-                new RepositoryItemDescriptor());
+        return List.of(new PullRequestItemDescriptor(), new IssueItemDescriptor(), new RepositoryItemDescriptor());
     }
 }

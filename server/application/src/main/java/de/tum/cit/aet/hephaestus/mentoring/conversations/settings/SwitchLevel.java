@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.settings;
 
-import de.tum.cit.aet.hephaestus.context.commands.spi.SendPermission.Off;
+import de.tum.cit.aet.hephaestus.context.actions.spi.SendPermission.Off;
 import de.tum.cit.aet.hephaestus.context.connections.contract.Unanswered;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;

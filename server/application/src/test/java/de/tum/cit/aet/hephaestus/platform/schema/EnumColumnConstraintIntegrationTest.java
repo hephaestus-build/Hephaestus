@@ -74,7 +74,7 @@ class EnumColumnConstraintIntegrationTest extends BaseIntegrationTest {
         });
 
         // One column on each path: a plain attribute, an embeddable's attribute and an embedded id's attribute.
-        assertThat(checked).contains("connection.state", "catalog_entry.entry_type");
+        assertThat(checked).contains("connection.state", "plan_program_person.role");
         assertThat(mismatches).as("""
                         An enum column's CHECK must list exactly the enum's values. Write a new changelog that drops \
                         and adds the column's check again. pg_constraint names it: a new check is \

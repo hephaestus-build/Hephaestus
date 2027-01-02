@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.learning.practice;
 
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
-import de.tum.cit.aet.hephaestus.learning.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersion;
 import jakarta.persistence.Column;
 import jakarta.persistence.ConstraintMode;
@@ -29,10 +28,8 @@ import lombok.ToString;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.CurrentTimestamp;
-import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.SourceType;
 import org.hibernate.generator.EventType;
-import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 
 @Entity
@@ -109,14 +106,6 @@ public class Practice {
     @Column(name = "stopped_at")
     @Setter(AccessLevel.NONE)
     private @Nullable Instant stoppedAt;
-
-    @Column(name = "catalog_slug", length = 64)
-    private @Nullable String catalogSlug;
-
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "catalog_base", columnDefinition = "jsonb")
-    @ToString.Exclude
-    private @Nullable CatalogPracticeDocument catalogBase;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

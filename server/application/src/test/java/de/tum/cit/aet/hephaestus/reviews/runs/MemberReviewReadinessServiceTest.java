@@ -10,7 +10,7 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.IssueItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.PullRequestItemDescriptor;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.PullRequestReviewItemDescriptor;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmLabelFixtures;
 import de.tum.cit.aet.hephaestus.learning.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries.PracticeFacts;
@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.reviews.requests.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.reviews.requests.dto.ReviewReadinessBlocker;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTestData;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.ToolManifests;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import java.util.ArrayList;
 import java.util.List;
@@ -49,10 +50,10 @@ class MemberReviewReadinessServiceTest extends BaseUnitTest {
     private final MemberReviewAiReadiness ai = mock(MemberReviewAiReadiness.class);
     // The registered descriptors: readiness reads the same offered events and roles as the gate.
     private final ItemDescriptorRegistry items = new ItemDescriptorRegistry(
-            List.of(new PullRequestItemDescriptor(), new PullRequestReviewItemDescriptor(), new IssueItemDescriptor()));
+            List.of(new PullRequestItemDescriptor(), new IssueItemDescriptor()), ToolManifests.all());
     private final MemberReviewReadinessService service = new MemberReviewReadinessService(
             WorkspacePortFixtures.queries(workspaces),
-            new ReviewGate(practices, items, new JsonMapper(), ReviewSwitchFixtures.on()),
+            new ReviewGate(practices, items, ScmLabelFixtures.manifests(), new JsonMapper(), ReviewSwitchFixtures.on()),
             coverage,
             selection,
             ai,
@@ -207,7 +208,7 @@ class MemberReviewReadinessServiceTest extends BaseUnitTest {
         stored.add(practice(5, withEvents(DefinitionTestFixtures.definition(), "submitted")));
 
         assertThat(service.readiness(WORKSPACE, ACCOUNT).events())
-                .containsExactly("change.new_version", "change.opened", "change.ready_for_review");
+                .containsExactly("pull_request.new_version", "pull_request.opened", "pull_request.ready_for_review");
     }
 
     private @Nullable ReviewReadinessBlocker blocker() {

@@ -177,14 +177,14 @@ Share the link only with the people you want to invite.
 Anyone who signs in with it can see the workspace name and choose **Join workspace**.
 New members get the **Member** role. Existing members keep their roles.
 
-The link expires after 30 days. **Revoke link** stops it immediately.
+The link expires after 30 days. **Revoke link** stops it for everyone, and Hephaestus asks you first.
 If you change the workspace short name, copied links use the old address. Copy and share the link again.
 After a database recovery, create a new link.
 
 A person who leaves can use the same link again.
 If you remove someone, the link stops working for everyone.
 Select **Create invitation link** to invite more people.
-To change an active link, select **Replace link**.
+To change an active link, select **Replace link** and confirm. The old link stops working.
 
 People can also join from a connection to GitHub or GitLab.
 A workspace admin chooses this for each connection. It is off for every connection that you add.
@@ -208,7 +208,7 @@ For a workspace admin, **People** shows **Accounts to connect** above the list w
 **Members with an account to connect** have not connected an account in at least one tool of the workspace.
 The group names the first members. Select **Show these members** to open its list, and **Clear** to leave it.
 In that list, each member shows which tool is not connected.
-A member connects their own account under [Connected accounts](./user-settings#connected-accounts), if the instance offers sign-in with that tool.
+A member connects their own account under [Linked accounts](./user-settings#connected-accounts), if the instance offers sign-in with that tool.
 
 In the filter of the list that reads **Everyone**, an admin can also choose **Accounts without a member**.
 These are accounts in a connected tool that no member connected. Some can belong to people outside the workspace.
@@ -434,6 +434,8 @@ If an admin also suspended the workspace, select **Resume workspace** too.
 
 If someone uninstalls the Hephaestus app in GitHub, the workspace closes only if that installation was its last active GitHub or GitLab connection.
 A closed workspace is suspended, and its settings say that it is closed. They offer no **Resume workspace**.
+Its data stays, except the copies of GitHub Discussions and Projects.
+
 If the instance sends email, every owner with a verified address gets one about it, usually within one hour.
 The email comes again every 30 days while the workspace is closed and has no erasure date.
 You cannot turn this email off.

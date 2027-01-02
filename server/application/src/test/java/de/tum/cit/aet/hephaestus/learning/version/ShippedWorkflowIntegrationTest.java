@@ -17,14 +17,15 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionOperations;
+import tools.jackson.databind.json.JsonMapper;
 
 class ShippedWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
@@ -40,8 +41,11 @@ class ShippedWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     RuntimePackages runtime;
 
+    @Autowired
+    JsonMapper json;
+
     @Test
-    void shouldSelectTheShippedVersionForEachCatalogPinAndTheImplicitDefault(
+    void shouldGiveANewWorkspaceTheWorkflowsThatAskAboutItsPractices(
             @Autowired ApplicationEventPublisher events,
             @Autowired PracticeRepository practices,
             @Autowired WorkspaceRepository workspaces) {
@@ -52,30 +56,39 @@ class ShippedWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }));
         transactions.executeWithoutResult(ignored -> {
             owners.ofWorkspaceJob(workspace);
-            var keys = new HashSet<String>();
-            var installed = practices.findByWorkspaceId(workspace);
-            var selections = runtime.active(
-                    workspace,
-                    installed.stream()
-                            .map(practice -> Objects.requireNonNull(
-                                    practice.getCurrentVersion().getId()))
-                            .toList());
-            for (var practice : installed) {
-                var version = practice.getCurrentVersion();
-                var pin = version.getWorkflow();
-                var active = Objects.requireNonNull(selections.get(version.getId()))
-                        .version()
-                        .orElseThrow();
-                assertThat(active.content().required("source").asString()).isNotBlank();
-                if (pin == null) {
-                    assertThat(active.workflow()).isEqualTo("default");
-                } else {
-                    assertThat(active.id()).isEqualTo(pin.workflowVersionId());
-                    assertThat(active.workflow()).isEqualTo(practice.getSlug());
-                }
-                keys.add(active.workflow());
-            }
-            assertThat(keys).hasSize(15).contains("default");
+            var installed = practices.findByWorkspaceId(workspace).stream()
+                    .map(practice -> practice.getCurrentVersion().getId())
+                    .toList();
+            var active = runtime.active(workspace, installed).values().stream()
+                    .map(selection -> selection.version().orElseThrow())
+                    .collect(Collectors.groupingBy(RuntimePackages.Published::workflow, Collectors.counting()));
+            // No question is about these three practices yet.
+            assertThat(active.remove("default")).isEqualTo(3);
+            assertThat(active.keySet()).isEqualTo(ShippedWorkflows.ASKING.keySet());
+            ShippedWorkflows.ASKING.forEach((workflow, shipped) -> assertThat(
+                            jdbc.queryForList("""
+                    SELECT asks.key FROM workflow_head h JOIN reviews.workflow_version_criterion asks
+                        ON asks.workspace_id=h.workspace_id AND asks.workflow_version_id=h.active_version_id
+                    WHERE h.workspace_id=? AND h.workflow_key=? ORDER BY asks.position
+                    """, String.class, workspace, workflow))
+                    .isEqualTo(json.readTree(shipped.at("/files/criteria.json").asString())
+                            .required("criteria")
+                            .valueStream()
+                            .map(one -> one.required("key").asString())
+                            .toList()));
+        });
+    }
+
+    @Test
+    void shouldLeaveOutAWorkflowThatAsksAboutAPracticeWhichTheWorkspaceDoesNotHave(
+            @Autowired WorkflowVersionService workflows) {
+        long workspace = createWorkspace("bare", "Bare", "bare-org", AccountType.ORG, persistUser("bare-owner"))
+                .getId();
+        transactions.executeWithoutResult(ignored -> {
+            workflows.installAsking(workspace);
+            assertThat(jdbc.queryForObject(
+                            "SELECT count(*) FROM workflow_version WHERE workspace_id=?", Long.class, workspace))
+                    .isZero();
         });
     }
 
@@ -104,13 +117,13 @@ class ShippedWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
             var practice = practices.create(new PracticeVersionService.NewPractice(
                     workspace,
                     "own",
-                    new PracticeKind("change"),
+                    new PracticeKind("pull_request"),
                     DefinitionTestFixtures.definition(),
                     null,
                     0,
                     null,
                     PracticeState.ACTIVE,
-                    null,
+                    false,
                     new WorkflowPin(custom, "own")));
             long version = Objects.requireNonNull(practice.getCurrentVersion().getId());
             var selected = selection(workspace, version);

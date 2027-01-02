@@ -102,7 +102,7 @@ Some interfaces need more than their name:
 The transaction that announces a fact also stores the requests for the sync and for each email in `event_publication`.
 For a stored sync, the request closes when the job is in the queue. The job can continue after a server stops.
 For a sync that runs in the request, an interruption leaves the request open for the next delivery. After ten attempts, nothing retries it.
-A request can close without a sync if the workspace is paused, the provider suspends the access, or the connection ended.
+A request can close without a sync if the workspace or the connection is paused, the provider suspends the access, or the connection ended.
 A retry reads the current connection. A later connect has a different lifecycle generation.
 Activation checks, credential replacement and provider cleanup stay inside Connections.
 See [how the server retries](./ingest-durability.mdx).

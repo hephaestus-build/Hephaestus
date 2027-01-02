@@ -17,7 +17,7 @@ const sectionTabs = (
 		<LineTabsLink
 			render={
 				<a href="#audit" aria-current="page">
-					Audit log
+					Change log
 				</a>
 			}
 		/>
@@ -72,7 +72,7 @@ export const Document = meta.story({
 /** On a tab of a sidebar entry, the entry gives the title and the page's guidance follows the tabs. */
 export const InSection = meta.story({
 	args: {
-		title: "Settings: Audit log",
+		title: "Settings: Change log",
 		description: "See who changed the workspace and when.",
 		actions: <Button variant="outline">Export</Button>,
 	},
@@ -85,7 +85,7 @@ export const InSection = meta.story({
 	],
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent(/^Settings$/u);
-		await expect(canvas.getByRole("link", { current: "page" })).toHaveTextContent("Audit log");
+		await expect(canvas.getByRole("link", { current: "page" })).toHaveTextContent("Change log");
 	},
 });
 

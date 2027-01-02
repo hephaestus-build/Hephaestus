@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
@@ -229,7 +230,9 @@ class GitHubInstallationEventHandlerIntegrationTest extends AbstractWorkspaceInt
     }
 
     private boolean providerSuspends() {
-        return sources.providerSuspended(persistedWorkspace().getId());
+        return sources.findActive(persistedWorkspace().getId())
+                .filter(ActiveConnection::paused)
+                .isPresent();
     }
 
     private static long installationId(GitHubInstallationEventDTO event) {

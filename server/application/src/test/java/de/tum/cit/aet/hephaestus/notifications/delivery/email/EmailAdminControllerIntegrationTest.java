@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionExecutor;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionResult;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionExecutor;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionResult;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;

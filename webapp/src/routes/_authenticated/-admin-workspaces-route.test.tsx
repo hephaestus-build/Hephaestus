@@ -4,10 +4,6 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import {
-	adminListWorkspacesQueryKey,
-	listMembershipsQueryKey,
-} from "@/api/@tanstack/react-query.gen";
 import type {
 	AdminWorkspaceView,
 	AppointOwnerRequest,
@@ -17,6 +13,10 @@ import type {
 import { zAppointOwnerRequest } from "@/api/zod.gen";
 import type { Wire } from "@/lib/dates";
 import { server } from "@/mocks/server";
+import {
+	allWorkspacesOptions,
+	membersOptions,
+} from "@/modules/organizations/workspaces/workspace-cache";
 import { deferred } from "@/test/async";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
@@ -99,7 +99,7 @@ function serveWorkspaces(rows: Wire<AdminWorkspaceView>[]) {
 /** Reads the list again through its own key and waits until that read has settled. */
 async function rereadWorkspaces(queryClient: QueryClient) {
 	await act(async () => {
-		await queryClient.invalidateQueries({ queryKey: adminListWorkspacesQueryKey() });
+		await queryClient.invalidateQueries({ queryKey: allWorkspacesOptions().queryKey });
 	});
 }
 
@@ -306,7 +306,7 @@ describe("instance workspaces route", () => {
 		);
 		await act(async () => {
 			await queryClient.invalidateQueries({
-				queryKey: listMembershipsQueryKey({ path: { workspaceSlug: "design-lab" } }),
+				queryKey: membersOptions("design-lab").queryKey,
 			});
 		});
 		await screen.findByText("We could not load the members");

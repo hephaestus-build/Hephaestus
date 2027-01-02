@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Kind;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -24,8 +25,11 @@ public interface IntegrationManifest {
         return List.of();
     }
 
-    /** Each kind of work that {@link #reviewContribution()} observes or a member submits, as this tool has it. */
-    default List<WorkType> workTypes() {
+    /** Each kind of item that the tool has, by its key. The reader of the tool gives the same declaration. */
+    Map<String, Kind> kinds();
+
+    /** The kinds that the lists of work show, in the tool's order. */
+    default List<ItemKind> listed() {
         return List.of();
     }
 
@@ -34,26 +38,16 @@ public interface IntegrationManifest {
         return List.of();
     }
 
-    default ItemDescriptor.Words nameFor(ItemDescriptor descriptor) {
-        return descriptor.words().name();
-    }
-
     /**
-     * The practice-review section of a manifest. {@link #raises()} is deliberately a subset of what
-     * the item's {@link ItemDescriptor} declares — the descriptor states what the domain can
-     * express, this states what one vendor delivers of it — so the gap reads as a dormant binding
-     * rather than a practice that quietly never fires for that vendor's workspaces.
+     * The practice-review section of a manifest.
      *
-     * @param raises the events of the observed kinds that this tool's handlers raise
      * @param delivers the lanes of each kind that the tool has a writer for
      */
-    record ReviewContribution(
-            Set<ItemKind> observes, Set<ItemEventName> raises, Map<ItemKind, Set<CopyCapability>> delivers) {
-        private static final ReviewContribution NONE = new ReviewContribution(Set.of(), Set.of(), Map.of());
+    record ReviewContribution(Set<ItemKind> observes, Map<ItemKind, Set<CopyCapability>> delivers) {
+        private static final ReviewContribution NONE = new ReviewContribution(Set.of(), Map.of());
 
         public ReviewContribution {
             observes = Set.copyOf(Objects.requireNonNullElse(observes, Set.of()));
-            raises = Set.copyOf(Objects.requireNonNullElse(raises, Set.of()));
             delivers = Objects.requireNonNullElse(delivers, Map.<ItemKind, Set<CopyCapability>>of()).entrySet().stream()
                     .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> Set.copyOf(entry.getValue())));
         }

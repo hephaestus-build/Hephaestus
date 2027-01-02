@@ -266,6 +266,17 @@ public class GitHubAppTokenService implements GitHubApp, InstallationTokens {
         return installation(InstallationGrants.class, installationId, LONGEST);
     }
 
+    @Override
+    public Permissions permissions(long installationId) {
+        var current = installation(installationId);
+        if (current.id() != installationId || current.suspendedAt() != null) {
+            throw new IllegalStateException("GitHub did not confirm the active installation");
+        }
+        boolean organization = "Organization".equals(current.targetType());
+        return new Permissions(
+                current.canRead("discussions"), organization && current.canRead("organization_projects"), organization);
+    }
+
     private <T> T installation(Class<T> as, long installationId, Duration longest) {
         if (!isAppConfigured()) {
             throw new IllegalStateException("GitHub App credentials not configured.");
@@ -330,7 +341,15 @@ public class GitHubAppTokenService implements GitHubApp, InstallationTokens {
             @JsonProperty("target_type") @Nullable String targetType,
             @Nullable Account account,
             @JsonProperty("suspended_at") @Nullable Instant suspendedAt,
-            @JsonProperty("html_url") @Nullable String htmlUrl) {
+            @JsonProperty("html_url") @Nullable String htmlUrl,
+            @Nullable Map<String, String> permissions) {
+
+        boolean canRead(String permission) {
+            return switch (permissions == null ? null : permissions.get(permission)) {
+                case "read", "write", "admin" -> true;
+                case null, default -> false;
+            };
+        }
 
         @JsonIgnoreProperties(ignoreUnknown = true)
         public record Account(

@@ -62,13 +62,11 @@ it("links each workflow step to an exported story and each example to its docs",
 it("connects a page to a shared pattern and the pattern to its primitive", () => {
 	const { graph } = componentIndex(sharedStories().titles);
 	const settings = "patterns/Page structure/SettingsSections";
-	expect(graph["areas/organizations/workspaces/admin/settings/WorkspaceSettingsPage"]).toContain(
-		settings,
-	);
+	expect(graph["areas/organizations/workspaces/WorkspaceSettingsPage"]).toContain(settings);
 	expect(graph[settings]).toContain("ui/Navigation/section-index");
-	expect(
-		graph["areas/organizations/workspaces/admin/settings/WorkspaceSettingsPage"],
-	).not.toContain("ui/Navigation/section-index");
+	expect(graph["areas/organizations/workspaces/WorkspaceSettingsPage"]).not.toContain(
+		"ui/Navigation/section-index",
+	);
 });
 
 it("writes each title of the import graph once and loses no import", () => {

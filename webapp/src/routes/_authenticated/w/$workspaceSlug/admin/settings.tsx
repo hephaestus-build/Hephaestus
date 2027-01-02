@@ -3,38 +3,40 @@ import type { ReactNode } from "react";
 import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
 import { useWorkspaceNotices } from "@/areas/context/connections/hooks/use-workspace-notices";
 import { WorkspaceNotices } from "@/areas/context/connections/notices/WorkspaceNotices";
-import { SuspendedWorkspaceCard } from "@/areas/organizations/workspaces/admin/settings/SuspendedWorkspaceCard";
-import { WorkspaceAutomationAccountsSettings } from "@/areas/organizations/workspaces/admin/settings/WorkspaceAutomationAccountsSettings";
-import { WorkspaceDangerZoneSettings } from "@/areas/organizations/workspaces/admin/settings/WorkspaceDangerZoneSettings";
-import { WorkspaceHiddenPeopleSettings } from "@/areas/organizations/workspaces/admin/settings/WorkspaceHiddenPeopleSettings";
-import { WorkspaceMcpClientGrantsSection } from "@/areas/organizations/workspaces/admin/settings/WorkspaceMcpClientGrantsSection";
-import { WorkspacePasskeyPolicySection } from "@/areas/organizations/workspaces/admin/settings/WorkspacePasskeyPolicySection";
-import {
-	WorkspaceSettingsPage,
-	WorkspaceSettingsHeader,
-} from "@/areas/organizations/workspaces/admin/settings/WorkspaceSettingsPage";
-import { WorkspaceSetupSummary } from "@/areas/organizations/workspaces/admin/settings/WorkspaceSetupSummary";
-import { WorkspaceSupportResourcesSection } from "@/areas/organizations/workspaces/admin/settings/WorkspaceSupportResourcesSection";
-import { useAutomationAccounts } from "@/areas/organizations/workspaces/hooks/use-automation-accounts";
-import { useBoardReviews } from "@/areas/organizations/workspaces/hooks/use-board-reviews";
-import { useClosedWorkspaceErasure } from "@/areas/organizations/workspaces/hooks/use-closed-workspace-erasure";
-import { useHiddenContributors } from "@/areas/organizations/workspaces/hooks/use-hidden-contributors";
-import { useResumeWorkspace } from "@/areas/organizations/workspaces/hooks/use-resume-workspace";
-import { useWorkspaceDangerZone } from "@/areas/organizations/workspaces/hooks/use-workspace-danger-zone";
-import { useWorkspaceMcpClientGrants } from "@/areas/organizations/workspaces/hooks/use-workspace-mcp-client-grants";
-import { useWorkspacePasskeySettings } from "@/areas/organizations/workspaces/hooks/use-workspace-passkey-settings";
-import { useWorkspaceSupportResources } from "@/areas/organizations/workspaces/hooks/use-workspace-support-resources";
-import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
+import { useAutomationAccounts } from "@/areas/context/people/use-automation-accounts";
+import { useHiddenContributors } from "@/areas/context/people/use-hidden-contributors";
+import { WorkspaceAutomationAccountsSettings } from "@/areas/context/people/WorkspaceAutomationAccountsSettings";
+import { WorkspaceHiddenPeopleSettings } from "@/areas/context/people/WorkspaceHiddenPeopleSettings";
+import { MentoringSettingsContainer } from "@/areas/mentoring/conversations/admin/MentoringSettingsContainer";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
+import { otherCodeHostWork } from "@/domain/integrations/setup";
 import { memberships as membershipSources } from "@/domain/integrations/tool-navigation";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { hasText } from "@/lib/text";
+import { RecentSignInContainer } from "@/modules/accounts/signin/RecentSignInContainer";
+import { useModelBindings } from "@/modules/ai/models/assignments/use-model-bindings";
+import { WorkspaceSetupSummary } from "@/modules/organizations/workspaces/setup/WorkspaceSetupSummary";
+import { SuspendedWorkspaceCard } from "@/modules/organizations/workspaces/SuspendedWorkspaceCard";
+import { useBoardReviews } from "@/modules/organizations/workspaces/use-board-reviews";
+import { useClosedWorkspaceErasure } from "@/modules/organizations/workspaces/use-closed-workspace-erasure";
+import { useResumeWorkspace } from "@/modules/organizations/workspaces/use-resume-workspace";
+import { useWorkspaceDangerZone } from "@/modules/organizations/workspaces/use-workspace-danger-zone";
+import { useWorkspaceMcpClientGrants } from "@/modules/organizations/workspaces/use-workspace-mcp-client-grants";
+import { useWorkspacePasskeySettings } from "@/modules/organizations/workspaces/use-workspace-passkey-settings";
+import { useWorkspaceSupportResources } from "@/modules/organizations/workspaces/use-workspace-support-resources";
+import { WorkspaceDangerZoneSettings } from "@/modules/organizations/workspaces/WorkspaceDangerZoneSettings";
+import { WorkspaceMcpClientGrantsSection } from "@/modules/organizations/workspaces/WorkspaceMcpClientGrantsSection";
+import { WorkspacePasskeyPolicySection } from "@/modules/organizations/workspaces/WorkspacePasskeyPolicySection";
+import {
+	WorkspaceSettingsPage,
+	WorkspaceSettingsHeader,
+} from "@/modules/organizations/workspaces/WorkspaceSettingsPage";
+import { WorkspaceSupportResourcesSection } from "@/modules/organizations/workspaces/WorkspaceSupportResourcesSection";
 import { workspaceAdminHead } from "@/modules/platform/navigation/shared/page-title";
 import { NoWorkspaceContainer } from "@/routes/-NoWorkspaceContainer";
 
-import { MentoringSetup } from "./-MentoringSetup";
 import { useWorkspaceSetup } from "./-use-workspace-setup";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/settings")({
@@ -84,9 +86,8 @@ function SuspendedSettings({
 	deleting: boolean;
 	eraseAfter?: Date;
 }) {
-	const dangerZone = useWorkspaceDangerZone(workspaceSlug);
-	const { confirmation: erasureConfirmation, ...erasure } =
-		useClosedWorkspaceErasure(workspaceSlug);
+	const { signInRequest: deletionSignIn, ...dangerZone } = useWorkspaceDangerZone(workspaceSlug);
+	const { signInRequest: erasureSignIn, ...erasure } = useClosedWorkspaceErasure(workspaceSlug);
 	const owner = dangerZone.ownerCheck.status === "known" && dangerZone.ownerCheck.owner;
 	const resume = useResumeWorkspace(workspaceSlug, workspaceName);
 	return (
@@ -96,12 +97,14 @@ function SuspendedSettings({
 				<SuspendedWorkspaceCard
 					workspaceName={workspaceName}
 					closed={closed}
+					erasedWork={otherCodeHostWork()}
 					deleting={deleting}
 					{...resume}
 					eraseAfter={eraseAfter}
 					erasure={owner ? erasure : undefined}
 				/>
-				<ConfirmAccessDialog {...erasureConfirmation} />
+				<RecentSignInContainer {...erasureSignIn} />
+				<RecentSignInContainer {...deletionSignIn} />
 				{!deleting && <WorkspaceDangerZoneSettings workspaceSlug={workspaceSlug} {...dangerZone} />}
 			</div>
 		</PageLayout>
@@ -127,8 +130,12 @@ function ActiveSettings() {
 	const workspace =
 		administrationWorkspaceSlug === undefined ? chromeWorkspace : administrationWorkspace;
 	const boardReviews = useBoardReviews(routeSlug, workspaceSlug);
-	const setup = useWorkspaceSetup(workspaceSlug ?? "", { enabled: hasText(workspaceSlug) });
-	const dangerZone = useWorkspaceDangerZone(workspaceSlug ?? "");
+	const enabled = hasText(workspaceSlug);
+	const bindings = useModelBindings(workspaceSlug ?? "", enabled);
+	const setup = useWorkspaceSetup(workspaceSlug ?? "", bindings, { enabled });
+	const { signInRequest: deletionSignIn, ...dangerZone } = useWorkspaceDangerZone(
+		workspaceSlug ?? "",
+	);
 	const hiddenPeople = useHiddenContributors(workspaceSlug);
 	const automationAccounts = useAutomationAccounts(workspaceSlug);
 
@@ -155,7 +162,7 @@ function ActiveSettings() {
 			<WorkspaceSettingsPage
 				notices={<WorkspaceNotices workspaceSlug={workspaceSlug} state={notices} />}
 				setupSummary={<WorkspaceSetupSummary workspaceSlug={workspaceSlug} state={setup} />}
-				mentoring={<MentoringSetup workspaceSlug={workspaceSlug} />}
+				mentoring={<MentoringSettingsContainer workspaceSlug={workspaceSlug} />}
 				supportResources={
 					supportResources === undefined ? undefined : (
 						<WorkspaceSupportResourcesSection {...supportResources} removedFocusId={HEADING_ID} />
@@ -181,6 +188,7 @@ function ActiveSettings() {
 		<PageLayout width="sections">
 			<WorkspaceSettingsHeader headingId={HEADING_ID} />
 			{settings}
+			<RecentSignInContainer {...deletionSignIn} />
 		</PageLayout>
 	);
 }

@@ -19,8 +19,12 @@ public final class NotReadLine {
         Map<String, List<String>> omitted = new LinkedHashMap<>();
         for (var step : closure.path("coverage")) {
             for (var receipt : step.path("receipts")) {
+                var status = receipt.path("status").asString("");
+                // A list of events is never known to be whole. That leaves out no part of the work.
                 if (receipt.has("cursor")
-                        || "complete".equals(receipt.path("status").asString(""))) continue;
+                        || status.equals("complete")
+                        || (status.equals("partial")
+                                && receipt.at("/query/op").asString("").equals("history"))) continue;
                 omitted.computeIfAbsent(receipt.path("scope").asString(""), _ -> new ArrayList<>())
                         .addAll(receipt.path("omitted")
                                 .valueStream()

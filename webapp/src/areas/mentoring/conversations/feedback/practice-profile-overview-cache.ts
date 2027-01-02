@@ -1,4 +1,12 @@
-import { getOwnPracticeProfileOverviewQueryKey } from "@/api/@tanstack/react-query.gen";
+import {
+	getOwnPracticeProfileOverviewOptions,
+	getOwnPracticeProfileOverviewQueryKey,
+} from "@/api/@tanstack/react-query.gen";
+
+/** The reader's overview of their own practices in one workspace, for a route and a hook alike. */
+export function practiceProfileOverviewRead(workspaceSlug: string) {
+	return getOwnPracticeProfileOverviewOptions({ path: { workspaceSlug } });
+}
 
 /**
  * Every workspace's overview of the reader's own practices, for a change that touches them all, such

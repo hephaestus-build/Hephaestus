@@ -9,7 +9,7 @@ export const tool = {
 	mark: Mark,
 	order: 1,
 	publicHost: "gitlab.com",
-	evidenceKinds: { change: ITEM_KIND.mergeRequest, issue: ITEM_KIND.workItem },
+	evidenceKinds: { pull_request: ITEM_KIND.mergeRequest, issue: ITEM_KIND.workItem },
 	nouns: new Map([
 		["scm.team", group],
 		["gitlab.merge_request", mergeRequest],

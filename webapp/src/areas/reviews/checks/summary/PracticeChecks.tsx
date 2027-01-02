@@ -3,10 +3,10 @@ import { LoadingRegion } from "@/components/ui/loading-region";
 
 import type { PracticeStanding, ProfileReview, CheckList } from "@/api/types.gen";
 import { ReviewFeed } from "@/areas/reviews/checks/history/ReviewFeed";
-import type { ReviewEntry, ReviewFeedState } from "@/areas/reviews/checks/history/reviews";
 import { ReviewTimeline } from "@/areas/reviews/checks/history/ReviewTimeline";
 import { REVIEW_FILTER_MAX_LENGTH } from "@/areas/reviews/runs/review-format";
-import { AppliedFacetPills, listFacet } from "@/areas/reviews/vocabulary/AppliedFacetPills";
+import type { ReviewEntry, ReviewFeedState } from "@/areas/reviews/runs/reviews";
+import { AppliedFacetPills, listFacet } from "@/components/patterns/results/AppliedFacetPills";
 import { FilterToolbar } from "@/components/patterns/results/FilterToolbar";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { statusFacetOptions } from "@/components/patterns/status/status-def";

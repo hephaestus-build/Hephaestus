@@ -137,7 +137,7 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
         monitors.clear(workspaceId, connectionId);
         if (connectionId == null) settings.deleteBoundRows(workspaceId);
         else settings.erase(workspaceId, connectionId);
-        eventPublisher.publishEvent(new ScmMirrorErasedEvent(workspaceId, connectionId, repositoryIds));
+        eventPublisher.publishEvent(new ScmMirrorErasedEvent(workspaceId, connectionId));
 
         int erased = 0;
         int shared = 0;

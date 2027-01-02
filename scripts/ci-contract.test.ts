@@ -1124,10 +1124,11 @@ void test("the prose gate ratchets on Linux with the base history", async () => 
 	const source = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
 	const filter = step(source, ["jobs", "detect-changes"], "dorny/paths-filter");
 	const filters = asRecord(parseDocument(String(filter.get("filters"))).toJSON(), "CI filters");
-	// The practice guides are enforced prose, so a guide change reaches the leg that runs the gate.
+	// The practice guides and the Learning texts are enforced prose, so a change of one reaches the leg that runs the gate.
 	for (const file of [
 		".vale/**",
 		".vale.ini",
+		"server/application/src/main/resources/learning/**",
 		"server/application/src/main/resources/practices/**",
 	]) {
 		assert.ok(asArray(filters.tooling, "tooling paths").includes(file));

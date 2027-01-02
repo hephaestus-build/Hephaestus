@@ -57,6 +57,15 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             nativeQuery = true)
     void recordDiscussionRead(@Param("id") long id, @Param("whole") boolean whole);
 
+    @WorkspaceAgnostic("Sync records the shared review list under the source grant that read the pull request")
+    @Modifying
+    @Transactional
+    @Query(value = """
+        UPDATE github.pull_request SET reviews_read_whole_at = :started
+        WHERE id = :id AND (reviews_read_whole_at IS NULL OR reviews_read_whole_at < :started)
+        """, nativeQuery = true)
+    void recordReviewsRead(@Param("id") long id, @Param("started") Instant started);
+
     /** A short-lived comparison within one provider read. An unrelated update can defer completion to the next pass. */
     @WorkspaceAgnostic("Sync checks the version of a shared pull request after selecting its monitored repository")
     @Query(value = "SELECT CAST(xmin AS text) FROM github.pull_request WHERE id = :id", nativeQuery = true)
@@ -410,7 +419,7 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             author_id = COALESCE(EXCLUDED.author_id, pull_request.author_id),
             milestone_id = EXCLUDED.milestone_id,
             merged_at = EXCLUDED.merged_at,
-            draft = EXCLUDED.draft,
+            draft = COALESCE(EXCLUDED.draft, pull_request.draft),
             merged = EXCLUDED.merged,
             -- The proposed row holds the counts only of a write that carries every one, and zeros otherwise. A partial
             -- write replaces what it carries of counts that stand. Counts that do not stand are unknown.
@@ -476,7 +485,7 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             @Param("repositoryId") Long repositoryId,
             @Param("milestoneId") @Nullable Long milestoneId,
             @Param("mergedAt") @Nullable Instant mergedAt,
-            @Param("isDraft") boolean isDraft,
+            @Param("isDraft") @Nullable Boolean isDraft,
             @Param("isMerged") boolean isMerged,
             @Param("commits") @Nullable Integer commits,
             @Param("additions") @Nullable Integer additions,
@@ -545,7 +554,7 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             JOIN item_connection c ON c.workspace_id=t.workspace_id AND c.item_id=t.id AND c.connection_id=r.connection_id
             JOIN github.issue i ON i.server_id=t.server_id AND i.native_id=t.native_number
             WHERE r.workspace_id=:workspaceId AND r.connection_id=coalesce(:connectionId,public.acting_connection(s.workspace_id,s.id))
-                AND r.from_item_id=:itemId AND r.kind='closes' AND i.deleted_at IS NULL
+                AND r.from_item_id=:itemId AND r.type='closes' AND i.deleted_at IS NULL
             ORDER BY i.repository_id,i.number
             """, nativeQuery = true)
     List<Issue> findClosingIssuesById(long workspaceId, @Nullable Long connectionId, long itemId);

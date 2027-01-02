@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.client
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration.Operation;
@@ -56,11 +57,13 @@ class GitLabTransport implements ProviderTransport {
             URI origin,
             String team,
             ConnectionVersion version,
-            Optional<CredentialBundle> credential) {
+            Optional<CredentialBundle> credential,
+            ConnectionPurpose purpose) {
         var access = calls.ofWorkspace(
                 receiver.workspaceId(),
                 new ConnectionFencingToken(
-                        receiver.connectionId(), IntegrationKind.GITLAB, version.lifecycle(), version.credential()));
+                        receiver.connectionId(), IntegrationKind.GITLAB, version.lifecycle(), version.credential()),
+                purpose);
         var account = access.read(TIMEOUT, Account.class, "/user").getBody();
         if (account == null || account.id() <= 0) throw new SecurityException("Unknown GitLab author");
         var identity = new Principal(

@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
 import de.tum.cit.aet.hephaestus.reviews.requests.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.reviews.requests.WorkspaceReviewScope;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewAssignmentSnapshot;
@@ -261,12 +262,11 @@ class RunAuthorityTest {
                         Change.PERSON_NOT_ELIGIBLE_AFTER_THE_START,
                         Change.ONE_OF_TWO_NOT_ELIGIBLE)
                 .contains(change)) {
-            assertThat(authority.held(7, run.getRunId(), RunAuthority.Locked::withheld))
-                    .isEqualTo(
-                            EnumSet.of(Change.NOTHING, Change.NOTHING_OF_A_TRIAL)
-                                            .contains(change)
-                                    ? Set.of()
-                                    : Set.of(13L));
+            boolean withheld = authority.held(
+                    7, run.getRunId(), locked -> locked.withheld().test(13L));
+            assertThat(withheld)
+                    .isEqualTo(!EnumSet.of(Change.NOTHING, Change.NOTHING_OF_A_TRIAL)
+                            .contains(change));
             verify(members).mayServeHeld(argThat(work -> work.use() == ServingUse.STARTED_REVIEW));
             return;
         }

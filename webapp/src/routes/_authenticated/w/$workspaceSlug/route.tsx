@@ -1,65 +1,48 @@
-import { hashKey, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, Outlet, redirect, useMatch, useNavigate } from "@tanstack/react-router";
-import { differenceInMilliseconds } from "date-fns";
-import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
+import { hashKey, useQuery } from "@tanstack/react-query";
+import { createFileRoute, Outlet, redirect, useMatch } from "@tanstack/react-router";
 
-import type { Workspace, EmergencyVisit, WorkspaceListItem } from "@/api/types.gen";
-import { useConfirmAccess } from "@/app/access/use-confirm-access";
+import type { WorkspaceListItem } from "@/api/types.gen";
 import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
+import { workLink } from "@/app/work/work-link";
 import { WORK_ITEM_ID } from "@/areas/context/items/items/work-item-id";
-import { EmergencyAccessBar } from "@/areas/organizations/workspaces/admin/workspaces/EmergencyAccessBar";
-import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
-import { DetailBoundary } from "@/components/patterns/details/DetailBoundary";
+import { SlackEarlierMessagesProvider } from "@/areas/context/items/slack/SlackEarlierMessagesContainer";
+import { OwnEvidenceReader } from "@/areas/reviews/runs/use-evidence";
+import { EvidenceReaderContext } from "@/domain/evidence/readers";
 import { workOptions, WorkOptionsContext } from "@/domain/items/work-options";
 import { WorkWorkspace } from "@/domain/items/WorkLink";
-import { hasMinimumWorkspaceRole } from "@/domain/workspaces/workspace-roles";
 import {
 	isFirstImport,
 	NO_WORKSPACE_TOOLS,
 	type WorkspaceTools,
 	WorkspaceToolsContext,
 } from "@/domain/workspaces/workspace-tools";
-import { EvidenceReaderContext, OwnEvidenceReader } from "@/lib/hooks/use-evidence";
-import { problemDetailOf, stepUpChallengeOf, type StepUpChallenge } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
+import { hasMinimumWorkspaceRole } from "@/modules/organizations/workspaces/shared/workspace-roles";
+import { DetailBoundary } from "@/modules/platform/navigation/shared/DetailBoundary";
 import { useAuth } from "@/runtime/auth/AuthContext";
-import { forgetWorkspace } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 import { itemSearch } from "./-detail-address";
+import { EmergencyVisitContainer } from "./-EmergencyVisitContainer";
 import { OutlineComparisonProvider } from "./-OutlineComparison";
-import { SlackEarlierMessagesProvider } from "./-SlackEarlierMessages";
-import { practiceDetail, reviewDetail, WorkItem } from "./-workspace-details";
+import { reviewDetail, WorkItem } from "./-workspace-details";
 
+import { listToolsOptions } from "@/api/@tanstack/react-query.gen";
 import {
-	endEmergencyAccessMutation,
-	listToolsOptions,
-	getWorkspaceOptions,
-	listWorkspacesQueryKey,
-} from "@/api/@tanstack/react-query.gen";
+	workspaceDetailsOptions,
+	workspaceListOptions,
+} from "@/modules/organizations/workspaces/workspace-cache";
 
 import { defaultWorkspace, useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
-import { noticeCannotOpenWorkspace } from "@/areas/organizations/workspaces/workspace/cannot-open-workspace";
-import { MarkdownWorkLink, ModelLinkHostsContext } from "@/components/patterns/content/model-links";
-import { adapters } from "@/domain/integrations/registry";
 import {
-	isAppAdmin,
 	memberOnboardingGateOptions,
 	onboardingGateApplies,
-	resolveCurrentUser,
 	resolveWorkspaceMembership,
 	workspaceListGateOptions,
-} from "@/runtime/auth/guard";
-
-function workLink(workspaceSlug: string, href: string, label: ReactNode) {
-	for (const adapter of adapters) {
-		const link = adapter.workLink?.(workspaceSlug, href, label);
-		if (link) {
-			return link;
-		}
-	}
-	return null;
-}
+} from "@/app/access/workspace-gate";
+import { MarkdownWorkLink, ModelLinkHostsContext } from "@/components/patterns/content/model-links";
+import { noticeCannotOpenWorkspace } from "@/modules/organizations/workspaces/cannot-open-workspace";
+import { isAppAdmin, resolveCurrentUser } from "@/runtime/auth/guard";
 
 /** Workspace gate: a directory layout, so every route under `w/$workspaceSlug/` inherits it. */
 // The gate answers on navigation only. A workspace revoked while a reader sits on one of its pages
@@ -82,7 +65,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug")({
 			);
 			if (!hasMinimumWorkspaceRole(membership?.role, "ADMIN")) {
 				// The list is older than the role: the server lists a suspended workspace only to its admins.
-				await context.queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() });
+				await context.queryClient.invalidateQueries({ queryKey: workspaceListOptions().queryKey });
 				workspaces = await context.queryClient
 					.query(workspaceListGateOptions())
 					.catch(() => undefined);
@@ -136,7 +119,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug")({
 		) {
 			// This verifies the target through the server's audited ADMIN elevation, not a membership.
 			const administrationWorkspace = await context.queryClient.query({
-				...getWorkspaceOptions({ path: { workspaceSlug: params.workspaceSlug } }),
+				...workspaceDetailsOptions(params.workspaceSlug),
 				staleTime: 0,
 				retry: false,
 			});
@@ -240,18 +223,15 @@ function WorkspaceLayout() {
 														),
 													};
 												}
-												return (
-													practiceDetail(address, workspaceSlug, workspace.practicesEnabled) ??
-													reviewDetail(
-														address,
-														workspaceSlug,
-														hasMinimumWorkspaceRole(role, "ADMIN"),
-													)
+												return reviewDetail(
+													address,
+													workspaceSlug,
+													hasMinimumWorkspaceRole(role, "ADMIN"),
 												);
 											}}
 										>
 											{administrationWorkspace?.emergencyAccess && (
-												<Visit
+												<EmergencyVisitContainer
 													workspace={administrationWorkspace}
 													grant={administrationWorkspace.emergencyAccess}
 												/>
@@ -266,63 +246,5 @@ function WorkspaceLayout() {
 				</WorkOptionsContext>
 			</WorkspaceToolsContext>
 		</ModelLinkHostsContext>
-	);
-}
-
-function Visit({ workspace, grant }: { workspace: Workspace; grant: EmergencyVisit }) {
-	const navigate = useNavigate();
-	const client = useQueryClient();
-	const [challenge, setChallenge] = useState<StepUpChallenge>();
-	const proof = useConfirmAccess(challenge !== undefined);
-	function leave() {
-		forgetWorkspace(client, workspace.workspaceSlug);
-		void navigate({ to: "/admin/settings", replace: true });
-	}
-	const expire = useEffectEvent(leave);
-	useEffect(() => {
-		const timer = window.setTimeout(
-			() => expire(),
-			Math.max(0, differenceInMilliseconds(grant.expiresAt, new Date())),
-		);
-		return () => window.clearTimeout(timer);
-	}, [grant.expiresAt]);
-	const end = useMutation({
-		...endEmergencyAccessMutation(),
-		onSuccess: leave,
-		onError: (error) => setChallenge(stepUpChallengeOf(error)),
-	});
-	return (
-		<>
-			<EmergencyAccessBar
-				organizationName={grant.organizationName}
-				workspaceName={workspace.displayName}
-				expiresAt={grant.expiresAt}
-				pending={end.isPending}
-				error={
-					end.isError && !challenge
-						? problemDetailOf(end.error, "We could not end emergency access. Try again.")
-						: undefined
-				}
-				onEnd={() =>
-					end.mutate({
-						path: {
-							workspaceId: workspace.id,
-							organizationId: grant.organizationId,
-							grantId: grant.grantId,
-						},
-					})
-				}
-			/>
-			<ConfirmAccessDialog
-				open={challenge !== undefined}
-				onOpenChange={(open) => {
-					if (!open) {
-						setChallenge(undefined);
-					}
-				}}
-				maxAgeSeconds={challenge?.maxAgeSeconds}
-				{...proof}
-			/>
-		</>
 	);
 }

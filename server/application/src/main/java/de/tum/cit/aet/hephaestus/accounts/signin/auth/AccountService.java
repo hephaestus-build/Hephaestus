@@ -199,7 +199,7 @@ public class AccountService implements AccountDeletion {
                 .findFirst()
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
-                        "We could not find that connected account. It may"
+                        "We could not find that linked account. It may"
                                 + " have been deleted. Reload the page to see"
                                 + " what is current."));
         if (!disconnectableIdentities(active).contains(identityId)) {

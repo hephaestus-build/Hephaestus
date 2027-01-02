@@ -27,7 +27,7 @@ import { isAvailableReference } from "@/domain/navigation/reference-visibility";
 import { rendersContent } from "@/lib/react-node";
 import { hasText } from "@/lib/text";
 import { isModelAnswer } from "./is-model-answer";
-import { partHash, partName } from "./question-subject";
+import { partHash, partName } from "./message-part";
 
 import { OPENS_PRACTICE_PROFILE } from "@/modules/platform/navigation/shared/open-confirmation";
 import { AnswerUse } from "./AnswerUse";

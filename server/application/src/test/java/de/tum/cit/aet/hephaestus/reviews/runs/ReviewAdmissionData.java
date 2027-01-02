@@ -2,12 +2,11 @@ package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import de.tum.cit.aet.hephaestus.ai.models.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
-import de.tum.cit.aet.hephaestus.context.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.learning.practice.Practice;
-import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
@@ -38,6 +37,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.WorkflowFacts;
+import de.tum.cit.aet.hephaestus.testconfig.PracticeKinds;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -203,7 +203,7 @@ public class ReviewAdmissionData {
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 scenario.workspace().getId(),
                 "s5-withheld-" + UUID.randomUUID().toString().substring(0, 8),
-                PracticeKind.of(scenario.item().getKind()),
+                PracticeKinds.of(scenario.item().getKind()),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,

@@ -63,7 +63,7 @@ The modules, from the lowest to the highest. A module may use each module above 
 | Work | What an item is, in which version, and who may see it |
 | Practices | What a practice says, which version is in use, and where its feedback may go |
 | Reviews | What the work shows about the practices, and if a result is true now |
-| Mentor | What a person or a team is told, the answers to their questions, and what a mentoring plan says |
+| Mentor | What a person or a team is told, the answers to their questions, and what a program says |
 | Instance | Which figures, research data and reports about the installation leave it |
 
 The platform holds mechanisms only. It has no endpoint and no product noun, and it depends on no module.

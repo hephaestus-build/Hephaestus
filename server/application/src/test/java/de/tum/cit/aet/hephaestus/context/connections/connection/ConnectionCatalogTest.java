@@ -10,6 +10,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountSummaryQuery;
+import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountSummaryQuery.AccountSummary;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
@@ -119,6 +121,9 @@ class ConnectionCatalogTest extends BaseUnitTest {
     @Mock
     private WorkspaceApps apps;
 
+    @Mock
+    private AccountSummaryQuery accounts;
+
     @InjectMocks
     private ConnectionCatalog catalog;
 
@@ -138,6 +143,41 @@ class ConnectionCatalogTest extends BaseUnitTest {
         assertThat(catalog.read(7L, row.id()).noActionReason()).isEqualTo(IntegrationNoActionReason.APP_UNAVAILABLE);
         assertThat(catalog.catalog(7L).getFirst().nextAction()).isEqualTo(IntegrationNextAction.SYNC);
         assertThat(catalog.read(7L, row.id()).noActionReason()).isNull();
+    }
+
+    @Test
+    void shouldSayWhoPausedTheConnectionAndOfferNoSync() {
+        var row = paused(active(IntegrationKind.GITHUB, false), 5L);
+        when(connectionRepository.findSummaryRows(eq(7L), anyCollection())).thenReturn(List.of(row));
+        when(accounts.findAllByIds(Set.of(5L)))
+                .thenReturn(Map.of(5L, new AccountSummary(5L, "Ada", null)))
+                .thenReturn(Map.of());
+
+        var read = catalog.read(7L, row.id());
+
+        assertThat(read.pause()).isEqualTo(new ConnectionPauseDTO(Instant.EPOCH, "Ada"));
+        assertThat(read.nextAction()).isEqualTo(IntegrationNextAction.NONE);
+        assertThat(read.noActionReason()).isEqualTo(IntegrationNoActionReason.PAUSED);
+        assertThat(catalog.read(7L, row.id()).pause()).isEqualTo(new ConnectionPauseDTO(Instant.EPOCH, null));
+    }
+
+    private static SummaryRow paused(SummaryRow row, long admin) {
+        return new SummaryRow(
+                row.id(),
+                row.kind(),
+                row.state(),
+                row.displayName(),
+                row.createdAt(),
+                row.updatedAt(),
+                row.config(),
+                row.credentialPresent(),
+                row.rotationFailedAt(),
+                row.reported(),
+                row.eraseAfter(),
+                row.lifecycleGeneration(),
+                row.root(),
+                Instant.EPOCH,
+                admin);
     }
 
     @BeforeEach
@@ -176,6 +216,8 @@ class ConnectionCatalogTest extends BaseUnitTest {
                 Map.of(ConnectionProblemType.CREDENTIAL_REFUSED, new ReportedProblem(Instant.EPOCH, 1, Set.of(), true)),
                 null,
                 4L,
+                null,
+                null,
                 null);
         var removed = new SummaryRow(
                 13,
@@ -190,6 +232,8 @@ class ConnectionCatalogTest extends BaseUnitTest {
                 Map.of(),
                 null,
                 2L,
+                null,
+                null,
                 null);
         when(connectionRepository.findSummaryRows(eq(1L), anyCollection())).thenReturn(List.of(removed, live));
 
@@ -400,6 +444,8 @@ class ConnectionCatalogTest extends BaseUnitTest {
                 Map.of(),
                 eraseAfter,
                 lifecycleGeneration,
+                null,
+                null,
                 null);
     }
 
@@ -419,6 +465,8 @@ class ConnectionCatalogTest extends BaseUnitTest {
                 Map.of(),
                 null,
                 2L,
+                null,
+                null,
                 null);
         when(connectionRepository.findSummaryRows(eq(1L), anyCollection())).thenReturn(List.of(removed));
 
@@ -459,6 +507,8 @@ class ConnectionCatalogTest extends BaseUnitTest {
                 Map.of(),
                 null,
                 2L,
+                null,
+                null,
                 null);
         // Older versions could store an installation identity in the credential column.
         var latest = new SummaryRow(
@@ -474,6 +524,8 @@ class ConnectionCatalogTest extends BaseUnitTest {
                 Map.of(),
                 null,
                 6L,
+                null,
+                null,
                 null);
         when(connectionRepository.findSummaryRows(eq(1L), anyCollection())).thenReturn(List.of(older, latest));
 
@@ -655,6 +707,8 @@ class ConnectionCatalogTest extends BaseUnitTest {
                                 Function.identity(), type -> new ReportedProblem(Instant.EPOCH, 1, Set.of(), true))),
                 null,
                 3L,
+                null,
+                null,
                 null);
     }
 
@@ -672,6 +726,8 @@ class ConnectionCatalogTest extends BaseUnitTest {
                 Map.of(),
                 null,
                 3L,
+                null,
+                null,
                 null);
     }
 
@@ -729,6 +785,8 @@ class ConnectionCatalogTest extends BaseUnitTest {
                                 Map.of(),
                                 null,
                                 4L,
+                                null,
+                                null,
                                 null),
                         new SummaryRow(
                                 12,
@@ -745,6 +803,8 @@ class ConnectionCatalogTest extends BaseUnitTest {
                                         new ReportedProblem(Instant.EPOCH, 1, Set.of(), true)),
                                 null,
                                 5L,
+                                null,
+                                null,
                                 null)));
 
         assertThat(catalog.listForWorkspace(7L))
@@ -840,6 +900,8 @@ class ConnectionCatalogTest extends BaseUnitTest {
                         new ReportedProblem(Instant.EPOCH, 1, Set.of(projects), true)),
                 null,
                 3L,
+                null,
+                null,
                 null);
     }
 

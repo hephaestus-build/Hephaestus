@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.slack.queries.item;
 
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.FoundBy;
@@ -131,7 +132,7 @@ public class SlackThreadEventScheduler {
                             items.record(new ItemEventInput(
                                     candidate.workspaceId(),
                                     item.itemId(),
-                                    ThreadEvents.SETTLED,
+                                    EventType.SETTLED,
                                     pinned.version().value(),
                                     null,
                                     FoundBy.SYNC,

@@ -1,17 +1,16 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.StateUse;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.StateUse.WaitsFor;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Words;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.workurl.ReviewedWorkUrls.Page;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.workurl.ReviewedWorkUrls.WorkAddress;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ActivityWord;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.IntegrationManifest;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor.Words;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PlaceKind;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkType;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkType.Status;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkType.WaitsFor;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -36,26 +35,23 @@ public interface ScmManifest extends IntegrationManifest {
     }
 
     /** The codes mean the same in both tools. Only the word for failed checks is the tool's own. */
-    static List<Status> changeStatuses(String failed) {
+    static List<StateUse> changeStates(String failed) {
         return List.of(
-                Status.open("draft", "Draft", null),
-                Status.open("changes", "Changes requested", WaitsFor.AUTHOR),
-                Status.open("failed", failed, WaitsFor.AUTHOR),
-                Status.open("review", "Review requested", WaitsFor.REVIEWER),
-                Status.open("merge", "Ready to merge", WaitsFor.AUTHOR),
-                Status.open("open", "Open", null),
-                Status.finished("merged", "Merged"),
-                Status.finished("closed", "Closed"));
+                StateUse.open("draft", "Draft", null),
+                StateUse.open("changes", "Changes requested", WaitsFor.AUTHOR),
+                StateUse.open("failed", failed, WaitsFor.AUTHOR),
+                StateUse.open("review", "Review requested", WaitsFor.REVIEWER),
+                StateUse.open("merge", "Ready to merge", WaitsFor.AUTHOR),
+                StateUse.open("open", "Open", null),
+                StateUse.finished("merged", "Merged"),
+                StateUse.finished("closed", "Closed"));
     }
 
-    static WorkType issues(ItemKind issue) {
-        return new WorkType(
-                "issue",
-                issue,
-                List.of(
-                        Status.open("no_reply", "No reply yet", WaitsFor.ASSIGNEE),
-                        Status.open("open", "Open", null),
-                        Status.finished("closed", "Closed")));
+    static List<StateUse> issueStates() {
+        return List.of(
+                StateUse.open("no_reply", "No reply yet", WaitsFor.ASSIGNEE),
+                StateUse.open("open", "Open", null),
+                StateUse.finished("closed", "Closed"));
     }
 
     /** The tools share the codes. Only the word for the reviewed work differs between the tools. */
@@ -98,14 +94,9 @@ public interface ScmManifest extends IntegrationManifest {
             String repositorySuffix,
             String reviewPrefix,
             Pattern commentAnchor,
-            Pattern reviewAnchor,
             Function<Page, Optional<WorkAddress>> workAddress) {
         public boolean isCommentAnchor(String anchor) {
             return commentAnchor.matcher(anchor).matches();
-        }
-
-        public boolean isReviewAnchor(String fragment) {
-            return reviewAnchor.matcher(fragment).matches();
         }
     }
 

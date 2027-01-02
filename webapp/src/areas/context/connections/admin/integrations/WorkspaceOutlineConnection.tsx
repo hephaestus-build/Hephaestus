@@ -35,7 +35,7 @@ type Access = Omit<WorkspaceOutlineAccessProps, "mustReplace">;
 
 export interface WorkspaceOutlineConnectionProps extends Pick<
 	WorkspaceConnectionLevelProps,
-	"level" | "tool" | "account"
+	"level" | "tool" | "account" | "pause"
 > {
 	/** The read of the connection. */
 	state: RetainedReadState;
@@ -43,7 +43,7 @@ export interface WorkspaceOutlineConnectionProps extends Pick<
 	notice?: ComponentProps<typeof WorkspaceConnectionStateNotice>;
 	/** Absent while there is no connection to sync, and while Outline is unavailable. */
 	status?: ComponentProps<typeof WorkspaceSyncStatusHeader>;
-	/** A problem stops the sync, so no collection says that it syncs. */
+	/** A problem or a pause stops the sync, so no collection says that it syncs. */
 	syncStopped?: boolean;
 	/** The server address and the API key. Absent while the level has nothing to manage. */
 	access?: Access;

@@ -1,9 +1,13 @@
-/** Mentoring Plans, the versions a workspace publishes and the milestones that a person changes. */
+/**
+ * What people work toward: the programs that a workspace publishes, the steps that a person changes for themself, and
+ * the goals of each person.
+ */
 @org.springframework.modulith.ApplicationModule(
         displayName = "Plans",
         allowedDependencies = {
             "accounts::access",
             "accounts::auth-spi",
+            "learning::entries",
             "organizations::authorization",
             "organizations::context",
             "organizations::contract",

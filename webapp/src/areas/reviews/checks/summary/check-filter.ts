@@ -1,5 +1,5 @@
 import type { CheckDetail, CheckList } from "@/api/types.gen";
-import type { ReviewEntry } from "@/areas/reviews/checks/history/reviews";
+import type { ReviewEntry } from "@/areas/reviews/runs/reviews";
 import { refText } from "@/domain/items/ladder";
 import type { Outcome } from "@/domain/reviews/outcome-defs";
 import type { PanelState } from "@/lib/panel-state";

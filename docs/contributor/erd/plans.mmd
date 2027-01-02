@@ -9,10 +9,26 @@ erDiagram
 
     direction LR
 
-    MentoringPlan {
+    PlanGoal {
+        UUID id PK
+        BIGINT account_id FK "NOT NULL"
+        TEXT words
+        BIGINT workspace_id FK
+        BOOLEAN everywhere "NOT NULL"
+        BIGINT outcome_id FK
+        TEXT outcome_chosen_as
+        VARCHAR(32) outcome_kind FK "NOT NULL"
+        TEXT started_by "NOT NULL"
+        TEXT state "NOT NULL"
+        BIGINT revision "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+    }
+
+    PlanProgram {
         UUID id PK,FK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
         JSONB draft "NOT NULL"
+        BIGINT author_id FK
         BIGINT revision "NOT NULL"
         VARCHAR(16) audience "NOT NULL"
         INTEGER published_version FK
@@ -20,46 +36,53 @@ erDiagram
         TIMESTAMPTZ updated_at "NOT NULL"
     }
 
-    MentoringPlanPerson {
-        UUID plan_id PK,FK
+    PlanProgramPerson {
+        UUID program_id PK,FK
         VARCHAR(16) role PK
         BIGINT account_id PK,FK
         BIGINT workspace_id FK "NOT NULL"
         TIMESTAMPTZ created_at "NOT NULL"
     }
 
-    MentoringPlanPersonMilestone {
-        BIGINT account_id PK,FK
-        UUID plan_id PK,FK
-        VARCHAR(64) milestone PK
+    PlanProgramVersion {
+        UUID program_id PK,FK
+        INTEGER number PK
         BIGINT workspace_id FK "NOT NULL"
+        JSONB document "NOT NULL"
+        BIGINT author_id FK
+        TIMESTAMPTZ published_at "NOT NULL"
+    }
+
+    PlanStep {
+        UUID id PK
+        BIGINT account_id FK,UK "NOT NULL"
+        BIGINT workspace_id FK "NOT NULL"
+        UUID program_id FK,UK "NOT NULL"
+        VARCHAR(64) step_key UK "NOT NULL"
         INTEGER days_later "NOT NULL"
         BOOLEAN left_out "NOT NULL"
         TIMESTAMPTZ done_at
     }
 
-    MentoringPlanVersion {
-        UUID plan_id PK,FK
-        INTEGER number PK
-        BIGINT workspace_id FK "NOT NULL"
-        JSONB document "NOT NULL"
-        TIMESTAMPTZ published_at "NOT NULL"
-    }
-
     Account["Account · Accounts"]
+    LearningEntry["LearningEntry · Tables without an entity"]
     Workspace["Workspace · Organizations"]
 
     %% Relationships
     %% One-to-One relationships
-    MentoringPlanVersion ||--|| MentoringPlan : has
+    PlanProgramVersion ||--|| PlanProgram : has
 
     %% One-to-Many relationships
-    Workspace ||--o{ MentoringPlan : has
-    Account ||--o{ MentoringPlanPerson : has
-    MentoringPlan ||--o{ MentoringPlanPerson : has
-    Account ||--o{ MentoringPlanPersonMilestone : has
-    MentoringPlan ||--o{ MentoringPlanPersonMilestone : has
-    MentoringPlan ||--o{ MentoringPlanVersion : has
+    Account ||--o{ PlanGoal : has
+    LearningEntry ||--o{ PlanGoal : references
+    Account ||--o{ PlanProgram : references
+    Workspace ||--o{ PlanProgram : has
+    Account ||--o{ PlanProgramPerson : has
+    PlanProgram ||--o{ PlanProgramPerson : has
+    Account ||--o{ PlanProgramVersion : references
+    PlanProgram ||--o{ PlanProgramVersion : has
+    Account ||--o{ PlanStep : has
+    PlanProgram ||--o{ PlanStep : has
 
     %% Styling
     classDef primaryEntity stroke-width:2px
@@ -68,4 +91,5 @@ erDiagram
     classDef referenceEntity stroke-dasharray:5 5
 
     class Account referenceEntity
+    class LearningEntry referenceEntity
     class Workspace referenceEntity

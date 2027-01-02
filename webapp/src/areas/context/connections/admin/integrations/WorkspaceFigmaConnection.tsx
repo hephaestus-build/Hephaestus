@@ -62,7 +62,7 @@ function selectionEntry({ scope, workspaceVisible }: FigmaSelection): Connection
 
 export interface WorkspaceFigmaConnectionProps extends Pick<
 	WorkspaceConnectionLevelProps,
-	"level" | "tool" | "account"
+	"level" | "tool" | "account" | "pause"
 > {
 	/** The read of the connection. */
 	state: RetainedReadState;

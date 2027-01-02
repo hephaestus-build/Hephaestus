@@ -73,7 +73,6 @@ export const workflowGraph = z.object({
 	inputs: z.array(z.string()),
 	sequence: z.array(publishedNode),
 });
-export type WorkflowGraph = z.infer<typeof workflowGraph>;
 
 export function findStep<T extends RunNode & { body: T[]; otherwise?: T[] }>(
 	nodes: T[],

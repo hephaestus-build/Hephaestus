@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.sessions;
 
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.DirectMessage;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Kind;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.DirectMessages;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import lombok.RequiredArgsConstructor;
@@ -35,7 +35,7 @@ public class PersonalMessageIntake implements DirectMessages {
         var at = fact.occurredAt().orElse(source.cause().at());
         var revision = place.removed() ? "deleted" : place.revision();
         ObjectNode input;
-        if (fact.kind() == Kind.MESSAGE_ADDED) {
+        if (fact.type().equals(EventType.COMMENT_ADDED)) {
             input = operations.said(
                     place.account(), "main", surface, id, at, delivery.input().text());
             var message = input.withObject("message").put("revision", revision);

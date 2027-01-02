@@ -24,7 +24,9 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProble
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.context.entities.events.ItemEventRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
@@ -46,12 +48,10 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.Slac
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackThreadRows;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackChannelErasure;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.privacy.retention.SlackRetentionPurger;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackRetentionPurger;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.queries.item.SlackThreadEventScheduler;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.queries.item.ThreadItemSource;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.queries.item.ThreadReferences;
-import de.tum.cit.aet.hephaestus.context.queries.ItemEventRecorded;
-import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
@@ -78,6 +78,7 @@ import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.PracticeKinds;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -682,7 +683,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
             practices.create(new PracticeVersionService.NewPractice(
                     item.workspaceId(),
                     "state-the-decision",
-                    PracticeKind.of(item.kind()),
+                    PracticeKinds.of(item.kind()),
                     new PracticeDefinition(
                             definition.name(),
                             definition.reviewOn(),
@@ -723,7 +724,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                     items.record(new ItemEventInput(
                             item.workspaceId(),
                             item.itemId(),
-                            ThreadEvents.SETTLED,
+                            EventType.SETTLED,
                             version,
                             null,
                             FoundBy.SYNC,

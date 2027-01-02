@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.notifications.delivery.email;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionAttempt;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionResult;
-import de.tum.cit.aet.hephaestus.context.commands.egress.EgressGuards;
+import de.tum.cit.aet.hephaestus.context.actions.egress.EgressGuards;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionAttempt;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionResult;
 import io.github.bucket4j.Bucket;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.net.URI;

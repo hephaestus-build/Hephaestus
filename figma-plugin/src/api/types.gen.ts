@@ -306,7 +306,7 @@ export type HostCaptureDraft = {
 	 */
 	extent: CapturedExtent;
 	/**
-	 * The kind of work: design.board for a board of the Figma plugin
+	 * The kind of work: figma.board for a board of the Figma plugin
 	 */
 	kind: string;
 	normalizer: string;

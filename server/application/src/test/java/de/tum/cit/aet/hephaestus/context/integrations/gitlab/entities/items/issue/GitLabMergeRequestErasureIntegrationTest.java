@@ -8,9 +8,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectedWorkspaces;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.issue.ProvenDeletions;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmRepositoryItemLifecycle.SharedItemDeleted;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabTablesIntegrationTest;
@@ -20,6 +19,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.proj
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabProjectWriteAccess;
+import de.tum.cit.aet.hephaestus.context.sync.scm.ScmRepositoryItemLifecycle.SharedItemDeleted;
 import de.tum.cit.aet.hephaestus.testconfig.DuePublications;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;

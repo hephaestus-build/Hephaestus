@@ -1,9 +1,11 @@
 import { Link } from "@tanstack/react-router";
 import { createContext, use, type ComponentProps } from "react";
-import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
+import {
+	type DetailStackEntry,
+	detailSearch,
+} from "@/components/patterns/details/drawer/detail-stack";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { WorkLink, WorkWorkspace } from "@/domain/items/WorkLink";
-import type { PracticeReviewLevel } from "./review-levels";
 
 /** Only the list route owns the record stack. A standalone review must navigate back to that route. */
 export const ReviewPageWorkspace = createContext<string | undefined>(undefined);
@@ -12,7 +14,7 @@ export function ReviewRecordLink({
 	entry,
 	single,
 	...props
-}: Omit<ComponentProps<"a">, "href"> & { entry: PracticeReviewLevel; single?: boolean }) {
+}: Omit<ComponentProps<"a">, "href"> & { entry: DetailStackEntry; single?: boolean }) {
 	const workspaceSlug = use(ReviewPageWorkspace);
 	const member = use(WorkWorkspace);
 	if (entry.kind === "item" && member !== undefined) {

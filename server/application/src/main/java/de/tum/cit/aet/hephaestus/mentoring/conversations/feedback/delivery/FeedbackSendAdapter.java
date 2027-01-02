@@ -1,25 +1,27 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery;
 
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionAttempt;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionCheck;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionEnded;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionKind;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionRef;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionResult;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionStopReason;
-import de.tum.cit.aet.hephaestus.context.commands.action.CheckResult;
-import de.tum.cit.aet.hephaestus.context.commands.action.InactiveWorkspace;
-import de.tum.cit.aet.hephaestus.context.commands.action.RestoreFollowUp;
-import de.tum.cit.aet.hephaestus.context.commands.action.RestoreScopeRule;
-import de.tum.cit.aet.hephaestus.context.commands.action.ToolActionAdapter;
-import de.tum.cit.aet.hephaestus.context.commands.action.Wanted;
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackSendAction;
-import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionAttempt;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionCheck;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionEnded;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionKind;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionRef;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionResult;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionStopReason;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.CheckResult;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.InactiveWorkspace;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.RestoreFollowUp;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.RestoreScopeRule;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ToolActionAdapter;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.Wanted;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackSendAction;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackRestoreCheck;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.runs.ProductItemQuery;
 import java.util.Objects;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -34,7 +36,7 @@ public record FeedbackSendAdapter(
         FeedbackSendService sender,
         FeedbackSendTransactions transactions,
         FeedbackRepository feedback,
-        ActiveConnections sources,
+        ProductItemQuery items,
         FeedbackRestoreCheck restore)
         implements ToolActionAdapter, RestoreFollowUp {
     /**
@@ -75,7 +77,13 @@ public record FeedbackSendAdapter(
 
     @Override
     public boolean toolPaused(@Nullable Long workspaceId, JsonNode payload) {
-        return sources.providerSuspended(Objects.requireNonNull(workspaceId));
+        long workspace = Objects.requireNonNull(workspaceId);
+        var id = UUID.fromString(payload.required("feedbackId").asString());
+        return feedback.findByIdAndWorkspaceId(id, workspace)
+                .map(Feedback::getReviewedItemId)
+                .flatMap(item -> items.findAlsoRemoved(workspace, item))
+                .filter(items::toolPaused)
+                .isPresent();
     }
 
     @Override

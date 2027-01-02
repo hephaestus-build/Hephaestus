@@ -21,8 +21,8 @@ import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryMana
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.RepositoryFetchException;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.Project;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRunLostException;
+import de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;

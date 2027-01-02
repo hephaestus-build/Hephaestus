@@ -24,8 +24,7 @@ public final class SourceAdmissions {
         var tool = IntegrationKind.fromName(Objects.requireNonNull(kind.sourceTool()));
         var manifest = mock(SourceOperationManifest.class);
         when(manifest.kind()).thenReturn(tool);
-        when(manifest.reviewContribution())
-                .thenReturn(new ReviewContribution(Set.of(descriptor.kind()), Set.of(), Map.of()));
+        when(manifest.reviewContribution()).thenReturn(new ReviewContribution(Set.of(descriptor.kind()), Map.of()));
         when(manifest.reader(descriptor.kind())).thenReturn(Optional.of(mock(SourceOperationManifest.Reader.class)));
         return SourceOperation.declare(manifest, descriptor, false, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW)
                 .orElseThrow()

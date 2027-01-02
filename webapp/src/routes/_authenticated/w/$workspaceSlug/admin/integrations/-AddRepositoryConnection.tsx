@@ -1,25 +1,27 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useId } from "react";
 
-import {
-	createConnectionMutation,
-	getIntegrationCatalogOptions,
-	getInstanceToolsOptions,
-	getWorkspaceQueryKey,
-	getWorkspaceSetupQueryKey,
-	listConnectionsQueryKey,
-	listWorkspacesQueryKey,
-} from "@/api/@tanstack/react-query.gen";
 import type { CreateConnectionResult } from "@/api/types.gen";
 import { WorkspaceGitLabSetup } from "@/areas/context/connections/admin/integrations/WorkspaceGitLabSetup";
+import {
+	connectionCatalog,
+	workspaceConnections,
+} from "@/areas/context/connections/hooks/connection-cache";
+import { connectWithCredential } from "@/areas/context/connections/hooks/connection-changes-cache";
+import { workspaceSetup } from "@/areas/context/connections/hooks/setup-cache";
 import { selectedScmOffer, type ScmSettings } from "@/areas/context/connections/lib/settings";
+import { availableTools } from "@/areas/context/connections/use-create-workspace";
 import type { LevelHeaderProps } from "@/components/patterns/details/drawer/LevelHeader";
 import { toolSource } from "@/domain/integrations/tools";
 import { combinePanelStates, queryLoadState } from "@/lib/panel-state";
 import { problemDetailOf, stepUpChallengeOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 import { toast } from "@/lib/toast";
-import type { useCredentialDraft } from "@/routes/_authenticated/-credential-confirmation";
+import type { useCredentialDraft } from "@/modules/accounts/signin/credential-confirmation";
+import {
+	workspaceDetailsOptions,
+	workspaceListOptions,
+} from "@/modules/organizations/workspaces/workspace-cache";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 import { MissingConnection } from "./-MissingConnection";
@@ -51,15 +53,14 @@ export function AddRepositoryConnection({
 	const path = { workspaceSlug };
 	const headingId = useId();
 	const queryClient = useQueryClient();
-	const catalogOptions = getIntegrationCatalogOptions({ path });
+	const catalogOptions = connectionCatalog(workspaceSlug);
 	// The link can outlive an offer cached by the list or the menu.
 	const catalog = useQuery({ ...catalogOptions, refetchOnMount: "always" });
 	useQueryReadRefusal(catalogOptions.queryKey, catalog.isError, catalog.error);
-	const instanceTools = useQuery({ ...getInstanceToolsOptions(), refetchOnMount: "always" });
+	const instanceTools = useQuery({ ...availableTools(), refetchOnMount: "always" });
 	const offer = selectedScmOffer(catalog.data, kind);
 	const connect = useMutation({
-		...createConnectionMutation(),
-		gcTime: 0,
+		...connectWithCredential,
 		onError: (error) => {
 			if (offer && !stepUpChallengeOf(error)) {
 				toast.error(`Couldn’t connect ${offer.displayName}`, {
@@ -73,10 +74,12 @@ export function AddRepositoryConnection({
 			}
 			await Promise.all([
 				queryClient.invalidateQueries({ queryKey: catalogOptions.queryKey }),
-				queryClient.invalidateQueries({ queryKey: listConnectionsQueryKey({ path }) }),
-				queryClient.invalidateQueries({ queryKey: getWorkspaceQueryKey({ path }) }),
-				queryClient.invalidateQueries({ queryKey: getWorkspaceSetupQueryKey({ path }) }),
-				queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() }),
+				queryClient.invalidateQueries({ queryKey: workspaceConnections(workspaceSlug).queryKey }),
+				queryClient.invalidateQueries({
+					queryKey: workspaceDetailsOptions(path.workspaceSlug).queryKey,
+				}),
+				queryClient.invalidateQueries({ queryKey: workspaceSetup(workspaceSlug).queryKey }),
+				queryClient.invalidateQueries({ queryKey: workspaceListOptions().queryKey }),
 			]);
 		},
 	});

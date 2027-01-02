@@ -8,8 +8,10 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
-/** The people whom the evidence of a Finding names, for {@link FindingWriters}. It reads no words. */
+/** The people whom the evidence of a Finding names, for {@link StoredFindingWriters}. It reads no words. */
+@Transactional(readOnly = true)
 interface FindingWriterRepository extends Repository<Evidence, UUID> {
     interface Copied {
         long getServerId();

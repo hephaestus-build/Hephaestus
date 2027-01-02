@@ -2,13 +2,14 @@ package de.tum.cit.aet.hephaestus.context.connections.integrations;
 
 import java.time.Instant;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
 /** References only. Resolve the writer and the audience again in the receiving connection. */
 @NamedInterface(name = "integrations", propagate = false)
 public record Observation(
-        Kind kind,
+        EventType type,
         @Nullable String item,
         String state,
         Optional<ProviderVersion> version,
@@ -20,8 +21,11 @@ public record Observation(
         Optional<Instant> occurredAt,
         Address address,
         Optional<ItemParts.Address> messageAddress) {
+    private static final Set<EventType> NEW_CONTENT =
+            Set.of(EventType.OPENED, EventType.PUBLISHED, EventType.READY_FOR_REVIEW, EventType.NEW_VERSION);
+
     public Observation(
-            Kind kind,
+            EventType type,
             @Nullable String item,
             String state,
             Optional<ProviderVersion> version,
@@ -33,7 +37,7 @@ public record Observation(
             Optional<Instant> occurredAt,
             Address address) {
         this(
-                kind,
+                type,
                 item,
                 state,
                 version,
@@ -47,23 +51,9 @@ public record Observation(
                 Optional.empty());
     }
 
-    @NamedInterface(name = "integrations", propagate = false)
-    public enum Kind {
-        OPENED,
-        READY,
-        VERSION,
-        STATE,
-        MESSAGE_ADDED,
-        MESSAGE_EDITED,
-        MESSAGE_REMOVED,
-        RESOLVED,
-        REOPENED,
-        REACTION_ADDED,
-        REACTION_REMOVED,
-        REVIEW_REQUESTED,
-        REQUEST_REMOVED,
-        REVIEW_SUBMITTED,
-        APPROVAL_WITHDRAWN
+    /** True when the item has content that nobody reviewed: it is open for a review for the first time, or it changed. */
+    public boolean newContent() {
+        return NEW_CONTENT.contains(type);
     }
 
     @NamedInterface(name = "integrations", propagate = false)

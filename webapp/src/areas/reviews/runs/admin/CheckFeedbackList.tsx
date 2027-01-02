@@ -6,7 +6,7 @@ import { deliveryOutcome, withdrawalMark } from "@/domain/feedback/delivery-stat
 import { FEEDBACK_DESTINATION_DEFS } from "@/domain/feedback/feedback-destination-defs";
 import { formatDate } from "@/lib/dates";
 
-import { feedbackLevel } from "./review-levels";
+import { feedbackLevel } from "./record-levels";
 
 export interface CheckFeedbackListProps {
 	feedback: readonly ReviewBoundFeedback[];

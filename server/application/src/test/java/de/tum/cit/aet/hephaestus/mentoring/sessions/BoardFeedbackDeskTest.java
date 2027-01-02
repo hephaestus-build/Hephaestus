@@ -270,4 +270,26 @@ class BoardFeedbackDeskTest {
         overdue.end();
         verify(records).withheld(WS, review, BoardSilence.TIMED_OUT);
     }
+
+    @Test
+    void shouldEndOverdueFeedbackWhenAnotherWorkspaceAndAnotherReviewFail() {
+        UUID broken = UUID.randomUUID();
+        when(workspaces.allIds()).thenReturn(List.of(WS + 1, WS));
+        var before = NOW.minus(BoardFeedbackOverdue.OVERDUE);
+        when(waiting.dueSince(WS + 1, before)).thenThrow(new IllegalStateException("workspace"));
+        when(waiting.dueSince(WS, before)).thenReturn(List.of(broken, review));
+        when(reviews.hold(WS, broken)).thenThrow(new IllegalStateException("review"));
+
+        new BoardFeedbackOverdue(
+                        mock(OwnerScope.class),
+                        workspaces,
+                        reviews,
+                        waiting,
+                        records,
+                        transactions,
+                        Clock.fixed(NOW, ZoneOffset.UTC))
+                .end();
+
+        verify(records).withheld(WS, review, BoardSilence.TIMED_OUT);
+    }
 }

@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedE
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncPhase;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncProgress;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.exception.StaleRepositoryMetadataException;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecentRepositoryReads;
@@ -19,6 +18,8 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReaders.Re
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReaders.ReadersRead;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncTarget;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncType;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitFetchError;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.RepositoryFetchException;
@@ -50,12 +51,11 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repo
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.collaborator.GitHubCollaboratorSyncService.CollaboratorListing;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.subissue.GitHubSubIssueSyncService;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.team.GitHubTeamSyncService;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncMetadata;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncTarget;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncType;
 import de.tum.cit.aet.hephaestus.context.sync.RecentWindows;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRunLostException;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWrites;
+import de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider.SyncMetadata;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ProofReason;
 import java.time.Duration;

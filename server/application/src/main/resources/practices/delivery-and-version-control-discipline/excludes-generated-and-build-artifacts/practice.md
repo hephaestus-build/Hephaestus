@@ -1,7 +1,7 @@
 ---
 format: hephaestus.practice/1
 name: Track generated files only when justified
-kind: change
+kind: pull_request
 group: delivery-and-version-control-discipline
 reviewOn:
   events:

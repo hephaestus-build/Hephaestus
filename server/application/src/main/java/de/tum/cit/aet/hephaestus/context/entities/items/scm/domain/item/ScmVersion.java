@@ -31,25 +31,6 @@ public final class ScmVersion {
         return "change:fence:v1:" + digest(head, target, title, body, context == null ? null : context.value());
     }
 
-    public static ItemVersion pullRequestReview(
-            String base, String head, String title, @Nullable String body, ReviewContent review) {
-        requireObjectId(base);
-        requireObjectId(head);
-        requireObjectId(review.commit());
-        return new ItemVersion(
-                "github.pull_request_review:v1:"
-                        + base
-                        + ":"
-                        + head
-                        + ":"
-                        + review.commit()
-                        + ":"
-                        + digest(title, body, review.body(), review.state()),
-                base);
-    }
-
-    public record ReviewContent(String commit, @Nullable String body, String state) {}
-
     public static ItemVersion withContext(ItemVersion version, ItemVersion context) {
         reviewedHead(version);
         int last = version.value().lastIndexOf(':');
@@ -58,10 +39,10 @@ public final class ScmVersion {
                 version.baseVersion());
     }
 
-    public record Parsed(String base, String head, @Nullable String reviewCommit, String digest) {}
+    public record Parsed(String base, String head, String digest) {}
 
     /** The event ledger stores the version value without the separate base used for a pin. */
-    static Optional<Parsed> parseStored(String value) {
+    public static Optional<Parsed> parseStored(String value) {
         String[] parts = value.split(":", 4);
         if (parts.length != 4 || !isObjectId(parts[2])) return Optional.empty();
         return parse(new ItemVersion(value, parts[2]));
@@ -69,22 +50,16 @@ public final class ScmVersion {
 
     public static Optional<Parsed> parse(ItemVersion version) {
         String[] fields = version.value().split(":", -1);
-        if (fields.length < 2
-                || !fields[1].equals("v1")
-                || !((fields[0].equals("change") && fields.length == 5)
-                        || (fields[0].equals(ScmItemEvents.PULL_REQUEST_REVIEW.value()) && fields.length == 6)))
+        if (fields.length < 2 || !fields[1].equals("v1") || !fields[0].equals("change") || fields.length != 5)
             return Optional.empty();
         try {
             requireObjectId(fields[2]);
             requireObjectId(fields[3]);
-            if (fields.length == 6) requireObjectId(fields[4]);
         } catch (IllegalArgumentException invalid) {
             return Optional.empty();
         }
-        if (!fields[fields.length - 1].matches("[0-9a-f]{64}") || !fields[2].equals(version.baseVersion()))
-            return Optional.empty();
-        return Optional.of(
-                new Parsed(fields[2], fields[3], fields.length == 6 ? fields[4] : null, fields[fields.length - 1]));
+        if (!fields[4].matches("[0-9a-f]{64}") || !fields[2].equals(version.baseVersion())) return Optional.empty();
+        return Optional.of(new Parsed(fields[2], fields[3], fields[4]));
     }
 
     public static String reviewedHead(ItemVersion version) {

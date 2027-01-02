@@ -18,13 +18,13 @@ import com.tngtech.archunit.core.domain.JavaConstructor;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchRule;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionAdapter;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionExecutor;
-import de.tum.cit.aet.hephaestus.context.commands.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.context.commands.scm.feedback.GraphQlWrite;
-import de.tum.cit.aet.hephaestus.context.commands.spi.InlineCommentWriter;
-import de.tum.cit.aet.hephaestus.context.commands.spi.OutboundEgressGateway;
-import de.tum.cit.aet.hephaestus.context.commands.spi.SummaryCommentWriter;
+import de.tum.cit.aet.hephaestus.context.actions.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionAdapter;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionExecutor;
+import de.tum.cit.aet.hephaestus.context.actions.scm.feedback.GraphQlWrite;
+import de.tum.cit.aet.hephaestus.context.actions.spi.InlineCommentWriter;
+import de.tum.cit.aet.hephaestus.context.actions.spi.OutboundEgressGateway;
+import de.tum.cit.aet.hephaestus.context.actions.spi.SummaryCommentWriter;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.EgressExempt;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests;
@@ -33,8 +33,8 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubR
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.client.GitHubAppCalls;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.client.GitHubUserTokens;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabCalls;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.client.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.credential.GitLabTokenRotationClient;
-import de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.webhooks.ingress.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailAdapter;
 import jakarta.mail.Transport;
@@ -58,7 +58,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
 
     /** Package-private, so named here by its fully qualified name. */
     private static final String GITLAB_NOTES_API =
-            "de.tum.cit.aet.hephaestus.context.integrations.gitlab.commands.feedback.GitLabNotesApi";
+            "de.tum.cit.aet.hephaestus.context.integrations.gitlab.actions.feedback.GitLabNotesApi";
 
     /** Package-private, like the notes API. */
     private static final DescribedPredicate<JavaMethodCall> ASKS = DescribedPredicate.describe(

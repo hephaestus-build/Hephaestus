@@ -43,7 +43,12 @@ public interface GitHubCalls extends RepositoryLimits {
      * As {@link #ofWorkspace(long)}, for the connection that the caller has read already. If that one has ended since, no
      * request leaves.
      */
-    Access ofWorkspace(long workspaceId, ConnectionFencingToken connection);
+    default Access ofWorkspace(long workspaceId, ConnectionFencingToken connection) {
+        return ofWorkspace(workspaceId, connection, ConnectionPurpose.WORK);
+    }
+
+    /** As {@link #ofWorkspace(long, ConnectionFencingToken)}, retaining this purpose on each attempt. */
+    Access ofWorkspace(long workspaceId, ConnectionFencingToken connection, ConnectionPurpose purpose);
 
     /**
      * As {@link #ofWorkspace(long, ConnectionFencingToken)}, for the check after a restore. What GitHub says about the

@@ -156,7 +156,7 @@ class PracticeCatalogReadCostIntegrationTest extends AbstractWorkspaceIntegratio
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "first-without-creator",
-                new PracticeKind("change"),
+                new PracticeKind("pull_request"),
                 DefinitionTestFixtures.definition(),
                 null,
                 10,
@@ -205,7 +205,7 @@ class PracticeCatalogReadCostIntegrationTest extends AbstractWorkspaceIntegratio
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 owner.getId(),
                 "catalog-practice-" + index,
-                new PracticeKind("change"),
+                new PracticeKind("pull_request"),
                 DefinitionTestFixtures.definition(),
                 null,
                 index,

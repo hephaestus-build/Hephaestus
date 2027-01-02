@@ -6,17 +6,21 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackState;
 import jakarta.persistence.LockModeType;
+import jakarta.persistence.QueryHint;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
+import org.hibernate.jpa.HibernateHints;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -92,6 +96,21 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID> {
         WHERE f.workspace_id = :workspaceId AND b.check_id = ANY(CAST(:checkIds AS uuid[]))
         """, nativeQuery = true)
     List<UUID> idsBasedOn(@Param("workspaceId") long workspaceId, @Param("checkIds") UUID[] checkIds);
+
+    interface Words {
+        UUID getFeedbackId();
+
+        String getWords();
+    }
+
+    /** Each text that Hephaestus wrote to somebody. Two fields do not make one quotation. */
+    @Query(value = """
+        SELECT id AS "feedbackId", body AS "words" FROM feedback WHERE workspace_id = :workspaceId AND body IS NOT NULL
+        UNION ALL
+        SELECT feedback_id, body FROM feedback_copy WHERE workspace_id = :workspaceId AND body IS NOT NULL
+        """, nativeQuery = true)
+    @QueryHints(@QueryHint(name = HibernateHints.HINT_FETCH_SIZE, value = "256"))
+    Stream<Words> words(@Param("workspaceId") long workspaceId);
 
     @Query(value = "SELECT id FROM feedback WHERE workspace_id = :workspaceId ORDER BY id", nativeQuery = true)
     List<UUID> idsOfWorkspace(@Param("workspaceId") long workspaceId);

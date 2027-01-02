@@ -6,8 +6,8 @@ import {
 	type UntrustedMarkdownImage,
 } from "@/components/patterns/content/UntrustedMarkdown";
 
-import { guideFigure } from "./practice-svg";
-import { PRACTICE_VISUAL_WIDTH, PracticeVisual } from "./PracticeVisual";
+import { guideFigure } from "@/domain/learning/practice-svg";
+import { PRACTICE_VISUAL_WIDTH, PracticeVisual } from "@/domain/learning/PracticeVisual";
 
 export interface PracticeGuideMarkdownProps {
 	/** The guide: its Markdown and the SVG figures the Markdown shows by name. */

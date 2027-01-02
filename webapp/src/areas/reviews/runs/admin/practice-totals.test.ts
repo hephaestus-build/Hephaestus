@@ -1,7 +1,6 @@
 import { assert, describe, expect, it } from "vitest";
 
-import { overviewFeedbackSlots } from "./feedback-outcomes";
-import { practiceReviewOverview } from "./overview-fixtures";
+import { practiceReviewOverview } from "@/mocks/fixtures/review-overview";
 import { feedbackComposed, practiceTotals, practiceTotalsNotes } from "./practice-totals";
 import { resultSlots, slotsTotal } from "./review-outcomes";
 
@@ -19,11 +18,7 @@ function tileFigures() {
 	};
 }
 
-const deliveredTile = () =>
-	figure(
-		overviewFeedbackSlots(practiceReviewOverview.feedback).find((slot) => slot.key === "DELIVERED")
-			?.count ?? -1,
-	);
+const deliveredTile = () => figure(practiceReviewOverview.feedback.delivered);
 
 describe("practiceTotals", () => {
 	it("pins the totals row to the figures of the tiles", () => {

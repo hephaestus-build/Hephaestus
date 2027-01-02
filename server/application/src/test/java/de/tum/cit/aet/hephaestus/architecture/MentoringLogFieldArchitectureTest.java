@@ -20,15 +20,17 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
-import de.tum.cit.aet.hephaestus.mentoring.sessions.relationship.MentoringEventMetrics;
-import de.tum.cit.aet.hephaestus.mentoring.sessions.relationship.MentoringLog;
-import de.tum.cit.aet.hephaestus.mentoring.sessions.relationship.MentoringLogEvent;
-import de.tum.cit.aet.hephaestus.mentoring.sessions.relationship.MentoringLogField;
-import de.tum.cit.aet.hephaestus.mentoring.sessions.relationship.MentoringTrace;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationMeters;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.telemetry.MentoringEventMetrics;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.telemetry.MentoringLog;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.telemetry.MentoringLogEvent;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.telemetry.MentoringLogField;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.telemetry.MentoringTrace;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.tracing.Tracer;
+import java.time.Duration;
 import java.util.Formatter;
 import java.util.ResourceBundle;
 import java.util.Set;
@@ -74,7 +76,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                     BASE_PACKAGE + ".platform.privacy.spi",
                     BASE_PACKAGE + ".ai.usage.contract",
                     BASE_PACKAGE + ".ai.models.spi",
-                    BASE_PACKAGE + ".context.commands.spi",
+                    BASE_PACKAGE + ".context.actions.spi",
                     BASE_PACKAGE + ".learning.spi",
                     BASE_PACKAGE + ".reviews.[checks|findings|runs|triggers|workflows].spi",
                     BASE_PACKAGE + ".context.entities.items.contract",
@@ -157,6 +159,12 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode",
             "de.tum.cit.aet.hephaestus.learning.contract.FeedbackModeQuery",
             "de.tum.cit.aet.hephaestus.learning.contract.FeedbackPlaces",
+            // The entrance of Learning, where a goal gets the name and the state of its outcome. None of them logs.
+            "de.tum.cit.aet.hephaestus.learning.LearningEntries",
+            "de.tum.cit.aet.hephaestus.learning.LearningEntries$Entry",
+            "de.tum.cit.aet.hephaestus.learning.LearningEntries$OutcomeName",
+            "de.tum.cit.aet.hephaestus.learning.LearningState",
+            "de.tum.cit.aet.hephaestus.learning.LearningType",
             // The question of a shared session for one review. It carries ids and a reason, and no result.
             "de.tum.cit.aet.hephaestus.reviews.disputes.contract.AnotherLook",
             "de.tum.cit.aet.hephaestus.reviews.disputes.contract.AnotherLook$Answer",
@@ -189,17 +197,17 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationAddress",
             "de.tum.cit.aet.hephaestus.platform.web.StorableText",
             "de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic",
-            "de.tum.cit.aet.hephaestus.context.commands.action.ActionKind",
-            "de.tum.cit.aet.hephaestus.context.commands.action.ActionRequest",
-            "de.tum.cit.aet.hephaestus.context.commands.action.ActionRequest$Options",
-            "de.tum.cit.aet.hephaestus.context.commands.action.ActionRevisions",
-            "de.tum.cit.aet.hephaestus.context.commands.action.ActionState",
-            "de.tum.cit.aet.hephaestus.context.commands.action.ActionStopReason",
-            "de.tum.cit.aet.hephaestus.context.commands.action.AgentActions",
-            "de.tum.cit.aet.hephaestus.context.commands.action.DeliveryKeys",
-            "de.tum.cit.aet.hephaestus.context.commands.action.DeliveryKeys$Kind",
-            "de.tum.cit.aet.hephaestus.context.commands.action.LaneAction",
-            "de.tum.cit.aet.hephaestus.context.commands.action.RestoreScope$SourceTime",
+            "de.tum.cit.aet.hephaestus.context.actions.outbox.ActionKind",
+            "de.tum.cit.aet.hephaestus.context.actions.outbox.ActionRequest",
+            "de.tum.cit.aet.hephaestus.context.actions.outbox.ActionRequest$Options",
+            "de.tum.cit.aet.hephaestus.context.actions.outbox.ActionRevisions",
+            "de.tum.cit.aet.hephaestus.context.actions.outbox.ActionState",
+            "de.tum.cit.aet.hephaestus.context.actions.outbox.ActionStopReason",
+            "de.tum.cit.aet.hephaestus.context.actions.outbox.AgentActions",
+            "de.tum.cit.aet.hephaestus.context.actions.outbox.DeliveryKeys",
+            "de.tum.cit.aet.hephaestus.context.actions.outbox.DeliveryKeys$Kind",
+            "de.tum.cit.aet.hephaestus.context.actions.outbox.LaneAction",
+            "de.tum.cit.aet.hephaestus.context.actions.outbox.RestoreScope$SourceTime",
             "de.tum.cit.aet.hephaestus.accounts.account.access.RateLimitExempt",
             "de.tum.cit.aet.hephaestus.accounts.account.access.RequiresRecentSignIn",
             "de.tum.cit.aet.hephaestus.accounts.account.access.RequiresRecentSignIn$When",
@@ -212,7 +220,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.accounts.account.domain.AiChoice",
             "de.tum.cit.aet.hephaestus.platform.web.errors.MentoringProblems",
             // A personal reply goes out through the connection of the tool. None of these logs or counts.
-            "de.tum.cit.aet.hephaestus.context.commands.egress.OutboundEgressGuard",
+            "de.tum.cit.aet.hephaestus.context.actions.egress.OutboundEgressGuard",
             "de.tum.cit.aet.hephaestus.ai.providers.runtime.SessionWaits",
             "de.tum.cit.aet.hephaestus.ai.providers.runtime.SessionWaits$BudgetChanged",
             "de.tum.cit.aet.hephaestus.ai.providers.runtime.SessionWaits$Changed",
@@ -340,7 +348,73 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole",
             "de.tum.cit.aet.hephaestus.platform.security.SystemSecrets",
             "de.tum.cit.aet.hephaestus.platform.web.LabelDTO",
-            "de.tum.cit.aet.hephaestus.platform.web.MentoringCopy");
+            "de.tum.cit.aet.hephaestus.platform.web.MentoringCopy",
+            // What the app shows of the work, the feedback and the practices of one person: DTOs, references and reads.
+            "de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference",
+            "de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference$Visible",
+            "de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef",
+            "de.tum.cit.aet.hephaestus.context.queries.AdmittedWorkItemDTO",
+            "de.tum.cit.aet.hephaestus.context.queries.AdmittedWorkService",
+            "de.tum.cit.aet.hephaestus.context.queries.ItemRefDTO",
+            "de.tum.cit.aet.hephaestus.context.queries.VisibleWork",
+            "de.tum.cit.aet.hephaestus.learning.contract.Practices",
+            "de.tum.cit.aet.hephaestus.learning.contract.VersionFacts",
+            "de.tum.cit.aet.hephaestus.learning.material.contract.LearningEntries$CompetencyName",
+            "de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.DeliveredFeedback",
+            "de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.DeliveredFeedback$OnWork",
+            "de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.RestingComment",
+            "de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.DeliveredFeedbackPracticeDTO",
+            "de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.DeliveredWorkFeedbackCopyDTO",
+            "de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.DeliveredWorkFeedbackDTO",
+            "de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.DeliveredWorkFeedbackItemDTO",
+            "de.tum.cit.aet.hephaestus.reviews.runs.ProductItemQuery",
+            "de.tum.cit.aet.hephaestus.reviews.runs.ProductReferenceQuery",
+            // Whether a conversation may start, and with which model and budget. None of these logs or counts.
+            "de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit",
+            "de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited",
+            "de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetBlockReason",
+            "de.tum.cit.aet.hephaestus.ai.budgets.run.model.RunModelBudgets",
+            "de.tum.cit.aet.hephaestus.ai.budgets.usage.LlmBudgetExhaustedException",
+            "de.tum.cit.aet.hephaestus.ai.budgets.usage.LlmBudgetNotChosenException",
+            "de.tum.cit.aet.hephaestus.ai.budgets.usage.LlmUnpricedUsageBlockedException",
+            "de.tum.cit.aet.hephaestus.ai.models.ReasoningEffort",
+            "de.tum.cit.aet.hephaestus.ai.models.run.model.AdmittedRunModel",
+            "de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelStarts",
+            "de.tum.cit.aet.hephaestus.context.connections.contract.DirectMessageAnswers",
+            "de.tum.cit.aet.hephaestus.context.connections.contract.DirectMessageAnswers$Refusal",
+            "de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop",
+            "de.tum.cit.aet.hephaestus.platform.egress.RestoreHold",
+            // The export and the erasure of the rows of one person.
+            "de.tum.cit.aet.hephaestus.platform.privacy.PersonRows",
+            "de.tum.cit.aet.hephaestus.platform.privacy.PersonRows$Functions",
+            // A live stream writes to the connection of its reader only, and closes that connection after a timeout.
+            "jakarta.servlet.http.HttpServletResponse",
+            "java.io.InterruptedIOException",
+            "java.net.SocketTimeoutException",
+            "java.net.StandardSocketOptions",
+            "java.nio.channels.SocketChannel",
+            "java.util.concurrent.ExecutionException",
+            "java.util.concurrent.FutureTask",
+            "java.util.concurrent.TimeoutException",
+            "java.util.concurrent.locks.Lock",
+            "org.apache.catalina.connector.Response",
+            "org.apache.catalina.connector.ResponseFacade",
+            "org.apache.coyote.AbstractProcessor",
+            "org.apache.coyote.Response",
+            "org.apache.tomcat.util.net.NioChannel",
+            "org.apache.tomcat.util.net.SocketEvent",
+            "org.apache.tomcat.util.net.SocketWrapperBase",
+            "org.springframework.core.task.AsyncTaskExecutor",
+            "org.springframework.http.server.ServerHttpResponse",
+            "org.springframework.security.concurrent.DelegatingSecurityContextRunnable",
+            "org.springframework.web.servlet.mvc.method.annotation.ResponseBodyEmitter",
+            "org.springframework.web.servlet.mvc.method.annotation.ResponseBodyEmitter$DataWithMediaType",
+            "org.springframework.web.servlet.mvc.method.annotation.SseEmitter",
+            "org.springframework.web.servlet.mvc.method.annotation.SseEmitter$SseEventBuilder",
+            "org.springframework.web.util.WebUtils",
+            // Bean wiring.
+            "org.springframework.beans.factory.annotation.Qualifier",
+            "org.springframework.boot.context.properties.bind.DefaultValue");
 
     /**
      * The types of an allowed package that write a caller's value to a log or a console, that start a process whose
@@ -432,7 +506,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
         var targetPackage = target.getPackageName();
         if (owner.isEquivalentTo(MentoringLog.class)) return targetPackage.startsWith("org.slf4j");
         if (owner.isEquivalentTo(MentoringTrace.class)) return targetPackage.equals("io.micrometer.tracing");
-        return owner.isEquivalentTo(MentoringEventMetrics.class)
+        return (owner.isEquivalentTo(MentoringEventMetrics.class) || owner.isEquivalentTo(ConversationMeters.class))
                 && targetPackage.equals("io.micrometer.core.instrument");
     }
 
@@ -441,10 +515,19 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                     "bind a metric outside the constructor",
                     access -> access.getOrigin() instanceof JavaMethod
                             && access.getTargetOwner().getPackageName().startsWith("io.micrometer.core.instrument")
-                            && !(access.getTargetOwner().isAssignableTo(Counter.class)
-                                    && access.getTarget() instanceof AccessTarget.MethodCallTarget method
-                                    && method.getName().equals("increment")
-                                    && method.getRawParameterTypes().isEmpty()));
+                            && !writesABoundMeter(access));
+
+    /** One more of a counter, or one duration of a timer. Both meters got their name and labels when they were bound. */
+    private static boolean writesABoundMeter(JavaAccess<?> access) {
+        if (!(access.getTarget() instanceof AccessTarget.MethodCallTarget method)) return false;
+        return (access.getTargetOwner().isAssignableTo(Counter.class)
+                        && method.getName().equals("increment")
+                        && method.getRawParameterTypes().isEmpty())
+                || (access.getTargetOwner().isAssignableTo(io.micrometer.core.instrument.Timer.class)
+                        && method.getName().equals("record")
+                        && method.getRawParameterTypes().size() == 1
+                        && method.getRawParameterTypes().getFirst().isEquivalentTo(Duration.class));
+    }
 
     /** The Mentor's own code and its adapters of the privacy SPI, which log, write and count like the rest. */
     private static final DescribedPredicate<JavaClass> OWN_CODE =
@@ -466,7 +549,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             .that(OWN_CODE)
             .should()
             .accessTargetWhere(METER_WRITE_OUTSIDE_CONSTRUCTOR)
-            .because("mentoring methods only increment counters that already have their declared labels");
+            .because("mentoring methods only write meters that already have their declared labels");
 
     @Test
     void shouldAvoidDirectWrites() {
@@ -496,6 +579,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
         checkEmitterInputs(classes.get(MentoringLog.class));
         checkEmitterInputs(classes.get(MentoringTrace.class));
         checkEmitterInputs(classes.get(MentoringEventMetrics.class));
+        checkEmitterInputs(classes.get(ConversationMeters.class), Duration.class);
     }
 
     private static void checkEmitterInputs(JavaClass emitter, Class<?>... codes) {
@@ -534,7 +618,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                         "the violation fixture",
                         type -> type.getName()
                                 .equals(
-                                        "de.tum.cit.aet.hephaestus.mentoring.sessions.relationship.MentoringTelemetryViolationFixture")));
+                                        "de.tum.cit.aet.hephaestus.mentoring.conversations.telemetry.MentoringTelemetryViolationFixture")));
         assertThat(fixture).isNotEmpty();
 
         assertThatThrownBy(() -> TYPED_TELEMETRY_ONLY.check(fixture))

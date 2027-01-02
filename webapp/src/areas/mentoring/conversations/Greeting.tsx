@@ -14,7 +14,7 @@ export interface GreetingProps {
 	 * sends. Absent where no example applies.
 	 */
 	onAsk?: (question: string) => void;
-	/** The router link to the person's learning goals. Absent where the page has no way to them. */
+	/** The router link to the person's goals. Absent where the page has no way to them. */
 	goalsLink?: ReactElement;
 	/** Whether this workspace reviews work against its practices. The welcome says so only then. */
 	practiceReviews?: boolean;
@@ -70,9 +70,9 @@ export function Greeting({ onAsk, goalsLink, practiceReviews = false }: Greeting
 					)}
 					{goalsLink !== undefined && (
 						<p className="mt-2 max-w-prose text-sm text-muted-foreground">
-							Hephaestus keeps your learning goals in mind when it answers.{" "}
+							Hephaestus keeps your goals in mind when it answers.{" "}
 							<InlineLink tone="action" size="sm" render={goalsLink}>
-								Set a learning goal
+								Set a goal
 							</InlineLink>
 						</p>
 					)}

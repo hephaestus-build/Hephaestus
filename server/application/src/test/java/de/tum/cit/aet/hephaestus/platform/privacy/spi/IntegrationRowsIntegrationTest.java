@@ -33,6 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.PermissionDeniedDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class IntegrationRowsIntegrationTest extends BaseIntegrationTest {
@@ -392,7 +393,7 @@ class IntegrationRowsIntegrationTest extends BaseIntegrationTest {
             assertThat(store.select(scope).rows()).isEmpty();
             status.setRollbackOnly();
         });
-        var unlink = new LinkedIntegrationRows(jdbc, List.of(catalog));
+        var unlink = new LinkedIntegrationRows(JdbcClient.create(jdbc), List.of(catalog));
         tx.executeWithoutResult(status -> {
             owners.ofPerson(account.getId(), List.of(new PersonIdentity(provider, subject, team)));
             assertThat(fixtureRows.queryForList("SELECT id FROM privacy_fixture.member"))

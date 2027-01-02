@@ -5,7 +5,7 @@ page_type: overview
 ---
 
 Hephaestus is an open-source AI mentor for learning through real project work.
-People can set learning goals, rehearse a conversation and discuss their project work with Hephaestus.
+People can set goals, rehearse a conversation and discuss their project work with Hephaestus.
 This guide is for people who run a Hephaestus deployment.
 Install the signed Helm chart on one Linux host or an existing Kubernetes cluster.
 Then follow [First steps](./first-steps) to set up sign-in, connect a repository, and assign a review model.
@@ -88,7 +88,7 @@ The [workflow runtime](./sandboxes) runs practice reviews and conversations in a
 
 ## Two kinds of admin
 
-- **Instance admin** — configures the instance. This includes AI providers, instance-wide settings, and the practice catalog that workspaces can adopt from.
+- **Instance admin** — configures the instance. This includes AI providers, instance-wide settings, and the catalog of [Learning](/user/manage-learning).
 - **Workspace admin** — configures one workspace. This includes its repositories, practices, members, and AI models. If the workspace uses its own AI provider, the admin can set its monthly cap.
 
 A person can be both.
@@ -103,10 +103,10 @@ A person can be both.
    [Connect Slack](./connect-slack), [Connect Outline](./connect-outline) and [Set up email](./set-up-email) cover the other integrations.
 3. [Connect an AI provider](./ai-providers) with a supported API.
 4. Optional: [set a budget for shared models](./instance-admin#usage) for each workspace.
-5. [Choose practices](./practice-catalog) for the instance to include and the workspace to adopt.
+5. [Choose the practices](/user/practices) of the workspace. It starts with the practices that Hephaestus ships.
    [Practice reviews and feedback mode](/user/practice-reviews) explains how a review runs.
-   [Manage mentoring plans](/user/mentoring-plans) explains how a workspace admin prepares, previews and publishes a plan.
-   [Mentoring plans](/user/your-mentoring-plans) explains what members see.
+   [Manage programs](/user/programs) explains how a workspace admin prepares, previews and publishes a program.
+   [Programs](/user/your-programs) explains what members see.
 6. [Publish your imprint, privacy notice and accessibility statement](./legal-pages).
    The [data-protection documentation](./dsms) has the GDPR records.
    If employees use the instance, [Works agreement](./works-agreement) has the facts and a text for an agreement.

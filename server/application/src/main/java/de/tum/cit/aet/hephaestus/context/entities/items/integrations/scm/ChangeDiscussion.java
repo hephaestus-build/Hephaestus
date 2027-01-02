@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
@@ -10,7 +9,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.PullR
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ReviewThreadContentSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmCaptureConsent;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemQueryRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredChange;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredDiscussion;
@@ -20,6 +18,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.Stored
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.PartlyWrittenItems;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewCommand;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
@@ -27,11 +26,9 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -46,22 +43,18 @@ public class ChangeDiscussion {
     private final StoredWorkReader stored;
     private final DeliveredPullRequestCommentLookup deliveries;
     private final ScmItemQueryRepository selected;
-    private final ScmItemSourceAccess access;
+    private final PartlyWrittenItems access;
     private final ScmCaptureConsent consent;
     private final ItemDescriptorRegistry descriptors;
 
     /**
      * The order of each list is the same in every server, because a reader hashes this record.
-     *
-     * @param related the items of the reviews in this record
      */
-    public record Said(
-            List<Decision> decisions, List<Inline> inline, List<Comment> general, Gaps gaps, List<Long> related) {
+    public record Said(List<Decision> decisions, List<Inline> inline, List<Comment> general, Gaps gaps) {
         public Said {
             decisions = List.copyOf(decisions);
             inline = List.copyOf(inline);
             general = List.copyOf(general);
-            related = List.copyOf(related);
         }
 
         /** The people whose words are in this record. */
@@ -75,7 +68,7 @@ public class ChangeDiscussion {
                     .toList();
         }
 
-        public static final Said NOTHING = new Said(List.of(), List.of(), List.of(), Gaps.NONE, List.of());
+        public static final Said NOTHING = new Said(List.of(), List.of(), List.of(), Gaps.NONE);
     }
 
     /**
@@ -170,7 +163,6 @@ public class ChangeDiscussion {
             ItemRef item, StoredChange change, IdentityProviderLookup.Provider provider, SourceUsePurpose purpose) {
         long changeId = change.work().id();
         var posted = deliveries.findForPullRequest(item.workspaceId(), changeId);
-        Set<Long> related = new LinkedHashSet<>();
         List<Decision> decisions = new ArrayList<>();
         List<String> decisionGaps = new ArrayList<>();
         List<String> discussionGaps = new ArrayList<>();
@@ -183,32 +175,13 @@ public class ChangeDiscussion {
         }
         if (descriptors.isSourceUsePermitted(ReviewThreadContentSource.KIND, purpose)) {
             var recent = stored.reviewsOf(changeId);
-            var admitted = admitted(
-                    item,
-                    ScmItemEvents.PULL_REQUEST_REVIEW,
-                    item.itemId(),
-                    recent.stream()
-                            .map(StoredReview::id)
-                            .flatMap(Stream::ofNullable)
-                            .toList(),
-                    purpose);
             int leftOut = 0;
-            int unchecked = 0;
             for (var review : recent.reversed()) {
                 if (posted.reviews().contains(review.nativeId()) || ReviewCommand.matches(review.body())) continue;
-                // The caller admitted the change, and a decision without an item is a part of it.
-                var target = review.id() == null ? item : admitted.get(review.id());
-                Decision value = target == null ? null : decision(review, provider);
-                if (target != null && value != null) {
-                    decisions.add(value);
-                    if (review.id() != null) related.add(target.itemId());
-                } else if (decides(review)) {
-                    if (target == null) unchecked++;
-                    else leftOut++;
-                }
+                var value = decision(review, provider);
+                if (value != null) decisions.add(value);
+                else if (decides(review)) leftOut++;
             }
-            if (unchecked > 0)
-                decisionGaps.add(plural(unchecked, "review") + " that Hephaestus could not check for permission");
             if (leftOut > 0) decisionGaps.add(withheld(leftOut, "review"));
         }
         List<Inline> discussion = new ArrayList<>();
@@ -270,7 +243,7 @@ public class ChangeDiscussion {
             if (leftOut > 0) discussionGaps.add(withheld(leftOut, "comment"));
             general = List.copyOf(messages);
         }
-        return new Said(decisions, discussion, general, new Gaps(decisionGaps, discussionGaps), List.copyOf(related));
+        return new Said(decisions, discussion, general, new Gaps(decisionGaps, discussionGaps));
     }
 
     /** A person who declined, whose words were erased or whom the provider no longer names: the count tells no more. */

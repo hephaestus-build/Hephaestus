@@ -4,10 +4,6 @@ export function practiceCatalogStructureScope(workspaceSlug: string) {
 	return { id: `practice-catalog:${workspaceSlug}:structure` };
 }
 
-export function byPosition<T extends { position: number; name: string }>(a: T, b: T) {
-	return a.position - b.position || a.name.localeCompare(b.name);
-}
-
 export function applyPositions<T extends { position: number; slug: string }>(
 	items: T[],
 	orderedSlugs: string[],

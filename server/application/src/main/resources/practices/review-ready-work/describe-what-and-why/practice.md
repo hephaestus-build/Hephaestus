@@ -1,7 +1,7 @@
 ---
 format: hephaestus.practice/1
 name: Describe what changed and why
-kind: change
+kind: pull_request
 group: review-ready-work
 reviewOn:
   events:

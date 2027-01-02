@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.context.commands.spi.CopyReceipt;
+import de.tum.cit.aet.hephaestus.context.actions.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.context.connections.contract.Connections;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.metrics.FeedbackMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;

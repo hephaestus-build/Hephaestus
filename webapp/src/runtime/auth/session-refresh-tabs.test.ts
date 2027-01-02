@@ -4,18 +4,27 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { deferred } from "@/test/async";
 
-const { refreshMock } = vi.hoisted(() => ({ refreshMock: vi.fn() }));
-vi.mock("@/api/sdk.gen", () => ({ refresh: refreshMock }));
+import type { SessionRequests } from "./session-requests";
+
+const refreshMock = vi.fn<SessionRequests["renew"]>();
 
 const rotated = { response: new Response(null, { status: 204 }) };
 
 // Separate module instances model the separate JavaScript heaps of browser tabs.
+async function tab() {
+	vi.resetModules();
+	const { installSessionRequests } = await import("./session-requests");
+	installSessionRequests({
+		identityKey: vi.fn(),
+		readIdentity: vi.fn(),
+		signOut: vi.fn(),
+		renew: refreshMock,
+	});
+	return import("./session-refresh");
+}
+
 async function tabs() {
-	vi.resetModules();
-	const first = await import("./session-refresh");
-	vi.resetModules();
-	const second = await import("./session-refresh");
-	return [first, second] as const;
+	return [await tab(), await tab()] as const;
 }
 
 describe("refresh across tabs", () => {

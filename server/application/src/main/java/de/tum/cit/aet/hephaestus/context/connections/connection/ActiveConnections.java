@@ -32,16 +32,9 @@ public interface ActiveConnections {
     /** The named source while it is active in this workspace. */
     Optional<ActiveConnection> findActive(long workspaceId, long connectionId);
 
-    /** Whether the provider suspends the access of the active connection. The rest of the workspace goes on. */
-    default boolean providerSuspended(long workspaceId) {
-        return findActive(workspaceId)
-                .filter(source -> source.has(ConnectionProblemType.PROVIDER_SUSPENDED))
-                .isPresent();
-    }
-
     /**
      * The active connection if this server may ask its provider for the workspace now. Empty also when the workspace is
-     * suspended or purged, or when the provider suspends the access. It reads no credential.
+     * suspended or purged, or when the connection is paused. It reads no credential.
      */
     Optional<ActiveConnection> findForRequests(long workspaceId);
 
@@ -69,16 +62,19 @@ public interface ActiveConnections {
 
         /** The named import only. A refusal of a different credential cannot pause it. */
         MessageUse findUse(long workspaceId, long connectionId);
+
+        /** Whether an admin holds the connection to the team, so a message to it waits. */
+        boolean paused(long workspaceId);
     }
 
     /**
      * @param team the connected team; null while nothing may use its messages: no team is connected, the workspace is not
-     *     active, or the provider refuses the token
-     * @param tokenRefused whether the provider refuses the token without saying that the connection ended. A later answer
-     *     of the provider can allow the use again, so a caller that can wait does not treat the messages as gone
+     *     active, an admin holds the connection, or the provider refuses the token
+     * @param waits whether an admin holds the connection, or the provider refuses the token without saying that the
+     *     connection ended. The use can be allowed again, so a caller that can wait does not treat the messages as gone
      */
     @NamedInterface(name = "connection", propagate = false)
-    record MessageUse(@Nullable MessageTeam team, boolean tokenRefused) {
+    record MessageUse(@Nullable MessageTeam team, boolean waits) {
         /** The team whose stored messages may be used now. */
         public Optional<MessageTeam> allowed() {
             return Optional.ofNullable(team);

@@ -1,16 +1,16 @@
 package de.tum.cit.aet.hephaestus.context.integrations.slack.access.channel;
 
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionAdapter;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionAttempt;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionCheck;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionEnded;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionKind;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionRef;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionResult;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionStopReason;
-import de.tum.cit.aet.hephaestus.context.commands.action.CheckResult;
-import de.tum.cit.aet.hephaestus.context.commands.action.InactiveWorkspace;
-import de.tum.cit.aet.hephaestus.context.commands.action.SlackRefusal;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionAttempt;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionCheck;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionEnded;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionKind;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionRef;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionResult;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionStopReason;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.CheckResult;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.InactiveWorkspace;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.SlackRefusal;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ToolActionAdapter;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.context.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
@@ -37,7 +37,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class SlackJoinAdapter implements ActionAdapter {
+class SlackJoinAdapter implements ToolActionAdapter {
     private static final Duration REREAD = Duration.ofMinutes(1);
 
     private static final Duration UNTIL_RESUME = Duration.ofMinutes(5);
@@ -108,6 +108,11 @@ class SlackJoinAdapter implements ActionAdapter {
     @Override
     public @Nullable ActionStopReason switchedOff(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
         return null;
+    }
+
+    @Override
+    public boolean toolPaused(@Nullable Long workspaceId, JsonNode payload) {
+        return connections.paused(Objects.requireNonNull(workspaceId));
     }
 
     /** The end of a join changes no channel. The next sync reads the membership. */

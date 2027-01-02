@@ -1,5 +1,6 @@
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
+import { checkFeedback } from "@/app/review-feedback-example";
 import { CHECK_WORDS_UNAVAILABLE } from "@/domain/reviews/check-words";
 import { gitlabMergeRequest } from "@/mocks/fixtures/review-items";
 
@@ -26,11 +27,9 @@ import { levelsOpenedBy } from "@/test/detail-stack";
 import { precedes } from "@/test/dom";
 
 import { checkDetail, reviewCheckDetail } from "@/mocks/fixtures/review-records";
-import { CheckFeedbackList } from "./CheckFeedbackList";
+import { forgetFolds } from "@/stories/section-folds";
 import { CheckLevel, type CheckLevelProps } from "./CheckLevel";
-import { forgetLevelFolds } from "./level-folds";
-import { SHEET_SECTIONS } from "./RecordSheet";
-import { checkLevel } from "./review-levels";
+import { checkLevel } from "./record-levels";
 
 const ready = (check: ReviewCheckDetail) => ({ status: "ready" as const, check });
 
@@ -104,7 +103,7 @@ const meta = preview.meta({
 		path: { behind: [{ label: "Reviews", depth: 0 }], onClose: fn() },
 		check: ready(reviewCheckDetail),
 		marks: markActions,
-		renderFeedback: (feedback) => <CheckFeedbackList feedback={feedback} />,
+		...checkFeedback,
 	},
 	argTypes: { path: { control: false } },
 	render: (args) => (
@@ -114,8 +113,8 @@ const meta = preview.meta({
 	),
 	// A fold is kept in this browser, so every story starts with the default folds.
 	beforeEach: () => {
-		forgetLevelFolds("check");
-		return () => forgetLevelFolds("check");
+		forgetFolds("check-level:");
+		return () => forgetFolds("check-level:");
 	},
 });
 
@@ -151,12 +150,7 @@ export const Default = meta.story({
 		}
 		await expect(
 			panel.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent),
-		).toStrictEqual([
-			SHEET_SECTIONS.details,
-			SHEET_SECTIONS.what,
-			SHEET_SECTIONS.state,
-			SHEET_SECTIONS.technical,
-		]);
+		).toStrictEqual(["Details", "What it is", "State and history", "Technical"]);
 		panel.getByRole("heading", { name: "Why this check", level: 4 });
 		// The admin reads the same words the developer does, with the same AI label.
 		await expect(panel.getByText(WRITTEN_BY_HEPHAESTUS)).toBeVisible();

@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.reviews.checks.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.OpenQuestion;
 import de.tum.cit.aet.hephaestus.reviews.findings.CheckProofMapper;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -77,8 +78,8 @@ class QuotedEvidenceTest extends BaseUnitTest {
         }
 
         @Override
-        public @Nullable String link(@Nullable Long itemId) {
-            return null;
+        public Map<Long, String> links(Collection<Long> items) {
+            return Map.of();
         }
     }
 

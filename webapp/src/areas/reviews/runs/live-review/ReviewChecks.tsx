@@ -1,9 +1,5 @@
 import { cn } from "cn";
-import {
-	definitionFor,
-	statusToneClass,
-	type StatusDef,
-} from "@/components/patterns/status/status-def";
+import { statusToneClass } from "@/components/patterns/status/status-def";
 import { Button } from "@/components/ui/button";
 import {
 	Table,
@@ -13,22 +9,9 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
-import { OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
-import {
-	isOpen,
-	practiceRows,
-	type Check,
-	type LiveReviewData,
-	type Selection,
-} from "./live-review";
-import { NOT_REVIEWED_DEF, STEP_STATE_DEFS } from "./live-review-defs";
-
-export function checkDef(check: Check): StatusDef {
-	if (check.outcome !== undefined) {
-		return definitionFor(OUTCOME_DEFS, check.outcome);
-	}
-	return isOpen(check.state) ? definitionFor(STEP_STATE_DEFS, check.state) : NOT_REVIEWED_DEF;
-}
+import type { LiveReviewData, Selection } from "./live-review";
+import { checkDef } from "./live-review-defs";
+import { practiceRows } from "./review-tally";
 
 export interface ReviewChecksProps {
 	review: Pick<LiveReviewData, "runs" | "checks">;

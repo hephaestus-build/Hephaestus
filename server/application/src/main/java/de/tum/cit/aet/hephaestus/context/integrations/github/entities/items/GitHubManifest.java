@@ -1,6 +1,21 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items;
 
+import static de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind.GITHUB_DISCUSSION;
+import static de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind.GITHUB_ISSUE;
+import static de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind.GITHUB_PROJECT;
+import static de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind.GITHUB_PULL_REQUEST;
+import static de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind.GITHUB_REPOSITORY;
+
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventUse;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent.Person;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Declared;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Help;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Kind;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Location;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Words;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmManifest;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.workurl.ReviewedWorkUrls;
@@ -8,11 +23,10 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.workurl.Revie
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.workurl.ReviewedWorkUrls.WorkAddress;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ActivityWord;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PlaceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceOperationManifest;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkType;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.planning.GitHubPlanning;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -26,6 +40,187 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class GitHubManifest implements ScmManifest, SourceOperationManifest {
+    private static final Map<EventType, EventUse> PULL_REQUEST_EVENTS = Map.ofEntries(
+            Map.entry(EventType.OPENED, EventUse.once("Opened")),
+            Map.entry(EventType.READY_FOR_REVIEW, EventUse.once("Marked ready for review")),
+            Map.entry(EventType.NEW_VERSION, EventUse.once("New commits pushed")),
+            Map.entry(EventType.CI_COMPLETED, EventUse.repeats("Checks finished")),
+            Map.entry(EventType.UNKNOWN_CHANGE, EventUse.once("Version changed, fields unknown")),
+            Map.entry(EventType.EDITED, EventUse.once("Title or description edited")),
+            Map.entry(EventType.REVIEW_REQUESTED, EventUse.repeats("Review requested")),
+            Map.entry(EventType.REQUEST_REMOVED, EventUse.repeats("Review request removed")),
+            Map.entry(EventType.REVIEW_SUBMITTED, EventUse.repeats("Review submitted")),
+            Map.entry(EventType.MERGED, EventUse.once("Merged")),
+            Map.entry(EventType.CLOSED, EventUse.once("Closed without merging")));
+    private static final Map<EventType, EventUse> ISSUE_EVENTS = Map.of(
+            EventType.OPENED, EventUse.once("Opened"),
+            EventType.NEW_VERSION, EventUse.once("Details changed"),
+            EventType.CLOSED, EventUse.once("Closed"),
+            EventType.REMOVED, EventUse.once("Deleted"));
+    private static final Set<String> CHANGE_ROLES = Set.of(
+            Person.AUTHOR,
+            Person.ASSIGNEE,
+            Person.REQUESTED_REVIEWER,
+            Person.REVIEWER,
+            Person.APPROVER,
+            Person.MERGED_BY,
+            Person.CLOSED_BY);
+    private static final Set<String> ISSUE_ROLES = Set.of(Person.AUTHOR, Person.ASSIGNEE, Person.CLOSED_BY);
+    private static final Declared FILE = new Declared(
+            "One file at the head commit, by its path. Search the files to find one.",
+            Set.of(Location.Form.LINES, Location.Form.TEXT),
+            false,
+            false);
+    private static final Declared CHANGED_FILE = new Declared(
+            "One changed file with its patch from base to head, by its path. An empty search lists the changed files.",
+            Set.of(Location.Form.LINES, Location.Form.TEXT),
+            false,
+            false);
+    static final Map<String, Kind> KINDS = Map.of(
+            GITHUB_DISCUSSION,
+                    new Kind(
+                            "discussion",
+                            new Words("discussion", "discussions"),
+                            new Help(
+                                    "Read the opening post, then the replies and the chosen answer.",
+                                    "Find a discussion by title, URL, number or words in the thread."),
+                            Map.of(
+                                    PartType.TEXT,
+                                            Declared.text("Opening post").own().written(),
+                                    PartType.COMMENT,
+                                            Declared.text("Comments and their replies")
+                                                    .own()
+                                                    .written()),
+                            Map.of(
+                                    "contained_in",
+                                    "The repository of this discussion",
+                                    "mentions",
+                                    "Work linked in the discussion"),
+                            Map.of(),
+                            Set.of(Person.AUTHOR, Person.ANSWER_CHOSEN_BY),
+                            List.of()),
+            GITHUB_PROJECT,
+                    new Kind(
+                            "project",
+                            new Words("project", "projects"),
+                            new Help(
+                                    "Check the plan and its status updates. Open each member separately.",
+                                    "Find a public organization Project by name, number or words in the plan.",
+                                    List.of("Project views", "Membership values")),
+                            Map.of(
+                                    PartType.TEXT,
+                                            Declared.text("Description and readme")
+                                                    .own()
+                                                    .written(),
+                                    GitHubPlanning.STATUS,
+                                            Declared.text("Status updates and dates")
+                                                    .own()
+                                                    .written(),
+                                    GitHubPlanning.VIEW,
+                                            Declared.text(
+                                                            "Open a linked Project view by number to read its layout and filter")
+                                                    .own()),
+                            Map.of(
+                                    "planned_in",
+                                    "Issues and pull requests in this Project",
+                                    "mentions",
+                                    "Work linked in the plan"),
+                            Map.of(),
+                            Set.of(Person.AUTHOR),
+                            List.of()),
+            GITHUB_PULL_REQUEST,
+                    new Kind(
+                            "pull_request",
+                            new Words("pull request", "pull requests"),
+                            new Help(
+                                    "Open the pull request for its title and state, its text, or search the changed files.",
+                                    "Search by title, repository or #number.",
+                                    List.of("Comments", "Reviews", "Commits", "Files", "Checks")),
+                            Map.of(
+                                    PartType.TEXT,
+                                    Declared.text("The description").own(),
+                                    PartType.CHANGED_FILE,
+                                    CHANGED_FILE,
+                                    PartType.COMMIT,
+                                    Declared.text(
+                                            "One commit from base to head, by its SHA. Its field patch has the lines that it changed. Name the field to read it"),
+                                    PartType.FILE,
+                                    FILE,
+                                    PartType.CI_JOB,
+                                    Declared.text(
+                                                    "One check run or status of the head commit. The answer for all of them has the merge decision")
+                                            .own(),
+                                    PartType.REVIEW,
+                                    Declared.text("One submitted review with its decision, in submission order")
+                                            .own()
+                                            .written(),
+                                    PartType.COMMENT,
+                                    Declared.text("One comment. Its key starts with issue: or review:")
+                                            .own()
+                                            .written(),
+                                    PartType.THREAD,
+                                    new Declared(
+                                            "One thread of comments on a file of the change, with its state and who opened it. Its comments name its key",
+                                            Set.of(),
+                                            true,
+                                            true)),
+                            Map.of(
+                                    "contained_in",
+                                    "The repository of this pull request",
+                                    "closes",
+                                    "Issues this pull request closes",
+                                    "mentions",
+                                    "Follow references in the title and description",
+                                    "planned_in",
+                                    "Projects that include this work"),
+                            PULL_REQUEST_EVENTS,
+                            Set.of(EventType.REOPENED, EventType.COMMENT_ADDED, EventType.COMMENT_EDITED),
+                            CHANGE_ROLES,
+                            ScmManifest.changeStates("Checks failed")),
+            GITHUB_ISSUE,
+                    new Kind(
+                            "issue",
+                            new Words("issue", "issues"),
+                            new Help(
+                                    "Open the issue or follow its closing pull requests.",
+                                    "Search by title, repository or #number.",
+                                    List.of("Comments")),
+                            Map.of(
+                                    PartType.TEXT,
+                                    Declared.text("The description"),
+                                    PartType.COMMENT,
+                                    Declared.text("One issue comment").own().written()),
+                            Map.of(
+                                    "contained_in",
+                                    "The repository of this issue",
+                                    "closes",
+                                    "Pull requests that close this issue",
+                                    "parent",
+                                    "Parent issue or child issues",
+                                    "blocks",
+                                    "Issues this issue blocks or depends on",
+                                    "related",
+                                    "Related issues",
+                                    "duplicate",
+                                    "Original issue or its duplicates",
+                                    "mentions",
+                                    "Follow references in the title and description",
+                                    "planned_in",
+                                    "Projects that include this work"),
+                            ISSUE_EVENTS,
+                            Set.of(EventType.COMMENT_ADDED, EventType.COMMENT_EDITED),
+                            ISSUE_ROLES,
+                            ScmManifest.issueStates()),
+            // The repository has fields and no part. Its files are parts of a pull request.
+            GITHUB_REPOSITORY,
+                    new Kind(
+                            "repository",
+                            new Words("repository", "repositories"),
+                            new Help(
+                                    "Open the repository for its name and for facts about its recent issues, pull requests and merges. A fact that is absent is not known.",
+                                    "A repository is not searched."),
+                            Map.of(),
+                            Map.of()));
     private Supplier<Optional<Reader>> operations = Optional::empty;
 
     // Jobs have no reader. On the server, GitHubSourceReader needs ScmItemService, whose ScmItemAccess
@@ -53,7 +248,6 @@ public class GitHubManifest implements ScmManifest, SourceOperationManifest {
             "/",
             "pull",
             Pattern.compile("(issuecomment-|discussion_r|pullrequestreview-)[1-9][0-9]*"),
-            Pattern.compile("pullrequestreview-[1-9][0-9]{0,18}"),
             GitHubManifest::workAddress);
 
     @Override
@@ -133,7 +327,7 @@ public class GitHubManifest implements ScmManifest, SourceOperationManifest {
         return List.of(
                 new PlaceKind(
                         "ORGANIZATION",
-                        new ItemDescriptor.Words("organization", "organizations"),
+                        new Words("organization", "organizations"),
                         Set.of(),
                         List.of(new PlaceKind.Role("ADMIN", "Owner"), new PlaceKind.Role("MEMBER", "Member"))),
                 new PlaceKind(
@@ -145,7 +339,7 @@ public class GitHubManifest implements ScmManifest, SourceOperationManifest {
                                 new PlaceKind.Role("MEMBER", "Member"))),
                 new PlaceKind(
                         "REPOSITORY",
-                        new ItemDescriptor.Words("repository", "repositories"),
+                        new Words("repository", "repositories"),
                         Set.of("ORGANIZATION"),
                         List.of(
                                 new PlaceKind.Role("READ", "Read"),
@@ -158,57 +352,25 @@ public class GitHubManifest implements ScmManifest, SourceOperationManifest {
     }
 
     @Override
-    public List<WorkType> workTypes() {
-        return List.of(
-                new WorkType("pull_request", ScmItemEvents.PULL_REQUEST, ScmManifest.changeStatuses("Checks failed")),
-                ScmManifest.issues(ScmItemEvents.ISSUE),
-                new WorkType("pull_request_review", ScmItemEvents.PULL_REQUEST_REVIEW),
-                new WorkType("repository", ScmItemEvents.REPOSITORY));
+    public Map<String, Kind> kinds() {
+        return KINDS;
+    }
+
+    @Override
+    public List<ItemKind> listed() {
+        return List.of(ScmItemEvents.PULL_REQUEST, ScmItemEvents.ISSUE, ScmItemEvents.REPOSITORY);
     }
 
     @Override
     public List<ActivityWord> activityWords() {
         return ScmManifest.activityWords(
-                ScmItemEvents.PULL_REQUEST,
-                ScmItemEvents.ISSUE,
-                new ItemDescriptor.Words("pull request", "pull requests"));
-    }
-
-    @Override
-    public ItemDescriptor.Words nameFor(ItemDescriptor descriptor) {
-        if (descriptor.kind().equals(ScmItemEvents.PULL_REQUEST))
-            return new ItemDescriptor.Words("pull request", "pull requests");
-        if (descriptor.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW))
-            return new ItemDescriptor.Words("pull request review", "pull request reviews");
-        return ScmManifest.super.nameFor(descriptor);
+                ScmItemEvents.PULL_REQUEST, ScmItemEvents.ISSUE, new Words("pull request", "pull requests"));
     }
 
     @Override
     public ReviewContribution reviewContribution() {
         return new ReviewContribution(
-                Set.of(
-                        ScmItemEvents.PULL_REQUEST,
-                        ScmItemEvents.PULL_REQUEST_REVIEW,
-                        ScmItemEvents.ISSUE,
-                        ScmItemEvents.REPOSITORY),
-                Set.of(
-                        ScmItemEvents.PULL_REQUEST_OPENED,
-                        ScmItemEvents.PULL_REQUEST_READY,
-                        ScmItemEvents.PULL_REQUEST_SYNCHRONIZED,
-                        ScmItemEvents.PULL_REQUEST_CHECKS_COMPLETED,
-                        ScmItemEvents.PULL_REQUEST_CHANGED,
-                        ScmItemEvents.PULL_REQUEST_EDITED,
-                        ScmItemEvents.PULL_REQUEST_LINKED_ISSUE_UPDATED,
-                        ScmItemEvents.PULL_REQUEST_MERGED,
-                        ScmItemEvents.PULL_REQUEST_CLOSED,
-                        ScmItemEvents.ISSUE_OPENED,
-                        ScmItemEvents.ISSUE_UPDATED,
-                        ScmItemEvents.ISSUE_CLOSED,
-                        ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED),
-                Map.of(
-                        ScmItemEvents.PULL_REQUEST,
-                        Set.of(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE),
-                        ScmItemEvents.PULL_REQUEST_REVIEW,
-                        Set.of(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE)));
+                Set.of(ScmItemEvents.PULL_REQUEST, ScmItemEvents.ISSUE, ScmItemEvents.REPOSITORY),
+                Map.of(ScmItemEvents.PULL_REQUEST, Set.of(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE)));
     }
 }

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncTarget;
 import java.time.Instant;
 import java.util.List;
 import org.jspecify.annotations.Nullable;

@@ -115,7 +115,7 @@ class PracticeWorkspacePurgeContributorIntegrationTest extends AbstractWorkspace
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace,
                 "purge-practice",
-                new PracticeKind("change"),
+                new PracticeKind("pull_request"),
                 DefinitionTestFixtures.definition(),
                 group.getId(),
                 0,
@@ -127,13 +127,13 @@ class PracticeWorkspacePurgeContributorIntegrationTest extends AbstractWorkspace
         versions.create(new PracticeVersionService.NewPractice(
                 workspace,
                 "purge-draft",
-                new PracticeKind("change"),
+                new PracticeKind("pull_request"),
                 DefinitionTestFixtures.definition(),
                 null,
                 1,
                 null,
                 PracticeState.DRAFT,
-                null));
+                false));
         return workspace;
     }
 

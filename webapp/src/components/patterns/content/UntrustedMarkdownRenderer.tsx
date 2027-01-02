@@ -24,6 +24,7 @@ import type {
 	UntrustedMarkdownProps,
 } from "@/components/patterns/content/UntrustedMarkdown";
 import { InlineLink } from "@/components/ui/inline-link";
+import { Table } from "@/components/ui/table";
 
 const HTTP_URL = /^https?:\/\//iu;
 
@@ -73,7 +74,7 @@ function SafeAnchor({
 }
 
 /** Carries {@link UntrustedMarkdownProps.headingLevel} to the headings. */
-const HeadingLevelContext = createContext<3 | 4 | 5>(4);
+const HeadingLevelContext = createContext<2 | 3 | 4 | 5>(4);
 
 /**
  * Every heading in the body takes one level, so a composed message cannot outrank the page heading
@@ -148,6 +149,16 @@ const UNTRUSTED_MARKDOWN_COMPONENTS = {
 	h6: DemotedHeading,
 };
 
+/** A wide table that a person wrote scrolls in our own frame, which a keyboard can reach. */
+const AUTHORED_MARKDOWN_COMPONENTS = {
+	...UNTRUSTED_MARKDOWN_COMPONENTS,
+	table: ({ children }: HTMLAttributes<HTMLTableElement>) => (
+		<Table aria-label="Table" bordered>
+			{children}
+		</Table>
+	),
+};
+
 /**
  * The elements the Markdown puts prose in. Overriding one costs the renderer's own styling for it,
  * so they stand in only for a caller that rewrites the words — the rest keep what the renderer
@@ -196,6 +207,8 @@ export function UntrustedMarkdownRenderer({
 	authored = false,
 }: UntrustedMarkdownProps) {
 	const linkHosts = useContext(ModelLinkHostsContext);
+	const plainComponents = authored ? AUTHORED_MARKDOWN_COMPONENTS : UNTRUSTED_MARKDOWN_COMPONENTS;
+	const components = renderText ? RENDERED_TEXT_COMPONENTS : plainComponents;
 	return (
 		<LinkRuleContext value={authored ? null : linkHosts}>
 			<HeadingLevelContext value={headingLevel}>
@@ -209,7 +222,7 @@ export function UntrustedMarkdownRenderer({
 							BlockComponent={streaming ? FadingBlock : Block}
 							rehypePlugins={[]}
 							remarkRehypeOptions={{ allowDangerousHtml: false }}
-							components={renderText ? RENDERED_TEXT_COMPONENTS : UNTRUSTED_MARKDOWN_COMPONENTS}
+							components={components}
 							translations={TRANSLATIONS}
 						>
 							{children}

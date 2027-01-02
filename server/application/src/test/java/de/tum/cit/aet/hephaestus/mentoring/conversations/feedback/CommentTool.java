@@ -60,7 +60,7 @@ final class CommentTool implements Requests.Transport, ConnectionClients {
                 return notebook.reads();
             }
         };
-        return new Integration<>(named, notes.read(), notes.access(), notes.listen(), notes.actions());
+        return new Integration<>(named, notes.read(), notes.sync(), notes.access(), notes.listen(), notes.actions());
     }
 
     int comments() {
@@ -80,6 +80,11 @@ final class CommentTool implements Requests.Transport, ConnectionClients {
     @Override
     public ConnectionClient open(Receiver receiver) {
         return new ConnectionClient(receiver, this, notebook.reads());
+    }
+
+    @Override
+    public ConnectionClient openForRemoval(Receiver receiver) {
+        return open(receiver);
     }
 
     @Override

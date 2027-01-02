@@ -23,6 +23,15 @@ import org.junit.jupiter.api.Test;
 class GuardTriggerTimingDatabaseTest {
     private static final Map<String, String> BEFORE_UPDATE_TRIGGERS = Map.ofEntries(
             Map.entry(
+                    "reviews.criterion_basis.criterion_basis_cleared",
+                    "takes the quoted words away with their source by setting NEW.quote"),
+            Map.entry(
+                    "reviews.finding_basis.finding_basis_cleared",
+                    "takes the quoted words away with their source by setting NEW.quote"),
+            Map.entry(
+                    "reviews.evidence.evidence_source",
+                    "takes the quoted words away with their source by setting NEW.quote"),
+            Map.entry(
                     "integration_app.app_server",
                     "derives NEW.native_app_type from the app or its server before the uniqueness check"),
             Map.entry(
@@ -61,6 +70,12 @@ class GuardTriggerTimingDatabaseTest {
             Map.entry(
                     "item_event_change.trg_item_event_change_skips_erased_user",
                     "clears an erased person by setting NEW.user_id"),
+            Map.entry(
+                    "learning_entry_version.learning_entry_version_published",
+                    "clears NEW.part_type and NEW.part_key when the item is erased, because a part is words of the item"),
+            Map.entry(
+                    "plan_goal.keep_goal_without_outcome",
+                    "keeps the chosen name as NEW.words and raises NEW.revision when the outcome goes"),
             Map.entry("git.commit.trg_keep_erased_text", "clears the message and keeps the mark on a commit"),
             Map.entry(
                     "git.commit_actor.trg_keep_erased_actor",

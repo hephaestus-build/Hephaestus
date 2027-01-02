@@ -13,9 +13,9 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.sync.webhooks.ingre
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabEventType;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.webhooks.ingress.GitLabSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.webhooks.ingress.GitLabSubjectParser;
-import de.tum.cit.aet.hephaestus.context.integrations.outline.sync.webhooks.ingress.OutlineSubjectKeyDeriver;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.webhook.OutlineSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.sync.webhooks.ingress.OutlineSubjectParser;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.sync.webhooks.ingress.SlackSubjectKeyDeriver;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.sync.webhooks.ingress.SlackSubjectParser;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
@@ -261,7 +261,12 @@ class WebhookFixtureHandlerResolutionTest extends BaseUnitTest {
                                         case "installation_repositories" -> "added";
                                         default -> "renamed";
                                     });
-                case "repository", "organization", "membership" -> """
+                case "repository",
+                        "organization",
+                        "membership",
+                        "projects_v2",
+                        "projects_v2_item",
+                        "projects_v2_status_update" -> """
                         {"organization":{"login":"org"},"installation":{"id":1}}
                         """;
                 case "team" -> key.eventType().startsWith("organization.") ? """

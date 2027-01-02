@@ -188,7 +188,7 @@ export const NoConnectedAccount = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByRole("heading", { level: 2, name: "No connected account" }),
+			canvas.getByRole("heading", { level: 2, name: "No linked account" }),
 		).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Connect an account" })).toBeVisible();
 	},

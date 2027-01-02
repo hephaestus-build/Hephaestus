@@ -22,7 +22,7 @@ const activities = new Map<string, NativeActivity>([
 ]);
 
 const kinds = new Map<string, SymbolName>([
-	["design.board", "jam"],
+	["figma.board", "jam"],
 	["figma.file", "design"],
 	["design.file", "design"],
 	["design.branch", "branch"],

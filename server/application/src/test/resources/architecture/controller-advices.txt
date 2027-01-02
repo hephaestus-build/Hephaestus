@@ -1,8 +1,6 @@
 # The advices that can answer each controller, each with its @Order value. Spring asks the lowest value first.
 # The first line holds the advices without a scope. A controller with no line of its own has only those.
 every controller <- ReviewScopeControllerAdvice -2147483648, WebhookReceiverBusyAdvice -2147483648, WorkspaceControllerAdvice -2147483647, CredentialUnreadableProblemAdvice 2147483646, ItemCaptureProblemAdvice 2147483646, GlobalControllerAdvice 2147483647, ProblemRequestIdAdvice 2147483647
-CatalogAdminController <- PracticesControllerAdvice -2147483648
-CatalogAdoptionController <- PracticesControllerAdvice -2147483648
 ConnectionChannelController <- SlackChannelControllerAdvice -2147483648
 ConnectionCollectionController <- OutlineCollectionControllerAdvice -2147483648
 ConnectionOptOutController <- SlackChannelControllerAdvice -2147483648
@@ -13,6 +11,13 @@ FigmaAccessController <- FigmaControllerAdvice -2147483648
 FigmaFileController <- FigmaControllerAdvice -2147483648
 FigmaSelectionController <- FigmaControllerAdvice -2147483648
 InstanceLlmSettingsController <- ModelControllerAdvice -2147483648
+LearningActivityController <- PracticesControllerAdvice -2147483648
+LearningAdoptionController <- PracticesControllerAdvice -2147483648
+LearningCatalogController <- PracticesControllerAdvice -2147483648
+LearningController <- PracticesControllerAdvice -2147483648
+LearningEntryController <- PracticesControllerAdvice -2147483648
+LearningOutcomeController <- PracticesControllerAdvice -2147483648
+LearningResourceController <- PracticesControllerAdvice -2147483648
 LlmCallPoolAdminController <- ModelControllerAdvice -2147483648
 LlmConnectionAdminController <- ModelControllerAdvice -2147483648
 LlmModelAdminController <- ModelControllerAdvice -2147483648
@@ -34,7 +39,6 @@ PracticeFileController <- PracticesControllerAdvice -2147483648
 PracticeGroupController <- PracticesControllerAdvice -2147483648
 PracticeGroupPlacementController <- PracticesControllerAdvice -2147483648
 PracticeGuidanceController <- PracticesControllerAdvice -2147483648
-PracticeReleaseController <- PracticesControllerAdvice -2147483648
 PracticeSettingsController <- PracticesControllerAdvice -2147483648
 PracticeWorkflowController <- PracticesControllerAdvice -2147483648
 ReviewBatchController <- ReviewScheduleControllerAdvice -2147483648

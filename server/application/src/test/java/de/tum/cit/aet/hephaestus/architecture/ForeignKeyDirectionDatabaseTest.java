@@ -118,7 +118,7 @@ class ForeignKeyDirectionDatabaseTest {
                     .containsExactlyInAnyOrderElementsOf(TableUses.ORGANIZATION_ERASURE_WRITES);
             all.assertThat(TableUses.wrongContracts(TableUses.CONTRACTS, bodies, modules, schema))
                     .as(
-                            "A function of TableUses.CONTRACTS exists, uses only the tables of its module and calls no function")
+                            "A contract uses only its own tables. Its helpers use no table, call no other project function and run no dynamic SQL.")
                     .isEmpty();
             all.assertThat(uses.values())
                     .as("The schema has functions and keys")

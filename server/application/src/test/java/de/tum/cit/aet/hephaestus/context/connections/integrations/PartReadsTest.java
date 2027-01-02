@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.connections.integrations;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -36,8 +37,8 @@ import org.junit.jupiter.api.Test;
 
 @Tag("unit")
 class PartReadsTest implements ItemReads.Grants {
-    private static final Address A = Address.item("note", "1").at("v1");
-    private static final Address B = Address.item("note", "2").at("v1");
+    private static final Address A = Address.item("notebook.note", "1").at("v1");
+    private static final Address B = Address.item("notebook.note", "2").at("v1");
     private static final Address TEXT_OF_A = A.part(PartType.TEXT, "text");
     private static final Page PAGE = new Page(0, 10);
     private Set<String> allowed = Set.of("1", "2");
@@ -63,9 +64,9 @@ class PartReadsTest implements ItemReads.Grants {
     @Test
     void requiresAWriterOnEachPartOfAWrittenTypeAndRetainsEachPersonForErasure() {
         var type = new ItemParts.Kind(
-                "conversation",
-                "Read the messages",
-                "By author",
+                "thread",
+                new Words("thread", "threads"),
+                new ItemParts.Help("Read the messages", "By author"),
                 Map.of(
                         PartType.COMMENT,
                         ItemParts.Declared.text("Messages").own().written(),
@@ -108,13 +109,13 @@ class PartReadsTest implements ItemReads.Grants {
                 reads.search(new Search(book, "", PAGE)).items());
         assertEquals(
                 Gap.INCOMPLETE,
-                reads.find(new Find("note", "", new Page(0, 1))).gap().orElseThrow());
+                reads.find(new Find("notebook.note", "", new Page(0, 1))).gap().orElseThrow());
         assertEquals(Gap.UNSUPPORTED, reads.open(A.parts(PartType.COMMENT)));
         assertEquals(Gap.UNSUPPORTED, reads.open(A.parts(PartType.of("notebook.page"))));
         assertEquals(Gap.UNAVAILABLE, reads.open(TEXT_OF_A.at("v2")));
         allowed = Set.of("2");
         assertEquals(Gap.REFUSED, reads.open(A));
-        assertEquals(List.of(B), reads.find(new Find("note", "", PAGE)).items());
+        assertEquals(List.of(B), reads.find(new Find("notebook.note", "", PAGE)).items());
     }
 
     /** Only a session can ask again. A review keeps the gap. */
@@ -136,16 +137,11 @@ class PartReadsTest implements ItemReads.Grants {
         var allowing = new PersonIdentity(1, "allowing", null);
         var kept = posted("1", "first", allowing);
         var talk = spy(provider);
-        var note = Objects.requireNonNull(provider.kinds().get("note"));
+        var note = Objects.requireNonNull(provider.kinds().get("notebook.note"));
         var parts = new HashMap<>(note.parts());
         parts.put(
                 PartType.COMMENT, ItemParts.Declared.text("The comments.").own().written());
-        doReturn(Map.of(
-                        "note",
-                        new ItemParts.Kind(
-                                note.common(), note.instructions(), note.filterHelp(), parts, note.relations())))
-                .when(talk)
-                .kinds();
+        doReturn(Map.of("notebook.note", note.withParts(parts))).when(talk).kinds();
         doReturn(Optional.of(new ItemParts.Messages(
                         List.of(kept, posted("1", "second", refusing), posted("2", "third", allowing)),
                         Set.of("1", "2"))))
@@ -169,7 +165,7 @@ class PartReadsTest implements ItemReads.Grants {
         var refusing = new PersonIdentity(1, "refusing", null);
         var allowing = new PersonIdentity(1, "allowing", null);
         var other = new PersonIdentity(1, "other", null);
-        var item = Address.item("note", "1");
+        var item = Address.item("notebook.note", "1");
         var comments = item.parts(PartType.COMMENT);
         var own = comment("first", allowing);
         var joint = comment("second", other);
@@ -202,17 +198,12 @@ class PartReadsTest implements ItemReads.Grants {
         var second = comments.part(PartType.COMMENT, "second").at("c-second");
 
         var source = spy(provider);
-        var note = Objects.requireNonNull(provider.kinds().get("note"));
+        var note = Objects.requireNonNull(provider.kinds().get("notebook.note"));
         var types = new HashMap<>(note.parts());
         types.put(
                 PartType.COMMENT, ItemParts.Declared.text("The comments.").own().written());
         types.put(PartType.ATTACHMENT, ItemParts.Declared.text("The files."));
-        doReturn(Map.of(
-                        "note",
-                        new ItemParts.Kind(
-                                note.common(), note.instructions(), note.filterHelp(), types, note.relations())))
-                .when(source)
-                .kinds();
+        doReturn(Map.of("notebook.note", note.withParts(types))).when(source).kinds();
         doReturn(Optional.of("shown")).when(source).visibility(any(), any());
         doAnswer(call -> {
                     Address asked = call.getArgument(1);
@@ -288,7 +279,7 @@ class PartReadsTest implements ItemReads.Grants {
     @Test
     void theWriterOfACommentWithoutATimeIsAskedAndItsItemIsNotComplete() {
         var refusing = new PersonIdentity(1, "refusing", null);
-        var comments = Address.item("note", "1").parts(PartType.COMMENT);
+        var comments = Address.item("notebook.note", "1").parts(PartType.COMMENT);
         var thread = Map.of(PartList.THREAD, "thread");
         var dated = comment("first", new PersonIdentity(1, "allowing", null)).fields(thread);
         var undated = new ItemContent.Part(PartType.COMMENT, "second", "v1", ItemContent.Format.TEXT, "A secret")
@@ -320,6 +311,32 @@ class PartReadsTest implements ItemReads.Grants {
                 .messages("1", key -> key, _ -> false)
                 .complete()
                 .isEmpty());
+    }
+
+    /** Who merged an item said nothing in it. So only that person goes, and nothing of the item is missing. */
+    @Test
+    void aPersonWhoMergedTheItemAndChoseNoAiIsLeftOutAndTheItemStaysWhole() {
+        var refusing = new PersonIdentity(1, "refusing", null);
+        var author = new ItemContent.Person(ItemContent.Person.AUTHOR, new PersonIdentity(1, "allowing", null), null);
+        var merger = new ItemContent.Person(ItemContent.Person.MERGED_BY, refusing, null);
+        var opened = new ItemParts.Content(
+                new ItemContent("1", "v1", Map.of("title", "Plan"), List.of(author, merger), Map.of()),
+                Set.of(author.identity()),
+                Optional.empty());
+        PersonAiChoices choices = mock();
+        when(choices.refusing(any())).thenAnswer(call -> {
+            Collection<PersonIdentity> asked = call.getArgument(0);
+            return asked.contains(refusing) ? Set.of(refusing) : Set.of();
+        });
+
+        var rest =
+                (ItemParts.Content) new PartReads<>(provider.integration(), this, "REVIEW", choices).permitted(opened);
+        assertEquals(List.of(author), rest.value().people());
+        assertEquals(opened.value().fields(), rest.value().fields());
+        assertEquals(Optional.empty(), rest.gap());
+        assertFalse(rest.withheld());
+        assertEquals(Set.of(author.identity()), rest.writers());
+        assertEquals(opened, new PartReads<>(provider.integration(), this, "VIEW", choices).permitted(opened));
     }
 
     private static ItemContent.Part comment(String key, PersonIdentity writer) {
@@ -383,7 +400,7 @@ class PartReadsTest implements ItemReads.Grants {
     @Test
     void rejectsChangedGrantAfterQuery() {
         revokeAt = 4;
-        assertThrows(SecurityException.class, () -> reads.find(new Find("note", "", PAGE)));
+        assertThrows(SecurityException.class, () -> reads.find(new Find("notebook.note", "", PAGE)));
     }
 
     @Test
@@ -401,15 +418,16 @@ class PartReadsTest implements ItemReads.Grants {
             }
         };
         var imports = List.<ItemReads.Grants>of(this, second);
-        var page = PartReads.find(provider.integration(), imports, "read", mock(), new Find("note", "", PAGE));
+        var page = PartReads.find(provider.integration(), imports, "read", mock(), new Find("notebook.note", "", PAGE));
         assertEquals(List.of(new ItemParts.Located(7, A), new ItemParts.Located(2, B)), page.items());
-        var next =
-                PartReads.find(provider.integration(), imports, "read", mock(), new Find("note", "", new Page(1, 1)));
+        var next = PartReads.find(
+                provider.integration(), imports, "read", mock(), new Find("notebook.note", "", new Page(1, 1)));
         assertEquals(List.of(new ItemParts.Located(2, B)), next.items());
         revokeAt = checks + 4;
         assertThrows(
                 SecurityException.class,
-                () -> PartReads.find(provider.integration(), imports, "read", mock(), new Find("note", "", PAGE)));
+                () -> PartReads.find(
+                        provider.integration(), imports, "read", mock(), new Find("notebook.note", "", PAGE)));
     }
 
     @Test
@@ -417,10 +435,10 @@ class PartReadsTest implements ItemReads.Grants {
         var empty = reads.search(new Search(A, "absent", PAGE));
         assertTrue(empty.items().isEmpty());
         assertEquals(Optional.of("v1"), empty.completeAt());
-        var first = reads.find(new Find("note", "", new Page(0, 1)));
+        var first = reads.find(new Find("notebook.note", "", new Page(0, 1)));
         assertTrue(first.completeAt().isEmpty());
         assertEquals(Optional.of(new Page(1, 1)), first.next());
-        var later = reads.find(new Find("note", "", first.next().orElseThrow()));
+        var later = reads.find(new Find("notebook.note", "", first.next().orElseThrow()));
         assertTrue(later.next().isEmpty());
         assertTrue(later.completeAt().isEmpty());
         assertThrows(

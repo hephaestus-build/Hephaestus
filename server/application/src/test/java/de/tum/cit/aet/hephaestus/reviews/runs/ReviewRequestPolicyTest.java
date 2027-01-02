@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries;
@@ -35,6 +36,7 @@ class ReviewRequestPolicyTest {
     private final ReviewGate gate = new ReviewGate(
             mock(ReviewPracticeQueries.class),
             mock(ItemDescriptorRegistry.class),
+            mock(IntegrationManifestRegistry.class),
             new JsonMapper(),
             ReviewSwitchFixtures.on());
     private final ReviewRequestPolicy policy = new ReviewRequestPolicy(

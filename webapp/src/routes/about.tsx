@@ -1,10 +1,9 @@
-import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { queryLoadState } from "@/lib/panel-state";
 
-import { listGlobalContributorsOptions } from "@/api/@tanstack/react-query.gen";
-import { usePublicUsagePublished } from "@/areas/operations/installation/public-usage/use-public-usage-published";
 import environment from "@/environment";
+import { useContributors } from "@/modules/operations/contributors/use-contributors";
+import { usePublicUsagePublished } from "@/modules/operations/installation/use-public-usage-published";
 import { pageHead } from "@/modules/platform/navigation/shared/page-title";
 import { AboutPage } from "@/site/about/AboutPage";
 import { TEAM } from "@/site/about/team";
@@ -17,11 +16,7 @@ export const Route = createFileRoute("/about")({
 
 function AboutContainer() {
 	const reader = useSiteReader();
-	const query = useQuery({
-		...listGlobalContributorsOptions(),
-		gcTime: Number.POSITIVE_INFINITY,
-	});
-
+	const query = useContributors();
 	const contributors = (query.data ?? []).filter(
 		({ id, login }) => !isBot(login) && TEAM.every((member) => member.id !== id),
 	);

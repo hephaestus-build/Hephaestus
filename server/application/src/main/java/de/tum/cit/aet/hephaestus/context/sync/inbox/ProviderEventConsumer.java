@@ -398,7 +398,7 @@ public class ProviderEventConsumer {
     }
 
     /**
-     * No failure of the event: it goes back unspent, and the claim passes over it until the workspace resumes. The
+     * No failure of the event: it goes back unspent, and the claim passes over it until the workspace or the connection resumes. The
      * handler then runs again and skips the steps that it committed before the pause.
      */
     private void waitForResume(ProviderEventStore.Claimed claimed, long start) {
@@ -410,7 +410,7 @@ public class ProviderEventConsumer {
                 .addKeyValue("event.name", "integration.event.paused")
                 .addKeyValue("integration.event.id", claimed.id())
                 .addKeyValue("workspace.id", claimed.workspaceId())
-                .log("Provider event waits for the resume of its workspace");
+                .log("Provider event waits for the resume of its workspace or connection");
     }
 
     private boolean retryContention(ProviderEventStore.Claimed claimed, Throwable failure, long start) {

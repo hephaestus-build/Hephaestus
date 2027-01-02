@@ -3,11 +3,11 @@ import { createMemoryHistory, createRouter } from "@tanstack/react-router";
 import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
-import { listWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { workspaceListOptions } from "@/modules/organizations/workspaces/workspace-cache";
 import { routeTree } from "@/routeTree.gen";
 import { apiPathOf } from "@/test/api-path";
 import { deferred } from "@/test/async";
@@ -161,7 +161,7 @@ describe("workspace route gate", () => {
 		// The app's own `staleTime` (`integrations/tanstack-query/root-provider.tsx`), so the gate
 		// answers from the list the creation wizard wrote rather than refetching past it.
 		const queryClient = testQueryClient({ staleTime: 30_000 });
-		queryClient.setQueryData(listWorkspacesQueryKey(), [
+		queryClient.setQueryData(workspaceListOptions().queryKey, [
 			workspaceListItem("acme"),
 			workspaceListItem("brand-new"),
 		]);

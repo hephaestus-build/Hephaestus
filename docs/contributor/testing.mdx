@@ -276,6 +276,12 @@ An adapter that declares incoming events implements two contracts.
 | `InboundDeliveryContract` | A connection, synthetic deliveries that it signs as its tool does, and one stored record that an event changes | A valid signature is accepted and a missing or wrong one is refused. The same delivery twice stores one event. An unhandled event is counted and not stored. Only an active connection stores an event. The consumer applies an event once, also after a server stop or a replay. A replayed old event does not replace a newer state, unless the adapter says why it does. |
 | `ListingContract` | Its own removal sweep, and a provider script for each answer | Only a complete list removes a copy, and only the copy that the list does not contain. If the sweep learns of a slow answer, a rate limit or an incomplete list, it removes nothing. |
 
+An adapter that declares actions, such as a comment or a reaction, implements `ActionsContract`.
+It supplies a provider script that keeps what the actions write.
+The contract performs each declared action, makes sure that the tool shows it, and takes it back.
+An edit must stay in place for each action that it covers. A direct message has no undo.
+`RegisteredRolesIntegrationTest` also fails if this contract is missing.
+
 `ListingContract` starts at a different point for each adapter.
 Outline runs its real client, so the contract also proves that HTTP 429 and a page without its list remove nothing.
 GitHub and GitLab meet a real deadline, and the sweep compares the list with the count that the tool reports.

@@ -4,9 +4,9 @@ import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Answer;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Coverage;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Gap;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Place;
-import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Proof;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Requirement;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Standing;
+import de.tum.cit.aet.hephaestus.reviews.evidence.ReviewEvidence.Proof;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -28,7 +28,7 @@ final class Admission {
     private final RunAnswers run;
     private final long item;
     private final Instant orderedAt;
-    private final Instant startedAt;
+    private final Set<UUID> told;
     private final List<Standing> standing;
     private final BiPredicate<Long, Place> later;
 
@@ -65,20 +65,20 @@ final class Admission {
             boolean askAgain) {}
 
     /**
-     * @param startedAt when the run got the corrections in force
+     * @param told the corrections that the run got
      * @param later whether a Review that was ordered after this one already decided about the place
      */
     Admission(
             RunAnswers run,
             long item,
             Instant orderedAt,
-            Instant startedAt,
+            Set<UUID> told,
             List<Standing> standing,
             BiPredicate<Long, Place> later) {
         this.run = run;
         this.item = item;
         this.orderedAt = orderedAt;
-        this.startedAt = startedAt;
+        this.told = Set.copyOf(told);
         this.standing = List.copyOf(standing);
         this.later = later;
     }
@@ -144,7 +144,7 @@ final class Admission {
     private boolean moved(Standing old) {
         var spot = old.place().spot(item);
         return spot != null
-                && Standing.differs(old.subjectDigest(), run.digests().get(spot));
+                && RunAnswers.differs(old.subjectDigest(), run.digests().get(spot));
     }
 
     private boolean late(long criterion, Place place, @Nullable Standing old) {
@@ -204,7 +204,7 @@ final class Admission {
     private boolean stands(Answer answer, Standing correction) {
         boolean changed = correction.changed(run.digests(), item);
         // The run never saw a correction that came after its start, so its answer says nothing about it.
-        if (correction.recordedAt().isAfter(startedAt)) {
+        if (!told.contains(correction.id())) {
             askAgain |= changed;
             return true;
         }

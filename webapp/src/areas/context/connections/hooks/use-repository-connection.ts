@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import type { ComponentProps } from "react";
 import { toast } from "@/lib/toast";
 
@@ -6,15 +6,13 @@ import {
 	createConnectionMutation,
 	disconnectConnectionMutation,
 	getIntegrationCatalogOptions,
-	getWorkspaceOptions,
 	getWorkspaceSetupQueryKey,
 	listConnectionProjectsQueryKey,
 	listConnectionRepositoriesQueryKey,
-	listWorkspacesQueryKey,
 	readOptions,
 	replaceConnectionTokenMutation,
 } from "@/api/@tanstack/react-query.gen";
-import type { IntegrationCatalogEntry } from "@/api/types.gen";
+import type { IntegrationCatalogEntry, Workspace } from "@/api/types.gen";
 import type { WorkspaceConnectionDisconnectProps } from "@/areas/context/connections/admin/integrations/WorkspaceConnectionDisconnect";
 import type { WorkspaceGitHubReconnect } from "@/areas/context/connections/admin/integrations/WorkspaceGitHubReconnect";
 import type { WorkspaceRepositoryTokenSettings } from "@/areas/context/connections/admin/integrations/WorkspaceRepositoryTokenSettings";
@@ -86,21 +84,27 @@ function useScmCredentialMetadata(
 	};
 }
 
+/** The workspace as the page reads it. A change of connection can change its sites. */
+interface ConnectedWorkspace {
+	query: UseQueryResult<Workspace, unknown>;
+	refresh: () => Promise<void>;
+}
+
 export function useRepositoryConnection(
 	workspaceSlug: string,
 	{
 		onJobReceived,
 		connectionId: selectedId,
+		workspace,
 	}: {
+		workspace: ConnectedWorkspace;
 		connectionId?: number;
 		onJobReceived?: ConnectionSyncOptions["onJobReceived"];
-	} = {},
+	},
 ) {
 	const queryClient = useQueryClient();
 
-	const workspaceQueryOptions = getWorkspaceOptions({ path: { workspaceSlug } });
-	const workspaceQuery = useQuery(workspaceQueryOptions);
-	useQueryReadRefusal(workspaceQueryOptions.queryKey, workspaceQuery.isError, workspaceQuery.error);
+	const { query: workspaceQuery } = workspace;
 	const workspaceData =
 		!workspaceQuery.isError || refreshRetryable(workspaceQuery) ? workspaceQuery.data : undefined;
 
@@ -134,6 +138,7 @@ export function useRepositoryConnection(
 	const metadata = useScmCredentialMetadata(workspaceSlug, entry);
 
 	const sync = useConnectionSync({
+		onSyncEnded: workspace.refresh,
 		workspaceSlug,
 		connectionId,
 		isConnectionActive,
@@ -180,7 +185,7 @@ export function useRepositoryConnection(
 
 	const invalidateConnection = async () =>
 		Promise.all([
-			queryClient.invalidateQueries({ queryKey: workspaceQueryOptions.queryKey }),
+			workspace.refresh(),
 			queryClient.invalidateQueries({
 				queryKey: catalogQueryOptions.queryKey,
 				predicate: (query) => !readRefused(query.state),
@@ -190,8 +195,6 @@ export function useRepositoryConnection(
 				predicate: (query) => !readRefused(query.state),
 			}),
 			queryClient.invalidateQueries({ queryKey: setupQueryKey }),
-			// A change of connection can change this workspace’s sites.
-			queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() }),
 		]);
 
 	const replaceToken = useMutation({

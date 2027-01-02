@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.comm
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.ProcessingContextFactory;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.GitHubIssueEventHandler;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.dto.GitHubIssueEventDTO;
-import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.GitHubPullRequestEventHandler;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.GitHubPullRequestProcessor;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.GitHubPullRequestSyncService;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.HeadCheckRunsRecorder;
@@ -22,6 +21,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pull
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreview.GitHubPullRequestReviewEventHandler;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreview.dto.GitHubPullRequestReviewEventDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.github.sync.webhooks.GitHubPullRequestEventHandler;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.issue.GitLabIssueProcessor;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.issue.dto.GitLabIssueEventDTO;
@@ -150,34 +150,34 @@ class WorkspaceDeliveryIntegrationTest extends BaseIntegrationTest {
     void issueEdit(boolean reverse) throws Exception {
         connect(true);
         var opened = mapper.treeToValue(payload("github/issues.opened"), GitHubIssueEventDTO.class);
-        both("github.issue.opened", id -> handleIn(id, issues, opened));
+        both("opened", id -> handleIn(id, issues, opened));
         long first = reverse ? b : a;
         long second = reverse ? a : b;
         var edit = mapper.treeToValue(payload("github/issues.edited"), GitHubIssueEventDTO.class);
         handleIn(first, issues, edit);
-        assertThat(observers("github.issue.updated")).containsExactly(first);
+        assertThat(observers("new_version")).containsExactly(first);
         handleIn(outside, issues, edit);
         handleIn(second, issues, edit);
         handleIn(second, issues, edit);
-        assertThat(observers("github.issue.updated")).containsExactlyInAnyOrder(a, b);
+        assertThat(observers("new_version")).containsExactlyInAnyOrder(a, b);
     }
 
     @Test
     void olderEditDoesNotReportTheNewerVersion() throws Exception {
         connect(true);
         var opened = mapper.treeToValue(payload("github/issues.opened"), GitHubIssueEventDTO.class);
-        both("github.issue.opened", id -> handleIn(id, issues, opened));
+        both("opened", id -> handleIn(id, issues, opened));
         var data = payload("github/issues.edited");
         var old = mapper.treeToValue(data, GitHubIssueEventDTO.class);
         data.withObject("issue").put("body", "Latest").put("updated_at", "2026-03-01T10:00:00Z");
         var latest = mapper.treeToValue(data, GitHubIssueEventDTO.class);
         handleIn(a, issues, latest);
         handleIn(b, issues, old);
-        assertThat(observers("github.issue.updated")).containsExactly(a);
+        assertThat(observers("new_version")).containsExactly(a);
         assertThat(jdbc.queryForObject("SELECT body FROM github.issue WHERE number=20", String.class))
                 .isEqualTo("Latest");
         handleIn(b, issues, latest);
-        assertThat(observers("github.issue.updated")).containsExactlyInAnyOrder(a, b);
+        assertThat(observers("new_version")).containsExactlyInAnyOrder(a, b);
     }
 
     @Test
@@ -186,11 +186,11 @@ class WorkspaceDeliveryIntegrationTest extends BaseIntegrationTest {
         var data = payload("github/issues.opened");
         data.withObject("issue").putArray("labels");
         var opened = mapper.treeToValue(data, GitHubIssueEventDTO.class);
-        both("github.issue.opened", id -> handleIn(id, issues, opened));
+        both("opened", id -> handleIn(id, issues, opened));
         var label = payload("github/issues.labeled");
         label.withObject("issue").put("updated_at", "2025-11-01T21:43:45Z");
         var labeled = mapper.treeToValue(label, GitHubIssueEventDTO.class);
-        both("github.issue.updated", id -> handleIn(id, issues, labeled));
+        both("new_version", id -> handleIn(id, issues, labeled));
     }
 
     private GitHubPullRequestEventHandler pullHandler() {
@@ -209,14 +209,14 @@ class WorkspaceDeliveryIntegrationTest extends BaseIntegrationTest {
         var handler = pullHandler();
         var data = payload("github/pull_request.opened");
         var opened = mapper.treeToValue(data, GitHubPullRequestEventDTO.class);
-        both("github.pull_request.opened", id -> handleIn(id, handler, opened));
+        both("opened", id -> handleIn(id, handler, opened));
         data.put("action", "edited");
         data.putObject("changes")
                 .putObject("title")
                 .put("from", data.path("pull_request").path("title").asString());
         data.withObject("pull_request").put("title", "New title").put("updated_at", "2026-03-01T10:00:00Z");
         var edited = mapper.treeToValue(data, GitHubPullRequestEventDTO.class);
-        both("github.pull_request.edited", id -> handleIn(id, handler, edited));
+        both("edited", id -> handleIn(id, handler, edited));
     }
 
     @Test
@@ -225,7 +225,7 @@ class WorkspaceDeliveryIntegrationTest extends BaseIntegrationTest {
         var handler = pullHandler();
         var data = payload("github/pull_request.opened");
         var opened = mapper.treeToValue(data, GitHubPullRequestEventDTO.class);
-        both("github.pull_request.opened", id -> handleIn(id, handler, opened));
+        both("opened", id -> handleIn(id, handler, opened));
         var repository =
                 app.getBean(RepositoryRepository.class).findById(place.id()).orElseThrow();
         var processor = app.getBean(GitHubPullRequestProcessor.class);
@@ -239,11 +239,9 @@ class WorkspaceDeliveryIntegrationTest extends BaseIntegrationTest {
                         updated,
                         de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.ProcessingContext
                                 .forSync(id, repository, IdentityProviderType.GITHUB)));
-        both("github.pull_request.synchronized", sync);
+        both("new_version", sync);
         sync.accept(a);
-        assertThat(jdbc.queryForList(
-                        "SELECT item_version FROM item_event WHERE name='github.pull_request.synchronized'",
-                        String.class))
+        assertThat(jdbc.queryForList("SELECT item_version FROM item_event WHERE name='new_version'", String.class))
                 .hasSize(2)
                 .allSatisfy(version -> assertThat(version).contains(":" + next + ":"));
     }
@@ -254,7 +252,7 @@ class WorkspaceDeliveryIntegrationTest extends BaseIntegrationTest {
         var review = mapper.treeToValue(
                 payload("github/pull_request_review.submitted"), GitHubPullRequestReviewEventDTO.class);
         var handler = app.getBean(GitHubPullRequestReviewEventHandler.class);
-        both("github.pull_request_review.submitted", id -> handleIn(id, handler, review));
+        both("review_submitted", id -> handleIn(id, handler, review));
     }
 
     @Test
@@ -262,7 +260,7 @@ class WorkspaceDeliveryIntegrationTest extends BaseIntegrationTest {
         var place = connect(true);
         var opened = mapper.treeToValue(payload("github/pull_request.opened"), GitHubPullRequestEventDTO.class);
         var handler = pullHandler();
-        both("github.pull_request.opened", id -> handleIn(id, handler, opened));
+        both("opened", id -> handleIn(id, handler, opened));
         var repository =
                 app.getBean(RepositoryRepository.class).findById(place.id()).orElseThrow();
         var at = Instant.now();
@@ -285,7 +283,7 @@ class WorkspaceDeliveryIntegrationTest extends BaseIntegrationTest {
                 null);
         var recorder = app.getBean(HeadCheckRunsRecorder.class);
         both(
-                "github.pull_request.checks_completed",
+                "ci_completed",
                 id -> OrganizationJobs.workspace(id)
                         .run(() -> recorder.observe(
                                 place.id(),
@@ -302,7 +300,7 @@ class WorkspaceDeliveryIntegrationTest extends BaseIntegrationTest {
         var data = payload("gitlab/issue.open");
         var opened = mapper.treeToValue(data, GitLabIssueEventDTO.class);
         both(
-                "gitlab.work_item.opened",
+                "opened",
                 id -> OrganizationJobs.workspace(id)
                         .run(() -> gitLabIssues.process(opened, ProcessingContext.forWebhook(id, project, "open"))));
         data.withObject("object_attributes")
@@ -312,7 +310,7 @@ class WorkspaceDeliveryIntegrationTest extends BaseIntegrationTest {
         data.putObject("changes").putObject("title").put("previous", "Original").put("current", "Edited");
         var edited = mapper.treeToValue(data, GitLabIssueEventDTO.class);
         both(
-                "gitlab.work_item.updated",
+                "new_version",
                 id -> OrganizationJobs.workspace(id)
                         .run(() -> gitLabIssues.processUpdated(
                                 edited, ProcessingContext.forWebhook(id, project, "update"))));
@@ -323,7 +321,7 @@ class WorkspaceDeliveryIntegrationTest extends BaseIntegrationTest {
                 .put("updated_at", "2026-03-02T10:00:00Z");
         var close = mapper.treeToValue(data, GitLabIssueEventDTO.class);
         both(
-                "gitlab.work_item.closed",
+                "closed",
                 id -> OrganizationJobs.workspace(id)
                         .run(() ->
                                 gitLabIssues.processClosed(close, ProcessingContext.forWebhook(id, project, "close"))));
@@ -337,7 +335,7 @@ class WorkspaceDeliveryIntegrationTest extends BaseIntegrationTest {
         var data = payload("gitlab/merge_request.open");
         var opened = mapper.treeToValue(data, GitLabMergeRequestEventDTO.class);
         both(
-                "gitlab.merge_request.opened",
+                "opened",
                 id -> OrganizationJobs.workspace(id)
                         .run(() -> merges.process(opened, ProcessingContext.forWebhook(id, project, "open"))));
         var attrs =
@@ -348,10 +346,10 @@ class WorkspaceDeliveryIntegrationTest extends BaseIntegrationTest {
         attrs.withObject("last_commit").put("id", "c".repeat(40));
         var push = mapper.treeToValue(data, GitLabMergeRequestEventDTO.class);
         both(
-                "gitlab.merge_request.synchronized",
+                "new_version",
                 id -> OrganizationJobs.workspace(id)
                         .run(() -> merges.process(push, ProcessingContext.forWebhook(id, project, "update"))));
-        assertThat(observers("gitlab.merge_request.edited")).isEmpty();
+        assertThat(observers("edited")).isEmpty();
     }
 
     @Test
@@ -360,13 +358,13 @@ class WorkspaceDeliveryIntegrationTest extends BaseIntegrationTest {
         var handler = pullHandler();
         var data = payload("github/pull_request.opened");
         var opened = mapper.treeToValue(data, GitHubPullRequestEventDTO.class);
-        both("github.pull_request.opened", id -> handleIn(id, handler, opened));
+        both("opened", id -> handleIn(id, handler, opened));
         data.put("action", "edited");
         data.remove("changes");
         data.withObject("pull_request").put("title", "New title").put("updated_at", "2026-03-01T10:00:00Z");
         var edited = mapper.treeToValue(data, GitHubPullRequestEventDTO.class);
-        both("github.pull_request.changed", id -> handleIn(id, handler, edited));
-        assertThat(observers("github.pull_request.edited")).isEmpty();
+        both("hephaestus.unknown_change", id -> handleIn(id, handler, edited));
+        assertThat(observers("edited")).isEmpty();
     }
 
     @Test
@@ -375,7 +373,7 @@ class WorkspaceDeliveryIntegrationTest extends BaseIntegrationTest {
         var handler = pullHandler();
         var data = payload("github/pull_request.opened");
         var opened = mapper.treeToValue(data, GitHubPullRequestEventDTO.class);
-        both("github.pull_request.opened", id -> handleIn(id, handler, opened));
+        both("opened", id -> handleIn(id, handler, opened));
         data.put("action", "edited");
         data.remove("changes");
         var pull = data.withObject("pull_request");
@@ -389,8 +387,8 @@ class WorkspaceDeliveryIntegrationTest extends BaseIntegrationTest {
         handleIn(b, handler, edit);
         handleIn(a, handler, edit);
         handleIn(b, handler, snapshot);
-        assertThat(observers("github.pull_request.changed")).containsExactly(a);
-        assertThat(observers("github.pull_request.edited")).containsExactly(b);
+        assertThat(observers("hephaestus.unknown_change")).containsExactly(a);
+        assertThat(observers("edited")).containsExactly(b);
     }
 
     @Test
@@ -401,7 +399,7 @@ class WorkspaceDeliveryIntegrationTest extends BaseIntegrationTest {
         var attrs = data.withObject("object_attributes").put("draft", true).put("title", "Draft: Change");
         var opened = mapper.treeToValue(data, GitLabMergeRequestEventDTO.class);
         both(
-                "gitlab.merge_request.opened",
+                "opened",
                 id -> OrganizationJobs.workspace(id)
                         .run(() -> merges.process(opened, ProcessingContext.forWebhook(id, project, "open"))));
         attrs.put("action", "update")
@@ -413,9 +411,9 @@ class WorkspaceDeliveryIntegrationTest extends BaseIntegrationTest {
         changes.putObject("draft").put("previous", true).put("current", false);
         var edited = mapper.treeToValue(data, GitLabMergeRequestEventDTO.class);
         both(
-                "gitlab.merge_request.edited",
+                "edited",
                 id -> OrganizationJobs.workspace(id)
                         .run(() -> merges.process(edited, ProcessingContext.forWebhook(id, project, "update"))));
-        assertThat(observers("gitlab.merge_request.ready")).containsExactlyInAnyOrder(a, b);
+        assertThat(observers("ready_for_review")).containsExactlyInAnyOrder(a, b);
     }
 }

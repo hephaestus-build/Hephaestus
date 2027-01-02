@@ -169,6 +169,8 @@ public class StoredConnectionQuery {
      * All values come from one row. The credential itself is not among them: {@link StoredCredentials} gives it.
      *
      * @param activatedAt when the connection last became active; null when no record names the time
+     * @param paused whether an admin holds the connection. Then {@link StoredCredentials} gives its credential only for a
+     *     purpose that the tool allows also in a paused workspace
      */
     public record StoredConnection(
             long workspaceId,
@@ -177,6 +179,7 @@ public class StoredConnectionQuery {
             ConnectionConfig config,
             boolean hasCredentials,
             @Nullable Instant activatedAt,
+            boolean paused,
             @Nullable Long serverId) {
         static StoredConnection of(Connection connection) {
             return new StoredConnection(
@@ -186,6 +189,7 @@ public class StoredConnectionQuery {
                     connection.getConfig(),
                     connection.hasCredentials(),
                     connection.getActivatedAt(),
+                    connection.isPaused(),
                     connection.getServerId());
         }
 
@@ -199,6 +203,7 @@ public class StoredConnectionQuery {
                 ConnectionConfig config,
                 boolean hasCredentials,
                 @Nullable Instant activatedAt,
+                @Nullable Instant pausedAt,
                 @Nullable Long serverId) {
             this(
                     workspaceId,
@@ -207,6 +212,7 @@ public class StoredConnectionQuery {
                     config,
                     hasCredentials,
                     activatedAt,
+                    pausedAt != null,
                     serverId);
         }
 

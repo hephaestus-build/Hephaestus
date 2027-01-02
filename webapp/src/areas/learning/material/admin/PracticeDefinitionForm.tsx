@@ -8,10 +8,8 @@ import type {
 	PracticeDefinitionInput,
 	PracticeDefinitionOptions,
 	PracticeItemTypeOption,
-	WorkflowPackage,
 } from "@/api/types.gen";
 import { aboutLabel, type AboutRole } from "@/areas/learning/vocabulary/about-role-labels";
-import { describeCatalogWorkflow } from "@/areas/learning/vocabulary/catalog-workflow";
 import { focusFormError } from "@/components/patterns/forms/form-error";
 import { FormErrorSummary } from "@/components/patterns/forms/FormErrorSummary";
 import { useUnsavedChanges } from "@/components/patterns/forms/use-unsaved-changes";
@@ -71,7 +69,7 @@ export interface PracticeDefinitionGroupOption {
 }
 
 /**
- * One saved practice as both editor consoles read it: its identity, its group, and the one
+ * One saved practice as the editor reads it: its identity, its group, and the one
  * closed definition. Feedback mode and review scope are workspace settings and never enter it.
  */
 export interface PracticeDefinitionValue {
@@ -90,11 +88,8 @@ export type PracticeDefinitionSubmission = Omit<PracticeDefinitionValue, "defini
 interface PracticeDefinitionFormBaseProps {
 	groups: readonly PracticeDefinitionGroupOption[];
 	pending: boolean;
-	disabled?: boolean;
-	isSubmitDisabled?: boolean;
 	/** Sits at the top of the scrolling body, so a host's banner shares the fields' padding. */
 	beforeFields?: ReactNode;
-	workflowPackage?: WorkflowPackage | null;
 	afterFields?: ReactNode;
 	cancelAction: ReactNode;
 	/**
@@ -132,7 +127,7 @@ function initialDraft(
 
 /**
  * The sentence that marks the submit as a control that saves (ADR 0170 decision 3), so page tools
- * report that only the person creates or saves here. Both admin consoles use this form.
+ * report that only the person creates or saves here.
  */
 function submitConfirm(mode: PracticeDefinitionFormProps["mode"]): string {
 	if (mode === "create") {
@@ -153,16 +148,12 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 		mode,
 		groups,
 		pending,
-		disabled = false,
-		isSubmitDisabled,
 		beforeFields,
-		workflowPackage,
 		afterFields,
 		cancelAction,
 		initialData,
 		definitionOptions,
 	} = props;
-	const formDisabled = pending || disabled;
 	const [draft, setDraft] = useState(() => asShown(initialDraft(definitionOptions, initialData)));
 	// Remount the alert so a second refused submit announces the same errors again.
 	const [refusals, setRefusals] = useState(0);
@@ -170,7 +161,6 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 	const [guideView, setGuideView] = useState<PracticeGuideView>("write");
 	const itemType = itemTypeFor(definitionOptions, draft.kind);
 	const feedbackOnWork = itemType?.feedbackOnWork === true && draft.about === "AUTHOR";
-	const automated = draft.reviewedBy.by === "HEPHAESTUS";
 	// `useRef` takes no lazy initialiser, so the map is built on the first render and every later one
 	// is spared building a map to discard.
 	// https://react.dev/reference/react/useRef#avoiding-recreating-the-ref-contents
@@ -186,7 +176,7 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 	const isDirty = !equalDraftValues(toSave, saved);
 	const unsavedChanges = useUnsavedChanges({
 		isDirty,
-		disabled: formDisabled,
+		disabled: pending,
 	});
 	const update = (patch: Partial<PracticeDefinitionDraft>) =>
 		setDraft((previous) => ({ ...previous, ...patch }));
@@ -244,7 +234,7 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 				<DrawerBody className="flex flex-col gap-8">
 					<UnsavedPracticeDraft value={isDirty}>{beforeFields}</UnsavedPracticeDraft>
 					<FormErrorSummary key={refusals} errors={shown?.summary ?? []} />
-					<fieldset disabled={formDisabled} className="contents">
+					<fieldset disabled={pending} className="contents">
 						{/* The panel is the measure. Capping the controls narrower than the panel they sit in
 					    strands the footer's buttons to their right, and the drawer is already sized for
 					    this form. Prose still gets a reading width of its own. */}
@@ -433,7 +423,7 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 								kept={keptUnused(draft)}
 								error={shown?.reviewedBy?.message}
 								errorFocusId={shown?.reviewedBy?.focusId}
-								disabled={formDisabled}
+								disabled={pending}
 							/>
 
 							<Separator />
@@ -461,7 +451,7 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 										aboutADeveloper={draft.about !== null}
 										error={shown?.settings?.message}
 										errorFocusId={shown?.settings?.focusId}
-										disabled={formDisabled}
+										disabled={pending}
 									/>
 								) : (
 									<p className="text-sm text-muted-foreground">
@@ -485,7 +475,7 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 									value={draft.appliesWhen}
 									onChange={(appliesWhen) => update({ appliesWhen })}
 									itemType={itemType}
-									disabled={formDisabled}
+									disabled={pending}
 									error={fieldError(FIELD_IDS.appliesWhen)}
 								/>
 
@@ -504,15 +494,6 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 								)}
 							</section>
 
-							{automated && workflowPackage && (
-								<>
-									<Separator />
-									<FieldSet>
-										<FieldLegend>Workflow</FieldLegend>
-										<FieldDescription>{describeCatalogWorkflow(workflowPackage)}</FieldDescription>
-									</FieldSet>
-								</>
-							)}
 							{afterFields}
 
 							<Separator />
@@ -534,7 +515,7 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 									<Field orientation="horizontal">
 										<Switch
 											checked={draft.commentAtPlace}
-											disabled={formDisabled}
+											disabled={pending}
 											onCheckedChange={(commentAtPlace) => update({ commentAtPlace })}
 										/>
 										<FieldContent>
@@ -556,7 +537,7 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 					<Button
 						pending={pending}
 						type="submit"
-						disabled={formDisabled || isSubmitDisabled}
+						disabled={pending}
 						data-agent-confirm={submitConfirm(mode)}
 					>
 						{submitLabel(mode, pending)}

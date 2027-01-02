@@ -864,7 +864,7 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest impl
             assertThat(result.getNumber()).isEqualTo(26);
             assertThat(result.getTitle()).isEqualTo("Test PR #26");
             assertThat(result.getState()).isEqualTo(GitHubWork.State.OPEN);
-            assertThat(result.isDraft()).isFalse();
+            assertThat(result.getDraft()).isFalse();
             assertThat(result.isMerged()).isFalse();
             assertThat(result.getRepository().getNativeId()).isEqualTo(FIXTURE_REPO_ID);
 
@@ -1252,7 +1252,7 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest impl
             PullRequest result = processor.processReadyForReview(readyDto, createContext());
             assertNotNull(result);
 
-            assertThat(result.isDraft()).isFalse();
+            assertThat(result.getDraft()).isFalse();
             assertThat(eventListener.inRepository(ScmDomainEvent.PullRequestReady.class, testRepository.getId()))
                     .hasSize(1);
         }
@@ -1312,7 +1312,7 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest impl
             PullRequest result = processor.processConvertedToDraft(draftDto, createContext());
             assertNotNull(result);
 
-            assertThat(result.isDraft()).isTrue();
+            assertThat(result.getDraft()).isTrue();
             assertThat(eventListener.inRepository(ScmDomainEvent.PullRequestDrafted.class, testRepository.getId()))
                     .hasSize(1);
         }

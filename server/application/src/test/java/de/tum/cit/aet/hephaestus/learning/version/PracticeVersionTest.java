@@ -55,7 +55,7 @@ class PracticeVersionTest extends BaseUnitTest {
     private static Practice practice() {
         var practice = new Practice();
         practice.setWorkspaceId(41L);
-        practice.setKind(new PracticeKind("change"));
+        practice.setKind(new PracticeKind("pull_request"));
         practice.setSlug("clear-feedback");
         return practice;
     }

@@ -11,19 +11,15 @@ import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadItemDesc
 import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.PullRequestItemDescriptor;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.PullRequestReviewItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventCoverage;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventDefinition;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkDeclarations;
 import de.tum.cit.aet.hephaestus.context.evidence.submission.adapter.CapturedBoardDescriptor;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items.FigmaFileDescriptor;
 import de.tum.cit.aet.hephaestus.learning.version.dto.PracticeItemTypeOptionDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.ToolManifests;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -31,9 +27,10 @@ import org.junit.jupiter.api.Test;
 class PracticeDefinitionOptionsServiceTest extends BaseUnitTest {
     @Test
     void offersSubmittedDesignReadsAndAddsFileEventsOnlyWhenConnected() {
-        var items = new ItemDescriptorRegistry(List.of(new CapturedBoardDescriptor(), new FigmaFileDescriptor()));
+        var items = new ItemDescriptorRegistry(
+                List.of(new CapturedBoardDescriptor(), new FigmaFileDescriptor()), ToolManifests.all());
         var work = mock(WorkDeclarations.class);
-        var options = new PracticeDefinitionOptionsService(items, work, mock(ItemEventCoverage.class));
+        var options = new PracticeDefinitionOptionsService(items, ToolManifests.all(), work);
         var submitted = options.options(10L).itemTypes().getFirst();
         assertThat(submitted.readSources())
                 .extracting(source -> source.source())
@@ -56,32 +53,16 @@ class PracticeDefinitionOptionsServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldUseTheRegisteredProviderAndConnectedCoverageForEventOptions() {
-        var items = mock(ItemDescriptorRegistry.class);
+    void shouldNameTheToolOfAnEventAndWhetherItIsConnected() {
+        var items = new ItemDescriptorRegistry(List.of(new PullRequestItemDescriptor()), ToolManifests.all());
         var sources = mock(WorkDeclarations.class);
-        var coverage = mock(ItemEventCoverage.class);
-        var descriptor = mock(ItemDescriptor.class);
-        var event = mock(ItemEventDefinition.class);
-        var name = new ItemEventName("github.pull_request.opened");
-        when(items.all()).thenReturn(List.of(descriptor));
         var selected = mock(WorkDeclarations.Declaration.class);
         when(selected.kind()).thenReturn(new ItemKind("github.pull_request"));
         when(sources.connected(10L)).thenReturn(List.of(selected));
-        when(descriptor.kind()).thenReturn(new ItemKind("github.pull_request"));
-        when(descriptor.reviewable()).thenReturn(true);
-        when(descriptor.roles()).thenReturn(Set.of(AboutRole.AUTHOR));
-        when(descriptor.events()).thenReturn(List.of(event));
-        when(descriptor.reviewCapabilities())
-                .thenReturn(new ReviewCapabilities(List.of(), List.of(), Set.of(), Set.of()));
-        when(event.name()).thenReturn(name);
-        when(event.displayName()).thenReturn("Opened");
-        when(event.bindableForAuthoring()).thenReturn(true);
-        when(coverage.connectedCoverage(10L)).thenReturn(Set.of(name));
-        when(coverage.raisedBy(name)).thenReturn(Set.of(IntegrationKind.GITHUB));
-        var result = new PracticeDefinitionOptionsService(items, sources, coverage).options(10L);
+        var result = new PracticeDefinitionOptionsService(items, ToolManifests.all(), sources).options(10L);
         assertThat(result.itemTypes())
                 .singleElement()
-                .satisfies(type -> assertThat(type.events()).singleElement().satisfies(option -> {
+                .satisfies(type -> assertThat(type.events()).isNotEmpty().allSatisfy(option -> {
                     assertThat(option.connected()).isTrue();
                     assertThat(option.raisedBy()).containsExactly(IntegrationKind.GITHUB);
                 }));
@@ -94,9 +75,8 @@ class PracticeDefinitionOptionsServiceTest extends BaseUnitTest {
         when(selected.kind()).thenReturn(new ItemKind("github.pull_request"));
         when(selected.sources()).thenReturn(Set.of(new SourceKind("scm.issue.core")));
         when(sources.connected(10L)).thenReturn(List.of(selected));
-        var items = mock(ItemDescriptorRegistry.class);
-        when(items.all()).thenReturn(List.of(new PullRequestItemDescriptor()));
-        var result = new PracticeDefinitionOptionsService(items, sources, mock(ItemEventCoverage.class)).options(10L);
+        var items = new ItemDescriptorRegistry(List.of(new PullRequestItemDescriptor()), ToolManifests.all());
+        var result = new PracticeDefinitionOptionsService(items, ToolManifests.all(), sources).options(10L);
         assertThat(result.itemTypes()).singleElement().satisfies(type -> {
             assertThat(type.readSources()).isEmpty();
         });
@@ -104,25 +84,25 @@ class PracticeDefinitionOptionsServiceTest extends BaseUnitTest {
 
     @Test
     void offersCommentsAboutTheAuthorWhenTheIntegrationDeclaresThem() {
-        var items = mock(ItemDescriptorRegistry.class);
-        when(items.all())
-                .thenReturn(List.of(
-                        new PullRequestItemDescriptor(),
-                        new PullRequestReviewItemDescriptor(),
-                        new ThreadItemDescriptor(),
-                        new DocumentItemDescriptor()));
+        List<ItemDescriptor> types =
+                List.of(new PullRequestItemDescriptor(), new ThreadItemDescriptor(), new DocumentItemDescriptor());
+        var items = new ItemDescriptorRegistry(types, ToolManifests.all());
         var registry = mock(WorkDeclarations.class);
         when(registry.commentsOn(new ItemKind(ItemKind.GITHUB_PULL_REQUEST))).thenReturn(true);
         when(registry.commentsOn(new ItemKind(ItemKind.DOCUMENT))).thenReturn(true);
         when(registry.commentsOn(new ThreadItemDescriptor().kind())).thenReturn(false);
-        var result = new PracticeDefinitionOptionsService(items, registry, mock(ItemEventCoverage.class)).options(null);
+        var connected = types.stream().map(item -> declaration(item.kind())).toList();
+        when(registry.connected(10L)).thenReturn(connected);
+        var result = new PracticeDefinitionOptionsService(items, ToolManifests.all(), registry).options(10L);
         assertThat(result.itemTypes())
                 .extracting(PracticeItemTypeOptionDTO::kind, PracticeItemTypeOptionDTO::feedbackOnWork)
                 .containsExactlyInAnyOrder(
-                        tuple("change", true),
-                        // A review is about its reviewer, and feedback about reviewing stays private.
-                        tuple("review", false),
-                        tuple("conversation", false),
-                        tuple("document", true));
+                        tuple("pull_request", true), tuple("thread", false), tuple("document", true));
+    }
+
+    private static WorkDeclarations.Declaration declaration(ItemKind kind) {
+        var declaration = mock(WorkDeclarations.Declaration.class);
+        when(declaration.kind()).thenReturn(kind);
+        return declaration;
     }
 }

@@ -1,13 +1,12 @@
-import type { PracticeReleaseProposal } from "@/api/types.gen";
+import type { PracticeVersion } from "@/api/types.gen";
 
-type Changes = NonNullable<PracticeReleaseProposal["packageChanges"]>;
+type Changes = NonNullable<PracticeVersion["packageChanges"]>;
 
 function describePackage(value: Changes["before"]) {
 	if (!value) {
 		return "No package";
 	}
-	const version = value.version === null ? "" : ` · version ${value.version}`;
-	return `${value.key}${version} · ${value.practiceKey}`;
+	return `${value.key} · version ${value.version} · ${value.practiceKey}`;
 }
 
 /**

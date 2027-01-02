@@ -158,7 +158,7 @@ export const BoardSelection = meta.story({
 		citations: [
 			{
 				...citation,
-				sourceKind: "design.board",
+				sourceKind: "figma.board",
 				hidden: null,
 				path: null,
 				startLine: null,

@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.context.evidence.pin.adapter;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.context.evidence.Looked;
 import de.tum.cit.aet.hephaestus.context.evidence.ShownWork;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.context.evidence.pin.ArtifactRecords;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;

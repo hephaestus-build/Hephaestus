@@ -7,16 +7,16 @@ import {
 } from "@tanstack/react-router";
 import { Suspense, useState } from "react";
 
-import { useQuery } from "@tanstack/react-query";
-import { listReviewedPracticesOptions } from "@/api/@tanstack/react-query.gen";
+import type { GroupRef, LearningOutcome } from "@/api/types.gen";
 import { ProfileReviewLevel } from "@/areas/reviews/checks/summary/ProfileReviewLevel";
 import { usePracticeProfileReviews } from "@/areas/reviews/hooks/use-practice-profile-reviews";
 import type { ReviewPlace } from "@/areas/reviews/runs/live-review/review-place";
 import type { ReviewPracticeFilters } from "@/areas/reviews/runs/ReviewPracticeTable";
-import { ROW_LINK_CLASS, RowLinkArrow } from "@/areas/reviews/vocabulary/PracticeTable";
 import { useDetailLink } from "@/components/patterns/details/detail-link";
+import { ROW_LINK_CLASS, RowLinkArrow } from "@/components/patterns/results/RecordRow";
 import { LevelLoading } from "@/components/patterns/status/LevelStates";
 import { InlineLink } from "@/components/ui/inline-link";
+import { useLearningOutcomes } from "@/modules/learning/outcomes/use-learning-outcomes";
 
 import { LiveReviewContent } from "./-LiveReviewContent";
 import { OwnCheckDetail } from "./-OwnCheckDetail";
@@ -75,7 +75,8 @@ function OwnReview({ workspaceSlug, reviewId }: ReviewTarget) {
 	const detailLink = useDetailLink();
 	const hash = useLocation({ select: (location) => (location.maskedLocation ?? location).hash });
 	const { open } = usePracticeProfileReviews({ workspaceSlug, reviewId, listOpen: false });
-	const practices = useQuery(listReviewedPracticesOptions({ path: { workspaceSlug } }));
+	const learning = useLearningOutcomes(workspaceSlug);
+	const outcomes = learning.status === "ready" ? learning.outcomes : [];
 	const [filters, setFilters] = useState<ReviewPracticeFilters>({});
 	const selected =
 		open.status === "ready" && open.detail.review.id === reviewId
@@ -88,18 +89,12 @@ function OwnReview({ workspaceSlug, reviewId }: ReviewTarget) {
 				state={open}
 				filters={filters}
 				onFiltersChange={setFilters}
-				groupOf={(slug) =>
-					practices.data?.find((practice) => practice.slug === slug)?.group ?? undefined
-				}
-				onOpenPractice={(slug) => {
-					void navigate(
-						detailLink(
-							linkOptions({
-								to: "/w/$workspaceSlug/practices/$practiceSlug",
-								params: { workspaceSlug, practiceSlug: slug },
-							}),
-						),
-					);
+				groupOf={(slug) => competencyOf(outcomes, slug)}
+				onOpenPractice={(key) => {
+					void navigate({
+						to: "/w/$workspaceSlug/learning/resources/$key",
+						params: { workspaceSlug, key },
+					});
 				}}
 				checkLink={(check) => (
 					<InlineLink
@@ -140,6 +135,25 @@ function OwnReview({ workspaceSlug, reviewId }: ReviewTarget) {
 				</section>
 			)}
 		</>
+	);
+}
+
+/** The first competency, in the order of the workspace, that the practice helps with. */
+function competencyOf(
+	outcomes: readonly LearningOutcome[],
+	practiceSlug: string,
+): GroupRef | undefined {
+	const competency = outcomes.find(
+		({ type, helpedBy }) =>
+			type === "COMPETENCY" && helpedBy.some(({ key }) => key === practiceSlug),
+	);
+	return (
+		competency && {
+			slug: competency.key,
+			name: competency.name,
+			icon: competency.icon,
+			color: competency.color,
+		}
 	);
 }
 

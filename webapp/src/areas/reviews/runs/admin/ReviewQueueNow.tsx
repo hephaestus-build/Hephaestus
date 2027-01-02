@@ -26,12 +26,12 @@ import type { PanelState } from "@/lib/panel-state";
 
 import { type CardFigure, FigureCaption, FigureRow } from "./CardFigures";
 import { OVERVIEW_TYPE } from "./overview-type-scale";
+import type { QueueState } from "./queue-filter";
 import {
 	oldestWaitSeconds,
 	QUEUE_ROWS,
-	type QueueItemState,
-	type QueueState,
 	queueItemState,
+	type QueueItemState,
 	queueTotal,
 	secondsUntilRead,
 	waitsLong,

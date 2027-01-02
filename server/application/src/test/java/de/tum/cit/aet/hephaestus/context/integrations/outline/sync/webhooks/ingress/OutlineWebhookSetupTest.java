@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedE
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.context.connections.connection.WebhookRegistrar.Outcome;
 import de.tum.cit.aet.hephaestus.context.connections.connection.WebhookRegistrarFixture;
+import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResource;
@@ -35,7 +36,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.connec
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.connection.OutlineHeldResources;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.Outline.Access;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineApiException;
-import de.tum.cit.aet.hephaestus.context.integrations.outline.sync.webhooks.ingress.OutlineWebhookClient.Subscription;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineWebhookClient.Subscription;
 import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture;
@@ -400,7 +401,9 @@ class OutlineWebhookSetupTest extends BaseUnitTest {
 
     @Test
     void shouldCreateNothingWhenTheConnectionChangedAfterTheCreationWasRecorded() {
-        doThrow(new ConnectionEndedException(REF.workspaceId())).when(keys).requireCurrent(grant);
+        doThrow(new ConnectionEndedException(REF.workspaceId()))
+                .when(keys)
+                .requireCurrent(grant, ConnectionPurpose.WORK);
 
         assertThat(connection.check(setup)).isEqualTo(Outcome.NO_ANSWER);
 

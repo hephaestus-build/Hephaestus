@@ -14,11 +14,8 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 class GitHubChangeEvidence implements ToolChangeEvidence {
-    private static final Kinds KINDS = new Kinds(
-            ItemKind.GITHUB_PULL_REQUEST_REVIEW,
-            ItemKind.GITHUB_PULL_REQUEST,
-            ItemKind.GITHUB_ISSUE,
-            ItemKind.GITHUB_REPOSITORY);
+    private static final Kinds KINDS =
+            new Kinds(ItemKind.GITHUB_PULL_REQUEST, ItemKind.GITHUB_ISSUE, ItemKind.GITHUB_REPOSITORY);
 
     private final GitHubChangeEvidenceRepository rows;
 

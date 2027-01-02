@@ -35,7 +35,27 @@ public class WorkflowVersionService {
     /** The catalog installer holds the catalog and workspace locks and has bound the workspace owner. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void installShipped(long workspaceId) {
-        rows.installShipped(workspaceId, ShippedWorkflows.RELEASE);
+        rows.installShipped(workspaceId, ShippedWorkflows.OF_PRACTICES);
+    }
+
+    /**
+     * Adds the Workflows of this release that ask questions. One that names an entry that the workspace does not have
+     * is left out. The entries of the workspace exist already in the transaction of the caller.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void installAsking(long workspaceId) {
+        catalog.acquire();
+        owners.ofWorkspaceJob(workspaceId);
+        for (var shipped : ShippedWorkflows.ASKING.values()) {
+            var workflow = shipped.required("workflow").asString();
+            var file = shipped.required("files").required(WorkflowFiles.CRITERIA);
+            if (!criteria.canAsk(workspaceId, file.asString())) continue;
+            rows.installShipped(workspaceId, "[" + shipped + "]");
+            rows.findByWorkspaceIdAndWorkflowKeyAndDigest(
+                            workspaceId, workflow, shipped.required("digest").asString())
+                    .map(WorkflowVersion::getId)
+                    .ifPresent(version -> criteria.publish(workspaceId, workflow, version));
+        }
     }
 
     /** What a practice of this kind can choose: each fitting check of the newest version of each package. */

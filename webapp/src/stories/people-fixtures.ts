@@ -1,21 +1,18 @@
 import {
-	directoryData,
-	type ToolStructure,
-} from "@/areas/organizations/membership/people/directory";
-import { byProvider } from "@/domain/integrations/registry";
-import type { MembershipFact } from "@/domain/people/structure";
-import {
 	githubMemberships,
 	githubParts,
 	type GitHubMemberships,
 	type GitHubStructure,
-} from "@/integrations/github/people";
+} from "@/areas/context/items/github/github-places";
 import {
 	gitlabMemberships,
 	gitlabParts,
 	type GitLabMemberships,
 	type GitLabStructure,
-} from "@/integrations/gitlab/people";
+} from "@/areas/context/items/gitlab/gitlab-places";
+import { directoryData, type ToolStructure } from "@/areas/context/people/directory";
+import { byProvider } from "@/domain/integrations/registry";
+import type { MembershipFact } from "@/domain/people/structure";
 
 /** The answers of each tool's own lists, as a test or a story gives them. */
 export interface ToolLists {

@@ -4,10 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Person;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Sources;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataRows;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.reviews.privacy.spi.ReviewStores;
@@ -49,14 +46,13 @@ class ReviewsDataOwnerTest extends BaseUnitTest {
                 unattributed,
                 mock(BoardReviewExportAdapter.class));
 
-        assertThat(reviews.find(new Sources(person)))
-                .isEqualTo(new Person(person.withEvidence(List.of(known), List.of(result))));
+        assertThat(reviews.withSources(person)).isEqualTo(person.withEvidence(List.of(known), List.of(result)));
     }
 
-    private static List<PersonDataContributor> stores(String... names) {
+    private static List<PersonDataCatalog.Store> stores(String... names) {
         return Stream.of(names)
                 .map(name -> {
-                    PersonDataContributor store = mock(PersonDataCatalog.Store.class);
+                    var store = mock(PersonDataCatalog.Store.class);
                     when(store.store()).thenReturn(name);
                     return store;
                 })

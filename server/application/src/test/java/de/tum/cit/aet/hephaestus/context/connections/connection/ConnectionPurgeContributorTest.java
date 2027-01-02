@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connect
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberConnections;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspacePurgeBlockedException;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.lang.reflect.Field;
 import java.time.Clock;
@@ -81,7 +82,8 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
                 resourceRegistrations,
                 erasures,
                 tools,
-                mock(MemberConnections.class));
+                mock(MemberConnections.class),
+                mock(OwnerScope.class));
         lenient().when(connectionRepository.save(any(Connection.class))).thenAnswer(inv -> inv.getArgument(0));
         lenient().when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         lenient().when(tools.readableKinds()).thenReturn(KINDS);

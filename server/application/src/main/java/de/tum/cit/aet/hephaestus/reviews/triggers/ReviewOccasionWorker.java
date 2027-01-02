@@ -1,24 +1,24 @@
 package de.tum.cit.aet.hephaestus.reviews.triggers;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
-import de.tum.cit.aet.hephaestus.context.queries.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.web.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.requests.ReviewStarts;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.runs.ItemEventState;
 import de.tum.cit.aet.hephaestus.reviews.runs.OccasionSettlement;
 import de.tum.cit.aet.hephaestus.reviews.runs.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewOccasions;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRequestRejected;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewWindows;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewRequest;
@@ -90,9 +90,9 @@ public class ReviewOccasionWorker {
         // The source pins the version later and offers the occasion again; the expiry bounds the wait.
         if (event.itemVersion() == null) return Optional.empty();
         var kind = item.orElseThrow().kind();
-        var window = windows.offered(kind, events.ready(recorded.workspaceId(), recorded.itemId()), recorded.eventId());
+        var window = windows.offered(events.ready(recorded.workspaceId(), recorded.itemId()), recorded.eventId());
         if (window.isEmpty()) return Optional.empty();
-        if (!windows.joins(kind, event.name())) return Optional.of(new ReadyWindow(kind, window));
+        if (!windows.joins(event.name())) return Optional.of(new ReadyWindow(kind, window));
         var newest = window.getLast();
         if (OccasionSettlement.keeps(newest.reason())) return Optional.of(new ReadyWindow(kind, window));
         // Occasions that wait for people already reached a readiness edge. They join selection but keep their reason

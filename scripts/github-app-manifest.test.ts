@@ -50,6 +50,8 @@ const USES = new Map<string, { field: RegExp; path?: RegExp; event?: RegExp }>([
 	["contents", { field: /\bassociatedPullRequests\b/u }],
 	["pull_requests", { field: /\baddPullRequestReview\(/u }],
 	["issues", { field: /\baddComment\(/u, path: /"\/issues"/u }],
+	["discussions", { field: /\bdiscussions\(/u }],
+	["organization_projects", { field: /\bprojectsV2\(/u }],
 	["members", { field: /\bmembersWithRole\b/u }],
 	["issue_types", { field: /\bissueTypes\b/u }],
 	["checks", { field: /\bcheckRuns\b|\bCheckRun\b/u }],

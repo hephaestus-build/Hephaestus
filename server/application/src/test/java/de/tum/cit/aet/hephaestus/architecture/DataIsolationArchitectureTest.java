@@ -139,7 +139,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "ProviderUser", // Users can belong to multiple workspaces
             "NotificationSubscription", // Native account email preferences span workspaces and are erased with that
             // account
-            "LearningGoal", // The profile goes with the person to every workspace.
+            "Goal", // A goal belongs to a person, and it can count in every workspace.
             "FeedbackPreference", // The profile goes with the person to every workspace.
             "OwnNote", // The profile goes with the person to every workspace.
             "Organization", // Synced from GitHub, workspace is set separately
@@ -156,7 +156,6 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "InstanceLlmSettings", // Instance LLM settings singleton (egress allowlist + BYO enable + default policy);
             // global
             "PersonalModelAssignment", // The instance model for personal conversations, one per tier; global
-            "CatalogEntry",
             "FxRate", // ECB daily reference rate for display-only conversion; a world fact, not tenant data
             // accounts.auth (ADR 0017) — identity is user/system-scoped, not workspace-scoped.
             // Account ↔ Workspace association lives on Membership, not on these rows.

@@ -17,7 +17,6 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.json.JsonMapper;
 
 @Service
 @RequiredArgsConstructor
@@ -29,7 +28,6 @@ public class PracticeGroupService {
     private final WorkspaceQueries workspaces;
 
     private final AuditLog audit;
-    private final JsonMapper mapper;
 
     public List<PracticeGroup> listGroups(WorkspaceContext ctx, @Nullable Boolean shownOnly) {
         return Boolean.TRUE.equals(shownOnly)
@@ -45,15 +43,6 @@ public class PracticeGroupService {
     @Transactional
     public PracticeGroup createGroup(
             WorkspaceContext ctx, String slug, GroupAttributes attributes, boolean shownToPeople) {
-        return create(ctx, slug, attributes, shownToPeople, null);
-    }
-
-    private PracticeGroup create(
-            WorkspaceContext ctx,
-            String slug,
-            GroupAttributes attributes,
-            boolean shownToPeople,
-            @Nullable GroupDefinition catalogDefinition) {
         lock(ctx);
         if (!slug.matches("[a-z0-9]+(?:-[a-z0-9]+)*") || slug.length() > 64)
             throw new InvalidInputException("Use a lowercase group slug with single hyphens.");
@@ -65,27 +54,22 @@ public class PracticeGroupService {
         group.setShownToPeople(shownToPeople);
         apply(group, attributes);
         group.setPosition(attributes.position() == null ? groups.findMaxPosition(ctx.id()) + 1 : attributes.position());
-        if (catalogDefinition != null) {
-            group.setCatalogSlug(slug);
-            group.setCatalogBase(catalogDefinition);
-        }
         groups.save(group);
         audit.record(ConfigAuditEntry.created(
                 ConfigAuditEntityType.PRACTICE_GROUP, group.getId(), ctx.id(), PracticeGroupSnapshot.of(group)));
         return group;
     }
 
-    /** Installs and adopts a catalog group alike: it sets no feedback mode, so it follows the workspace default. */
+    /** Installs a shipped group: it sets no feedback mode, so it follows the workspace default. */
     @Transactional
     public PracticeGroup createGroupFromCatalog(
             WorkspaceContext ctx, String slug, GroupDefinition definition, int position) {
-        return create(
+        return createGroup(
                 ctx,
                 slug,
                 new GroupAttributes(
                         definition.name(), definition.description(), position, definition.icon(), definition.color()),
-                true,
-                definition);
+                true);
     }
 
     @Transactional
@@ -139,7 +123,7 @@ public class PracticeGroupService {
         Practice practice = practices
                 .findByWorkspaceIdAndSlug(ctx.id(), practiceSlug)
                 .orElseThrow(() -> new EntityNotFoundException("Practice", practiceSlug));
-        var before = PracticeDefinitionSnapshot.of(practice, mapper);
+        var before = PracticeDefinitionSnapshot.of(practice);
         if (changeBinding(ctx, practice, groupSlug)) {
             practices.save(practice);
             audit.record(ConfigAuditEntry.updated(
@@ -147,15 +131,9 @@ public class PracticeGroupService {
                     practice.getId(),
                     ctx.id(),
                     before,
-                    PracticeDefinitionSnapshot.of(practice, mapper)));
+                    PracticeDefinitionSnapshot.of(practice)));
         }
         return practice;
-    }
-
-    @Transactional
-    public void restoreCatalogBinding(WorkspaceContext ctx, Practice practice, @Nullable String groupSlug) {
-        lock(ctx);
-        if (changeBinding(ctx, practice, groupSlug)) practices.save(practice);
     }
 
     /**

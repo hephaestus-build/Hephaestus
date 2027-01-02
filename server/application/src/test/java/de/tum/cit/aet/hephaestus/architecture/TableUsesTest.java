@@ -118,7 +118,7 @@ class TableUsesTest {
 
         static List<String> reads() {
             return List.of(
-                    "SELECT * FROM learning_goal",
+                    "SELECT * FROM plan_goal",
                     "select * from own_note",
                     "select * FrOm \"public\".\"" + PREFERENCE + "\"",
                     "select * from notification_subscription");
@@ -132,8 +132,8 @@ class TableUsesTest {
         assertThat(statements).containsAll(Queries.reads());
         var schema = new Schema(
                 Map.of(
-                        "learning_goal",
-                        name("profile"),
+                        "plan_goal",
+                        name("plans"),
                         "own_note",
                         name("profile"),
                         "feedback_preference",
@@ -144,7 +144,7 @@ class TableUsesTest {
         var uses = TableUses.inSource(Map.of(name("notifications.subscriptions.Reader"), statements), schema);
         assertThat(TableUses.violations(TableUses.refused(uses, ServerParts.read(), schema)))
                 .containsExactlyInAnyOrder(
-                        "notifications.subscriptions.Reader -> profile learning_goal reads",
+                        "notifications.subscriptions.Reader -> plans plan_goal reads",
                         "notifications.subscriptions.Reader -> profile own_note reads",
                         "notifications.subscriptions.Reader -> profile feedback_preference reads");
     }
@@ -418,6 +418,38 @@ class TableUsesTest {
         assertThat(TableUses.wrongContracts(Map.of("raise", "mentoring"), bodies, MODULES, SCHEMA))
                 .as("a wrong owner")
                 .containsExactly("raise");
+    }
+
+    @Test
+    void shouldAcceptAContractThatCallsASettingReader() {
+        assertThat(contractsWithHelper("SELECT nullif(current_setting('tenant', true), '')::bigint"))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldRefuseAContractWhoseHelperReadsATable() {
+        assertThat(contractsWithHelper("SELECT id FROM public.account")).containsExactly("owner");
+        assertThat(contractsWithHelper("TABLE public.feedback")).containsExactly("owner");
+    }
+
+    @Test
+    void shouldRefuseAContractWhoseHelperCallsAnotherFunction() {
+        assertThat(contractsWithHelper("SELECT public.OTHER()")).containsExactly("owner");
+        assertThat(contractsWithHelper("SELECT public.\"other\"()")).containsExactly("owner");
+    }
+
+    @Test
+    void shouldRefuseAContractWhoseHelperRunsDynamicSql() {
+        assertThat(contractsWithHelper("BEGIN EXECUTE 'SELECT id FROM account'; END"))
+                .containsExactly("owner");
+    }
+
+    private static Set<String> contractsWithHelper(String helper) {
+        var bodies = Map.of(
+                "owner", "SELECT id FROM account WHERE organization_id = public.bound_organization()",
+                "bound_organization", helper,
+                "other", "SELECT 1");
+        return TableUses.wrongContracts(Map.of("owner", "accounts"), bodies, MODULES, SCHEMA);
     }
 
     @Test

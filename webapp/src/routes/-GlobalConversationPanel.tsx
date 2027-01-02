@@ -5,13 +5,13 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import type { WorkspaceListItem } from "@/api/types.gen";
 import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
 import { ConversationPanel } from "@/areas/mentoring/conversations/ConversationPanel";
-import type { ThreadFocus } from "@/areas/mentoring/conversations/ConversationTimeline";
 import { MainConversationContainer } from "@/areas/mentoring/conversations/MainConversationContainer";
 import {
 	type AskedSubject,
 	useAskedSubject,
 } from "@/areas/mentoring/conversations/question-subject";
 import { ThreadConversationContainer } from "@/areas/mentoring/conversations/ThreadConversationContainer";
+import type { ThreadFocus } from "@/areas/mentoring/conversations/timeline-state";
 import { useConversationLive } from "@/areas/mentoring/conversations/use-conversation-live";
 import { ModelLinkHostsContext } from "@/components/patterns/content/model-links";
 

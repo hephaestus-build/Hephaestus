@@ -48,11 +48,11 @@ class FigmaMetadataTest {
             new Selected("9", "abc123", "Checkout", "figma", "41", UUID.randomUUID(), true, "file:abc123");
 
     private PartReads<Access> reader(String purpose) {
-        var source = new FigmaRead(files, clients, mock(), mock(), mock());
+        var source = new FigmaRead(files, clients, mock(), mock());
         var grants = mock(ItemReads.Grants.class);
         when(grants.check(any()))
                 .thenReturn(new Reader(1, 2, 3, "https://www.figma.com", new ConnectionVersion(1, 1), Set.of()));
-        return new PartReads<>(new FigmaIntegration().figma(source, files), grants, purpose, mock());
+        return new PartReads<>(new FigmaIntegration().figma(source, mock(), files), grants, purpose, mock());
     }
 
     @Test
@@ -69,7 +69,7 @@ class FigmaMetadataTest {
 
     @Test
     void everyOpenedFilePartHasItsOwnDeclaredSourceForFeedback() {
-        var source = new FigmaRead(files, clients, mock(), mock(), mock());
+        var source = new FigmaRead(files, clients, mock(), mock());
         var descriptors = ReviewDescriptors.all();
         var fileKind = Objects.requireNonNull(source.kinds().get("figma.file"));
         for (var type : fileKind.parts().keySet()) {
@@ -115,7 +115,7 @@ class FigmaMetadataTest {
      */
     @Test
     void onlyARefusalOfTheFileIsAnAnswerAboutAComment() {
-        var source = new FigmaRead(files, clients, mock(), mock(), mock());
+        var source = new FigmaRead(files, clients, mock(), mock());
         when(files.item(any(), eq("9"))).thenReturn(Optional.of(file));
         when(clients.open(any(Receiver.class)))
                 .thenThrow(

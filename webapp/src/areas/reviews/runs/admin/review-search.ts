@@ -1,31 +1,23 @@
 import { z } from "zod";
 
 import type {
-	FeedbackLocation,
-	ListReviewFeedbackData,
 	ListReviewProblemsData,
 	ListReviewChecksData,
 	ListReviewsData,
 } from "@/api/types.gen";
 import { REVIEW_FILTER_MAX_LENGTH } from "@/areas/reviews/runs/review-format";
-import { DELIVERY_STATE_DEFS } from "@/domain/feedback/delivery-state-defs";
 
-import {
-	reasonsInFamilies,
-	WITHHOLDING_FAMILY_DEFS,
-} from "@/areas/reviews/vocabulary/withholding-defs";
 import { statusValues } from "@/components/patterns/status/status-def";
-import { REVIEW_FEEDBACK_DESTINATION_DEFS } from "@/domain/feedback/feedback-destination-defs";
 import { workKindFilter } from "@/domain/items/item-kinds";
 import { CURRENTNESS_VALUES } from "@/domain/learning/claim-currentness";
 import { OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
 import { REVIEW_STATUS_DEFS } from "@/domain/reviews/review-status-defs";
 import { SEVERITY_DEFS } from "@/domain/reviews/severity-defs";
 import { dayAfterInstant, dayStartInstant, fromDayParam } from "@/lib/date-range-search";
-import { multiValue, narrowToEnum, nonEmpty } from "@/lib/search-params";
+import { enumValues, flag, multiValue, nonEmpty } from "@/lib/search-params";
 import { hasText } from "@/lib/text";
 
-import { QUEUE_STATES } from "./review-queue";
+import { QUEUE_STATES } from "./queue-filter";
 import { type ReviewScope, type ScopeSource, readScope, TIME_ORDERS } from "./review-scope";
 import { positiveIdParam, uuidParam } from "./review-selection";
 
@@ -34,14 +26,6 @@ import { positiveIdParam, uuidParam } from "./review-selection";
  * different number of rows than the first page it replaces.
  */
 export const REVIEW_PAGE_SIZE = 25;
-// Search validation runs at startup. Importing the rendered labels here loads every citation view.
-const feedbackLocations = [
-	"GITHUB",
-	"GITLAB",
-	"OTHER_WORK",
-	"CONVERSATION",
-	"PRACTICE_PAGES",
-] as const satisfies readonly FeedbackLocation[];
 
 /** The checks list's orderings: the shared time order, then "Most actionable first", which is its own. */
 export const RESULT_SORTS = [...TIME_ORDERS, "ACTIONABILITY"] as const;
@@ -49,19 +33,8 @@ export const RESULT_SORTS = [...TIME_ORDERS, "ACTIONABILITY"] as const;
 export type CheckSort = (typeof RESULT_SORTS)[number];
 
 const day = z.iso.date().optional().catch(undefined);
-const flag = z.boolean().optional().catch(undefined);
-/**
- * Every allowlist below is a status registry's own key set, so a URL filter and the dropdown that
- * offers it cannot come apart.
- *
- * <p>A parser must not admit a value the control it feeds has no way to display or clear: a
- * hand-typed value the toolbar cannot offer would apply an invisible filter that the next tick of the
- * facet then discards without saying so — a facet emits only the options it was given.
- */
-const enumValues = <T extends string>(allowed: readonly T[]) =>
-	multiValue.transform((values): T[] | undefined => narrowToEnum(values, allowed));
-
-const scope = {
+/** The filters that every list shares. */
+export const scopeShape = {
 	reviewId: uuidParam,
 	checkId: uuidParam,
 	problemId: uuidParam,
@@ -80,32 +53,20 @@ const scope = {
 };
 
 export function parseScopeSearch(search: unknown): ReviewScope {
-	const parsed = z.object(scope).safeParse(search);
+	const parsed = z.object(scopeShape).safeParse(search);
 	return parsed.success ? readScope(parsed.data) : {};
 }
 
-function canonicalDateRange<T extends { from?: string; to?: string }>(search: T): T {
+export function canonicalDateRange<T extends { from?: string; to?: string }>(search: T): T {
 	if (!hasText(search.from) || (hasText(search.to) && search.to < search.from)) {
 		return { ...search, to: undefined };
 	}
 	return search;
 }
 
-export const feedbackSearchSchema = z
-	.object({
-		...scope,
-		state: enumValues(statusValues(DELIVERY_STATE_DEFS)),
-		destination: enumValues(statusValues(REVIEW_FEEDBACK_DESTINATION_DEFS)),
-		withheldFamily: enumValues(statusValues(WITHHOLDING_FAMILY_DEFS)),
-		location: z.enum(feedbackLocations).optional().catch(undefined),
-		withdrawn: flag,
-		partlyDelivered: flag,
-	})
-	.transform(canonicalDateRange);
-
 export const checksSearchSchema = z
 	.object({
-		...scope,
+		...scopeShape,
 		outcome: enumValues(statusValues(OUTCOME_DEFS)),
 		severity: enumValues(statusValues(SEVERITY_DEFS)),
 		currentness: z.enum(CURRENTNESS_VALUES).optional().catch(undefined),
@@ -119,7 +80,7 @@ export const checksSearchSchema = z
 
 export const problemsSearchSchema = z
 	.object({
-		...scope,
+		...scopeShape,
 		severity: enumValues(statusValues(SEVERITY_DEFS)),
 		currentness: z.enum(CURRENTNESS_VALUES).optional().catch(undefined),
 		markedIncorrect: flag,
@@ -129,7 +90,7 @@ export const problemsSearchSchema = z
 
 export const reviewsSearchSchema = z
 	.object({
-		...scope,
+		...scopeShape,
 		status: enumValues(statusValues(REVIEW_STATUS_DEFS)),
 		// Set by a figure of the queue card; the list shows it as a pill to remove.
 		queueState: z.enum(QUEUE_STATES).optional().catch(undefined),
@@ -139,7 +100,7 @@ export const reviewsSearchSchema = z
 /** The overview applies none of the scope of the lists. */
 export const overviewSearchSchema = z
 	.object({
-		...scope,
+		...scopeShape,
 		// The Practices table's own filters, apart from the scope the overview does not apply.
 		practicesGroup: multiValue,
 		showTurnedOff: z.literal(true).optional().catch(undefined),
@@ -150,7 +111,6 @@ export const overviewSearchSchema = z
 	})
 	.transform(canonicalDateRange);
 
-export type FeedbackSearch = z.infer<typeof feedbackSearchSchema>;
 export type ChecksSearch = z.infer<typeof checksSearchSchema>;
 export type ProblemsSearch = z.infer<typeof problemsSearchSchema>;
 export type ReviewsSearch = z.infer<typeof reviewsSearchSchema>;
@@ -207,28 +167,6 @@ export function reviewsQuery(
 		status: nonEmpty(search.status ?? []),
 		queueState: search.queueState,
 		itemId: search.itemId,
-		sort: search.order,
-	};
-}
-
-export function feedbackQuery(
-	search: Partial<FeedbackSearch>,
-	size: number,
-): NonNullable<ListReviewFeedbackData["query"]> {
-	return {
-		...scopeQuery(search),
-		size,
-		itemId: search.itemId,
-		itemKind: search.itemKind,
-		state: search.state,
-		destination: search.destination,
-		stopReason:
-			search.withheldFamily !== undefined && search.withheldFamily.length > 0
-				? reasonsInFamilies(search.withheldFamily)
-				: undefined,
-		location: search.location,
-		withdrawn: search.withdrawn,
-		partlyDelivered: search.partlyDelivered,
 		sort: search.order,
 	};
 }

@@ -3,7 +3,6 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { getAccountAiChoiceQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { AiChoice } from "@/api/types.gen";
 import environment from "@/environment";
 import { isRecord } from "@/lib/is-record";
@@ -12,6 +11,7 @@ import { setBrowserAssistantGrant } from "@/lib/page-tools/browser-grant";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { aiChoiceOptions } from "@/modules/organizations/membership/member-setup-cache";
 import { nextFrame } from "@/test/async";
 import { directoryHandlers } from "@/test/confirm-sweep-fixtures";
 import { ConversationFake } from "@/test/conversation-server";
@@ -146,7 +146,7 @@ describe("the page tools for a browser assistant", () => {
 		expect(liveNames()).toStrictEqual(new Set());
 
 		act(() => {
-			queryClient.setQueryData(getAccountAiChoiceQueryKey({}), {
+			queryClient.setQueryData(aiChoiceOptions().queryKey, {
 				choice: "IN_HOUSE_ONLY",
 				updatedAt: new Date("2026-11-02T10:00:00Z"),
 			});

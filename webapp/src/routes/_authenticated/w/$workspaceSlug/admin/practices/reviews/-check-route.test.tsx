@@ -3,17 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, assert, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-	getOwnCheckQueryKey,
-	getOwnReviewQueryKey,
-	getReviewOverviewQueryKey,
-	listOwnChecksQueryKey,
-} from "@/api/@tanstack/react-query.gen";
 import type { CheckMark, ReviewCheckDetail } from "@/api/types.gen";
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { reviewCheckDetail } from "@/mocks/fixtures/review-records";
 import { server } from "@/mocks/server";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
+import { cachedReadKey } from "@/test/cached-read-key";
 import { ObserverStub } from "@/test/observers";
 import {
 	loadRouteCode,
@@ -43,13 +38,10 @@ function stub(...handlers: Parameters<typeof server.use>) {
 
 function countingReads(workspaceSlug: string) {
 	return [
-		listOwnChecksQueryKey({ path: { workspaceSlug } }),
-		getOwnCheckQueryKey({ path: { workspaceSlug, checkId: reviewCheckDetail.id } }),
-		getOwnReviewQueryKey({ path: { workspaceSlug, reviewId: reviewCheckDetail.reviewId } }),
-		getReviewOverviewQueryKey({
-			path: { workspaceSlug },
-			query: { from: new Date("2026-01-01T00:00:00Z") },
-		}),
+		cachedReadKey("listOwnChecks", { workspaceSlug }),
+		cachedReadKey("getOwnCheck", { workspaceSlug, checkId: reviewCheckDetail.id }),
+		cachedReadKey("getOwnReview", { workspaceSlug, reviewId: reviewCheckDetail.reviewId }),
+		cachedReadKey("getReviewOverview", { workspaceSlug }),
 	];
 }
 

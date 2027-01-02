@@ -2,7 +2,6 @@ import { expect, fn, screen, userEvent, waitFor } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import { renderDialog } from "@/stories/DialogExample";
 
-import { catalogOrigin } from "@/mocks/fixtures/practice";
 import { expectSettledVisible } from "@/stories/overlay";
 import { expectGenuinelyDisabled } from "@/test/controls";
 import { mockGroups } from "./fixtures";
@@ -51,20 +50,6 @@ export const OpensOnTheName = meta.story({
 	play: async () => {
 		const field = await screen.findByLabelText("Name");
 		await waitFor(async () => expect(field).toHaveFocus());
-	},
-});
-
-/** The group row only labels where the group stands against the catalog; the dialog says what that means. */
-export const FromTheCatalog = meta.story({
-	args: {
-		group: {
-			...reviewReadyGroup,
-			catalogOrigin: catalogOrigin(reviewReadyGroup.slug, "UPDATE_WAITING"),
-		},
-	},
-	play: async () => {
-		await expectSettledVisible(await screen.findByText("Catalog update waiting"));
-		await expect(screen.getByText(/Reset to catalog brings them across/u)).toBeVisible();
 	},
 });
 

@@ -3,16 +3,16 @@ import { useState } from "react";
 
 import { cn } from "cn";
 import type { ReviewPracticeCounts } from "@/api/types.gen";
+import { CHECK_MARK_DEFS } from "@/areas/reviews/vocabulary/check-mark-defs";
+import { InfoLines, InfoTip } from "@/components/patterns/content/InfoTip";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { FacetMultiSelect, type FacetOption } from "@/components/patterns/results/FacetMultiSelect";
+import { OPEN_ROW_BAR, PracticeTableRow } from "@/components/patterns/results/RecordRow";
 import {
 	RecordTable,
 	type RecordTableColumn,
 	RecordTableSkeleton,
-} from "@/areas/reviews/runs/RecordTable";
-import { CHECK_MARK_DEFS } from "@/areas/reviews/vocabulary/check-mark-defs";
-import { OPEN_ROW_BAR, PracticeTableRow } from "@/areas/reviews/vocabulary/PracticeTable";
-import { InfoLines, InfoTip } from "@/components/patterns/content/InfoTip";
-import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
-import { FacetMultiSelect, type FacetOption } from "@/components/patterns/results/FacetMultiSelect";
+} from "@/components/patterns/results/RecordTable";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { Badge } from "@/components/ui/badge";
 import { TableCell, TableRow } from "@/components/ui/table";

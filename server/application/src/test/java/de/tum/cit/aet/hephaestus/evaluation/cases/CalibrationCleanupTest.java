@@ -43,8 +43,7 @@ class CalibrationCleanupTest {
         var session = UUID.randomUUID();
         when(sessions.findConversationIdsOfCase(7, 3, savedCase)).thenReturn(List.of(session));
         when(cases.findCase(7, 3, savedCase))
-                .thenReturn(Optional.of(
-                        new SavedCaseRepository.CaseRow(savedCase, 7, 3, 4, "a", Instant.EPOCH, Instant.EPOCH, "{}")));
+                .thenReturn(Optional.of(new SavedCaseRepository.CaseRow(savedCase, 7, 3, 4, "a", Instant.EPOCH, "{}")));
         cleanup.deleting(7, 3, savedCase);
         verify(events).publishEvent(new CalibrationCleanup.Removed(7, 3, session));
         var removed = new CalibrationCleanup.CaseRemoved(7, savedCase, 4);

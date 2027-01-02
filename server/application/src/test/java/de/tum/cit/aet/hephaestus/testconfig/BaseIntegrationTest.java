@@ -6,10 +6,10 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.DisconnectErasur
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.quillroom.QuillroomConnection;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.OpenWork;
-import de.tum.cit.aet.hephaestus.context.integrations.gitlab.commands.feedback.ScriptedGitLabTransport;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceSuppressions;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.actions.feedback.ScriptedGitLabTransport;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventReceiver;
-import de.tum.cit.aet.hephaestus.learning.version.PublishedCriteria;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSteps;
 import de.tum.cit.aet.hephaestus.reviews.checks.StoredChecks;
@@ -81,6 +81,7 @@ import tools.jackson.databind.ObjectMapper;
             ConnectionClients.class,
             OpenWork.class,
             SavedTrialInputs.class,
+            SourceSuppressions.class,
             WorkReadAccess.class
         })
 @Tag("integration")

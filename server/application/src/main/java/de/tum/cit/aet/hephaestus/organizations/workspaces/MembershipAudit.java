@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.account.event.RoleChangedEvent;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.MembershipEndedEvent;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
@@ -56,6 +57,7 @@ class MembershipAudit {
                             accountId,
                             "endedBy",
                             endedBy(member, accountId, actingAccountId)));
+            events.publishEvent(new MembershipEndedEvent(member.getWorkspace().getId(), accountId));
         }
         events.publishEvent(new RoleChangedEvent(
                 UUID.randomUUID(),

@@ -81,7 +81,7 @@ public class WorkDeclarations {
             for (var kind : review.observes()) {
                 var descriptor = descriptors.descriptorFor(kind).filter(ItemDescriptor::reviewable);
                 var read = parts.get(kind.value());
-                if (descriptor.isEmpty() || read == null || !kind.common().equals(read.common())) continue;
+                if (descriptor.isEmpty() || read == null) continue;
                 var destinations = review.delivers().getOrDefault(kind, Set.of()).stream()
                         .filter(descriptor.get().copyCapabilities()::contains)
                         .collect(Collectors.toSet());

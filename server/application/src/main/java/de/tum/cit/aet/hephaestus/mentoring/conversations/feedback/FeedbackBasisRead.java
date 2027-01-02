@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackQueryRepository.Message;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackBasisDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -36,7 +35,6 @@ public class FeedbackBasisRead {
     private final FeedbackViews views;
     private final QuotesInText quotes;
     private final SessionComments comments;
-    private final ItemDescriptorRegistry descriptors;
 
     record Snapshot(
             Message message,
@@ -83,7 +81,7 @@ public class FeedbackBasisRead {
                 var link = links.get(UUID.fromString(ref.finding()));
                 return check != null
                         && check.itemId() == row.itemId()
-                        && DeliveredFeedback.sameVersion(descriptors, row.itemKind(), check, ref.version())
+                        && DeliveredFeedback.sameVersion(check, ref.version())
                         && link != null
                         && link.check().equals(id)
                         && staff.contains(id)

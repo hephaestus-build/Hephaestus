@@ -98,8 +98,7 @@ public class IssueDetails {
                     new PersonIdentity(provider.id(), Long.toString(author.getNativeId()), null)));
         }
         if (leftOut > 0) gaps.add(ChangeDiscussion.withheld(leftOut, "comment"));
-        return new ChangeDiscussion.Said(
-                List.of(), List.of(), read, new ChangeDiscussion.Gaps(List.of(), gaps), List.of());
+        return new ChangeDiscussion.Said(List.of(), List.of(), read, new ChangeDiscussion.Gaps(List.of(), gaps));
     }
 
     private static String unread(IdentityProviderLookup.Provider provider, String limitation) {

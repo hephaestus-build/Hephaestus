@@ -92,16 +92,6 @@ public final class StoredWorkFixtures {
                 new ItemKind(table.equals("gitlab.issue") ? ItemKind.GITLAB_WORK_ITEM : table));
     }
 
-    public static ItemRef selectReview(long workspace, long parent, long rowId) {
-        return selectChild(
-                workspace,
-                acting(workspace, parent),
-                parent,
-                rowId,
-                "github.review",
-                new ItemKind(ItemKind.GITHUB_PULL_REQUEST_REVIEW));
-    }
-
     private static long acting(long workspace, long parent) {
         return WorkspaceTestFixtures.readInWorkspace(
                 WorkspaceTestFixtures.monitorJdbc(),
@@ -147,9 +137,9 @@ public final class StoredWorkFixtures {
                 WorkspaceTestFixtures.monitorJdbc(),
                 workspace,
                 jdbc -> jdbc.update("""
-                INSERT INTO item_relation(workspace_id,connection_id,from_item_id,kind,to_item_id,from_part,
-                        from_place,version,to_part)
-                VALUES (?,?,?,'blocks',?,'','blocks','fixture','')
+                INSERT INTO item_relation(workspace_id,connection_id,from_item_id,type,to_item_id,native_type,
+                        from_version,origin)
+                VALUES (?,?,?,'blocks',?,'blocks','fixture','PROVIDER')
                 """, workspace, source.connectionId(), source.itemId(), target.itemId()));
     }
 
@@ -163,7 +153,7 @@ public final class StoredWorkFixtures {
                 scoped -> result.addAll(
                         scoped.queryForList("""
                 SELECT from_item_id FROM item_relation WHERE workspace_id=? AND connection_id=?
-                    AND to_item_id=? AND kind='blocks'
+                    AND to_item_id=? AND type='blocks'
                 """, Long.class, workspace, target.connectionId(), target.itemId())));
         return result.stream().map(id -> mirrorId(jdbc, workspace, id)).sorted().toList();
     }
@@ -173,15 +163,15 @@ public final class StoredWorkFixtures {
         var parent = parentId == null ? null : selected(workspace, parentId);
         WorkspaceTestFixtures.inWorkspace(WorkspaceTestFixtures.monitorJdbc(), workspace, jdbc -> {
             jdbc.update(
-                    "DELETE FROM item_relation WHERE workspace_id=? AND connection_id=? AND from_item_id=? AND kind='parent'",
+                    "DELETE FROM item_relation WHERE workspace_id=? AND connection_id=? AND from_item_id=? AND type='parent'",
                     workspace,
                     child.connectionId(),
                     child.itemId());
             if (parent != null) {
                 jdbc.update("""
-                        INSERT INTO item_relation(workspace_id,connection_id,from_item_id,kind,to_item_id,from_part,
-                                from_place,version,to_part)
-                        VALUES (?,?,?,'parent',?,'','parent','fixture','')
+                        INSERT INTO item_relation(workspace_id,connection_id,from_item_id,type,to_item_id,native_type,
+                                from_version,origin)
+                        VALUES (?,?,?,'parent',?,'parent','fixture','PROVIDER')
                         """, workspace, child.connectionId(), child.itemId(), parent.itemId());
             }
         });
@@ -196,7 +186,7 @@ public final class StoredWorkFixtures {
                 jdbc -> parents.addAll(
                         jdbc.queryForList("""
                         SELECT to_item_id FROM item_relation
-                        WHERE workspace_id=? AND connection_id=? AND from_item_id=? AND kind='parent'
+                        WHERE workspace_id=? AND connection_id=? AND from_item_id=? AND type='parent'
                         """, Long.class, workspace, child.connectionId(), child.itemId())));
         return parents.stream().findFirst().map(id -> mirrorId(WorkspaceTestFixtures.monitorJdbc(), workspace, id));
     }
@@ -210,9 +200,9 @@ public final class StoredWorkFixtures {
                 workspace,
                 jdbc -> jdbc.update(
                         """
-                INSERT INTO item_relation(workspace_id,connection_id,from_item_id,kind,to_item_id,from_part,
-                        from_place,version,to_part)
-                VALUES (?,?,?,'closes',?,'',?,'fixture','')
+                INSERT INTO item_relation(workspace_id,connection_id,from_item_id,type,to_item_id,native_type,
+                        from_version,origin)
+                VALUES (?,?,?,'closes',?,?,'fixture','PROVIDER')
                 """,
                         workspace,
                         change.connectionId(),
@@ -241,7 +231,6 @@ public final class StoredWorkFixtures {
                     UNION ALL SELECT 'github.pull_request', server_id, native_id, id FROM github.pull_request
                     UNION ALL SELECT 'gitlab.work_item', server_id, native_id, id FROM gitlab.issue
                     UNION ALL SELECT 'gitlab.merge_request', server_id, native_id, id FROM gitlab.merge_request
-                    UNION ALL SELECT 'github.pull_request_review', server_id, native_id, id FROM github.review
                 ) w ON w.kind=i.kind AND w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
                 WHERE i.workspace_id=? AND i.id=?
                 """, Long.class, workspaceId, itemId));

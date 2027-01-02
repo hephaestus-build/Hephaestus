@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.labe
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreview.PullRequestReview;
-import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
@@ -35,13 +34,12 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.node.ObjectNode;
 
-/** GitHub's issues, pull requests, reviews and repositories, as the evidence of a review reads them. */
+/** GitHub's issues, pull requests and repositories, as the evidence of a review reads them. */
 @Component
 @RequiredArgsConstructor
 class GitHubStoredWork implements ToolStoredWork, ToolStoredRepositories {
     private final IssueRepository issues;
     private final PullRequestRepository pullRequests;
-    private final PullRequestReviewRepository reviews;
     private final RepositoryRepository repositories;
     private final GitHubStoredSourceRepository sources;
 
@@ -85,13 +83,6 @@ class GitHubStoredWork implements ToolStoredWork, ToolStoredRepositories {
     public Map<Integer, Long> changesNumbered(long repositoryId, Collection<Integer> numbers) {
         return pullRequests.findNumbered(repositoryId, numbers).stream()
                 .collect(Collectors.toMap(PullRequestRepository.Numbered::number, PullRequestRepository.Numbered::id));
-    }
-
-    @Override
-    public List<StoredReview> reviews(Collection<Long> ids) {
-        return reviews.findAllByIdWithPeople(ids).stream()
-                .map(GitHubStoredWork::stored)
-                .toList();
     }
 
     @Override
@@ -189,7 +180,7 @@ class GitHubStoredWork implements ToolStoredWork, ToolStoredRepositories {
                 pull.getHeadRefOid(),
                 pull.getBaseRefName(),
                 pull.getHeadRefName(),
-                pull.isDraft(),
+                pull.getDraft(),
                 pull.isMerged(),
                 pull.getMergedAt(),
                 pull.getMergedBy(),

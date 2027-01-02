@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.evidence.pin.adapter;
 
-import de.tum.cit.aet.hephaestus.context.evidence.SourceDependencies;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceErased;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceDependencies;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.context.evidence.pin.ArtifactRecords;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceBoundPurge;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspacePurgeContributor;
@@ -10,9 +10,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import jakarta.persistence.EntityManager;
@@ -34,12 +32,6 @@ import tools.jackson.databind.ObjectMapper;
 @OwnerScope.StoredOwnerOperation
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@PersonDataStores(
-        value = "artifact",
-        dependents = {
-            @PersonDataStores.Dependent(table = "artifact_dependency", store = "artifact"),
-            @PersonDataStores.Dependent(table = "artifact_reference", store = "artifact")
-        })
 @ErasesColumns("artifact_dependency.account_id")
 public class ArtifactErasure implements PersonDataCatalog.WorkStores, WorkspacePurgeContributor, WorkspaceBoundPurge {
     private final NamedParameterJdbcTemplate jdbc;
@@ -50,7 +42,7 @@ public class ArtifactErasure implements PersonDataCatalog.WorkStores, WorkspaceP
     private final EntityManager entities;
 
     @Override
-    public List<PersonDataContributor> contributors() {
+    public List<PersonDataCatalog.Store> contributors() {
         return List.of(
                 new JdbcPersonDataStore(
                         jdbc,
@@ -65,6 +57,11 @@ public class ArtifactErasure implements PersonDataCatalog.WorkStores, WorkspaceP
                         "workspace_id,id,created_at,expires_at",
                         "workspace_id,id",
                         "") {
+                    @Override
+                    public List<String> dependentTables() {
+                        return List.of("artifact_dependency", "artifact_reference");
+                    }
+
                     private boolean authorized(PersonScope scope) {
                         Long owner = jdbc.getJdbcOperations()
                                 .queryForObject("SELECT public.current_owner_account()", Long.class);

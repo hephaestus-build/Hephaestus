@@ -2,6 +2,24 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { URL } from "node:url";
 
+import type { WorkflowData } from "#src/reviews/workflows/contract/checks.ts";
+import { standardMethod } from "#src/reviews/workflows/standard.ts";
+import againstTheIssue from "./criteria/against-the-issue.ts";
+import changedCode from "./criteria/changed-code.ts";
+import channelMessages from "./criteria/channel-messages.ts";
+import closedIssue from "./criteria/closed-issue.ts";
+import commits from "./criteria/commits.ts";
+import decisionRecords from "./criteria/decision-records.ts";
+import dependencies from "./criteria/dependencies.ts";
+import handover from "./criteria/handover.ts";
+import iosScreens from "./criteria/ios-screens.ts";
+import issue from "./criteria/issue.ts";
+import merge from "./criteria/merge.ts";
+import reach from "./criteria/reach.ts";
+import reviewComments from "./criteria/review-comments.ts";
+import reviewRequests from "./criteria/review-requests.ts";
+import tests from "./criteria/tests.ts";
+
 const encoder = new TextEncoder();
 
 // WorkflowFiles.digest frames each UTF-8 string by byte length, in Java string order.
@@ -92,8 +110,8 @@ export const catalog: ReadonlyMap<string, Digests> = new Map([
 	[
 		"merged-past-unresolved-review-threads",
 		{
-			source: "008e159c09781ae8d9e120790a22149b958a3f7cda58c1a199e53429639a85e4",
-			executable: "2fce3cfb5d29fef972ec15197ee9d9bd8671da1dae2cae6c41ea4b364d0902a0",
+			source: "6aa814afd1879bcfb7ab825a778ef12aaeb131abc12ec422c49c447ebac40ea7",
+			executable: "b7922197b5870dd5035a9555e5344e963df7757f3c63977520cee0054045d79e",
 		},
 	],
 	[
@@ -149,3 +167,31 @@ export const shipped = new Map(
 		return [workflow, { workflow, files, digest }] as const;
 	}),
 );
+
+/** The Workflows whose questions have a file. A Workflow without a method of its own asks them all of a model. */
+const questions = {
+	"against-the-issue": againstTheIssue,
+	"changed-code": changedCode,
+	"channel-messages": channelMessages,
+	"closed-issue": closedIssue,
+	commits,
+	"decision-records": decisionRecords,
+	dependencies,
+	handover,
+	"ios-screens": iosScreens,
+	issue,
+	merge,
+	reach,
+	"review-comments": reviewComments,
+	"review-requests": reviewRequests,
+	tests,
+} satisfies Record<string, WorkflowData>;
+const ownMethods = new Set(["merge"]);
+
+export const asking = Object.entries(questions).map(([workflow, data]) => {
+	const method = ownMethods.has(workflow)
+		? readFileSync(new URL(`methods/${workflow}.ts`, import.meta.url), "utf8")
+		: standardMethod(data.criteria);
+	const files = Object.freeze({ "criteria.json": JSON.stringify(data), "workflow.ts": method });
+	return { workflow, data, files, digest: packageDigest(files) };
+});

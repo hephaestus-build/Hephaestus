@@ -3,10 +3,7 @@ package de.tum.cit.aet.hephaestus.platform.privacy;
 import static de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService.WAITING_FOR_ADMINISTRATOR;
 import static de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService.notFound;
 
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Done;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.EraseRows;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.LockWorkspaces;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Prepare;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureNotice;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelectionIncomplete;
@@ -69,6 +66,7 @@ final class PersonDataRunner {
     private final ErasureJournal shipping;
     private final PersonDataReplyDeletions replies;
     private final TextErasure textErasure;
+    private final ErasureNotice notice;
 
     private record FrozenErasure(
             Map<String, PersonDataSelection> selections, PersonScope scope, Set<String> inventory) {}
@@ -253,11 +251,8 @@ final class PersonDataRunner {
                     if (store.policy().locksWorkspaces()) {
                         // Workspace rows before the account rows, the order of every writer (#6803).
                         activeStore.set(store.store());
-                        store.owner()
-                                .erase(new LockWorkspaces(
-                                        store.store(),
-                                        Objects.requireNonNull(frozen.get(store.store())),
-                                        admitted.scope()));
+                        store.step()
+                                .lockWorkspaces(Objects.requireNonNull(frozen.get(store.store())), admitted.scope());
                         activeStore.set(null);
                     } else {
                         // A store that holds its own workspaces meets a purge there. Every other store meets it at
@@ -337,13 +332,9 @@ final class PersonDataRunner {
                                 ScopedValue.where(ErasureJournal.ERASURE_REQUEST, id)
                                         .run(() -> replies.settled(id, scope(r)));
                         }
-                        var result = ScopedValue.where(ErasureJournal.ERASURE_REQUEST, id)
-                                .call(() ->
-                                        store.owner().erase(new EraseRows(store.store(), erasing, admitted.scope())));
+                        long count = ScopedValue.where(ErasureJournal.ERASURE_REQUEST, id)
+                                .call(() -> store.step().erase(erasing, admitted.scope()));
                         boolean reapplying = previous != null && store.policy().reapplies();
-                        long count = switch (result) {
-                            case Done done -> done.count();
-                        };
                         activeStore.set(null);
                         Instant erasedAt = PersonDataOpenWrites.databaseTime(jdbc);
                         // A live step adds to its receipt. A step that a Resume left unerased rows adds to its
@@ -396,7 +387,12 @@ final class PersonDataRunner {
                 } else if (left.isEmpty()) {
                     hold.release(id);
                     replies.forget(id);
-                    r.complete(Instant.now());
+                    Instant endedAt = Instant.now();
+                    // A recovery runs no outbox, and it repeats an erasure that the person already heard about.
+                    if (recovery == null && r.getNoticeAddress() != null)
+                        notice.erasureEnded(
+                                new ErasureNotice.Ended(id, r.getNoticeAddress(), endedAt, r.isCopiesUnconfirmed()));
+                    r.complete(endedAt);
                     requests.saveAndFlush(r);
                 }
                 return left;
@@ -413,11 +409,7 @@ final class PersonDataRunner {
     private void prepare(
             PersonDataRegistry.Store store, FrozenErasure admitted, AtomicReference<@Nullable String> activeStore) {
         activeStore.set(store.store());
-        store.owner()
-                .erase(new Prepare(
-                        store.store(),
-                        Objects.requireNonNull(admitted.selections().get(store.store())),
-                        admitted.scope()));
+        store.step().prepare(Objects.requireNonNull(admitted.selections().get(store.store())), admitted.scope());
         activeStore.set(null);
     }
 

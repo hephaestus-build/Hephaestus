@@ -13,5 +13,5 @@ public record PracticePackageChangesDTO(
         List<String> changed,
         List<String> removed) {
     @JsonInclude(JsonInclude.Include.ALWAYS)
-    public record PackageRef(String key, @Nullable Integer version, String practiceKey) {}
+    public record PackageRef(String key, int version, String practiceKey) {}
 }

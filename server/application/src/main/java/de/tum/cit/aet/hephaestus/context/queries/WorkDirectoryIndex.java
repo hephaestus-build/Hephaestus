@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.queries;
 
+import de.tum.cit.aet.hephaestus.context.access.spi.WorkReaders;
 import de.tum.cit.aet.hephaestus.context.queries.WorkDirectoryRepository.Candidate;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;

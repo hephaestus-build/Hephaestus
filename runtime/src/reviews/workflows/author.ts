@@ -165,6 +165,7 @@ export class Author extends WorkerEntrypoint {
 			open: reader("open"),
 			search: reader("search"),
 			follow: reader("follow"),
+			history: reader("history"),
 			agent: async (name, prompt, options) =>
 				named(name, async () => {
 					const { schema, check, target, evidence, focus, tools, role, continues } = options;
@@ -217,7 +218,6 @@ export class Author extends WorkerEntrypoint {
 		const checks = checksOf({
 			criteria: context.questions?.criteria ?? [],
 			reads: context.questions?.reads ?? [],
-			names: context.questions?.names ?? {},
 			earlier: context.questions?.earlier ?? [],
 			item: context.pin.work,
 			call,

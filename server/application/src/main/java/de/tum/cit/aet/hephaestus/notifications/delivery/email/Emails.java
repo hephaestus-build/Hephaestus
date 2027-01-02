@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.notifications.delivery.email;
 
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionAttempts;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionRequest;
-import de.tum.cit.aet.hephaestus.context.commands.action.AgentActions;
-import de.tum.cit.aet.hephaestus.context.commands.action.LastAttempt;
-import de.tum.cit.aet.hephaestus.context.commands.action.RestoreScope;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionAttempts;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionRequest;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.AgentActions;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.LastAttempt;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.RestoreScope;
 import de.tum.cit.aet.hephaestus.notifications.subscriptions.EmailAvailability;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Optional;

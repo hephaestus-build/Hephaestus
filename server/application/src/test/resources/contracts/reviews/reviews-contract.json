@@ -168,7 +168,7 @@
         "kind": "ITEM",
         "item": {
           "id": "9001",
-          "kind": "design.board",
+          "kind": "figma.board",
           "reference": {
             "availability": "UNAVAILABLE"
           }
@@ -213,7 +213,7 @@
         "kind": "ITEM",
         "item": {
           "id": "9001",
-          "kind": "design.board",
+          "kind": "figma.board",
           "reference": {
             "availability": "UNAVAILABLE"
           }
@@ -280,7 +280,7 @@
         "kind": "ITEM",
         "item": {
           "id": "9001",
-          "kind": "design.board",
+          "kind": "figma.board",
           "reference": {
             "availability": "UNAVAILABLE"
           }
@@ -325,7 +325,7 @@
         "kind": "ITEM",
         "item": {
           "id": "9001",
-          "kind": "design.board",
+          "kind": "figma.board",
           "reference": {
             "availability": "UNAVAILABLE"
           }

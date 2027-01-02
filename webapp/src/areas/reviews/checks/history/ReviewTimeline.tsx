@@ -4,8 +4,8 @@ import { ItemScope } from "@/domain/items/ItemReference";
 
 import { Timeline } from "@/components/ui/timeline";
 
+import type { ReviewEntry } from "@/areas/reviews/runs/reviews";
 import { ReviewCard } from "./ReviewCard";
-import type { ReviewEntry } from "./reviews";
 import { TimelineItemSkeleton } from "./TimelineItem";
 
 export interface ReviewTimelineProps {

@@ -131,7 +131,7 @@ export function addBoard(draft: Draft, random: Random, week: number, title?: str
 	const at = momentIn(draft, random, week);
 	const board = newItem(draft, {
 		tool: "FIGMA",
-		kind: "design.board",
+		kind: "figma.board",
 		placeId: project.id,
 		title: title ?? random.pick(BOARD_TITLES),
 		at,

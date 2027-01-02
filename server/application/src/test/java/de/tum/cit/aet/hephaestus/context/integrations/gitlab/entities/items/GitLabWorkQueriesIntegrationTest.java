@@ -125,8 +125,6 @@ class GitLabWorkQueriesIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(people.stored(changes))
                 .singleElement()
                 .satisfies(row -> assertThat(row.change()).isTrue());
-        assertThat(people.reviewsOf(changes)).isEmpty();
-        assertThat(people.reviews(List.of(discussion.getId()))).isEmpty();
         assertThat(people.changesWrittenBy(reviewers)).isEmpty();
         assertThat(people.changesWithErasedCommitAuthor(changes)).isEmpty();
         assertThat(people.changesWithUnlinkedCommitAuthor(changes)).isEmpty();

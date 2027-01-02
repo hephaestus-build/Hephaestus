@@ -1,9 +1,8 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
+import { useProblemList } from "@/areas/reviews/runs/use-problem-list";
 
-import { listReviewProblemsInfiniteOptions } from "@/api/@tanstack/react-query.gen";
-import { useReviewScopeSources } from "@/areas/reviews/hooks/use-review-scope-sources";
-import { useScopeRecordFilter } from "@/areas/reviews/hooks/use-scope-record-filter";
+import { usePracticeChoices } from "@/areas/learning/catalog/use-practice-choices";
+import { scopeFacets } from "@/areas/reviews/runs/admin/practice-facet";
 import { ProblemsListPage } from "@/areas/reviews/runs/admin/ProblemsListPage";
 import { practiceReviewsHead } from "@/areas/reviews/runs/admin/review-levels";
 import {
@@ -14,13 +13,8 @@ import {
 } from "@/areas/reviews/runs/admin/review-search";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { useSearchState } from "@/lib/search-params";
-import {
-	pagedListState,
-	useEarlierRows,
-	usePausedNextPage,
-} from "@/runtime/tanstack-query/infinite-list";
-import { offsetPageParams } from "@/runtime/tanstack-query/list-pages";
-import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+
+import { useScopeRecordFilter } from "./-use-selected-record";
 
 export const Route = createFileRoute(
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/problems",
@@ -38,26 +32,15 @@ function ProblemsListRoute() {
 		void setSearch((previous) => ({ ...previous, ...patch }), { replace: true });
 	};
 
-	const listOptions = listReviewProblemsInfiniteOptions({
-		path: { workspaceSlug },
-		query: problemsQuery(search, REVIEW_PAGE_SIZE),
-	});
-	const earlierRows = useEarlierRows(listOptions.queryKey);
-	const problemsQueryResult = useInfiniteQuery({
-		...listOptions,
-		...offsetPageParams,
-		placeholderData: earlierRows,
-	});
-	const pausedNextPage = usePausedNextPage(listOptions.queryKey, problemsQueryResult.fetchStatus);
-	useQueryReadRefusal(listOptions.queryKey, problemsQueryResult.isError, problemsQueryResult.error);
-	const { groups, practices } = useReviewScopeSources(workspaceSlug);
+	const problems = useProblemList(workspaceSlug, problemsQuery(search, REVIEW_PAGE_SIZE));
+	const { groups, practices } = scopeFacets(usePracticeChoices(workspaceSlug));
 	const record = useScopeRecordFilter(workspaceSlug, search);
 
 	return (
 		<ProblemsListPage
 			search={search}
 			onSearchChange={updateSearch}
-			problems={pagedListState(problemsQueryResult, (problem) => problem.id, pausedNextPage)}
+			problems={problems}
 			groups={groups}
 			practices={practices}
 			record={record}

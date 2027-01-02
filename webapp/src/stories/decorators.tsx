@@ -25,10 +25,7 @@ export const withPageBehind: Decorator = (Story) => (
 	<>
 		<StandardPageSurface>
 			<PageLayout>
-				<PageHeader
-					title="Practice setup"
-					description="Organize this workspace’s practices and add suggestions from the instance catalog."
-				/>
+				<PageHeader title="Practice setup" description="Organize this workspace’s practices." />
 				<div className="space-y-2">
 					{["Review-ready work", "Documentation", "Collaboration"].map((group) => (
 						<div key={group} className="rounded-lg border p-4">

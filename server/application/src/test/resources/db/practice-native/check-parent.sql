@@ -2,7 +2,7 @@ BEGIN;
 INSERT INTO account(id,display_name,status) VALUES(978003,'Developer','ACTIVE');
 INSERT INTO membership(workspace_id,account_id,role) VALUES(978001,978003,'MEMBER');
 INSERT INTO practice(id,workspace_id,slug,kind,current_version_id,feedback_mode)
-VALUES(978004,978001,'native-practice','change',978005,'AUTOMATIC');
+VALUES(978004,978001,'native-practice','pull_request',978005,'AUTOMATIC');
 INSERT INTO practice_version(id,workspace_id,practice_id,number,definition)
 SELECT 978005,978001,978004,1,
     d

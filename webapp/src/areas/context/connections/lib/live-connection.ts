@@ -23,6 +23,11 @@ export function selectedConnection(
 	return matches?.length === 1 ? matches[0] : undefined;
 }
 
+/** A problem or the pause of an admin stops the sync, and the server offers no action on the connection. */
+export function syncStopped(entry: Pick<IntegrationCatalogEntry, "noActionReason"> | undefined) {
+	return entry?.noActionReason === "PROBLEM" || entry?.noActionReason === "PAUSED";
+}
+
 export type SyncConnection = Pick<
 	IntegrationCatalogEntry,
 	"connectionId" | "kind" | "reference" | "connectionState" | "scope"

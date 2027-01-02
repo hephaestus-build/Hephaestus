@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.context.commands.action.DeliveryKeys;
-import de.tum.cit.aet.hephaestus.context.commands.action.DeliveryMarkers;
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.DeliveryMarkers;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.Evidence;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination;

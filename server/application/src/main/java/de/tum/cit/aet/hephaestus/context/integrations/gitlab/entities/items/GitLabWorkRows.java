@@ -119,7 +119,7 @@ class GitLabWorkRows implements ToolWorkRows {
                 change.getDescription(),
                 change.getCreatedAt(),
                 change.getUpdatedAt(),
-                change.isDraft(),
+                change.getDraft(),
                 stored.decision(change),
                 change.getSourceBranch(),
                 change.getTargetBranch(),

@@ -163,7 +163,6 @@ public class OpenAPIConfiguration {
             "PracticeVisual",
             "PracticeGuide",
             "PracticeDefinitionField",
-            "PracticeReleaseChoice",
             "SourceContractVersion",
             "SourceKind",
             "WorkspaceReviewScope",
@@ -440,8 +439,6 @@ public class OpenAPIConfiguration {
         for (String number : List.of("sizeBytes", "limitBytes", "maxAgeSeconds", "retryAfterSeconds")) {
             members.put(number, new IntegerSchema().format("int64"));
         }
-        members.put("people", new IntegerSchema().format("int32"));
-        members.put("minPeople", new IntegerSchema().format("int32"));
         members.put("reason", new StringSchema().description("Why the request failed, such as ITEM_UNAVAILABLE"));
         members.put(
                 "refusal",

@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DeliveryId;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter.Routing;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration.State;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation;
@@ -57,7 +58,7 @@ public final class IntegrationEvents<E> {
     /** A provider can report the same comment in two different deliveries. */
     private static String cause(Receiver receiver, Observation fact, DeliveryId delivery, int index) {
         if (fact.item() != null
-                && fact.kind() == Observation.Kind.MESSAGE_ADDED
+                && fact.type().equals(EventType.COMMENT_ADDED)
                 && fact.message().isPresent())
             return "message:"
                     + new CanonicalDigest()
@@ -85,7 +86,8 @@ public final class IntegrationEvents<E> {
         var id = new DeliveryId(Long.toString(steps.eventId()));
         var listen = integration.listen();
         List<Observation> observations = List.copyOf(listen.translate(payload));
-        if (observations.stream().anyMatch(value -> !listen.reports().contains(value.kind())))
+        var kinds = integration.read().parts().kinds().values();
+        if (observations.stream().anyMatch(value -> kinds.stream().noneMatch(kind -> kind.reports(value.type()))))
             throw new IllegalStateException("The integration reported an undeclared event");
         if (observations.isEmpty()) return new Answer.Done();
         var client = open.apply(receiver);
@@ -103,9 +105,7 @@ public final class IntegrationEvents<E> {
             var cause = new Cause(receiver, Optional.empty(), cause(receiver, fact, id, i), event.receivedAt());
             var source = new Observed(cause, Optional.of(id), fact);
             observed.add(source);
-            if ((fact.kind() == Observation.Kind.OPENED
-                            || fact.kind() == Observation.Kind.READY
-                            || fact.kind() == Observation.Kind.VERSION)
+            if (fact.newContent()
                     && current.get(i)
                             .map(State::version)
                             .filter(v -> fact.version().filter(v::equals).isPresent())
@@ -124,8 +124,8 @@ public final class IntegrationEvents<E> {
                 if (route.to() != EventRouter.Destination.PERSONAL)
                     throw new SecurityException("Invalid direct message route");
                 if (route.effect() == EventRouter.Effect.TURN
-                        || source.event().kind() == Observation.Kind.MESSAGE_EDITED
-                        || source.event().kind() == Observation.Kind.MESSAGE_REMOVED)
+                        || source.event().type().equals(EventType.COMMENT_EDITED)
+                        || source.event().type().equals(EventType.COMMENT_REMOVED))
                     routing.direct(new Observation.DirectMessage(
                             route.account().orElseThrow(),
                             source,
@@ -142,6 +142,7 @@ public final class IntegrationEvents<E> {
                 var state = current.get(index);
                 var facts = routing.facts(source, principal, state);
                 EventRouter.unanswered(source, facts, late).ifPresent(steps::unanswered);
+                if (facts.readable() && source.event().newContent()) routing.record(source, principal);
                 EventRouter.decide(source, facts, late).forEach(route -> routing.apply(route, principal, state));
             }
         });

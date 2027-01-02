@@ -1,6 +1,6 @@
 import { InlineLink } from "@/components/ui/inline-link";
 
-import type { ReviewListTarget } from "./review-outcomes";
+import type { ReviewListTarget } from "./review-list-target";
 import { ReviewListLink } from "./ReviewListLink";
 
 /**

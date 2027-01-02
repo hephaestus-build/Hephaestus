@@ -12,7 +12,7 @@ import { ProfileFirstRun } from "./ProfileFirstRun";
 
 const READY: MemberReviewReadiness = {
 	blocker: null,
-	events: ["change.opened", "change.ready_for_review", "review.submitted"],
+	events: ["pull_request.opened", "pull_request.ready_for_review", "pull_request.review_submitted"],
 };
 
 const blocked = (blocker: MemberReviewReadiness["blocker"]): MemberReviewReadiness => ({
@@ -219,7 +219,7 @@ export const FirstReviewRunningOnRequestOnly = meta.story({
 
 /**
  * A member the workspace cannot match to their work is not told that an admin left them out. The one
- * button leads to Connected accounts in their settings, where they link a GitHub or GitLab account.
+ * button leads to Linked accounts in their settings, where they link a GitHub or GitLab account.
  */
 export const NotEligible = meta.story({
 	args: { readiness: blocked("NOT_ELIGIBLE") },
@@ -255,18 +255,12 @@ export const GitLabWork = meta.story({
 			<WorkOptionsContext
 				value={[
 					{
-						key: "gitlab.merge_request",
 						statuses: [],
 						provider: "GITLAB",
 						kind: "gitlab.merge_request",
-						practiceKind: "change",
-						group: "Code changes",
+						practiceKind: "pull_request",
 						events: [],
-						roles: [],
-						peopleRoles: [],
-						onWork: [],
 						name: { one: "merge request", many: "merge requests" },
-						part: { one: "line", many: "lines" },
 					},
 				]}
 			>

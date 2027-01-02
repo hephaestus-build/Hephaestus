@@ -8,7 +8,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import java.util.List;
@@ -32,7 +31,7 @@ class RuntimePersonDataTest {
         var transactions = mock(PlatformTransactionManager.class);
         var catalog = new ReviewPeoplePersonDataCatalog(
                 new NamedParameterJdbcTemplate(jdbc), JsonMapper.builder().build(), owners, workspaces, transactions);
-        var store = (PersonDataCatalog.Store) catalog.contributors().stream()
+        var store = catalog.contributors().stream()
                 .filter(s -> s.store().equals("review_target"))
                 .findFirst()
                 .orElseThrow();

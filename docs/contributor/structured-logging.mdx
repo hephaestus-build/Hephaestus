@@ -117,7 +117,7 @@ Its emitters use the [field classes in the personal-data map](/admin/dsms/person
   For a failure, `MentoringLog.warn` and `MentoringLog.error` record the exception class only.
 - Start spans through `MentoringTrace`. Close the returned scope at the end of the operation.
 - Count events through `MentoringEventMetrics`. It takes a closed event kind as its only label.
-  `MentoringMetrics` in `mentoring.sessions.relationship.metrics` owns the meter names of `mentoring.sessions.relationship`.
+  `MentoringMetrics` in `mentoring.conversations.telemetry.metrics` owns the meter names of `mentoring.conversations.telemetry`.
   It binds each series at construction. Producers can then increment the counters.
 - Declare each event name and message in `MentoringLogEvent`.
   Declare each field in `MentoringLogKey` with its field class and Java value type.

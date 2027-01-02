@@ -494,7 +494,7 @@ jobs:
               # the theme token check compares the email colors with the light theme.
               - 'server/application/src/main/resources/practices/**'
               - 'server/application/src/test/resources/agent/internal-feedback-terms.json'
-              - 'server/application/src/main/java/de/tum/cit/aet/hephaestus/learning/material/PracticeGuidanceRules.java'
+              - 'server/application/src/main/java/de/tum/cit/aet/hephaestus/learning/PictureRules.java'
               - 'server/application/src/main/resources/contracts/source-use/**'
               - 'server/application/src/main/resources/templates/email/html/**'
               - 'package.json'
@@ -637,6 +637,7 @@ jobs:
               - 'load-tests/**'
               # The catalog and guidance tests in scripts/ judge these bundled server resources.
               - 'server/application/src/main/resources/practices/**'
+              - 'server/application/src/main/resources/learning/**'
               # github-app-manifest.test.ts compares the App's permissions and events with these sources.
               - 'server/generated-clients/src/main/resources/graphql/github/**'
               - 'server/application/src/main/java/**/github/**'

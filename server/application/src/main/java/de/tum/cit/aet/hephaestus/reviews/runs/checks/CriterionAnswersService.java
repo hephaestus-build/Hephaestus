@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.runs.checks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.checks.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CriterionAnswers;
+import de.tum.cit.aet.hephaestus.reviews.disputes.DisputeAuthors;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CriterionAnswersRepository.Row;
 import java.time.Clock;
 import java.time.Instant;
@@ -29,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 class CriterionAnswersService implements CriterionAnswers {
     private final CriterionAnswersRepository rows;
     private final CheckReaders readers;
+    private final DisputeAuthors authors;
     private final Clock clock;
 
     @Override
@@ -38,7 +40,7 @@ class CriterionAnswersService implements CriterionAnswers {
             rows.standing(workspaceId, accountId, List.of(criterionId)).stream()
                     .filter(row -> row.problem() && !row.reviewed().isBefore(since) && access.mayOpen(row.item()))
                     .forEach(row -> newest.putIfAbsent(row.item(), row));
-            return problems(workspaceId, newest.values());
+            return problems(newest.values(), conclusions(workspaceId, newest.values()));
         });
     }
 
@@ -62,6 +64,8 @@ class CriterionAnswersService implements CriterionAnswers {
                             .map(Row::question)
                             .collect(Collectors.toSet()));
             var disputed = rows.disagreements(workspaceId, accountId, checks);
+            var findings = conclusions(
+                    workspaceId, sources.values().stream().flatMap(List::stream).toList());
             return written.stream().collect(Collectors.toMap(Written::id, one -> {
                 var own = sources.getOrDefault(one.criterionId(), List.of()).stream()
                         .filter(row -> one.checks().contains(row.check()))
@@ -69,7 +73,7 @@ class CriterionAnswersService implements CriterionAnswers {
                 var closed = new HashSet<>(one.checks());
                 own.forEach(row -> closed.remove(row.check()));
                 return new Course(
-                        problems(workspaceId, own),
+                        problems(own, findings),
                         closed,
                         clean(work.getOrDefault(one.criterionId(), List.of()), one.at(), access),
                         own.stream()
@@ -92,12 +96,14 @@ class CriterionAnswersService implements CriterionAnswers {
     @Transactional
     public void disagree(long workspaceId, long accountId, Set<UUID> checks, @Nullable String reason) {
         var words = reason == null || reason.isBlank() ? null : reason.strip();
+        authors.hold(accountId);
         rows.disagree(workspaceId, accountId, checks, words, clock.instant());
     }
 
     @Override
     @Transactional
     public void agree(long workspaceId, long accountId, Set<UUID> checks) {
+        authors.hold(accountId);
         rows.agree(workspaceId, accountId, checks);
     }
 
@@ -117,10 +123,13 @@ class CriterionAnswersService implements CriterionAnswers {
                         .orElse(null));
     }
 
-    private List<Problem> problems(long workspace, Collection<Row> found) {
-        if (found.isEmpty()) return List.of();
-        var findings =
-                rows.conclusions(workspace, found.stream().map(Row::check).toList());
+    private Map<UUID, List<Conclusion>> conclusions(long workspace, Collection<Row> found) {
+        return found.isEmpty()
+                ? Map.of()
+                : rows.conclusions(workspace, found.stream().map(Row::check).collect(Collectors.toSet()));
+    }
+
+    private static List<Problem> problems(Collection<Row> found, Map<UUID, List<Conclusion>> findings) {
         return found.stream()
                 .map(row -> new Problem(
                         row.check(),

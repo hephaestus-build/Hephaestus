@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnecti
 import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnections.StoredTeam;
 import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventHandler;
+import de.tum.cit.aet.hephaestus.context.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.context.evidence.ConversationCopies;
@@ -34,7 +35,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.S
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackChannelErasure;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.sync.events.SlackIngestService;
-import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;

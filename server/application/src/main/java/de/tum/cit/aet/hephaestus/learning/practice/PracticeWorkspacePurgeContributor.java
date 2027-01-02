@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.learning.practice;
 
-import de.tum.cit.aet.hephaestus.learning.material.LearningEntryRepository;
 import de.tum.cit.aet.hephaestus.learning.version.Criteria;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspacePurgeContributor;
@@ -23,7 +22,6 @@ class PracticeWorkspacePurgeContributor implements WorkspacePurgeContributor {
     private final PracticeVersionRepository versions;
     private final PracticePurgeRepository practices;
     private final PracticeGroupRepository groups;
-    private final LearningEntryRepository entries;
     private final Criteria criteria;
     private final OwnerScope owners;
 
@@ -42,7 +40,6 @@ class PracticeWorkspacePurgeContributor implements WorkspacePurgeContributor {
         practices.deleteAllByWorkspaceId(workspaceId);
         practices.deleteWorkflowsByWorkspaceId(workspaceId);
         groups.deleteAllByWorkspaceId(workspaceId);
-        entries.deleteAll(workspaceId);
     }
 
     /** Right after the Reviews step at -100. */

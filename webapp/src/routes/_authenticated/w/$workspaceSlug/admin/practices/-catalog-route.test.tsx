@@ -6,8 +6,6 @@ import { assert, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi
 import { usePracticeFeedbackModeMutations } from "@/areas/learning/hooks/use-practice-feedback-mode-mutations";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 
-import type { CatalogGroupAdoptionPreview } from "@/api/types.gen";
-import type { Wire } from "@/lib/dates";
 import { saveBlobFile } from "@/lib/download";
 import { definitionOf } from "@/mocks/fixtures/practice";
 import { server } from "@/mocks/server";
@@ -253,33 +251,11 @@ describe("practice catalog route", () => {
 		fireEvent.click(kinds.getByRole("radio", { name: /^Code changes/u }));
 		await screen.findByRole("link", { name: "Small changes" });
 		expect(screen.queryByRole("link", { name: "Clear issue" })).toBeNull();
-		expect(router.state.location.search.focus).toBe("change");
+		expect(router.state.location.search.focus).toBe("pull_request");
 
 		fireEvent.click(kinds.getByRole("radio", { name: /^All/u }));
 		await screen.findByRole("link", { name: "Clear issue" });
 		expect(router.state.location.search.focus).toBeUndefined();
-	});
-
-	it("opens and closes the instance catalog in the address", async () => {
-		server.use(
-			http.get("*/workspaces/acme/practice-catalog/adoption", () => HttpResponse.json([])),
-		);
-		const { router } = renderRouteAtWithRouter("/w/acme/admin/practices");
-		const toggle = await screen.findByRole(
-			"button",
-			{ name: "Show catalog", pressed: false },
-			ROUTE_RENDER_WAIT,
-		);
-
-		fireEvent.click(toggle);
-		await screen.findByRole("heading", { name: "Instance catalog" });
-		expect(router.state.location.search.library).toBe(true);
-
-		fireEvent.click(toggle);
-		await waitFor(() =>
-			expect(screen.queryByRole("heading", { name: "Instance catalog" })).toBeNull(),
-		);
-		expect(router.state.location.search.library).toBeUndefined();
 	});
 
 	it("offers Retry when the practices cannot be read", async () => {
@@ -635,143 +611,6 @@ describe.each([
 			);
 			expect(trigger.innerHTML !== savedVisual).toBe(accepted);
 			expect(writes).toHaveLength(1);
-		},
-	);
-});
-
-describe("resetting a group to the catalog", () => {
-	const edited = wireGroup("review-ready-work", "Review-ready work", {
-		description: "Our own words.",
-		catalogOrigin: {
-			catalogSlug: "review-ready-work",
-			state: "EDITED_HERE",
-			localEdits: [],
-			offeredDigest: "sha256:offered-group",
-		},
-	});
-	const offer: Wire<CatalogGroupAdoptionPreview> = {
-		slug: "review-ready-work",
-		disposition: "REUSE_EXISTING_GROUP",
-		definition: {
-			name: "Review-ready work",
-			description: "Make each change easy to review.",
-			icon: null,
-			color: null,
-		},
-		practices: [],
-		actions: [],
-		etag: '"group-plan"',
-	};
-
-	it("shows the details it replaces, then resets with the group's own ETag", async () => {
-		const seenIfMatch = vi.fn<(tag: string | null) => void>();
-		server.use(
-			http.get("*/workspaces/:workspaceSlug/practice-groups", () => HttpResponse.json([edited])),
-			http.get("*/workspaces/:workspaceSlug/practice-catalog/adoption/groups/:slug", () =>
-				HttpResponse.json(offer),
-			),
-			http.get("*/workspaces/:workspaceSlug/practice-groups/:groupSlug", () =>
-				HttpResponse.json(edited, { headers: { ETag: '"group-reset-basis"' } }),
-			),
-			http.delete(
-				"*/workspaces/:workspaceSlug/practice-groups/:groupSlug/catalog-customization",
-				({ request }) => {
-					seenIfMatch(request.headers.get("If-Match"));
-					return HttpResponse.json({
-						...edited,
-						description: "Make each change easy to review.",
-						catalogOrigin: { ...edited.catalogOrigin, state: "FROM_HEPHAESTUS" },
-					});
-				},
-			),
-		);
-
-		renderRouteAt("/w/acme/admin/practices");
-		fireEvent.click(
-			await screen.findByRole(
-				"button",
-				{ name: "More actions for Review-ready work" },
-				ROUTE_RENDER_WAIT,
-			),
-		);
-		fireEvent.click(await screen.findByRole("menuitem", { name: "Reset to catalog" }));
-
-		const dialog = await screen.findByRole("alertdialog", {
-			name: "Reset “Review-ready work” to the catalog?",
-		});
-		const description = await within(dialog).findByRole("group", { name: "Description" });
-		const versions = within(description).getAllByRole("term");
-		expect(
-			versions.map((term) => [term.textContent, term.nextElementSibling?.textContent]),
-		).toStrictEqual([
-			["Yours", "Our own words."],
-			["Catalog", "Make each change easy to review."],
-		]);
-		expect(within(dialog).queryByRole("group", { name: "Name" })).toBeNull();
-		expect(seenIfMatch).not.toHaveBeenCalled();
-
-		fireEvent.click(within(dialog).getByRole("button", { name: "Reset to catalog" }));
-
-		await waitFor(() => expect(seenIfMatch).toHaveBeenCalledWith('"group-reset-basis"'));
-		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull(), ROUTE_RENDER_WAIT);
-	});
-
-	it.each([
-		{
-			change: "changes",
-			group: { ...edited, description: "Someone else's words." },
-			description: "Someone else's words.",
-		},
-		{
-			change: "changes and returns to the same text",
-			group: edited,
-			description: "Our own words.",
-		},
-	])(
-		"requires comparison again when the group $change after it was shown",
-		async ({ group: changed, description }) => {
-			const seenIfMatch = vi.fn<(tag: string | null) => void>();
-			let saved = edited;
-			let etag = '"group-reset-basis"';
-			server.use(
-				http.get("*/workspaces/:workspaceSlug/practice-groups", () => HttpResponse.json([saved])),
-				http.get("*/workspaces/:workspaceSlug/practice-catalog/adoption/groups/:slug", () =>
-					HttpResponse.json(offer),
-				),
-				http.get("*/workspaces/:workspaceSlug/practice-groups/:groupSlug", () =>
-					HttpResponse.json(saved, { headers: { ETag: etag } }),
-				),
-				http.delete(
-					"*/workspaces/:workspaceSlug/practice-groups/:groupSlug/catalog-customization",
-					({ request }) => {
-						seenIfMatch(request.headers.get("If-Match"));
-						return HttpResponse.json({ status: 412, title: "Group changed" }, { status: 412 });
-					},
-				),
-			);
-
-			renderRouteAt("/w/acme/admin/practices");
-			fireEvent.click(
-				await screen.findByRole(
-					"button",
-					{ name: "More actions for Review-ready work" },
-					ROUTE_RENDER_WAIT,
-				),
-			);
-			fireEvent.click(await screen.findByRole("menuitem", { name: "Reset to catalog" }));
-			const dialog = await screen.findByRole("alertdialog");
-			await within(dialog).findByText("Our own words.");
-			saved = changed;
-			etag = '"newer-basis"';
-			fireEvent.click(within(dialog).getByRole("button", { name: "Reset to catalog" }));
-
-			const refused = await within(dialog).findByRole("alert", {}, ROUTE_RENDER_WAIT);
-			expect(refused.textContent).toContain("Nothing was reset.");
-			await within(dialog).findByText(description);
-
-			fireEvent.click(within(dialog).getByRole("button", { name: "Keep yours" }));
-			await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-			expect(seenIfMatch).toHaveBeenCalledExactlyOnceWith('"group-reset-basis"');
 		},
 	);
 });

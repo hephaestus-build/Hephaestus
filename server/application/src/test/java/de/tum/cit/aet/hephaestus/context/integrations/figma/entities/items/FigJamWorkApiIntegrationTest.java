@@ -26,6 +26,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -56,6 +57,9 @@ class FigJamWorkApiIntegrationTest extends ToolWorkContract {
     @Autowired
     private WebTestClient http;
 
+    @Autowired
+    private FigmaFileIntegrationTest.RecordedFigma figma;
+
     @Override
     protected IntegrationKind kind() {
         return IntegrationKind.FIGMA;
@@ -80,8 +84,7 @@ class FigJamWorkApiIntegrationTest extends ToolWorkContract {
     @Override
     protected Said said() {
         var work = prepare();
-        long workspace = fixtureSql.read(jdbc -> Objects.requireNonNull(
-                jdbc.queryForObject("SELECT id FROM workspace WHERE slug = ?", Long.class, work.workspace())));
+        long workspace = workspaceId(work);
         var app = UUID.fromString(post(
                         work,
                         "/integration-apps",
@@ -119,6 +122,26 @@ class FigJamWorkApiIntegrationTest extends ToolWorkContract {
                         connection.getId()))));
         return new Said(
                 work, connection.getId(), Address.item(FigmaSync.KIND, item).part(PartType.NODE, "6:7"), "Pay");
+    }
+
+    /** The recorded file has comments once one was posted. Other tests count what they post. */
+    @Override
+    protected Whole whole() {
+        var said = said();
+        figma.posted.set(1);
+        fixtureSql.write(rows -> rows.update(
+                "UPDATE figma.file SET version_author_subject = 'writer' WHERE workspace_id = ? AND connection_id = ?",
+                workspaceId(said.work()),
+                said.connection()));
+        return new Whole(
+                said.work(),
+                said.connection(),
+                List.of(Address.item(said.part().kind(), said.part().item())));
+    }
+
+    @AfterEach
+    void forgetComments() {
+        figma.posted.set(0);
     }
 
     private JsonNode post(Work work, String path, Map<String, ?> body) {

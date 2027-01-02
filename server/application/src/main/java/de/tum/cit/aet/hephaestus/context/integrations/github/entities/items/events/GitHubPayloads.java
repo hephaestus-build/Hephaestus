@@ -50,7 +50,7 @@ public final class GitHubPayloads {
                 pr.getTitle(),
                 pr.getBody(),
                 state(pr.getState()),
-                pr.isDraft(),
+                pr.getDraft(),
                 pr.isMerged(),
                 pr.getAdditions(),
                 pr.getDeletions(),
@@ -90,6 +90,7 @@ public final class GitHubPayloads {
         }
         return Optional.of(new ScmEventPayload.ReviewData(
                 review.getId(),
+                review.getNativeId(),
                 review.getBody(),
                 StoredReview.State.valueOf(review.getState().name()),
                 review.isDismissed(),

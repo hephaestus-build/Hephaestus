@@ -119,7 +119,7 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
                 definition.script(),
                 definition.commentAtPlace(),
                 definition.guidance());
-        return files.write(new CatalogPracticeDocument(new PracticeKind("change"), null, changed));
+        return files.write(new CatalogPracticeDocument(new PracticeKind("pull_request"), null, changed));
     }
 
     /** Saves the folder as a client that read the practice just before. */
@@ -173,7 +173,7 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(draft.current()).isTrue();
         assertThat(draftSlugs()).containsExactly("explain-the-change");
         // The query that selection uses names the state, so it leaves the draft out.
-        assertThat(practices.findByWorkspaceIdAndKind(scenario.workspace().getId(), new PracticeKind("change")))
+        assertThat(practices.findByWorkspaceIdAndKind(scenario.workspace().getId(), new PracticeKind("pull_request")))
                 .extracting(practice -> practice.getSlug())
                 .doesNotContain("explain-the-change");
         http.get()

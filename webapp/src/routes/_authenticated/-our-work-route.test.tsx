@@ -9,14 +9,8 @@ import { server } from "@/mocks/server";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
 const PROFILE = "*/user/profile";
-const goal = {
-	id: "goal",
-	revision: 2,
-	words: "Say why a change matters.",
-	startedBy: "PERSON",
-	state: "ACTIVE",
-} as const;
-const EMPTY: Profile = { goals: [], preferences: [] };
+const note = { id: "note", revision: 5, text: "I know databases." };
+const EMPTY: Profile = { preferences: [] };
 
 let held: Profile;
 let sent: { method: string; path: string; body: unknown }[];
@@ -45,7 +39,7 @@ function refuses(status: number, body: object = {}) {
 async function openPage() {
 	const user = userEvent.setup();
 	renderRouteAt("/our-work");
-	await screen.findByRole("heading", { name: "Learning goals" }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("heading", { name: "About you" }, ROUTE_RENDER_WAIT);
 	return user;
 }
 
@@ -63,16 +57,16 @@ beforeEach(() => {
 	server.use(
 		// The page needs no workspace: the account has none.
 		http.get("*/workspaces", () => HttpResponse.json([])),
+		http.get("*/user/plans/goals", () => HttpResponse.json([])),
 		http.get(PROFILE, () => HttpResponse.json(held)),
 	);
 });
 
 it.each([
-	["Add goal", { method: "POST", path: "/goals", body: { words: "Mine." } }],
 	["Add preference", { method: "PUT", path: "/preferences", body: { words: "Mine." } }],
 	["Add note", { method: "POST", path: "/notes", body: { text: "Mine." } }],
 ])("saves a first text with %s", async (button, request) => {
-	takes({ ...EMPTY, goals: [{ ...goal, words: "Saved." }] });
+	takes({ ...EMPTY, note: { id: "note", revision: 1, text: "Saved." } });
 	const user = await openPage();
 	await user.click(await screen.findByRole("button", { name: button }));
 	await writeIn(user, "Mine.");
@@ -83,90 +77,68 @@ it.each([
 
 it("changes each saved text at its revision", async () => {
 	held = {
-		goals: [goal],
 		preferences: [{ id: "one", onKind: "practice", onId: "tests", words: "Only what is missing." }],
-		note: { id: "note", revision: 5, text: "I know databases." },
+		note,
 	};
 	takes(held);
 	const user = await openPage();
-	await user.click(await screen.findByRole("button", { name: `Edit ${goal.words}` }));
-	await writeIn(user, "New.");
-	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-	await user.click(screen.getByRole("button", { name: "Edit Only what is missing." }));
+	await user.click(await screen.findByRole("button", { name: "Edit Only what is missing." }));
 	await writeIn(user, "New.");
 	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 	await user.click(screen.getByRole("button", { name: "Edit your note" }));
 	await writeIn(user, "New.");
-	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-	await user.click(screen.getByRole("combobox", { name: `State of ${goal.words}` }));
-	await user.click(screen.getByRole("option", { name: "Reached" }));
 
 	await waitFor(() =>
 		expect(sent).toStrictEqual([
-			{
-				method: "PUT",
-				path: "/goals/goal",
-				body: { revision: 2, words: "New.", state: "ACTIVE" },
-			},
 			{
 				method: "PUT",
 				path: "/preferences",
 				body: { onKind: "practice", onId: "tests", words: "New." },
 			},
 			{ method: "PUT", path: "/notes/note", body: { revision: 5, text: "New." } },
-			{
-				method: "PUT",
-				path: "/goals/goal",
-				body: { revision: 2, words: goal.words, state: "REACHED" },
-			},
 		]),
 	);
 });
 
-it("keeps the person's words when the goal changed elsewhere, and replaces the saved ones on a second save", async () => {
-	held = { ...EMPTY, goals: [goal] };
+it("keeps the person's words when the note changed elsewhere, and replaces the saved ones on a second save", async () => {
+	held = { ...EMPTY, note };
 	refuses(409);
 	const user = await openPage();
-	await user.click(await screen.findByRole("button", { name: `Edit ${goal.words}` }));
-	held = { ...EMPTY, goals: [{ ...goal, revision: 3, words: "From elsewhere." }] };
+	await user.click(await screen.findByRole("button", { name: "Edit your note" }));
+	held = { ...EMPTY, note: { ...note, revision: 6, text: "From elsewhere." } };
 	await writeIn(user, "Mine.");
 	const dialog = within(screen.getByRole("dialog"));
 	const alert = await dialog.findByRole("alert");
 	await waitFor(() => expect(alert.textContent).toContain("From elsewhere."));
 	expect(dialog.getByRole<HTMLTextAreaElement>("textbox").value).toBe("Mine.");
 
-	takes({ ...EMPTY, goals: [{ ...goal, revision: 4, words: "Mine." }] });
+	takes({ ...EMPTY, note: { ...note, revision: 7, text: "Mine." } });
 	await user.click(dialog.getByRole("button", { name: "Save" }));
 	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-	expect(sent.map((one) => one.body)).toStrictEqual([
-		{ revision: 3, words: "Mine.", state: "ACTIVE" },
-	]);
+	expect(sent.map((one) => one.body)).toStrictEqual([{ revision: 6, text: "Mine." }]);
 });
 
-it("deletes a goal at its revision after the person confirmed", async () => {
-	held = { ...EMPTY, goals: [goal] };
-	takes(EMPTY);
-	const user = await openPage();
-	await user.click(await screen.findByRole("button", { name: `Delete ${goal.words}` }));
-	const confirm = within(await screen.findByRole("alertdialog"));
-	confirm.getByText(goal.words);
-	expect(sent).toStrictEqual([]);
-	await user.click(confirm.getByRole("button", { name: "Delete" }));
-	await screen.findByText("You have no learning goals.");
-	expect(sent).toStrictEqual([
-		{ method: "DELETE", path: "/goals/goal?revision=2", body: undefined },
-	]);
-});
-
-it("asks for a recent sign-in when the server refuses a deletion, and keeps the goal", async () => {
-	held = { ...EMPTY, goals: [goal] };
+it("deletes the note at its revision after the person confirmed and signed in again", async () => {
+	held = { ...EMPTY, note };
 	refuses(403, { type: problemType("step-up-required"), maxAgeSeconds: 300 });
 	const user = await openPage();
-	await user.click(await screen.findByRole("button", { name: `Delete ${goal.words}` }));
+	await user.click(await screen.findByRole("button", { name: "Delete your note" }));
 	await user.click(
 		within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete" }),
 	);
-	await screen.findByRole("dialog", { name: "Confirm access" });
-	expect(screen.queryByText(goal.words)).not.toBeNull();
+	const access = await screen.findByRole("dialog", { name: "Confirm access" });
+	expect(screen.queryByText(note.text)).not.toBeNull();
 	expect(screen.queryByText("We could not apply your change")).toBeNull();
+	await user.keyboard("{Escape}");
+	await waitFor(() => expect(access.isConnected).toBe(false));
+
+	takes(EMPTY);
+	await user.click(screen.getByRole("button", { name: "Delete your note" }));
+	await user.click(
+		within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete" }),
+	);
+	await screen.findByText("You have not written about yourself.");
+	expect(sent).toStrictEqual([
+		{ method: "DELETE", path: "/notes/note?revision=5", body: undefined },
+	]);
 });

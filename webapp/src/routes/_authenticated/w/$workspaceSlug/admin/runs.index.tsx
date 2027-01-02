@@ -1,8 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { listRunsOptions } from "@/api/@tanstack/react-query.gen";
 import { WorkflowRuns } from "@/areas/reviews/runs/admin/WorkflowRuns";
+import { useRunList } from "@/areas/reviews/runs/use-run-list";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -17,11 +16,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/run
 function Runs() {
 	const { workspaceSlug } = Route.useParams();
 	const [page, go] = useState(0);
-	const query = useQuery({
-		...listRunsOptions({ path: { workspaceSlug }, query: { page, size: 25 } }),
-		gcTime: 0,
-		refetchInterval: 15_000,
-	});
+	const query = useRunList(workspaceSlug, page);
 	const { data } = query;
 	if (query.isError) {
 		return (

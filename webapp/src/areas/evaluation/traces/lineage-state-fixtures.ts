@@ -27,7 +27,6 @@ import {
 	feedbackDetail,
 	feedbackCounts,
 	practiceNameOf,
-	pullRequestReviewItem,
 	checkDetail,
 	checkCounts,
 	reviewProblemDetail,
@@ -317,10 +316,9 @@ const itemCases: LineageStateCase[] = [
 	),
 	withCase("item-outline", "An Outline document", chain({ item: outlineDocument })),
 	withCase(
-		"item-pull-request-review",
-		"A review of a pull request, under its pull request",
+		"item-submitted-review",
+		"A review that someone submitted on a pull request",
 		chain({
-			item: pullRequestReviewItem,
 			checks: [
 				stateResult(RESULT_A, {
 					practiceSlug: "review-comments-explain",

@@ -48,9 +48,8 @@ class PersonDataSelectionRebuildTest {
         when(scopes.resolve(1L, List.of()))
                 .thenReturn(new PersonScope(1L, List.of(identity), List.of(11L), List.of(), List.of(101L), List.of()));
         var stores = List.of(store("grew"), store("same"));
-        when(stores.getFirst().owner().find(any(DataOwner.Left.class)))
-                .thenReturn(new DataOwner.Selected(selection("b")));
-        when(stores.getLast().owner().find(any(DataOwner.Left.class))).thenReturn(new DataOwner.Selected(selection()));
+        when(stores.getFirst().step().left(any())).thenReturn(selection("b"));
+        when(stores.getLast().step().left(any())).thenReturn(selection());
         when(registry.stores()).thenReturn(stores);
         when(registry.select(any())).thenReturn(Map.of("grew", selection("b"), "same", selection("a")));
         when(registry.counts(any())).thenReturn(Map.of());
@@ -296,8 +295,9 @@ class PersonDataSelectionRebuildTest {
     }
 
     private static PersonDataRegistry.Store store(String name, boolean stable) {
-        return new PersonDataRegistry.Store(
-                name, mock(DataOwner.class), new DataOwner.Policy(stable, false, false, false));
+        var step = mock(DataOwner.Step.class);
+        when(step.policy()).thenReturn(new DataOwner.Policy(stable, false, false, false));
+        return new PersonDataRegistry.Store(name, mock(DataOwner.class), step);
     }
 
     private static PersonDataSelection selection(String... ids) {

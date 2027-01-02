@@ -9,6 +9,7 @@ import {
 	inventoryProblems,
 	pendingContractions,
 	personDataStores,
+	recordedStores,
 	violations,
 } from "./check-changelog-compatibility.ts";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
@@ -594,6 +595,31 @@ void test("a contraction without a stop-every-role entry passes until 1.0.0 is t
 
 const inventory = (...stores: string[]) => ({ stores: new Set(stores), unreadable: [] });
 const noConstant = (): undefined => undefined;
+
+void test("reads registered store and dependent names without treating ownership as a stored key", () => {
+	const order = recordedStores(
+		"# owner, store and dependents\nWORK artifact artifact_reference\nWORK outline.document_user\n",
+	);
+	assert.deepEqual(order.unreadable, []);
+	assert.deepEqual([...order.stores], ["artifact", "artifact_reference", "outline.document_user"]);
+	assert.deepEqual(
+		inventoryProblems(
+			order,
+			recordedStores("REVIEWS artifact artifact_reference\nWORK outline.document_user"),
+		),
+		[],
+	);
+	assert.match(
+		inventoryProblems(order, recordedStores("WORK artifact\nWORK outline.document_user")).join(" "),
+		/removes artifact_reference/u,
+	);
+});
+
+void test("rejects incomplete or duplicate erasure steps and an empty inventory", () => {
+	for (const text of ["# none", "WORK", "WORK artifact ?", "WORK artifact\nWORK other artifact"]) {
+		assert.ok(recordedStores(text).unreadable.length > 0);
+	}
+});
 
 void test("reads the store names of single, listed and constant @PersonDataStores elements", () => {
 	const sources = new Map([

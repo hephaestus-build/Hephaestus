@@ -183,6 +183,49 @@ erDiagram
         BIGINT native_id PK
     }
 
+    GithubDiscussion {
+        BIGINT workspace_id PK,FK,UK
+        BIGINT connection_id PK,FK,UK
+        VARCHAR(255) id PK
+        BIGINT item_id FK,UK "NOT NULL"
+        INTEGER number "NOT NULL"
+        VARCHAR(255) author_subject
+        TEXT title
+        TEXT body
+        VARCHAR(255) category_id "NOT NULL"
+        VARCHAR(255) category "NOT NULL"
+        BOOLEAN answerable "NOT NULL"
+        VARCHAR(255) answer_id FK
+        VARCHAR(255) chosen_by_subject
+        TIMESTAMPTZ answer_chosen_at
+        BOOLEAN closed "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ updated_at "NOT NULL"
+        TIMESTAMPTZ observed_at "NOT NULL"
+        TEXT url "NOT NULL"
+    }
+
+    GithubDiscussionComment {
+        BIGINT workspace_id PK,FK,UK
+        BIGINT connection_id PK,FK,UK
+        VARCHAR(255) id PK,UK
+        BIGINT item_id FK,UK "NOT NULL"
+        VARCHAR(255) parent_id FK
+        TIMESTAMPTZ deleted_at
+        VARCHAR(255) author_subject
+        TEXT body
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ updated_at "NOT NULL"
+        TEXT url "NOT NULL"
+    }
+
+    GithubDiscussionLabel {
+        BIGINT workspace_id PK,FK
+        BIGINT connection_id PK,FK
+        VARCHAR(255) discussion_id PK,FK
+        BIGINT label_id PK,FK
+    }
+
     GithubIssue {
         TEXT node_id
         BIGINT id PK
@@ -285,6 +328,82 @@ erDiagram
         VARCHAR(32) role
     }
 
+    GithubProject {
+        BIGINT workspace_id PK,FK,UK
+        BIGINT connection_id PK,FK,UK
+        VARCHAR(255) id PK
+        BIGINT item_id FK,UK "NOT NULL"
+        VARCHAR(255) owner_id "NOT NULL"
+        INTEGER number "NOT NULL"
+        VARCHAR(255) creator_subject
+        TEXT title
+        TEXT description
+        TEXT readme
+        BOOLEAN closed "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ updated_at "NOT NULL"
+        TIMESTAMPTZ observed_at "NOT NULL"
+        TEXT url "NOT NULL"
+    }
+
+    GithubProjectField {
+        BIGINT workspace_id PK,FK
+        BIGINT connection_id PK,FK
+        VARCHAR(255) id PK
+        BIGINT item_id FK "NOT NULL"
+        VARCHAR(255) name "NOT NULL"
+        VARCHAR(255) data_type "NOT NULL"
+        VARCHAR(255) issue_field_id
+    }
+
+    GithubProjectFieldOption {
+        BIGINT workspace_id PK,FK
+        BIGINT connection_id PK,FK
+        VARCHAR(255) field_id PK,FK
+        VARCHAR(255) id PK
+        VARCHAR(255) name "NOT NULL"
+        DATE start_date
+        INTEGER duration
+    }
+
+    GithubProjectFieldValue {
+        BIGINT workspace_id PK,FK,UK
+        BIGINT connection_id PK,FK,UK
+        VARCHAR(255) id PK
+        VARCHAR(255) membership_id FK,UK "NOT NULL"
+        VARCHAR(255) field_id FK,UK "NOT NULL"
+        VARCHAR(255) creator_subject
+        TEXT text_value
+        NUMERIC number_value
+        DATE date_value
+        JSONB options
+        TIMESTAMPTZ updated_at "NOT NULL"
+    }
+
+    GithubProjectItem {
+        BIGINT workspace_id PK,FK,UK
+        BIGINT connection_id PK,FK,UK
+        VARCHAR(255) id PK
+        BIGINT item_id FK,UK "NOT NULL"
+        BIGINT member_item_id FK,UK "NOT NULL"
+        BOOLEAN archived "NOT NULL"
+        TIMESTAMPTZ updated_at "NOT NULL"
+    }
+
+    GithubProjectStatusUpdate {
+        BIGINT workspace_id PK,FK
+        BIGINT connection_id PK,FK
+        VARCHAR(255) id PK
+        BIGINT item_id FK "NOT NULL"
+        VARCHAR(255) creator_subject
+        TEXT body
+        VARCHAR(255) status
+        DATE start_date
+        DATE target_date
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ updated_at "NOT NULL"
+    }
+
     GithubPullRequest {
         TEXT node_id
         BIGINT id PK
@@ -324,6 +443,7 @@ erDiagram
         TIMESTAMPTZ rollup_observed_at
         BOOLEAN rollup_awaiting_approval
         TIMESTAMPTZ reviewers_observed_at
+        TIMESTAMPTZ reviews_read_whole_at
         TIMESTAMPTZ discussions_observed_at
         BOOLEAN discussion_read_whole
         VARCHAR(40) commits_read_head
@@ -696,7 +816,7 @@ erDiagram
         TEXT web_url
         VARCHAR(16) state
         TIMESTAMPTZ state_observed_at
-        BOOLEAN draft "NOT NULL"
+        BOOLEAN draft
         BOOLEAN approved
         VARCHAR(48) detailed_merge_status
         BOOLEAN changes_requested "NOT NULL"
@@ -727,6 +847,7 @@ erDiagram
         BOOLEAN tests_partial
         TIMESTAMPTZ head_pipeline_observed_at
         TIMESTAMPTZ reviewers_observed_at
+        BOOLEAN reviews_read_whole "NOT NULL"
         TIMESTAMPTZ discussions_observed_at
         BOOLEAN discussions_read_whole
         VARCHAR(16) discussions_unstored_notes
@@ -1070,6 +1191,9 @@ erDiagram
     %% One-to-One relationships
     ItemConnection ||--|| FigmaFile : references
     GitActor ||--|| GitAccountQuestion : has
+    ItemConnection ||--|| GithubDiscussion : references
+    GithubDiscussionComment ||--|| GithubDiscussion : references
+    ItemConnection ||--|| GithubProject : references
     GitRepository ||--|| GithubRepository : has
     GithubReviewComment ||--|| GithubReviewThread : reviewed
     GitRepository ||--|| GitlabProject : has
@@ -1097,6 +1221,8 @@ erDiagram
     IntegrationServer ||--o{ GithubConnectedRepository : has
     Workspace ||--o{ GithubConnectedRepository : has
     GithubRepository ||--o{ GithubDeletedItem : has
+    GithubDiscussion ||--o{ GithubDiscussionComment : commented_on
+    GithubDiscussionComment ||--o{ GithubDiscussionComment : commented_on
     ProviderUser ||--o{ GithubIssue : authored_by
     ProviderUser ||--o{ GithubIssue : references
     GithubIssueType ||--o{ GithubIssue : has
@@ -1110,6 +1236,13 @@ erDiagram
     GithubRepository ||--o{ GithubMilestone : has
     IntegrationServer ||--o{ GithubMilestone : has
     IntegrationServer ||--o{ GithubOrganization : has
+    GithubProject ||--o{ GithubProjectField : references
+    GithubProjectField ||--o{ GithubProjectFieldOption : references
+    GithubProjectField ||--o{ GithubProjectFieldValue : references
+    GithubProjectItem ||--o{ GithubProjectFieldValue : references
+    GithubProject ||--o{ GithubProjectItem : references
+    ItemConnection ||--o{ GithubProjectItem : references
+    GithubProject ||--o{ GithubProjectStatusUpdate : references
     ProviderUser ||--o{ GithubPullRequest : authored_by
     ProviderUser ||--o{ GithubPullRequest : references
     ProviderUser ||--o{ GithubPullRequest : merged_by
@@ -1207,6 +1340,8 @@ erDiagram
     %% Many-to-Many relationships
     Connection }o--o{ ProviderCredentialPause : has
     Workspace }o--o{ ProviderCredentialPause : has
+    GithubLabel }o--o{ GithubDiscussionLabel : labeled
+    GithubDiscussion }o--o{ GithubDiscussionLabel : labeled
     GithubIssue }o--o{ GithubIssueAssignee : assigned_to
     ProviderUser }o--o{ GithubIssueAssignee : assigned_to
     GithubIssue }o--o{ GithubIssueLabel : labeled
@@ -1273,6 +1408,7 @@ erDiagram
     class GithubIssueLabel associationEntity
     class GithubLabel primaryEntity
     class GithubMilestone primaryEntity
+    class GithubProject primaryEntity
     class GithubPullRequest primaryEntity
     class GithubPullRequestAssignee associationEntity
     class GithubPullRequestLabel associationEntity

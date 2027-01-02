@@ -20,4 +20,15 @@ class NotReadLinesTest {
           {"coverage":[{"receipts":[{"status":"unavailable","omitted":[{"reason":"UNAVAILABLE"}]}]}]}
           """))).isEqualTo("Part of the work was not read.");
     }
+
+    @Test
+    void aListOfEventsLeavesOutNoPartOfTheWorkUnlessNobodyCouldReadIt() {
+        var closure = """
+          {"coverage":[{"receipts":[{"status":"%s","query":{"op":"history"},"omitted":[{"reason":"%s"}]}]}]}
+          """;
+        assertThat(NotReadLine.from(JsonMapper.shared().readTree(closure.formatted("partial", "INCOMPLETE"))))
+                .isNull();
+        assertThat(NotReadLine.from(JsonMapper.shared().readTree(closure.formatted("withheld", "WITHHELD"))))
+                .isEqualTo("Part of the work was not read.");
+    }
 }

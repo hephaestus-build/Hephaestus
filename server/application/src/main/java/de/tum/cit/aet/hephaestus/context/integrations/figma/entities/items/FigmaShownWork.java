@@ -9,10 +9,10 @@ import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 
 /** The files whose version the person saved. Hephaestus does not store the comments on a file, only what it read of them. */
-@Component
+@Repository
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class FigmaShownWork implements ShownWork.Source {

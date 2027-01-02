@@ -46,17 +46,18 @@ class QuillroomDocumentsTest extends BaseUnitTest {
         var unbound = new ItemRef(7L, 44L, DocumentEvents.DOCUMENT, null);
         deliver(DRAFT, "Plan");
         var installed = mock(ItemReaders.class);
-        WorkRead<?, ?, ?> wiki = mock();
-        WorkRead<?, ?, ?> draft = mock();
+        WorkRead<?> wiki = mock();
+        WorkRead<?> draft = mock();
         when(wiki.pins()).thenReturn(outline);
         when(wiki.permissions()).thenReturn(outline);
         when(draft.pins()).thenReturn(source);
         when(draft.permissions()).thenReturn(source);
         when(installed.installed()).thenReturn(Map.of("outline", wiki, "quillroom", draft));
-        var stored = new StoredWorkReads(installed, mock());
+        var stored = new StoredWorkReads(installed, mock(), mock());
         assertThat(stored.require(WIKI)).isSameAs(outline);
         assertThat(stored.require(DRAFT)).isSameAs(source);
-        assertThat(stored.pins(unbound)).isEmpty();
+        // The tool knows its work after the connection is gone, and nobody reads that work.
+        assertThat(stored.pins(unbound)).contains(outline);
         var labels = new RegisteredItemLabels(stored).modelLabels(7L, List.of(DRAFT, PEER, unbound));
         assertThat(labels).containsOnlyKeys(DRAFT.itemId());
         assertThat(Objects.requireNonNull(labels.get(DRAFT.itemId())).title()).isEqualTo("Plan");
@@ -129,7 +130,7 @@ class QuillroomDocumentsTest extends BaseUnitTest {
         deliver(DRAFT, "First");
         deliver(PEER, "Other server");
         store.deselect(DRAFT);
-        var withoutReader = new StoredWorkReads(mock(), mock());
+        var withoutReader = new StoredWorkReads(mock(), mock(), mock());
         assertThat(withoutReader.pins(DRAFT)).isEmpty();
         var ended = new WorkspaceConnectionRef(QuillroomWork.KIND, 7L, null, 22L);
         assertThat(store.erase(ended)).isEqualTo(ErasureProgress.DONE);

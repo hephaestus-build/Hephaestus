@@ -3,6 +3,7 @@ import { Suspense } from "react";
 
 import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
 import { useConversationAnswers } from "@/app/shell/use-conversation-in-navigation";
+import { ownItemReads } from "@/app/work/own-item-reads";
 import {
 	WorkItemContainer,
 	type WorkItemContainerProps,
@@ -22,7 +23,7 @@ const WorkReviewRead = lazyRouteComponent(
 );
 
 /** One item for each address that opens it, with its review, its feedback and a question about it. */
-export function WorkItem(props: Omit<WorkItemContainerProps, "review" | "question">) {
+export function WorkItem(props: Omit<WorkItemContainerProps, "reads" | "review" | "question">) {
 	const { workspaceSlug, itemId } = props;
 	const hash = useLocation({
 		select: (location) => (location.maskedLocation ?? location).hash,
@@ -38,6 +39,7 @@ export function WorkItem(props: Omit<WorkItemContainerProps, "review" | "questio
 	return (
 		<WorkItemContainer
 			{...props}
+			reads={ownItemReads}
 			question={(open, page) => (
 				<ItemQuestion workspaceSlug={workspaceSlug} itemId={itemId} canAsk={canAsk} {...open}>
 					{page}

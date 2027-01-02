@@ -102,11 +102,9 @@ public class GitLabClient implements GitLabCalls {
     }
 
     @Override
-    public Access ofWorkspace(long workspaceId, ConnectionFencingToken connection) {
+    public Access ofWorkspace(long workspaceId, ConnectionFencingToken connection, ConnectionPurpose purpose) {
         return exact(
-                workspaceId,
-                connections.require(workspaceId, connection, IntegrationKind.GITLAB, ConnectionPurpose.WORK),
-                ConnectionPurpose.WORK);
+                workspaceId, connections.require(workspaceId, connection, IntegrationKind.GITLAB, purpose), purpose);
     }
 
     private Access exact(long workspaceId, StoredCredential began, ConnectionPurpose purpose) {

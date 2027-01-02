@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { exampleReview } from "@/app/live-review-example";
 import { minutesBefore } from "@/stories/story-clock";
 import { CommentsOnWork, type CommentsOnWorkProps } from "./CommentsOnWork";
-import { exampleReview } from "./live-review-fixtures";
 import type { WorkComment } from "./work-comments";
 
 const PROBLEM = "A trip with no arrival time counts as an overnight trip.";

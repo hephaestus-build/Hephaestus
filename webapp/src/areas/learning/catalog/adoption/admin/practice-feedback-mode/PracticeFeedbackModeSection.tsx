@@ -15,7 +15,6 @@ import {
 	PEOPLE_REASON_HINT,
 } from "@/areas/learning/material/admin/reviewed-by";
 import { PRACTICE_STATE_DEFS } from "@/areas/learning/vocabulary/practice-state-defs";
-import { useDetailLink } from "@/components/patterns/details/detail-link";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { StickyBar } from "@/components/patterns/page/StickyBar";
@@ -801,15 +800,12 @@ function PracticeFeedbackModeRow({
 	onClearFeedbackMode: (practiceSlug: string) => void;
 }) {
 	const name = practiceName(practice);
-	const detailLink = useDetailLink();
 	const destination =
 		practice.state === "ACTIVE" && reviewedByHephaestus(practice)
-			? detailLink(
-					linkOptions({
-						to: "/w/$workspaceSlug/practices/$practiceSlug",
-						params: { workspaceSlug, practiceSlug: practice.slug },
-					}),
-				)
+			? linkOptions({
+					to: "/w/$workspaceSlug/learning/resources/$key",
+					params: { workspaceSlug, key: practice.slug },
+				})
 			: linkOptions({
 					to: "/w/$workspaceSlug/admin/practices",
 					params: { workspaceSlug },

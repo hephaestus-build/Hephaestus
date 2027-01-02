@@ -32,8 +32,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.export.ExportGenerationWorker;
 import de.tum.cit.aet.hephaestus.accounts.signin.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.accounts.signin.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.accounts.signin.ratelimit.AuthRateLimitFilter;
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectAttempt;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
@@ -43,6 +43,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.oauth.OAuthState
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectRefusedException;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ScmRestrictedIdentitySweep;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
@@ -62,11 +63,9 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.Slac
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackThreadRemoval;
-import de.tum.cit.aet.hephaestus.context.privacy.scm.ScmRestrictedIdentitySweep;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.learning.version.ReviewOn;
@@ -99,6 +98,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataStoreReceipt;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonRequest;
 import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Current;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureNotice;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonCopyIdentity;
@@ -127,6 +127,7 @@ import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.PracticeKinds;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles;
 import de.tum.cit.aet.hephaestus.testconfig.SlackThreadTestSupport;
@@ -546,7 +547,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 journal,
                 shipping,
                 replyDeletions,
-                mock(TextErasure.class));
+                mock(TextErasure.class),
+                mock(ErasureNotice.class));
         return PersonDataService.class.cast(
                 beans.getAutowireCapableBeanFactory().initializeBean(service, "personDataWithPausedJournal"));
     }
@@ -1881,13 +1883,13 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
     private long learningVersion(Workspace workspace, String key, long createdBy, long updatedBy) {
         var owner = PostgreSQLTestContainer.ownerJdbc();
         Long entry = owner.queryForObject(
-                "INSERT INTO learning_entry(workspace_id,kind,key) VALUES (?,'PRACTICE',?) RETURNING id",
+                "INSERT INTO learning_entry(workspace_id,type,key) VALUES (?,'PRACTICE',?) RETURNING id",
                 Long.class,
                 workspace.getId(),
                 key);
         return Objects.requireNonNull(owner.queryForObject(
-                "INSERT INTO learning_entry_version(workspace_id,learning_entry_id,number,name,summary,page,created_by_id,"
-                        + "updated_by_id,published_at) VALUES (?,?,1,'Small changes','Why','How',?,?,now()) RETURNING id",
+                "INSERT INTO learning_entry_version(workspace_id,learning_entry_id,type,source,number,name,summary,page,created_by_id,"
+                        + "updated_by_id,published_at) VALUES (?,?,'PRACTICE','PAGE',1,'Small changes','Why','How',?,?,now()) RETURNING id",
                 Long.class,
                 workspace.getId(),
                 entry,
@@ -1943,7 +1945,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                         new ReviewOn(List.of(), Map.of())),
                 false);
         var practice = practiceVersions.create(new PracticeVersionService.NewPractice(
-                workspace.getId(), slug, PracticeKind.of(kind), definition, null, 0, accountId));
+                workspace.getId(), slug, PracticeKinds.of(kind), definition, null, 0, accountId));
         return Objects.requireNonNull(practice.getCurrentVersion().getId());
     }
 

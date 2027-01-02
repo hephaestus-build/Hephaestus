@@ -418,13 +418,13 @@ public class CommitIdentityResolutionJob {
                 && origin.server().equals(connection.server());
     }
 
-    /** The connection of the scope, unless the provider refused its credential or paused its installation. */
+    /** The connection of the scope, unless it is paused or the provider refused its credential. */
     private Optional<ActiveConnection> usableConnection(Scope scope) {
         try {
             return connections
                     .findForRequests(scope.workspaceId(), scope.connectionId())
-                    .filter(connection -> !connection.has(ConnectionProblemType.CREDENTIAL_REFUSED)
-                            && !connection.has(ConnectionProblemType.PROVIDER_SUSPENDED))
+                    .filter(connection ->
+                            !connection.has(ConnectionProblemType.CREDENTIAL_REFUSED) && !connection.paused())
                     .filter(connection -> connection.authMode() == AuthMode.INSTALLATION_APP
                             || connectionStatus.hasToken(scope.workspaceId(), scope.connectionId()));
         } catch (CredentialUnreadableException | MissingCredentialKeyException ignored) {

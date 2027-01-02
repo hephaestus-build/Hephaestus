@@ -1,13 +1,7 @@
 import type { DetailStackEntry } from "@/components/patterns/details/drawer/detail-stack";
 
 /** The levels Practice setup can render. Anything else in the URL is dropped by the schema. */
-export const PRACTICE_SETUP_LEVEL_KINDS = [
-	"catalog-group",
-	"catalog-practice",
-	"practice",
-	"practice-edit",
-	"practice-new",
-] as const;
+export const PRACTICE_SETUP_LEVEL_KINDS = ["practice", "practice-edit", "practice-new"] as const;
 
 export type PracticeSetupLevelKind = (typeof PRACTICE_SETUP_LEVEL_KINDS)[number];
 

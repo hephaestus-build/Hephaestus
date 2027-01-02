@@ -4,10 +4,10 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, assert, describe, expect, it } from "vitest";
 
-import { adminGetReleaseQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { ReleaseStatus } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 import { server } from "@/mocks/server";
+import { releaseOptions } from "@/modules/operations/releases/use-release";
 import { deferred } from "@/test/async";
 import { visibleText } from "@/test/dom";
 import { loadRouteCode, renderRouteAt, ROUTE_RENDER_WAIT } from "@/test/router-harness";
@@ -59,7 +59,7 @@ function serveReleaseReads() {
 /** Reads the release again through its own key, as returning to the page does. */
 async function rereadRelease(queryClient: QueryClient) {
 	await act(async () => {
-		await queryClient.invalidateQueries({ queryKey: adminGetReleaseQueryKey() });
+		await queryClient.invalidateQueries({ queryKey: releaseOptions().queryKey });
 	});
 }
 

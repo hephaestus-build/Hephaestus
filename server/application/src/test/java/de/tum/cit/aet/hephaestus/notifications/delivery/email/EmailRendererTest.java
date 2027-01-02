@@ -66,6 +66,16 @@ class EmailRendererTest extends BaseUnitTest {
                                 "The workspace “Delivery team” closed on 10 November 2026 at 14:05 UTC.",
                                 "workspaceSlug",
                                 "delivery-team");
+                    case ERASURE_ENDED ->
+                        Map.of(
+                                "endedAt",
+                                "2 January 2027 at 14:05 UTC",
+                                "reference",
+                                "3b0c0a52-6a5d-4c56-9d0e-0a6f4f6f2f0e",
+                                "whatStays",
+                                "https://docs.hephaestus.example/user/privacy",
+                                "copiesUnconfirmed",
+                                true);
                     case WORKSPACE_ALERT ->
                         Map.of(
                                 "integration",
@@ -87,7 +97,7 @@ class EmailRendererTest extends BaseUnitTest {
         if (kind.optional()) model.put("unsubscribeUrl", unsubscribeUrl);
         RenderedEmail rendered = renderer.render(kind, model);
         String actionPath = switch (kind) {
-            case TEST_MESSAGE -> "";
+            case TEST_MESSAGE, ERASURE_ENDED -> "";
             case ACCOUNT_SECURITY_CHANGED -> "/settings";
             case ROLE_CHANGED -> "/w/delivery-team/admin/audit";
             case WORKSPACE_ALERT, WORKSPACE_CLOSED -> "/w/delivery-team/admin/settings";

@@ -49,7 +49,7 @@ export const StoppedAfterUpdate = meta.story({
 			...workflow,
 			current: {
 				title: "Version 3 · Practice script",
-				itemKind: "change",
+				itemKind: "pull_request",
 				description: "",
 				testState: "NOT_NEEDED",
 				blockedReason:
@@ -115,7 +115,7 @@ export const Manual = meta.story({
 			previous: undefined,
 			current: {
 				title: "Version 2 · Manual review",
-				itemKind: "change",
+				itemKind: "pull_request",
 				description: "Team leads check the demo because it needs a device.",
 				testState: "NOT_NEEDED",
 			},
@@ -134,7 +134,7 @@ export const GuideOnly = meta.story({
 			previous: undefined,
 			current: {
 				title: "Version 1 · Guide",
-				itemKind: "change",
+				itemKind: "pull_request",
 				description: "This practice has no check.",
 				testState: "NOT_NEEDED",
 			},
@@ -202,42 +202,6 @@ export const Published = meta.story({
 		]);
 	},
 });
-const offer = {
-	...draft,
-	kind: "offer" as const,
-	previewId: "offer-2",
-	mixed: true,
-	title: "Catalog update · Standard 2",
-	suggestion: "The expectation changed.",
-	onAccept: fn(),
-	onDecline: fn(),
-};
-export const CatalogUpdate = meta.story({
-	args: { state: { ...workflow, candidate: offer } },
-	play: async ({ canvas, userEvent }) => {
-		const use = canvas.getByRole("button", { name: "Use this version" });
-		await expect(use).toBeDisabled();
-		await userEvent.click(canvas.getByRole("radio", { name: "No" }));
-		await userEvent.type(
-			canvas.getByRole("textbox", { name: /Reason for/u }),
-			"We now require a reason.",
-		);
-		await expect(use).toBeDisabled();
-		await userEvent.click(canvas.getByRole("checkbox", { name: /Use without a test/u }));
-		await userEvent.click(use);
-		await expect(offer.onAccept).toHaveBeenCalledWith(
-			[{ ...openPractice.pin, expectation: "NEW", reason: "We now require a reason." }],
-			true,
-		);
-	},
-});
-export const Decline = meta.story({
-	args: { state: { ...workflow, candidate: offer } },
-	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Decline update" }));
-		await expect(offer.onDecline).toHaveBeenCalledOnce();
-	},
-});
 export const Package = meta.story({
 	globals: { theme: "dark" },
 	args: {
@@ -252,24 +216,6 @@ export const Package = meta.story({
 			onCode: fn(),
 			onTrace: fn(),
 		},
-	},
-});
-
-export const ExactOffer = meta.story({
-	args: {
-		state: {
-			...workflow,
-			candidate: {
-				...offer,
-				mixed: false,
-				suggestion: "The same rules apply.",
-				targets: [{ ...openPractice, needsExpectation: false, testState: "TESTED" }],
-			},
-		},
-	},
-	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Use this version" }));
-		await expect(offer.onAccept).toHaveBeenCalledWith([openPractice.pin], false);
 	},
 });
 
@@ -304,14 +250,6 @@ export const SelectionChanged = meta.story({
 	},
 });
 
-const reviewDeclined = fn();
-export const DeclinedUpdate = meta.story({
-	args: { state: { ...workflow, onReviewDeclined: reviewDeclined } },
-	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Review declined update" }));
-		await expect(reviewDeclined).toHaveBeenCalledOnce();
-	},
-});
 export const TestFinished = meta.story({
 	render: () => (
 		<Stateful initial={false}>

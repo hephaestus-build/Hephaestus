@@ -1,5 +1,5 @@
 import type { ConversationEntry, ConversationTurn } from "@/api/types.gen";
-import type { ReadyTimeline } from "@/areas/mentoring/conversations/ConversationTimeline";
+import type { ReadyTimeline } from "@/areas/mentoring/conversations/timeline-state";
 import { daysBefore, earlierToday, minutesBefore } from "@/stories/story-clock";
 
 import type { MessageAuthor } from "./ConversationMessage";

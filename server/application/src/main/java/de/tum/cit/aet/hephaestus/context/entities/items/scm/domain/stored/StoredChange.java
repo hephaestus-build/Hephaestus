@@ -25,7 +25,7 @@ public record StoredChange(
         @Nullable String head,
         @Nullable String targetBranch,
         @Nullable String sourceBranch,
-        boolean draft,
+        @Nullable Boolean draft,
         boolean merged,
         @Nullable Instant mergedAt,
         @Nullable ProviderUser mergedBy,

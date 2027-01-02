@@ -1,11 +1,17 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { listPeopleInfiniteOptions, listPeopleOptions } from "@/api/@tanstack/react-query.gen";
-import type { PeopleException } from "@/areas/organizations/membership/people/people-address";
-import { peopleReads } from "@/domain/integrations/reads";
+import { githubPeople } from "@/areas/context/items/github/github-people-cache";
+import { gitlabPeople } from "@/areas/context/items/gitlab/gitlab-people-cache";
+import type { PeopleException } from "@/areas/context/people/people-address";
 import { adapters } from "@/domain/integrations/registry";
 import { answeringPages, parseStructureKey } from "@/domain/people/structure";
 import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { clearRefusedRead } from "@/runtime/tanstack-query/use-query-read-refusal";
+
+/** What People reads from each tool, by provider. */
+export const peopleReads = new Map(
+	[githubPeople, gitlabPeople].map((reads) => [reads.provider, reads]),
+);
 
 /** One page of people. The memberships of a page are one read per tool, and it takes 50 people at most. */
 export const PEOPLE_PAGE = 40;

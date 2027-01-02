@@ -1,7 +1,7 @@
 ---
 format: hephaestus.practice/1
 name: Validate inputs and edge cases at the boundary
-kind: change
+kind: pull_request
 group: robust-error-handling
 reviewOn:
   events:

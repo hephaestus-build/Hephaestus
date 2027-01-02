@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.ItemOrigins;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.StoredWorkReads;
@@ -267,7 +268,7 @@ class AdmittedSourceOperations implements SourceOperations {
             var item = selected.get();
             var connection = item.connectionId();
             if (connection == null || item.workspaceId() != workspace || item.itemId() != id) return Optional.empty();
-            var providerVersion = descriptors.require(item.kind()).providerVersion(new ItemVersion(revision, null));
+            var providerVersion = new ItemVersion(revision, null).provider();
             var bound = readers.review(workspace, connection, item.kind().value(), work, providerVersion.value());
             var address = bound.address();
             var projection = bound.reader().visibility(address);

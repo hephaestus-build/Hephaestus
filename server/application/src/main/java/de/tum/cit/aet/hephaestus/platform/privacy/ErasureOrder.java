@@ -30,7 +30,7 @@ final class ErasureOrder {
      * of them join its one transaction, after the actions of the account. The reason for this order is unknown.
      */
     static final List<Owner> REFERENCES =
-            List.of(ACCOUNTS, AI, CONNECTIONS, DELIVERY, Owner.NOTIFICATIONS, MENTORING, WORKSPACES);
+            List.of(ACCOUNTS, AI, CONNECTIONS, Owner.NOTIFICATIONS, MENTORING, Owner.PLANS, WORKSPACES);
 
     static final List<Step> STEPS = List.of(
             // Count files before the deletion of a capture cascades to them.
@@ -150,6 +150,12 @@ final class ErasureOrder {
             new Step(WORK, "gitlab.reviewer_requester"),
             new Step(WORK, "github.team_requester"),
             new Step(WORK, "github.milestone"),
+            new Step(WORK, "github.discussion"),
+            new Step(WORK, "github.answer_choice"),
+            new Step(WORK, "github.discussion_comment"),
+            new Step(WORK, "github.project"),
+            new Step(WORK, "github.project_field_value"),
+            new Step(WORK, "github.project_status_update"),
             new Step(WORK, "gitlab.milestone"),
             new Step(WORK, "outline_document_collaborator"),
             new Step(WORK, "outline_document_editor"),
@@ -157,8 +163,7 @@ final class ErasureOrder {
             new Step(WORK, "outline_comment"),
             new Step(WORK, "outline_revision"),
             new Step(WORK, "outline_document"),
-            new Step(Owner.PLANS, "mentoring_plan_person"),
-            new Step(Owner.PLANS, "mentoring_plan_person_milestone"),
+            new Step(Owner.PLANS, "plan_program_person"),
             new Step(MENTORING, "feedback_plan"),
             new Step(MENTORING, "send_intent"),
             new Step(MENTORING, "item_news"),
@@ -171,6 +176,7 @@ final class ErasureOrder {
             // This place decides no lock order, because each step is a transaction of its own.
             new Step(DELIVERY, "agent_action"),
             new Step(CONNECTIONS, "connection_audit"),
+            new Step(CONNECTIONS, "connection_pause"),
             new Step(AI, "instance_llm_settings"),
             new Step(WORK, "item_event"),
             new Step(WORK, "item_event_on_behalf_of"),

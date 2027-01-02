@@ -11,8 +11,12 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemEventRecorded;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemEventService;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemEventView;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.ReferencedEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.ScmMirrorErasedEvent;
@@ -22,14 +26,9 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventChange;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventChange.Side;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventInput.Part;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
-import de.tum.cit.aet.hephaestus.context.privacy.entities.ItemEventPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.context.queries.ItemEventRecorded;
-import de.tum.cit.aet.hephaestus.context.queries.ItemEventService;
-import de.tum.cit.aet.hephaestus.context.queries.ItemEventView;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEventHandling;
@@ -225,7 +224,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
         var selection = store.select(subject);
         var exported = transactions.execute(ignored -> {
             owners.ofJob(Objects.requireNonNull(requester.getId()));
-            var rows = ((PersonDataCatalog.Store) catalog.contributors().getFirst()).export(selection, subject);
+            var rows = catalog.contributors().getFirst().export(selection, subject);
             // Ending a review in the same erasure transaction must preserve the account owner.
             decisions.pendingAt(second.workspaceId(), second.itemId(), "v2");
             assertThat(fixtureRows.queryForObject("SELECT public.current_owner_account()", Long.class))
@@ -395,7 +394,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
                         id,
                         work.workspaceId(),
                         work.itemId(),
-                        work.name().value(),
+                        work.name().wire(),
                         UUID.randomUUID().toString(),
                         null,
                         null,
@@ -520,7 +519,12 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
                     .isTrue();
             assertThat(service.find(input.workspaceId(), id))
                     .contains(new ItemEventView(
-                            input.itemId(), input.name(), input.itemVersion(), null, event.getRecordedAt()));
+                            input.itemId(),
+                            new ItemKind("gitlab.work_item"),
+                            input.name(),
+                            input.itemVersion(),
+                            null,
+                            event.getRecordedAt()));
             assertThat(decisions.find(input.workspaceId(), id).orElseThrow().state())
                     .isEqualTo(ItemEventState.WAITING);
         });
@@ -665,31 +669,30 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRecordOneChecksEventForEachSettledRunSetAtOneVersion() {
         var item = imported(ItemKind.GITHUB_PULL_REQUEST);
-        UUID first = writer.record(keyed(item, "checks_completed", FoundBy.WEBHOOK, "checks-a"));
-        UUID second = writer.record(keyed(item, "checks_completed", FoundBy.WEBHOOK, "checks-b"));
+        UUID first = writer.record(keyed(item, "ci_completed", FoundBy.WEBHOOK, "checks-a"));
+        UUID second = writer.record(keyed(item, "ci_completed", FoundBy.WEBHOOK, "checks-b"));
 
         assertThat(second).isNotEqualTo(first);
-        assertThat(writer.record(keyed(item, "checks_completed", FoundBy.SYNC, "checks-a")))
+        assertThat(writer.record(keyed(item, "ci_completed", FoundBy.SYNC, "checks-a")))
                 .isEqualTo(first);
-        assertThat(rows(item, "checks_completed")).isEqualTo(2);
+        assertThat(rows(item, "ci_completed")).isEqualTo(2);
     }
 
     @Test
     void shouldKeepOneEventForEachPartWhenTwoPartsShareAVersion() {
         var item = imported(ItemKind.GITHUB_PULL_REQUEST);
-        var whole = keyed(item, "review_submitted", FoundBy.WEBHOOK, "whole");
-        var first = keyed(item, "review_submitted", FoundBy.WEBHOOK, "sent").about(new Part("review", "77"));
-        var second = keyed(item, "review_submitted", FoundBy.WEBHOOK, "sent").about(new Part("review", "78"));
+        var whole = keyed(item, "edited", FoundBy.WEBHOOK, "whole");
+        var first = keyed(item, "edited", FoundBy.WEBHOOK, "sent").about(new Part("review", "77"));
+        var second = keyed(item, "edited", FoundBy.WEBHOOK, "sent").about(new Part("review", "78"));
 
         var recorded = Stream.of(whole, first, second).map(writer::record).toList();
 
         assertThat(recorded).doesNotHaveDuplicates();
         assertThat(Stream.of(whole, first, second).map(writer::record)).containsExactlyElementsOf(recorded);
         // A sync that knows another source key finds the event of the same part by its version.
-        assertThat(writer.record(
-                        keyed(item, "review_submitted", FoundBy.SYNC, "found").about(new Part("review", "77"))))
+        assertThat(writer.record(keyed(item, "edited", FoundBy.SYNC, "found").about(new Part("review", "77"))))
                 .isEqualTo(recorded.get(1));
-        assertThat(rows(item, "review_submitted")).isEqualTo(3);
+        assertThat(rows(item, "edited")).isEqualTo(3);
     }
 
     @Test
@@ -718,7 +721,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
                 "asked",
                 providers.saveAndFlush(new IdentityProvider(
                         IdentityProviderType.GITHUB, "https://events-" + UUID.randomUUID() + ".example.test"))));
-        var first = keyed(item, "checks_completed", FoundBy.WEBHOOK, "ended-1")
+        var first = keyed(item, "ci_completed", FoundBy.WEBHOOK, "ended-1")
                 .changing(
                         person.getId(),
                         List.of(
@@ -727,7 +730,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
                                 ItemEventChange.person("reviewer", Side.NEW, Objects.requireNonNull(person.getId())),
                                 ItemEventChange.item("issue", Side.NEW, item.itemId()),
                                 ItemEventChange.unknown("title", Side.NEW)));
-        var second = keyed(item, "checks_completed", FoundBy.WEBHOOK, "ended-2")
+        var second = keyed(item, "ci_completed", FoundBy.WEBHOOK, "ended-2")
                 .changing(null, List.of(ItemEventChange.value("status", Side.NEW, "passed")));
 
         var recorded = Stream.of(first, second).map(writer::record).toList();
@@ -764,7 +767,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldPinTwoRepeatedEventsToOneVersion() {
         var item = imported(ItemKind.GITHUB_PULL_REQUEST);
-        var name = new ItemEventName("github.pull_request.checks_completed");
+        var name = EventType.CI_COMPLETED;
         var waiting = Stream.of("ended-1", "ended-2")
                 .map(key -> writer.record(new ItemEventInput(
                         item.workspaceId(),
@@ -798,7 +801,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
         var unidentified = new ItemEventInput(
                 item.workspaceId(),
                 item.itemId(),
-                new ItemEventName("github.pull_request.checks_completed"),
+                EventType.CI_COMPLETED,
                 "test-version",
                 Instant.now(),
                 FoundBy.WEBHOOK,
@@ -808,7 +811,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
         assertThatThrownBy(() -> writer.record(unidentified)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> fixtureRows.update("""
                 INSERT INTO item_event(id, workspace_id, item_id, name, item_version, occurred_at, found_by, once_per_version)
-                VALUES (?, ?, ?, 'github.pull_request.checks_completed', 'test-version', now(), 'WEBHOOK', false)
+                VALUES (?, ?, ?, 'ci_completed', 'test-version', now(), 'WEBHOOK', false)
                 """, UUID.randomUUID(), item.workspaceId(), item.itemId()))
                 .hasMessageContaining("ck_item_event_once_per_version");
     }
@@ -888,7 +891,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
                 long workspace = item.workspaceId();
                 if (mirror) {
                     long connection = WorkspaceTestFixtures.sourceId(workspace);
-                    erasure.onScmMirrorErased(new ScmMirrorErasedEvent(workspace, connection, List.of()));
+                    erasure.onScmMirrorErased(new ScmMirrorErasedEvent(workspace, connection));
                 } else {
                     service.forgetEvidence(workspace, item.itemId());
                 }
@@ -910,8 +913,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
         return service.pin(
                 item.workspaceId(),
                 item.itemId(),
-                new ItemEventService.Unresolved(
-                        event, new ItemEventName(item.kind().value() + ".review_submitted"), fence),
+                new ItemEventService.Unresolved(event, EventType.EDITED, fence),
                 "pinned",
                 null);
     }
@@ -920,7 +922,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
         return new ItemEventInput(
                         item.workspaceId(),
                         item.itemId(),
-                        new ItemEventName(item.kind().value() + ".review_submitted"),
+                        EventType.EDITED,
                         null,
                         fence,
                         Instant.now(),
@@ -944,13 +946,12 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
     @MethodSource("partsThatTheTableRefuses")
     void shouldRefuseAnInvalidOrRepeatedPart(@Nullable String type, @Nullable String key, String constraint) {
         var item = imported(ItemKind.GITHUB_PULL_REQUEST);
-        writer.record(
-                keyed(item, "review_submitted", FoundBy.WEBHOOK, "recorded").about(new Part("review", "1")));
+        writer.record(keyed(item, "edited", FoundBy.WEBHOOK, "recorded").about(new Part("review", "1")));
 
         assertThatThrownBy(
                         () -> fixtureRows.update("""
                 INSERT INTO item_event(id, workspace_id, item_id, name, item_version, occurred_at, found_by, part_type, part_key)
-                VALUES (?, ?, ?, 'github.pull_request.review_submitted', 'test-version', now(), 'WEBHOOK', ?, ?)
+                VALUES (?, ?, ?, 'edited', 'test-version', now(), 'WEBHOOK', ?, ?)
                 """, UUID.randomUUID(), item.workspaceId(), item.itemId(), type, key))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining(constraint);
@@ -959,8 +960,8 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldNeverChangeThePartOfARecordedEvent() {
         var item = imported(ItemKind.GITHUB_PULL_REQUEST);
-        var event = writer.record(
-                keyed(item, "review_submitted", FoundBy.WEBHOOK, "recorded").about(new Part("review", "1")));
+        var event =
+                writer.record(keyed(item, "edited", FoundBy.WEBHOOK, "recorded").about(new Part("review", "1")));
 
         assertThatThrownBy(() -> fixtureRows.update(
                         "UPDATE item_event SET part_key = '2' WHERE workspace_id = ? AND id = ?",
@@ -984,7 +985,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
         return new ItemEventInput(
                 item.workspaceId(),
                 item.itemId(),
-                new ItemEventName(item.kind().value() + "." + name),
+                EventType.of(name),
                 "test-version",
                 null,
                 AT,
@@ -1003,7 +1004,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
                         UUID.class,
                         item.workspaceId(),
                         item.itemId(),
-                        item.kind().value() + "." + name)
+                        name)
                 .size();
     }
 
@@ -1011,13 +1012,6 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
         var item = imported("gitlab.work_item");
         long workspace = item.workspaceId();
         return new ItemEventInput(
-                workspace,
-                item.itemId(),
-                new ItemEventName("gitlab.work_item.updated"),
-                "test-version",
-                AT,
-                FoundBy.WEBHOOK,
-                null,
-                null);
+                workspace, item.itemId(), EventType.NEW_VERSION, "test-version", AT, FoundBy.WEBHOOK, null, null);
     }
 }

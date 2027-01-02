@@ -5,12 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.context.privacy.sync.ProviderEventPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataRows;
@@ -393,8 +391,9 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private long erase(String store, PersonDataSelection selection, PersonScope scope) {
-        var erased = OwnedStores.of(personRows, privacy).erase(new DataOwner.EraseRows(store, selection, scope));
-        return ((DataOwner.Done) erased).count();
+        return Objects.requireNonNull(
+                        OwnedStores.of(personRows, privacy).steps().get(store))
+                .erase(selection, scope);
     }
 
     /** A dead event of {@code workspaceId}, whose payload carries {@code marker}. */

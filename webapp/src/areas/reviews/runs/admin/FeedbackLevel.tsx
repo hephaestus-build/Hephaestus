@@ -78,12 +78,13 @@ import {
 	SheetTechnical,
 	type TechnicalFact,
 } from "./RecordSheet";
-import { developerLabel } from "./review-format";
-import { problemLevel, checkLevel } from "./review-levels";
-import { CheckOutcome } from "./ReviewBadges";
+
+import { CheckOutcome } from "./CheckOutcome";
+import { problemLevel, checkLevel } from "./record-levels";
+import { ReviewActor } from "./ReviewActor";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
 import { ReviewPackage } from "./ReviewPackage";
-import { ReviewPerson } from "./ReviewPerson";
+import { developerLabel, ReviewPerson } from "./ReviewPerson";
 import { ReviewStatusMark } from "./ReviewStatusMark";
 
 type FeedbackRecord = ReviewFeedbackDetail;
@@ -428,7 +429,7 @@ function decisionEvent(decision: FeedbackDecision): SheetEvent {
 		key: decision.id,
 		at: decision.decidedAt,
 		title: definitionFor(FEEDBACK_DECISION_DEFS, decision.action).label,
-		by: decision.actor,
+		by: <ReviewActor account={decision.actor} />,
 		detail:
 			reasonCode !== null || hasText(note) ? (
 				<>

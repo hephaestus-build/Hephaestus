@@ -1,18 +1,16 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useId } from "react";
+import { connectionCatalog } from "@/areas/context/connections/hooks/connection-cache";
+import { connectWithCredential } from "@/areas/context/connections/hooks/connection-changes-cache";
 
-import {
-	createConnectionMutation,
-	getIntegrationCatalogOptions,
-	getWorkspaceOptions,
-} from "@/api/@tanstack/react-query.gen";
 import { WorkspaceGitHubInstall } from "@/areas/context/connections/admin/integrations/WorkspaceGitHubInstall";
 import { selectedScmOffer } from "@/areas/context/connections/lib/settings";
 import { useArrived } from "@/components/patterns/details/drawer/use-arrived";
 import { queryLoadState } from "@/lib/panel-state";
 import { problemDetailOf, stepUpChallengeOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
-import { credentialConfirmation } from "@/routes/_authenticated/-credential-confirmation";
+import { credentialConfirmation } from "@/modules/accounts/signin/credential-confirmation";
+import { workspaceDetailsOptions } from "@/modules/organizations/workspaces/workspace-cache";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 /** A tool that is installed at the provider needs one sentence and one button, so it has no level. */
@@ -35,15 +33,14 @@ export function InstallConnection({
 	const titleId = useId();
 	// The address mounts the dialog. A dialog that mounts open takes no focus.
 	const { arrived } = useArrived();
-	const catalogOptions = getIntegrationCatalogOptions({ path });
+	const catalogOptions = connectionCatalog(workspaceSlug);
 	// The link can outlive an offer cached by the list or the menu.
 	const catalog = useQuery({ ...catalogOptions, refetchOnMount: "always" });
 	useQueryReadRefusal(catalogOptions.queryKey, catalog.isError, catalog.error);
-	const workspace = useQuery(getWorkspaceOptions({ path }));
+	const workspace = useQuery(workspaceDetailsOptions(workspaceSlug));
 	const offer = selectedScmOffer(catalog.data, kind);
 	const connect = useMutation({
-		...createConnectionMutation(),
-		gcTime: 0,
+		...connectWithCredential,
 		onError: (error) => {
 			if (offer && !stepUpChallengeOf(error)) {
 				toast.error(`Couldn’t connect ${offer.displayName}`, {

@@ -1,4 +1,4 @@
-import type { SearchableSetting } from "@/areas/accounts/account/settings/find-settings";
+import type { SearchableSetting } from "@/app/settings/find-settings";
 import { reviewKeywords, toolNames } from "@/domain/integrations/tool-navigation";
 import { tools } from "@/domain/integrations/tools";
 import { SETTING_PLACES, SETTINGS, type SettingWords } from "@/domain/navigation/settings-pages";

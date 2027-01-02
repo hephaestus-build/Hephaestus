@@ -80,10 +80,19 @@ The next major version of the source-use contract renames it.
 
 Declare the part types and the relations of a kind in `ItemParts.Kind`.
 `Kind.parts()` lists the part types of a kind.
+A kind can have no part type. Then a reader opens only the item with its fields, as for a GitHub repository or a GitLab project.
 A part type is a common one, such as `text`, `comment` or `changed_file`, or one of the tool with the name `<tool>.<name>`.
 Each part has a key that names it in its item.
 
+A `thread` is a part where the tool keeps it, as GitHub and GitLab do.
+It has the state of the thread, the place in the change and the writer of its first comment.
+Its comments name it as their parent and in their field `thread`.
+In Figma and Outline, the field `thread` names the first comment.
+In Slack, the thread is the item.
+
 If each part of a type names its writer, declare the type with `Declared.written()`.
+If a field of a part is large, give it only to an address that names the field.
+The field `patch` of a commit is such a field.
 Supply the writer and the time of each such part in `ItemContent.Part.by`.
 A part without a writer makes the read incomplete.
 
@@ -105,8 +114,19 @@ The answer then has a gap. `ItemEvidence` asks again when it opens a stored part
 `ToolWorkContract` tests this for each connected tool.
 
 For a relation, supply the parts of the source that state it in `Located.from`.
+Supply what the tool says about the relation in `Located.fields`.
+
+The view `relation_edge` has each stored relation.
+The relation `contained_in` goes from a change or an issue to its repository or project.
+A Review opens the repository or project only when the Workflow follows this relation.
+The facts that it then reads count only work that each reader of the reviewed item can open.
+
 A page with a cursor cannot prove that a relation is absent.
 To prove absence, read all pages in order at the same version without gaps.
+
+If a list of parts is not complete, say what it can lack.
+Use `PartList.lacking` with words for the reader, such as "reviews after the first 500".
+The answer of `open` gives these words in the field `missing`, next to the field `gap`.
 
 Use `ItemDescriptor.reviewParts()` for the parts that a practice can require.
 Readers check access on each read.
@@ -124,6 +144,13 @@ Another connection to the same provider cannot replace the selected connection.
   The board retains the extent of the submission.
   An incomplete submission cannot establish the absence of an element outside that extent.
   The reader checks access before it discloses an element.
+- The reviews of a pull request on GitHub are complete only after three conditions are true.
+  Hephaestus read all reviews of the pull request once. Fewer than 501 reviews exist. Each review has a known writer.
+  Otherwise the answer has a gap and says what it can lack.
+- The decisions of the reviewers of a merge request on GitLab are never complete.
+  GitLab gives the current state of a reviewer and the current approvals, not the earlier ones.
+  Before Hephaestus read them all once, the current decisions can be missing too.
+  An answer without a decision cannot establish that no reviewer requested changes.
 - A check run can finish after the reader lists the runs for a revision.
   Use the state at the time of the read.
   An unfinished run cannot establish a test result.
@@ -159,7 +186,7 @@ Changing a source's meaning, selection scope, limit, mapping, identity policy, r
 Read the coverage of the answer before you use it.
 A successful read can return an empty list.
 A gap, a missing page or a refusal cannot prove an empty list.
-To check that a member is absent, follow the cursors for the same question at the same version.
+To check that a part is absent, follow the cursors for the same question at the same version.
 If a page is unavailable or the version changes, report the limitation.
 
 A citation identifies a part that the workflow opened, and can identify a location in it.
@@ -212,8 +239,18 @@ A redacted or failed query cannot support the same practice claim, and a practic
 
 The server selects the practice versions and pins the item revision.
 The workflow can open a part, search it or follow a declared relation.
+It can also read the history of an item or of one part: what happened, when, who did it and what changed.
 The reader returns the version and the limits of each answer.
 The server retains the receipts that support the Check.
+
+The history comes from the events that Hephaestus recorded, so it needs no call to the tool.
+Each answer gives the time since which Hephaestus keeps the events of the item, and the gap `incomplete`.
+A tool can fail to report an event, so the history never proves that something did not happen.
+An event is absent from the answer if the reader cannot open a part or an item that it names.
+It is also absent if one of its people chose No AI.
+
+A new event does not change a Check that read the history.
+Before delivery, Hephaestus reads the history again, and each event that the Check read must still be in the answer.
 
 Readiness is checked for each selected practice.
 An OPTIONAL source failure does not withhold an otherwise eligible practice.

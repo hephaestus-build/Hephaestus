@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentoring.sessions;
 
-import de.tum.cit.aet.hephaestus.mentoring.sessions.relationship.MentoringEventMetrics;
-import de.tum.cit.aet.hephaestus.mentoring.sessions.relationship.MentoringLog;
-import de.tum.cit.aet.hephaestus.mentoring.sessions.relationship.MentoringLogEvent;
-import de.tum.cit.aet.hephaestus.mentoring.sessions.relationship.MentoringLogField;
-import de.tum.cit.aet.hephaestus.mentoring.sessions.relationship.MentoringLogKey;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.telemetry.MentoringEventMetrics;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.telemetry.MentoringLog;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.telemetry.MentoringLogEvent;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.telemetry.MentoringLogField;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.telemetry.MentoringLogKey;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;

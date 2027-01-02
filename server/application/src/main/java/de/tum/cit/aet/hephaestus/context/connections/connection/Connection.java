@@ -183,6 +183,32 @@ public class Connection {
     @Column(name = "credentials_renewal_sent_at")
     private @Nullable Instant credentialsRenewalSentAt;
 
+    /**
+     * Since when an admin holds the connection: nothing is read, reviewed or written through it, and what is stored
+     * stays. Only an active connection is paused.
+     */
+    @Column(name = "paused_at")
+    private @Nullable Instant pausedAt;
+
+    /** The account that paused the connection. An erasure of the person clears it and leaves the pause. */
+    @Column(name = "paused_by")
+    private @Nullable Long pausedBy;
+
+    public boolean isPaused() {
+        return pausedAt != null;
+    }
+
+    void pause(Instant now, long accountId) {
+        if (state != ConnectionState.ACTIVE) throw new IllegalStateException("Connection " + id + " is not active.");
+        pausedAt = now;
+        pausedBy = accountId;
+    }
+
+    void resume() {
+        pausedAt = null;
+        pausedBy = null;
+    }
+
     /** When the connection last became active. A credential change or a disconnect leaves it. */
     @Column(name = "activated_at")
     private @Nullable Instant activatedAt;
@@ -479,6 +505,7 @@ public class Connection {
     private void changeState(ConnectionState next) {
         state = next;
         eraseAfter = null;
+        resume();
         lifecycleGeneration++;
         // An alert that still waits for delivery asks for a repair that a disconnected connection no longer offers.
         if (next == ConnectionState.DISCONNECTED) problems = Map.of();

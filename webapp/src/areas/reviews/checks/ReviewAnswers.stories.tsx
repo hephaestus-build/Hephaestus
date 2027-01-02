@@ -14,6 +14,7 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 import { daysBefore } from "@/stories/story-clock";
 
 import { ReviewAnswers } from "./ReviewAnswers";
+import { loadReviewForms } from "./ReviewForms";
 
 const ADA = { id: 7, name: "Ada Lovelace", login: "ada" };
 const GRACE = { id: 8, name: "Grace Hopper", login: "grace" };
@@ -21,6 +22,7 @@ const WORK = "https://github.com/hephaestus/members/pull/12";
 
 const quoted = (quote: string, place: Partial<WorkEvidence> = {}): WorkEvidence => ({
 	kind: "LOCATION",
+	ofReviewedWork: true,
 	partType: "comment",
 	open: true,
 	url: WORK,
@@ -141,6 +143,7 @@ const review = (criteria: AskedCriterion[], findings: WorkFinding[] = []): Answe
 
 const meta = preview.meta({
 	component: ReviewAnswers,
+	loaders: [loadReviewForms],
 	parameters: { layout: "padded" },
 	// The width that the page of a review gives it.
 	decorators: [
@@ -411,10 +414,11 @@ export const ClosedSource = meta.story({
 					{
 						...CLEAR,
 						evidence: [
-							{ kind: "LOCATION", partType: "comment", open: false },
-							{ kind: "SEARCH", open: true, searchedCount: 4 },
+							{ kind: "LOCATION", ofReviewedWork: false, partType: "comment", open: false },
+							{ kind: "SEARCH", ofReviewedWork: true, open: true, searchedCount: 4 },
 							{
 								kind: "SEARCH",
+								ofReviewedWork: true,
 								open: true,
 								searchedFor: "a comment about access",
 								searchedCount: 12,

@@ -6,7 +6,7 @@ import { ResultCount } from "@/components/patterns/results/ResultCount";
 import {
 	type AppliedFacetPill,
 	AppliedFacetPills,
-} from "@/areas/reviews/vocabulary/AppliedFacetPills";
+} from "@/components/patterns/results/AppliedFacetPills";
 import { hasAppliedScope } from "./review-scope";
 import { ReviewScopeFilters, type ScopeFiltersProps } from "./ReviewScopeFilters";
 

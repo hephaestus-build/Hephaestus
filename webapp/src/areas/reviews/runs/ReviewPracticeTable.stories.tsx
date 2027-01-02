@@ -1,7 +1,7 @@
 import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { ROW_LINK_CLASS, RowLinkArrow } from "@/areas/reviews/vocabulary/PracticeTable";
+import { ROW_LINK_CLASS, RowLinkArrow } from "@/components/patterns/results/RecordRow";
 import { InlineLink } from "@/components/ui/inline-link";
 import { groups, packagingGroup } from "@/stories/practice-profile-story-mock-data";
 import { daysBefore } from "@/stories/story-clock";

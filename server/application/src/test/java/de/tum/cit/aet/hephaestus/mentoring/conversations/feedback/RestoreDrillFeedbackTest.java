@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionTestSupport;
-import de.tum.cit.aet.hephaestus.context.commands.action.DeliveryMarkers;
-import de.tum.cit.aet.hephaestus.context.commands.action.RestoreBarrier;
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.DeliveryMarkers;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.RestoreBarrier;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackCopyState;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;

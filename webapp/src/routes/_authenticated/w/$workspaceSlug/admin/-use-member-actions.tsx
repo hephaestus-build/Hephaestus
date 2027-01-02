@@ -2,32 +2,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import {
 	getPersonQueryKey,
-	getWorkspaceJoinLinkOptions,
-	getOwnMembershipQueryKey,
-	listMembershipsQueryKey,
-	listWorkspacesQueryKey,
 	removePersonMembershipMutation,
 	resetPersonRoleMutation,
 	setPersonMembershipMutation,
 	updatePersonMutation,
 } from "@/api/@tanstack/react-query.gen";
-import { useConfirmAccess } from "@/app/access/use-confirm-access";
-import {
-	accountIdOfMemberKey,
-	assignableWorkspaceRoles,
-	memberKey,
-	type MemberAccessRow,
-	roleChangeAsksFirst,
-	type WorkspaceRoleChange,
-} from "@/areas/organizations/membership/admin/members/workspace-members";
-import { WorkspaceChangeRoleDialog } from "@/areas/organizations/membership/admin/members/WorkspaceChangeRoleDialog";
-import { WorkspaceRemoveMemberDialog } from "@/areas/organizations/membership/admin/members/WorkspaceRemoveMemberDialog";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
-import {
-	isWorkspaceRole,
-	type WorkspaceRole,
-	workspaceRoleLabel,
-} from "@/domain/workspaces/workspace-roles";
 import {
 	filedUnder,
 	pathString,
@@ -36,6 +16,28 @@ import {
 import { problemDetailOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 import { toast } from "@/lib/toast";
+import { useRecentSignIn } from "@/modules/accounts/signin/use-recent-sign-in";
+import {
+	accountIdOfMemberKey,
+	assignableWorkspaceRoles,
+	memberKey,
+	type MemberAccessRow,
+	roleChangeAsksFirst,
+	type WorkspaceRoleChange,
+} from "@/modules/organizations/membership/workspace-members";
+import { WorkspaceChangeRoleDialog } from "@/modules/organizations/membership/WorkspaceChangeRoleDialog";
+import { WorkspaceRemoveMemberDialog } from "@/modules/organizations/membership/WorkspaceRemoveMemberDialog";
+import {
+	isWorkspaceRole,
+	type WorkspaceRole,
+	workspaceRoleLabel,
+} from "@/modules/organizations/workspaces/shared/workspace-roles";
+import {
+	joinLinkOptions,
+	membersOptions,
+	ownMembershipOptions,
+	workspaceListOptions,
+} from "@/modules/organizations/workspaces/workspace-cache";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import {
 	invalidateWorkspaceReads,
@@ -71,7 +73,7 @@ export function useMemberActions({
 
 	const refreshMembership = (slug: string, accountId: string) => {
 		void queryClient.invalidateQueries({
-			queryKey: listMembershipsQueryKey({ path: { workspaceSlug: slug } }),
+			queryKey: membersOptions(slug).queryKey,
 		});
 		void queryClient.invalidateQueries({
 			queryKey: getPersonQueryKey({
@@ -94,7 +96,7 @@ export function useMemberActions({
 	});
 	// Making, unmaking or removing an owner needs a recent sign-in; the server says so instead of changing it.
 	const [challenge, setChallenge] = useState<StepUpChallenge | undefined>(undefined);
-	const confirmAccess = useConfirmAccess(challenge !== undefined);
+	const confirmAccess = useRecentSignIn(challenge !== undefined);
 	const assignRole = useMutation({
 		...filedUnder(accessKey, setPersonMembershipMutation()),
 		// The server answers with no body, so the outcome names the member from the row it came from.
@@ -124,10 +126,10 @@ export function useMemberActions({
 			}
 			// The admin may have changed their own role, which the navigation and guards read.
 			void queryClient.invalidateQueries({
-				queryKey: getOwnMembershipQueryKey({ path: { workspaceSlug: path.workspaceSlug } }),
+				queryKey: ownMembershipOptions(path.workspaceSlug).queryKey,
 			});
 			// The list says whether the reader is a workspace's only owner.
-			void queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() });
+			void queryClient.invalidateQueries({ queryKey: workspaceListOptions().queryKey });
 		},
 		onError: (error) => {
 			const stepUp = stepUpChallengeOf(error);
@@ -145,7 +147,7 @@ export function useMemberActions({
 			name: memberOnPage(accountIdOfMemberKey(variables.path.personKey))?.name ?? "the member",
 		}),
 		onSuccess: (_data, { path }, { name }) => {
-			const link = getWorkspaceJoinLinkOptions({ path: { workspaceSlug: path.workspaceSlug } });
+			const link = joinLinkOptions(path.workspaceSlug);
 			const invitation = queryClient.getQueryData(link.queryKey);
 			toast.success(`You removed ${name} from this workspace`, {
 				description: hasText(invitation?.token)
@@ -156,7 +158,7 @@ export function useMemberActions({
 			void resetWorkspaceReads(queryClient, path.workspaceSlug, visibilityReads);
 			refreshMembership(path.workspaceSlug, accountIdOfMemberKey(path.personKey));
 			// The list says whether the reader is a workspace's only owner.
-			void queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() });
+			void queryClient.invalidateQueries({ queryKey: workspaceListOptions().queryKey });
 		},
 		onError: (error, _variables, context) => {
 			const stepUp = stepUpChallengeOf(error);

@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.com
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.context.connections.contract.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubCalls;
+import de.tum.cit.aet.hephaestus.context.sync.scm.ScmReadTarget;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;

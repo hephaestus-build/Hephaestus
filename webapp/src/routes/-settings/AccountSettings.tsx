@@ -1,19 +1,20 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
-import { useAccountDeletion } from "@/areas/accounts/account/hooks/use-account-deletion";
-import { useLeaveWorkspace } from "@/areas/accounts/account/hooks/use-leave-workspace";
-import { useLinkedAccounts } from "@/areas/accounts/account/hooks/use-linked-accounts";
-import { AccountProfile } from "@/areas/accounts/account/settings/AccountProfile";
-import { DeleteAccountSetting } from "@/areas/accounts/account/settings/DeleteAccountSetting";
-import { ExportDataSetting } from "@/areas/accounts/account/settings/ExportDataSetting";
-import { LeaveWorkspaceSection } from "@/areas/accounts/account/settings/LeaveWorkspaceSection";
-import { LinkedAccountsSection } from "@/areas/accounts/account/settings/LinkedAccountsSection";
-import { useDataExport } from "@/areas/accounts/privacy/hooks/use-data-export";
 import { linkedAccountLabels } from "@/domain/items/identity-labels";
 import { settingsAddress } from "@/domain/navigation/settings-pages";
+import { AccountProfile } from "@/modules/accounts/account/AccountProfile";
+import { DeleteAccountSetting } from "@/modules/accounts/privacy/DeleteAccountSetting";
+import { ExportDataSetting } from "@/modules/accounts/privacy/ExportDataSetting";
+import { LinkedAccountsSection } from "@/modules/accounts/privacy/LinkedAccountsSection";
+import { useAccountDeletion } from "@/modules/accounts/privacy/use-account-deletion";
+import { useDataExport } from "@/modules/accounts/privacy/use-data-export";
+import { useLinkedAccounts } from "@/modules/accounts/privacy/use-linked-accounts";
+import { RecentSignInContainer } from "@/modules/accounts/signin/RecentSignInContainer";
+import { LeaveWorkspaceSection } from "@/modules/organizations/workspaces/LeaveWorkspaceSection";
+import { useLeaveWorkspace } from "@/modules/organizations/workspaces/use-leave-workspace";
+import { useSolelyOwnedWorkspaces } from "@/modules/organizations/workspaces/use-solely-owned-workspaces";
 import { SettingsGroup } from "@/modules/platform/navigation/shared/SettingsGroup";
 import { useAuth } from "@/runtime/auth/AuthContext";
-import { RecentSignInConfirmAccess } from "./RecentSignInConfirmAccess";
 import type { SettingsPaneProps } from "./settings-pane";
 
 export function AccountSettings({ returnTo }: SettingsPaneProps) {
@@ -31,6 +32,7 @@ export function AccountSettings({ returnTo }: SettingsPaneProps) {
 		},
 	});
 	const deletion = useAccountDeletion({
+		solelyOwned: useSolelyOwnedWorkspaces(),
 		onAccountDeleted: openSignInAfterDeletion,
 		signInReturnTo: returnTo,
 	});
@@ -48,7 +50,7 @@ export function AccountSettings({ returnTo }: SettingsPaneProps) {
 				<ExportDataSetting {...dataExport} />
 				<DeleteAccountSetting {...deletion} />
 			</SettingsGroup>
-			<RecentSignInConfirmAccess
+			<RecentSignInContainer
 				challenge={disconnectChallenge}
 				onClose={closeChallenge}
 				returnTo={returnTo}

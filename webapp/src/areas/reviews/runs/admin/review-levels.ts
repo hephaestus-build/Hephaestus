@@ -64,21 +64,6 @@ export const reviewLevel = (reviewId: string): PracticeReviewLevel => ({
 	id: reviewId,
 });
 
-export const checkLevel = (checkId: string): PracticeReviewLevel => ({
-	kind: "check",
-	id: checkId,
-});
-
-export const problemLevel = (problemId: string): PracticeReviewLevel => ({
-	kind: "problem",
-	id: problemId,
-});
-
-export const feedbackLevel = (feedbackId: string): PracticeReviewLevel => ({
-	kind: "feedback",
-	id: feedbackId,
-});
-
 export const practiceLevel = (practiceSlug: string): PracticeReviewLevel => ({
 	kind: "practice",
 	id: practiceSlug,

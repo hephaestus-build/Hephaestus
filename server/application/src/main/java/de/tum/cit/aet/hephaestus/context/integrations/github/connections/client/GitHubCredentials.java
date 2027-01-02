@@ -70,11 +70,15 @@ class GitHubCredentials {
     }
 
     /** Follows a renewed token of {@code began}. It ends as {@link StoredCredentials#follow} says. */
-    Function<Duration, GitHubCredential> ofWorkspace(long workspaceId, ConnectionFencingToken began) {
-        return follow(workspaceId, began, ConnectionPurpose.WORK, workspaceId);
+    Function<Duration, GitHubCredential> ofWorkspace(
+            long workspaceId, ConnectionFencingToken began, ConnectionPurpose purpose) {
+        return follow(workspaceId, began, purpose, workspaceId);
     }
 
-    /** As {@link #ofWorkspace(long, ConnectionFencingToken)}, but neither the read nor a refusal is recorded. */
+    /**
+     * As {@link #ofWorkspace(long, ConnectionFencingToken, ConnectionPurpose)}, but neither the read nor a refusal is
+     * recorded.
+     */
     Function<Duration, GitHubCredential> afterRestore(long workspaceId, ConnectionFencingToken began) {
         return follow(workspaceId, began, ConnectionPurpose.RESTORE_READBACK, null);
     }

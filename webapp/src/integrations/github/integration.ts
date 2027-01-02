@@ -13,9 +13,8 @@ export const adapter = {
 		filePartLabel(anchor, github?.work.type === "PULL_REQUEST" ? github.changes : undefined),
 	activityMeasures: [
 		{
-			key: "github.pull_request",
 			kind: "github.pull_request",
-			common: "change",
+			common: "pull_request",
 			states: ["OPEN", "DRAFT", "CLOSED", "MERGED"],
 			label: "Pull requests",
 			columns: [
@@ -26,14 +25,12 @@ export const adapter = {
 			],
 		},
 		{
-			key: "github.pull_request_review",
-			kind: "github.pull_request_review",
+			kind: "github.review",
 			common: "review",
 			states: ["REQUESTED", "CHANGES_REQUESTED", "APPROVED", "COMMENTED", "PENDING", "DISMISSED"],
 			label: "Reviews",
 		},
 		{
-			key: "github.issue",
 			kind: "github.issue",
 			common: "issue",
 			states: ["OPEN", "CLOSED"],

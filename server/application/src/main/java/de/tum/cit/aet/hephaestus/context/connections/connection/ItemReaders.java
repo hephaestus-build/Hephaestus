@@ -24,7 +24,7 @@ public interface ItemReaders {
     }
 
     /** Installed readers, also for stored work whose connection is paused. This grants no live access. */
-    Map<String, Integration.Read<?, ?, ?>> installed();
+    Map<String, Integration.Read<?>> installed();
 
     /** The provider of each usable connection. A declaration gives no access to the data. */
     Map<Long, String> active(long workspaceId);

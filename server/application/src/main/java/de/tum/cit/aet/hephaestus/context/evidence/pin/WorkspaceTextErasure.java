@@ -30,5 +30,6 @@ class WorkspaceTextErasure implements TextErasure {
             if (!matcher.participated()) continue;
             for (var store : stores) store.replace(request, matcher);
         }
+        for (var store : stores) store.clear(person);
     }
 }

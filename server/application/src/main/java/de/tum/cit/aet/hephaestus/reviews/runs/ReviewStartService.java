@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -32,7 +31,6 @@ public class ReviewStartService implements ReviewStart {
     private final ReviewRepository reviews;
     private final ReviewEngines engines;
     private final ProductItemQuery items;
-    private final ItemDescriptorRegistry itemOptions;
     private final ReviewOccasions events;
     private final Clock clock;
     private final ReviewFreshness membership;
@@ -69,9 +67,7 @@ public class ReviewStartService implements ReviewStart {
         var newer = events.open(workspaceId, review.getItemId()).stream()
                 .filter(waiting -> waiting.itemVersion() != null
                         && waiting.recordedAt().isAfter(review.getOrderedAt())
-                        && itemOptions
-                                .occasion(kind.orElseThrow(), waiting.name())
-                                .joinsWindow())
+                        && OccasionKind.of(waiting.name()).joinsWindow())
                 .map(ReviewOccasions.Open::name)
                 .toList();
         if (newer.isEmpty() || membership.capturedCurrentness(workspaceId, reviewId) != Currentness.STALE) return null;

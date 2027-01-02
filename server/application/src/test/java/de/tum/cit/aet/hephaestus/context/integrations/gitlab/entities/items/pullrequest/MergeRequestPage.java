@@ -6,31 +6,31 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /** A merge request as one page of a sync names it. A test changes what it needs. */
-final class MergeRequestPage {
+public final class MergeRequestPage {
     private static final String VERSION = "2024-01-15T10:00:00Z";
 
     private final long author;
     String globalId;
     String iid;
     String title = "Add awesome feature";
-    String target = "main";
+    public String target = "main";
 
     @Nullable
-    String updatedAt = VERSION;
+    public String updatedAt = VERSION;
 
     @Nullable
-    String head = "a".repeat(40);
+    public String head = "a".repeat(40);
 
     @Nullable
     String base;
 
     String createdAt = VERSION;
-    String authorName = "testuser";
+    public String authorName = "testuser";
     boolean draft;
     boolean approved;
 
     @Nullable
-    List<GitLabMergeRequestProcessor.SyncReviewerData> reviewers;
+    public List<GitLabMergeRequestProcessor.SyncReviewerData> reviewers;
 
     @Nullable
     String mergeStatus;
@@ -46,13 +46,13 @@ final class MergeRequestPage {
     @Nullable
     List<GitLabClosingIssueClient.IssueRef> closing;
 
-    MergeRequestPage(long nativeId, int iid, long author) {
+    public MergeRequestPage(long nativeId, int iid, long author) {
         this.globalId = "gid://gitlab/MergeRequest/" + nativeId;
         this.iid = Integer.toString(iid);
         this.author = author;
     }
 
-    GitLabMergeRequestProcessor.SyncMergeRequestData data() {
+    public GitLabMergeRequestProcessor.SyncMergeRequestData data() {
         return new GitLabMergeRequestProcessor.SyncMergeRequestData(
                 globalId,
                 iid,

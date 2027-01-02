@@ -46,17 +46,17 @@ export const ACTIVITY_KIND_DEFS = {
 	PULL_REQUEST_OPENED: {
 		icon: GitPullRequestIcon,
 		label: "Opened",
-		item: ["change", "OPEN"],
+		item: ["pull_request", "OPEN"],
 	},
 	PULL_REQUEST_MERGED: {
 		icon: GitMergeIcon,
 		label: "Merged",
-		item: ["change", "MERGED"],
+		item: ["pull_request", "MERGED"],
 	},
 	PULL_REQUEST_CLOSED: {
 		icon: GitPullRequestClosedIcon,
 		label: "Closed",
-		item: ["change", "CLOSED"],
+		item: ["pull_request", "CLOSED"],
 	},
 	REVIEW_APPROVED: {
 		icon: CheckIcon,

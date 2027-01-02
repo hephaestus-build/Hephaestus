@@ -2,7 +2,7 @@ import { ChevronRightIcon } from "lucide-react";
 import { type ReactNode, useId } from "react";
 
 import { cn } from "cn";
-import { OPEN_ROW_BAR } from "@/areas/reviews/vocabulary/PracticeTable";
+import { OPEN_ROW_BAR } from "@/components/patterns/results/RecordRow";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { TableCell, TableRow } from "@/components/ui/table";

@@ -63,7 +63,8 @@ export function ReviewOnEditor({
 							// line between them would say a pull request is merged and then closed.
 							const railed = band.phase !== "end";
 							const rail = (
-								<div className="flex items-start">
+								// The clip ends the line of a wrapped row at the edge, with room for the focus ring.
+								<div className="flex flex-wrap items-start gap-y-3 overflow-x-clip [overflow-clip-margin:3px]">
 									{band.events.map((option) => (
 										<EventNode
 											key={option.name}

@@ -10,9 +10,9 @@ import type {
 } from "../types.gen";
 
 /**
- * Put a competency or a goal in focus
+ * Put an outcome or a goal in focus
  *
- * The same goal again adds no second active one. A competency has one active goal.
+ * The same goal again adds no second active one. An outcome has one active goal.
  */
 export const addWorkspaceGoal = <ThrowOnError extends boolean = false>(
 	options: Options<AddWorkspaceGoalData, ThrowOnError>,
@@ -25,7 +25,7 @@ export const addWorkspaceGoal = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/profile/goals",
+		url: "/workspaces/{workspaceSlug}/plans/goals",
 		...options,
 		headers: {
 			"Content-Type": "application/json",

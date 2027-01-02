@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { countReviewFeedbackByReasonOptions } from "@/api/@tanstack/react-query.gen";
+import { withheldByReasonOptions } from "@/areas/reviews/runs/admin/use-delivery-breakdown";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
 import { ObserverStub } from "@/test/observers";
@@ -136,9 +136,9 @@ it("waits for the selected range's overview before showing its feedback reasons"
 	await card.findByRole("link", { name: "30, The work moved on" });
 	try {
 		await userEvent.click(screen.getByRole("radio", { name: "All time" }));
-		const { queryKey } = countReviewFeedbackByReasonOptions({
-			path: { workspaceSlug: "acme" },
-			query: { from: undefined, to: undefined, state: ["WITHHELD"] },
+		const { queryKey } = withheldByReasonOptions("acme", {
+			from: undefined,
+			to: undefined,
 		});
 		await waitFor(() => expect(queryClient.getQueryState(queryKey)?.status).toBe("success"));
 		await waitFor(() =>

@@ -346,6 +346,41 @@ void test("a new area folder and a new domain folder need an owner", () => {
 	);
 });
 
+void test("a module owns all its operations, and while its area has files only the parts that moved own theirs", () => {
+	const java = "../../server/application/src/main/java/de/tum/cit/aet/hephaestus/learning";
+	const list = "areas/reviews/runs/Runs.ts";
+	const controllers = {
+		[`${java}/entry/EntryController.java`]: '@Operation(operationId = "getEntry")',
+		[`${java}/practice/PracticeController.java`]: '@Operation(operationId = "getPractice")',
+		[`${java}/LearningController.java`]: '@Operation(operationId = "getLearning")',
+		"api/sdk.gen.ts": "",
+	};
+	const read = 'import { getEntry } from "@/api/sdk.gen";';
+	const checks = "areas/reviews/checks/Checks.ts";
+	const moved = {
+		...controllers,
+		"modules/learning/entry/use-entry.ts": read,
+		[checks]: 'import { getPractice } from "@/api/sdk.gen";',
+		[list]: read,
+	};
+	assert.deepEqual(violations({ ...moved, "areas/learning/material/Old.ts": "" }), [
+		`${list} imports api/sdk.gen.ts`,
+	]);
+	assert.deepEqual(violations(moved), [
+		`${checks} imports api/sdk.gen.ts`,
+		`${list} imports api/sdk.gen.ts`,
+	]);
+	assert.deepEqual(violations({ ...controllers, [list]: read }), []);
+	// An operation of no part stays free until the whole area has moved.
+	const whole = {
+		...controllers,
+		"modules/learning/entry/use-entry.ts": read,
+		[list]: 'import { getLearning } from "@/api/sdk.gen";',
+	};
+	assert.deepEqual(violations({ ...whole, "areas/learning/material/Old.ts": "" }), []);
+	assert.deepEqual(violations(whole), [`${list} imports api/sdk.gen.ts`]);
+});
+
 void test("only a route or the app can import another module past shared", () => {
 	const page = "modules/notifications/subscriptions/Preferences.tsx";
 	const view = "modules/operations/installation/Settings.tsx";
@@ -361,6 +396,20 @@ void test("only a route or the app can import another module past shared", () =>
 			"app/settings.tsx": read,
 		}),
 		[],
+	);
+});
+
+void test("a test of the whole app takes only the example data of a part", () => {
+	const data = "modules/notifications/subscriptions/preference-examples.ts";
+	const page = "modules/notifications/subscriptions/Preferences.tsx";
+	assert.deepEqual(
+		violations({
+			[data]: "",
+			[page]: "",
+			"test/sweep-fixtures.ts":
+				'import "@/modules/notifications/subscriptions/preference-examples"; import "@/modules/notifications/subscriptions/Preferences";',
+		}),
+		[`test/sweep-fixtures.ts imports ${page}`],
 	);
 });
 

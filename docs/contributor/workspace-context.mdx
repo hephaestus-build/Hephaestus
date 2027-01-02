@@ -150,21 +150,21 @@ While an account is bound, the function refuses the record of another account.
 Retention uses `workspaces_with_expired_review_feedback` in the same way as for the locations.
 `person_row_sweep` joins the records of an unclaimed account with those of the account that claims it.
 
-For `mentoring_plan`, `mentoring_plan_version` and `mentoring_plan_person`, each route binds the workspace of its path.
-`person_mentoring_plans` and `erase_person_mentoring_plans` take no parameter.
-They reach only the rows that name the bound account, in every workspace.
-When a membership ends, the trigger function `end_mentoring_plan_names` deletes the person from the audience and the contact of each plan of that workspace.
-The code that ends a membership binds no workspace, so the function runs with the rights of its owner.
+For `plan_program`, `plan_program_version` and `plan_program_person`, each route binds the workspace of its path.
+`person_programs` and `erase_person_programs` take no parameter.
+They reach only the rows that name the bound account, also as the author of a draft or a version, in every workspace.
+When a membership ends, Organizations publishes `MembershipEndedEvent` in the same transaction.
+`ProgramDepartures` binds the workspace of the event and deletes the person from the audience and the contact of each program of that workspace.
 
-`person_row_sweep` deletes the plans of a purged workspace.
+`person_row_sweep` deletes the programs of a purged workspace.
 It also moves the names of an unclaimed account to the account that claims it.
 
-`mentoring_plan_person_milestone` has the workspace and is a person-owned table, so each statement on it needs the bound account.
-A plan that a person sees can depend on `mentoring_plan_person`, which names other people too.
-Thus the routes of a person read the published plans through the owner function `own_mentoring_plans`.
-It compares the bound account, and returns only the plans of one workspace that this account sees now.
+`plan_step` has the workspace and is a person-owned table, so each statement on it needs the bound account.
+A program that a person sees can depend on `plan_program_person`, which names other people too.
+Thus the routes of a person read the published programs through the owner function `own_programs`.
+It compares the bound account, and returns only the programs of one workspace that this account sees now.
 
-The rows of a person go with their plan, so a purge needs no statement for them.
+The rows of a person go with their program, so a purge needs no statement for them.
 Only an unclaimed account is joined with another one. Nobody signs in to it, so it has no such row.
 
 For `practice_settings`, an admin's read or change binds the workspace of its path.

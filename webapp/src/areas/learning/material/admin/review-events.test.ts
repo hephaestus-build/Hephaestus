@@ -14,7 +14,6 @@ import {
 	mockDocumentItemType,
 	mockIssueItemType,
 	mockPullRequestItemType,
-	mockPullRequestReviewItemType,
 	mockThreadItemType,
 } from "./fixtures";
 
@@ -45,7 +44,7 @@ describe("eventProvider", () => {
 		expect(eventProvider({ ...opened, raisedBy: [] }, [mergeRequestOption])).toBeUndefined();
 	});
 
-	it("keeps an event’s declared tool in an instance catalog without workspace options", () => {
+	it("keeps an event’s declared tool without workspace options", () => {
 		const [settled] = mockThreadItemType.events;
 		assert(settled);
 		expect(eventProvider(settled, [])).toBe("SLACK");
@@ -60,16 +59,8 @@ describe("eventBands", () => {
 			bands.map((band) => [band.phase, band.events.map((option) => option.name)]),
 		).toStrictEqual([
 			["start", ["opened"]],
-			["during", ["ready_for_review", "new_version", "edited"]],
+			["during", ["ready_for_review", "new_version", "edited", "review_submitted"]],
 			["end", ["merged", "closed"]],
-		]);
-	});
-
-	it("starts a pull request review on its own submission, not on its parent pull request", () => {
-		const bands = eventBands(mockPullRequestReviewItemType.events);
-
-		expect(bands.map((band) => band.events.map((option) => option.name))).toStrictEqual([
-			["submitted"],
 		]);
 	});
 

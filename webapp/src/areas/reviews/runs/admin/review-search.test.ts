@@ -2,8 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import { carriedScope, clearedScope, clearedScopeFilters } from "./review-scope";
 import {
-	feedbackQuery,
-	feedbackSearchSchema,
 	onePracticeQuery,
 	problemsQuery,
 	problemsSearchSchema,
@@ -15,13 +13,6 @@ import {
 
 describe("practice review search", () => {
 	it("canonicalizes invalid URL filters", () => {
-		const feedback = feedbackSearchSchema.parse({
-			state: ["DELIVERED", "made-up"],
-			destination: ["ON_WORK", "IN_CHAT", "CONVERSATION"],
-			location: "made-up",
-			from: "not-a-date",
-			page: -4,
-		});
 		const checks = checksSearchSchema.parse({
 			outcome: ["MET", "MET", "unknown"],
 			severity: "MAJOR",
@@ -29,26 +20,8 @@ describe("practice review search", () => {
 			to: "2026-08-01",
 		});
 
-		expect(feedback).toMatchObject({ state: ["DELIVERED"], destination: ["ON_WORK"] });
-		expect(feedback.location).toBeUndefined();
-		expect(feedback.from).toBeUndefined();
-		// The lists have no pages, so a `page` in the URL is dropped.
-		expect("page" in feedback).toBe(false);
 		expect(checks).toMatchObject({ outcome: ["MET"], severity: ["MAJOR"] });
 		expect(checks.to).toBeUndefined();
-		expect(feedbackSearchSchema.parse({ to: "2026-07-03" }).to).toBeUndefined();
-	});
-
-	it("uses an inclusive day start and exclusive next-day end", () => {
-		const search = feedbackSearchSchema.parse({ from: "2026-07-01", to: "2026-07-03" });
-		const query = feedbackQuery(search, 25);
-
-		expect(query.from).toBeInstanceOf(Date);
-		expect(query.from?.getDate()).toBe(1);
-		expect(query.from?.getHours()).toBe(0);
-		expect(query.to).toBeInstanceOf(Date);
-		expect(query.to?.getDate()).toBe(4);
-		expect(query.to?.getHours()).toBe(0);
 	});
 
 	it("gives the reviews list the same day window as its sibling lists, alongside the status", () => {
@@ -104,10 +77,8 @@ describe("practice review search", () => {
 		expect(reviewsQuery(reviewsSearchSchema.parse(oldest), 25).sort).toBe("OLDEST");
 		expect(checksQuery(checksSearchSchema.parse(oldest), 25).sort).toBe("OLDEST");
 		expect(problemsQuery(problemsSearchSchema.parse(oldest), 25).sort).toBe("OLDEST");
-		expect(feedbackQuery(feedbackSearchSchema.parse(oldest), 25).sort).toBe("OLDEST");
 		// Only the checks list has an ordering of its own; every other list drops it.
 		expect(reviewsSearchSchema.parse({ order: "ACTIONABILITY" }).order).toBeUndefined();
-		expect(feedbackSearchSchema.parse({ order: "ACTIONABILITY" }).order).toBeUndefined();
 	});
 
 	it("carries the time order to the next tab, but not the checks list's own ordering", () => {

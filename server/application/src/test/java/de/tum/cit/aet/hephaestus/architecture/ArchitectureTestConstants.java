@@ -64,14 +64,13 @@ public final class ArchitectureTestConstants {
         BASE_PACKAGE + ".mentoring.conversations",
         BASE_PACKAGE + ".mentoring.conversations.[adapter|spi|turn|web]..",
         BASE_PACKAGE + ".mentoring.sessions.web..",
-        BASE_PACKAGE + ".mentoring.[sessions|privacy].adapter..",
-        BASE_PACKAGE + ".plans.privacy.."
+        BASE_PACKAGE + ".mentoring.[sessions|privacy].adapter.."
     };
 
     /** Activity can read workspace membership and repository scope, but never a workspace's practice settings. */
     static final DescribedPredicate<JavaClass> PRACTICE_CODE = resideInAnyPackage(
                     BASE_PACKAGE + ".ai.models.spi..",
-                    BASE_PACKAGE + ".context.commands.spi..",
+                    BASE_PACKAGE + ".context.actions.spi..",
                     BASE_PACKAGE + ".mentoring..",
                     BASE_PACKAGE + ".plans..",
                     BASE_PACKAGE + ".evaluation..",

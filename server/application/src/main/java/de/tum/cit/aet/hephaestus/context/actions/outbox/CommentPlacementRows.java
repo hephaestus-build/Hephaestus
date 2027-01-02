@@ -1,0 +1,234 @@
+package de.tum.cit.aet.hephaestus.context.actions.outbox;
+
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+@Transactional(readOnly = true)
+interface CommentPlacementRows extends Repository<CommentPlacement, CommentPlacement.Key> {
+    @Query(value = "SELECT * FROM public.comment_receipts(:workspaceId, CAST(:ids AS uuid[]))", nativeQuery = true)
+    List<CommentPlacement> receipts(long workspaceId, UUID[] ids);
+
+    @Query(
+            value =
+                    "SELECT copy_id FROM comment_placement WHERE workspace_id=:workspaceId AND copy_id=ANY(CAST(:ids AS uuid[])) ORDER BY copy_id FOR UPDATE",
+            nativeQuery = true)
+    List<UUID> hold(long workspaceId, UUID[] ids);
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Query(
+            value =
+                    "DELETE FROM comment_placement WHERE workspace_id=:workspaceId AND copy_id=ANY(CAST(:ids AS uuid[])) RETURNING copy_id",
+            nativeQuery = true)
+    List<UUID> erase(long workspaceId, UUID[] ids);
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+ INSERT INTO comment_placement (workspace_id,copy_id,owner_id,wanted,seen,state,readback,last_error,stop_reason,write_started_at,write_sent_at,write_key,write_marker,external_ref,external_url,thread_ref,edited_ref,edited_url,observed_key,observed_marker,posted_at)
+ VALUES (:#{#r.workspaceId()},:#{#r.copyId()},:#{#r.ownerId()},:#{#r.wanted()},:#{#r.seen()},:#{#r.state()},:#{#r.readback()},:#{#r.lastError()},:#{#r.stopReason()},:#{#r.writeStartedAt()},:#{#r.writeSentAt()},:#{#r.writeKey()},:#{#r.writeMarker()},:#{#r.externalRef()},:#{#r.externalUrl()},:#{#r.threadRef()},:#{#r.editedRef()},:#{#r.editedUrl()},:#{#r.observedKey()},:#{#r.observedMarker()},:#{#r.postedAt()})
+ """, nativeQuery = true)
+    void insert(CommentPlacements.Receipt r);
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying
+    @Query(
+            value =
+                    "UPDATE comment_placement SET write_marker=:marker WHERE workspace_id=:workspaceId AND copy_id=:id AND state='PLANNED'",
+            nativeQuery = true)
+    int mark(long workspaceId, UUID id, String marker);
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying
+    @Query(value = """
+ UPDATE comment_placement SET observed_marker=:marker,observed_key=:key,edited_ref=:#{#location.ref()},edited_url=:#{#location.url()},
+ thread_ref=:#{#location.thread()},seen='PRESENT'
+ WHERE workspace_id=:workspaceId AND copy_id=:id AND state IN ('PLANNED','WITHHELD') AND external_ref IS NULL
+ """, nativeQuery = true)
+    int locate(long workspaceId, UUID id, CommentPlacements.Location location, String marker, String key);
+
+    String LOCATED = """
+            (edited_ref IS NOT NULL AND external_ref IS NULL AND seen <> 'GONE'
+              AND (observed_marker IS NOT NULL OR (write_started_at IS NOT NULL AND readback IS DISTINCT FROM 'ABSENT')))
+            """;
+
+    String REMOVAL_REQUESTED = "copy_id=ANY(CAST(:removed AS uuid[]))";
+
+    // A new removal supersedes an edit error. Recomputing the same wish must retain a removal error.
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying
+    @Query(value = """
+ UPDATE comment_placement SET wanted=CASE WHEN\s""" + REMOVAL_REQUESTED + """
+ THEN 'GONE' ELSE 'PRESENT' END,
+ last_error=CASE WHEN wanted <> 'GONE' AND\s""" + REMOVAL_REQUESTED + " AND " + LOCATED + """
+ THEN NULL ELSE last_error END
+ WHERE workspace_id=:workspaceId AND owner_id=:ownerId
+ """, nativeQuery = true)
+    void wish(long workspaceId, UUID ownerId, UUID[] removed);
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying
+    @Query(value = """
+ UPDATE comment_placement SET wanted=CASE WHEN\s""" + REMOVAL_REQUESTED + """
+ THEN 'GONE' ELSE 'PRESENT' END, stop_reason=CASE WHEN state IN ('PLANNED','POSTED','RETRACTED') THEN NULL ELSE stop_reason END,
+ last_error=CASE WHEN state IN ('PLANNED','POSTED','RETRACTED') OR\s""" + LOCATED + """
+ THEN NULL ELSE last_error END,
+ readback=CASE WHEN state='RETRACTED' THEN 'TRANSIENT' ELSE readback END,
+ seen=CASE WHEN state='RETRACTED' THEN 'UNKNOWN' ELSE seen END,
+ state=CASE WHEN state='PLANNED' THEN 'WITHHELD' ELSE state END
+ WHERE workspace_id=:workspaceId AND owner_id=:ownerId AND copy_id IN (:ids)
+ """, nativeQuery = true)
+    void remove(long workspaceId, UUID ownerId, Collection<UUID> ids, UUID[] removed);
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+UPDATE comment_placement SET seen='UNKNOWN', readback = CASE WHEN state = 'RETRACTED' THEN 'TRANSIENT' ELSE readback END,
+          last_error = NULL, stop_reason = NULL
+         WHERE workspace_id = :workspaceId AND owner_id = :ownerId
+          AND copy_id = :copyId AND state IN ('POSTED','RETRACTED')
+""", nativeQuery = true)
+    int oweRemoval(long workspaceId, UUID ownerId, UUID copyId);
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+UPDATE comment_placement SET seen=CASE WHEN seen='GONE' AND edited_ref=:#{#location.ref()} THEN 'GONE' ELSE 'PRESENT' END,
+            state = 'POSTED', posted_at = :postedAt,
+            external_ref = :#{#location.ref()}, external_url = :#{#location.url()}, thread_ref = coalesce(thread_ref,:#{#location.thread()}),
+            stop_reason = NULL, last_error = NULL, readback=NULL
+         WHERE workspace_id = :workspaceId AND owner_id = :ownerId AND copy_id = :copyId
+           AND state = 'WRITE_STARTED' AND write_started_at IS NOT NULL
+           AND external_ref IS NULL AND posted_at IS NULL
+""", nativeQuery = true)
+    int confirmPosted(
+            long workspaceId, UUID ownerId, UUID copyId, Instant postedAt, CommentPlacements.Location location);
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+UPDATE comment_placement SET state='POSTED',seen=CASE WHEN seen='GONE' AND edited_ref=:#{#marker.nativeRef()} THEN 'GONE' ELSE 'PRESENT' END,posted_at=:observedAt,external_ref=:#{#marker.nativeRef()},
+          external_url=CASE WHEN edited_ref=:#{#marker.nativeRef()} THEN edited_url ELSE external_url END,
+          thread_ref=COALESCE(thread_ref,:#{#marker.threadRef()}),stop_reason=NULL,last_error=NULL,readback=NULL
+        WHERE workspace_id=:workspaceId AND owner_id=:ownerId AND copy_id=:copyId
+          AND state IN ('PLANNED','WRITE_STARTED') AND external_ref IS NULL AND posted_at IS NULL
+""", nativeQuery = true)
+    int recoverPosted(long workspaceId, UUID ownerId, UUID copyId, DeliveryMarkers.Marker marker, Instant observedAt);
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+UPDATE comment_placement SET seen='UNKNOWN', state = 'FAILED', stop_reason = NULL, last_error = :error, readback='ABSENT'
+         WHERE workspace_id = :workspaceId AND owner_id = :ownerId AND copy_id = :copyId
+           AND state = 'WRITE_STARTED' AND external_ref IS NULL AND posted_at IS NULL
+""", nativeQuery = true)
+    int recordAbsent(long workspaceId, UUID ownerId, UUID copyId, String error);
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+UPDATE comment_placement SET write_sent_at = :at
+         WHERE workspace_id = :workspaceId AND owner_id = :ownerId AND state = 'WRITE_STARTED'
+           AND write_sent_at IS NULL AND external_ref IS NULL AND posted_at IS NULL
+""", nativeQuery = true)
+    int recordUnrecordedWriteSent(long workspaceId, UUID ownerId, Instant at);
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+UPDATE comment_placement SET state='WITHHELD',stop_reason=NULL,last_error=NULL
+        WHERE workspace_id=:workspaceId AND owner_id=:ownerId AND state='PLANNED' AND (write_started_at IS NULL OR readback = 'ABSENT')
+""", nativeQuery = true)
+    int withholdPlanned(long workspaceId, UUID ownerId);
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+UPDATE comment_placement SET last_error=NULL,
+          stop_reason=CASE WHEN state IN ('POSTED','RETRACTED') THEN NULL ELSE stop_reason END
+        WHERE workspace_id=:workspaceId AND owner_id=:ownerId AND copy_id IN (:copyIds)
+          AND (state IN ('POSTED','RETRACTED') OR (wanted='GONE' AND\s""" + LOCATED + """
+          ))
+""", nativeQuery = true)
+    void askCorrectionAgain(long workspaceId, UUID ownerId, Collection<UUID> copyIds);
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+UPDATE comment_placement SET seen=CASE WHEN state IN ('POSTED','WRITE_STARTED') AND seen='GONE' THEN seen ELSE 'UNKNOWN' END, last_error=:error,stop_reason=:reason,readback=:readback
+        WHERE workspace_id=:workspaceId AND owner_id=:ownerId AND copy_id=:copyId
+""", nativeQuery = true)
+    int recordError(
+            long workspaceId,
+            UUID ownerId,
+            UUID copyId,
+            @Nullable String reason,
+            @Nullable String readback,
+            @Nullable String error);
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+UPDATE comment_placement SET state=CASE WHEN posted_at IS NULL THEN state ELSE :state END,
+       edited_ref=CASE WHEN posted_at IS NOT NULL OR observed_marker IS NULL THEN edited_ref END,
+       edited_url=CASE WHEN posted_at IS NOT NULL OR observed_marker IS NULL THEN edited_url END,
+       thread_ref=CASE WHEN posted_at IS NOT NULL OR observed_marker IS NULL THEN thread_ref END,
+       seen=CASE WHEN :state='RETRACTED' OR (state='POSTED' AND seen='GONE') THEN 'GONE' ELSE 'PRESENT' END,last_error=NULL,
+       stop_reason=CASE WHEN state='WRITE_STARTED' THEN stop_reason END,
+       readback=CASE WHEN state='WRITE_STARTED' THEN readback END
+       WHERE workspace_id=:workspaceId AND owner_id=:ownerId AND copy_id=:copyId
+       AND ((state IN ('POSTED','RETRACTED') AND posted_at IS NOT NULL)
+          OR (:state='RETRACTED' AND\s""" + LOCATED + """
+          ))
+""", nativeQuery = true)
+    int confirmCorrection(long workspaceId, UUID ownerId, UUID copyId, String state);
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+UPDATE comment_placement SET state='WITHHELD',stop_reason=NULL,last_error=NULL
+        WHERE workspace_id=:workspaceId AND owner_id=:ownerId
+          AND copy_id=:copyId AND state='PLANNED' AND (write_started_at IS NULL OR readback = 'ABSENT')
+""", nativeQuery = true)
+    int withholdCopy(long workspaceId, UUID ownerId, UUID copyId);
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+UPDATE comment_placement SET state='FAILED',readback='ABSENT',
+            last_error=COALESCE(last_error,'No provider request was admitted.')
+        WHERE workspace_id=:workspaceId AND owner_id=:ownerId AND state='PLANNED' AND (write_started_at IS NULL OR readback = 'ABSENT')
+          AND NOT (:keepDeleted AND observed_marker IS NOT NULL AND edited_ref IS NULL)
+""", nativeQuery = true)
+    int failUnstarted(long workspaceId, UUID ownerId, boolean keepDeleted);
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+ UPDATE comment_placement SET state='PLANNED',stop_reason=NULL,last_error=NULL
+ WHERE workspace_id=:workspaceId AND owner_id=:ownerId AND copy_id IN (:ids) AND state='WITHHELD'
+    AND write_started_at IS NULL AND posted_at IS NULL AND external_ref IS NULL
+ """, nativeQuery = true)
+    int restoreUnsent(long workspaceId, UUID ownerId, Collection<UUID> ids);
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying
+    @Query(value = """
+        UPDATE comment_placement SET seen='GONE',
+          readback=CASE WHEN state='WRITE_STARTED' THEN readback END,
+          last_error=CASE WHEN state='WRITE_STARTED' THEN last_error END,
+          stop_reason=CASE WHEN state='WRITE_STARTED' THEN stop_reason END
+        WHERE workspace_id=:workspaceId AND copy_id=ANY(CAST(:ids AS uuid[]))
+          AND (state IN ('POSTED','WRITE_STARTED') OR (state='RETRACTED' AND readback='TRANSIENT' AND wanted='GONE'))
+          AND seen <> 'GONE'
+          AND coalesce(external_ref,edited_ref) IN (:references)
+        """, nativeQuery = true)
+    int removed(long workspaceId, UUID[] ids, Collection<String> references);
+}

@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.context.evidence.Looked;
 import de.tum.cit.aet.hephaestus.context.evidence.PersonWorkErased;
-import de.tum.cit.aet.hephaestus.context.privacy.evidence.SessionLooksPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.context.evidence.SessionLooksPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
@@ -139,7 +139,7 @@ class SessionLooksIntegrationTest extends BaseIntegrationTest {
     }
 
     private PersonDataCatalog.Store store() {
-        return (PersonDataCatalog.Store) catalog.contributors().getFirst();
+        return catalog.contributors().getFirst();
     }
 
     private List<Instant> announced(long workspace) {

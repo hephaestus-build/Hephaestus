@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.runs.checks;
 
 import de.tum.cit.aet.hephaestus.reviews.checks.BoardAudience;
+import de.tum.cit.aet.hephaestus.reviews.checks.CriterionChecks;
 import de.tum.cit.aet.hephaestus.reviews.checks.ProblemHistory;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.RawCheckAccess;
@@ -115,7 +116,8 @@ public interface CheckRepository extends JpaRepository<ReviewCheck, UUID>, Check
               OR EXISTS (SELECT 1 FROM finding f JOIN feedback_response a
                   ON a.workspace_id=f.workspace_id AND a.feedback_id=f.id
                   WHERE f.workspace_id=c.workspace_id AND f.check_id=c.id AND a.created_at>:cutoff)))
-        """;
+          AND NOT (
+        """ + CriterionChecks.SAID_LATER + ")";
 
     @Query(
             value = "SELECT r.id FROM review_check r WHERE r.workspace_id=:workspaceId AND " + INACTIVE

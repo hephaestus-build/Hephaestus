@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.MessageId;
@@ -19,12 +20,12 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersio
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncRun;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemImports;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaCatalog.File;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaCatalog.Listing;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaNotice;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items.FigmaSelectionRepository.Before;
-import de.tum.cit.aet.hephaestus.context.queries.ItemImports;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.IntegrationEvents;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
@@ -137,7 +138,7 @@ final class FigmaEvents implements EventHandler {
                 return changed == 1 && steps.claim(step);
             }))) return Optional.empty();
             var update = new Observation(
-                    Observation.Kind.VERSION,
+                    EventType.NEW_VERSION,
                     item,
                     "file",
                     version.map(ProviderVersion::new),
@@ -164,7 +165,7 @@ final class FigmaEvents implements EventHandler {
                 ? Address.REPLY_TO_US
                 : Address.SHARED;
         var added = new Observation(
-                Observation.Kind.MESSAGE_ADDED,
+                EventType.COMMENT_ADDED,
                 item,
                 "open",
                 version.map(ProviderVersion::new),

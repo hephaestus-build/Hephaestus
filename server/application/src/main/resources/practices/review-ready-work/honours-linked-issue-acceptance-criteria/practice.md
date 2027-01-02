@@ -1,7 +1,7 @@
 ---
 format: hephaestus.practice/1
 name: Say which acceptance criteria are done
-kind: change
+kind: pull_request
 group: review-ready-work
 reviewOn:
   events:

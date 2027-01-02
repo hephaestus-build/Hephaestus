@@ -6,12 +6,12 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.context.connections.contract.RepositorySources;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.group.GitLabSelectedMembershipProjection.Outcome;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.ConnectedProject;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRunFence;
+import de.tum.cit.aet.hephaestus.context.sync.scm.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberConnections;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceProviderAccounts;

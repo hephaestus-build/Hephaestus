@@ -3,13 +3,13 @@ import type { ComponentProps } from "react";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
+import { NO_PRACTICE_CHECKS } from "@/app/practice-level-example";
 import { parseDetailStack, stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { withPageBehind } from "@/stories/decorators";
 import { expectSettledVisible } from "@/stories/overlay";
 import { detailPractices } from "@/stories/practice-detail-story-mock-data";
-import { NO_PRACTICE_CHECKS } from "@/stories/practice-level-parts";
 import { groupLevelExample, PracticeGroupsTableExample } from "@/stories/practice-profile-levels";
 import { groups, groupStandings, packagingGroup } from "@/stories/practice-profile-story-mock-data";
 

@@ -134,7 +134,7 @@ describe("openWorkOfTypes", () => {
 					complete: true,
 					counts: [],
 					open: [
-						{ type: "gitlab.issue", total: 8, statuses: [] },
+						{ type: "gitlab.work_item", total: 8, statuses: [] },
 						{ type: TYPE.key, total: 3, statuses: [held("review", 3)] },
 					],
 				},

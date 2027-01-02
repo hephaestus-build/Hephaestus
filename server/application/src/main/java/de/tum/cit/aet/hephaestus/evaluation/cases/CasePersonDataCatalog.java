@@ -5,12 +5,11 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
-import de.tum.cit.aet.hephaestus.reviews.runs.TrialLocks;
+import de.tum.cit.aet.hephaestus.reviews.runs.SavedCaseTrials;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.CaseAbsorption;
 import java.util.List;
 import java.util.Map;
@@ -29,9 +28,6 @@ import tools.jackson.databind.node.ObjectNode;
 
 /** The saved cases of admins and the captured work in them. */
 @Component
-@PersonDataStores(
-        value = "evaluation_case",
-        dependents = @PersonDataStores.Dependent(table = "case_expectation", store = "evaluation_case"))
 @ErasesColumns({
     "evaluation_case.account_id",
     // The case of an expected answer goes for the admin who wrote the answer and for the person it is about.
@@ -40,20 +36,22 @@ import tools.jackson.databind.node.ObjectNode;
 })
 public class CasePersonDataCatalog implements PersonDataCatalog, CaseAbsorption {
     private final Expectations expectations;
-    private final TrialLocks locks;
+    private final SavedCaseTrials locks;
     private final ObjectProvider<CalibrationCleanup> calibration;
     private final JdbcTemplate jdbc;
     private final NamedParameterJdbcTemplate namedJdbc;
     private final ObjectMapper mapper;
     private final RecordedScmWork recordedWork;
+    private final ObjectProvider<PersonIdentityResolver> identities;
 
     public CasePersonDataCatalog(
             Expectations expectations,
-            TrialLocks locks,
+            SavedCaseTrials locks,
             JdbcTemplate jdbc,
             NamedParameterJdbcTemplate namedJdbc,
             ObjectMapper mapper,
             RecordedScmWork recordedWork,
+            ObjectProvider<PersonIdentityResolver> identities,
             ObjectProvider<CalibrationCleanup> calibration) {
         this.calibration = calibration;
         this.expectations = expectations;
@@ -62,10 +60,11 @@ public class CasePersonDataCatalog implements PersonDataCatalog, CaseAbsorption 
         this.namedJdbc = namedJdbc;
         this.mapper = mapper;
         this.recordedWork = recordedWork;
+        this.identities = identities;
     }
 
     @Override
-    public List<PersonDataContributor> contributors() {
+    public List<PersonDataCatalog.Store> contributors() {
         return List.of(new Cases());
     }
 
@@ -85,6 +84,11 @@ public class CasePersonDataCatalog implements PersonDataCatalog, CaseAbsorption 
 
     /** Erasure reaches every copy of a person. Export intersects that selection with the owner's own rows. */
     private final class Cases extends JdbcPersonDataStore {
+        @Override
+        public List<String> dependentTables() {
+            return List.of("case_expectation");
+        }
+
         Cases() {
             super(
                     namedJdbc,
@@ -163,17 +167,18 @@ public class CasePersonDataCatalog implements PersonDataCatalog, CaseAbsorption 
     }
 
     private List<PersonCopyIdentity> copyIdentities(PersonScope person) {
-        return jdbc.query(
-                """
-                SELECT p.type,p.id,i.subject,i."teamId"
-                FROM jsonb_to_recordset(CAST(? AS jsonb)) AS i("serverId" bigint,subject text,"teamId" text)
-                JOIN integration_server_view p ON p.id=i."serverId"
-                WHERE p.type=ANY(?)
-                """,
-                (rs, row) -> new PersonCopyIdentity(
-                        Objects.requireNonNull(rs.getString(1)), rs.getLong(2),
-                        Objects.requireNonNull(rs.getString(3)), rs.getString(4)),
-                mapper.writeValueAsString(person.identities()),
-                new SqlArrayValue("text", PersonCopyIdentity.PROVIDER_TYPES.toArray()));
+        if (person.identities().isEmpty()) return List.of();
+        var types = identities.getObject().providersOf(person).stream()
+                .filter(provider -> PersonCopyIdentity.PROVIDER_TYPES.contains(provider.type()))
+                .collect(Collectors.toMap(PersonIdentityResolver.Provider::id, PersonIdentityResolver.Provider::type));
+        return person.identities().stream()
+                .filter(identity -> types.containsKey(identity.serverId()))
+                .map(identity -> new PersonCopyIdentity(
+                        Objects.requireNonNull(types.get(identity.serverId())),
+                        identity.serverId(),
+                        identity.subject(),
+                        identity.teamId()))
+                .distinct()
+                .toList();
     }
 }

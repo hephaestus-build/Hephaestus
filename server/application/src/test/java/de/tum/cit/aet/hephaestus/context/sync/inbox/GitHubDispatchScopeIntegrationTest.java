@@ -230,7 +230,7 @@ class GitHubDispatchScopeIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<@Nullable Long> editObservers() {
-        return jdbc.queryForList("SELECT workspace_id FROM item_event WHERE name='github.issue.updated'", Long.class);
+        return jdbc.queryForList("SELECT workspace_id FROM item_event WHERE name='new_version'", Long.class);
     }
 
     @Test

@@ -510,8 +510,47 @@ const files = (revision: string, path: string): string[] =>
 
 const show = (revision: string, path: string): string => git("show", `${revision}:${path}`);
 
-/** The person-data store inventory that the Java sources of `revision` declare. */
+/** ErasureOrderIntegrationTest checks this list against all registered stores and their dependent tables. */
+export function recordedStores(order: string): StoreInventory {
+	const stores = new Set<string>();
+	const unreadable: string[] = [];
+	for (const line of order.split(/\r?\n/u)) {
+		if (line.startsWith("#") || line === "") {
+			continue;
+		}
+		const [owner, ...names] = line.split(" ");
+		if (
+			owner === undefined ||
+			!/^[A-Z_]+$/u.test(owner) ||
+			names.length === 0 ||
+			names.some((name) => !/^[a-z][a-z0-9_.]*$/u.test(name))
+		) {
+			unreadable.push(`Unreadable person-data erasure step: ${line}`);
+			continue;
+		}
+		for (const name of names) {
+			if (stores.has(name)) {
+				unreadable.push(`Duplicate person-data store or dependent: ${name}`);
+			}
+			stores.add(name);
+		}
+	}
+	if (stores.size === 0) {
+		unreadable.push("Empty person-data erasure order");
+	}
+	return { stores, unreadable };
+}
+
+/** Older releases recorded dependents only in the catalog annotations. */
 function storeInventory(revision: string): StoreInventory {
+	const order = "server/application/src/test/resources/person-data/erasure-order.txt";
+	const java = files(revision, javaSources);
+	if (
+		files(revision, order).includes(order) &&
+		!java.some((file) => file.endsWith("/PersonDataStores.java"))
+	) {
+		return recordedStores(show(revision, order));
+	}
 	const prefix = `${revision}:`;
 	// Any use of the annotation, also a fully qualified one, lists the file; a file that then parses to nothing is
 	// unreadable. git grep exits 1 when nothing matches: that revision declares no store.
@@ -539,7 +578,6 @@ function storeInventory(revision: string): StoreInventory {
 		.split("\0")
 		.filter(Boolean)
 		.map((entry) => (entry.startsWith(prefix) ? entry.slice(prefix.length) : entry));
-	const java = files(revision, javaSources);
 	const constant = (type: string, name: string): string | undefined => {
 		// Two classes with the same simple name make the reference ambiguous: it then resolves to nothing.
 		const matches = java.filter((candidate) => candidate.endsWith(`/${type}.java`));

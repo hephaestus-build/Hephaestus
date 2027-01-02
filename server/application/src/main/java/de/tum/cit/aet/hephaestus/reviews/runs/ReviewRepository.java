@@ -26,7 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @NamedInterface(name = "review", propagate = false)
 @Transactional(readOnly = true)
-public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQueries {
+public interface ReviewRepository extends JpaRepository<Review, UUID> {
     String REVIEWED_WORK = "kind='ITEM'";
 
     /** A saved trial belongs to its comparison, whose routes check the access to the case: Review.isSavedTrial. */
@@ -172,13 +172,12 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         """, nativeQuery = true)
     List<Running> unfinishedSince(@Param("at") Instant at);
 
-    @WorkspaceAgnostic("Selects workspaces with expired proof; each workspace is erased in its own scoped transaction")
+    @WorkspaceAgnostic(
+            "Selects workspaces whose reviews can have expired results; each workspace is erased in its own scoped transaction")
     @Query(value = """
-        SELECT DISTINCT workspace_id
-        FROM review_check WHERE recorded_at<=:cutoff UNION SELECT DISTINCT workspace_id FROM review
-        WHERE origin='TRIAL' AND report IS NOT NULL AND completed_at<=:cutoff ORDER BY workspace_id
+        SELECT DISTINCT workspace_id FROM review WHERE completed_at<=:cutoff ORDER BY workspace_id
         """, nativeQuery = true)
-    List<Long> workspacesWithExpiredProof(Instant cutoff);
+    List<Long> workspacesWithExpiredReviews(Instant cutoff);
 
     /**
      * Clears the report of each trial that ended at or before the cutoff: the report is what cites someone's work. The

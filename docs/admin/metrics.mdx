@@ -795,7 +795,7 @@ The operations of one `bucket` share its limit.
 Three of them can meet normal use of a large instance:
 
 - `open-request` counts requests that need no sign-in. A sign-in in the web app spends four of them. Before the sign-in, everyone behind one address shares the limit, such as a lecture hall. The limit is 1200 requests a minute, enough for 300 sign-ins from one address.
-- `work-read` counts the requests of one account for its pages of work, reviews and feedback. A page of a running review asks again every 3 seconds. The limit is 600 requests a minute.
+- `work-read` counts the requests of one account for its pages of work, reviews, feedback and learning. A page of a running review asks again every 3 seconds. The limit is 600 requests a minute.
 - `provider-call` counts the requests of one account that ask GitHub, GitLab, Slack, Outline, an identity provider or the mail server. The limit is 300 in 10 minutes. Checks of a GitLab token and starts of a sync have buckets of their own, `gitlab-token-validation` and `sync-trigger`.
 
 These limits are fixed, and the chart has no value that changes them.

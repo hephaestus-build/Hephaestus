@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Counts the closed workspaces that wait for an owner's decision while no owner can be told: none has an active account
- * with a verified email address. Such a workspace keeps its data and nobody knows, so an operator has to act. Every
+ * with a verified email address. Such a workspace waits and nobody knows, so an operator has to act. Every
  * replica measures the same rows.
  */
 @Component

@@ -4,20 +4,17 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.Outline.Access;
-import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineContent;
-import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineContent.CollectionAccess;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineContent.DocumentUser;
-import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineContent.Mode;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineCollection.Selection;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentSnapshot;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineMembershipRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.item.OutlineDocumentUsers.Memberships;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -46,37 +43,6 @@ class OutlineMembershipSync {
     private final OutlineCollectionRepository collections;
     private final OutlineMembershipRepository listings;
     private final OutlineDocumentAccessSync documents;
-
-    /** What Outline listed for one collection: complete, and with each person that it names. */
-    record Memberships(CollectionAccess access, Map<String, List<String>> groupMembers) {
-        Set<String> subjects() {
-            var subjects = new LinkedHashSet<String>();
-            access.people().forEach(person -> subjects.add(person.subject()));
-            groupMembers.values().forEach(subjects::addAll);
-            return subjects;
-        }
-    }
-
-    /**
-     * Asks Outline outside a transaction. {@code groups} keeps the members of a group for the other collections of the
-     * pass. One list that Outline refused or did not complete gives no answer, and the stored list stays as it is.
-     */
-    static Optional<Memberships> list(
-            OutlineContent content,
-            Access grant,
-            String collectionId,
-            Mode mode,
-            Map<String, Optional<List<String>>> groups) {
-        var access = content.collectionAccess(grant, collectionId, mode).orElse(null);
-        if (access == null) return Optional.empty();
-        var members = new LinkedHashMap<String, List<String>>();
-        for (var group : access.groups()) {
-            var listed = groups.computeIfAbsent(group.id(), id -> content.groupMembers(grant, id, mode));
-            if (listed.isEmpty()) return Optional.empty();
-            members.put(group.id(), listed.get());
-        }
-        return Optional.of(new Memberships(access, members));
-    }
 
     /**
      * Keeps only the people who linked this Outline account. The locks of the people come first, then the connection and

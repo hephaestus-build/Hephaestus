@@ -11,7 +11,7 @@ const base = {
 		removed: false,
 		needsExpectation: false,
 		testState: "TESTED",
-		workflow: { kind: "STANDARD", itemKind: "change" },
+		workflow: { kind: "STANDARD", itemKind: "pull_request" },
 	},
 } as const;
 const draft = {
@@ -80,10 +80,7 @@ it("uses the chosen package check and keeps shared draft targets separate from p
 	const view = workflowPreview(
 		{
 			...preview,
-			choices: [
-				{ key: "offered", practiceKey: "check-why", name: "Catalog offer", steps: [] },
-				choice,
-			],
+			choices: [choice],
 		},
 		{ onSave, onUse: vi.fn(), onPublish: vi.fn() },
 	);

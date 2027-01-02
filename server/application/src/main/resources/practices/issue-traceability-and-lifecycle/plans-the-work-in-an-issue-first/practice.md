@@ -1,7 +1,7 @@
 ---
 format: hephaestus.practice/1
 name: Record the plan before the first commit
-kind: change
+kind: pull_request
 group: issue-traceability-and-lifecycle
 reviewOn:
   events:

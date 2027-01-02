@@ -9,6 +9,8 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ErasureProgress;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentEvents;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceDependencies;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemErasure.Reason;
 import java.util.ArrayList;
 import java.util.List;

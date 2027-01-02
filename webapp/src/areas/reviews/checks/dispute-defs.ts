@@ -9,6 +9,9 @@ import {
 import type { DisputeAbout, DisputeDecision } from "@/api/types.gen";
 import type { StatusDefs } from "@/components/patterns/status/status-def";
 
+/** The limit on DisputeRequest.reason and DisputeDecisionRequest.reason. */
+export const REASON_MAX_LENGTH = 4000;
+
 /** After "disputed". */
 export const DISPUTE_ABOUT: Record<DisputeAbout, string> = {
 	ANSWER: "the answer",

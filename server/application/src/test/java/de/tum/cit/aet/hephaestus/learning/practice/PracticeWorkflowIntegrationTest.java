@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.learning.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.learning.contract.Practices;
 import de.tum.cit.aet.hephaestus.learning.contract.ReviewDigests;
 import de.tum.cit.aet.hephaestus.learning.contract.WorkflowMetaDTO;
-import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.version.AppliesWhen;
 import de.tum.cit.aet.hephaestus.learning.version.AppliesWhenClause;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
@@ -27,6 +26,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.WorkspacePurgeAdmission;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.PracticeKinds;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.util.Collections;
 import java.util.HashMap;
@@ -112,8 +112,6 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         var edited = versions.append(first, DefinitionTestFixtures.withCriteria(DEFINITION, "Name the issue."), null);
         assertThat(edited.getWorkflow()).isEqualTo(new WorkflowPin(workflow, "names-issue"));
-        assertThat(versions.prepareCatalog(first, DEFINITION, null, true, null).getWorkflow())
-                .isNull();
     }
 
     @Test
@@ -191,43 +189,35 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 DEFINITION.commentAtPlace(),
                 DEFINITION.guidance());
         assertThatThrownBy(() -> versions.create(new PracticeVersionService.NewPractice(
-                        workspace, "too-large", PracticeKind.of(KIND), large, null, 0, null)))
+                        workspace, "too-large", PracticeKinds.of(KIND), large, null, 0, null)))
                 .hasMessageContaining("within 768 KiB");
 
-        var adopted = versions.create(new PracticeVersionService.NewPractice(
-                workspace, "adopted", PracticeKind.of(KIND), large, null, 0, null, PracticeState.ACTIVE, "adopted"));
+        var shipped = versions.create(new PracticeVersionService.NewPractice(
+                workspace, "shipped", PracticeKinds.of(KIND), large, null, 0, null, PracticeState.ACTIVE, true));
         assertThatThrownBy(() ->
-                        versions.append(adopted, DefinitionTestFixtures.withCriteria(large, "Name the issue."), null))
+                        versions.append(shipped, DefinitionTestFixtures.withCriteria(large, "Name the issue."), null))
                 .hasMessageContaining("within 768 KiB");
         assertThatThrownBy(() ->
-                        versions.propose(adopted, DefinitionTestFixtures.withCriteria(large, "Name the issue."), null))
+                        versions.propose(shipped, DefinitionTestFixtures.withCriteria(large, "Name the issue."), null))
                 .hasMessageContaining("within 768 KiB");
-        assertThat(versions.prepareCatalog(
-                                adopted,
-                                DefinitionTestFixtures.withCommentAtPlace(large, !large.commentAtPlace()),
-                                null,
-                                true,
-                                null)
-                        .getNumber())
-                .isEqualTo(2);
 
         // A proposal from before the limit can be proposed again and put in use.
         long proposal = Objects.requireNonNull(jdbc.queryForObject("""
                 INSERT INTO practice_version(workspace_id, practice_id, number, definition, tried)
-                SELECT workspace_id, practice_id, 3, jsonb_set(definition, '{criteria}', '"Name the issue."'), true
+                SELECT workspace_id, practice_id, 2, jsonb_set(definition, '{criteria}', '"Name the issue."'), true
                 FROM practice_version WHERE practice_id = ? AND number = 1 RETURNING id
-                """, Long.class, adopted.getId()));
+                """, Long.class, shipped.getId()));
         var before = DefinitionTestFixtures.withCriteria(large, "Name the issue.");
-        assertThat(id(versions.propose(adopted, before, null))).isEqualTo(proposal);
-        assertThat(versions.append(adopted, before, null).getNumber()).isEqualTo(4);
+        assertThat(id(versions.propose(shipped, before, null))).isEqualTo(proposal);
+        assertThat(versions.append(shipped, before, null).getNumber()).isEqualTo(3);
         // This release cannot read an earlier version. The refusal still names the size.
         jdbc.update("""
                 INSERT INTO practice_version(workspace_id, practice_id, number, definition)
-                SELECT workspace_id, practice_id, 5, jsonb_set(definition, '{reviewOn}', '"gone"')
-                FROM practice_version WHERE practice_id = ? AND number = 2
-                """, adopted.getId());
+                SELECT workspace_id, practice_id, 4, jsonb_set(definition, '{reviewOn}', '"gone"')
+                FROM practice_version WHERE practice_id = ? AND number = 1
+                """, shipped.getId());
         assertThatThrownBy(() -> versions.append(
-                        adopted, DefinitionTestFixtures.withCriteria(large, "Name the linked issue."), null))
+                        shipped, DefinitionTestFixtures.withCriteria(large, "Name the linked issue."), null))
                 .hasMessageContaining("within 768 KiB");
     }
 
@@ -409,7 +399,7 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private Practice practice(long workspace, String slug) {
         return versions.create(new PracticeVersionService.NewPractice(
-                workspace, slug, PracticeKind.of(KIND), DEFINITION, null, 0, null));
+                workspace, slug, PracticeKinds.of(KIND), DEFINITION, null, 0, null));
     }
 
     private static long id(PracticeVersion version) {

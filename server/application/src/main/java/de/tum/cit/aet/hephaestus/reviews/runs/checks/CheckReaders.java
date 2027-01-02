@@ -15,7 +15,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiFunction;
@@ -115,7 +114,6 @@ public class CheckReaders {
         private final long workspaceId;
         private final Set<Long> open;
         private final Set<Long> asked = new HashSet<>();
-        private final Map<Long, Optional<String>> links = new HashMap<>();
 
         @Override
         public boolean mayOpen(@Nullable Long itemId) {
@@ -125,17 +123,13 @@ public class CheckReaders {
         }
 
         @Override
-        public @Nullable String link(@Nullable Long itemId) {
-            if (itemId == null) return null;
-            return links.computeIfAbsent(
-                            itemId,
-                            id -> CheckReaders.this
-                                    .items
-                                    .find(workspaceId, id)
-                                    .flatMap(ref -> Optional.ofNullable(labels.labels(workspaceId, List.of(ref))
-                                            .get(id)))
-                                    .flatMap(label -> Optional.ofNullable(label.url())))
-                    .orElse(null);
+        public Map<Long, String> links(Collection<Long> items) {
+            var found = CheckReaders.this.items.findAll(workspaceId, items);
+            var links = new HashMap<Long, String>();
+            labels.labels(workspaceId, found.values()).forEach((id, label) -> {
+                if (label.url() != null) links.put(id, label.url());
+            });
+            return links;
         }
     }
 }

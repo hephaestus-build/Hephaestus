@@ -1,7 +1,7 @@
 ---
 format: hephaestus.practice/1
 name: Declare permissions truthfully and ask at the point of use
-kind: change
+kind: pull_request
 group: ios-app-craft
 reviewOn:
   events:

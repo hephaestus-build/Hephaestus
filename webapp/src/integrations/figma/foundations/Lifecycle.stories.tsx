@@ -307,7 +307,7 @@ export const KindIcons = meta.story({
 	render: () => (
 		<div className="flex flex-wrap gap-3">
 			{[
-				"design.board",
+				"figma.board",
 				"design.file",
 				"design.frame",
 				"design.section",
@@ -336,7 +336,7 @@ export const KindIcons = meta.story({
 	),
 	play: async ({ canvas }) => {
 		for (const [kind, name] of [
-			["design.board", "jam"],
+			["figma.board", "jam"],
 			["design.file", "design"],
 			["design.frame", "frame"],
 			["design.section", "section"],
@@ -351,6 +351,6 @@ export const KindIcons = meta.story({
 			await expect(canvas.getByText(kind).querySelector("svg")).toHaveAttribute("data-icon", name);
 		}
 		await expect(adapter.kind("design.unknown")).toBeUndefined();
-		await expect(adapter.state("design.board", "READY_FOR_DEV")).toBeUndefined();
+		await expect(adapter.state("figma.board", "READY_FOR_DEV")).toBeUndefined();
 	},
 });

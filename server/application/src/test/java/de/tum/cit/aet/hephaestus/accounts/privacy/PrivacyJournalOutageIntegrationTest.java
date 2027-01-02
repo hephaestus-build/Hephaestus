@@ -50,6 +50,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
@@ -140,7 +141,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
         long account =
                 Objects.requireNonNull(persistAccount("Goal journal requester").getId());
         String token = "mock-jwt-member-" + account;
-        String path = "/user/profile/goals";
+        String path = "/user/plans/goals";
         client.post()
                 .uri(path)
                 .headers(headers -> headers.setBearerAuth(token))
@@ -153,20 +154,19 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .isOk();
         var goal = Objects.requireNonNull(transactions.execute(status -> {
             owners.ofJob(account);
-            return fixtureRows.queryForObject("SELECT id FROM learning_goal WHERE account_id = ?", UUID.class, account);
+            return fixtureRows.queryForObject("SELECT id FROM plan_goal WHERE account_id = ?", UUID.class, account);
         }));
 
         when(bucket.store(any(), any())).thenReturn(false);
         expectJournalPending(deleteGoal(goal, token));
         client.get()
-                .uri("/user/profile")
+                .uri(path)
                 .headers(headers -> headers.setBearerAuth(token))
                 .exchange()
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.goals")
-                .isEmpty();
+                .json("[]", JsonCompareMode.STRICT);
 
         when(bucket.store(any(), any())).thenReturn(true);
         deleteGoal(goal, token).expectStatus().isOk();
@@ -243,7 +243,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     private WebTestClient.ResponseSpec deleteGoal(UUID goal, String token) {
         return client.delete()
-                .uri("/user/profile/goals/{id}?revision=1", goal)
+                .uri("/user/plans/goals/{id}?revision=1", goal)
                 .headers(headers -> headers.setBearerAuth(token))
                 .exchange();
     }

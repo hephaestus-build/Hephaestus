@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Answer;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Candidates;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Content;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Search;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartList;
@@ -18,6 +19,7 @@ import java.io.Serial;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -34,8 +36,14 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class GitCommits {
+    /** The field with the lines that a commit changed. It is large, so only a read of this field has it. */
+    public static final String PATCH = "patch";
+
+    private static final int MAX_PATCH = 32 * 1024;
+
     private final GitRepositoryManager git;
     private final GitCommitAuthors contributors;
+    private final GitDiff diff;
 
     public record Range(RepositoryKey key, @Nullable String base, String head) {}
 
@@ -108,7 +116,43 @@ public class GitCommits {
         var commits = read(range);
         if (commits.parts().isEmpty() && commits.gap().isPresent())
             return commits.gap().orElseThrow();
-        return commits.open(address, Optional.of(range.head()));
+        var opened = commits.open(address, Optional.of(range.head()));
+        return opened instanceof Content commit
+                        && address.partKey().isPresent()
+                        && address.field().equals(Optional.of(PATCH))
+                ? patch(range.key(), commit)
+                : opened;
+    }
+
+    /**
+     * The commit with its patch against its parent. A merge has none: its lines are the work of people whom the commit
+     * does not name.
+     */
+    private Answer patch(RepositoryKey key, Content commit) {
+        var part = commit.value().parts().getFirst();
+        int parents = Integer.parseInt(part.fields().getOrDefault("parentCount", "0"));
+        if (parents > 1) return commit;
+        var result = diff.read(key, part.fields().get("firstParent"), part.partKey(), null);
+        if (result == GitDiff.Gap.TOO_LARGE) return Gap.TOO_LARGE;
+        if (!(result instanceof GitDiff.Changes changes)) return Gap.UNAVAILABLE;
+        var text = new StringBuilder();
+        for (var file : changes.files()) {
+            var opened = diff.open(changes, file.path());
+            if (opened == GitDiff.Gap.TOO_LARGE) return Gap.TOO_LARGE;
+            if (!(opened instanceof GitDiff.Changes one)) return Gap.UNAVAILABLE;
+            var lines = one.files().getFirst().patch();
+            text.append(file.status().toLowerCase(Locale.ROOT)).append(' ');
+            if (file.previousPath() != null) text.append(file.previousPath()).append(" to ");
+            text.append(file.path()).append('\n').append(lines == null ? "binary\n" : lines);
+            if (text.length() > MAX_PATCH) return Gap.TOO_LARGE;
+        }
+        var fields = new HashMap<>(part.fields());
+        fields.put(PATCH, text.toString());
+        var value = commit.value();
+        return new Content(
+                new ItemContent(value.item(), value.version(), List.of(part.fields(fields))),
+                commit.writers(),
+                Optional.empty());
     }
 
     public Candidates search(Range range, Search search) {

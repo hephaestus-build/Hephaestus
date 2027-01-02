@@ -1,16 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, type ComponentProps } from "react";
-import {
-	getConnectionConversationsOptions,
-	updateConnectionConversationsMutation,
-} from "@/api/@tanstack/react-query.gen";
 import type { ConnectionSwitch } from "@/api/types.gen";
 import { ConnectionConversations } from "@/areas/context/connections/admin/integrations/ConnectionConversations";
+import { useConnectionConversations } from "@/areas/mentoring/conversations/admin/use-connection-conversations";
 import { panelState } from "@/lib/panel-state";
-import { problemDetailOf, stepUpChallengeOf } from "@/lib/problem-detail";
-import { toast } from "@/lib/toast";
-import { credentialConfirmation } from "@/routes/_authenticated/-credential-confirmation";
-import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+import { credentialConfirmation } from "@/modules/accounts/signin/credential-confirmation";
 
 const LEVEL_ABOVE = {
 	ORGANIZATION: "organization",
@@ -33,26 +26,7 @@ export function ConversationSetup({
 	connectionId: number;
 }) {
 	const id = useId();
-	const client = useQueryClient();
-	const path = { workspaceSlug, connectionId };
-	const options = getConnectionConversationsOptions({ path });
-	const conversations = useQuery({ ...options, refetchOnMount: "always" });
-	useQueryReadRefusal(options.queryKey, conversations.isError, conversations.error);
-	const change = useMutation({
-		...updateConnectionConversationsMutation(),
-		onSuccess: (saved) => {
-			client.setQueryData(options.queryKey, saved);
-		},
-		onError: (error) => {
-			if (!stepUpChallengeOf(error)) {
-				toast.error("We could not save the conversation settings", {
-					description: problemDetailOf(error),
-				});
-			}
-		},
-		// A lost response can follow a saved change, so the stored value is read again.
-		onSettled: async () => client.invalidateQueries({ queryKey: options.queryKey }),
-	});
+	const { conversations, change } = useConnectionConversations(workspaceSlug, connectionId);
 	const changed = change.variables?.body.privateConversations === undefined ? "shared" : "private";
 	return (
 		<div id={id} tabIndex={-1}>
@@ -71,7 +45,7 @@ export function ConversationSetup({
 					saving={change.isPending ? changed : undefined}
 					onChange={(audience, enabled) =>
 						change.mutate({
-							path,
+							path: { workspaceSlug, connectionId },
 							body:
 								audience === "shared"
 									? { sharedConversations: enabled }

@@ -13,7 +13,6 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { testQueryClient } from "@/test/router-harness";
 
-import { listWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
 import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
 import { AccountMenu } from "@/app/shell/layout/AccountMenu";
 import { AppSidebar } from "@/app/shell/sidebar/AppSidebar";
@@ -21,6 +20,7 @@ import { InstanceNavigation } from "@/app/shell/sidebar/InstanceNavigation";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
+import { workspaceListOptions } from "@/modules/organizations/workspaces/workspace-cache";
 import { Route as rootDefinition } from "@/routes/__root";
 import { Route as adminDefinition } from "@/routes/_authenticated/admin";
 import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
@@ -66,7 +66,7 @@ function Chrome() {
 
 function renderNavigation(initialEntry = "/w/beta/conversation") {
 	const queryClient = testQueryClient({ staleTime: QUERY_STALE_TIME_MS });
-	queryClient.setQueryData(listWorkspacesOptions().queryKey, [
+	queryClient.setQueryData(workspaceListOptions().queryKey, [
 		workspaceListItem("alpha"),
 		workspaceListItem("beta"),
 	]);

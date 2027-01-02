@@ -16,6 +16,9 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingUse;
+import de.tum.cit.aet.hephaestus.plans.goals.Goal;
+import de.tum.cit.aet.hephaestus.plans.goals.GoalDTO;
+import de.tum.cit.aet.hephaestus.plans.goals.Goals;
 import de.tum.cit.aet.hephaestus.profile.ProfileDTO;
 import de.tum.cit.aet.hephaestus.profile.ProfileDTO.FeedbackPreferenceDTO;
 import de.tum.cit.aet.hephaestus.profile.ProfileDTO.OwnNoteDTO;
@@ -38,10 +41,12 @@ import tools.jackson.databind.json.JsonMapper;
 @Tag("unit")
 class SessionProfileTest {
     private final JsonMapper json = new JsonMapper();
+    private final Goals goals = mock(Goals.class);
     private final Profiles profiles = mock(Profiles.class);
     private final Members members = mock(Members.class);
     private final Workspaces workspaces = mock(Workspaces.class);
     private final SessionProfile profile = new SessionProfile(
+            goals,
             profiles,
             members,
             Clock.systemUTC(),
@@ -103,34 +108,37 @@ class SessionProfileTest {
 
     @Test
     void shouldGiveTheProfileInTheShapeOfTheSessionContract() {
-        when(profiles.forSession(11, 7))
+        var goal = UUID.randomUUID();
+        when(goals.forSession(11, 7))
+                .thenReturn(List.of(new GoalDTO(
+                        goal, 1, Goal.StartedBy.HEPHAESTUS, Goal.State.ACTIVE, "Ask sooner", null, null, null, true)));
+        when(profiles.forSession(7))
                 .thenReturn(new ProfileDTO(
-                        List.of(),
                         List.of(
                                 new FeedbackPreferenceDTO(UUID.randomUUID(), null, null, "Short replies"),
                                 new FeedbackPreferenceDTO(UUID.randomUUID(), "practice", "3", "With an example")),
                         new OwnNoteDTO(UUID.randomUUID(), 2, "I am new to Java")));
         assertThat(json.readTree(profile.read(11, 7).toString())).isEqualTo(json.readTree("""
-                {"goals":[],
+                {"goals":[{"id":"%s","words":"Ask sooner","startedBy":"hephaestus","state":"active"}],
                  "preferences":[{"words":"Short replies","on":"always"},
                                 {"words":"With an example","on":{"kind":"practice","id":"3"}}],
                  "note":{"text":"I am new to Java","revision":2},
                  "app":"https://heph.example/w/acme/conversation"}
-                """));
+                """.formatted(goal)));
     }
 
     @Test
     void shouldChangeOnlyWhatTheMentorMayWrite() {
-        when(profiles.forSession(11, 7)).thenReturn(new ProfileDTO(List.of(), List.of(), null));
+        when(profiles.forSession(7)).thenReturn(new ProfileDTO(List.of(), null));
         profile.change(11, 7, "key", json.readTree("""
                 {"op":"goal","goal":{"words":"Write smaller tests","state":"active"}}
                 """));
-        verify(profiles).saveGoalFromSession(11, 7, null, "key", "Write smaller tests", "active");
+        verify(goals).saveFromSession(11, 7, null, "key", "Write smaller tests", "active");
         var goal = UUID.randomUUID();
         profile.change(11, 7, "key", json.readTree("""
                 {"op":"goal","goal":{"id":"%s","words":"Write smaller tests","state":"reached"}}
                 """.formatted(goal)));
-        verify(profiles).saveGoalFromSession(11, 7, goal, "key", "Write smaller tests", "reached");
+        verify(goals).saveFromSession(11, 7, goal, "key", "Write smaller tests", "reached");
         profile.change(11, 7, "key", json.readTree("""
                 {"op":"preference","preference":{"words":"Short","on":"always"}}
                 """));
@@ -155,7 +163,7 @@ class SessionProfileTest {
     void shouldRefuseAnyOtherChange(String change) {
         assertThatThrownBy(() -> profile.change(11, 7, "key", json.readTree(change)))
                 .isInstanceOf(IllegalArgumentException.class);
-        verify(profiles, never()).saveGoalFromSession(anyLong(), anyLong(), any(), any(), any(), any());
+        verify(goals, never()).saveFromSession(anyLong(), anyLong(), any(), any(), any(), any());
         verify(profiles, never()).savePreferenceFromSession(anyLong(), any(), any(), any(), any());
     }
 }

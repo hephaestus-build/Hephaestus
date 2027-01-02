@@ -116,7 +116,7 @@ export const itemId = (text: string) =>
 // Undefined: nobody can say what the answer showed. An erasure then counts it as a look at everything.
 export function shownItems(input: object, result: Awaited<ReturnType<typeof readWork>>) {
 	const items = new Set<string>();
-	if (result.state !== "gap" && result.code !== undefined) {
+	if ("code" in result && result.code !== undefined) {
 		if (result.code === "") {
 			return;
 		}
@@ -136,6 +136,13 @@ export function shownItems(input: object, result: Awaited<ReturnType<typeof read
 	if (result.state === "candidates") {
 		for (const row of result.items) {
 			items.add(itemId(row.item));
+		}
+	}
+	if (result.state === "events") {
+		for (const { item } of result.events.flatMap(({ changes }) => changes)) {
+			if (item !== undefined) {
+				items.add(itemId(item));
+			}
 		}
 	}
 	return [...items];

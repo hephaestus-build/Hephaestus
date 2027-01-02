@@ -3,7 +3,6 @@ import { useId, useState } from "react";
 
 import { cn } from "cn";
 import type { PracticeVisual as PracticeVisualValue } from "@/api/types.gen";
-import { PracticeVisual } from "@/areas/learning/material/guidance/PracticeVisual";
 import { Button } from "@/components/ui/button";
 import {
 	Field,
@@ -14,15 +13,12 @@ import {
 	FieldSet,
 } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
+import { PracticeVisual } from "@/domain/learning/PracticeVisual";
 import { hasText } from "@/lib/text";
 
-import {
-	hasVisual,
-	MAX_SVG_SIZE,
-	MAX_VISUAL_ALT_LENGTH,
-	NO_VISUAL,
-} from "./practice-guidance-draft";
-import { SvgFileInput } from "./SvgFileInput";
+import { MAX_SVG_SIZE, MAX_VISUAL_ALT_LENGTH } from "@/domain/learning/page-pictures";
+import { SvgFileInput } from "@/domain/learning/SvgFileInput";
+import { hasVisual, NO_VISUAL } from "./practice-guidance-draft";
 
 export interface PracticeVisualEditorProps {
 	/** The visual being written. An empty `svg` means the practice has no visual. */

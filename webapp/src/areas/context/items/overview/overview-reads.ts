@@ -31,8 +31,8 @@ export interface OverviewReads {
 
 type CountsOfTool = WorkOverview["tools"][number];
 
-const typeOf = (tool: Tool | undefined, key: string) =>
-	tool?.types.find((candidate) => candidate.key === key);
+const typeOf = (tool: Tool | undefined, kind: string) =>
+	tool?.types.find((candidate) => candidate.kind === kind);
 
 /** The counts of one tool that have a number, in the tool's order and words. A count that the tool does not name has no row. */
 export function measuresOf({ counts }: CountsOfTool, tool: Tool | undefined): OverviewMeasure[] {

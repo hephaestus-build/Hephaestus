@@ -9,7 +9,7 @@ export function NoCodeAccount({ settingsLink }: { settingsLink?: ReactElement })
 		<EmptyState
 			headingLevel={2}
 			icon={<UserRoundXIcon />}
-			title={settingsLink ? "No connected account" : "No code activity to show"}
+			title={settingsLink ? "No linked account" : "No code activity to show"}
 			description={
 				settingsLink
 					? "Connect an account you use for your work to see your activity."

@@ -11,11 +11,7 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
 import { nextFrame } from "@/test/async";
 
-import {
-	catalogOrigin,
-	chosenFeedbackMode,
-	inheritedFeedbackMode,
-} from "@/mocks/fixtures/practice";
+import { chosenFeedbackMode, inheritedFeedbackMode } from "@/mocks/fixtures/practice";
 import {
 	mockGroups,
 	mockPracticeLongText,
@@ -168,13 +164,11 @@ const meta = preview.meta({
 		onSetGroupShownToDevelopers: fn(),
 		onDeleteGroup: fn(),
 		removedFocusId: "practice-setup-heading",
-		onResetGroup: fn(),
 		onReorderGroups: fn(),
 		onSetGroupVisual: fn(),
 		onDeletePractice: fn(),
 		onStopPractice: fn(),
 		onResumePractice: fn(),
-		onResetPractice: fn(),
 		onDownloadPractice: fn(),
 		onMovePractice: fn(),
 	},
@@ -232,7 +226,7 @@ export const MixedTools = meta.story({
 			...practices,
 			{
 				...withDefinition(prDescriptionPractice, { name: "Summarize the discussion" }),
-				kind: "conversation",
+				kind: "thread",
 				id: "980",
 				slug: "discussion-summary",
 				position: 2,
@@ -283,45 +277,6 @@ export const ArrowsInTheColorGridSaveNothing = meta.story({
 	},
 });
 
-/** Each group header is one button, so its provenance badge has to be plain text inside it. */
-export const WithCatalogProvenance = meta.story({
-	args: {
-		groups: groups.map((group) => ({ ...group, catalogOrigin: catalogOrigin(group.slug) })),
-		practices: practices.map((practice) => ({
-			...practice,
-			catalogOrigin: catalogOrigin(practice.slug, "UPDATE_WAITING"),
-		})),
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getAllByText("Same as the catalog")).not.toHaveLength(0);
-		await expect(canvas.getAllByText("Catalog update waiting")).not.toHaveLength(0);
-	},
-});
-
-export const GroupResetToCatalog = meta.story({
-	args: {
-		groups: [
-			{ ...longNamedGroup, catalogOrigin: catalogOrigin(longNamedGroup.slug, "EDITED_HERE") },
-			{ ...issueAuthoringGroup, catalogOrigin: catalogOrigin(issueAuthoringGroup.slug) },
-		],
-	},
-	parameters: { chromatic: { disableSnapshot: true } },
-	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(
-			canvas.getByRole("button", { name: `More actions for ${issueAuthoringGroup.name}` }),
-		);
-		await expect(
-			within(await screen.findByRole("menu")).queryByRole("menuitem", { name: "Reset to catalog" }),
-		).not.toBeInTheDocument();
-		await userEvent.keyboard("{Escape}");
-		await userEvent.click(
-			canvas.getByRole("button", { name: `More actions for ${longNamedGroup.name}` }),
-		);
-		await userEvent.click(await screen.findByRole("menuitem", { name: "Reset to catalog" }));
-		await expect(args.onResetGroup).toHaveBeenCalledWith(longNamedGroup.slug);
-	},
-});
-
 export const ReviewedByPeople = meta.story({
 	args: {
 		practices: [
@@ -343,50 +298,14 @@ export const ReviewedByPeople = meta.story({
 	},
 });
 
-export const WithInstanceCatalog = meta.story({
-	args: {
-		library: {
-			open: true,
-			onOpenChange: fn(),
-			state: {
-				status: "ready",
-				practices: [
-					{
-						slug: "explain-change",
-						name: "Explain what changed and why",
-						kind: "change",
-						whyItMatters:
-							"A reviewer who has to reconstruct intent from the diff reviews the code and not the decision.",
-						groupSlug: "review-ready-work",
-						groupName: "Review-ready work",
-						availability: "AVAILABLE",
-						reviewedBy: { by: "HEPHAESTUS", humanReason: null, limits: [] },
-					},
-					{
-						slug: longTextPractice.slug,
-						name: nameOf(longTextPractice),
-						kind: longTextPractice.kind,
-						groupSlug: longTextPractice.groupSlug,
-						groupName: longNamedGroup.name,
-						availability: "ADOPTED",
-						reviewedBy: { by: "HEPHAESTUS", humanReason: null, limits: [] },
-					},
-				],
-			},
-		},
-	},
+export const ToolbarAtNarrowWidth = meta.story({
 	play: async ({ canvas }) => {
-		canvas.getByRole("heading", { name: "Instance catalog" });
-		await expect(
-			canvas.getAllByRole("link", { name: /Explain what changed and why/u }),
-		).toHaveLength(1);
 		// Each control of the toolbar takes its own press at the narrowest width.
 		const group = canvas.queryByRole("radiogroup", { name: "Filter by kind of work" });
 		const controls = [
 			...(group
 				? within(group).getAllByRole("radio")
 				: [canvas.getByRole("combobox", { name: "Filter by kind of work" })]),
-			canvas.getByRole("button", { name: "Show catalog" }),
 			canvas.getByRole("button", { name: "Create group" }),
 			canvas.getByRole("link", { name: "Create practice" }),
 		];
@@ -401,7 +320,7 @@ export const WithInstanceCatalog = meta.story({
 
 /** At 640 px the filter turns from a select into a segmented control, which must still fit the row. */
 export const At640 = meta.story({
-	args: { ...WithInstanceCatalog.input.args, itemTypes: [{ kind: "document" }] },
+	args: { itemTypes: [{ kind: "document" }] },
 	globals: { viewport: { value: "zoom200" } },
 	parameters: { chromatic: { viewports: [640] } },
 	play: async ({ canvas, userEvent }) => {
@@ -421,45 +340,6 @@ export const At640 = meta.story({
 			await expect(highlight?.height).toBeCloseTo(chosen.height, 0);
 			await expect(highlight?.width).toBeCloseTo(chosen.width, 0);
 		});
-	},
-});
-
-/** The library is a section of this page, so its failure must not take the tree down with it. */
-export const InstanceCatalogFailed = meta.story({
-	args: {
-		library: {
-			open: true,
-			onOpenChange: fn(),
-			state: {
-				status: "error",
-				pending: false,
-				// 5xx is the classifier's retryable branch; a bare Error renders no Retry button.
-				error: { status: 503, detail: "Catalog service unavailable" },
-				onRetry: fn(),
-			},
-		},
-	},
-	play: async ({ args, canvas, userEvent }) => {
-		// The workspace's own practices are still readable beside the failed library.
-		await expect(canvas.getByRole("link", { name: nameOf(longTextPractice) })).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
-		const state = args.library?.state;
-		await expect(state?.status === "error" && state.onRetry).toHaveBeenCalledOnce();
-	},
-});
-
-export const InstanceCatalogLoading = meta.story({
-	args: {
-		library: { open: true, onOpenChange: fn(), state: { status: "loading" } },
-	},
-	play: async ({ canvas }) => {
-		const library = within(canvas.getByRole("region", { name: "Instance catalog" }));
-		await expect(library.queryByRole("status")).not.toBeInTheDocument();
-		await expect(
-			canvas
-				.getByRole("region", { name: "Instance catalog" })
-				.querySelectorAll('[data-slot="skeleton"]').length,
-		).toBeGreaterThan(0);
 	},
 });
 
@@ -684,7 +564,6 @@ export const Empty = meta.story({
 	args: {
 		groups: [],
 		practices: [],
-		library: { open: false, onOpenChange: fn(), state: { status: "loading" } },
 	},
 	parameters: { chromatic: { viewports: [1440] } },
 });
@@ -872,19 +751,16 @@ export const Stopped = meta.story({
 	},
 });
 
-/** The upgrade stopped a practice with a script. The row says why, and its menu offers the way out. */
+/** The upgrade stopped a practice with a script. The row says why, and its menu cannot resume it. */
 export const StoppedByUpgrade = meta.story({
 	args: {
 		practices: stoppedPractices.map((practice) =>
 			practice.slug === longTextPractice.slug
-				? {
-						...withDefinition(practice, { script: practiceScript() }),
-						catalogOrigin: catalogOrigin(practice.slug, "UPDATE_WAITING"),
-					}
+				? withDefinition(practice, { script: practiceScript() })
 				: practice,
 		),
 	},
-	play: async ({ args, canvas, userEvent }) => {
+	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByText("Its script needs to become a workflow")).toBeVisible();
 		await expectNoPageOverflow();
 		await userEvent.click(
@@ -894,10 +770,6 @@ export const StoppedByUpgrade = meta.story({
 		await expect(menu.getByRole("menuitem", { name: "Resume practice" })).toHaveAttribute(
 			"aria-disabled",
 			"true",
-		);
-		await userEvent.click(menu.getByRole("menuitem", { name: "Reset to catalog" }));
-		await expect(args.onResetPractice).toHaveBeenCalledWith(
-			expect.objectContaining({ slug: mockPracticeLongText.slug }),
 		);
 	},
 });

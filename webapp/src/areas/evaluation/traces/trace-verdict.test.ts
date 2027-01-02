@@ -1,5 +1,6 @@
 import { assert, describe, expect, it } from "vitest";
 
+import { FeedbackDestinationSchema, ReviewStatusSchema } from "@/api/schemas.gen";
 import type { ItemEvent, ReviewLineage } from "@/api/types.gen";
 
 import { lineageRecords } from "./lineage-chain";
@@ -10,8 +11,9 @@ import {
 	STATE_FEEDBACK_ID,
 	STATE_RESULT_ID,
 } from "./lineage-state-fixtures";
+import { ASSESSED_NOTHING } from "./lineage-story";
 import type { TraceNode } from "./review-trace";
-import { traceVerdict, unreviewedVerdict } from "./trace-verdict";
+import { READY_FOR, traceVerdict, unreviewedVerdict } from "./trace-verdict";
 
 const REVIEW: TraceNode = { kind: "review" };
 const feedbackNode = (id: string): TraceNode => ({ kind: "feedback", id });
@@ -310,7 +312,7 @@ function event(overrides: Partial<ItemEvent>): ItemEvent {
 		id: "event-1",
 		itemId: "1",
 		itemVersion: "abc",
-		name: "pull_request.ready_for_review",
+		name: "ready_for_review",
 		occurredAt: new Date("2026-10-08T08:00:00Z"),
 		reason: null,
 		reviewId: null,
@@ -365,4 +367,16 @@ describe("unreviewedVerdict", () => {
 			"No review started on this work: the event waited too long and no review started.",
 		);
 	});
+});
+
+it("names every feedback destination in a ready verdict", () => {
+	expect(Object.keys(READY_FOR).sort()).toStrictEqual(
+		[...FeedbackDestinationSchema.examples].sort(),
+	);
+});
+
+it("names every review status when the trace has no checks", () => {
+	expect(Object.keys(ASSESSED_NOTHING).sort()).toStrictEqual(
+		[...ReviewStatusSchema.examples].sort(),
+	);
 });

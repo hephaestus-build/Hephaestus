@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.org
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLocks;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites.SourceGrant;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWrites;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.ProviderSync;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.ProviderSyncLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;

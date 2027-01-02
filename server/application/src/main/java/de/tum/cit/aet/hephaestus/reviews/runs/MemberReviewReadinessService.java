@@ -77,7 +77,7 @@ public class MemberReviewReadinessService {
      */
     private List<List<String>> reviewingPractices(long workspaceId) {
         return practices.inUse(workspaceId).stream()
-                .flatMap(practice -> practice.kind().descriptors(items.all()).stream()
+                .flatMap(practice -> items.reviewable(practice.kind().value()).stream()
                         .flatMap(descriptor -> gate.selectable(practice, descriptor).stream())
                         .filter(definition -> definition.about() != null)
                         .map(definition -> definition.reviewOn().events().stream()

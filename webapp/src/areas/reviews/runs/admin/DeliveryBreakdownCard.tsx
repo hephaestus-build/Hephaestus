@@ -6,7 +6,7 @@ import { cn } from "cn";
 import type { ReasonCount, ReviewOverviewFeedbackCounts } from "@/api/types.gen";
 import { InfoLines, InfoTip } from "@/components/patterns/content/InfoTip";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { statusToneClass } from "@/components/patterns/status/status-def";
+import { type BadgeVariant, statusToneClass } from "@/components/patterns/status/status-def";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InlineLink } from "@/components/ui/inline-link";
 import { DotSeparator } from "@/components/ui/separator";
@@ -22,6 +22,7 @@ import {
 } from "@/lib/small-counts";
 
 import { PROBLEM_THRESHOLDS } from "@/domain/reviews/review-attention-thresholds";
+import { percentText, shareOf } from "@/lib/numbers";
 import { CardTitleLink } from "./CardTitleLink";
 import {
 	type BreakdownRow,
@@ -30,13 +31,12 @@ import {
 	withheldByReason,
 } from "./delivery-breakdown";
 import { OVERVIEW_TYPE } from "./overview-type-scale";
-import { type AttentionTone, percentText, shareOf } from "./review-attention";
 import {
 	type AttentionGroup,
 	type AttentionRange,
 	type OutcomeScope,
 	scopeSearch,
-} from "./review-outcomes";
+} from "./review-list-target";
 import type { OverviewRegionState, ReviewCountState } from "./review-states";
 import { ReviewListLink } from "./ReviewListLink";
 
@@ -301,12 +301,14 @@ function BreakdownTableRow({ row, workspaceSlug }: { row: BreakdownRow; workspac
 	);
 }
 
+type RateTone = Extract<BadgeVariant, "secondary" | "destructive">;
+
 interface RateDef {
 	term: string;
 	/** For the loading and error states: "feedback that failed to deliver". */
 	what: string;
 	link: (count: number, of: number | undefined) => string;
-	tone: (share: number) => AttentionTone;
+	tone: (share: number) => RateTone;
 }
 
 const DELIVERY_FAILURE_RATE: RateDef = {
@@ -349,7 +351,7 @@ function RateLine({
 	}
 	const failed = exactCount(state.total);
 	const share = of === undefined || failed === undefined ? undefined : shareOf(failed, of);
-	const tone: AttentionTone = share === undefined ? "secondary" : rate.tone(share);
+	const tone: RateTone = share === undefined ? "secondary" : rate.tone(share);
 	return (
 		<div
 			data-tone={tone}

@@ -25,16 +25,17 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncExecutionH
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncPhase;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncProgress;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites.SourceGrant;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecentRepositoryReads;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecentSyncResult;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecentWindow;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReaders.ReaderListing;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReaders.ReadersRead;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncTarget;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncTargetTestBuilder;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncType;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.context.integrations.git.connections.GitRefusal;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitFetchFailures;
@@ -68,11 +69,11 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repo
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.collaborator.GitHubCollaboratorSyncService.ListedCollaborator;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.subissue.GitHubSubIssueSyncService;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.team.GitHubTeamSyncService;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncMetadata;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncTarget;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncType;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRunLostException;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWrites.SourceGrant;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWritesFixture;
+import de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider.SyncMetadata;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.resource.SyncSchedulerProperties.BackfillProperties;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.resource.SyncSchedulerProperties.FilterProperties;
@@ -947,7 +948,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
 
         service.syncSyncTarget(target);
 
-        var window = ArgumentCaptor.forClass(SyncTargetProvider.RecentWindow.class);
+        var window = ArgumentCaptor.forClass(RecentWindow.class);
         verify(syncTargetProvider).updateRecentWindow(eq(SYNC_TARGET_ID), eq(SyncCursorKind.ISSUE), window.capture());
         assertThat(window.getValue().resumeCursor()).isEqualTo("cursor-at-cap");
         assertThat(window.getValue().startedAt()).isEqualTo(REPOSITORY_READ_AT);
@@ -958,7 +959,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
     void shouldResumeAnOpenWindowAndKeepItsStartWhenThePassStopsAtTheCapAgain() {
         Instant opened = Instant.parse("2026-11-20T03:00:00Z");
         SyncTarget target = recentlySynced()
-                .pullRequestRecentWindow(new SyncTargetProvider.RecentWindow("cursor-1", opened))
+                .pullRequestRecentWindow(new RecentWindow("cursor-1", opened))
                 .build();
         when(pullRequestSyncService.syncForRepository(any(), any(), any(), any()))
                 .thenReturn(new RecentSyncResult(SyncResult.abortedError(10_000), "cursor-2"));
@@ -969,10 +970,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         verify(pullRequestSyncService, never()).rereadPullRequests(any(), any());
         verify(pullRequestCommitSyncService, never()).readCommits(any(), any(), any());
         verify(syncTargetProvider)
-                .updateRecentWindow(
-                        SYNC_TARGET_ID,
-                        SyncCursorKind.PULL_REQUEST,
-                        new SyncTargetProvider.RecentWindow("cursor-2", opened));
+                .updateRecentWindow(SYNC_TARGET_ID, SyncCursorKind.PULL_REQUEST, new RecentWindow("cursor-2", opened));
         verify(syncTargetProvider, never()).updateSyncTimestamp(eq(SYNC_TARGET_ID), eq(SyncType.PULL_REQUESTS), any());
     }
 
@@ -980,7 +978,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
     void shouldMoveTheWatermarkToTheWindowStartAndCloseTheWindowOnceItIsRead() {
         Instant opened = Instant.parse("2026-11-20T03:00:00Z");
         SyncTarget target = recentlySynced()
-                .issueRecentWindow(new SyncTargetProvider.RecentWindow("cursor-1", opened))
+                .issueRecentWindow(new RecentWindow("cursor-1", opened))
                 .build();
 
         service.syncSyncTarget(target);
@@ -995,7 +993,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
     void shouldCloseAnOpenWindowAndKeepTheWatermarkWhenAResumedPassFails() {
         Instant opened = Instant.parse("2026-11-20T03:00:00Z");
         SyncTarget target = recentlySynced()
-                .issueRecentWindow(new SyncTargetProvider.RecentWindow("cursor-github-refuses", opened))
+                .issueRecentWindow(new RecentWindow("cursor-github-refuses", opened))
                 .build();
         when(issueSyncService.syncForRepository(any(), any(), any(), any()))
                 .thenReturn(new RecentSyncResult(SyncResult.abortedError(0), null));
@@ -1011,7 +1009,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
     void shouldKeepAnOpenWindowWhenAResumedPassIsRateLimited() {
         Instant opened = Instant.parse("2026-11-20T03:00:00Z");
         SyncTarget target = recentlySynced()
-                .issueRecentWindow(new SyncTargetProvider.RecentWindow("cursor-1", opened))
+                .issueRecentWindow(new RecentWindow("cursor-1", opened))
                 .build();
         when(issueSyncService.syncForRepository(any(), any(), any(), any()))
                 .thenReturn(new RecentSyncResult(SyncResult.abortedRateLimit(40), null));

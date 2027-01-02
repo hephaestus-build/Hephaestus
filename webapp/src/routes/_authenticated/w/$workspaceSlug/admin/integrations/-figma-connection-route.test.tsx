@@ -10,6 +10,7 @@ import { server } from "@/mocks/server";
 import { authClient } from "@/runtime/auth/auth-client";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { dismissConfirmAccess } from "@/test/confirm-access";
+import { connectionsOf } from "@/test/connections";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 import { ok, serve, signInAgain } from "@/test/serve";
 
@@ -32,6 +33,8 @@ const RESEARCH = {
 };
 
 beforeAll(async () => loadRouteCode(OVERVIEW_PAGE), ROUTE_RENDER_WAIT.timeout);
+
+const noContent = () => new HttpResponse(null, { status: 204 });
 
 const offered = {
 	kind: "FIGMA",
@@ -228,7 +231,7 @@ describe("the Figma connection of a workspace", () => {
 		level.getByRole("button", { name: "Remove… Folder 104829371" });
 		level.getByText("Only members with confirmed Figma access");
 		await level.findByText("Hephaestus can read these files.");
-		expect(placesOf(dialog)).toStrictEqual(["reads", "writes", "access", "end"]);
+		expect(placesOf(dialog)).toStrictEqual(["reads", "writes", "access", "pause", "end"]);
 		// The id that Hephaestus gave the selection is not a name.
 		expect(level.queryByText(new RegExp(PAYMENT.id, "u"))).toBeNull();
 	});
@@ -311,17 +314,47 @@ describe("the Figma connection of a workspace", () => {
 
 		await level.findByText("Figma no longer accepts this token", undefined, ROUTE_RENDER_WAIT);
 		await level.findByText("Reviews wait until the connection syncs again.");
-		expect(placesOf(dialog)).toStrictEqual(["access", "reads", "writes", "end"]);
+		expect(placesOf(dialog)).toStrictEqual(["access", "reads", "writes", "pause", "end"]);
 		level.getByRole("button", { name: "Reconnect Figma" });
 	});
 
-	it("offers only the way out while the Figma app is unavailable, and asks for no files", async () => {
+	it("pauses the connection, says since when and by whom, and resumes it", async () => {
+		serveFigma(connected);
+		const connection = connectionsOf([connected])[0];
+		const list = serve("get", "*/workspaces/:workspaceSlug/connections", ok([connection]));
+		const pauses = serve("put", "*/workspaces/:workspaceSlug/connections/7/pause", () => {
+			list.answer = ok([
+				{
+					...connection,
+					pause: { since: "2026-11-10T14:05:00Z", by: "Ada Lovelace" },
+				},
+			]);
+			return noContent();
+		});
+		const resumes = serve("delete", "*/workspaces/:workspaceSlug/connections/7/pause", noContent);
+		const { level } = await openLevel(CONNECTION_PAGE);
+
+		await userEvent.click(
+			await level.findByRole("button", { name: "Pause Figma" }, ROUTE_RENDER_WAIT),
+		);
+		const resume = await level.findByRole("button", { name: "Resume Figma" });
+		level.getByText(/by Ada Lovelace/u);
+		expect(pauses.requests).toHaveLength(1);
+
+		list.answer = ok([connection]);
+		await userEvent.click(resume);
+		await level.findByRole("button", { name: "Pause Figma" });
+		expect(level.queryByText(/by Ada Lovelace/u)).toBeNull();
+		expect(resumes.requests).toHaveLength(1);
+	});
+
+	it("offers only the pause and the way out while the Figma app is unavailable, and asks for no files", async () => {
 		const { requests } = serveFigma({ ...connected, noActionReason: "APP_UNAVAILABLE" });
 		const { dialog, level } = await openLevel(CONNECTION_PAGE);
 
 		await level.findByText("The Figma app is unavailable", undefined, ROUTE_RENDER_WAIT);
 		await level.findByRole("button", { name: "Disconnect Figma…" });
-		expect(placesOf(dialog)).toStrictEqual(["end"]);
+		expect(placesOf(dialog)).toStrictEqual(["pause", "end"]);
 		expect(level.queryByRole("button", { name: /reconnect|include/iu })).toBeNull();
 		expect(requests).toStrictEqual([]);
 	});

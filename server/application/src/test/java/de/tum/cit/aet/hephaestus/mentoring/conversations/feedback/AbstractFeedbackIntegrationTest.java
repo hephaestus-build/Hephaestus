@@ -8,8 +8,8 @@ import static org.mockito.Mockito.doReturn;
 import de.tum.cit.aet.hephaestus.accounts.identities.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.ai.models.spi.ModelKind;
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.Evidence;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
@@ -295,7 +295,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
             fixtureRows.update(
                     "INSERT INTO"
                             + " practice(id,workspace_id,slug,kind,current_version_id,feedback_mode)"
-                            + " VALUES (?, ?, ?, 'change', ?, 'AUTOMATIC')",
+                            + " VALUES (?, ?, ?, 'pull_request', ?, 'AUTOMATIC')",
                     practiceId,
                     workspace.getId(),
                     "test-" + practiceId,

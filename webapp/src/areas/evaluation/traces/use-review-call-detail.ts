@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { z } from "zod";
 
-import { getEvaluationTraceCallOptions, getStepOptions } from "@/api/@tanstack/react-query.gen";
-import type { ReviewCall, ReviewCallDetail } from "@/api/types.gen";
+import { getEvaluationTraceCallOptions } from "@/api/@tanstack/react-query.gen";
+import type { ReviewCall, ReviewCallDetail, RunDetail } from "@/api/types.gen";
 import type { PanelState } from "@/lib/panel-state";
 import { useEvidenceRead } from "@/runtime/tanstack-query/use-evidence-read";
 
@@ -21,28 +21,24 @@ export function useReviewCallDetail(
 	});
 	const call = query.status === "ready" && query.data.id === callId ? query.data : undefined;
 	const link = call?.contentState === "KEPT" ? stepLink.safeParse(call.answer).data : undefined;
-	const step = useEvidenceRead({
-		...getStepOptions({
-			path: { workspaceSlug, run: link?.run ?? "", path: link?.detailId ?? "" },
-		}),
-		enabled: link !== undefined,
-		refetchInterval: 15_000,
-	});
-	let state: PanelState<{ call: ReviewCallDetail; record?: string | null }>;
-	if (query.status !== "ready") {
-		state = query;
-	} else if (call === undefined) {
-		state = { status: "loading" };
-	} else if (link === undefined) {
-		state = { status: "ready", call };
-	} else if (step.status === "ready") {
-		state = {
-			status: "ready",
-			call,
-			record: step.data.state === "available" ? step.data.value : null,
-		};
-	} else {
-		state = step;
+	function withStep(step: PanelState<{ data: RunDetail }>) {
+		let state: PanelState<{ call: ReviewCallDetail; record?: string | null }>;
+		if (query.status !== "ready") {
+			state = query;
+		} else if (call === undefined) {
+			state = { status: "loading" };
+		} else if (link === undefined) {
+			state = { status: "ready", call };
+		} else if (step.status === "ready") {
+			state = {
+				status: "ready",
+				call,
+				record: step.data.state === "available" ? step.data.value : null,
+			};
+		} else {
+			state = step;
+		}
+		return { selected: callId, onSelect: select, state };
 	}
-	return { selected: callId, onSelect: select, state };
+	return { link, withStep, onSelect: select };
 }

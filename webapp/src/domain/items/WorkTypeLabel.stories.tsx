@@ -22,7 +22,7 @@ export const NativeAndSharedLabels = meta.story({
 				<WorkTypeLabel itemKind="gitlab.merge_request" />
 			</WorkOptionsContext>
 			<WorkOptionsContext value={kinds.filter((option) => option.provider !== "QUILLROOM")}>
-				<WorkTypeLabel itemKind="change" />
+				<WorkTypeLabel itemKind="pull_request" />
 				<WorkTypeLabel itemKind="slack.thread" label="Threads" />
 			</WorkOptionsContext>
 		</div>
@@ -40,17 +40,11 @@ export const NativeAndSharedLabels = meta.story({
 });
 
 const proposal = {
-	key: "writing.proposal",
 	statuses: [],
 	provider: "WRITING",
 	kind: "docs.proposal",
 	name: { one: "proposal", many: "proposals" },
-	group: "Documents",
-	part: { one: "section", many: "sections" },
-	roles: [],
 	events: [],
-	peopleRoles: [],
-	onWork: [],
 } satisfies WorkOption;
 
 export const NamedByTheSource = meta.story({

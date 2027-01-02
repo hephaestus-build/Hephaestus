@@ -153,7 +153,7 @@ class AccountExportFenceDatabaseTest {
         for (UUID version : versions) {
             long work = Objects.requireNonNull(owner.queryForObject(
                     "INSERT INTO captured_work (id, workspace_id, kind, source_key, created_at)"
-                            + " SELECT COALESCE(max(id), 0) + 1, 979410, 'design.board', gen_random_uuid(), now()"
+                            + " SELECT COALESCE(max(id), 0) + 1, 979410, 'figma.board', gen_random_uuid(), now()"
                             + " FROM captured_work RETURNING id",
                     Long.class));
             owner.update(

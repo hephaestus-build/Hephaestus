@@ -42,6 +42,7 @@ export const PROBLEM_TYPE_SLUGS = [
 	"csrf-token-rejected",
 	"journal-pending",
 	"learning-entry-in-use",
+	"learning-key-in-use",
 	"pairing-unavailable",
 	"passkey-required",
 	"step-up-required",
@@ -86,6 +87,12 @@ const stepUpChallengeSchema = z.object({
 });
 
 export type StepUpChallenge = z.infer<typeof stepUpChallengeSchema>;
+
+/** What a screen hands to the question for a recent sign-in, while `challenge` is set. */
+export interface StepUpRequest {
+	challenge: StepUpChallenge | undefined;
+	onClose: () => void;
+}
 
 /** The challenge a refusal carries, or `undefined` when the refusal is any other kind. */
 export function stepUpChallengeOf(err: unknown): StepUpChallenge | undefined {

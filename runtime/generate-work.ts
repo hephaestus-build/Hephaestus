@@ -5,7 +5,12 @@ import { readSchemas, readResults } from "./src/reviews/workflows/contract/work.
 writeFileSync(
 	new URL("../server/application/src/main/resources/contracts/work-reads.json", import.meta.url),
 	`${JSON.stringify(
-		{ inputs: readSchemas, page: readResults.find, open: readResults.open },
+		{
+			inputs: readSchemas,
+			page: readResults.find,
+			open: readResults.open,
+			history: readResults.history,
+		},
 		null,
 		"\t",
 	)}\n`,

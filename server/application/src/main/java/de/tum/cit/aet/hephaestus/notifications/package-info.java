@@ -12,7 +12,7 @@
             "accounts::event",
             "accounts::identity",
             "accounts::people",
-            "context::action",
+            "context::actions",
             "context::connection",
             "context::contract",
             "context::spi",

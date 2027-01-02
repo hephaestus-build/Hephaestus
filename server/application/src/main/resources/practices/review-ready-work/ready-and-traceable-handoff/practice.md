@@ -1,7 +1,7 @@
 ---
 format: hephaestus.practice/1
 name: Make the change’s status clear and link its issue
-kind: change
+kind: pull_request
 group: review-ready-work
 reviewOn:
   events:

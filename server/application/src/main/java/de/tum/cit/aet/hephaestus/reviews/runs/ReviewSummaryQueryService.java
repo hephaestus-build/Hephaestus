@@ -54,6 +54,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Transactional(readOnly = true)
 public class ReviewSummaryQueryService {
     private final ReviewRepository reviews;
+    private final ReviewQueries history;
     private final RunModelNames modelNames;
     private final SavedTrialInputs saved;
     private final WorkReadAccess access;
@@ -102,7 +103,7 @@ public class ReviewSummaryQueryService {
         snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
         snapshot.setTimeout(PageReadSnapshot.TIMEOUT_SECONDS);
         var found = Objects.requireNonNull(snapshot.execute(ignored -> {
-            var selected = reviews.search(workspaceId, filter, page);
+            var selected = history.search(workspaceId, filter, page);
             var summaries = summaries(workspaceId, selected.getContent());
             return selected.map(
                     review -> new Uncounted(review.getId(), Objects.requireNonNull(summaries.get(review.getId()))));
@@ -114,7 +115,7 @@ public class ReviewSummaryQueryService {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
     public long count(long workspaceId, ReviewFilterParams filter) {
-        return reviews.countMatching(workspaceId, filter);
+        return history.countMatching(workspaceId, filter);
     }
 
     /** The caller admitted the review on the reader's own practice page. */

@@ -84,7 +84,7 @@ void test("a binding checks the literal inputs, roles and reads against the curr
 	const declarations = {
 		inputs: ["work"],
 		roles: ["judge"],
-		kinds: ["change"],
+		kinds: ["pull_request"],
 		partTypes: ["comment"],
 		relations: ["issues"],
 	};
@@ -95,13 +95,13 @@ void test("a binding checks the literal inputs, roles and reads against the curr
 	const added = {
 		...declarations,
 		partTypes: ["comment", "ci_job"],
-		kinds: ["change", "book"],
+		kinds: ["pull_request", "book"],
 		relations: ["issues", "chapters"],
 	};
 	const source = `${read}; kit.find({kind:"book",filter:""}); kit.follow({item,partType:"comment",relation:"chapters"})`;
 	assert.equal(bind(source, added).nodes.length, 3);
 	assert.throws(() => bind(source), /ci_job.*comment/u);
-	assert.throws(() => bind('kit.find({kind:"book",filter:""})'), /book.*change/u);
+	assert.throws(() => bind('kit.find({kind:"book",filter:""})'), /book.*pull_request/u);
 	assert.throws(() => bind('kit.follow({item,partType,relation:"chapters"})'), /chapters.*issues/u);
 	assert.throws(() => bind(read, { ...added, roles: [] }), /check.ts:1: .*judge/u);
 	assert.throws(() => bind(read, { ...added, inputs: [] }), /check.ts:1: .*work/u);

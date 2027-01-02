@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.learning.practice.Practice;
-import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.PracticeModelTestFixtures;
@@ -178,7 +177,7 @@ public final class SlackThreadTestSupport {
         return versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 slugPrefix + "-" + UUID.randomUUID(),
-                PracticeKind.of(ThreadEvents.THREAD),
+                PracticeKinds.of(ThreadEvents.THREAD),
                 definition,
                 null,
                 0,

@@ -1,19 +1,15 @@
 import { createFileRoute, Link, retainSearchParams } from "@tanstack/react-router";
-import { useInstanceBudget } from "@/areas/ai/budgets/hooks/use-instance-budget";
-import { InstallationBudget } from "@/areas/ai/usage/admin/InstallationBudget";
-import { MonthNavigator } from "@/areas/ai/usage/admin/MonthNavigator";
-import {
-	monthOf,
-	USAGE_SEARCH_PARAMS,
-	usageSearchSchema,
-} from "@/areas/ai/usage/admin/usage-search";
-import { canStepForwardFrom, isCurrentMonthUtc } from "@/areas/ai/usage/admin/usage-utils";
-import { useInstanceUsage } from "@/areas/ai/usage/hooks/use-instance-usage";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { InstallationBudget } from "@/modules/ai/budgets/InstallationBudget";
+import { useInstanceBudget } from "@/modules/ai/budgets/use-instance-budget";
+import { useInstanceUsage } from "@/modules/ai/budgets/use-instance-usage";
+import { MonthNavigator } from "@/modules/ai/usage/MonthNavigator";
+import { monthOf, USAGE_SEARCH_PARAMS, usageSearchSchema } from "@/modules/ai/usage/usage-search";
+import { canStepForwardFrom, isCurrentMonthUtc } from "@/modules/ai/usage/usage-utils";
 import { instanceAdminHead } from "@/modules/platform/navigation/shared/page-title";
 
 export const Route = createFileRoute("/_authenticated/admin/usage")({

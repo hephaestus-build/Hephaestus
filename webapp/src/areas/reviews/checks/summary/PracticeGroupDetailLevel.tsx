@@ -4,17 +4,12 @@ import { Fragment, type ReactNode, useState } from "react";
 import { cn } from "cn";
 
 import type { GroupRef, PracticeGroupStanding, PracticeStanding } from "@/api/types.gen";
+import { PracticeTable, StandingCell } from "@/areas/reviews/checks/summary/PracticeTable";
 import {
 	DEFAULT_PRACTICE_GROUP_SORT,
 	sortByStanding,
 } from "@/areas/reviews/vocabulary/practice-group-list-order";
 import { isSettledStanding } from "@/areas/reviews/vocabulary/practice-group-standing-defs";
-import {
-	PracticeTable,
-	PracticeTableRow,
-	StandingCell,
-	SubjectCell,
-} from "@/areas/reviews/vocabulary/PracticeTable";
 import { countPracticeStandings } from "@/areas/reviews/vocabulary/standing-counts";
 import { StandingBadge, TrendNote } from "@/areas/reviews/vocabulary/StandingBadge";
 import { StandingBasisNote } from "@/areas/reviews/vocabulary/StandingBasisNote";
@@ -23,6 +18,7 @@ import { InfoTip } from "@/components/patterns/content/InfoTip";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import { Section } from "@/components/patterns/page/Section";
+import { PracticeTableRow, SubjectCell } from "@/components/patterns/results/RecordRow";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { DrawerBody } from "@/components/ui/drawer";
 import { Separator } from "@/components/ui/separator";

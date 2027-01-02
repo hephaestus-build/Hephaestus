@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.context.integrations.github.connections.client
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration.Operation;
@@ -53,11 +54,13 @@ class GitHubTransport implements ProviderTransport {
             URI origin,
             String team,
             ConnectionVersion version,
-            Optional<CredentialBundle> credential) {
+            Optional<CredentialBundle> credential,
+            ConnectionPurpose purpose) {
         var access = calls.ofWorkspace(
                 receiver.workspaceId(),
                 new ConnectionFencingToken(
-                        receiver.connectionId(), IntegrationKind.GITHUB, version.lifecycle(), version.credential()));
+                        receiver.connectionId(), IntegrationKind.GITHUB, version.lifecycle(), version.credential()),
+                purpose);
         var account = credential.orElse(null) instanceof CredentialBundle.BearerToken
                 ? access.read(TIMEOUT, Account.class, "/user").getBody()
                 : access.read(TIMEOUT, Account.class, "/users/{login}", installations.appLogin())

@@ -128,7 +128,7 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                         "item_id",
                         item,
                         "name",
-                        change + ".opened",
+                        "opened",
                         "found_by",
                         "SYNC",
                         "item_version",

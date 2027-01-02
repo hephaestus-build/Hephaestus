@@ -16,22 +16,16 @@ import org.springframework.transaction.annotation.Transactional;
 interface GitHubStoredSourceRepository extends StoredSourceRows {
     @WorkspaceAgnostic("The caller found the ids through items of its own workspace")
     @NativeQuery("""
-        SELECT w.id, 'github.issue' AS kind, w.repository_id, CAST(NULL AS bigint) AS change_id, w.number, w.title,
+        SELECT w.id, 'github.issue' AS kind, w.repository_id, w.number, w.title,
             w.html_url AS url, false AS draft, w.deleted_at IS NOT NULL AS deleted, false AS hidden,
             w.authored_text_erased AS erased, w.created_at, w.updated_at, CAST(NULL AS timestamptz) AS merged_at,
             CAST(NULL AS text) AS revision
         FROM github.issue w WHERE w.id IN (:ids)
         UNION ALL
-        SELECT w.id, 'github.pull_request', w.repository_id, NULL, w.number, w.title, w.html_url,
-            coalesce(w.draft, false), w.deleted_at IS NOT NULL, false, w.authored_text_erased, w.created_at,
+        SELECT w.id, 'github.pull_request', w.repository_id, w.number, w.title, w.html_url,
+            w.draft, w.deleted_at IS NOT NULL, false, w.authored_text_erased, w.created_at,
             w.updated_at, w.merged_at, w.head_sha
         FROM github.pull_request w WHERE w.id IN (:ids)
-        UNION ALL
-        SELECT review.id, 'github.pull_request_review', w.repository_id, w.id, w.number, w.title, review.html_url, false,
-            w.deleted_at IS NOT NULL, false, w.authored_text_erased OR review.authored_text_erased,
-            review.submitted_at, NULL, w.merged_at, review.commit_id
-        FROM github.review review JOIN github.pull_request w ON w.id = review.pull_request_id
-        WHERE review.id IN (:ids)
         """)
     @Override
     List<Row> findSources(Collection<Long> ids);

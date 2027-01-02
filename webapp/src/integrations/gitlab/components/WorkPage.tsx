@@ -63,7 +63,9 @@ function nativeState({ work }: GitLabDetail, reference: ItemParts["reference"]) 
 		return suppliedState(reference);
 	}
 	if (work.type === "PULL_REQUEST") {
-		return work.isDraft && work.state === "OPEN" ? mergeRequest.DRAFT : mergeRequest[work.state];
+		return work.isDraft === true && work.state === "OPEN"
+			? mergeRequest.DRAFT
+			: mergeRequest[work.state];
 	}
 	return adapter.state(reference.kind, work.state) ?? suppliedState(reference);
 }

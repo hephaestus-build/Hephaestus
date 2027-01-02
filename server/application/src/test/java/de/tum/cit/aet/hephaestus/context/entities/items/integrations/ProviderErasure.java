@@ -21,14 +21,14 @@ public record ProviderErasure(OwnedStores stores, DataOwner.Frozen frozen) {
         var scope = new PersonScope(null, List.of(), List.of(person));
         var selected = new HashMap<String, PersonDataSelection>();
         for (String name : stores.stores().keySet()) {
-            var rows = (DataOwner.Selected) stores.find(new DataOwner.Rows(name, scope));
+            var rows = Objects.requireNonNull(stores.steps().get(name)).select(scope);
             // Access listings use provider identities. This request names local users only.
             int expected = switch (name) {
                 case "github.repository_access", "gitlab.project_access" -> 0;
                 default -> 1;
             };
-            assertThat(rows.selection().rows()).as(name).hasSize(expected);
-            selected.put(name, rows.selection());
+            assertThat(rows.rows()).as(name).hasSize(expected);
+            selected.put(name, rows);
         }
         return new ProviderErasure(stores, new DataOwner.Frozen(scope, selected));
     }
@@ -56,15 +56,15 @@ public record ProviderErasure(OwnedStores stores, DataOwner.Frozen frozen) {
                 .toList()) {
             var selected = Objects.requireNonNull(frozen.selections().get(name));
             if (selected.rows().isEmpty()) continue;
-            var done = stores.erase(new DataOwner.EraseRows(name, selected, frozen.scope()));
-            assertThat(done).as(name).isEqualTo(new DataOwner.Done(1));
+            var done = Objects.requireNonNull(stores.steps().get(name)).erase(selected, frozen.scope());
+            assertThat(done).as(name).isEqualTo(1L);
         }
     }
 
     public void assertGone() {
         for (String name : stores.stores().keySet()) {
-            var left = (DataOwner.Selected) stores.find(new DataOwner.Left(name, frozen.scope()));
-            assertThat(left.selection().rows()).as(name).isEmpty();
+            var left = Objects.requireNonNull(stores.steps().get(name)).left(frozen.scope());
+            assertThat(left.rows()).as(name).isEmpty();
         }
     }
 }

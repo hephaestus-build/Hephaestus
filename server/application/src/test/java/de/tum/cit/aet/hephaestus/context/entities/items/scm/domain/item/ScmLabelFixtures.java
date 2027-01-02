@@ -3,17 +3,12 @@ package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
-import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.GitHubManifest;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabManifest;
-import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabMergeRequestDescriptor;
-import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabProjectDescriptor;
-import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabWorkItemDescriptor;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -45,18 +40,6 @@ public final class ScmLabelFixtures {
             when(index.find(ref.workspaceId(), ref.itemId()))
                     .thenReturn(Optional.of(new ItemIndexService.IndexedItem(ref, false)));
         }
-        return new ScmItemAccess(
-                index, mock(ScmItemRows.class), selections, mock(StoredWorkReader.class), manifests(), descriptors());
-    }
-
-    public static ItemDescriptorRegistry descriptors() {
-        return new ItemDescriptorRegistry(List.of(
-                new GitLabProjectDescriptor(),
-                new GitLabMergeRequestDescriptor(),
-                new GitLabWorkItemDescriptor(),
-                new RepositoryItemDescriptor(),
-                new IssueItemDescriptor(),
-                new PullRequestItemDescriptor(),
-                new PullRequestReviewItemDescriptor()));
+        return new ScmItemAccess(index, mock(ScmItemRows.class), selections, mock(StoredWorkReader.class), manifests());
     }
 }

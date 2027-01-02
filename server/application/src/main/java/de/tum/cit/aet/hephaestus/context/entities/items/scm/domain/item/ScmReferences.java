@@ -148,7 +148,7 @@ public class ScmReferences {
                     Long.toString(id),
                     kind.value(),
                     source.origin(),
-                    words.noun(source.kind(), kind),
+                    words.noun(kind),
                     null,
                     path.substring(path.lastIndexOf('/') + 1),
                     path,
@@ -166,11 +166,11 @@ public class ScmReferences {
                 int number,
                 @Nullable String title,
                 @Nullable String url,
-                boolean draft,
+                @Nullable Boolean draft,
                 ProviderReference repository) {
             var source = source(serverId, repository);
             if (source == null || number <= 0) return ProviderReference.UNAVAILABLE;
-            var noun = words.noun(source.kind(), kind);
+            var noun = words.noun(kind);
             var label = source.manifest().nativeNumber(kind, number);
             var place = repository instanceof Visible visible
                             && visible.origin().equals(source.origin())
@@ -181,22 +181,16 @@ public class ScmReferences {
                                                     : ScmItemEvents.REPOSITORY.value())
                     ? visible.asPlace()
                     : ProviderReference.UNAVAILABLE;
-            boolean review = kind.equals(ScmItemEvents.PULL_REQUEST_REVIEW);
-            var parent = review ? ScmItemEvents.PULL_REQUEST : kind;
             String address = null;
             if (place instanceof ProviderReference.VisiblePlace location
                     && url != null
                     && !url.contains("?")
-                    && (!url.contains("#")
-                            || (review
-                                    && source.manifest()
-                                            .addresses()
-                                            .isReviewAnchor(url.substring(url.indexOf('#') + 1))))
+                    && !url.contains("#")
                     && ReviewedWorkUrls.page(url)
                             .filter(page -> page.origin().equals(source.server()))
                             .flatMap(source.manifest().addresses().workAddress())
                             .filter(found -> found.repositoryName().equals(location.path())
-                                    && found.kind().equals(parent)
+                                    && found.kind().equals(kind)
                                     && found.number() == number)
                             .isPresent()) address = url;
             return new Visible(
@@ -211,7 +205,7 @@ public class ScmReferences {
                     address,
                     null,
                     null,
-                    draft ? List.of(new Fact("DRAFT", "Draft")) : null,
+                    Boolean.TRUE.equals(draft) ? List.of(new Fact("DRAFT", "Draft")) : null,
                     place);
         }
 

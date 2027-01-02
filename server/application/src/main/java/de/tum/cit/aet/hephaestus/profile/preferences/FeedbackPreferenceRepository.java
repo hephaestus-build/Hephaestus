@@ -18,4 +18,8 @@ public interface FeedbackPreferenceRepository extends JpaRepository<FeedbackPref
             FROM public.feedback_preferences_on_item(:workspaceId, :itemId) f
             """)
     List<FeedbackPreferenceOnItem> onItem(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
+
+    /** One change of a person's profile at a time. The key covers the preferences and the note. */
+    @NativeQuery("SELECT count(pg_advisory_xact_lock(hashtextextended('profile:' || CAST(:accountId AS text), 0)))")
+    long lockOwner(@Param("accountId") long accountId);
 }

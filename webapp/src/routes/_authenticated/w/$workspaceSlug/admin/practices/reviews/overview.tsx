@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
+import { useModelBindings } from "@/modules/ai/models/assignments/use-model-bindings";
 
 import { listPracticesOptions } from "@/api/@tanstack/react-query.gen";
-import { useReviewReadiness } from "@/areas/learning/hooks/use-review-readiness";
+import { DeliveryOverview } from "@/app/reviews/DeliveryOverview";
 import {
 	usePracticeReviewOverview,
 	usePracticeReviewQueue,
@@ -10,7 +11,6 @@ import {
 	usePreviousReviewPeriod,
 	useSettleWhenReviewsFinish,
 } from "@/areas/reviews/hooks/use-practice-review-overview";
-import { DeliveryOverview } from "@/areas/reviews/runs/admin/DeliveryOverview";
 import { PracticeReviewOverviewPage } from "@/areas/reviews/runs/admin/PracticeReviewOverviewPage";
 import { rangeToRestore, rememberRange } from "@/areas/reviews/runs/admin/remembered-range";
 import { practiceReviewsHead } from "@/areas/reviews/runs/admin/review-levels";
@@ -23,6 +23,7 @@ import { reviewReadinessTone } from "@/domain/reviews/review-readiness";
 import { ReviewReadinessBanner } from "@/domain/reviews/ReviewReadinessBanner";
 import { useNow } from "@/lib/hooks/use-now";
 import { useSearchState } from "@/lib/search-params";
+import { useReviewReadiness } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/-use-review-readiness";
 
 export const Route = createFileRoute(
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/overview",
@@ -63,7 +64,7 @@ function PracticeReviewOverviewRoute() {
 	const timing = usePracticeReviewTiming(workspaceSlug, from, overview);
 	const queue = usePracticeReviewQueue(workspaceSlug, overview);
 	useSettleWhenReviewsFinish(workspaceSlug, overview);
-	const readiness = useReviewReadiness(workspaceSlug);
+	const readiness = useReviewReadiness(workspaceSlug, useModelBindings(workspaceSlug));
 	const practices = useQuery(listPracticesOptions({ path: { workspaceSlug } })).data;
 	// Stated only while reviews are not known to run: a working workspace is not told so on every visit.
 	const stopped =

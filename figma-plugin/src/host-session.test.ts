@@ -1721,7 +1721,7 @@ const submitted = {
 };
 const draft = {
 	requestKey: versionId,
-	kind: "design.board",
+	kind: "figma.board",
 	normalizer: "n/1",
 	document: "e30=",
 	sourceKey: boardKey,
@@ -1821,7 +1821,7 @@ await test("board history checks reference availability, identity and the shallo
 	const visible = {
 		availability: "AVAILABLE",
 		id: "17",
-		kind: "design.board",
+		kind: "figma.board",
 		origin: { provider: "FIGMA", sourceKey: "submission:FIGMA", name: "Figma" },
 		noun: { one: "board", many: "boards" },
 	};

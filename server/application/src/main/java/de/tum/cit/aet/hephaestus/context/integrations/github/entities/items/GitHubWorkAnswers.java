@@ -51,8 +51,7 @@ final class GitHubWorkAnswers {
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             int number,
 
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
-            boolean draft,
+            @Nullable Boolean draft,
 
             @NonNull List<GitHubWorkLabelDTO> labels,
 

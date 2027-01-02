@@ -13,7 +13,8 @@ public interface ItemOrigins {
 
     /** Names and source facts for items that the caller has already admitted. */
     interface References {
-        Name name(String tool, String kind);
+        /** What the tool calls this kind of item. */
+        Name name(String kind);
 
         /** Empty unless exactly one tool accepts submissions of this kind. */
         Optional<Submission> submission(String kind);

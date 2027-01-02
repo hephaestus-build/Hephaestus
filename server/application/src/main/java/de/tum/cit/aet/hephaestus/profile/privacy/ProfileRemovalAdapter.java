@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredRecordDeletions;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.profile.Profiles;
-import de.tum.cit.aet.hephaestus.profile.goals.LearningGoalRepository;
 import de.tum.cit.aet.hephaestus.profile.preferences.FeedbackPreferenceRepository;
 import de.tum.cit.aet.hephaestus.profile.reflections.OwnNoteRepository;
 import java.util.List;
@@ -24,14 +23,13 @@ import org.springframework.transaction.annotation.Transactional;
 @NamedInterface(name = "privacy", propagate = false)
 @ConditionalOnServerRole
 @OwnerScope.StoredOwnerOperation
-@ErasesColumns({"learning_goal.account_id", "feedback_preference.account_id", "own_note.account_id"})
+@ErasesColumns({"feedback_preference.account_id", "own_note.account_id"})
 @RequiredArgsConstructor
 @Transactional
 public class ProfileRemovalAdapter implements RestoredRecordDeletions {
     private static final String RECORD = "recordId";
     private static final String JOINED = "joinedIds";
 
-    private final LearningGoalRepository goals;
     private final FeedbackPreferenceRepository preferences;
     private final OwnNoteRepository notes;
     private final OwnerScope owners;
@@ -64,8 +62,7 @@ public class ProfileRemovalAdapter implements RestoredRecordDeletions {
     /** Clears the profile in the transaction that ends the account. */
     public void eraseAccount(long accountId) {
         owners.ofJob(accountId);
-        goals.lockOwner(accountId);
-        goals.deleteAll(goals.findByAccountIdOrderByCreatedAtAscIdAsc(accountId));
+        preferences.lockOwner(accountId);
         preferences.deleteAll(preferences.findByAccountIdOrderById(accountId));
         notes.findByAccountId(accountId).ifPresent(notes::delete);
     }
@@ -74,10 +71,7 @@ public class ProfileRemovalAdapter implements RestoredRecordDeletions {
     @Override
     public void deleteAgain(long accountId, Set<UUID> recordIds) {
         owners.ofJob(accountId);
-        goals.lockOwner(accountId);
-        goals.deleteAll(goals.findByAccountIdOrderByCreatedAtAscIdAsc(accountId).stream()
-                .filter(one -> recordIds.contains(one.getId()))
-                .toList());
+        preferences.lockOwner(accountId);
         preferences.deleteAll(preferences.findByAccountIdOrderById(accountId).stream()
                 .filter(one -> recordIds.contains(one.getId()))
                 .toList());

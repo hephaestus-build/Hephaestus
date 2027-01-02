@@ -80,7 +80,7 @@ export type WorldItemKind =
 	| "github.issue"
 	| "slack.thread"
 	| "outline.document"
-	| "design.board";
+	| "figma.board";
 
 export type WorldLinkKind = "CLOSES" | "MENTIONS" | "DISCUSSED_IN" | "DESCRIBED_IN" | "PLANNED_ON";
 

@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.queries.ItemRefDTO;
-import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
@@ -17,6 +16,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckView;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.testconfig.PracticeKinds;
 import java.time.Instant;
 import java.util.UUID;
 import tools.jackson.databind.json.JsonMapper;
@@ -45,8 +45,7 @@ public final class ReviewTestData {
                 "v6:" + "a".repeat(64),
                 practiceId + 1000,
                 new JsonMapper().valueToTree(definition));
-        return new PracticeFacts(
-                workspaceId, practiceId, slug, new PracticeKind(kind.common()), 0, null, version, false, null);
+        return new PracticeFacts(workspaceId, practiceId, slug, PracticeKinds.of(kind), 0, null, version, false, null);
     }
 
     /** The same practice after an admin stopped it. */

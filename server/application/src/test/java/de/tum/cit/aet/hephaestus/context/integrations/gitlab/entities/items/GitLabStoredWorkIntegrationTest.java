@@ -102,8 +102,6 @@ class GitLabStoredWorkIntegrationTest extends GitLabTablesIntegrationTest {
         assertThat(stored.reviewsOf(change.getId()))
                 .extracting(StoredReview::id, StoredReview::state)
                 .containsExactly(tuple(approval.getId(), StoredReview.State.APPROVED));
-        assertThat(stored.review(approval.getId())).isEmpty();
-        assertThat(stored.review(theirs.getId())).isEmpty();
     }
 
     /** GitLab keeps the request on the reviewer. The review of the change must still see that somebody asked for changes. */

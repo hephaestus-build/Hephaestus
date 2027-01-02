@@ -9,11 +9,11 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencin
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLocks.RepositorySourceLocks;
 import de.tum.cit.aet.hephaestus.context.connections.contract.RepositorySources;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.group.Group;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.group.GroupRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.group.WorkspaceGroupRepository;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRunFence;
+import de.tum.cit.aet.hephaestus.context.sync.scm.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceRoots;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;

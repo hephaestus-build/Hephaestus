@@ -1,12 +1,12 @@
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { exampleReview } from "@/app/live-review-example";
 import { Button } from "@/components/ui/button";
 import { withWidePage } from "@/stories/decorators";
 import { expectNoOverflowingElement } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 import { deferred } from "@/test/async";
 import type { Selection } from "./live-review";
-import { exampleReview } from "./live-review-fixtures";
 import { LiveReview, type LiveReviewState } from "./LiveReview";
 import { questionFormLoader } from "./question-form-loader";
 

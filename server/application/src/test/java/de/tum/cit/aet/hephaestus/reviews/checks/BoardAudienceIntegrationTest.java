@@ -68,7 +68,7 @@ class BoardAudienceIntegrationTest extends BaseIntegrationTest {
         personal = data.check(scm, CheckOutcome.NOT_MET, at);
         operational = data.check(data.onOtherWork(scm), CheckOutcome.NOT_MET, at.plusSeconds(1));
         rows.audience(operational.getReviewId(), ReviewAudience.OPERATIONAL);
-        var board = data.onOtherWork(scm, new ItemKind("design.board"), BoardRows.board(ws));
+        var board = data.onOtherWork(scm, new ItemKind("figma.board"), BoardRows.board(ws));
         ofBoard = data.check(board, CheckOutcome.NOT_MET, at.plusSeconds(2));
         rows.asBoardReview(ofBoard.getReviewId());
     }

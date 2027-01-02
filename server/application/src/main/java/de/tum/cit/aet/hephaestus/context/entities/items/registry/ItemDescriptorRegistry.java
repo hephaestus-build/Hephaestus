@@ -1,15 +1,14 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.registry;
 
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.entities.items.ReviewPart;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventDefinition;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.OccasionKind;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -19,15 +18,17 @@ import java.util.stream.Stream;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 
-// Duplicate descriptors must fail: bean order cannot determine a kind's events or delivery capabilities.
+// Duplicate descriptors must fail: bean order cannot determine the sources or delivery capabilities of a kind.
 @Component
 @NamedInterface(name = "registry", propagate = false)
 public class ItemDescriptorRegistry {
 
     private final Map<ItemKind, ItemDescriptor> byKind;
     private final Map<SourceKind, ReviewPart> parts;
+    private final IntegrationManifestRegistry manifests;
 
-    public ItemDescriptorRegistry(List<ItemDescriptor> descriptors) {
+    public ItemDescriptorRegistry(List<ItemDescriptor> descriptors, IntegrationManifestRegistry manifests) {
+        this.manifests = manifests;
         this.byKind = descriptors.stream()
                 .collect(Collectors.toUnmodifiableMap(ItemDescriptor::kind, d -> d, (a, b) -> {
                     throw new IllegalStateException("Duplicate ItemDescriptor for kind="
@@ -53,29 +54,20 @@ public class ItemDescriptorRegistry {
         return Optional.ofNullable(byKind.get(kind));
     }
 
+    public String common(ItemKind kind) {
+        return manifests.common(kind);
+    }
+
+    /** The kinds that a practice reviews if it names this common kind. */
+    public List<ItemDescriptor> reviewable(String common) {
+        return all().stream()
+                .filter(item -> item.reviewable() && common(item.kind()).equals(common))
+                .sorted(Comparator.comparing(item -> item.kind().value()))
+                .toList();
+    }
+
     public ItemDescriptor require(ItemKind kind) {
         return descriptorFor(kind).orElseThrow(() -> new InvalidInputException("Choose a supported item kind."));
-    }
-
-    /**
-     * How an occasion of {@code name} reaches its readiness edge; a name the kind does not declare is immediate. The
-     * follow-up of carried practices ({@link ItemEventName#carried}) joins the quiet window as a continuing occasion.
-     */
-    public OccasionKind occasion(ItemKind kind, ItemEventName name) {
-        if (name.equals(ItemEventName.carried(kind))) return OccasionKind.CONTINUING;
-        return require(kind).events().stream()
-                .filter(event -> event.name().equals(name))
-                .map(ItemEventDefinition::occasion)
-                .findFirst()
-                .orElse(OccasionKind.IMMEDIATE);
-    }
-
-    /** Whether a version has at most one event of this name. So it is for a name that the kind does not declare. */
-    public boolean oncePerVersion(ItemKind kind, ItemEventName name) {
-        return descriptorFor(kind).stream()
-                .flatMap(item -> item.events().stream())
-                .filter(event -> event.name().equals(name))
-                .allMatch(ItemEventDefinition::oncePerVersion);
     }
 
     public ReviewPart requireSource(SourceKind source) {
@@ -88,10 +80,12 @@ public class ItemDescriptorRegistry {
     }
 
     /**
-     * A discussion can include more than one source. Check the policy for each of them. An open without a part shows the
-     * fields of the item, which its record holds.
+     * A discussion can include more than one source. Check the policy for each of them. A thread holds the comments of a
+     * discussion and has no source of its own. An open without a part shows the fields of the item, which its record
+     * holds.
      */
-    public List<SourceKind> openedSources(String nativeKind, String part) {
+    public List<SourceKind> openedSources(String nativeKind, String type) {
+        String part = type.equals(PartType.THREAD.wire()) ? PartType.COMMENT.wire() : type;
         return all().stream()
                 .filter(item -> item.kind().value().equals(nativeKind) && item.reviewable())
                 .flatMap(item -> part.isEmpty()
@@ -120,7 +114,7 @@ public class ItemDescriptorRegistry {
     public Set<SourceKind> sourcesFor(String kind) {
         return all().stream()
                 .filter(item ->
-                        item.kind().value().equals(kind) || item.kind().common().equals(kind))
+                        item.kind().value().equals(kind) || common(item.kind()).equals(kind))
                 .flatMap(item -> item.reviewParts().stream())
                 .map(ReviewPart::kind)
                 .collect(Collectors.toUnmodifiableSet());

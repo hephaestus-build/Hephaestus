@@ -12,7 +12,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.context.commands.spi.IntegrationActions;
+import de.tum.cit.aet.hephaestus.context.actions.spi.IntegrationActions;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionHandler.Location;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter.Finding;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
@@ -21,10 +21,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersio
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmVersion;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.queries.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackCardDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.response.FeedbackResponseRepository;
@@ -74,7 +71,6 @@ class DeliveredFeedbackTest extends BaseUnitTest {
     private final JsonMapper json = JsonMapper.builder().build();
     private final SessionComments comments = mock(SessionComments.class);
     private final CommentRemovals removals = mock(CommentRemovals.class);
-    private final ItemDescriptorRegistry descriptors = mock(ItemDescriptorRegistry.class);
     private final DeliveredFeedback feedback = new DeliveredFeedback(
             developer,
             plans,
@@ -83,8 +79,7 @@ class DeliveredFeedbackTest extends BaseUnitTest {
             items,
             checks,
             visibility,
-            removals,
-            descriptors);
+            removals);
 
     @Test
     void shouldNeverReadAnotherPersonsTranscript() {
@@ -165,7 +160,6 @@ class DeliveredFeedbackTest extends BaseUnitTest {
         open(List.of(point), List.of(point));
         permit(check);
         when(developer.currentDeveloperId()).thenReturn(Optional.of(7L));
-        when(descriptors.require(new ItemKind("github.pull_request"))).thenReturn(new PullRequestItemDescriptor());
         var findings = Set.of(new Finding(check.id().toString(), id.toString(), new ProviderVersion("b".repeat(40))));
         var source = new IntegrationActions.Source(
                 new Principal(2, 3, 4, "notebook", "team", "bot"),
@@ -203,8 +197,7 @@ class DeliveredFeedbackTest extends BaseUnitTest {
                 visibility,
                 mock(FeedbackViews.class),
                 new QuotesInText(checks, mock(EvidenceRepository.class)),
-                comments,
-                descriptors);
+                comments);
         var message = new FeedbackQueryRepository.Message(
                 id,
                 check.id(),

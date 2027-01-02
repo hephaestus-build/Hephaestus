@@ -78,9 +78,10 @@ public class WorkspaceScopedTables {
             // across workspaces.
             "account_export",
             // The profile of a person. The access boundary is the PostgreSQL owner policy.
-            "learning_goal",
             "feedback_preference",
             "own_note",
+            // The goals of a person. A goal keeps the workspace where it was written, and it can count everywhere.
+            "plan_goal",
             // Instance-wide rights requests and exact provider-identity controls.
             "person_data_request",
             "person_data_reply_deletion",
@@ -132,8 +133,7 @@ public class WorkspaceScopedTables {
             "instance_llm_settings",
             // The instance model for personal conversations, one for each tier; no workspace owner
             "personal_model_assignment",
-            // Instance-wide practice catalog overrides; no workspace owner
-            "catalog_entry",
+            // What the instance changed in the shipped Learning catalog; no workspace owner
             "learning_catalog_entry",
             // ECB daily reference rates for display-only currency conversion; not a
             // tenant's property

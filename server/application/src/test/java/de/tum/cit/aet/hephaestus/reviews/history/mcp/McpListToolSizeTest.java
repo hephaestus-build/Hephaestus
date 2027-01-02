@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpResultSize;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.context.queries.ItemRefDTO;
-import de.tum.cit.aet.hephaestus.learning.catalog.mcp.ListCatalogPracticesTool;
 import de.tum.cit.aet.hephaestus.learning.practice.mcp.ListPracticeProposalsTool;
 import de.tum.cit.aet.hephaestus.learning.practice.mcp.ListPracticeVersionsTool;
 import de.tum.cit.aet.hephaestus.learning.practice.mcp.ListPracticesTool;
@@ -215,23 +214,6 @@ class McpListToolSizeTest {
     }
 
     @Test
-    void shouldFitTheWholeCatalogInTheBudget() {
-        var practices = IntStream.range(0, PRACTICES)
-                .mapToObj(index -> new ListCatalogPracticesTool.Practice(
-                        SLUG,
-                        "A practice name that is as long as the longest catalog name gets",
-                        "ITEM",
-                        "a-group-slug-of-some-length",
-                        "A group name of some length",
-                        "AVAILABLE",
-                        "HEPHAESTUS"))
-                .toList();
-
-        assertThat(McpResultSize.bytes(new ListCatalogPracticesTool.Result(practices)))
-                .isLessThan(McpResultSize.BUDGET_BYTES);
-    }
-
-    @Test
     void shouldFitAPageOfPracticesInTheBudget() {
         var page = ListPracticesTool.page(practiceRows(ListPracticesTool.PAGE_SIZE * 3), 0);
 
@@ -262,7 +244,7 @@ class McpListToolSizeTest {
                         SLUG + index,
                         "\"" + "a".repeat(64) + "\"",
                         "A practice name that is as long as the longest catalog name gets",
-                        "github.pull_request_review",
+                        "github.pull_request",
                         "a-group-slug-of-some-length",
                         "ACTIVE",
                         Integer.MAX_VALUE,

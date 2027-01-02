@@ -284,7 +284,7 @@ public class WorkReads {
     private WorkItemRowDTO unstored(AdmittedWorkItemDTO item) {
         return new WorkItemRowDTO(
                 item.id(),
-                types.key(item.reference().origin().provider(), item.kind()),
+                item.kind(),
                 item.reference(),
                 null,
                 List.of(),
@@ -484,7 +484,7 @@ public class WorkReads {
                                         : new WorkCountBeforeDTO(found.before(), earlier.text())),
                 found.groups().stream()
                         .map(group -> {
-                            var value = named(group.by());
+                            var value = group.by();
                             return new WorkCountGroupDTO(
                                     value,
                                     query.narrowed(value).text(),
@@ -533,11 +533,7 @@ public class WorkReads {
                     return found == null
                             ? Stream.empty()
                             : Stream.of(new WorkLatestDTO(
-                                    found.id(),
-                                    types.key(found.reference().origin().provider(), found.kind()),
-                                    found.reference(),
-                                    at.apply(item),
-                                    event.apply(item)));
+                                    found.id(), found.kind(), found.reference(), at.apply(item), event.apply(item)));
                 })
                 .toList();
     }
@@ -560,7 +556,7 @@ public class WorkReads {
                 Objects.requireNonNull(query.get("measure")),
                 measured.stream()
                         .map(group -> {
-                            var value = named(group.by());
+                            var value = group.by();
                             return new WorkDurationGroupDTO(
                                     value,
                                     group.median(),
@@ -582,15 +578,6 @@ public class WorkReads {
     private static void requirePersonOfRole(WorkItemQuery query, List<String> by) {
         if (query.has("role") && !query.has("person") && !by.contains("person"))
             throw new InvalidInputException("Name the person of the role.");
-    }
-
-    /** The values of a group with the key of its type instead of the stored code. */
-    private Map<String, String> named(Map<String, String> by) {
-        var code = by.get("type");
-        if (code == null) return by;
-        var value = new TreeMap<>(by);
-        value.put("type", types.key(code));
-        return value;
     }
 
     /** The history of a tool since the asked period, or since the equal one before. */
@@ -678,7 +665,7 @@ public class WorkReads {
                     "Requests to your teams take only person=me, and no stage, measure or count by person.");
         return new Filter(
                 query,
-                asked == null ? null : asked.stream().map(WorkTypes.Type::code).collect(Collectors.toSet()),
+                asked == null ? null : asked.stream().map(WorkTypes.Type::key).collect(Collectors.toSet()),
                 persons(accountId, query),
                 null,
                 null,
@@ -691,7 +678,7 @@ public class WorkReads {
 
     /** Whether zero can be said of this type: the reader may read such work in the places of the question. */
     public boolean offers(long workspaceId, long accountId, WorkTypes.Type type, WorkItemQuery query) {
-        return type.stored() ? rows.offered(workspaceId, accountId, type.code(), query) : !query.placed();
+        return type.stored() ? rows.offered(workspaceId, accountId, type.key(), query) : !query.placed();
     }
 
     /** A person of the question whom this reader cannot see answers like one who is not there. */

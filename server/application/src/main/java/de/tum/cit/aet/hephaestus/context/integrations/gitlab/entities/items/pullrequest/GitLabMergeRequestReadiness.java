@@ -114,10 +114,13 @@ public class GitLabMergeRequestReadiness {
             basePaired = !pair.base().equals(mergeRequest.getBaseSha());
             mergeRequest.setBaseSha(pair.base());
         }
-        updateSyncReviewers(facts.reviewers(), mergeRequest, read);
+        boolean reviewersWhole = updateSyncReviewers(facts.reviewers(), mergeRequest, read);
         recordReviewSnapshot(
                 mergeRequest, settling ? null : facts.approved(), facts.approvers(), facts.detailedMergeStatus());
-        if (!settling) reconcileApprovals(facts.approvers(), mergeRequest, read, facts.approvalRows());
+        if (!settling) {
+            boolean approvalsWhole = reconcileApprovals(facts.approvers(), mergeRequest, read, facts.approvalRows());
+            mergeRequest.setReviewsReadWhole(reviewersWhole && approvalsWhole);
+        }
         if (basePaired) {
             // The change lets occasions recorded at this head pin their version.
             eventPublisher.publishEvent(new ScmDomainEvent.PullRequestUpdated(
@@ -377,7 +380,10 @@ public class GitLabMergeRequestReadiness {
      * @return whether anything changed
      */
     static boolean forgetReadiness(MergeRequest mergeRequest) {
-        boolean changed = mergeRequest.getApproved() != null || mergeRequest.getDetailedMergeStatus() != null;
+        boolean changed = mergeRequest.isReviewsReadWhole()
+                || mergeRequest.getApproved() != null
+                || mergeRequest.getDetailedMergeStatus() != null;
+        mergeRequest.setReviewsReadWhole(false);
         mergeRequest.setApproved(null);
         mergeRequest.setDetailedMergeStatus(null);
         return changed;
@@ -403,12 +409,12 @@ public class GitLabMergeRequestReadiness {
      * @param syncApprovers the whole list, or null when it is unknown. The approvals then stay.
      * @param context supplies the observation time of a withdrawal when available
      */
-    void reconcileApprovals(
+    boolean reconcileApprovals(
             @Nullable List<GitLabUserLookup> syncApprovers,
             MergeRequest mergeRequest,
             @Nullable ProcessingContext context,
             GitLabApprovalClient.@Nullable Snapshot approvalRows) {
-        if (syncApprovers == null) return;
+        if (syncApprovers == null) return false;
         Project project = mergeRequest.getProject();
         long serverId = project.getServerId();
         var nativeDates = mergeRequest.isMerged() && approvalRows != null
@@ -431,7 +437,10 @@ public class GitLabMergeRequestReadiness {
                 log.warn("Skipped approval: reason=invalidApproverId");
                 continue;
             }
-            if (erased(serverId, approverId)) continue;
+            if (erased(serverId, approverId)) {
+                listed.add(approverId);
+                continue;
+            }
             ProviderUser user = gitLabUserService.findOrCreateUser(approver, serverId);
             if (user == null || !listed.add(approverId)) continue;
 
@@ -454,6 +463,8 @@ public class GitLabMergeRequestReadiness {
             approvals.save(approval);
         }
 
+        // An unresolved person or a duplicate means the missing row may still have an approval.
+        if (listed.size() != syncApprovers.size()) return false;
         for (Approval approval : stored.values()) {
             ProviderUser user = approval.getUser();
             long userId = user.getNativeId();
@@ -461,6 +472,7 @@ public class GitLabMergeRequestReadiness {
             approval.setWithdrawnAt(now);
             log.debug("Approval withdrawn: mergeRequestId={}, approvalId={}", mergeRequest.getId(), approval.getId());
         }
+        return true;
     }
 
     /**
@@ -469,7 +481,7 @@ public class GitLabMergeRequestReadiness {
      * stored one changes nothing.
      *
      * @param syncReviewers the whole list, or null when it is unknown. The reviewers then stay.
-     * @return whether anything changed
+     * @return whether every reviewer and state was accounted for
      */
     boolean updateSyncReviewers(
             @Nullable List<SyncReviewerData> syncReviewers, MergeRequest mergeRequest, ProcessingContext context) {
@@ -477,15 +489,21 @@ public class GitLabMergeRequestReadiness {
         long serverId = mergeRequest.getServerId();
         Map<ProviderUser, @Nullable String> listed = new LinkedHashMap<>();
         var states = new ArrayList<@Nullable String>();
+        int erased = 0;
         for (SyncReviewerData reviewer : syncReviewers) {
             states.add(reviewer.reviewState());
             GitLabUserLookup lookup = reviewer.user();
             // An erased person is asked for no review again (#6188).
-            if (gitLabUserService.isErased(lookup, serverId)) continue;
+            if (gitLabUserService.isErased(lookup, serverId)) {
+                erased++;
+                continue;
+            }
             ProviderUser user = gitLabUserService.findOrCreateUser(lookup, serverId);
             if (user != null) listed.put(user, reviewer.reviewState());
         }
-        return replaceReviewers(mergeRequest, listed, states, context.observedAt());
+        if (listed.size() + erased != syncReviewers.size()) return false;
+        replaceReviewers(mergeRequest, listed, states, context.observedAt());
+        return states.stream().allMatch(word -> word != null && Reviewer.State.of(word) != null);
     }
 
     /**

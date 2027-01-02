@@ -137,23 +137,18 @@ export function workflowPreview(preview: PracticeWorkflow, actions: Actions) {
 				expectedVersionId: row.expectedVersionId,
 				name: row.name,
 			})),
-		choices: preview.choices
-			.filter(
-				(choice): choice is WorkflowPackage & { workflowVersionId: string } =>
-					choice.workflowVersionId !== undefined,
-			)
-			.map((choice) => ({
-				id: JSON.stringify([choice.workflowVersionId, choice.practiceKey]),
-				title: packageName(choice),
-				onSave: (shared) =>
-					onSave({
-						shared,
-						workflow: {
-							workflowVersionId: choice.workflowVersionId,
-							practiceKey: choice.practiceKey,
-						},
-					}),
-			})),
+		choices: preview.choices.map((choice) => ({
+			id: JSON.stringify([choice.workflowVersionId, choice.practiceKey]),
+			title: packageName(choice),
+			onSave: (shared) =>
+				onSave({
+					shared,
+					workflow: {
+						workflowVersionId: choice.workflowVersionId,
+						practiceKey: choice.practiceKey,
+					},
+				}),
+		})),
 		onImport: (folder, shared) => onSave({ ...folder, shared }),
 	} satisfies Omit<WorkflowSetup, "pending">;
 }

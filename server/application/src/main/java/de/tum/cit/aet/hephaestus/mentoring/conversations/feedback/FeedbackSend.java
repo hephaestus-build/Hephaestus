@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionState;
-import de.tum.cit.aet.hephaestus.context.commands.action.LaneAction;
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackSendAction;
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackSendState;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionState;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.LaneAction;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackSendAction;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackSendState;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.Value;

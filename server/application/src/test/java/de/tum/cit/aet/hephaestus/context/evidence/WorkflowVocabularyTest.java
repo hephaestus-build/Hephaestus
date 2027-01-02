@@ -24,19 +24,19 @@ class WorkflowVocabularyTest {
                 "notebook",
                 new ItemKind("notebook.note"),
                 Objects.requireNonNull(
-                        provider.integration().read().parts().kinds().get("note")),
+                        provider.integration().read().parts().kinds().get("notebook.note")),
                 Set.of(),
                 Set.of(),
                 Set.of());
         Mockito.when(work.connected(5)).thenReturn(List.of(declaration));
         var vocabulary = new WorkflowVocabulary(work, json);
-        var document = vocabulary.declarations(5L, Set.of("document"), List.of("reader", "judge"));
+        var document = vocabulary.declarations(5L, Set.of("note"), List.of("reader", "judge"));
         assertThat(document).isEqualTo(json.readTree("""
-                {"inputs":["body","book","document","links","mentions","required sources","targets","work"],
-                 "roles":["judge","reader"],"kinds":["notebook.note"],"parts":["body","book"],"relations":["links","mentions"]}
+                {"inputs":["links","mentions","note","notebook.book","required sources","targets","text","work"],
+                 "roles":["judge","reader"],"kinds":["notebook.note"],"partTypes":["notebook.book","text"],"relations":["links","mentions"]}
                 """));
         var other = vocabulary.declarations(5L, Set.of("issue"), List.of("judge"));
-        assertThat(other.required("parts").isEmpty()).isTrue();
+        assertThat(other.required("partTypes").isEmpty()).isTrue();
         assertThat(other.required("relations").isEmpty()).isTrue();
         assertThat(other.required("kinds").isEmpty()).isTrue();
     }

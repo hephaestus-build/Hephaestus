@@ -90,9 +90,13 @@ class SlackClientTest extends BaseUnitTest {
     }
 
     private Requests.ConnectionClient connection() {
+        return connection(ConnectionPurpose.WORK);
+    }
+
+    private Requests.ConnectionClient connection(ConnectionPurpose purpose) {
         var receiver = new Requests.Receiver(7, 42);
-        var grant = new MessageGrant(7, 42, "T1", 3, ConnectionPurpose.WORK, "UBOT");
-        when(grants.findWithBot(7, 42, "T1", ConnectionPurpose.WORK)).thenReturn(Optional.of(grant));
+        var grant = new MessageGrant(7, 42, "T1", 3, purpose, "UBOT");
+        when(grants.findWithBot(7, 42, "T1", purpose)).thenReturn(Optional.of(grant));
         when(grants.token(grant)).thenReturn(token("xoxb-test"));
         var transport = new SlackProviderTransport(grants, calls)
                 .bind(
@@ -101,7 +105,8 @@ class SlackClientTest extends BaseUnitTest {
                         URI.create("https://slack.com"),
                         "T1",
                         new ConnectionVersion(3, 1),
-                        Optional.empty());
+                        Optional.empty(),
+                        purpose);
         return new Requests.ConnectionClient(receiver, transport, SlackRequests.READS);
     }
 
@@ -188,7 +193,7 @@ class SlackClientTest extends BaseUnitTest {
 
     @Test
     void shouldSendInsideTheSelectedThreadCorrectInPlaceAndDeleteOnlyTheRecordedReply() throws Exception {
-        var client = connection();
+        var client = connection(ConnectionPurpose.PERSON_ERASURE);
         var access = mock(SlackAccess.class);
         var threads = mock(SlackThreadRepository.class);
         String root = "1790000000.000001";

@@ -101,6 +101,18 @@ class GitLabRestCallsTest extends BaseUnitTest {
     }
 
     @Test
+    void aPausedConnectionServesOnlyTheRemovalOfWhatHephaestusWrote() {
+        var fence = grant(10L, 0L, "selected");
+        connect(1L, token(10L, 0L, GITLAB, "selected"));
+        connections.pause(1L);
+
+        assertThatThrownBy(() -> calls.ofWorkspace(1L, fence)).isInstanceOf(ConnectionEndedException.class);
+        assertThat(read(calls.ofWorkspace(1L, fence, ConnectionPurpose.PERSON_ERASURE)))
+                .isEqualTo("{}");
+        assertThat(asked).containsExactly(GITLAB + "/api/v4/projects/7 Bearer selected");
+    }
+
+    @Test
     void exactReadStopsAtCredentialReplacementAndRejectsOtherTools() {
         connect(1L, token(10L, 0L, GITLAB, "first"));
         var access = calls.ofWorkspace(1L, grant(10L, 0L, "first"));

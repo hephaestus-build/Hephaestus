@@ -438,7 +438,7 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
                             item.itemId()))
                     .isTrue();
             assertThat(jdbc.queryForList(
-                            "SELECT item_version FROM item_event WHERE workspace_id=? AND item_id=? AND name='github.issue.deleted'",
+                            "SELECT item_version FROM item_event WHERE workspace_id=? AND item_id=? AND name='removed'",
                             String.class,
                             item.workspaceId(),
                             item.itemId()))

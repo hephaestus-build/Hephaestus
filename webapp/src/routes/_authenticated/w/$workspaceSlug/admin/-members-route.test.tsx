@@ -936,8 +936,35 @@ it("refreshes an already revoked invitation without a failure message", async ()
 	renderRouteAt("/w/acme/admin/members");
 	const user = userEvent.setup();
 	await user.click(await screen.findByRole("button", { name: "Revoke link" }, ROUTE_RENDER_WAIT));
+	const question = await screen.findByRole("alertdialog", { name: "Revoke the invitation link?" });
+	await user.click(within(question).getByRole("button", { name: "Revoke link" }));
 	await screen.findByRole("button", { name: "Create invitation link" });
 	expect(screen.queryByText("We could not confirm that the link was revoked.")).toBeNull();
+	// The button that had the focus is gone, so the focus moves to the heading of its section.
+	await waitFor(() =>
+		expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Invite people" })),
+	);
+});
+
+it("creates an invitation link at once and keeps the focus on its button", async () => {
+	mockOwnerRoute();
+	let token: string | undefined;
+	server.use(
+		http.get("*/workspaces/:workspaceSlug/members/join-link", () => HttpResponse.json({ token })),
+		http.post("*/workspaces/:workspaceSlug/members/join-link", () => {
+			token = "invitation";
+			return HttpResponse.json({ token });
+		}),
+	);
+	renderRouteAt("/w/acme/admin/members");
+	const create = await screen.findByRole(
+		"button",
+		{ name: "Create invitation link" },
+		ROUTE_RENDER_WAIT,
+	);
+	await userEvent.setup().click(create);
+	await screen.findByRole("button", { name: "Copy link" });
+	expect(document.activeElement).toBe(screen.getByRole("button", { name: "Replace link" }));
 });
 
 describe("removing a member", () => {

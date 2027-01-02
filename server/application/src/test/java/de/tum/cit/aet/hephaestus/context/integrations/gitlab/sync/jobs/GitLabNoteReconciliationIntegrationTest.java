@@ -7,7 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.context.commands.scm.feedback.ScmReviewFixtures;
+import de.tum.cit.aet.hephaestus.context.actions.scm.feedback.ScmReviewFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncExecutionHandle;

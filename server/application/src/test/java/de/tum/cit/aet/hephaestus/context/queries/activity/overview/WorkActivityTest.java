@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -56,7 +55,6 @@ class WorkActivityTest {
     private WorkActivity.Found read(WorkActivity.Filter filter, WorkActivityReader... tools) {
         when(keys.standing(anyLong(), any(), anyLong()))
                 .thenReturn(new PersonKeys.Standing(Map.of(), Set.of(66L), null));
-        when(types.key(anyString())).thenAnswer(call -> call.getArgument(0));
         return new WorkActivity(List.of(tools), keys, types).read(1, 9, filter, FROM, TO);
     }
 
@@ -142,7 +140,7 @@ class WorkActivityTest {
 
         assertThat(WorkActivity.groups(rows, List.of("type"), START, END, true))
                 .extracting(group -> group.by().get("type"), Group::count, Group::before)
-                .containsExactly(tuple("SLACK:slack.thread", 2, 0), tuple("GITHUB:github.pull_request", 0, 1));
+                .containsExactly(tuple("slack.thread", 2, 0), tuple("github.pull_request", 0, 1));
         assertThat(WorkActivity.groups(rows, List.of("type"), START, END, true))
                 .extracting(Group::at)
                 // A quiet tool keeps the time of its last activity.

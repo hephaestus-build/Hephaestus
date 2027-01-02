@@ -60,12 +60,15 @@ describe("commandList", () => {
 			"ask-hephaestus",
 			"your-feedback",
 			"personal-goal",
-			"your-mentoring-plans",
+			"your-programs",
 			"activity",
 			"workspace-activity",
 			"my-reviews",
 			"practice-profile",
 			"practices-across-the-workspace",
+			"learning-outcomes",
+			"learning-activities",
+			"learning-resources",
 			"teams",
 		]);
 		expect(idsIn(commands, "Admin")).toStrictEqual([]);
@@ -86,7 +89,14 @@ describe("commandList", () => {
 		const commands = commandList({ ...member, isAdmin: true });
 		expect(idsIn(commands, "Admin")).toStrictEqual(ADMIN);
 		expect(idsIn(commands, "Workspace")).toStrictEqual(
-			expect.arrayContaining(["mentoring-plans", "practice-setup", "create-practice", "members"]),
+			expect.arrayContaining([
+				"programs",
+				"practice-setup",
+				"create-practice",
+				"learning-outcomes-setup",
+				"learning-catalog",
+				"members",
+			]),
 		);
 		expect(linkOf(commands, "practice-reviews")).toStrictEqual({
 			to: "/w/$workspaceSlug/admin/practices/reviews/overview",
@@ -131,15 +141,15 @@ describe("commandList", () => {
 		expect(idsIn(commands, "Admin")).toStrictEqual([]);
 		expect(idsIn(commands, "Instance administration")).toStrictEqual([
 			"instance-administration",
-			"practice-catalog",
+			"instance-learning-catalog",
 			"instance-ai-models",
 			"instance-ai-usage",
 			"instance-settings",
 			"provider-resource-cleanup",
 			"instance-audit-log",
 		]);
-		expect(linkOf(commands, "practice-catalog")).toStrictEqual({
-			to: "/admin/catalog",
+		expect(linkOf(commands, "instance-ai-models")).toStrictEqual({
+			to: "/admin/models",
 			search: { chromeWorkspace: "acme" },
 		});
 		expect(idsIn(commands, "Organization administration")).toStrictEqual([]);
@@ -196,10 +206,13 @@ describe("commandList", () => {
 		});
 		expect(idsIn(commands, "Workspace")).toStrictEqual([
 			"personal-goal",
-			"your-mentoring-plans",
+			"your-programs",
 			"activity",
 			"workspace-activity",
 			"my-reviews",
+			"learning-outcomes",
+			"learning-activities",
+			"learning-resources",
 			"teams",
 		]);
 	});
@@ -221,7 +234,7 @@ describe("commandList", () => {
 		["ask-hephaestus", "Ask Hephaestus"],
 		["your-feedback", "Your feedback"],
 		["review-settings", "Review settings"],
-		["mentoring-plans", "Manage mentoring plans"],
+		["programs", "Manage programs"],
 		["workspace-settings", "Workspace settings"],
 		["workspace-ai-usage", "AI usage"],
 		["users", "Users"],
@@ -230,6 +243,8 @@ describe("commandList", () => {
 		["provider-resource-cleanup", "Provider resource cleanup"],
 		["instance-settings", "Instance settings"],
 		["instance-ai-usage", "AI usage"],
+		["workspace-audit-log", "Audit log"],
+		["instance-audit-log", "Audit log"],
 	];
 
 	it.each(SEARCH_TERMS)("finds %s by the search term %s", (id, name) => {
@@ -306,7 +321,7 @@ describe("commandList", () => {
 		// People learn these letters: changing one is a breaking change for them.
 		expect(sequences).toStrictEqual([
 			["ask-hephaestus", "g h"],
-			["your-mentoring-plans", "g m"],
+			["your-programs", "g m"],
 			["activity", "g a"],
 			["workspace-activity", "g w"],
 			["practice-profile", "g p"],

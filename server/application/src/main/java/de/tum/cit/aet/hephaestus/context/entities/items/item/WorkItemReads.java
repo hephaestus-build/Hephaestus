@@ -131,8 +131,8 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents {
     String RECORDED = "SELECT id,item_id AS itemId,name,item_version AS itemVersion,"
             + "coalesce(occurred_at,recorded_at) AS occurredAt,"
             + "stop_reason IS NOT DISTINCT FROM 'TIME_UNKNOWN' AS timeUnknown,"
-            + "found_by AS foundBy,pin_due_at AS pinDueAt,name IN ('github.pull_request.merged',"
-            + "'gitlab.merge_request.merged') AS merge FROM item_event WHERE workspace_id=:workspaceId";
+            + "found_by AS foundBy,pin_due_at AS pinDueAt,name='merged' AS merge "
+            + "FROM item_event WHERE workspace_id=:workspaceId";
 
     interface RecordedRow {
         UUID getId();
@@ -243,7 +243,7 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents {
                 .toList();
     }
 
-    String DIRECTORY = " FROM item WHERE workspace_id=:ws AND kind <> 'design.board'"
+    String DIRECTORY = " FROM item WHERE workspace_id=:ws AND kind <> 'figma.board'"
             + " AND (:allKinds OR kind=ANY(CAST(:kinds AS text[])))";
 
     @Query(

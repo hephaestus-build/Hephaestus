@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.Address;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.Maker;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.Place;
+import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.Searched;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.Spot;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.VerifiedResult;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkTools;
@@ -112,12 +113,40 @@ class ResultProofTest {
     }
 
     @Test
+    void shouldNameWhoHoldsARoleOfTheItemAndNotOfALinkedOne() {
+        read("open", "{\"item\":\"1\"}", """
+                {"state":"opened","version":"head","content":[],"people":[
+                {"role":"author","serverId":"8","subject":"56","name":"Mara"},
+                {"role":"reviewer","serverId":"8","subject":"57","name":"Ola"},
+                {"role":"reviewer","serverId":"9","subject":"U1","teamId":"T1","name":"Pia"}]}
+                """);
+        read("open", "{\"item\":\"7\"}", """
+                {"state":"opened","version":"issue-4","content":[],"people":[
+                {"role":"merged_by","serverId":"8","subject":"58","name":"Rui"}]}
+                """);
+        assertThat(prove().orElseThrow().people())
+                .containsOnly(
+                        Map.entry("author", Set.of(new PersonIdentity(8, "56", null))),
+                        Map.entry(
+                                "reviewer",
+                                Set.of(new PersonIdentity(8, "57", null), new PersonIdentity(9, "U1", "T1"))));
+    }
+
+    @Test
     void shouldNameTheSubjectsTheirMakersAndTheItemOfEachSourceWhenTheRunReadThem() {
         var pages = discussion("").required("pages");
         var linked = read("open", "{\"item\":\"7\",\"partType\":\"text\"}", """
                 {"state":"opened","version":"issue-4","content":[
                 {"partType":"text","partKey":"text","version":"issue-4","format":"text","content":"Say why."}]}
                 """).at("/pages/0");
+        var elsewhere = read(
+                        "search",
+                        "{\"item\":\"item:7:%s\",\"partType\":\"comment\",\"text\":\"why\"}".formatted("0".repeat(64)),
+                        """
+                {"state":"candidates","completeAt":"issue-5","items":[]}
+                """)
+                .at("/receipt/id")
+                .asString();
         var claim = claim(SECOND);
         claim.withArray("quotes").add(span(pages.get(1)).put("quote", "Fix this."));
         claim.withArray("quotes").add(span(linked).put("quote", "Say why."));
@@ -135,6 +164,9 @@ class ResultProofTest {
         assertThat(proof.addresses())
                 .containsEntry(pages.at("/1/source").asString(), new Address(1, "head", "comment", "c2"))
                 .containsEntry(linked.required("source").asString(), new Address(7, "issue-4", "text", null));
+        assertThat(proof.searched())
+                .containsEntry(elsewhere, new Searched(7, "issue-5"))
+                .containsValue(new Searched(1, "head"));
     }
 
     @Test
@@ -183,6 +215,51 @@ class ResultProofTest {
                                     .put("status", "complete")))
                     .isTrue();
         }
+    }
+
+    @Test
+    void shouldCountASearchForWordsOnlyWhenItFoundNone() {
+        discussion("");
+        var search = "{\"item\":\"1\",\"partType\":\"comment\",\"text\":\"%s\"}";
+        var none = read("search", search.formatted("why"), """
+                {"state":"candidates","completeAt":"head","items":[]}
+                """);
+        var one = read("search", search.formatted("early"), """
+                {"state":"candidates","completeAt":"head","items":[
+                {"item":"1","partType":"comment","partKey":"c1","version":"v1"}]}
+                """);
+        var claim = claim(SECOND);
+        claim.putArray("searched").add(none.required("receipt"));
+        for (String list : List.of("checks", "findings")) {
+            assertThat(refuses(list, claim, _ -> {})).isFalse();
+            assertThat(refuses(list, claim, both -> both.withArray("searched").add(one.required("receipt"))))
+                    .isTrue();
+        }
+    }
+
+    /** The sentence that an answer is measured against can stand in another item than its evidence. */
+    @Test
+    void shouldCiteTheRequirementOfAnAnswerAndRefuseOneThatNobodyWasShown() {
+        var shown = discussion("").at("/pages/1");
+        var issue = read("open", "{\"item\":\"7\",\"partType\":\"text\"}", """
+                {"state":"opened","version":"issue-4","content":[
+                {"partType":"text","partKey":"body","version":"issue-4","format":"text","content":"Encrypt backups.\\nKeep them a year."}]}
+                """).at("/pages/0");
+        step.withArray("presented").removeIf(span -> span.path("source").equals(issue.path("source")));
+        step.withArray("presented").add(span(issue).put("to", 1));
+        var claim = claim(SECOND);
+        claim.withArray("quotes").add(span(shown).put("quote", "Fix this."));
+        claim.set("requirement", span(issue).put("to", 1).put("quote", "Encrypt backups."));
+
+        assertThat(refuses(
+                        "checks",
+                        claim,
+                        other -> other.set(
+                                "requirement", span(issue).put("from", 2).put("quote", "Keep them a year."))))
+                .isTrue();
+        result.withArray("checks").add(claim);
+        assertThat(prove().orElseThrow().cited())
+                .containsKey(issue.required("source").asString());
     }
 
     /** A listing names the item together with its connection, and the run opens each file under that name. */

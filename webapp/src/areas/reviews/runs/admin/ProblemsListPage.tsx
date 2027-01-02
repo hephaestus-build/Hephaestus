@@ -1,10 +1,10 @@
 import type { ReviewProblem } from "@/api/types.gen";
 import type { FacetSource } from "@/areas/reviews/runs/admin/facet-source";
+import { ListRefresh, ListRows } from "@/components/patterns/results/ListRefresh";
 import type { PagedListState } from "@/runtime/tanstack-query/infinite-list";
-import { ReviewListRefresh, ReviewListRows } from "./ReviewListRefresh";
 
 import { LoadMore, LOADING_MORE_ROWS } from "@/components/patterns/results/LoadMore";
-import type { PracticeFacetOption } from "./CheckFilters";
+import type { PracticeFacetOption } from "./practice-facet";
 import {
 	clearedProblemFacets,
 	clearedProblemFilters,
@@ -65,13 +65,13 @@ export function ProblemsListPage({
 			{problems.status !== "ready" && <ProblemRows state={problems} />}
 			{problems.status === "ready" && (
 				<>
-					<ReviewListRefresh failure={problems.refreshFailure} noun="problems" />
-					<ReviewListRows stale={problems.isStale}>
+					<ListRefresh failure={problems.refreshFailure} noun="problems" />
+					<ListRows stale={problems.isStale}>
 						<ProblemRows
 							state={problemsState(rows, hasProblemFilter(search) ? reset : undefined)}
 							loadingMore={problems.isLoadingMore ? LOADING_MORE_ROWS : undefined}
 						/>
-					</ReviewListRows>
+					</ListRows>
 					{rows.length > 0 && <LoadMore {...problems} items="more problems" />}
 				</>
 			)}

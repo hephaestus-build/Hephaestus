@@ -55,6 +55,20 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
         });
     }
 
+    @Test
+    void shouldCheckEachInstallationPermissionWithoutDependingOnRepositoryProjects() {
+        var tokens = service((request, next) -> Mono.just(ClientResponse.create(HttpStatus.OK)
+                .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                .body("""
+                        {"id":11,"target_type":"Organization","permissions":{"discussions":"write","repository_projects":"read"}}
+                        """)
+                .build()));
+        var permissions = tokens.permissions(11);
+        assertThat(permissions.discussions()).isTrue();
+        assertThat(permissions.projects()).isFalse();
+        assertThat(permissions.organization()).isTrue();
+    }
+
     private static ClientResponse token(String token, Duration validity) {
         return ClientResponse.create(HttpStatus.CREATED)
                 .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)

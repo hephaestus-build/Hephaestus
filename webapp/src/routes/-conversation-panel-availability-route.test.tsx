@@ -4,11 +4,11 @@ import { http, HttpResponse } from "msw";
 import { beforeAll, assert, expect, it, vi } from "vitest";
 import { openConversationPanel } from "@/test/open-conversation-panel";
 
-import { getMemberOnboardingQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { WorkspaceOnboarding } from "@/api/types.gen";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { memberSetupOptions } from "@/modules/organizations/membership/member-setup-cache";
 import { detailReview } from "@/stories/practice-detail-story-mock-data";
 import { ConversationFake } from "@/test/conversation-server";
 import { FakeEventSource } from "@/test/fake-event-source";
@@ -87,7 +87,7 @@ it("withholds page questions for No AI and after a failed preference refetch", a
 	const { queryClient } = renderRouteAtWithRouter("/w/acme/people");
 	await screen.findByRole("heading", { name: "People" }, ROUTE_RENDER_WAIT);
 	await expectNoPageQuestion();
-	const key = getMemberOnboardingQueryKey({ path: { workspaceSlug: "acme" } });
+	const key = memberSetupOptions("acme").queryKey;
 	const optedIn: WorkspaceOnboarding = {
 		...workspaceOnboarding(),
 		aiChoice: "IN_HOUSE_ONLY",

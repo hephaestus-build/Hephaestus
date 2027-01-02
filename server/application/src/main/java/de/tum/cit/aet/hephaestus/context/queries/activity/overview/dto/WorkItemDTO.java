@@ -23,7 +23,7 @@ public record WorkItemDTO(
 
         @NonNull @Schema(description = "Current state") State state,
 
-        @NonNull @Schema(description = "Whether the pull request is a draft; false for issues")
+        @Nullable @Schema(description = "Whether the change is a draft, when the provider reported it")
         Boolean isDraft,
 
         @Nullable @Schema(description = "The pull request's review decision, when the provider reported one")

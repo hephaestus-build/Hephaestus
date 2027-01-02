@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.together;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter.Effect;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter.Finding;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter.Route;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.MessageId;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.context.queries.ObservedItems;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -65,7 +65,7 @@ public class SessionDeliveries {
                                     .thenComparing(Finding::finding)
                                     .thenComparing(finding -> finding.version().value()))
                             .toList(),
-                    event.kind() == Observation.Kind.MESSAGE_REMOVED,
+                    event.type().equals(EventType.COMMENT_REMOVED),
                     onItem,
                     route.source()
                             .delivery()

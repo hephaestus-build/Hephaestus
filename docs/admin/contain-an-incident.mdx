@@ -25,6 +25,7 @@ Each switch stops one kind of work:
 
 An organization admin can turn **Mentoring** or **Reviews** off for the organization with [two switches](./instance-admin#reviews-and-mentoring).
 For one workspace or one connection, a workspace admin can turn off [shared or private conversations](/user/workspace#conversations).
+For one connection, a workspace admin can [pause the connection](/user/integrations#pause-a-connection). Hephaestus then reads and writes nothing through it, except to take back its own comments and reactions.
 
 ## Stop external writes
 
@@ -41,7 +42,8 @@ The server also refuses the next model call of a review that already runs.
 1. For the shared models of a workspace, an organization admin opens **Organization administration → Settings → AI budget**.
    In the row of the workspace, select **Choose budget** or **Change budget**, and set the budget to $0.
 2. For a workspace that uses its own provider, a workspace admin sets the provider cap to $0.
-   The cap is under **AI usage → Choose provider cap** or **Change provider cap** in the workspace administration.
+   The workspace admin opens **Admin → AI models → Usage and budget**.
+   There, they select **Choose provider cap** or **Change provider cap**.
 3. To stop every model of one provider, open **Instance administration → AI models**.
    Turn off **Active** for the provider, and select **Turn off provider**.
 4. To stop the reviews of a workspace, a workspace admin turns off **Review settings → Automated review → Start practice reviews**.

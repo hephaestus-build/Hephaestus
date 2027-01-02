@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.learning.version.ReviewOn;
@@ -19,6 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.history.OverviewWindow;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.PracticeKinds;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -267,14 +267,13 @@ class PracticeProfileOverviewIntegrationTest extends BaseIntegrationTest {
     void shouldShowNoAttemptForAnOutOfScopeAuthorWhenOnlyTheReviewerWasReviewed() {
         var ws = scenario.workspace().getId();
         var reviewer = data.member(ws);
-        var kind = new ItemKind("github.pull_request_review");
-        when(source.kinds()).thenReturn(Set.of(scenario.item().getKind(), kind));
+        var kind = new ItemKind("github.pull_request");
         var work = data.onOtherWork(scenario, kind, scenario.item().getId()).item();
         var definition = DefinitionTestFixtures.withReviewOn(
                 DefinitionTestFixtures.withAbout(DefinitionTestFixtures.definition(), AboutRole.REVIEWER),
-                new ReviewOn(List.of("submitted"), Map.of()));
+                new ReviewOn(List.of("review_submitted"), Map.of()));
         var practice = versions.create(new PracticeVersionService.NewPractice(
-                ws, "review-quality", PracticeKind.of(kind), definition, null, 0, reader));
+                ws, "review-quality", PracticeKinds.of(kind), definition, null, 0, reader));
         var check = data.check(
                 new Scenario(scenario.workspace(), reviewer, practice, work), CheckOutcome.MET, Instant.now());
         jdbc.sql("""

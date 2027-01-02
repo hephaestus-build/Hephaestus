@@ -144,30 +144,6 @@ class WorkspaceLifecycleServiceTest extends BaseUnitTest {
         assertThat(journal.facts()).isEmpty();
     }
 
-    /** An error that no code catches stands for the end of the server: nothing after it runs. */
-    @Test
-    void shouldFinishTheOwnersDeletionLaterWhenItsServerStoppedInTheMiddle() {
-        var running = new AtomicBoolean();
-        var service = service(List.of(), List.of((workspaceId, stillRemoving) -> {
-            if (!running.getAndSet(true)) throw new ServerStopped();
-        }));
-        var started = Instant.now();
-
-        assertThatThrownBy(
-                        () -> service.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null), OWNER))
-                .isInstanceOf(ServerStopped.class);
-
-        assertThat(workspace.getStatus())
-                .as("nobody works in a workspace that is about to go")
-                .isEqualTo(WorkspaceStatus.SUSPENDED);
-        assertThat(service.finishStoppedDeletion(7L, started))
-                .as("a deletion that can still run")
-                .isFalse();
-        assertThat(service.finishStoppedDeletion(7L, Instant.now().plusSeconds(1)))
-                .isTrue();
-        assertThat(workspace.getStatus()).isEqualTo(WorkspaceStatus.PURGED);
-    }
-
     @Test
     void shouldAnswerThatAFailedDeletionIsNotDoneAndThenFinishIt() {
         var running = new AtomicBoolean();
@@ -309,10 +285,6 @@ class WorkspaceLifecycleServiceTest extends BaseUnitTest {
         assertThat(service.finishStoppedDeletion(7L, Instant.now().plusSeconds(1)))
                 .isFalse();
         assertThat(workspace.getStatus()).isEqualTo(WorkspaceStatus.ACTIVE);
-    }
-
-    private static final class ServerStopped extends Error {
-        private static final long serialVersionUID = 1L;
     }
 
     /** The provider can be gone for good, and the workspace still goes at its date. */

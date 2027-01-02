@@ -1,10 +1,16 @@
 import { createFileRoute, Link, retainSearchParams } from "@tanstack/react-router";
 import { z } from "zod";
-import { useOrganizationBudgets } from "@/areas/ai/budgets/hooks/use-organization-budgets";
-import { AdminSetBudgetDialog } from "@/areas/ai/usage/admin/AdminSetBudgetDialog";
-import { MonthNavigator } from "@/areas/ai/usage/admin/MonthNavigator";
-import { OrganizationBudget } from "@/areas/ai/usage/admin/OrganizationBudget";
-import { OrganizationUsageTable } from "@/areas/ai/usage/admin/OrganizationUsageTable";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { useNow } from "@/lib/hooks/use-now";
+import { useSearchState } from "@/lib/search-params";
+import { AdminSetBudgetDialog } from "@/modules/ai/budgets/AdminSetBudgetDialog";
+import { OrganizationBudget } from "@/modules/ai/budgets/OrganizationBudget";
+import { OrganizationUsageTable } from "@/modules/ai/budgets/OrganizationUsageTable";
+import { useOrganizationBudgets } from "@/modules/ai/budgets/use-organization-budgets";
+import { useOrganizationUsage } from "@/modules/ai/budgets/use-organization-usage";
+import { MonthNavigator } from "@/modules/ai/usage/MonthNavigator";
 import {
 	type OrganizationUsageView,
 	ORGANIZATION_USAGE_SEARCH_MAX_LENGTH,
@@ -12,14 +18,8 @@ import {
 	monthOf,
 	USAGE_SEARCH_PARAMS,
 	usageSearchSchema,
-} from "@/areas/ai/usage/admin/usage-search";
-import { canStepForwardFrom, isCurrentMonthUtc } from "@/areas/ai/usage/admin/usage-utils";
-import { useOrganizationUsage } from "@/areas/ai/usage/hooks/use-organization-usage";
-import { PageHeader } from "@/components/patterns/page/PageHeader";
-import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
-import { useNow } from "@/lib/hooks/use-now";
-import { useSearchState } from "@/lib/search-params";
+} from "@/modules/ai/usage/usage-search";
+import { canStepForwardFrom, isCurrentMonthUtc } from "@/modules/ai/usage/usage-utils";
 import { organizationAdminHead } from "@/modules/platform/navigation/shared/page-title";
 
 const budgetSearchSchema = usageSearchSchema.extend({

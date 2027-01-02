@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.context.sync;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecentSyncResult;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecentWindow;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.RecentWindow;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncType;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncType;
+import de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 

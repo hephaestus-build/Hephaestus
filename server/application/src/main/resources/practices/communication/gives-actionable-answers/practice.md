@@ -1,7 +1,7 @@
 ---
 format: hephaestus.practice/1
 name: Give answers people can act on
-kind: conversation
+kind: thread
 group: communication
 reviewOn:
   events:

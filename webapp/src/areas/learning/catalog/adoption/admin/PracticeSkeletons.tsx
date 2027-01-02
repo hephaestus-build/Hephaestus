@@ -1,17 +1,7 @@
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
 
-/**
- * The shapes the practice surfaces resolve into, drawn before the data arrives.
- *
- * Every row count is a required prop: a default is a count that can silently disagree with the
- * caller's page size, which is the jump a skeleton exists to prevent.
- */
-export interface PracticeListSkeletonProps {
-	rows: number;
-}
-
-export function PracticeListSkeleton({ rows }: PracticeListSkeletonProps) {
+function PracticeListSkeleton({ rows }: { rows: number }) {
 	return (
 		<div className="space-y-2" aria-hidden>
 			{Array.from({ length: rows }, (_, index) => (
@@ -28,6 +18,12 @@ export function PracticeListSkeleton({ rows }: PracticeListSkeletonProps) {
 	);
 }
 
+/**
+ * The shapes the practice surfaces resolve into, drawn before the data arrives.
+ *
+ * Every row count is a required prop: a default is a count that can silently disagree with the
+ * caller's page size, which is the jump a skeleton exists to prevent.
+ */
 export interface PracticeTreeSkeletonProps {
 	groups: number;
 	practicesPerGroup: number;
@@ -46,38 +42,6 @@ export function PracticeTreeSkeleton({ groups, practicesPerGroup }: PracticeTree
 				</div>
 			))}
 		</div>
-	);
-}
-
-export interface PracticeReleaseSkeletonProps {
-	/** Changed fields to draw. The count is unknown until the update loads, so the caller guesses. */
-	rows: number;
-}
-
-/** Mirrors {@link PracticeReleaseReview}: its heading, the field comparison, and the two actions. */
-export function PracticeReleaseSkeleton({ rows }: PracticeReleaseSkeletonProps) {
-	return (
-		<LoadingRegion label="Loading the update…">
-			<div className="space-y-5">
-				<div className="space-y-2">
-					<Skeleton className="h-6 w-full max-w-56" />
-					<Skeleton className="h-4 w-full max-w-lg" />
-				</div>
-				<div className="space-y-5">
-					{Array.from({ length: rows }, (_, index) => (
-						<div key={index} className="space-y-2">
-							<Skeleton className="h-5 w-32" />
-							<Skeleton className="h-14 w-full" />
-							<Skeleton className="h-6 w-48" />
-						</div>
-					))}
-				</div>
-				<div className="flex flex-wrap gap-2">
-					<Skeleton className="h-9 w-44" />
-					<Skeleton className="h-9 w-40" />
-				</div>
-			</div>
-		</LoadingRegion>
 	);
 }
 

@@ -1,8 +1,8 @@
-import { usePasskeySettings } from "@/areas/accounts/account/hooks/use-passkey-settings";
-import { PasskeySettings } from "@/areas/accounts/account/settings/PasskeySettings";
-import { useSessions } from "@/areas/accounts/sessions/hooks/use-sessions";
-import { SessionsSection } from "@/areas/accounts/sessions/SessionsSection";
-import { RecentSignInConfirmAccess } from "./RecentSignInConfirmAccess";
+import { PasskeySettings } from "@/modules/accounts/signin/PasskeySettings";
+import { RecentSignInContainer } from "@/modules/accounts/signin/RecentSignInContainer";
+import { SessionsSection } from "@/modules/accounts/signin/SessionsSection";
+import { usePasskeySettings } from "@/modules/accounts/signin/use-passkey-settings";
+import { useSessions } from "@/modules/accounts/signin/use-sessions";
 import type { SettingsPaneProps } from "./settings-pane";
 
 export function SecuritySettings({ returnTo }: SettingsPaneProps) {
@@ -12,7 +12,7 @@ export function SecuritySettings({ returnTo }: SettingsPaneProps) {
 		<>
 			<PasskeySettings {...passkeys} />
 			<SessionsSection state={sessionsState} />
-			<RecentSignInConfirmAccess
+			<RecentSignInContainer
 				challenge={signOutChallenge}
 				onClose={closeChallenge}
 				returnTo={returnTo}

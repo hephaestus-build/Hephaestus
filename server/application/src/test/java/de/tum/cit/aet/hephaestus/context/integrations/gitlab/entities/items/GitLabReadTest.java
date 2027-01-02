@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -11,12 +12,16 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Location;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartList;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ReadingContract;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.DiscussionEntries;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Feature;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Source;
 import de.tum.cit.aet.hephaestus.context.evidence.capture.CapturedReferences;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabNotes;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabNotes.Author;
@@ -61,12 +66,13 @@ class GitLabReadTest extends BaseUnitTest {
             Instant.EPOCH,
             null,
             null,
-            null,
+            List.of(),
+            false,
             "base");
     private final Requests.Transport transport = mock();
     private final GitLabSelection selection = mock();
     private final GitLabRead read =
-            new GitLabRead(mock(), mock(), selection, mock(), mock(), mock(), mock(), mock(), mock(), mock(), mock());
+            new GitLabRead(mock(), mock(), selection, mock(), mock(), mock(), mock(), mock(), mock());
 
     @BeforeEach
     void select() {
@@ -75,13 +81,7 @@ class GitLabReadTest extends BaseUnitTest {
     }
 
     private Optional<Integration.State> current(Optional<String> thread) {
-        var integration = new GitLabIntegration()
-                .gitLabWork(read, selection, new GitLabObservations(), new GitLabActions(selection));
-        return integration.current(
-                new Requests.ConnectionClient(
-                        OWNER, transport, integration.connect().reads()),
-                "4",
-                thread);
+        return read.current(new Requests.ConnectionClient(OWNER, transport, GitLabWorkRequests.READS), "4", thread);
     }
 
     @Test
@@ -120,7 +120,7 @@ class GitLabReadTest extends BaseUnitTest {
     private static GitLabSelection reviewReader(byte[] key) {
         StoredSystemSecrets secrets = mock();
         when(secrets.find("gitlab-review-member")).thenReturn(Optional.of(key));
-        return new GitLabSelection(mock(), mock(), mock(), secrets);
+        return new GitLabSelection(mock(), mock(), mock(), mock(), secrets);
     }
 
     @Test
@@ -182,15 +182,16 @@ class GitLabReadTest extends BaseUnitTest {
         var clients = mock(ConnectionClients.class);
         var removals = mock(Removals.class);
         var discussions = new GitLabDiscussionReads(clients, removals, selection);
-        var provider = new GitLabRead(
-                mock(), mock(), selection, mock(), mock(), discussions, mock(), mock(), mock(), mock(), mock());
-        ItemReads.ItemAccess<GitLabSelection.Scope> access = mock();
-        var client = new Requests.ConnectionClient(OWNER, transport, new GitLabIntegration().reads());
+        var provider = new GitLabRead(mock(), mock(), selection, mock(), mock(), discussions, mock(), mock(), mock());
+        ItemReads.ItemAccess<GitLabScope> access = mock();
+        var client = new Requests.ConnectionClient(OWNER, transport, GitLabWorkRequests.READS);
         when(clients.open(OWNER)).thenReturn(client);
         when(selection.one(access, WORK.id(), false)).thenReturn(Optional.of(WORK));
         when(selection.times(WORK)).thenReturn(Map.of());
         var description = ReadingContract.open(provider, access, WORK.address());
-        assertThat(description.value().fields()).containsOnlyKeys("title", "state", "createdAt", "head", "base");
+        assertThat(description.value().fields())
+                .containsOnlyKeys("title", "state", "createdAt", "head", "base", "draft")
+                .containsEntry("draft", "false");
         assertThat(description.value().parts()).isEmpty();
         assertThat(provider.open(access, WORK.address().at("before"))).isEqualTo(ItemParts.Gap.UNAVAILABLE);
         when(transport.read(GitLabWorkRequests.REVISION, WORK.subject())).thenReturn(revision(44, false));
@@ -278,6 +279,117 @@ class GitLabReadTest extends BaseUnitTest {
         assertThatThrownBy(() -> provider.open(access, member)).isInstanceOf(ItemParts.AwayException.class);
     }
 
+    /** The answer is in the form that GitLab gives, so the names of its fields are proved too. */
+    @Test
+    void aCommentOnTheChangeIsAboutItsLineAndACommentOnTheMergeRequestIsAboutNothing() {
+        var answer = """
+                [{"id": "thread", "notes": [
+                  {"id": 1, "author": {"id": 8}, "body": "On the merge request.", "noteable_id": 44, "system": false, "internal": false},
+                  {"id": 2, "author": {"id": 8}, "body": "On a new line.", "noteable_id": 44, "system": false, "internal": false,
+                   "position": {"base_sha": "base", "start_sha": "base", "head_sha": "head", "position_type": "text",
+                     "old_path": "Old.java", "new_path": "New.java", "old_line": null, "new_line": 9,
+                     "line_range": {"start": {"type": "new", "old_line": null, "new_line": 7},
+                                    "end": {"type": "new", "old_line": null, "new_line": 9}}}},
+                  {"id": 3, "author": {"id": 8}, "body": "On a removed line.", "noteable_id": 44, "system": false, "internal": false,
+                   "position": {"base_sha": "base", "start_sha": "base", "head_sha": "head", "position_type": "text",
+                     "old_path": "Old.java", "new_path": "New.java", "old_line": 4, "new_line": null}},
+                  {"id": 4, "author": {"id": 8}, "body": "On a picture.", "noteable_id": 44, "system": false, "internal": false,
+                   "position": {"head_sha": "head", "position_type": "image",
+                     "old_path": "a.png", "new_path": "a.png", "x": 1, "y": 2}}]}]
+                """;
+        var clients = mock(ConnectionClients.class);
+        var discussions = new GitLabDiscussionReads(clients, mock(Removals.class), selection);
+        var provider = new GitLabRead(mock(), mock(), selection, mock(), mock(), discussions, mock(), mock(), mock());
+        ItemReads.ItemAccess<GitLabScope> access = mock();
+        var client = new Requests.ConnectionClient(OWNER, transport, GitLabWorkRequests.READS);
+        when(clients.open(OWNER)).thenReturn(client);
+        when(selection.one(access, WORK.id(), false)).thenReturn(Optional.of(WORK));
+        when(selection.times(WORK)).thenReturn(Map.of());
+        when(transport.read(GitLabWorkRequests.REVISION, WORK.subject())).thenReturn(revision(44, false));
+        when(transport.read(GitLabNotes.DISCUSSIONS, WORK.subject()))
+                .thenReturn(List.of(JsonMapper.builder().build().readValue(answer, Discussion[].class)));
+
+        var root = ItemParts.Address.item(WORK.kind(), WORK.id()).parts(PartType.COMMENT);
+        var parts = ((ItemParts.Content) provider.open(access, root)).value().parts();
+        var renamed = ItemContent.PartRef.of(PartType.CHANGED_FILE, "New.java");
+        var picture = ItemContent.PartRef.of(PartType.CHANGED_FILE, "a.png");
+        var head = Optional.of("head");
+        assertThat(parts)
+                .extracting(ItemContent.Part::about)
+                .containsExactly(
+                        null,
+                        new ItemContent.About(renamed, Optional.of(Location.lines(Location.Side.NEW, 7, 9)), head),
+                        new ItemContent.About(renamed, Optional.of(Location.lines(Location.Side.OLD, 4, 4)), head),
+                        new ItemContent.About(picture, Optional.empty(), head));
+    }
+
+    @Test
+    void aThreadHasItsStateAndItsPlaceAndOutlivesItsFirstNote() {
+        var answer = """
+                [{"id": "talk", "notes": [
+                  {"id": 1, "author": {"id": 8}, "body": "On the merge request.", "noteable_id": 44, "system": false, "internal": false,
+                   "created_at": "2026-01-01T00:00:00Z", "resolvable": false}]},
+                 {"id": "line", "notes": [
+                  {"id": 2, "author": {"id": 8}, "body": "On a line.", "noteable_id": 44, "system": false, "internal": false,
+                   "created_at": "2026-01-02T00:00:00Z", "resolvable": true, "resolved": true,
+                   "position": {"head_sha": "head", "old_path": "A.java", "new_path": "A.java",
+                     "old_line": null, "new_line": 9}},
+                  {"id": 3, "author": {"id": 9}, "body": "Done.", "noteable_id": 44, "system": false, "internal": false,
+                   "created_at": "2026-01-03T00:00:00Z", "resolvable": true, "resolved": true}]}]
+                """;
+        var clients = mock(ConnectionClients.class);
+        var removals = mock(Removals.class);
+        var discussions = new GitLabDiscussionReads(clients, removals, selection);
+        var provider = new GitLabRead(mock(), mock(), selection, mock(), mock(), discussions, mock(), mock(), mock());
+        ItemReads.ItemAccess<GitLabScope> access = mock();
+        var client = new Requests.ConnectionClient(OWNER, transport, GitLabWorkRequests.READS);
+        when(clients.open(OWNER)).thenReturn(client);
+        when(selection.one(access, WORK.id(), false)).thenReturn(Optional.of(WORK));
+        var resolved = Instant.parse("2026-02-01T00:00:00Z");
+        var times = new GitLabSelection.Times(Instant.EPOCH, resolved, true);
+        when(selection.times(WORK)).thenReturn(Map.of("note:2", times, "note:3", times));
+        when(transport.read(GitLabWorkRequests.REVISION, WORK.subject())).thenReturn(revision(44, false));
+        when(transport.read(GitLabNotes.DISCUSSIONS, WORK.subject()))
+                .thenReturn(List.of(JsonMapper.builder().build().readValue(answer, Discussion[].class)));
+
+        var item = ItemParts.Address.item(WORK.kind(), WORK.id());
+        var threads = ReadingContract.open(provider, access, item.parts(PartType.THREAD));
+        assertThat(threads.gap()).isEmpty();
+        assertThat(threads.value().parts())
+                .as("GitLab gives a state only to a thread that can be resolved")
+                .extracting(ItemContent.Part::partKey, ItemContent.Part::fields)
+                .containsExactly(
+                        tuple("talk", Map.of()),
+                        tuple("line", Map.of("resolved", "true", "resolvedAt", resolved.toString())));
+        var line = threads.value().parts().getLast();
+        assertThat(line.about())
+                .isEqualTo(new ItemContent.About(
+                        ItemContent.PartRef.of(PartType.CHANGED_FILE, "A.java"),
+                        Optional.of(Location.lines(Location.Side.NEW, 9, 9)),
+                        Optional.of("head")));
+        assertThat(ReadingContract.open(provider, access, item.parts(PartType.COMMENT))
+                        .value()
+                        .parts())
+                .allSatisfy(note -> assertThat(note.fields()).doesNotContainKey("resolvedAt"))
+                .extracting(ItemContent.Part::partKey, ItemContent.Part::parent)
+                .containsExactly(
+                        tuple("note:1", ItemContent.PartRef.of(PartType.THREAD, "talk")),
+                        tuple("note:2", ItemContent.PartRef.of(PartType.THREAD, "line")),
+                        tuple("note:3", ItemContent.PartRef.of(PartType.THREAD, "line")));
+
+        when(removals.isRemoved(3, "8", null)).thenReturn(true);
+        assertThat(ReadingContract.open(provider, access, item.parts(PartType.THREAD))
+                        .value()
+                        .parts())
+                .as("the thread stays with the writer of the first note that is left")
+                .singleElement()
+                .satisfies(left -> {
+                    assertThat(left.partKey()).isEqualTo("line");
+                    assertThat(Objects.requireNonNull(left.by()).writer()).isEqualTo(new PersonIdentity(3, "9", null));
+                    assertThat(left.about()).isNull();
+                });
+    }
+
     @Test
     void extractsLocalAndQualifiedReferencesBeforeTheTargetArrives() {
         var origin = URI.create("https://work.example");
@@ -286,5 +398,37 @@ class GitLabReadTest extends BaseUnitTest {
                 .extracting(uri -> read.destination(origin, uri).orElseThrow().key())
                 .containsExactly("org/repo!12", "group/sub/project#12", "org/repo#12");
         assertThat(read.destination(origin, origin.resolve("/unrelated"))).isEmpty();
+    }
+
+    @Test
+    void aProjectIsItsFieldsAndItsVersionFollowsThem() {
+        ItemReads.ItemAccess<GitLabScope> access = mock();
+        var place = ItemParts.Address.item(ItemKind.GITLAB_PROJECT, "9");
+        assertThat(read.open(access, place)).as("a reader of none of its work").isEqualTo(ItemParts.Gap.REFUSED);
+        assertThat(read.visibility(access, place)).isEmpty();
+
+        when(selection.root(access, "9")).thenReturn(Optional.of(new GitLabSelection.Root("9", 5, "group/app")));
+        var allowed = Set.of(Feature.CHANGES);
+        when(access.parameters())
+                .thenReturn(new GitLabScope(
+                        1, 2, false, Map.of(new Source(2, 5), allowed), URI.create("https://work.example"), false));
+        when(selection.repositoryFacts(access, 9, allowed)).thenReturn(Map.of("severalChangeAuthors", "true"));
+        var first = ReadingContract.open(read, access, place);
+        assertThat(first.value().fields())
+                .containsExactlyInAnyOrderEntriesOf(Map.of("name", "group/app", "severalChangeAuthors", "true"));
+        assertThat(first.writers()).isEmpty();
+        assertThat(read.visibility(access, place)).contains("gitlab:5:repository");
+        var known = place.at(first.value().version());
+        assertThat(read.open(access, known)).isEqualTo(first);
+
+        when(selection.repositoryFacts(access, 9, allowed)).thenReturn(Map.of());
+        assertThat(read.open(access, known)).as("a fact changed").isEqualTo(ItemParts.Gap.UNAVAILABLE);
+        assertThat(read.open(access, place.parts(PartType.FILE)))
+                .as("a project has no part")
+                .isEqualTo(ItemParts.Gap.REFUSED);
+        assertThat(read.visibility(access, place.parts(PartType.FILE))).isEmpty();
+        var found =
+                read.find(List.of(access), new ItemParts.Find(ItemKind.GITLAB_PROJECT, "", new ItemParts.Page(0, 10)));
+        assertThat(found.gap()).contains(ItemParts.Gap.UNSUPPORTED);
     }
 }

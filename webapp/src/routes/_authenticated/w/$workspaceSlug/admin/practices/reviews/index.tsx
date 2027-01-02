@@ -1,11 +1,10 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
+import { useReviewList } from "@/areas/reviews/runs/use-review-list";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 
-import { listReviewsInfiniteOptions } from "@/api/@tanstack/react-query.gen";
+import { usePracticeChoices } from "@/areas/learning/catalog/use-practice-choices";
 import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
-import { useReviewScopeSources } from "@/areas/reviews/hooks/use-review-scope-sources";
-import { useScopeRecordFilter } from "@/areas/reviews/hooks/use-scope-record-filter";
+import { scopeFacets } from "@/areas/reviews/runs/admin/practice-facet";
 import {
 	parsePracticeReviewLevels,
 	practiceReviewsHead,
@@ -18,18 +17,10 @@ import {
 } from "@/areas/reviews/runs/admin/review-search";
 import { ReviewsPage } from "@/areas/reviews/runs/admin/ReviewsPage";
 import { REVIEWABLE_ON_DEMAND } from "@/domain/reviews/review-runs";
-import { isActiveReview } from "@/domain/reviews/review-status-defs";
 import { useSearchState } from "@/lib/search-params";
-import {
-	pagedListState,
-	useEarlierRows,
-	usePausedNextPage,
-} from "@/runtime/tanstack-query/infinite-list";
-import { loadedPages, offsetPageParams } from "@/runtime/tanstack-query/list-pages";
-import { ACTIVE_POLL_MS, BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
-import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 import { RequestOutcome } from "./-PracticeReviewDrawer";
+import { useScopeRecordFilter } from "./-use-selected-record";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/practices/reviews/")({
 	validateSearch: reviewsSearchSchema,
@@ -44,27 +35,8 @@ function ReviewsRoute() {
 	const updateSearch = (patch: Partial<ReviewsSearch>) => {
 		void setSearch((previous) => ({ ...previous, ...patch }), { replace: true });
 	};
-	const { groups, practices } = useReviewScopeSources(workspaceSlug);
-	const listOptions = listReviewsInfiniteOptions({
-		path: { workspaceSlug },
-		query: reviewsQuery(search, REVIEW_PAGE_SIZE),
-	});
-	const earlierRows = useEarlierRows(listOptions.queryKey);
-	const reviewsResult = useInfiniteQuery({
-		...listOptions,
-		...offsetPageParams,
-		placeholderData: earlierRows,
-		// A review can start while the list is open, also when none of its reviews is active.
-		refetchInterval: (query) =>
-			loadedPages(query.state.data).some((page) =>
-				page.content.some((review) => isActiveReview(review.status)),
-			)
-				? ACTIVE_POLL_MS
-				: BACKGROUND_POLL_MS,
-	});
-	const pausedNextPage = usePausedNextPage(listOptions.queryKey, reviewsResult.fetchStatus);
-	useQueryReadRefusal(listOptions.queryKey, reviewsResult.isError, reviewsResult.error);
-	const reviews = pagedListState(reviewsResult, (row) => row.id, pausedNextPage);
+	const { groups, practices } = scopeFacets(usePracticeChoices(workspaceSlug));
+	const reviews = useReviewList(workspaceSlug, reviewsQuery(search, REVIEW_PAGE_SIZE));
 
 	const review = useRequestPracticeReview(workspaceSlug, { showsInline: () => true });
 	const record = useScopeRecordFilter(workspaceSlug, search);

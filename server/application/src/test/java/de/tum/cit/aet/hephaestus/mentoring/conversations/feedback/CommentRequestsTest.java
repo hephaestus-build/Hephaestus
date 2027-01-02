@@ -46,9 +46,9 @@ class CommentRequestsTest extends BaseUnitTest {
     private final UUID review = UUID.randomUUID();
 
     CommentRequestsTest() {
-        lenient().when(origins.origin(11L, 22L)).thenReturn(new ItemOrigins.Origin("github.pull_request", "GITLAB"));
+        lenient().when(origins.origin(11L, 22L)).thenReturn(new ItemOrigins.Origin("gitlab.merge_request", "GITLAB"));
         lenient()
-                .when(words.name("GITLAB", "github.pull_request"))
+                .when(words.name("gitlab.merge_request"))
                 .thenReturn(new ItemOrigins.Name("merge request", "merge requests"));
     }
 
@@ -93,7 +93,7 @@ class CommentRequestsTest extends BaseUnitTest {
     void shouldUseTheWordsOfTheToolThatCarriesTheAnswer() {
         var tool = new IntegrationKind("DRAW", IntegrationFamily.SCM, "Draw");
         when(origins.origin(11L, 22L)).thenReturn(new ItemOrigins.Origin("draw.sheet", "DRAW"));
-        when(words.name("DRAW", "draw.sheet")).thenReturn(new ItemOrigins.Name("sheet", "sheets"));
+        when(words.name("draw.sheet")).thenReturn(new ItemOrigins.Name("sheet", "sheets"));
 
         requests.on(new CommentRequest.NotReviewed(11L, 22L, command(tool), NotStarted.NOT_ALLOWED));
 

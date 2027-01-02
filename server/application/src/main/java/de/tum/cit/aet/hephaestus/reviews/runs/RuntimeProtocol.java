@@ -188,6 +188,7 @@ final class RuntimeProtocol {
                                             "open",
                                             "search",
                                             "follow",
+                                            "history",
                                             "agent",
                                             "each",
                                             "parallel",

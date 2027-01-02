@@ -36,11 +36,14 @@ beforeEach(() => {
 
 function mountSlack(connectionId?: number) {
 	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-	const { result, unmount } = renderHook(() => useSlackIntegration("acme", { connectionId }), {
-		wrapper: ({ children }: { children: ReactNode }) => (
-			<QueryClientProvider client={client}>{children}</QueryClientProvider>
-		),
-	});
+	const { result, unmount } = renderHook(
+		() => useSlackIntegration("acme", { connectionId, onSyncEnded: async () => undefined }),
+		{
+			wrapper: ({ children }: { children: ReactNode }) => (
+				<QueryClientProvider client={client}>{children}</QueryClientProvider>
+			),
+		},
+	);
 	onTestFinished(() => {
 		unmount();
 		client.clear();

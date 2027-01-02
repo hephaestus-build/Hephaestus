@@ -10,8 +10,11 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Find
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Follow;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Matches;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Search;
+import de.tum.cit.aet.hephaestus.context.entities.events.ItemHistory;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
@@ -89,7 +92,33 @@ public interface WorkReads {
 
     sealed interface Result permits Opened, Unread {}
 
-    record Unread(Gap reason) implements Result {}
+    record Unread(Gap reason) implements Result, Past {}
+
+    /**
+     * Asks what happened to an item, to the parts of one type or to one part.
+     *
+     * @param after only what happened after this time
+     * @param before only what happened before this time
+     */
+    record History(Address root, Optional<Instant> after, Optional<Instant> before, Page page) {
+        public History {
+            if (root.field().isPresent() || root.location().isPresent()) throw new IllegalArgumentException();
+        }
+    }
+
+    sealed interface Past permits Events, Unread {}
+
+    /**
+     * The newest events first. This list never proves that something did not happen: a tool can fail to report it, and
+     * an event that this reader cannot see is left out.
+     *
+     * @param since from when on Hephaestus follows the item and keeps its events
+     */
+    record Events(List<ItemHistory.Event> events, Instant since, Optional<Page> next) implements Past {
+        public Events {
+            events = List.copyOf(events);
+        }
+    }
 
     @SuppressWarnings("ArrayRecordComponent") // Copy the bytes in and out and compare image contents.
     record Image(String mimeType, byte[] data, String sha256) {
@@ -120,6 +149,7 @@ public interface WorkReads {
             Reference reference,
             ItemContent content,
             Optional<Gap> gap,
+            Optional<String> missing,
             Optional<Image> image,
             @JsonIgnore List<PersonIdentity> writers)
             implements Result {
@@ -147,6 +177,8 @@ public interface WorkReads {
     }
 
     Matches follow(Read read, Follow query);
+
+    Past history(Read read, History query);
 
     Result open(Read read, Address address);
 

@@ -9,9 +9,9 @@ import {
 import { act, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { listWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
+import { workspaceListOptions } from "@/modules/organizations/workspaces/workspace-cache";
 import { Route as rootDefinition } from "@/routes/__root";
 import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
 
@@ -34,7 +34,7 @@ function renderAt(initialEntry: string, includeBeta = true) {
 	const queryClient = new QueryClient({
 		defaultOptions: { queries: { staleTime: QUERY_STALE_TIME_MS } },
 	});
-	queryClient.setQueryData(listWorkspacesOptions().queryKey, [
+	queryClient.setQueryData(workspaceListOptions().queryKey, [
 		workspaceListItem("alpha"),
 		...(includeBeta ? [workspaceListItem("beta")] : []),
 	]);
@@ -140,6 +140,6 @@ describe("useActiveWorkspaceSlug", () => {
 			</QueryClientProvider>,
 		);
 		await screen.findByText("undefined|undefined|undefined");
-		expect(queryClient.getQueryState(listWorkspacesOptions().queryKey)?.fetchStatus).toBe("idle");
+		expect(queryClient.getQueryState(workspaceListOptions().queryKey)?.fetchStatus).toBe("idle");
 	});
 });

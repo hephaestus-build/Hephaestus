@@ -5,7 +5,7 @@ import {
 	stripSearchParams,
 } from "@tanstack/react-router";
 
-import { getOwnPracticeProfileOverviewOptions } from "@/api/@tanstack/react-query.gen";
+import { practiceProfileOverviewRead } from "@/areas/mentoring/conversations/feedback/practice-profile-overview-cache";
 import { TabView } from "@/components/patterns/page/TabView";
 import type { PageView } from "@/domain/navigation/navigation-entry";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
@@ -53,7 +53,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/practices
 				// Not the feedback read: that one records that the reader has seen it.
 				hasOwn: async () => {
 					const { latestReview, activeReview } = await context.queryClient.query({
-						...getOwnPracticeProfileOverviewOptions({ path: params }),
+						...practiceProfileOverviewRead(params.workspaceSlug),
 						retry: false,
 					});
 					return latestReview !== null || activeReview !== null;

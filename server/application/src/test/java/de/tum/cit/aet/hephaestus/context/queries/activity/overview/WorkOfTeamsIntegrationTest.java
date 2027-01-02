@@ -243,6 +243,11 @@ class WorkOfTeamsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var github = new OnGitHub();
         rows.gitHubMember(github.course, github.reader);
         rows.gitHubAsks(github.ofOutsider, github.course);
+        fixtureRows.update("UPDATE github.pull_request SET draft=NULL WHERE id=?", github.ofOutsider);
+        assertThat(titles(github.account, ASKS_MY_TEAMS))
+                .as("draft state unknown")
+                .isEmpty();
+        fixtureRows.update("UPDATE github.pull_request SET draft=false WHERE id=?", github.ofOutsider);
         assertThat(titles(github.account, ASKS_MY_TEAMS)).containsExactly("Outsider");
 
         fixtureRows.update(

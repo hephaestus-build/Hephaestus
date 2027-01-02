@@ -222,7 +222,7 @@ export type SessionPage = Detail<
 >;
 
 // The profile: a person's own rows in PostgreSQL. They go with the person to every workspace.
-export interface LearningGoal {
+export interface Goal {
 	id: Id;
 	words: string;
 	startedBy: "person" | "hephaestus";
@@ -239,12 +239,12 @@ export interface OwnNote {
 	revision: number;
 }
 export interface Profile {
-	goals: readonly LearningGoal[];
+	goals: readonly Goal[];
 	preferences: readonly FeedbackPreference[];
 	// One text that the person writes about themselves.
 	note?: OwnNote;
 }
 export type ProfileChange =
 	// Without an id it starts a new goal. A goal that the person removed stays removed.
-	| { op: "goal"; goal: { id?: Id; words: string; state: LearningGoal["state"] } }
+	| { op: "goal"; goal: { id?: Id; words: string; state: Goal["state"] } }
 	| { op: "preference"; preference: FeedbackPreference; remove?: true };

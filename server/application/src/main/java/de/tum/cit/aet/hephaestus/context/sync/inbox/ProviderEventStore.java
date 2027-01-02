@@ -283,7 +283,7 @@ public class ProviderEventStore {
 
     /**
      * Ends a leased event as handled and empties its payload. False when its lease was taken back meanwhile, or when its
-     * workspace is paused: a handler can look for the connection, find none because of the pause, and return with nothing
+     * workspace or connection is paused: a handler can look for the connection, find none because of the pause, and return with nothing
      * written.
      */
     @Transactional
@@ -379,8 +379,8 @@ public class ProviderEventStore {
 
     /**
      * Records a handler step in the caller's transaction; false when an earlier attempt committed it. The transaction
-     * holds the workspace first and the event after it, as a purge does. A workspace that was paused after the claim
-     * refuses the step.
+     * holds the workspace first and the event after it, as a purge does. A workspace or a
+     * connection that was paused after the claim refuses the step.
      */
     @Transactional
     @WorkspaceAgnostic("The event id identifies the claimed row")
@@ -388,6 +388,8 @@ public class ProviderEventStore {
         hold(copyFence);
         var event = events.origin(eventId);
         if (event.isPresent()) {
+            if (event.get().getConnectionPaused() && !event.get().getOnlyRemoves())
+                throw new ProviderEventPausedException();
             // A sync saves the workspace row often, and a stronger lock would send the event back each time.
             switch (workspaces.tryHoldKey(event.get().getWorkspaceId())) {
                 case ACTIVE -> {}

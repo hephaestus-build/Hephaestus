@@ -1,17 +1,15 @@
 import type { ReactNode } from "react";
 
-import type { Practice } from "@/api/types.gen";
-
 import type { FacetSource } from "@/areas/reviews/runs/admin/facet-source";
 import { CHECK_MARK_DEFS, type CheckMarkKind } from "@/areas/reviews/vocabulary/check-mark-defs";
-import type { FacetOption } from "@/components/patterns/results/FacetMultiSelect";
 import { ReferenceFilterPill } from "@/components/patterns/results/ReferenceFilterPill";
 import { statusFacetOptions } from "@/components/patterns/status/status-def";
 import { OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
 import { SEVERITY_DEFS } from "@/domain/reviews/severity-defs";
 import { nonEmpty } from "@/lib/search-params";
 
-import { listFacet } from "@/areas/reviews/vocabulary/AppliedFacetPills";
+import { listFacet } from "@/components/patterns/results/AppliedFacetPills";
+import type { PracticeFacetOption } from "./practice-facet";
 import { clearedScopeFilters, hasAppliedScope, readScope } from "./review-scope";
 import type { ChecksSearch } from "./review-search";
 import { ReviewFilterBar } from "./ReviewFilterBar";
@@ -97,35 +95,6 @@ function hasResultFacet(search: ChecksSearch): boolean {
 
 export function hasCheckFilter(search: ChecksSearch): boolean {
 	return hasResultFacet(search) || hasAppliedScope("checks", readScope(search));
-}
-
-interface NamedGroup {
-	slug: string;
-	name: string;
-}
-
-export function groupFacetOptions(groups: readonly NamedGroup[] | undefined): FacetOption[] {
-	return (groups ?? []).map((group) => ({ value: group.slug, label: group.name }));
-}
-
-export interface PracticeFacetOption extends FacetOption {
-	groupSlug?: string;
-	turnedOff?: boolean;
-}
-
-export function practiceFacetOptions(
-	practices:
-		| readonly Pick<Practice, "slug" | "groupSlug" | "currentVersion" | "feedbackMode">[]
-		| undefined,
-	groups: readonly NamedGroup[] | undefined,
-): PracticeFacetOption[] {
-	return (practices ?? []).map((practice) => ({
-		value: practice.slug,
-		label: practice.currentVersion.name ?? practice.slug,
-		description: (groups ?? []).find((group) => group.slug === practice.groupSlug)?.name,
-		groupSlug: practice.groupSlug ?? undefined,
-		turnedOff: practice.feedbackMode.effective === "OFF",
-	}));
 }
 
 export interface CheckFiltersProps {

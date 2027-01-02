@@ -27,12 +27,12 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ScmDiscussionRead;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ScmDiscussionSource.Outcome;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncTarget;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncTargetTestBuilder;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.client.GitHubCallsFixture;
@@ -88,7 +88,8 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repo
 import de.tum.cit.aet.hephaestus.context.integrations.github.sync.jobs.backfill.BackfillPageObserver;
 import de.tum.cit.aet.hephaestus.context.integrations.github.sync.jobs.backfill.GitHubBackfillRepair;
 import de.tum.cit.aet.hephaestus.context.integrations.github.sync.jobs.backfill.GitHubHistoricalBackfillService;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWritesFixture;
+import de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
@@ -666,6 +667,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest impleme
         var read = discussionReader().read(workspaceId, integration().connectionId(), GitHubTestEntities.target(pull));
 
         assertThat(read.outcome()).isEqualTo(Outcome.WHOLE);
+        assertThat(storedPull().getReviewsReadWholeAt()).isNotNull();
         assertThat(jdbc.queryForList(
                         "SELECT body FROM github.comment m WHERE m.server_id=? AND m.pull_request_id=? ORDER BY native_id",
                         String.class,
@@ -1233,6 +1235,28 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest impleme
         verify(client).documentName("GetRepositoryPullRequestsHistorical");
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRecordAWholeReviewListWhileTheThreadListIsStillPartial(boolean moreReviews) {
+        var pull = pullRequest();
+        if (moreReviews) {
+            pull.getReviews().setTotalCount(1);
+            pull.getReviews().setPageInfo(page(true, "review"));
+            answers("GetPullRequestReviews", reviewPage());
+        }
+        stubPage("GetRepositoryPullRequestsHistorical", pull);
+        stubNoIssues();
+        answers("GetPullRequestReviewComments", new GitHubContent.Failed(GitHubContent.Failure.UNAVAILABLE));
+
+        runStoredBatch();
+
+        var stored = storedPull();
+        assertThat(stored.getDiscussionReadWhole()).isFalse();
+        assertThat(stored.getReviewsReadWholeAt()).isNotNull();
+        pullRequests.recordReviewsRead(stored.getId(), Instant.EPOCH);
+        assertThat(storedPull().getReviewsReadWholeAt()).isEqualTo(stored.getReviewsReadWholeAt());
+    }
+
     @Test
     void shouldFinishHistoryOnlyAfterTheNextBatchStoresTheMissingReview() {
         var pull = pullRequest();
@@ -1249,11 +1273,13 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest impleme
 
         assertThat(storedTarget().isBackfillComplete()).isFalse();
         assertThat(storedPull().getDiscussionReadWhole()).isFalse();
+        assertThat(storedPull().getReviewsReadWholeAt()).isNull();
         stubTheSixthThread();
         stubTheConversation(conversationPage(base + 200, false));
         runStoredBatch();
 
         assertRepaired();
+        assertThat(storedPull().getReviewsReadWholeAt()).isNotNull();
         verify(client, times(1)).documentName("GetRepositoryPullRequestsHistorical");
     }
 
@@ -1476,7 +1502,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest impleme
         assertThat(backfill.runBackfillCycle().repositoriesProcessed()).isEqualTo(processed);
     }
 
-    private SyncTargetProvider.SyncTarget storedTarget() {
+    private SyncTarget storedTarget() {
         return context.getBean(SyncTargetProvider.class)
                 .getSyncTargetsForScope(workspaceId, IntegrationKind.GITHUB)
                 .getFirst();

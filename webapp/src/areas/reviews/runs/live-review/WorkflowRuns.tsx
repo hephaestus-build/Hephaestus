@@ -14,18 +14,16 @@ import { Waterfall, type WaterfallSpan } from "@/components/ui/waterfall";
 import { exactDurationText } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
 import {
-	firstFailure,
 	isOpen,
-	longestWait,
-	spanSeconds,
 	type LiveReviewData,
 	type RunStep,
 	type Selection,
-	type StepInRun,
+	spanSeconds,
 	type StepState,
 	type WorkflowRun,
 } from "./live-review";
 import { costText, StateIcon, STEP_STATE_DEFS } from "./live-review-defs";
+import { firstFailure, longestWait, type StepInRun } from "./run-times";
 
 const TONE: Partial<Record<StepState, WaterfallSpan["tone"]>> = { failed: "destructive" };
 

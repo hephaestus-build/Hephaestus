@@ -14,12 +14,14 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Addr
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.AwayException;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Declared;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Help;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Kind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Messages;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Posted;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Told;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartReads;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Words;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecordedScmWork;
@@ -68,14 +70,14 @@ class ToldMessagesTest {
     }
 
     private static WorkItems.Stored stored(long item, @Nullable Instant removed) {
-        return new WorkItems.Stored(item, "note", removed, 2L, null, null);
+        return new WorkItems.Stored(item, "notebook.note", removed, 2L, null, null);
     }
 
     @BeforeEach
     void connect() {
         when(items.items(anyLong(), any())).thenReturn(List.of(stored(4, null)));
-        var address = Address.item("note", "4").parts(PartType.TEXT).at("v1");
-        when(readers.shared(1, 2L, "note", "4")).thenReturn(new ItemReaders.Destination(reader, address));
+        var address = Address.item("notebook.note", "4").parts(PartType.TEXT).at("v1");
+        when(readers.shared(1, 2L, "notebook.note", "4")).thenReturn(new ItemReaders.Destination(reader, address));
         when(reader.connectionId()).thenReturn(2L);
     }
 
@@ -116,7 +118,7 @@ class ToldMessagesTest {
                 .isEqualTo(new WorkTools.Comparison(List.of(), Set.of(), Set.of(), Map.of("4", Optional.of(START))));
         // The news for a question is missing then, and the session asks again.
         assertThat(tools.messages(1, 4)).isEmpty();
-        when(readers.shared(1, 2L, "note", "4")).thenThrow(new SecurityException());
+        when(readers.shared(1, 2L, "notebook.note", "4")).thenThrow(new SecurityException());
         assertThat(tools.compare(1, 0, TOLD).unread()).containsExactly("4");
         when(readers.personal(1, 7)).thenThrow(new SecurityException());
         assertThat(tools.compare(1, 7, TOLD).unread()).containsExactly("4");
@@ -130,7 +132,7 @@ class ToldMessagesTest {
                         .map(item -> stored(item, null))
                         .toList());
         when(readers.shared(anyLong(), anyLong(), any(), any())).thenAnswer(call -> {
-            var address = Address.item("note", call.<String>getArgument(3))
+            var address = Address.item("notebook.note", call.<String>getArgument(3))
                     .parts(PartType.TEXT)
                     .at("v1");
             return new ItemReaders.Destination(reader, address);
@@ -225,9 +227,9 @@ class ToldMessagesTest {
 
     private void openable() {
         var kind = new Kind(
-                "note",
-                "Read.",
-                "Find.",
+                "notebook.note",
+                new Words("note", "notes"),
+                new Help("Read.", "Find."),
                 Map.of(
                         PartType.COMMENT,
                         Declared.text("The comments.").own().written(),
@@ -236,11 +238,11 @@ class ToldMessagesTest {
                 Map.of());
         when(reader.workspaceId()).thenReturn(1L);
         when(reader.purpose()).thenReturn("PERSONAL");
-        when(reader.kinds()).thenReturn(Map.of("note", kind));
+        when(reader.kinds()).thenReturn(Map.of("notebook.note", kind));
         when(reader.covers(any())).thenReturn(true);
         when(reader.describe(any())).thenReturn(Optional.of(kind));
         when(readers.personal(1, 7)).thenReturn(reader);
-        when(items.kinds(1, Set.of(4L))).thenReturn(Map.of(4L, "note"));
+        when(items.kinds(1, Set.of(4L))).thenReturn(Map.of(4L, "notebook.note"));
         when(reads.previous(any(), any())).thenReturn(Optional.empty());
     }
 
@@ -273,6 +275,7 @@ class ToldMessagesTest {
                     new ItemContent("4", "v1", List.of(part)),
                     Optional.empty(),
                     Optional.empty(),
+                    Optional.empty(),
                     List.of());
         });
         when(recorded.repositoryItem(1, 4)).thenReturn(Optional.of(40L));
@@ -295,7 +298,7 @@ class ToldMessagesTest {
     @Test
     void namesTheMessagesThatAnOpenedPartShows() {
         openable();
-        var address = Address.item("note", "4").parts(PartType.COMMENT).at("v1");
+        var address = Address.item("notebook.note", "4").parts(PartType.COMMENT).at("v1");
         when(reads.open(any(), any(Address.class)))
                 .thenReturn(new WorkReads.Opened(
                         new WorkReads.Reference(address, UUID.randomUUID()),
@@ -304,6 +307,7 @@ class ToldMessagesTest {
                                 "v1",
                                 List.of(new ItemContent.Part(
                                         PartType.COMMENT, "c1", "v1", ItemContent.Format.TEXT, "Hello."))),
+                        Optional.empty(),
                         Optional.empty(),
                         Optional.empty(),
                         List.of()));

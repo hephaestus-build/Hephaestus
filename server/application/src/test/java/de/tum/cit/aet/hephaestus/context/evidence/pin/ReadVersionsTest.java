@@ -50,6 +50,25 @@ class ReadVersionsTest {
     }
 
     @Test
+    void aNewEventChangesNothingButARecordedOneMustStillBeOpen() {
+        var before = answer("events").put("since", "2026-01-01T00:00:00Z").put("gap", "incomplete");
+        before.putArray("events")
+                .addObject()
+                .put("event", "opened")
+                .put("version", "head")
+                .put("recorded", "2026-01-01T10:00:00Z")
+                .putObject("by")
+                .put("name", "Ada");
+        var after = before.deepCopy().put("since", "2026-01-02T00:00:00Z");
+        ((ObjectNode) after.at("/events/0/by")).put("name", "Ada L.");
+        after.withArray("events").addObject().put("event", "merged").put("recorded", "2026-01-02T10:00:00Z");
+        assertThat(StoredReceipts.compare(before, after)).isEqualTo(SAME);
+        assertThat(StoredReceipts.compare(after, before)).isEqualTo(UNAVAILABLE);
+        assertThat(StoredReceipts.compare(before, answer("gap").put("reason", "refused")))
+                .isEqualTo(UNAVAILABLE);
+    }
+
+    @Test
     void aLinkedItemAndItsRevisionBothMatterButItsDisplayLabelDoesNot() {
         var before = answer("candidates").put("completeAt", "head");
         before.putArray("items")

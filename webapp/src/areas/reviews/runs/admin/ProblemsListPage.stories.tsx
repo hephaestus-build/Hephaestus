@@ -1,6 +1,6 @@
 import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import { STORY_GROUPS, STORY_PRACTICES } from "./story-scope-sources";
+import { STORY_GROUPS, STORY_PRACTICES } from "./story-scope-fixtures";
 
 import { withStandardPage, withWidePage } from "@/stories/decorators";
 import { expectPlaceholderRows } from "@/stories/loading-more";

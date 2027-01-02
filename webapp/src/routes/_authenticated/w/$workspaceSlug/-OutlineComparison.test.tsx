@@ -3,9 +3,9 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { it, expect } from "vitest";
-import { getOutlineComparisonQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { OutlineDocumentPage } from "@/api/types.gen";
 import { WorkHistory } from "@/areas/context/items/activity/WorkHistory";
+import { documentComparison } from "@/areas/context/items/outline/outline-document-cache";
 import { WorkWorkspace } from "@/domain/items/WorkLink";
 import { ownDocument } from "@/integrations/outline/items/document/own-document";
 import { server } from "@/mocks/server";
@@ -54,10 +54,10 @@ it("compares only the requested revisions in History and hides cached text pendi
 			},
 		),
 	);
-	const key = getOutlineComparisonQueryKey({
-		path: { workspaceSlug: "acme", itemId: request.id },
-		query: { from, to },
-	});
+	const key = documentComparison(
+		{ workspaceSlug: "acme", itemId: request.id },
+		{ from, to },
+	).queryKey;
 	const client = testQueryClient();
 	client.setQueryData(key, { before: "Private draft", after: "Cached edit" });
 	const native = ownDocument(page).detail(2);

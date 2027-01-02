@@ -35,7 +35,7 @@ public class PullRequestWriter {
             @Nullable Instant closedAt,
             @Nullable Long authorId,
             @Nullable Long milestoneId,
-            boolean draft,
+            @Nullable Boolean draft,
             Merge merge,
             Revision revision,
             Counts counts,

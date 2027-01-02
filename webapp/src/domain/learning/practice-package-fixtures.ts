@@ -1,4 +1,4 @@
-import type { PracticeReleaseProposal } from "@/api/types.gen";
+import type { PracticeVersion } from "@/api/types.gen";
 
 export const removedPackage = {
 	before: { key: "hand-off", version: 2, practiceKey: "names-issue" },
@@ -6,4 +6,4 @@ export const removedPackage = {
 	added: [],
 	changed: [],
 	removed: ["prompts/check.md", "workflow.json", "workflow.ts"],
-} satisfies NonNullable<PracticeReleaseProposal["packageChanges"]>;
+} satisfies NonNullable<PracticeVersion["packageChanges"]>;

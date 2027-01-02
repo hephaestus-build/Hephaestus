@@ -16,22 +16,21 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.context.entities.events.ItemEventLedgerProperties;
-import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.OccasionKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
-import de.tum.cit.aet.hephaestus.context.queries.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.evidence.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.reviews.requests.ReviewStarts;
 import de.tum.cit.aet.hephaestus.reviews.requests.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRefusal;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewService;
@@ -65,19 +64,22 @@ class ReviewOccasionWorkerCaptureTest {
     private static final long WORKSPACE = 7L;
     private static final long ITEM = 11L;
     private static final Instant NOW = Instant.parse("2026-11-25T12:00:00Z");
-    private static final ItemEventName PUSHED = new ItemEventName("github.pull_request.synchronized");
+    /** It joins the quiet window. */
+    private static final EventType PUSHED = EventType.NEW_VERSION;
+
+    /** It is decided alone and at once. */
+    private static final EventType MERGED = EventType.MERGED;
+
     private static final ItemKind KIND = new ItemKind("github.pull_request");
 
     private final ReviewOccasions events = mock(ReviewOccasions.class);
     private final ProductItemQuery items = mock(ProductItemQuery.class);
     private final WorkspaceQueries workspaces = mock(WorkspaceQueries.class);
     private final ReviewService reviews = mock(ReviewService.class);
-    private final ItemDescriptorRegistry itemOptions = mock(ItemDescriptorRegistry.class);
     private final ReviewWindows windows = spy(new ReviewWindows(
             Clock.fixed(NOW, ZoneOffset.UTC),
             new Binder(new MapConfigurationPropertySource())
-                    .bindOrCreate("hephaestus.item-event-ledger", ItemEventLedgerProperties.class),
-            itemOptions));
+                    .bindOrCreate("hephaestus.item-event-ledger", ItemEventLedgerProperties.class)));
     private final ReviewRequestTransactions transactions = mock(ReviewRequestTransactions.class);
     private final ReviewRepository reviewRows = mock(ReviewRepository.class);
     private final ReviewStart starts = mock(ReviewStart.class);
@@ -222,7 +224,7 @@ class ReviewOccasionWorkerCaptureTest {
     void shouldDecideNothingWhenAnotherOfferDecidedTheNewestOccasionBeforeTheRefusalSettles() {
         offer(ItemCaptureCode.ITEM_NOT_VISIBLE);
         // The other offer's review decided the occasion after this window was read.
-        var open = new ReviewOccasions.Open(occasion, PUSHED, "head", ItemEventState.RECORDED, null, NOW, NOW);
+        var open = new ReviewOccasions.Open(occasion, MERGED, "head", ItemEventState.RECORDED, null, NOW, NOW);
         when(events.ready(WORKSPACE, ITEM)).thenReturn(List.of(open)).thenReturn(List.of());
 
         assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM), claim))
@@ -300,7 +302,6 @@ class ReviewOccasionWorkerCaptureTest {
     @Test
     void shouldRetryAnOccasionThatWaitsForConsentAtItsOwnReadinessEdge() {
         offer(ItemCaptureCode.CONSENT_WITHHELD);
-        when(itemOptions.occasion(KIND, PUSHED)).thenReturn(OccasionKind.MILESTONE);
         when(events.find(WORKSPACE, occasion))
                 .thenReturn(Optional.of(new ReviewOccasions.View(PUSHED, "head", ItemEventState.WAITING, NOW)));
         when(events.ready(WORKSPACE, ITEM))
@@ -453,7 +454,8 @@ class ReviewOccasionWorkerCaptureTest {
     private UUID twoOccasionWindow(ItemCaptureCode code) {
         offer(code);
         var older = UUID.randomUUID();
-        when(itemOptions.occasion(KIND, PUSHED)).thenReturn(OccasionKind.MILESTONE);
+        when(events.find(WORKSPACE, occasion))
+                .thenReturn(Optional.of(new ReviewOccasions.View(PUSHED, "head", ItemEventState.RECORDED, NOW)));
         when(events.ready(WORKSPACE, ITEM))
                 .thenReturn(List.of(
                         new ReviewOccasions.Open(
@@ -478,7 +480,7 @@ class ReviewOccasionWorkerCaptureTest {
     private void offer(ItemCaptureCode code) {
         when(events.owns(WORKSPACE, ITEM, claim)).thenReturn(true);
         when(events.find(WORKSPACE, occasion))
-                .thenReturn(Optional.of(new ReviewOccasions.View(PUSHED, "head", ItemEventState.RECORDED, NOW)));
+                .thenReturn(Optional.of(new ReviewOccasions.View(MERGED, "head", ItemEventState.RECORDED, NOW)));
         when(transactions.write(any())).thenAnswer(call -> ((Supplier<Object>) call.getArgument(0)).get());
         doAnswer(call -> {
                     ((Runnable) call.getArgument(0)).run();
@@ -489,10 +491,9 @@ class ReviewOccasionWorkerCaptureTest {
         when(workspaces.findByIdForUpdate(WORKSPACE))
                 .thenReturn(Optional.of(mock(WorkspaceQueries.ReviewWorkspace.class)));
         when(items.find(WORKSPACE, ITEM)).thenReturn(Optional.of(new ItemRef(WORKSPACE, ITEM, KIND, null)));
-        when(itemOptions.occasion(KIND, PUSHED)).thenReturn(OccasionKind.IMMEDIATE);
         when(events.ready(WORKSPACE, ITEM))
                 .thenReturn(List.of(
-                        new ReviewOccasions.Open(occasion, PUSHED, "head", ItemEventState.RECORDED, null, NOW, NOW)));
+                        new ReviewOccasions.Open(occasion, MERGED, "head", ItemEventState.RECORDED, null, NOW, NOW)));
         when(events.decide(anyLong(), any(), any(), any(), any())).thenReturn(true);
         when(reviews.request(any())).thenThrow(new ItemCaptureException(code, "unavailable"));
     }

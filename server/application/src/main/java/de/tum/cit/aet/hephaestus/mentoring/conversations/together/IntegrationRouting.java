@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.together;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
-import de.tum.cit.aet.hephaestus.context.commands.spi.IntegrationActions;
+import de.tum.cit.aet.hephaestus.context.actions.spi.IntegrationActions;
 import de.tum.cit.aet.hephaestus.context.connections.contract.Unanswered;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionHandler.Location;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionInput;
@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter.Effect;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter.Facts;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter.Route;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration.State;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Observed;
@@ -122,6 +123,12 @@ class IntegrationRouting implements EventRouter.Routing {
     }
 
     @Override
+    public void record(Observed event, Principal principal) {
+        long item = itemId(event);
+        items.hold(principal, item).ifPresent(kind -> reviews.record(event, item, kind));
+    }
+
+    @Override
     public void direct(Observation.DirectMessage message) {
         personal.ifPresent(intake -> intake.receive(message));
     }
@@ -144,27 +151,26 @@ class IntegrationRouting implements EventRouter.Routing {
                 }
             }
             case REVIEW -> {
-                long item = itemId(route);
-                reviews.record(source, item, items.hold(principal, item).orElseThrow());
+                // The recorded event starts the Review. People get no second note about it.
             }
             case AUTOMATION ->
                 moments.observed(
                         source,
-                        itemId(route),
+                        itemId(source),
                         UUID.fromString(route.automation().orElseThrow()));
             case SHARED -> {
-                long item = itemId(route);
+                long item = itemId(source);
                 var event = source.event();
                 var step = plans.lock(ws, item);
                 if (step.arrived(cause.id()) != null) return;
                 String what = route.finding()
                         .map(f -> "check:" + f.check() + "/finding:" + f.finding())
-                        .orElse(event.kind().name());
+                        .orElse(event.type().wire());
                 var touches = new ArrayList<String>();
                 event.thread().map(Touch::thread).ifPresent(touches::add);
                 if (event.message().isPresent() && route.effect() != Effect.NOTE)
                     writer(source, principal).map(Touch::person).ifPresent(touches::add);
-                if (event.kind() == Observation.Kind.VERSION)
+                if (event.type().equals(EventType.NEW_VERSION))
                     event.version().ifPresent(version -> step.head.revision(version.value()));
                 // A review writes under the item. People talk in the place, which can hold other items too.
                 var wake = SessionWoken.from(ws, Sessions.place(items.place(ws, item)), cause.id(), cause.at(), item);
@@ -208,7 +214,7 @@ class IntegrationRouting implements EventRouter.Routing {
         }
     }
 
-    private static long itemId(Route route) {
-        return Long.parseLong(Objects.requireNonNull(route.source().event().item()));
+    private static long itemId(Observed source) {
+        return Long.parseLong(Objects.requireNonNull(source.event().item()));
     }
 }

@@ -2,8 +2,6 @@ package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pul
 
 import static de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubExceptionClassifier.rethrowIfStopped;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.InstallationNotFoundException;
@@ -18,7 +16,11 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issu
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.dto.PullRequestWithReviewThreads;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreview.GitHubPullRequestReviewProcessor;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreview.GitHubPullRequestReviewSyncService;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreview.ReviewRead;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWrites;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWrites.SourceGrant;
+import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -61,7 +63,11 @@ public class GitHubPullRequestPages {
         COMMENTS
     }
 
-    private record ListToFinish(long pullRequestId, DiscussionList list, String cursor) {}
+    private record ListToFinish(
+            long pullRequestId,
+            DiscussionList list,
+            String cursor,
+            @Nullable ReviewRead decisions) {}
 
     /** The pages of one pass: the lists that go on after them, and what the pass read of each discussion. */
     public static final class Pass {
@@ -108,9 +114,14 @@ public class GitHubPullRequestPages {
         omitUnansweredRollups(connection, response);
         List<PullRequestWithReviewThreads> pullRequests = new ArrayList<>();
         Map<String, SyncResult.Status> threadReads = new HashMap<>();
+        int index = 0;
         for (var node : connection.getNodes()) {
+            String path = "repository.pullRequests.nodes[" + index++ + "].reviews";
+            boolean answered = response.getErrors().stream()
+                    .map(ResponseError::getPath)
+                    .noneMatch(error -> error == null || error.startsWith(path));
             closingIssueClient.completeReferences(workspaceId, node);
-            var pull = PullRequestWithReviewThreads.fromPullRequest(node);
+            var pull = PullRequestWithReviewThreads.fromPullRequest(node, answered);
             if (pull == null || pull.pullRequest() == null) continue;
             pullRequests.add(pull);
             for (var thread : pull.embeddedReviewThreads().threads()) {
@@ -162,8 +173,17 @@ public class GitHubPullRequestPages {
         }
 
         var reviews = pull.embeddedReviews();
+        var decisions = new ReviewRead(context.observedAt());
+        decisions.page(reviews.totalCount());
         for (var review : reviews.reviews()) {
-            if (reviewProcessor.process(review, id, context) != null) entries++;
+            boolean stored = reviewProcessor.process(review, id, context) != null;
+            decisions.stored(review.nodeId(), stored && review.state() != null);
+            if (stored) entries++;
+        }
+        if (!reviews.needsPagination()) {
+            decisions.finish();
+            var wholeAt = decisions.wholeAt();
+            if (wholeAt != null) pullRequestRepository.recordReviewsRead(id, wholeAt);
         }
 
         var threads = pull.embeddedReviewThreads();
@@ -179,7 +199,16 @@ public class GitHubPullRequestPages {
             if (!stored.whole()) pass.reads.stop(id, stored.read());
         }
 
-        if (reviews.needsPagination()) open(pass, id, DiscussionList.REVIEWS, reviews.endCursor());
+        if (reviews.needsPagination()) {
+            if (reviews.endCursor() == null || reviews.endCursor().isBlank()) {
+                threadsWhole = false;
+                pass.reads.stop(id, SyncResult.Status.COMPLETED_WITH_WARNINGS);
+            } else {
+                // A rolled-back first page cannot contribute to a later proof of the whole review list.
+                TransactionCallbacks.afterCommit(() -> pass.lists.add(new ListToFinish(
+                        id, DiscussionList.REVIEWS, Objects.requireNonNull(reviews.endCursor()), decisions)));
+            }
+        }
         if (threads.needsPagination()) open(pass, id, DiscussionList.THREADS, threads.endCursor());
         if (comments.needsPagination()) open(pass, id, DiscussionList.COMMENTS, comments.endCursor());
         pass.reads.start(
@@ -193,7 +222,7 @@ public class GitHubPullRequestPages {
     }
 
     private static void open(Pass pass, long id, DiscussionList list, @Nullable String cursor) {
-        pass.lists.add(new ListToFinish(id, list, Objects.requireNonNull(cursor)));
+        pass.lists.add(new ListToFinish(id, list, Objects.requireNonNull(cursor), null));
     }
 
     /**
@@ -246,7 +275,9 @@ public class GitHubPullRequestPages {
 
     private SyncResult finish(long workspaceId, PullRequest pull, ListToFinish open, Pass pass) {
         return switch (open.list()) {
-            case REVIEWS -> reviewSync.syncRemainingReviews(workspaceId, pull, open.cursor());
+            case REVIEWS ->
+                reviewSync.syncRemainingReviews(
+                        workspaceId, pull, open.cursor(), Objects.requireNonNull(open.decisions()));
             case THREADS -> threadSync.syncRemainingThreads(workspaceId, pull, open.cursor());
             case COMMENTS -> commentSync.syncRemainingComments(workspaceId, pull, open.cursor(), pass.startsReviews);
         };
@@ -255,6 +286,11 @@ public class GitHubPullRequestPages {
     private void settle(SourceGrant grant, Pass pass) {
         sourceWrites.write(grant, () -> {
             pass.reads.settle(pullRequestRepository);
+            for (var open : pass.lists) {
+                if (open.decisions() == null) continue;
+                var wholeAt = open.decisions().wholeAt();
+                if (wholeAt != null) pullRequestRepository.recordReviewsRead(open.pullRequestId(), wholeAt);
+            }
             return null;
         });
     }

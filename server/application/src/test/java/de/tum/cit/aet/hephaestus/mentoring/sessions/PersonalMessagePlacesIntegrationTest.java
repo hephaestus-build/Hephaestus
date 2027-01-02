@@ -9,7 +9,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.context.commands.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.context.actions.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageUse;
@@ -19,10 +19,10 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtur
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DeliveryId;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Kind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
@@ -63,17 +63,17 @@ class PersonalMessagePlacesIntegrationTest extends AbstractWorkspaceIntegrationT
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         var receiver = new Receiver(
                 workspace.getId(), connections.saveAndFlush(connection).getId());
-        assertThat(places.remember(input(receiver, owner, "D1", "U1", "2", Kind.MESSAGE_EDITED)))
+        assertThat(places.remember(input(receiver, owner, "D1", "U1", "2", EventType.COMMENT_EDITED)))
                 .isEmpty();
-        var first = input(receiver, owner, "D1", "U1", "1", Kind.MESSAGE_ADDED);
+        var first = input(receiver, owner, "D1", "U1", "1", EventType.COMMENT_ADDED);
         var original = places.remember(first).orElseThrow();
         assertThat(places.remember(first)).contains(original);
         assertThat(places.find(workspace.getId(), other, original.id())).isEmpty();
-        assertThat(places.remember(input(receiver, other, "D1", "U1", "2", Kind.MESSAGE_EDITED)))
+        assertThat(places.remember(input(receiver, other, "D1", "U1", "2", EventType.COMMENT_EDITED)))
                 .isEmpty();
-        assertThat(places.remember(input(receiver, owner, "D1", "U2", "2", Kind.MESSAGE_EDITED)))
+        assertThat(places.remember(input(receiver, owner, "D1", "U2", "2", EventType.COMMENT_EDITED)))
                 .isEmpty();
-        var elsewhere = places.remember(input(receiver, owner, "D2", "U1", "1", Kind.MESSAGE_ADDED))
+        var elsewhere = places.remember(input(receiver, owner, "D2", "U1", "1", EventType.COMMENT_ADDED))
                 .orElseThrow();
         assertThat(elsewhere.id()).isNotEqualTo(original.id());
         assertThat(places.find(workspace.getId(), owner, original.id())).contains(original);
@@ -85,17 +85,17 @@ class PersonalMessagePlacesIntegrationTest extends AbstractWorkspaceIntegrationT
         assertThat(retry.send()).isFalse();
         assertThat(retry.nativeId()).isEqualTo("receipt");
         assertThat(places.claim(elsewhere, answer, "redirect", false).state()).isEqualTo("refused");
-        var edited = places.remember(input(receiver, owner, "D1", "U1", "3", Kind.MESSAGE_EDITED))
+        var edited = places.remember(input(receiver, owner, "D1", "U1", "3", EventType.COMMENT_EDITED))
                 .orElseThrow();
         assertThat(edited.id()).isEqualTo(original.id());
-        assertThat(places.remember(input(receiver, owner, "D1", "U1", "2", Kind.MESSAGE_EDITED)))
+        assertThat(places.remember(input(receiver, owner, "D1", "U1", "2", EventType.COMMENT_EDITED)))
                 .isEmpty();
         assertThat(places.claim(original, answer, "stale", false).send()).isFalse();
         var correction = places.claim(edited, answer, "edit", false);
         assertThat(correction.send()).isTrue();
         assertThat(correction.nativeId()).isEqualTo("receipt");
         places.complete(edited, answer, "edit", "receipt", false);
-        var removed = places.remember(input(receiver, owner, "D1", "U1", "1", Kind.MESSAGE_REMOVED))
+        var removed = places.remember(input(receiver, owner, "D1", "U1", "1", EventType.COMMENT_REMOVED))
                 .orElseThrow();
         assertThat(removed.removed()).isTrue();
         assertThat(places.claim(removed, answer, "delete", true).send()).isTrue();
@@ -130,9 +130,9 @@ class PersonalMessagePlacesIntegrationTest extends AbstractWorkspaceIntegrationT
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         long id = connections.saveAndFlush(connection).getId();
         var receiver = new Receiver(ws, id);
-        var place = places.remember(input(receiver, owner, "D1", "U1", "1", Kind.MESSAGE_ADDED))
+        var place = places.remember(input(receiver, owner, "D1", "U1", "1", EventType.COMMENT_ADDED))
                 .orElseThrow();
-        var otherPlace = places.remember(input(receiver, owner, "D2", "U1", "1", Kind.MESSAGE_ADDED))
+        var otherPlace = places.remember(input(receiver, owner, "D2", "U1", "1", EventType.COMMENT_ADDED))
                 .orElseThrow();
 
         MessageTeams teams = mock();
@@ -146,7 +146,7 @@ class PersonalMessagePlacesIntegrationTest extends AbstractWorkspaceIntegrationT
         Integration.Connect connect = mock();
         when(connect.provider()).thenReturn("slack");
         Integration<Void, Void, SlackMessageEvents.Delivery, SlackAccess.Scope> provider =
-                new Integration<>(connect, mock(), SlackAccess.Scope::new, events, List.of());
+                new Integration<>(connect, mock(), mock(), SlackAccess.Scope::new, events, List.of());
         ObjectProvider<Integration<?, ?, ?, ?>> providers = mock();
         when(providers.stream()).thenAnswer(call -> Stream.of(provider));
         ConnectionClients clients = mock();
@@ -202,9 +202,9 @@ class PersonalMessagePlacesIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     private static Observation.DirectMessage input(
-            Receiver receiver, long account, String channel, String user, String revision, Kind kind) {
+            Receiver receiver, long account, String channel, String user, String revision, EventType type) {
         var fact = new Observation(
-                kind,
+                type,
                 null,
                 "posted",
                 Optional.of(new ProviderVersion(revision)),

@@ -1,18 +1,17 @@
 import type { ReactNode } from "react";
 
 import { cn } from "cn";
-import type { ItemRef } from "@/api/types.gen";
+import {
+	RecordDayTable,
+	type RecordTableColumn,
+	RecordTableSkeleton,
+} from "@/components/patterns/results/RecordTable";
 import { definitionFor, statusToneClass } from "@/components/patterns/status/status-def";
-import { ItemReference } from "@/domain/items/ItemReference";
 import { OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
-import { RecordDayTable, type RecordTableColumn, RecordTableSkeleton } from "./RecordTable";
 
 import { TableCell } from "@/components/ui/table";
 
-import { rendersContent } from "@/lib/react-node";
-
 import { outcomeCounts, practicesLabel, type ReviewSaw } from "./review-saw";
-import { ReviewOrdinalTag } from "./review-tags";
 
 function leadColumns(timeLabel: string): RecordTableColumn[] {
 	return [{ label: timeLabel, className: "w-24 whitespace-nowrap" }, { label: "Work" }];
@@ -65,62 +64,6 @@ export function ReviewDayTableSkeleton({
 	...skeleton
 }: ReviewDayTableSkeletonProps) {
 	return <RecordTableSkeleton {...skeleton} columns={[...leadColumns(timeLabel), ...columns]} />;
-}
-
-export interface ReviewItemCellProps {
-	item: ItemRef;
-	position?: number;
-	total?: number;
-	/**
-	 * `false` names the item as plain text, for a list whose row opens one thing: the review's
-	 * level links the item to its provider.
-	 */
-	linked?: boolean;
-	children?: ReactNode;
-	/**
-	 * Tags about this review of the work, such as "Requested": on one line with its sequence
-	 * ("Review 2"), so the two read together.
-	 */
-	tags?: ReactNode;
-}
-
-export function ReviewItemCell({
-	item,
-	position,
-	total,
-	linked = true,
-	children,
-	tags,
-}: ReviewItemCellProps) {
-	return (
-		<TableCell className="align-top whitespace-normal">
-			<span className="flex min-w-0 flex-col items-start gap-1">
-				<ItemReference to={item.reference} level="placed" interactive={linked} />
-				{children}
-				<ReviewTags position={position} total={total} tags={tags} />
-			</span>
-		</TableCell>
-	);
-}
-
-function ReviewTags({
-	position,
-	total,
-	tags,
-}: {
-	position?: number;
-	total?: number;
-	tags?: ReactNode;
-}) {
-	if (!rendersContent(tags)) {
-		return <ReviewOrdinalTag position={position} total={total} />;
-	}
-	return (
-		<span className="flex flex-wrap items-center gap-1.5">
-			<ReviewOrdinalTag position={position} total={total} />
-			{tags}
-		</span>
-	);
 }
 
 export interface ReviewSawCellProps {

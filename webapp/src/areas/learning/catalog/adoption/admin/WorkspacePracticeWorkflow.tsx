@@ -44,14 +44,6 @@ type Candidate = {
 			onPublish: (targets: (Pin & Partial<Answer>)[], confirmNotTested: boolean) => void;
 	  }
 	| { kind: "published"; onUse: (targets: Pin[]) => void }
-	| {
-			kind: "offer";
-			previewId: string;
-			mixed: boolean;
-			suggestion?: string;
-			onAccept: (targets: (Pin & Partial<Answer>)[], confirmNotTested: boolean) => void;
-			onDecline: () => void;
-	  }
 );
 type Shared = Pick<Pin, "practiceSlug" | "expectedVersionId">;
 export interface WorkflowSetup {
@@ -78,7 +70,6 @@ export interface WorkflowSetup {
 	onCode?: () => void;
 	onTrace?: () => void;
 	previous?: Extract<Candidate, { kind: "published" }>;
-	onReviewDeclined?: () => void;
 	pending: boolean;
 	refusal?: {
 		detail: string;
@@ -127,7 +118,6 @@ function WorkflowForm({
 	onCode,
 	onTrace,
 	previous,
-	onReviewDeclined,
 	pending,
 	refusal,
 }: WorkflowSetup & { reviewOnly: boolean }) {
@@ -171,7 +161,6 @@ function WorkflowForm({
 				previous={reviewOnly || previousId === undefined ? undefined : previous}
 				onCode={onCode}
 				onTrace={onTrace}
-				onReviewDeclined={onReviewDeclined}
 				disabled={disabled || dirty}
 				goingBack={goingBack}
 				onToggle={() => setPreview(goingBack ? undefined : previousId)}
@@ -268,14 +257,13 @@ function WorkflowChange({
 	const [chosen, setChosen] = useState([practiceSlug]);
 	const [answers, setAnswers] = useState(new Map<string, Answer>());
 	// Prose can survive a stale write. Consent applies only to the exact versions shown.
-	const selection = JSON.stringify([
-		candidate.kind === "offer" ? candidate.previewId : null,
+	const selection = JSON.stringify(
 		candidate.targets.map(({ pin, blockedReason, needsExpectation }) => [
 			pin,
 			blockedReason,
 			needsExpectation,
 		]),
-	]);
+	);
 	const [seen, setSeen] = useState(selection);
 	const [confirmation, setConfirmation] = useState<string>();
 	if (seen !== selection) {
@@ -309,7 +297,7 @@ function WorkflowChange({
 			</Alert>
 		);
 	}
-	const needsAnswer = (target: Target) => candidate.kind !== "published" && target.needsExpectation;
+	const needsAnswer = (target: Target) => candidate.kind === "draft" && target.needsExpectation;
 
 	const blocked = disabled || selected.length === 0;
 	const ready =
@@ -384,9 +372,6 @@ function WorkflowChange({
 				title="What would change?"
 				description="Choose which practices should use this version for future reviews."
 			>
-				{candidate.kind === "offer" && candidate.suggestion !== undefined && (
-					<p>Catalog suggestion: {candidate.suggestion}</p>
-				)}
 				{candidate.targets.map((target) => {
 					const slug = target.pin.practiceSlug;
 					const checked = selected.some((row) => row === target);
@@ -458,18 +443,9 @@ function WorkflowChange({
 						<Button
 							disabled={!ready}
 							data-agent-confirm="Use the selected practice versions for future reviews."
-							onClick={() =>
-								candidate.kind === "offer"
-									? candidate.onAccept(decisions, candidate.mixed && untested && confirmed)
-									: candidate.onUse(pins)
-							}
+							onClick={() => candidate.onUse(pins)}
 						>
 							Use this version
-						</Button>
-					)}
-					{candidate.kind === "offer" && (
-						<Button variant="outline" disabled={disabled} onClick={candidate.onDecline}>
-							Decline update
 						</Button>
 					)}
 				</div>
@@ -519,11 +495,10 @@ function CurrentWorkflow({
 	previous,
 	onCode,
 	onTrace,
-	onReviewDeclined,
 	disabled,
 	goingBack,
 	onToggle,
-}: Pick<WorkflowSetup, "current" | "previous" | "onCode" | "onTrace" | "onReviewDeclined"> & {
+}: Pick<WorkflowSetup, "current" | "previous" | "onCode" | "onTrace"> & {
 	disabled: boolean;
 	goingBack: boolean;
 	onToggle: () => void;
@@ -567,11 +542,6 @@ function CurrentWorkflow({
 				{previous && (
 					<Button variant="outline" size="sm" disabled={disabled} onClick={onToggle}>
 						{goingBack ? "Cancel return" : `Go back to ${previous.title}`}
-					</Button>
-				)}
-				{onReviewDeclined && (
-					<Button size="sm" variant="outline" disabled={disabled} onClick={onReviewDeclined}>
-						Review declined update
 					</Button>
 				)}
 			</div>

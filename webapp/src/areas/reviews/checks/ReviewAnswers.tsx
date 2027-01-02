@@ -21,8 +21,7 @@ import { formatNumber } from "@/lib/numbers";
 import { AnswerCounts } from "./AnswerCounts";
 import { countOf, resultDef } from "./check-answer";
 import { CheckRecord } from "./CheckRecord";
-import { DecisionForm, type DisputedCheck, type DisputedFinding } from "./DecisionForm";
-import { DisputeForm } from "./DisputeForm";
+import type { DisputedCheck, DisputedFinding } from "./DecisionForm";
 import { DisputeRecord } from "./DisputeRecord";
 import { FindingRecord } from "./FindingRecord";
 import {
@@ -34,6 +33,7 @@ import {
 	resultOf,
 } from "./review-answers";
 import { ReviewChecks } from "./ReviewChecks";
+import { LazyDecisionForm, LazyDisputeForm } from "./ReviewForms";
 import {
 	type AskedCheck,
 	furtherEvidence,
@@ -536,7 +536,7 @@ function useDiscussion({
 								dispute.decision === undefined &&
 								!closed &&
 								(open === dispute.id ? (
-									<DecisionForm
+									<LazyDecisionForm
 										subject={subject}
 										about={dispute.about}
 										target={disputed}
@@ -555,7 +555,7 @@ function useDiscussion({
 					))}
 					{writes && (
 						<DisputeRecord>
-							<DisputeForm
+							<LazyDisputeForm
 								subject={subject}
 								about={about}
 								pending={pending}

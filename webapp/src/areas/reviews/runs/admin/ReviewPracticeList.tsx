@@ -16,7 +16,8 @@ import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 import { ReviewRecordLink } from "./ReviewRecordLink";
 
-import { practiceLevel, checkLevel } from "./review-levels";
+import { checkLevel } from "./record-levels";
+import { practiceLevel } from "./review-levels";
 import { hasOneCheck, onlyCheck, plannedPractice, type TracedCheck } from "./review-practices";
 import { ReviewListLink } from "./ReviewListLink";
 

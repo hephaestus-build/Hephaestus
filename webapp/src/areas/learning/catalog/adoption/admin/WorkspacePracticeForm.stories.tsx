@@ -84,7 +84,7 @@ export const EscapeLeavesACleanEditor = meta.story({
 
 		// Nothing typed, so nothing to ask about: Escape leaves, exactly as it does on a read-only
 		// panel. An editor that swallowed the gesture instead would be indistinguishable from a
-		// broken drawer. `-adoption-route.test.tsx` owns the half where a draft exists.
+		// broken drawer.
 		await userEvent.keyboard("{Escape}");
 		await waitFor(async () =>
 			expect(document.querySelectorAll('[data-slot="drawer-content"]')).toHaveLength(0),
@@ -218,7 +218,7 @@ export const CreateSends = meta.story({
 		await expect(createSubmit).toHaveBeenCalledOnce();
 		await expect(createSubmit.mock.lastCall?.[0]).toMatchObject({
 			slug: "clear-review-context",
-			kind: "change",
+			kind: "pull_request",
 			position: null,
 			definition: {
 				name: "Clear review context",

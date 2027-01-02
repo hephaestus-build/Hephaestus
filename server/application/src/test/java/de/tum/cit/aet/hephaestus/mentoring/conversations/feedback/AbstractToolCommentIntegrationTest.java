@@ -5,12 +5,17 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionAdapter;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionAttempt;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionExecutor;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionResult;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionTestSupport;
-import de.tum.cit.aet.hephaestus.context.commands.spi.IntegrationActions;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionAdapter;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionAttempt;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionExecutor;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionResult;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.context.actions.spi.IntegrationActions;
+import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionInput;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Cause;
@@ -18,6 +23,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersio
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.connection.FigmaConfig;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Answer;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Entry;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.EntryKey;
@@ -75,7 +81,7 @@ abstract class AbstractToolCommentIntegrationTest extends AbstractWorkspaceInteg
     private IntegrationActions actions;
 
     @Autowired
-    private ActionExecutor executor;
+    ActionExecutor executor;
 
     @Autowired
     ApplicationContext context;
@@ -122,7 +128,15 @@ abstract class AbstractToolCommentIntegrationTest extends AbstractWorkspaceInteg
         author = accountId(person);
         ws = createWorkspace("tool-comment", "Tool comment", "tool-comment-org", AccountType.ORG, person)
                 .getId();
-        connection = WorkFixtures.active(ws, kind);
+        if (kind.value().equals("figma.file")) {
+            var file = new Connection(ws, IntegrationKind.FIGMA, new FigmaConfig(null, "writer", false, null));
+            ConnectionFixtures.reachState(file, ConnectionState.ACTIVE);
+            connection = context.getBean(ConnectionRepository.class)
+                    .saveAndFlush(file)
+                    .getId();
+        } else {
+            connection = WorkFixtures.active(ws, kind);
+        }
         item = WorkFixtures.supply(ws, connection, kind, "7001", null).itemId();
         tool = Objects.requireNonNull(kind.sourceTool()).toLowerCase(Locale.ROOT);
         return found("review-1", "A");
@@ -152,7 +166,10 @@ abstract class AbstractToolCommentIntegrationTest extends AbstractWorkspaceInteg
                         key,
                         false,
                         List.of(Set.of())),
-                new ActionInput.Comment(new ActionInput.Address(target, Optional.empty()), Optional.empty(), TEXT),
+                new ActionInput.Comment(
+                        new ActionInput.Address(target, Optional.empty()),
+                        tool.equals("figma") ? Optional.of("1:2") : Optional.empty(),
+                        TEXT),
                 null,
                 null,
                 now.plus(Duration.ofHours(1)));

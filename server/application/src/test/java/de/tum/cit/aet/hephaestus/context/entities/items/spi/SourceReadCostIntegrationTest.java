@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.context.entities.items.spi;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.context.access.spi.ItemSourceAccess;
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentEvents;
@@ -66,7 +64,6 @@ class SourceReadCostIntegrationTest extends BaseIntegrationTest {
                         ScmItemEvents.REPOSITORY,
                         ScmItemEvents.ISSUE,
                         ScmItemEvents.PULL_REQUEST,
-                        ScmItemEvents.PULL_REQUEST_REVIEW,
                         new ItemKind(ItemKind.GITLAB_PROJECT),
                         new ItemKind(ItemKind.GITLAB_WORK_ITEM),
                         new ItemKind(ItemKind.GITLAB_MERGE_REQUEST),

@@ -13,7 +13,7 @@
 
 **Builds on:** [ADR 0124](0124-hephaestus-gives-practice-feedback-with-a-conversation-and-practices-are-the-unit.md) decision 4, [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md), [ADR 0202](0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) and [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md) decision 7
 
-**Relates to:** [ADR 0162](0162-a-team-owns-its-growth-record-in-its-workspace.md) (team growth), [ADR 0163](0163-the-mentor-builds-a-context-packet-from-current-source-refs.md) (the basis of a turn), [ADR 0196](0196-a-mentoring-plan-is-shared-and-hephaestus-writes-first-only-after-the-persons-yes.md) (plans)
+**Relates to:** [ADR 0162](0162-a-team-owns-its-growth-record-in-its-workspace.md) (team growth), [ADR 0163](0163-the-mentor-builds-a-context-packet-from-current-source-refs.md) (the basis of a turn), [ADR 0196](0196-a-program-is-shared-and-hephaestus-writes-first-only-after-the-persons-yes.md) (plans)
 
 ## Context
 

@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.checks.dto;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.context.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.reviews.evidence.dto.EvidenceCitationDTO;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;

@@ -2,8 +2,6 @@ import { cn } from "cn";
 import {
 	BookOpenIcon,
 	CircleCheckIcon,
-	CircleDotDashedIcon,
-	CircleOffIcon,
 	CircleSlashIcon,
 	CircleStopIcon,
 	ClockIcon,
@@ -22,13 +20,9 @@ import {
 	type StatusDef,
 	type StatusDefs,
 } from "@/components/patterns/status/status-def";
-import {
-	OWN_REVIEW_STATUS_DEFS,
-	REVIEW_STATUS_DEFS,
-	type KnownReviewStatus,
-} from "@/domain/reviews/review-status-defs";
+import { NOT_REVIEWED_DEF, OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
 import { formatCostUsd } from "@/lib/money";
-import type { ReviewState, StepKind, StepState } from "./live-review";
+import { type Check, isOpen, type StepKind, type StepState } from "./live-review";
 
 export const STEP_STATE_DEFS: StatusDefs<StepState> = {
 	queued: {
@@ -81,38 +75,6 @@ export const STEP_STATE_DEFS: StatusDefs<StepState> = {
 	},
 };
 
-const REVIEW_STATUS = {
-	queued: "QUEUED",
-	running: "RUNNING",
-	finished: "COMPLETE",
-	partial: "PARTIAL",
-	failed: "FAILED",
-	stopped: "CANCELLED",
-} satisfies Record<Exclude<ReviewState, "stopping">, KnownReviewStatus>;
-
-const CANCELING_DEF = {
-	label: "Canceling",
-	icon: CircleDotDashedIcon,
-	badgeVariant: "outline",
-	description: "Someone canceled the review. Its workflows end their current step.",
-} satisfies StatusDef;
-
-/** The status of a review, in the words that the reader's other pages use for it. */
-export function reviewStateDef(state: ReviewState, personal: boolean): StatusDef {
-	if (state === "stopping") {
-		return CANCELING_DEF;
-	}
-	return (personal ? OWN_REVIEW_STATUS_DEFS : REVIEW_STATUS_DEFS)[REVIEW_STATUS[state]];
-}
-
-/** A check that ended without a result. It is never an outcome. */
-export const NOT_REVIEWED_DEF = {
-	label: "Not reviewed",
-	icon: CircleOffIcon,
-	badgeVariant: "outline",
-	description: "This review recorded no result for the practice.",
-} as const;
-
 export const STEP_KIND_DEFS: Record<StepKind, { label: string; icon: typeof BookOpenIcon }> = {
 	read: { label: "Reads the work", icon: BookOpenIcon },
 	model: { label: "Asks a model", icon: SparklesIcon },
@@ -143,4 +105,11 @@ export function StateIcon({ state, className }: { state: StepState; className?: 
 			)}
 		/>
 	);
+}
+
+export function checkDef(check: Check): StatusDef {
+	if (check.outcome !== undefined) {
+		return definitionFor(OUTCOME_DEFS, check.outcome);
+	}
+	return isOpen(check.state) ? definitionFor(STEP_STATE_DEFS, check.state) : NOT_REVIEWED_DEF;
 }

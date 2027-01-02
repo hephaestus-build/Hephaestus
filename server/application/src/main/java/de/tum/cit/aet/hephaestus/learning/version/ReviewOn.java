@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.learning.version;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.platform.web.ClosedPracticeInput;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import java.util.Collections;
@@ -18,6 +19,17 @@ public record ReviewOn(
         @JsonProperty(required = true) List<String> events,
         @JsonProperty(required = true) Map<String, Set<String>> state)
         implements ClosedPracticeInput {
+    /** A review of these has nothing new to read, or the work is gone. */
+    private static final Set<EventType> NOT_OFFERED =
+            Set.of(EventType.REVIEW_REQUESTED, EventType.REQUEST_REMOVED, EventType.REMOVED);
+
+    private static final Set<EventType> RECOMMENDED = Set.of(
+            EventType.OPENED,
+            EventType.PUBLISHED,
+            EventType.READY_FOR_REVIEW,
+            EventType.NEW_VERSION,
+            EventType.SETTLED);
+
     public ReviewOn {
         if (events.size() > 100 || events.size() != Set.copyOf(events).size()) {
             throw new InvalidInputException("Choose each event once.");
@@ -47,5 +59,14 @@ public record ReviewOn(
             sets.put(key, Set.copyOf(values));
         });
         return new ReviewOn(events, sets);
+    }
+
+    /** True for an event that a practice can choose for its reviews. */
+    static boolean offers(EventType event) {
+        return !event.ours() && !NOT_OFFERED.contains(event);
+    }
+
+    static boolean recommends(EventType event) {
+        return RECOMMENDED.contains(event);
     }
 }

@@ -180,7 +180,7 @@ Set the heading level by the outline, independently of its size.
 
 Start with the task that the person wants to complete.
 Keep its code in the part that owns the task.
-For example, both consoles can show an audit table. It still belongs in `src/areas/platform/audit/`.
+For example, both consoles can show an audit table. It still belongs in `src/modules/accounts/audit/`.
 
 | Folder under `src/` | What belongs here |
 | --- | --- |
@@ -355,6 +355,9 @@ Add the pair of pages to `MANAGED` in `-PageSectionContainer.tsx`. The switch sh
 A Manage page keeps the tabs of its View page, and the tab of that page stays marked, as on the plans of Mentoring.
 Thus, a reader who cannot manage sees no switch, and an instance admin who is not a member gets the Manage page without one.
 The other page keeps the part of the address that the two pages share, such as the search text.
+
+On a Manage page, a tab that has a Manage page of its own leads to that page, as in Learning.
+Thus, an admin stays under Manage from list to list.
 
 For a long settings page, pass the available sections to `SettingsSections` in reading order.
 Keep each section ID stable so links still work after sign-in. Use `cards` when the sections have their own borders.

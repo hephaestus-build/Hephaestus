@@ -45,7 +45,6 @@ import type {
 	RunSummary,
 	WorkspaceMembership,
 } from "@/api/types.gen";
-import { withholdingReasonSentence } from "@/areas/reviews/vocabulary/withholding-defs";
 import { definitionFor, isKnownValue } from "@/components/patterns/status/status-def";
 import {
 	DELIVERY_STATE_DEFS,
@@ -59,13 +58,7 @@ import type { KnownReviewStatus } from "@/domain/reviews/review-status-defs";
 import { hasText } from "@/lib/text";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { minutesBefore, STORY_NOW } from "@/stories/story-clock";
-import {
-	definitionOf,
-	chosenFeedbackMode,
-	mockPracticeOf,
-	OWN_ORIGIN,
-	practiceVersion,
-} from "./practice";
+import { definitionOf, chosenFeedbackMode, mockPracticeOf, practiceVersion } from "./practice";
 import {
 	itemTrace,
 	itemRef,
@@ -150,21 +143,6 @@ export const workspaceMembers: WorkspaceMembership[] = Object.entries(reviewAcco
 	}),
 );
 
-export const pullRequestReviewItem = itemRef({
-	id: "47",
-	kind: ITEM_KIND.pullRequestReview,
-	provider: "GITHUB",
-	parentId: reviewItem.id,
-	nativeLabel: "Review on #1423",
-	place: exampleReference({
-		provider: "GITHUB",
-		kind: "github.repository",
-		id: "hephaestus-build/Hephaestus",
-		path: "hephaestus-build/Hephaestus",
-	}),
-	url: "https://github.com/hephaestus-build/Hephaestus/pull/1423#pullrequestreview-2481001",
-});
-
 export const monitoredRepository = itemRef({
 	id: "300",
 	kind: ITEM_KIND.repository,
@@ -240,7 +218,6 @@ export const practiceGroups: PracticeGroup[] = Object.entries(groupNames).map(
 		shownToPeople: true,
 		position,
 		feedbackMode: chosenFeedbackMode("AUTOMATIC", "GROUP"),
-		catalogOrigin: OWN_ORIGIN,
 		createdAt: new Date("2026-01-01T00:00:00Z"),
 		updatedAt: null,
 	}),
@@ -364,7 +341,7 @@ const PRACTICE_SPECS: PracticeSpec[] = [
 		id: "7",
 		slug: "review-comments-explain",
 		name: "Review comments explain the ask",
-		kind: ITEM_KIND.pullRequestReview,
+		kind: ITEM_KIND.pullRequest,
 		group: "collaboration",
 		criteria: "Each review comment says what to change and why.",
 		whyItMatters:
@@ -638,7 +615,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 		status: "COMPLETE",
 		startedAt: "2026-07-28T13:35:00Z",
 		person: ada,
-		event: "github.pull_request.ready",
+		event: "ready_for_review",
 		withheld: [
 			{
 				practiceSlug: "product-language",
@@ -1170,7 +1147,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 		status: "COMPLETE",
 		startedAt: "2026-07-25T11:25:00Z",
 		person: barbara,
-		event: "outline.document.published",
+		event: "published",
 		checks: [
 			{
 				id: "11111111-5555-5555-5555-555555555555",
@@ -1243,7 +1220,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 		status: "COMPLETE",
 		startedAt: "2026-07-29T08:05:00Z",
 		person: katherine,
-		event: "github.pull_request.synchronized",
+		event: "new_version",
 		checks: [
 			{
 				id: "44444444-6666-6666-6666-666666666666",
@@ -1436,7 +1413,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 		status: "RUNNING",
 		startedAt: "2026-07-29T09:40:00Z",
 		person: grace,
-		event: "github.pull_request.opened",
+		event: "opened",
 		pending: ["thin-controllers", "errors-carry-context"],
 		checks: [],
 		feedback: [],
@@ -1448,7 +1425,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 		stopReason: "EXECUTION_FAILED",
 		startedAt: "2026-07-24T15:02:00Z",
 		person: alan,
-		event: "github.pull_request.ready",
+		event: "ready_for_review",
 		pending: ["product-language"],
 		withoutRuns: true,
 		checks: [],
@@ -1456,11 +1433,11 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 	},
 	{
 		id: "cccccccc-8888-8888-8888-888888888888",
-		item: pullRequestReviewItem,
+		item: reviewItem,
 		status: "COMPLETE",
 		startedAt: "2026-07-28T17:05:00Z",
 		person: grace,
-		event: "github.pull_request_review.submitted",
+		event: "review_submitted",
 		checks: [
 			{
 				id: "dddddddd-8888-8888-8888-888888888888",
@@ -1668,7 +1645,7 @@ export function reasonCounts(rows: readonly ReviewFeedback[]): ReasonCount[] {
 	}
 	return [...counts].map(([reason, count]) => ({
 		reason,
-		description: withholdingReasonSentence(reason),
+		description: reason,
 		count,
 	}));
 }
@@ -2880,9 +2857,9 @@ export function itemEventsOf(review: ReviewSummary): ItemEvent[] {
 		};
 	};
 	return [
-		event("e01", "github.pull_request.opened", -90, "WITHHELD", "COOLDOWN_ACTIVE"),
+		event("e01", "opened", -90, "WITHHELD", "COOLDOWN_ACTIVE"),
 		...(review.startedBy === null ? [] : [review.startedBy]),
-		event("e02", "github.pull_request.synchronized", 30, "WAITING", "MODEL_UNAVAILABLE"),
+		event("e02", "new_version", 30, "WAITING", "MODEL_UNAVAILABLE"),
 	];
 }
 

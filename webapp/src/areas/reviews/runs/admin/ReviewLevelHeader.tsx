@@ -3,12 +3,12 @@ import type { ReactElement, ReactNode } from "react";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 
-import { PRACTICE_REVIEW_LEVEL_LABELS, type PracticeReviewLevelKind } from "./review-levels";
+import { REVIEW_RECORD_LABELS } from "@/domain/reviews/review-runs";
 
-export interface ReviewLevelHeaderProps {
+interface ReviewLevelHeaderProps {
 	nested?: boolean;
 	path: LevelPath;
-	kind: PracticeReviewLevelKind;
+	kind: keyof typeof REVIEW_RECORD_LABELS;
 	/** The record's standing, under the title. */
 	chips?: ReactElement | undefined;
 	/** The record's name; without one — a record that failed to load — the level's kind names it. */
@@ -21,5 +21,5 @@ export interface ReviewLevelHeaderProps {
 
 /** A Practice reviews level's {@link LevelHeader}, named by its kind. */
 export function ReviewLevelHeader({ kind, ...props }: ReviewLevelHeaderProps) {
-	return <LevelHeader {...props} current={PRACTICE_REVIEW_LEVEL_LABELS[kind]} />;
+	return <LevelHeader {...props} current={REVIEW_RECORD_LABELS[kind]} />;
 }

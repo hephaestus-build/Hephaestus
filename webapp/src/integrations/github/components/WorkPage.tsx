@@ -293,7 +293,7 @@ function Header({
 		: undefined;
 	const kind = work.type === "PULL_REQUEST" ? "github.pull_request" : "github.issue";
 	const code = stateCode(detail, reference);
-	const draft = work.type === "PULL_REQUEST" && work.isDraft && code === "OPEN";
+	const draft = work.type === "PULL_REQUEST" && work.isDraft === true && code === "OPEN";
 	const state = draft
 		? pulls.DRAFT
 		: ((code === undefined ? undefined : adapter.state(kind, code)) ??

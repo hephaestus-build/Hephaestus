@@ -77,7 +77,7 @@ class GitHubWorkLists {
                                     row.work(),
                                     Long.toString(own.repositoryId()),
                                     change.getNumber(),
-                                    Boolean.TRUE.equals(own.draft()),
+                                    own.draft(),
                                     GitHubWorkLabelDTO.of(labels.getOrDefault(row.sourceId(), List.of())),
                                     own.milestone(),
                                     row.files() ? own.head() : null,

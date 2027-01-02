@@ -71,6 +71,16 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
             """)
     List<Selection> roots(long workspaceId, @Nullable Long connectionId, Long[] ids);
 
+    /** Each item that lies in no other item: a repository, and work such as a project of an organization. */
+    @NativeQuery("""
+            SELECT i.workspace_id,c.connection_id,i.id,i.kind FROM item i
+            JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
+            WHERE i.workspace_id=:workspaceId AND i.source_tool IN ('GITHUB','GITLAB') AND c.parent_item_id IS NULL
+              AND (CAST(:connectionId AS bigint) IS NULL OR c.connection_id=:connectionId)
+            ORDER BY c.connection_id,i.id
+            """)
+    List<Selection> supplied(long workspaceId, @Nullable Long connectionId);
+
     @NativeQuery("""
             SELECT i.workspace_id,c.connection_id,i.id,i.kind FROM item i
             JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
@@ -113,15 +123,6 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
         Long getConnectedServerId();
 
         @Nullable
-        String getHolderKind();
-
-        @Nullable
-        Long getHolderRowId();
-
-        /** Also true without a holder. */
-        boolean getHolderRemoved();
-
-        @Nullable
         Long getParentId();
 
         long getRootId();
@@ -131,15 +132,13 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
         boolean getRootRemoved();
     }
 
-    // A native ID may remain under a stale repository name. Follow this copy to its repository,
-    // through the pull request for a review, before matching a stored row.
+    // A native ID may remain under a stale repository name. Follow this copy to its repository before matching a stored
+    // row.
     String IMPORTS = """
         FROM item i
         JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
-        LEFT JOIN item_connection h ON i.kind='github.pull_request_review' AND h.workspace_id=c.workspace_id
-            AND h.connection_id=c.connection_id AND h.item_id=c.parent_item_id
         JOIN item root ON root.workspace_id=i.workspace_id AND root.server_id=i.server_id
-            AND root.id=coalesce(h.parent_item_id,c.parent_item_id,i.id)
+            AND root.id=coalesce(c.parent_item_id,i.id)
         JOIN\s""" + PLACES + """
          place ON place.server_id=root.server_id AND place.kind=root.kind AND place.native_id=root.native_number
         """;
@@ -156,15 +155,10 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
         )
         SELECT i.id,i.workspace_id,i.kind,coalesce(w.id,place.id) AS row_id,i.source_tool AS tool,
             i.removed_at IS NOT NULL AS removed,c.connection_id,active.server_id AS connected_server_id,
-            holder.kind AS holder_kind,pr.id AS holder_row_id,holder.id IS NULL OR holder.removed_at IS NOT NULL AS holder_removed,
             c.parent_item_id AS parent_id,root.id AS root_id,place.id AS repository_id,root.removed_at IS NOT NULL AS root_removed
         """ + IMPORTS + """
         LEFT JOIN active_connection active ON active.workspace_id=c.workspace_id
             AND active.connection_id=c.connection_id AND active.server_id=i.server_id
-        LEFT JOIN item holder ON i.kind='github.pull_request_review' AND holder.workspace_id=c.workspace_id
-            AND holder.id=c.parent_item_id AND holder.kind='github.pull_request'
-        LEFT JOIN public.scm_review_parent pr ON pr.server_id=holder.server_id AND pr.native_id=holder.native_number
-            AND pr.repository_id=place.id
         LEFT JOIN\s""" + WORK_ROW + """
         JOIN acting_roots actor ON actor.workspace_id=root.workspace_id AND actor.item_id=root.id
           AND actor.connection_id=c.connection_id AND (w.id IS NOT NULL OR i.id=root.id)
@@ -265,7 +259,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
                     AND peer.id=CASE WHEN r.from_item_id=i.id THEN r.to_item_id ELSE r.from_item_id END
                 JOIN item_actor other_actor ON other_actor.workspace_id=peer.workspace_id AND other_actor.item_id=peer.id
                     AND other_actor.connection_id=r.connection_id AND other_actor.acting
-                WHERE r.workspace_id=i.workspace_id AND r.connection_id=c.connection_id AND r.kind='closes'
+                WHERE r.workspace_id=i.workspace_id AND r.connection_id=c.connection_id AND r.type='closes'
                     AND (r.from_item_id=i.id OR r.to_item_id=i.id)
             ) linked ON true
             WHERE i.workspace_id=:workspaceId
@@ -278,7 +272,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
 
     @NativeQuery("SELECT p.id,p.repository_id " + WORK_ITEMS + """
             JOIN item_relation r ON r.workspace_id=i.workspace_id AND r.connection_id=c.connection_id
-                AND r.from_item_id=i.id AND r.kind='parent'
+                AND r.from_item_id=i.id AND r.type='parent'
             JOIN item parent ON parent.workspace_id=r.workspace_id AND parent.id=r.to_item_id
                 AND parent.removed_at IS NULL AND parent.server_id=i.server_id AND parent.kind=i.kind
             JOIN item_connection pc ON pc.workspace_id=parent.workspace_id AND pc.item_id=parent.id
@@ -288,18 +282,6 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
             WHERE i.workspace_id=:workspaceId AND c.connection_id=:connectionId AND w.id=:issueId
             """)
     Optional<Related> parentIssue(long workspaceId, long connectionId, long issueId);
-
-    @NativeQuery("SELECT source.id,source.repository_id " + WORK_ITEMS + """
-            JOIN item_relation r ON r.workspace_id=i.workspace_id AND r.connection_id=c.connection_id
-                AND r.to_item_id=i.id AND r.kind='closes'
-            JOIN item change ON change.workspace_id=r.workspace_id AND change.id=r.from_item_id
-            JOIN\s""" + WORK + """
-             source ON source.kind=change.kind AND source.server_id=change.server_id
-                AND source.native_id=change.native_number
-            WHERE i.workspace_id=:workspaceId AND c.connection_id=:connectionId AND w.id=:issueId
-            ORDER BY source.repository_id,source.id
-            """)
-    List<Related> closingChanges(long workspaceId, long connectionId, long issueId);
 
     String SELECTED_WORK = """
             SELECT w.id,w.kind,CAST(w.native_id AS text),w.url,w.updated_at,w.title,w.body
@@ -311,10 +293,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
               AND w.native_id IS NOT NULL
             """;
 
-    @NativeQuery(SELECTED_WORK + DESCRIPTIONS + """
-                UNION ALL SELECT id,repository_id,server_id,native_id,kind,NULL,NULL,NULL,NULL
-                  FROM public.scm_item_row WHERE kind='github.pull_request_review')
-            """ + UNDER_ROOT + " AND w.id=:id AND w.kind IN (:kinds)")
+    @NativeQuery(SELECTED_WORK + DESCRIPTIONS + ")" + UNDER_ROOT + " AND w.id=:id AND w.kind IN (:kinds)")
     Optional<NativeWork> nativeWork(long workspaceId, long connectionId, long rootId, long id, List<String> kinds);
 
     @NativeQuery(SELECTED_WORK + DESCRIPTIONS + ")" + UNDER_ROOT + """

@@ -31,7 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
  *       in it then locks workspace rows. No writer takes an ownership key after a workspace row that others see.
  *       A GitHub commit write ({@code ErasedCommitActors.holdNoneErased}) knows the commit's people only once the
  *       commit is stored. It holds their native keys shared after the workspace and connection rows, and no
- *       ownership key. The erasure admission locks no connection row either. A Mentoring Plan write holds the
+ *       ownership key. The erasure admission locks no connection row either. A write to a program holds the
  *       native keys of the people it adds shared after the workspace row and before the first account row.
  *       It holds no ownership key.
  *   <li>Workspace rows come before account rows, each in id order. A provider sync, a board capture and its

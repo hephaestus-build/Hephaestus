@@ -7,7 +7,6 @@ import static org.mockito.Mockito.withSettings;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredChange;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredIssue;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredMessage;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredReview;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.Issue;
@@ -16,7 +15,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issu
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issuecomment.IssueCommentRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreviewcomment.PullRequestReviewComment;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreviewcomment.PullRequestReviewCommentRepository;
@@ -44,7 +42,6 @@ public final class GitHubStoredWorkFixtures {
         var work = new GitHubStoredWork(
                 issues,
                 pullRequests,
-                reviews,
                 pick(RepositoryRepository.class, given),
                 pick(GitHubStoredSourceRepository.class, given));
         var discussions = new GitHubStoredDiscussions(
@@ -80,17 +77,6 @@ public final class GitHubStoredWorkFixtures {
         public long getCompleted() {
             return 0;
         }
-    }
-
-    /** The review needs its change; the other columns are filled as {@link #complete} does. */
-    public static StoredReview stored(PullRequestReview review) {
-        if (review.getId() == null) review.setId(IDS.incrementAndGet());
-        if (review.getNativeId() == null) review.setNativeId(review.getId());
-        if (review.getServerId() == null) review.setServerId(1L);
-        if (review.getState() == null) review.setState(PullRequestReview.State.COMMENTED);
-        var reviews = mock(PullRequestReviewRepository.class, withSettings().strictness(Strictness.LENIENT));
-        lenient().when(reviews.findAllByIdWithPeople(List.of(review.getId()))).thenReturn(List.of(review));
-        return over(reviews).review(review.getId()).orElseThrow();
     }
 
     /** The row, or no row for null, by each read of one issue. */

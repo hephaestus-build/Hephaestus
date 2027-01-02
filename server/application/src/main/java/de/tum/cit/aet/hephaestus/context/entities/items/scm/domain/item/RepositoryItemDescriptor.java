@@ -1,17 +1,15 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item;
 
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.context.entities.items.ReviewPart;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.CitationRequirement;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventDefinition;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewLimitation;
-import de.tum.cit.aet.hephaestus.context.evidence.CitationRequirement;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
 import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Component;
@@ -21,21 +19,6 @@ public class RepositoryItemDescriptor implements ItemDescriptor, ItemDescriptor.
     @Override
     public ItemKind kind() {
         return ScmItemEvents.REPOSITORY;
-    }
-
-    @Override
-    public WorkWords words() {
-        return new WorkWords("Repository", new Words("repository", "repositories"), new Words("file", "files"));
-    }
-
-    @Override
-    public List<ItemEventDefinition> events() {
-        return List.of();
-    }
-
-    @Override
-    public Set<AboutRole> roles() {
-        return Set.of();
     }
 
     @Override

@@ -1,7 +1,7 @@
 ---
 format: hephaestus.practice/1
 name: Use structured concurrency safely
-kind: change
+kind: pull_request
 group: ios-app-craft
 reviewOn:
   events:

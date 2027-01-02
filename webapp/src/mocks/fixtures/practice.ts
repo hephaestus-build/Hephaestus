@@ -1,6 +1,5 @@
 import type {
 	AccountRef,
-	CatalogOrigin,
 	FeedbackModeAssignment,
 	Practice,
 	PracticeState,
@@ -85,7 +84,7 @@ const SCM_PROVIDERS = [
 export const mockPracticeDefinitionOptions = {
 	itemTypes: [
 		{
-			kind: "change",
+			kind: "pull_request",
 			label: "Pull or merge request",
 			events: [
 				{
@@ -226,7 +225,7 @@ export const mockPracticeDefinitionOptions = {
 			applicabilitySources: [],
 		},
 		{
-			kind: "conversation",
+			kind: "thread",
 			label: "Conversation thread",
 			events: [
 				{
@@ -300,7 +299,7 @@ function itemTypeOf(kind: string): PracticeItemTypeOption {
 	return itemType;
 }
 
-export const mockPullRequestItemType = itemTypeOf("change");
+export const mockPullRequestItemType = itemTypeOf("pull_request");
 export const mockIssueItemType = itemTypeOf("issue");
 export const mockDocumentItemType = itemTypeOf("document");
 
@@ -373,26 +372,6 @@ export function chosenFeedbackMode(
 	return { effective, override: effective, source, workCopyEnabled: true, workCopyInEffect: true };
 }
 
-export const OWN_ORIGIN: CatalogOrigin = {
-	catalogSlug: null,
-	state: "YOURS",
-	localEdits: [],
-	offeredDigest: null,
-};
-
-export function catalogOrigin(
-	catalogSlug: string,
-	state: CatalogOrigin["state"] = "FROM_HEPHAESTUS",
-	localEdits: CatalogOrigin["localEdits"] = [],
-): CatalogOrigin {
-	return {
-		catalogSlug,
-		state,
-		localEdits,
-		offeredDigest: state === "NO_LONGER_SHIPPED" ? null : `sha256:${catalogSlug}`,
-	};
-}
-
 export function practiceVersion(
 	definition: PracticeDefinition,
 	overrides: Partial<PracticeVersion> = {},
@@ -420,7 +399,6 @@ interface MockPracticeInput {
 	position?: number;
 	definition: PracticeDefinition;
 	feedbackMode?: FeedbackModeAssignment;
-	catalogOrigin?: CatalogOrigin;
 	version?: Partial<PracticeVersion>;
 	state?: PracticeState;
 }
@@ -428,12 +406,11 @@ interface MockPracticeInput {
 export function mockPracticeOf({
 	id,
 	slug,
-	kind = "change",
+	kind = "pull_request",
 	groupSlug = "review-ready-work",
 	position = 0,
 	definition,
 	feedbackMode = inheritedFeedbackMode(),
-	catalogOrigin: origin = OWN_ORIGIN,
 	version,
 	state = "ACTIVE",
 }: MockPracticeInput): Practice {
@@ -448,7 +425,6 @@ export function mockPracticeOf({
 		currentVersion,
 		etag: `"${id}-${currentVersion.id}"`,
 		feedbackMode,
-		catalogOrigin: origin,
 		createdAt: new Date("2025-06-01"),
 		updatedAt: new Date("2025-06-15"),
 	};

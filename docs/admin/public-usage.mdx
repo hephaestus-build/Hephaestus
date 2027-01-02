@@ -27,10 +27,10 @@ The server counts at most once every 5 minutes and sends the figures through `GE
 
 ## Turn on the page
 
-1. Open **Instance administration → Instance settings**.
+1. Open **Instance administration → Settings**.
 2. Under **Statistics**, turn on **Publish statistics**.
 
-A saved choice takes precedence over the chart value, and the audit log records each change as `PUBLIC_USAGE_CHANGED`.
+A saved choice takes precedence over the chart value, and the change log records each change as `PUBLIC_USAGE_CHANGED`.
 To set the default before an admin saves a choice, set the chart value, then run the install command again:
 
 ```yaml title="values.yaml"
@@ -51,7 +51,7 @@ Open `/usage` on your instance in a private browser window, and check that the p
 
 ## Undo
 
-1. In **Instance settings**, turn off **Publish statistics**.
+1. In **Instance administration → Settings**, turn off **Publish statistics**.
    After an admin saved a choice, the chart value alone does not turn off the page.
 2. Check that `GET /api/public/usage` answers 404 without sign-in.
 

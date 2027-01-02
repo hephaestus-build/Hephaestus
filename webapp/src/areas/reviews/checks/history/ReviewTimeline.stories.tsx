@@ -9,8 +9,8 @@ import {
 } from "@/stories/reflow";
 
 import type { ProfileReview } from "@/api/types.gen";
+import { ownFeedbackRows } from "@/app/own-feedback-example";
 import { formatShortDay, formatTime } from "@/lib/dates";
-import { ownFeedbackRows } from "@/stories/feedback-rows";
 import { detailReview, reviewRef } from "@/stories/practice-detail-story-mock-data";
 import { conversation } from "@/stories/practice-profile-story-mock-data";
 import { question, reviewExample } from "@/stories/review-examples";

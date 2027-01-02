@@ -186,7 +186,7 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(new CreatePracticeRequestDTO(
                         "focused-reviews",
-                        "change",
+                        "pull_request",
                         DefinitionTestFixtures.authoring(definition(
                                 "Focused reviews", "Initial private criteria describe retained review expectations.")),
                         null,

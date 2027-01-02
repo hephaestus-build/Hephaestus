@@ -364,7 +364,7 @@ export const PracticeAutomaticRequiresConfirmation = meta.story({
 		const link = canvas.getByRole("link", { name: "States the motivation" });
 		await expect(link).toHaveAttribute(
 			"href",
-			"/w/demo/practices/pull-request-hygiene-states-the-motivation",
+			"/w/demo/learning/resources/pull-request-hygiene-states-the-motivation",
 		);
 		const row = link.closest("li");
 		if (!(row instanceof HTMLElement)) {

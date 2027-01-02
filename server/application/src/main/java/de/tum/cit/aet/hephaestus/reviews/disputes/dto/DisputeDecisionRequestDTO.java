@@ -29,6 +29,13 @@ public record DisputeDecisionRequestDTO(
         @Schema(description = "The right sentence, for a finding") @Size(max = 255) @Nullable
         String statement,
 
+        @Schema(
+                description =
+                        "The version of the finding that the admin saw. Absent for a check, and when nothing changed the"
+                                + " finding since the dispute")
+        @Nullable
+        UUID findingVersion,
+
         @Schema(description = "The version of each finding that explained the corrected answer and is wrong too")
         @Size(max = 100)
         @Nullable

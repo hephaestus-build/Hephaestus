@@ -49,7 +49,7 @@ class PracticeReviewModuleBoundaryTest {
                 .that()
                 .resideInAnyPackage(
                         BASE_PACKAGE + ".[ai|mentoring|learning|reviews].*.spi..",
-                        BASE_PACKAGE + ".[context.commands|learning|organizations.workspaces].spi..")
+                        BASE_PACKAGE + ".[context.actions|learning|organizations.workspaces].spi..")
                 .or()
                 .haveFullyQualifiedName(ConversationFeedbackErasure.class.getName())
                 .and()
@@ -71,8 +71,7 @@ class PracticeReviewModuleBoundaryTest {
         noClasses()
                 .that()
                 .resideInAnyPackage(
-                        BASE_PACKAGE + ".reviews.[runs|evidence].admission..",
-                        BASE_PACKAGE + ".context.commands.text..")
+                        BASE_PACKAGE + ".reviews.[runs|evidence].admission..", BASE_PACKAGE + ".context.actions.text..")
                 .should()
                 .dependOnClassesThat(AGENT_INTERNALS)
                 .because(

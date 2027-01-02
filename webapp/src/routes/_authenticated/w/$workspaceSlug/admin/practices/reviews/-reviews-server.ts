@@ -4,6 +4,7 @@ import { z } from "zod";
 import type {
 	ItemRef,
 	CheckMark,
+	ReviewAnswers,
 	ReviewFeedback,
 	ReviewProblem,
 	ReviewCheck,
@@ -17,10 +18,7 @@ import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { reviewCallsHandler } from "@/mocks/handlers";
 
 import { type LineageKind, reviewLineage } from "@/areas/evaluation/traces/lineage-fixtures";
-import {
-	practiceReviewTiming,
-	practiceReviewOverview,
-} from "@/areas/reviews/runs/admin/overview-fixtures";
+import { practiceReviewTiming, practiceReviewOverview } from "@/mocks/fixtures/review-overview";
 import {
 	busyReviewQueue,
 	feedbackDetail,
@@ -467,6 +465,9 @@ function reviewDetailHandlers() {
 			HttpResponse.json(reviewDetail(String(params.reviewId))),
 		),
 		reviewCallsHandler,
+		http.get("*/workspaces/:workspaceSlug/practices/reviews/:reviewId/answers", () =>
+			HttpResponse.json({ criteria: [], findings: [] } satisfies ReviewAnswers),
+		),
 		// A test that serves a review of its own gets a trace without checks for it.
 		http.get("*/workspaces/:workspaceSlug/evaluation/traces/reviews/:reviewId", ({ params }) => {
 			const id = String(params.reviewId);

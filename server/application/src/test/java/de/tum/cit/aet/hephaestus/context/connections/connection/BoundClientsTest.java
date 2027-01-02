@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.WorkspaceApps;
+import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionDispatcher;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionHandler.Location;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
@@ -94,7 +95,14 @@ class BoundClientsTest {
         when(transports.stream()).thenAnswer(call -> Stream.of(endpoint));
         when(endpoint.provider()).thenReturn("notebook");
         when(transport.principal()).thenReturn(new Principal(1, 2, 3, "notebook", "book", "bot"));
-        when(endpoint.bind(receiver, 3, NotebookProvider.ORIGIN, "book", new ConnectionVersion(0, 0), token))
+        when(endpoint.bind(
+                        receiver,
+                        3,
+                        NotebookProvider.ORIGIN,
+                        "book",
+                        new ConnectionVersion(0, 0),
+                        token,
+                        ConnectionPurpose.WORK))
                 .thenAnswer(call -> {
                     assertThat(inside).isFalse();
                     return transport;
@@ -127,7 +135,7 @@ class BoundClientsTest {
 
         when(row.getState()).thenReturn(ConnectionState.ACTIVE, ConnectionState.DISCONNECTED);
         assertThatThrownBy(() -> clients.open(receiver)).isExactlyInstanceOf(SecurityException.class);
-        verify(endpoint, never()).bind(any(), anyLong(), any(), any(), any(), any());
+        verify(endpoint, never()).bind(any(), anyLong(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -163,7 +171,8 @@ class BoundClientsTest {
                         NotebookProvider.ORIGIN,
                         "book",
                         new ConnectionVersion(0, 1),
-                        Optional.of(new CredentialBundle.BearerToken("example", null))))
+                        Optional.of(new CredentialBundle.BearerToken("example", null)),
+                        ConnectionPurpose.WORK))
                 .thenReturn(next);
         var client = clients.open(receiver);
         assertThat(client.send(NotebookProvider.FIND, "first")).isEmpty();
@@ -263,6 +272,45 @@ class BoundClientsTest {
         assertThatThrownBy(() -> sync.client().send(NotebookProvider.FIND, "second"))
                 .isInstanceOf(SecurityException.class);
         verify(transport, never()).read(NotebookProvider.FIND, "second");
+    }
+
+    @Test
+    void aPauseStopsNewClientsAndARunningSyncUntilTheResume() {
+        var sync = clients.sync(receiver, SyncRun.Pass.FULL, mock(), ignored -> mock());
+        when(rows.shareGrant(1, 2, "NOTEBOOK", 0, 0)).thenReturn(Optional.of(8L));
+        when(row.isPaused()).thenReturn(true);
+        assertThatThrownBy(() -> sync.client().send(NotebookProvider.FIND, "first"))
+                .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> clients.open(receiver)).isInstanceOf(SecurityException.class);
+        verify(transport, never()).read(NotebookProvider.FIND, "first");
+        when(row.isPaused()).thenReturn(false);
+        when(transport.read(NotebookProvider.FIND, "second")).thenReturn(Optional.empty());
+        assertThat(sync.client().send(NotebookProvider.FIND, "second")).isEmpty();
+    }
+
+    @Test
+    void aPausedConnectionOpensOnlyToTakeBackWhatHephaestusWrote() {
+        when(row.isPaused()).thenReturn(true);
+        when(endpoint.bind(
+                        receiver,
+                        3,
+                        NotebookProvider.ORIGIN,
+                        "book",
+                        new ConnectionVersion(0, 0),
+                        Optional.of(new CredentialBundle.BearerToken("example", null)),
+                        ConnectionPurpose.PERSON_ERASURE))
+                .thenReturn(transport);
+        var owner = new Principal(1, 2, 3, "notebook", "book", "bot");
+        assertThatThrownBy(() -> clients.open(owner)).isInstanceOf(SecurityException.class);
+
+        var client = clients.openForRemoval(owner);
+        when(transport.read(NotebookProvider.FIND, "first")).thenReturn(Optional.empty());
+        assertThat(client.send(NotebookProvider.FIND, "first")).isEmpty();
+
+        assertThatThrownBy(() -> clients.openForRemoval(new Principal(1, 2, 3, "notebook", "book", "another account")))
+                .isInstanceOf(SecurityException.class);
+        when(row.getState()).thenReturn(ConnectionState.DISCONNECTED);
+        assertThatThrownBy(() -> clients.openForRemoval(owner)).isInstanceOf(SecurityException.class);
     }
 
     @Test

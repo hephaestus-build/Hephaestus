@@ -12,17 +12,14 @@ import type { AboutRole } from "@/areas/learning/vocabulary/about-role-labels";
 import type { FormError } from "@/components/patterns/forms/form-error";
 import { hasText } from "@/lib/text";
 
-import { type AppliesWhenDraft, appliesWhenDraftOf, parseAppliesWhen } from "./applies-when";
 import {
 	FIGURE_PLACEHOLDER,
 	hasFigurePlaceholder,
-	hasGuide,
-	hasVisual,
 	MAX_SVG_SIZE,
-	NO_GUIDE,
-	NO_VISUAL,
 	svgProblem,
-} from "./practice-guidance-draft";
+} from "@/domain/learning/page-pictures";
+import { type AppliesWhenDraft, appliesWhenDraftOf, parseAppliesWhen } from "./applies-when";
+import { hasGuide, hasVisual, NO_GUIDE, NO_VISUAL } from "./practice-guidance-draft";
 import type {
 	PracticeDefinitionSubmission,
 	PracticeDefinitionValue,

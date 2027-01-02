@@ -26,6 +26,7 @@ import { AccountRef } from "@/domain/items/AccountRef";
 
 import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
 import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
+import { useWorkspaceCreation } from "@/app/access/use-workspace-creation";
 import { organizationPage } from "@/app/shell/commands/admin-pages";
 import {
 	COMMAND_PALETTE_SHORTCUT,
@@ -37,6 +38,7 @@ import { AppShell } from "@/app/shell/layout/AppShell";
 import { PhoneNavigationButton } from "@/app/shell/layout/PhoneNavigationButton";
 import { PublicFooter } from "@/app/shell/layout/PublicFooter";
 import { PublicHeader } from "@/app/shell/layout/PublicHeader";
+import { RestoreNoticeContainer } from "@/app/shell/restore-notice";
 import { RouteAnnouncer } from "@/app/shell/RouteAnnouncer";
 import { useSidebarOpen } from "@/app/shell/sidebar-open";
 import { AppSidebar } from "@/app/shell/sidebar/AppSidebar";
@@ -49,26 +51,25 @@ import {
 	useConversationInNavigation,
 } from "@/app/shell/use-conversation-in-navigation";
 import { useWorkspaceSwitcher } from "@/app/shell/use-workspace-switcher";
-import { useLoginNavigation } from "@/areas/accounts/hooks/use-login-navigation";
-import { usePasskeySignIn } from "@/areas/accounts/hooks/use-passkey-sign-in";
-import { useSignInProviders } from "@/areas/accounts/hooks/use-sign-in-providers";
-import { passkeysSupported } from "@/areas/accounts/lib/passkey-support";
-import { LoginDialog } from "@/areas/accounts/signin/LoginDialog";
 import { prefillConversationDraft } from "@/areas/mentoring/conversations/composer-drafts";
 import { useConversationUnread } from "@/areas/mentoring/conversations/use-conversation-unread";
-import { usePublicUsagePublished } from "@/areas/operations/installation/public-usage/use-public-usage-published";
-import { useWorkspaceCreation } from "@/areas/organizations/workspaces/hooks/use-workspace-creation";
 import { SkipToContent } from "@/components/patterns/navigation/SkipToContent";
 import { StandardPageSurface } from "@/components/patterns/page/StandardPageSurface";
 import { PageError } from "@/components/patterns/status/PageError";
 import { ToastHost } from "@/components/ui/ToastHost";
 import { type SettingsView, settingsIn, settingsViewOf } from "@/domain/navigation/settings-pages";
-import { hasMinimumWorkspaceRole } from "@/domain/workspaces/workspace-roles";
 import environment from "@/environment";
 import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import { useIsMobile } from "@/lib/hooks/use-mobile";
 import { isSignInProvider } from "@/lib/sign-in-providers";
 import { toast } from "@/lib/toast";
+import { LoginDialog } from "@/modules/accounts/signin/LoginDialog";
+import { passkeysSupported } from "@/modules/accounts/signin/passkey-support";
+import { useLoginNavigation } from "@/modules/accounts/signin/use-login-navigation";
+import { usePasskeySignIn } from "@/modules/accounts/signin/use-passkey-sign-in";
+import { useSignInProviders } from "@/modules/accounts/signin/use-sign-in-providers";
+import { usePublicUsagePublished } from "@/modules/operations/installation/use-public-usage-published";
+import { hasMinimumWorkspaceRole } from "@/modules/organizations/workspaces/shared/workspace-roles";
 import { OPENS_WORKSPACE } from "@/modules/platform/navigation/shared/open-confirmation";
 import { pageTitle } from "@/modules/platform/navigation/shared/page-title";
 import { pageOf } from "@/modules/platform/navigation/shared/page-view";
@@ -79,12 +80,12 @@ import { isConversationPanelExcludedRoute, isConversationRoute } from "./-conver
 import { showConversationUnavailable } from "./-conversation-unavailable";
 import { PageSectionContainer } from "./-PageSectionContainer";
 
-const PrivacyOnly = lazy(async () => import("./-PrivacyOnly"));
+const SuspendedOrganization = lazy(
+	async () => import("@/modules/accounts/privacy/SuspendedOrganizationContainer"),
+);
 const GlobalConversationPanel = lazy(async () => import("./-GlobalConversationPanel"));
 /** The settings load when someone opens them. */
 const SettingsContainer = lazy(async () => import("./-settings/SettingsContainer"));
-/** The restore notice loads after the page, only for someone who signed in. */
-const RestoreNoticeContainer = lazy(async () => import("./-RestoreNoticeContainer"));
 /**
  * The command palette loads when someone points at or focuses its button, or presses the shortcut;
  * only the button loads with every page, and UI SDK Command stays out of the entry chunk. One import
@@ -147,7 +148,7 @@ function RootLayout() {
 			{organizationSuspended === true && (
 				<main ref={keepFocusInMain} id="main-content" tabIndex={-1}>
 					<Suspense fallback={null}>
-						<PrivacyOnly />
+						<SuspendedOrganization />
 					</Suspense>
 				</main>
 			)}

@@ -1,7 +1,7 @@
 ---
 format: hephaestus.practice/1
 name: State how to verify the change
-kind: change
+kind: pull_request
 group: review-ready-work
 reviewOn:
   events:

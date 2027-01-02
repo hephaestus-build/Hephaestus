@@ -28,18 +28,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /admin/practice-catalog/groups/{slug}/override",
-		"access": "internal"
-	},
-	{
-		"operation": "DELETE /admin/practice-catalog/order",
-		"access": "internal"
-	},
-	{
-		"operation": "DELETE /admin/practice-catalog/practices/{slug}/override",
-		"access": "internal"
-	},
-	{
 		"operation": "DELETE /admin/users/{id}/sessions",
 		"access": "internal"
 	},
@@ -56,7 +44,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /user/profile/goals/{id}",
+		"operation": "DELETE /user/plans/goals/{id}",
 		"access": "internal"
 	},
 	{
@@ -88,11 +76,11 @@
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}",
+		"operation": "DELETE /workspaces/{workspaceSlug}/admin/plans/programs/{programId}",
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/contact",
+		"operation": "DELETE /workspaces/{workspaceSlug}/admin/plans/programs/{programId}/contact",
 		"access": "internal"
 	},
 	{
@@ -101,6 +89,10 @@
 	},
 	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/connections/{id}",
+		"access": "internal"
+	},
+	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/connections/{id}/pause",
 		"access": "internal"
 	},
 	{
@@ -148,7 +140,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/mentoring-plans/{planId}/contact",
+		"operation": "DELETE /workspaces/{workspaceSlug}/plans/programs/{programId}/contact",
 		"access": "internal"
 	},
 	{
@@ -176,15 +168,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/practice-groups/{groupSlug}/catalog-customization",
-		"access": "internal"
-	},
-	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response",
-		"access": "internal"
-	},
-	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/practices/releases/{slug}",
 		"access": "internal"
 	},
 	{
@@ -201,10 +185,6 @@
 	},
 	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/practices/{practiceSlug}",
-		"access": "internal"
-	},
-	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/practices/{practiceSlug}/catalog-customization",
 		"access": "internal"
 	},
 	{
@@ -351,26 +331,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /admin/practice-catalog",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /admin/practice-catalog/definition-options",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /admin/practice-catalog/groups/{slug}",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /admin/practice-catalog/practices/{slug}",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /admin/practice-catalog/practices/{slug}/release",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /admin/provider-resource-cleanup",
 		"access": "internal"
 	},
@@ -505,6 +465,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /user/plans/goals",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /user/profile",
 		"access": "internal"
 	},
@@ -572,23 +536,23 @@
 		]
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/admin/mentoring-plans",
+		"operation": "GET /workspaces/{workspaceSlug}/admin/plans/programs",
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}",
+		"operation": "GET /workspaces/{workspaceSlug}/admin/plans/programs/{programId}",
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/preview",
+		"operation": "GET /workspaces/{workspaceSlug}/admin/plans/programs/{programId}/preview",
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/versions",
+		"operation": "GET /workspaces/{workspaceSlug}/admin/plans/programs/{programId}/versions",
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/versions/{number}",
+		"operation": "GET /workspaces/{workspaceSlug}/admin/plans/programs/{programId}/versions/{number}",
 		"access": "internal"
 	},
 	{
@@ -727,15 +691,15 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/learning/activities",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/learning/catalog",
 		"access": "internal"
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/learning/catalog/{key}",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/learning/competencies",
 		"access": "internal"
 	},
 	{
@@ -759,11 +723,15 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/learning/material",
+		"operation": "GET /workspaces/{workspaceSlug}/learning/outcomes",
 		"access": "internal"
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/learning/releases",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/learning/resources",
 		"access": "internal"
 	},
 	{
@@ -811,11 +779,11 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/mentoring-plans",
+		"operation": "GET /workspaces/{workspaceSlug}/plans/programs",
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/mentoring-plans/{planId}",
+		"operation": "GET /workspaces/{workspaceSlug}/plans/programs/{programId}",
 		"access": "internal"
 	},
 	{
@@ -864,18 +832,6 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/people/{personKey}",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/practice-catalog/adoption",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/practice-catalog/adoption/groups/{slug}",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/practice-catalog/adoption/{slug}",
 		"access": "internal"
 	},
 	{
@@ -954,7 +910,23 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/profile/goals",
+		"operation": "GET /workspaces/{workspaceSlug}/plans/goals",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/comparison",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/reviews/findings",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/reviews/questions",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/reviews/questions/{questionId}/checks",
 		"access": "internal"
 	},
 	{
@@ -998,7 +970,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "PATCH /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/status",
+		"operation": "PATCH /workspaces/{workspaceSlug}/admin/plans/programs/{programId}/status",
 		"access": "internal"
 	},
 	{
@@ -1006,11 +978,11 @@
 		"access": "internal"
 	},
 	{
-		"operation": "PATCH /workspaces/{workspaceSlug}/learning/entries/{key}",
+		"operation": "PATCH /workspaces/{workspaceSlug}/learning/entries/{key}/state",
 		"access": "internal"
 	},
 	{
-		"operation": "PATCH /workspaces/{workspaceSlug}/learning/entries/{key}/state",
+		"operation": "PATCH /workspaces/{workspaceSlug}/learning/outcomes/{key}",
 		"access": "internal"
 	},
 	{
@@ -1018,7 +990,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "POST /workspaces/{workspaceSlug}/admin/mentoring-plans",
+		"operation": "POST /workspaces/{workspaceSlug}/admin/plans/programs",
 		"access": "internal"
 	},
 	{
@@ -1043,14 +1015,6 @@
 		"callers": [
 			"webapp"
 		]
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/practices/releases",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/practices/releases/{slug}",
-		"access": "internal"
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/practices/checks",
@@ -1316,22 +1280,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "PATCH /admin/practice-catalog/groups/reorder",
-		"access": "internal"
-	},
-	{
-		"operation": "PATCH /admin/practice-catalog/groups/{slug}/status",
-		"access": "internal"
-	},
-	{
-		"operation": "PATCH /admin/practice-catalog/practices/{slug}/group",
-		"access": "internal"
-	},
-	{
-		"operation": "PATCH /admin/practice-catalog/practices/{slug}/status",
-		"access": "internal"
-	},
-	{
 		"operation": "PATCH /admin/users/{id}",
 		"access": "internal"
 	},
@@ -1479,18 +1427,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "POST /admin/practice-catalog/groups",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /admin/practice-catalog/practices",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /admin/practice-catalog/practices/{slug}/preview",
-		"access": "internal"
-	},
-	{
 		"operation": "POST /admin/provider-resource-cleanup/{cleanupId}/release",
 		"access": "internal"
 	},
@@ -1620,7 +1556,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "POST /user/profile/goals",
+		"operation": "POST /user/plans/goals",
 		"access": "internal"
 	},
 	{
@@ -1777,6 +1713,10 @@
 		]
 	},
 	{
+		"operation": "PUT /workspaces/{workspaceSlug}/connections/{id}/pause",
+		"access": "internal"
+	},
+	{
 		"operation": "PUT /workspaces/{workspaceSlug}/failed-events/{id}/closure",
 		"access": "internal"
 	},
@@ -1837,14 +1777,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "POST /workspaces/{workspaceSlug}/practice-catalog/adoption/groups/{slug}",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /workspaces/{workspaceSlug}/practice-catalog/adoption/{slug}",
-		"access": "internal"
-	},
-	{
 		"operation": "POST /workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}/publish",
 		"access": "internal"
 	},
@@ -1866,10 +1798,6 @@
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/practices",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /workspaces/{workspaceSlug}/practices/releases/{slug}/preview",
 		"access": "internal"
 	},
 	{
@@ -1913,7 +1841,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "POST /workspaces/{workspaceSlug}/profile/goals",
+		"operation": "POST /workspaces/{workspaceSlug}/plans/goals",
 		"access": "internal"
 	},
 	{
@@ -1964,26 +1892,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "PUT /admin/practice-catalog/groups/{slug}",
-		"access": "internal"
-	},
-	{
-		"operation": "PUT /admin/practice-catalog/groups/{slug}/override/acknowledgement",
-		"access": "internal"
-	},
-	{
-		"operation": "PUT /admin/practice-catalog/practices/{slug}",
-		"access": "internal"
-	},
-	{
-		"operation": "PUT /admin/practice-catalog/practices/{slug}/override/acknowledgement",
-		"access": "internal"
-	},
-	{
-		"operation": "PUT /admin/practice-catalog/practices/{slug}/release",
-		"access": "internal"
-	},
-	{
 		"operation": "PUT /admin/settings/operator",
 		"access": "internal"
 	},
@@ -2023,7 +1931,7 @@
 		]
 	},
 	{
-		"operation": "PUT /user/profile/goals/{id}",
+		"operation": "PUT /user/plans/goals/{id}",
 		"access": "internal"
 	},
 	{
@@ -2047,15 +1955,15 @@
 		"access": "internal"
 	},
 	{
-		"operation": "PUT /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/audience",
+		"operation": "PUT /workspaces/{workspaceSlug}/admin/plans/programs/{programId}/audience",
 		"access": "internal"
 	},
 	{
-		"operation": "PUT /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/contact",
+		"operation": "PUT /workspaces/{workspaceSlug}/admin/plans/programs/{programId}/contact",
 		"access": "internal"
 	},
 	{
-		"operation": "PUT /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/draft",
+		"operation": "PUT /workspaces/{workspaceSlug}/admin/plans/programs/{programId}/draft",
 		"access": "internal"
 	},
 	{
@@ -2083,19 +1991,19 @@
 		"access": "internal"
 	},
 	{
-		"operation": "PUT /workspaces/{workspaceSlug}/learning/competencies/order",
-		"access": "internal"
-	},
-	{
-		"operation": "PUT /workspaces/{workspaceSlug}/learning/entries/{key}/competencies",
-		"access": "internal"
-	},
-	{
 		"operation": "PUT /workspaces/{workspaceSlug}/learning/entries/{key}/draft",
 		"access": "internal"
 	},
 	{
-		"operation": "PUT /workspaces/{workspaceSlug}/learning/entries/{key}/material",
+		"operation": "PUT /workspaces/{workspaceSlug}/learning/entries/{key}/helped-by",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /workspaces/{workspaceSlug}/learning/entries/{key}/helps-with",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /workspaces/{workspaceSlug}/learning/outcomes/order",
 		"access": "internal"
 	},
 	{
@@ -2114,7 +2022,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "PUT /workspaces/{workspaceSlug}/mentoring-plans/{planId}/milestones/{milestone}",
+		"operation": "PUT /workspaces/{workspaceSlug}/plans/programs/{programId}/steps/{step}",
 		"access": "internal"
 	},
 	{
@@ -2158,10 +2066,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "PUT /workspaces/{workspaceSlug}/practices/releases/{slug}",
-		"access": "internal"
-	},
-	{
 		"operation": "PUT /workspaces/{workspaceSlug}/practices/review-schedules/{scheduleId}",
 		"access": "internal"
 	},
@@ -2170,7 +2074,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "PUT /workspaces/{workspaceSlug}/profile/goals/{id}",
+		"operation": "PUT /workspaces/{workspaceSlug}/plans/goals/{id}",
 		"access": "internal"
 	},
 	{

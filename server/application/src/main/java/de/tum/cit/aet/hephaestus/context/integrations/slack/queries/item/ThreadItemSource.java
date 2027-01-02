@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.context.integrations.slack.queries.item;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.access.spi.ItemReadRule;
-import de.tum.cit.aet.hephaestus.context.access.spi.ItemSourceAccess;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageUse;
@@ -17,6 +16,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSourceAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemWriterSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceReadAudience;
@@ -303,15 +303,15 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess {
                 && threadId != null
                 && connections
                         .findUse(item.workspaceId(), Objects.requireNonNull(item.connectionId()))
-                        .tokenRefused()
+                        .waits()
                 && threads.findConsentedCandidateRow(item.workspaceId(), threadId)
                         .isPresent();
     }
 
-    /** A refused token can be accepted again, so the review waits. A connection that ended shows the thread no more. */
+    /** A paused connection resumes and a refused token can be accepted again, so the review waits. A connection that ended shows the thread no more. */
     private static ItemCaptureException unusable(MessageUse use) {
-        return use.tokenRefused()
-                ? new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "Slack refuses the token")
+        return use.waits()
+                ? new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "Slack cannot be used now")
                 : invisible();
     }
 

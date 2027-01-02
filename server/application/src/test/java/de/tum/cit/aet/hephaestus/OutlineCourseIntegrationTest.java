@@ -63,20 +63,15 @@ class OutlineCourseIntegrationTest {
                     WHERE words @@ plainto_tsquery('simple', 'capacity rehearsal')
                     """, Long.class)).isZero();
             assertThat(jdbc.queryForList("""
-                    SELECT name FROM item_event WHERE name LIKE 'outline.document.%'
-                    ORDER BY recorded_at
+                    SELECT name FROM item_event ORDER BY recorded_at
                     """, String.class))
-                    .containsExactly(
-                            "outline.document.updated",
-                            "outline.document.published",
-                            "outline.document.updated",
-                            "outline.document.archived");
+                    .containsExactly("new_version", "published", "new_version", "archived");
             assertThat(jdbc.queryForList("""
-                    SELECT state FROM review_occasion WHERE name IN ('outline.document.published','outline.document.updated')
+                    SELECT state FROM review_occasion WHERE name IN ('published','new_version')
                     ORDER BY recorded_at
                     """, String.class)).containsExactly("STARTED", "WITHHELD", "WITHHELD");
             assertThat(jdbc.queryForList("""
-                    SELECT reason FROM review_occasion WHERE name IN ('outline.document.published','outline.document.updated')
+                    SELECT reason FROM review_occasion WHERE name IN ('published','new_version')
                     AND state='WITHHELD'
                     """, String.class)).containsExactly("ITEM_CLOSED", "ITEM_CLOSED");
         });

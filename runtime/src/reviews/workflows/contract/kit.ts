@@ -15,6 +15,7 @@ import type {
 } from "./review.ts";
 
 export type { Writer, ReadName, ReadInput, ReadResult } from "./work.ts";
+export type { Method, WorkflowData } from "./checks.ts";
 export type * from "./review.ts";
 export type Meta = Pick<Graph, "name" | "inputs" | "roles">;
 export type Branch<T> =
@@ -40,7 +41,7 @@ export interface DesignElement {
 	image?: ReadInput<"open">;
 }
 export interface Design {
-	kind: "design.board" | "figma.file";
+	kind: "figma.board" | "figma.file";
 	content: DesignElement[];
 }
 export interface Kit extends Reads {

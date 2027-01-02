@@ -19,13 +19,13 @@ export const SYNC_HISTORY_ID = "connection-sync-history";
 /** What the connection of a code tool shows, whatever the tool calls its parts. */
 export interface WorkspaceRepositoryConnectionProps extends Pick<
 	WorkspaceConnectionLevelProps,
-	"level" | "tool" | "account" | "loading"
+	"level" | "tool" | "account" | "loading" | "pause"
 > {
 	/** Absent until the workspace stores a connection. */
 	notice?: ComponentProps<typeof WorkspaceConnectionStateNotice>;
 	/** Absent where another part of the level says how the connection stands. */
 	status?: ComponentProps<typeof WorkspaceSyncStatusHeader>;
-	/** A problem stops the sync, so no repository or project says that it syncs. */
+	/** A problem or a pause stops the sync, so no repository or project says that it syncs. */
 	syncStopped?: boolean;
 	/** The data of a disconnected connection is being erased. */
 	erasing?: boolean;

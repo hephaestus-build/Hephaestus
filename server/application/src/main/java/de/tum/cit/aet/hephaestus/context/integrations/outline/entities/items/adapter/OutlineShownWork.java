@@ -10,10 +10,10 @@ import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 
 /** The documents that the person wrote, edited, worked on or commented on. */
-@Component
+@Repository
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class OutlineShownWork implements ShownWork.Source {

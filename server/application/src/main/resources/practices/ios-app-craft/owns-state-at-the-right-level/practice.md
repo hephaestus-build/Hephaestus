@@ -1,7 +1,7 @@
 ---
 format: hephaestus.practice/1
 name: Own SwiftUI state at the right level
-kind: change
+kind: pull_request
 group: ios-app-craft
 reviewOn:
   events:

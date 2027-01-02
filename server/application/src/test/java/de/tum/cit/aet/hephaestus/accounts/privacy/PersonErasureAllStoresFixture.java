@@ -46,6 +46,11 @@ final class PersonErasureAllStoresFixture {
             "account_export",
             "notification_subscription",
             "github.repository_access",
+            "github.discussion",
+            "github.discussion_comment",
+            "github.project",
+            "github.project_status_update",
+            "github.project_field_value",
             "slack.direct_message_grant",
             "figma.file",
             "figma.member_grant",
@@ -229,6 +234,9 @@ final class PersonErasureAllStoresFixture {
                 CANARY);
         long connection = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM connection WHERE workspace_id=? AND kind='SLACK'", Long.class, workspace));
+        // The erasure of the admin goes on during the pause, and the pause stays.
+        owner.update("UPDATE connection SET paused_at=?,paused_by=? WHERE id=?", now, account, connection);
+        seeded.add(new SeededRow("connection", Map.of("id", connection)));
         row(
                 "slack.channel",
                 "workspace_id",
@@ -463,7 +471,7 @@ final class PersonErasureAllStoresFixture {
                 "item_id",
                 item,
                 "name",
-                "slack.thread.completed",
+                "settled",
                 "found_by",
                 "REQUEST",
                 "item_version",
@@ -632,7 +640,7 @@ final class PersonErasureAllStoresFixture {
         seedBoardReview(person, practice, now, later, items);
         seedHostPairing(person);
         personalCall(person.account());
-        seedMentoringPlanPerson(person);
+        seedProgramPerson(person);
         seedFeedbackPlan(person);
         UUID copyId = jdbc
                 .query(
@@ -792,7 +800,7 @@ final class PersonErasureAllStoresFixture {
                 "workspace_id",
                 workspace,
                 "kind",
-                "design.board",
+                "figma.board",
                 "source_key",
                 UUID.randomUUID(),
                 "created_at",
@@ -851,7 +859,7 @@ final class PersonErasureAllStoresFixture {
                 new ObjectMapper()
                         .writeValueAsString(Map.of(
                                 "kind",
-                                "design.board",
+                                "figma.board",
                                 "discussion",
                                 List.of(),
                                 "sourceRepositories",
@@ -972,28 +980,28 @@ final class PersonErasureAllStoresFixture {
     }
 
     /**
-     * A Mentoring Plan that names the person in each role, and a milestone that the person changed. Row-level security
+     * A program that the person wrote and that names them in each role, and a step that the person changed. Row-level security
      * hides the rows from an unbound role.
      */
-    private void seedMentoringPlanPerson(Subject person) {
-        UUID plan = UUID.randomUUID();
+    private void seedProgramPerson(Subject person) {
+        UUID program = UUID.randomUUID();
         owner.update("""
-                INSERT INTO mentoring_plan(id, workspace_id, draft, revision, audience, created_at, updated_at)
-                VALUES (?, ?, '{}', 1, 'NAMED_PEOPLE', now(), now())
-                """, plan, person.workspace());
+                INSERT INTO plan_program(id, workspace_id, draft, author_id, revision, audience, created_at, updated_at)
+                VALUES (?, ?, '{}', ?, 1, 'NAMED_PEOPLE', now(), now())
+                """, program, person.workspace(), person.account());
         for (String role : List.of("AUDIENCE", "CONTACT", "PUBLISHER")) {
             owner.update("""
-                    INSERT INTO mentoring_plan_person(plan_id, role, account_id, workspace_id, created_at)
+                    INSERT INTO plan_program_person(program_id, role, account_id, workspace_id, created_at)
                     VALUES (?, ?, ?, ?, now())
-                    """, plan, role, person.account(), person.workspace());
-            seeded.add(new SeededRow("mentoring_plan_person", Map.of("plan_id", plan, "role", role)));
+                    """, program, role, person.account(), person.workspace());
+            seeded.add(new SeededRow("plan_program_person", Map.of("program_id", program, "role", role)));
         }
         owner.update("""
-                INSERT INTO mentoring_plan_person_milestone(account_id, plan_id, milestone, workspace_id, days_later,
+                INSERT INTO plan_step(id, account_id, program_id, step_key, workspace_id, days_later,
                     left_out, done_at)
-                VALUES (?, ?, 'merged', ?, 3, false, now())
-                """, person.account(), plan, person.workspace());
-        seeded.add(new SeededRow("mentoring_plan_person_milestone", Map.of("plan_id", plan)));
+                VALUES (gen_random_uuid(), ?, ?, 'merged', ?, 3, false, now())
+                """, person.account(), program, person.workspace());
+        seeded.add(new SeededRow("plan_step", Map.of("program_id", program)));
     }
 
     /** The feedback plan of the item that the person's result is about, and what the person's Mentor left there. */
@@ -1591,6 +1599,134 @@ final class PersonErasureAllStoresFixture {
                 provider,
                 "reader_native_id",
                 readerNativeId);
+        seedGitHubPlanning(workspace, Long.toString(readerNativeId), base);
+    }
+
+    private void seedGitHubPlanning(long workspace, String subject, long base) {
+        var repositoryKind = new ItemKind(ItemKind.GITHUB_REPOSITORY);
+        long connection = WorkFixtures.active(workspace, repositoryKind);
+        long repository = WorkFixtures.supply(workspace, connection, repositoryKind, Long.toString(base), null)
+                .itemId();
+        long discussion = WorkFixtures.supply(
+                        workspace, connection, new ItemKind(ItemKind.GITHUB_DISCUSSION), "D" + base, repository)
+                .itemId();
+        long project = WorkFixtures.supply(
+                        workspace, connection, new ItemKind(ItemKind.GITHUB_PROJECT), "P" + base, null)
+                .itemId();
+        long issue = WorkFixtures.supply(
+                        workspace, connection, new ItemKind(ItemKind.GITHUB_ISSUE), Long.toString(base), repository)
+                .itemId();
+        row(
+                "github.discussion",
+                "workspace_id",
+                workspace,
+                "connection_id",
+                connection,
+                "id",
+                "D" + base,
+                "item_id",
+                discussion,
+                "author_subject",
+                subject,
+                "title",
+                CANARY,
+                "body",
+                CANARY);
+        row(
+                "github.discussion_comment",
+                "workspace_id",
+                workspace,
+                "connection_id",
+                connection,
+                "id",
+                "C" + base,
+                "item_id",
+                discussion,
+                "author_subject",
+                subject,
+                "body",
+                CANARY);
+        owner.update("""
+                UPDATE github.discussion SET answer_id=?,chosen_by_subject=?,answer_chosen_at=now()
+                WHERE workspace_id=? AND connection_id=? AND item_id=?
+                """, "C" + base, subject, workspace, connection, discussion);
+        row(
+                "github.project",
+                "workspace_id",
+                workspace,
+                "connection_id",
+                connection,
+                "id",
+                "P" + base,
+                "item_id",
+                project,
+                "creator_subject",
+                subject,
+                "title",
+                CANARY,
+                "description",
+                CANARY,
+                "readme",
+                CANARY);
+        row(
+                "github.project_status_update",
+                "workspace_id",
+                workspace,
+                "connection_id",
+                connection,
+                "id",
+                "S" + base,
+                "item_id",
+                project,
+                "creator_subject",
+                subject,
+                "body",
+                CANARY);
+        var seeder = new SchemaRowSeeder(owner);
+        seeder.insert(
+                "github.project_item",
+                Map.of(
+                        "workspace_id",
+                        workspace,
+                        "connection_id",
+                        connection,
+                        "id",
+                        "M" + base,
+                        "item_id",
+                        project,
+                        "member_item_id",
+                        issue));
+        seeder.insert(
+                "github.project_field",
+                Map.of(
+                        "workspace_id",
+                        workspace,
+                        "connection_id",
+                        connection,
+                        "id",
+                        "F" + base,
+                        "item_id",
+                        project,
+                        "name",
+                        "Note",
+                        "data_type",
+                        "TEXT"));
+        row(
+                "github.project_field_value",
+                "workspace_id",
+                workspace,
+                "connection_id",
+                connection,
+                "id",
+                "V" + base,
+                "membership_id",
+                "M" + base,
+                "field_id",
+                "F" + base,
+                "creator_subject",
+                subject,
+                "text_value",
+                CANARY);
     }
 
     /** A connected project of the workspace whose last listing names the person as a reader. */
@@ -1935,13 +2071,13 @@ final class PersonErasureAllStoresFixture {
     /** A text that the person started and last saved as an administrator. */
     private void seedLearningVersion(Subject person) {
         Long entry = owner.queryForObject(
-                "INSERT INTO learning_entry(workspace_id,kind,key) VALUES (?,'PRACTICE',?) RETURNING id",
+                "INSERT INTO learning_entry(workspace_id,type,key) VALUES (?,'PRACTICE',?) RETURNING id",
                 Long.class,
                 person.workspace(),
                 "all-stores-" + person.account());
         owner.update(
-                "INSERT INTO learning_entry_version(workspace_id,learning_entry_id,number,name,summary,created_by_id,"
-                        + "updated_by_id) VALUES (?,?,1,'Small changes','Why',?,?)",
+                "INSERT INTO learning_entry_version(workspace_id,learning_entry_id,type,source,number,name,summary,created_by_id,"
+                        + "updated_by_id) VALUES (?,?,'PRACTICE','PAGE',1,'Small changes','Why',?,?)",
                 person.workspace(),
                 entry,
                 person.account(),
@@ -2075,6 +2211,11 @@ final class PersonErasureAllStoresFixture {
             if (Set.of("outline.comment", "outline.revision", "outline.collection", "outline.group", "outline.document")
                     .contains(row.table()))
                 assertThat(remaining).as("kept %s", row.table()).hasSize(1);
+            if (row.table().equals("connection")) {
+                var paused = mapper.readTree(remaining.getFirst());
+                assertThat(paused.path("paused_at").isNull()).isFalse();
+                assertThat(paused.path("paused_by").isNull()).isTrue();
+            }
             if (row.table().equals("figma.file")) {
                 var file = mapper.readTree(remaining.getFirst());
                 assertThat(file.path("version_author_subject").isNull()).isTrue();

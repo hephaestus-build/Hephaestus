@@ -24,7 +24,13 @@ class OwnerBindingArchitectureTest extends HephaestusArchitectureTest {
     void shouldBindTheOwnerBeforeCallingAnIntegration() {
         noOwnerBinding(
                         BASE_PACKAGE + ".context.entities.items.integrations..",
-                        BASE_PACKAGE + ".context.integrations.git..")
+                        BASE_PACKAGE + ".context.entities.items.scm.domain..",
+                        BASE_PACKAGE + ".context.integrations.figma..",
+                        BASE_PACKAGE + ".context.integrations.git..",
+                        BASE_PACKAGE + ".context.integrations.github..",
+                        BASE_PACKAGE + ".context.integrations.gitlab..",
+                        BASE_PACKAGE + ".context.integrations.outline..",
+                        BASE_PACKAGE + ".context.integrations.slack.declaration..")
                 .check(classes);
     }
 

@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.accounts.identities.provider.LoginProviderRepos
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.context.connections.cleanup.ProviderResourceOperationOwnerRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
@@ -43,6 +42,9 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.TokenCheck.Ans
 import de.tum.cit.aet.hephaestus.context.connections.integrations.TokenCheck.Question;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.client.GitLabWebhookClient;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.client.GitLabWebhookClient.WebhookConfig;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.client.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabGroupDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabProjectDTO;
@@ -52,9 +54,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connect
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.ReconnectGitLabRequestDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.ConnectedProjectFixtures;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.ConnectedProjectRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.webhooks.ingress.GitLabWebhookClient;
-import de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.webhooks.ingress.GitLabWebhookClient.WebhookConfig;
-import de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.webhooks.ingress.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.webhooks.ingress.GitLabWebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.learning.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.dto.WorkspaceListItemDTO;
@@ -95,7 +94,6 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.event.ApplicationEventMulticaster;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -154,9 +152,6 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
 
     @Autowired
     private PublicApiUrls publicApiUrls;
-
-    @Autowired
-    private ProviderResourceOperationOwnerRepository operationOwners;
 
     @BeforeAll
     static void declarePublicHosts() {
@@ -724,10 +719,14 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                     assertThat(hooks).containsKey(Long.valueOf(hook.nativeId()));
                     assertThat(hook.ownershipHash()).isNotBlank();
                 });
-        assertThat(operationOwners
-                        .readForConnection(workspace.getId(), previousId, PageRequest.of(0, 25))
-                        .getContent())
-                .anySatisfy(row -> assertThat(row.resourceId()).isEqualTo("99"));
+        assertThat(jdbc.queryForList(
+                        "SELECT r.resource_id FROM provider_resource_operation r"
+                                + " JOIN provider_resource_operation_owner o ON o.operation_id = r.id"
+                                + " WHERE o.workspace_id = ? AND o.connection_id = ?",
+                        String.class,
+                        workspace.getId(),
+                        previousId))
+                .contains("99");
     }
 
     @Test
@@ -936,8 +935,10 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
     @Test
     void shouldKeepNoWorkspaceWhenItsPracticesCannotBeInstalledAndCreateItOnTheNextTry() {
         Consumer<HttpHeaders> caller = gitLabCaller("catalog-failure");
-        databaseTestUtils.withFailingCatalogCopy(() ->
-                post(caller, "gitlab-catalog").expectStatus().isBadRequest().expectBody(Void.class));
+        databaseTestUtils.withFailingCatalogCopy(() -> post(caller, "gitlab-catalog")
+                .expectStatus()
+                .isEqualTo(HttpStatus.CONFLICT)
+                .expectBody(Void.class));
 
         assertThat(workspaceRepository.findByWorkspaceSlug("gitlab-catalog")).isEmpty();
 

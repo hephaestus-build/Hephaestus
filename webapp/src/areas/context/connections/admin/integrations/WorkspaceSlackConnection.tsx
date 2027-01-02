@@ -43,7 +43,7 @@ type History = ComponentProps<typeof ChannelHistorySheet>;
 
 export interface WorkspaceSlackConnectionProps extends Pick<
 	WorkspaceConnectionLevelProps,
-	"level" | "tool" | "account"
+	"level" | "tool" | "account" | "pause"
 > {
 	/** The read of the connection. A failed refresh keeps the last answer on the level. */
 	state: RetainedReadState;

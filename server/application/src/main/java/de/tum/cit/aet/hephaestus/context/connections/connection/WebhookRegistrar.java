@@ -129,13 +129,14 @@ public class WebhookRegistrar {
                 && isDue(workspaceId, connectionId, setup);
     }
 
-    /** A suspended or purged workspace must not call the provider, so it has no active connection here. */
+    /** A suspended or purged workspace and a paused connection must not call the provider, so neither has one here. */
     private Optional<Connection> findActive(long workspaceId, long connectionId, WebhookSetup setup) {
         return workspaces
                 .find(workspaceId)
                 .filter(WorkspaceFacts::active)
                 .flatMap(ignored -> connections.findInWorkspace(workspaceId, connectionId))
                 .filter(row -> row.getState() == ConnectionState.ACTIVE
+                        && !row.isPaused()
                         && row.getKind().equals(setup.kind()));
     }
 

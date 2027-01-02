@@ -56,8 +56,8 @@ export interface SettingWords {
 /** The words of each setting that no tool declares. `app/settings` adds the words of the tools. */
 export const SETTINGS = {
 	"connected-accounts": {
-		label: "Connected accounts",
-		keywords: ["sign-in", "login", "password"],
+		label: "Linked accounts",
+		keywords: ["connected accounts", "sign-in", "login", "password"],
 	},
 	workspaces: { label: "Workspaces", keywords: ["leave a workspace"] },
 	export: {

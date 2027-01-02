@@ -208,12 +208,14 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry("/auth/client/configuration", "An installed client's sign-in settings; no review content."),
             Map.entry("/auth/dev-login/client", "A development sign-in for an installed client; no review content."),
             Map.entry("/auth/login", "The start of an OAuth sign-in; no review content."),
-            Map.entry("/admin/practice-catalog/groups/{slug}", "The instance's practice catalog; no review content."),
+            Map.entry("/admin/learning-catalog/entries/{key}", "The instance's Learning catalog; no review content."),
+            Map.entry(W + "/learning/catalog/{key}", "A Learning text that the catalog offers; no review content."),
+            Map.entry(W + "/learning/entries/{key}", "An outcome, an activity or a resource; no review content."),
+            Map.entry(W + "/learning/entries/{key}/draft", "The draft of a Learning text; no review content."),
+            Map.entry(W + "/learning/entries/{key}/versions", "The versions of a Learning text; no review content."),
             Map.entry(
-                    "/admin/practice-catalog/practices/{slug}", "The instance's practice catalog; no review content."),
-            Map.entry(
-                    "/admin/practice-catalog/practices/{slug}/release",
-                    "The instance's practice catalog; no review content."),
+                    W + "/learning/entries/{key}/versions/{number}",
+                    "One version of a Learning text; no review content."),
             Map.entry("/mcp/oauth/requests/{requestId}", "An OAuth consent request; no review content."),
             Map.entry("/oauth/callback/{kind}", "An OAuth callback; no review content."),
             Map.entry(
@@ -230,13 +232,9 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     "The ids, kinds and times of actions; no review content."),
             Map.entry(W + "/connections/{id}", "An integration connection; no review content."),
             Map.entry(
-                    W + "/practice-catalog/adoption/groups/{slug}", "A catalog group's definition; no review content."),
-            Map.entry(W + "/practice-catalog/adoption/{slug}", "A catalog practice's definition; no review content."),
-            Map.entry(
                     W + "/practices/feedback/on-work",
                     "A board has no provider address, and the database refuses feedback of a board review. The route"
                             + " returns no bodies."),
-            Map.entry(W + "/practices/releases/{slug}", "A practice release's definition; no review content."),
             Map.entry(
                     W + "/practices/review-context",
                     "A board has no provider address. The route returns an item reference and what the caller may"
@@ -245,20 +243,19 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     W + "/practices/tiles",
                     "The reader's own counts beside a workspace's middle half; no review text (ADR 0125)."),
             Map.entry(
-                    W + "/admin/mentoring-plans/{planId}",
-                    "A Mentoring Plan's draft, for workspace admins; no review content."),
+                    W + "/admin/plans/programs/{programId}",
+                    "A program's draft, for workspace admins; no review content."),
             Map.entry(
-                    W + "/admin/mentoring-plans/{planId}/preview",
-                    "What a plan's draft would do for invented people; no review content."),
+                    W + "/admin/plans/programs/{programId}/preview",
+                    "What a program's draft would do for invented people; no review content."),
             Map.entry(
-                    W + "/admin/mentoring-plans/{planId}/versions",
-                    "The versions of a Mentoring Plan; no review content."),
+                    W + "/admin/plans/programs/{programId}/versions", "The versions of a program; no review content."),
             Map.entry(
-                    W + "/admin/mentoring-plans/{planId}/versions/{number}",
-                    "One version of a Mentoring Plan; no review content."),
+                    W + "/admin/plans/programs/{programId}/versions/{number}",
+                    "One version of a program; no review content."),
             Map.entry(
-                    W + "/mentoring-plans/{planId}",
-                    "A published Mentoring Plan and the reader's own dates; no review content."),
+                    W + "/plans/programs/{programId}",
+                    "A published program and the reader's own dates; no review content."),
             Map.entry(W + "/connections/{connectionId}/channels", "Channel names and states; no review content."),
             Map.entry(W + "/connections/{connectionId}/channels/available", "Channel names; no review content."),
             Map.entry(
@@ -405,7 +402,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(W + "/people/{personKey}", "One person’s accounts."),
             Map.entry(W + "/tools", "ToolDTO: the names that each connected tool uses."),
             Map.entry(W + "/members/me", "WorkspaceMembershipDTO: the caller's membership."),
-            Map.entry(W + "/mentoring-plans", "OwnMentoringPlanDTO: published plans and the reader's own dates."),
+            Map.entry(W + "/plans/programs", "OwnProgramDTO: published programs and the reader's own dates."),
             Map.entry(W + "/onboarding/me", "WorkspaceOnboardingDTO: flags, model names and links."),
             Map.entry(W + "/passkey-policy", "WorkspacePasskeyPolicyDTO: three flags."),
             Map.entry(W + "/work/github/memberships", "Organizations and teams of people, as the reader sees them."),

@@ -17,8 +17,8 @@ import de.tum.cit.aet.hephaestus.ai.models.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.ai.models.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.ai.models.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.ai.models.config.WorkspaceModelAssignmentRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.CapturedExtent;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.BoardCaptures;
-import de.tum.cit.aet.hephaestus.context.evidence.CapturedExtent;
 import de.tum.cit.aet.hephaestus.context.evidence.host.dto.HostCapturedVersionDTO;
 import de.tum.cit.aet.hephaestus.context.evidence.submission.capture.CapturedVersionRepository;
 import de.tum.cit.aet.hephaestus.learning.practice.PracticeState;
@@ -905,7 +905,7 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
         // The item stays as the number that a review names. It says nothing about the board or a person.
         assertThat(owner.queryForList("""
                         SELECT i.submission_id FROM item i
-                        WHERE i.workspace_id = ? AND i.kind = 'design.board'
+                        WHERE i.workspace_id = ? AND i.kind = 'figma.board'
                           AND i.submission_id IN (?, ?)
                           AND i.server_id IS NULL AND i.source_tool IS NULL AND i.native_id IS NULL
                           AND public.acting_connection(i.workspace_id,i.id) IS NULL
@@ -1017,7 +1017,7 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
                         0,
                         scenario.account().getId(),
                         state,
-                        null))
+                        false))
                 .getId()));
     }
 
@@ -1030,7 +1030,7 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
                 "extent",
                 extent,
                 "kind",
-                "design.board",
+                "figma.board",
                 "normalizer",
                 "figma-selection/1",
                 "document",
@@ -1195,7 +1195,7 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
     private List<@Nullable UUID> reviews() {
         return jdbc.queryForList(
                 "SELECT v.id FROM review v JOIN item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id"
-                        + " WHERE v.workspace_id = ? AND i.kind = 'design.board'",
+                        + " WHERE v.workspace_id = ? AND i.kind = 'figma.board'",
                 UUID.class,
                 workspace());
     }

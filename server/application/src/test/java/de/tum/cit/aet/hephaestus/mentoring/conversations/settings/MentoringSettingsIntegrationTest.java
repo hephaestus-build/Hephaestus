@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.settings;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-import de.tum.cit.aet.hephaestus.context.commands.spi.SendPermission;
-import de.tum.cit.aet.hephaestus.context.commands.spi.SendPermission.Off;
+import de.tum.cit.aet.hephaestus.context.actions.spi.SendPermission;
+import de.tum.cit.aet.hephaestus.context.actions.spi.SendPermission.Off;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;

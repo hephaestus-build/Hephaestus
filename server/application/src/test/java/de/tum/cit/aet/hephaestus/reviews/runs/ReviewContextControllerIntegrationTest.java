@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
@@ -179,22 +179,22 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
         return problem;
     }
 
-    @Test
-    void shouldGiveTheSameAnswerForKnownAndUnknownWorkWhileTheToolIsAway() {
+    @ParameterizedTest
+    @ValueSource(strings = {"problems='{\"PROVIDER_SUSPENDED\":{\"revision\":1}}'", "paused_at=now()"})
+    void shouldGiveTheSameAnswerForKnownAndUnknownWorkWhileTheToolIsAway(String away) {
         var workspace = scenario.workspace();
         var item = lookup.work(workspace, IdentityProviderType.GITHUB, true);
         String known = lookup.url(item);
         String member = "mock-jwt-member-" + data.member(workspace.getId()).getId();
         OrganizationJobs.workspace(workspace.getId())
                 .run(() -> assertThat(fixtureRows.update(
-                                "UPDATE connection SET problems='{\"PROVIDER_SUSPENDED\":{\"revision\":1}}' WHERE id=?",
-                                item.connectionId()))
+                                "UPDATE connection SET " + away + " WHERE id=?", item.connectionId()))
                         .isOne());
 
         for (var token : List.of(ReviewIntegrationData.memberToken(scenario), member)) {
-            var away = problem(workspace.getWorkspaceSlug(), known, token);
-            assertThat(away.getStatus()).isEqualTo(503);
-            assertThat(away)
+            var answer = problem(workspace.getWorkspaceSlug(), known, token);
+            assertThat(answer.getStatus()).isEqualTo(503);
+            assertThat(answer)
                     .as("the answer does not say that the work exists")
                     .isEqualTo(problem(workspace.getWorkspaceSlug(), known + "99", token));
             assertThat(problem(workspace.getWorkspaceSlug(), "https://github.example.test/o/p/pull/1", token)

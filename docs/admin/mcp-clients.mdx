@@ -47,7 +47,7 @@ These are separate decisions. The permission also applies to each tool that make
 This includes an update, adoption or reset that changes the version in use.
 The grant applies only to the workspace. It gives no access to instance administration.
 Model calls during a review use your AI budget.
-The client can also write what people read about a competency or a practice.
+The client can also write the outcomes, activities and resources of Learning, such as a competency or a practice.
 `save_learning_draft` saves a draft that only admins see. `publish_learning_draft` shows it to people and needs `practices:publish`.
 To go back, use `use_learning_version`.
 To stop a practice, use `set_practice_state` with `STOPPED`.
@@ -148,7 +148,7 @@ The policy refuses each of its calls, and the client must be approved again.
 |---|---|
 | `practices:read` | Read the practice configuration, review status, review health, the review queue, review timing, results, review calls, feedback and answers open to admins. |
 | `practices:write` | Change practices, stop or resume them, change the review scope and pause or resume feedback. For a practice in use, edits to comment positions, review triggers and guidance can take effect immediately. If any part of the edit needs a proposal, the whole edit becomes a proposal. Also save a draft practice and read what a trial found. Try a practice on a pull request, merge request, issue, Slack thread or document. |
-| `practices:publish` | Publish a practice version, even without a test, and choose the version for new reviews. Also add practices and groups from the catalog, accept or decline catalog updates, and reset a practice to the catalog. |
+| `practices:publish` | Publish a practice version, even without a test, and choose the version for new reviews. |
 
 The client asks for its scopes. Check the permissions on the consent page before you approve.
 `practices:write` includes `practices:read`, so the page keeps **Read practices and reviews** selected while **Change practices** is.
@@ -177,6 +177,8 @@ Its `type` tells practice conflicts apart, such as a changed version or a slug t
 | `list_reviews` | Reviews that match a status, queue state, item, practice, or time range, 8 to a page. By default, the client gets the fields of the **All reviews** list. `practiceCounts` gives the number of practices in each status in place of the list of practices. With `signal`, `reviewId` or `practiceVersionId`, the client gets matching attempts. With `daily=true`, it gets counts by day. |
 | `get_review_feedback` | One piece of feedback, the latest answer if it is open to admins, and the results and problems behind the feedback. |
 | `get_review_check` | One Check, its practice version, problems, quotes, marks and the calls that its quotes cite when available. |
+| `get_review_answers` | The questions of one review with the answers, their evidence, the Findings and the disputes, as the page of the review shows them. The client gets them only for work that you can open. |
+| `get_review_comparison` | Compare the answers and findings of each workflow with its previous review of the same work. You must still have access to the work. |
 | `get_review` | One review with the fields of its page: the work, the person who requested it, the status, each practice with its reason and outcome counts, the feedback counts, the model and the cost. |
 | `list_review_calls` | Lists the calls of a review with their state, times and reason. The first page includes workflow phases. |
 | `get_review_call` | Opens one call. For a review of repository work outside a trial, the admin must still have access to the repository. It can show the request, answer, refused answers and tool calls when the caller can read them. For a trial, the client needs `practices:write` and [access to the trial](#read-a-trial). |
@@ -301,7 +303,7 @@ Each of these ends a client's access at once:
 - **Sign out everywhere** ends every client session of the account.
 - Suspending or deleting the account ends them all.
 - A change to the account's passkeys (adding, removing or recovering one, or turning personal protection on or off) ends them all.
-- A refresh token that comes back after the client renewed it ends that client's access, and the audit log records why.
+- A refresh token that comes back after the client renewed it ends that client's access, and the change log records why.
 
 After a demotion or removal from the workspace, the client's next call fails and its next renewal ends its access.
 Before Hephaestus returns a trial, it checks the client's write access and your admin or owner role again.

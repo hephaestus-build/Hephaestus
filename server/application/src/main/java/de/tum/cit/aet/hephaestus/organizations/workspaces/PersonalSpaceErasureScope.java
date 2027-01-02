@@ -1,17 +1,17 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces;
 
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
-import java.util.Objects;
 import lombok.RequiredArgsConstructor;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Component
 @RequiredArgsConstructor
 @OwnerScope.StoredOwnerOperation
 class PersonalSpaceErasureScope {
-    private final JdbcTemplate jdbc;
+    private final OwnerBindings bindings;
     private final OwnerScope owners;
 
     /**
@@ -22,35 +22,45 @@ class PersonalSpaceErasureScope {
         if (!TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("Owner scope requires a database transaction.");
         }
-        var person = Objects.requireNonNull(jdbc.queryForObject(
-                """
-                SELECT p.person, p.slack_users, public.current_owner_board() IS NULL AND EXISTS (
-                    SELECT 1 FROM public.workspace w JOIN public.account_view a ON a.account_id = w.personal_account_id
-                    WHERE w.id = ? AND a.account_id = ? AND a.status IN ('DELETING', 'DELETED')
-                      AND (a.account_id = public.current_owner_account() OR
-                          (p.person = '' AND NULLIF(pg_catalog.current_setting('hephaestus.owner_account', true), '') IS NULL))
-                ) AS own
-                FROM (SELECT COALESCE(pg_catalog.current_setting('hephaestus.owner_person', true), '') AS person,
-                             COALESCE(pg_catalog.current_setting('hephaestus.owner_slack_users', true), '') AS slack_users) p
-                """,
-                (row, index) ->
-                        new BoundPerson(row.getString("person"), row.getString("slack_users"), row.getBoolean("own")),
-                space,
-                account));
+        var person = bindings.currentOwner(account, space);
         if (!person.own()) throw new IllegalStateException("The workspace is not the personal space of this person.");
-        bindPerson("", "");
+        bindings.bindPerson("", "");
         owners.inWorkspaceJob(space, erasure);
-        bindPerson(person.person(), person.slackUsers());
+        bindings.bindPerson(person.person(), person.slackUsers());
     }
 
     private record BoundPerson(String person, String slackUsers, boolean own) {}
 
-    private void bindPerson(String person, String slackUsers) {
-        jdbc.queryForObject(
-                "SELECT pg_catalog.set_config('hephaestus.owner_person', ?, true)"
-                        + " || pg_catalog.set_config('hephaestus.owner_slack_users', ?, true)",
-                String.class,
-                person,
-                slackUsers);
+    @Repository
+    @RequiredArgsConstructor
+    private static class OwnerBindings {
+        private final JdbcClient jdbc;
+
+        BoundPerson currentOwner(long account, long space) {
+            return jdbc.sql("""
+                    SELECT p.person, p.slack_users, public.current_owner_board() IS NULL AND EXISTS (
+                        SELECT 1 FROM public.workspace w JOIN public.account_view a ON a.account_id = w.personal_account_id
+                        WHERE w.id = ? AND a.account_id = ? AND a.status IN ('DELETING', 'DELETED')
+                          AND (a.account_id = public.current_owner_account() OR
+                              (p.person = '' AND NULLIF(pg_catalog.current_setting('hephaestus.owner_account', true), '') IS NULL))
+                    ) AS own
+                    FROM (SELECT COALESCE(pg_catalog.current_setting('hephaestus.owner_person', true), '') AS person,
+                                 COALESCE(pg_catalog.current_setting('hephaestus.owner_slack_users', true), '') AS slack_users) p
+                    """)
+                    .param(space)
+                    .param(account)
+                    .query((row, index) -> new BoundPerson(
+                            row.getString("person"), row.getString("slack_users"), row.getBoolean("own")))
+                    .single();
+        }
+
+        void bindPerson(String person, String slackUsers) {
+            jdbc.sql("SELECT pg_catalog.set_config('hephaestus.owner_person', ?, true)"
+                            + " || pg_catalog.set_config('hephaestus.owner_slack_users', ?, true)")
+                    .param(person)
+                    .param(slackUsers)
+                    .query(String.class)
+                    .single();
+        }
     }
 }

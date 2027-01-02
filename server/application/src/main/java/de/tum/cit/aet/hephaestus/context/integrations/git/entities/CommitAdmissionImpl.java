@@ -12,7 +12,9 @@ import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
 
+@Repository
 @RequiredArgsConstructor
 class CommitAdmissionImpl implements CommitAdmission {
     private final CommitErasureRepository repositories;

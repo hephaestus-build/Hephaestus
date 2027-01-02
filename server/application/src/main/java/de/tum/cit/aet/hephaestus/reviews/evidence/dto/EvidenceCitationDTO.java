@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.evidence.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.EvidencePiece;
-import de.tum.cit.aet.hephaestus.context.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.With;

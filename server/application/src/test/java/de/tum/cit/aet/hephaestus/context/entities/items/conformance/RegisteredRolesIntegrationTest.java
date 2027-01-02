@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSignatu
 import de.tum.cit.aet.hephaestus.context.entities.items.ReviewPart;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkRead;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -73,6 +74,13 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
                 .as("one contract of the work API for each tool")
                 .extracting(ToolWorkContract::kind)
                 .containsExactlyInAnyOrderElementsOf(registry.registeredKinds());
+        assertThat(discoverSuites(ActionsContract.class, "de.tum.cit.aet.hephaestus"))
+                .as("one contract of the actions for each tool that declares one")
+                .extracting(suite -> suite.kind().path())
+                .containsExactlyInAnyOrderElementsOf(integrations.stream()
+                        .filter(tool -> !tool.actions().isEmpty())
+                        .map(Integration::provider)
+                        .toList());
         assertThat(registry.registeredKinds())
                 .containsExactlyInAnyOrderElementsOf(
                         suites.stream().map(suite -> suite.manifest().kind()).toList());
@@ -128,7 +136,7 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
                         .toList());
         assertThat(integrations).allSatisfy(tool -> {
             assertThat(tool.read()).isInstanceOf(WorkRead.class);
-            var reader = (WorkRead<?, ?, ?>) tool.read();
+            var reader = (WorkRead<?>) tool.read();
             assertThat(reader.pins()).isNotNull();
             assertThat(reader.permissions()).isNotNull();
         });
@@ -144,7 +152,8 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
         var unreadable = new TreeSet<String>();
         for (var source : parts) {
             for (var read : source.kinds().entrySet()) {
-                var descriptor = descriptors.require(new ItemKind(read.getKey()));
+                var descriptor = reviewed(read.getKey()).orElse(null);
+                if (descriptor == null) continue;
                 for (var declared : descriptor.reviewParts()) {
                     var kind = read.getValue();
                     boolean readable = declared.followFrom().isPresent()
@@ -160,8 +169,14 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
         assertThat(unreadable).as("sources the declaring tool cannot read").isEmpty();
     }
 
+    /** Empty for a kind that no Review starts at, so that none opens a source of it. */
+    private Optional<ItemDescriptor> reviewed(String kind) {
+        return descriptors.descriptorFor(new ItemKind(kind)).filter(ItemDescriptor::reviewable);
+    }
+
     private <A extends AccessParameters> List<String> undeclared(ItemParts<A> source) {
         return source.kinds().entrySet().stream()
+                .filter(kind -> reviewed(kind.getKey()).isPresent())
                 .flatMap(kind -> kind.getValue().parts().keySet().stream()
                         .filter(part -> descriptors
                                 .openedSources(kind.getKey(), part.wire())

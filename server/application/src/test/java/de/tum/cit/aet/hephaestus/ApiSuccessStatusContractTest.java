@@ -62,8 +62,6 @@ class ApiSuccessStatusContractTest {
     @ParameterizedTest
     @CsvSource({
         "/admin/login-providers/{registrationId}, delete, 204, -",
-        "/admin/practice-catalog/groups, post, 201, CatalogGroup",
-        "/admin/practice-catalog/practices, post, 201, CatalogPractice",
         "/auth/logout, post, 204, -",
         "/mcp/oauth/authorize, get, 302, -",
         "/user, delete, 204, -",

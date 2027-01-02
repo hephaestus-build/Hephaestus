@@ -1,8 +1,8 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { createFileRoute, lazyRouteComponent, notFound, redirect } from "@tanstack/react-router";
 
-import { listWorkItemsOptions } from "@/api/@tanstack/react-query.gen";
 import type { ListWorkItemsData } from "@/api/types.gen";
+import { workspaceListGateOptions } from "@/app/access/workspace-gate";
 import { useConversationAnswers } from "@/app/shell/use-conversation-in-navigation";
 import { periodFromSearch, periodUtcDays } from "@/areas/context/items/activity/activity-period";
 import {
@@ -11,6 +11,7 @@ import {
 	type WorkSearch,
 	workSearchSchema,
 } from "@/areas/context/items/activity/activity-search";
+import { workList } from "@/areas/context/items/work-cache";
 import { useAskAboutItem } from "@/areas/mentoring/conversations/question-subject";
 import type { PageView } from "@/domain/navigation/navigation-entry";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
@@ -18,7 +19,6 @@ import { useLazyComponent } from "@/lib/lazy-component";
 import { carriedSearchParams } from "@/lib/search-params";
 import { pageTitle } from "@/modules/platform/navigation/shared/page-title";
 import { resolvePageView } from "@/modules/platform/navigation/shared/page-view";
-import { workspaceListGateOptions } from "@/runtime/auth/guard";
 
 import { workTabs } from "./-work-tabs";
 import { WorkHead } from "./-WorkHead";
@@ -37,7 +37,7 @@ async function hasOwnWork(queryClient: QueryClient, workspaceSlug: string, searc
 	];
 	for (const question of questions) {
 		const page = await queryClient.query({
-			...listWorkItemsOptions({ path: { workspaceSlug }, query: { ...question, size: 1 } }),
+			...workList(workspaceSlug, { ...question, size: 1 }),
 			gcTime: 0,
 			retry: false,
 		});

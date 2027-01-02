@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.item;
 
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionClients;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.AccessRule;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads.ItemAccess;
@@ -16,8 +17,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.dom
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineWorkRepository.Selection;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineWorkRepository.Stored;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.item.OutlineAccess.Access;
-import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.item.OutlineIntegration.Scope;
-import de.tum.cit.aet.hephaestus.context.integrations.outline.sync.jobs.OutlineOpenedDocuments;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.item.OutlineParts.Scope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
@@ -51,37 +51,22 @@ import org.springframework.transaction.support.TransactionOperations;
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true")
 @RequiredArgsConstructor
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-class OutlineParts implements ItemParts<Scope> {
+public class OutlineParts implements ItemParts<Scope> {
+    public record Scope(AccessRule.Reader reader, AccessRule.Request request) implements AccessRule.AccessParameters {
+        @Override
+        public long workspaceId() {
+            return reader.workspaceId();
+        }
+
+        @Override
+        public long connectionId() {
+            return reader.connectionId();
+        }
+    }
+
     private static final String DOCUMENT = DocumentEvents.DOCUMENT.value();
     /** A comment changes while the document stays in its revision. */
     private static final Set<PartType> OWN_VERSION = Set.of(PartType.COMMENT);
-
-    private static final Map<String, Kind> KINDS = Map.of(
-            DOCUMENT,
-            new Kind(
-                    "document",
-                    "An Outline collection contains documents. Read the current text and check the comments before answering. A saved revision is a version of the document.",
-                    "Find words in the title or text, or part of a collection name you can see. Leave the filter empty to list documents.",
-                    Map.of(
-                            PartType.TEXT,
-                            Declared.text("The Markdown text at this revision."),
-                            PartType.COMMENT,
-                            Declared.text(
-                                            "One comment or reply. A comment on a passage is about those words of the text.")
-                                    .own()
-                                    .written(),
-                            PartType.ATTACHMENT,
-                            new Declared(
-                                    "One image or file that the text refers to, by its ID at this revision.",
-                                    Set.of(),
-                                    false,
-                                    false)),
-                    Map.of(
-                            "links",
-                            "Follow document links. In the other direction, find documents that link here.",
-                            "parent",
-                            "Find the parent document, or child documents in the other direction."),
-                    List.of("Comments", "Previous revisions", "Attachments")));
 
     private final OutlineAccess reading;
     private final OutlineWorkRepository documents;
@@ -110,7 +95,7 @@ class OutlineParts implements ItemParts<Scope> {
 
     @Override
     public Map<String, Kind> kinds() {
-        return KINDS;
+        return OutlineKinds.KINDS;
     }
 
     @Override
@@ -277,7 +262,7 @@ class OutlineParts implements ItemParts<Scope> {
                 .orElse(new Stored(null, null));
         if (opens && (stored.comments() == null || stored.revisions() == null))
             events.publishEvent(
-                    new OutlineOpenedDocuments.Opened(server.workspaceId(), server.connectionId(), first.documentId()));
+                    new OutlineDocumentOpened(server.workspaceId(), server.connectionId(), first.documentId()));
         var type = address.partType().orElse(null);
         if (type == null) {
             var counts = new HashMap<PartType, Integer>();

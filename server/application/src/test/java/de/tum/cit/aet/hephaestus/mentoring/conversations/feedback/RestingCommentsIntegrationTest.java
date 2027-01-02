@@ -2,15 +2,23 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionResult;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionStopReason;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionResult;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionStopReason;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.evidence.Looked;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineTestFixtures;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackPersonErasureService;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.sync.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Entry;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.EntryKey;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Intent;
@@ -27,6 +35,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStillRemoving;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.testconfig.IdempotentListenerIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SlackThreadTestSupport;
@@ -41,9 +50,12 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.test.util.AopTestUtils;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
  * A comment on a pull request tells its author, and it can rest on the work of a colleague.
@@ -66,6 +78,12 @@ class RestingCommentsIntegrationTest extends AbstractToolCommentIntegrationTest 
 
     @Autowired
     private WorkspaceRepository workspaces;
+
+    @Autowired
+    private SlackPersonErasureService optOuts;
+
+    @Autowired
+    private SlackIngestService slackMessages;
 
     /** What the comment tells. */
     private EntryKey told;
@@ -192,6 +210,59 @@ class RestingCommentsIntegrationTest extends AbstractToolCommentIntegrationTest 
                                 Integer.class,
                                 item))
                 .isEqualTo(1);
+    }
+
+    /** Slack says that a message is gone, or its author stops the reading of their messages. Nobody else acts. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldTakeBackACommentWhenSlackOrTheAuthorTakesAwayTheMessageThatItsSenderHadRead(boolean optOut) {
+        long slackConnection =
+                SlackThreadTestSupport.connect(connections, ws, "T1").ref().connectionId();
+        var slack = new SlackThreadTestSupport(jdbc, slackConnection);
+        slack.seedChannel(ws, "T1", "C1", "ACTIVE");
+        jdbc.update("UPDATE slack.channel SET consent_announced_at='2026-11-01T00:00:00Z' WHERE workspace_id=?", ws);
+        jdbc.update("""
+                INSERT INTO slack.channel_consent_event(workspace_id,slack_channel_id,to_state,created_at)
+                VALUES (?,'C1','ACTIVE','2026-11-01T00:00:00Z')
+                """, ws);
+        String unread = "1795680000.000000";
+        String read = "1795680900.000001";
+        slack.seedThread(ws, "C1", unread, unread, 1, "{}");
+        slack.seedMessage(ws, "T1", "C1", unread, null, "Words that the sender had not read");
+        jdbc.update("UPDATE slack.message SET author_slack_user_id='U2' WHERE workspace_id=?", ws);
+        senderHadLookedAt(slack.seedThread(ws, "C1", read, read, 1, "{}").itemId());
+        slack.seedMessage(ws, "T1", "C1", read, null, "Words that the sender had read");
+
+        // A comment goes only after each session has ended its own words.
+        doReturn(JsonNodeFactory.instance
+                        .objectNode()
+                        .put("ok", true)
+                        .set("value", JsonNodeFactory.instance.objectNode().put("position", 1)))
+                .when(context.getBean(RuntimeClient.class))
+                .post(eq("event"), eq(ws), anyString(), anyString(), anyString(), any());
+
+        takeAway(optOut, slackConnection, "U2", unread);
+        assertThat(toolRemoves(new ActionResult.Done(null)))
+                .as("the sender had not read this message")
+                .isFalse();
+
+        takeAway(optOut, slackConnection, "U1", read);
+        assertThat(toolRemoves(new ActionResult.Done(null))).isTrue();
+        assertThat(entry(told).tookBack()).isTrue();
+    }
+
+    private void takeAway(boolean optOut, long slackConnection, String slackUser, String ts) {
+        transactions.executeWithoutResult(_ -> {
+            owners.ofWorkspaceJob(ws);
+            if (optOut) optOuts.erasePerson(ws, "T1", null, slackUser);
+            else
+                slackMessages.tombstoneMessage(
+                        new Receiver(ws, slackConnection),
+                        "T1",
+                        "C1",
+                        new SlackIngestService.Deletion(ts, null),
+                        EventSteps.untracked());
+        });
     }
 
     /** A second delivery of the same loss, or one that comes late, takes no comment back twice. */

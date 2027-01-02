@@ -26,9 +26,6 @@ public interface StoredSourceRows extends Repository<Item, Long> {
 
         long getRepositoryId();
 
-        @Nullable
-        Long getChangeId();
-
         int getNumber();
 
         @Nullable
@@ -37,7 +34,8 @@ public interface StoredSourceRows extends Repository<Item, Long> {
         @Nullable
         String getUrl();
 
-        boolean getDraft();
+        @Nullable
+        Boolean getDraft();
 
         boolean getDeleted();
 
@@ -62,7 +60,6 @@ public interface StoredSourceRows extends Repository<Item, Long> {
                     getId(),
                     new ItemKind(getKind()),
                     getRepositoryId(),
-                    getChangeId(),
                     getNumber(),
                     getTitle(),
                     getUrl(),

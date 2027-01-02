@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionDispatcher;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionHandler;
@@ -13,6 +14,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.UnconfirmedAction;
+import de.tum.cit.aet.hephaestus.context.entities.items.conformance.ActionsContract;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubCalls;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubRequests;
@@ -40,7 +42,7 @@ import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
 @Tag("unit")
-class GitHubCommentActionsTest implements Requests.Transport {
+class GitHubCommentActionsTest implements Requests.Transport, ActionsContract {
     private final GitHubSubjects subjects = mock();
     private final GitHubRequests requests = new GitHubRequests();
     private final List<String> writes = new ArrayList<>();
@@ -55,26 +57,36 @@ class GitHubCommentActionsTest implements Requests.Transport {
     private final ActionInput.Address thread = new ActionInput.Address("4", Optional.of("7"));
     private final List<Message> messages =
             new ArrayList<>(List.of(new Message(7, new Author(11), "Why?", null, null, Instant.EPOCH, null)));
+    private final List<Message> reactions = new ArrayList<>();
     private boolean startedByTheApp = true;
     private boolean resolved;
     private long resolver = 5;
     private final GitHubCalls.Access github = mock(GitHubCalls.Access.class, call -> {
         if (call.getMethod().getName().equals("read")) {
-            assertThat(call.getArgument(2, String.class))
+            String path = call.getArgument(2, String.class);
+            assertThat(path)
                     .isIn(
                             "/repos/org/repo/pulls/12/comments?per_page=100&page={page}",
-                            "/repos/org/repo/issues/12/comments?per_page=100&page={page}");
-            return ResponseEntity.ok(messages.toArray(Message[]::new));
+                            "/repos/org/repo/issues/12/comments?per_page=100&page={page}",
+                            "/repos/org/repo/pulls/comments/7/reactions?per_page=100&page={page}");
+            return ResponseEntity.ok((path.contains("/reactions") ? reactions : messages).toArray(Message[]::new));
         }
         if (call.getMethod().getName().equals("graphQl"))
             return graphQl(call.getArguments().length == 2 ? call.getArgument(1, ProviderWriteGuard.class) : null);
         if (!call.getMethod().getName().equals("send")) throw new AssertionError(call.getMethod());
         call.getArgument(1, ProviderWriteGuard.class).requireAllowed(call.getArgument(2, String.class));
         var method = call.getArgument(3, HttpMethod.class);
-        writes.add(method + " " + call.getArgument(6, String.class));
+        String path = call.getArgument(6, String.class);
+        writes.add(method + " " + path);
+        boolean reacting = path.contains("/reactions");
         if (HttpMethod.DELETE.equals(method)) {
-            messages.removeLast();
+            (reacting ? reactions : messages).removeLast();
             return ResponseEntity.noContent().build();
+        }
+        if (reacting) {
+            String emoji = (String) call.getArgument(4, Map.class).get("content");
+            reactions.add(new Message(21, new Author(5), null, emoji, null, Instant.EPOCH, null));
+            return ResponseEntity.ok(reactions.getLast());
         }
         String text = (String) call.getArgument(4, Map.class).get("body");
         var result = new Message(8, new Author(5), text, null, 7L, Instant.EPOCH, null);
@@ -135,6 +147,32 @@ class GitHubCommentActionsTest implements Requests.Transport {
         when(subjects.find(1, 2, 4))
                 .thenReturn(Optional.of(new GitHubSubjects.Subject(
                         4, "node", "org/repo", 12, new ItemKind(ItemKind.GITHUB_PULL_REQUEST))));
+    }
+
+    @Override
+    public IntegrationKind kind() {
+        return IntegrationKind.GITHUB;
+    }
+
+    @Override
+    public Ground ground() {
+        return new Ground(
+                client,
+                new GitHubActions(subjects).actions(),
+                "head",
+                new ActionInput.Address("4", Optional.empty()),
+                "limit.ts#L1",
+                thread,
+                new ActionHandler.Location("review:7", "org/repo#12"),
+                Optional.empty());
+    }
+
+    @Override
+    public List<String> shown() {
+        var shown = new ArrayList<>(List.of("resolved " + resolved));
+        for (var message : messages) if (message.by("5")) shown.add(Objects.requireNonNull(message.body()));
+        for (var reaction : reactions) shown.add(Objects.requireNonNull(reaction.content()));
+        return shown;
     }
 
     private UnconfirmedAction<?> action(String name, String key, ActionInput input) {

@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackSendAction;
-import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackSendState;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackSendAction;
+import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackSend;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;

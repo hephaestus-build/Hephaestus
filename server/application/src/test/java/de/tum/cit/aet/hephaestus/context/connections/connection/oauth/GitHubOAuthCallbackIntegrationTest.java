@@ -558,6 +558,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
                         "Organization",
                         new AppInstallation.Account(organization, login, null),
                         null,
+                        null,
                         null))
                 .when(appTokens)
                 .installation(installationId);

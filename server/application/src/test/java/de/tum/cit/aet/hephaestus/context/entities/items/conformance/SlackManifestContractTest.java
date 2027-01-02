@@ -43,7 +43,7 @@ class SlackManifestContractTest extends ReadOnlyManifestContractTest implements 
 
     @Override
     public Webhook webhook() {
-        return new Webhook(new SlackSubjectParser(), "slack.T1.C1.message", "message", null);
+        return new Webhook(new SlackSubjectParser(), "slack.T1.C1.message", "message");
     }
 
     @Override

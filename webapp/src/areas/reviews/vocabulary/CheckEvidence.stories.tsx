@@ -18,29 +18,13 @@ const CITATION_BY_KIND: Record<string, { path: string; quote: string }> = {
 		path: "Retro board",
 		quote: "Ship smaller changes, so that a review takes minutes.",
 	},
-	"design.file.metadata": {
-		path: "Checkout redesign",
-		quote: "Version 214, saved on 4 May 2026 at 10:12.",
-	},
-	"design.file.pages": {
-		path: "Mobile",
-		quote: "Cart, Address, Payment, Confirmation",
-	},
-	"design.file.frame": {
+	"design.file.node": {
 		path: "Payment",
 		quote: "Card number, Expiry date, Security code",
 	},
-	"design.file.image": {
-		path: "Payment",
-		quote: "The button to pay is below the visible part of the screen.",
-	},
-	"design.file.comments": {
+	"design.file.comment": {
 		path: "Comment by @grace",
 		quote: "The error message should say which field is wrong.",
-	},
-	"design.file.versions": {
-		path: "Version 213",
-		quote: "Saved by Ada on 3 May 2026 at 16:40.",
 	},
 	"scm.pull-request.core": {
 		path: "Pull request description",
@@ -204,12 +188,8 @@ export const EverySource = meta.story({
 			[
 				"Design in reading order",
 				"Submitted selection",
-				"File name and version",
 				"Design pages and frames",
-				"Frame contents",
-				"Frame image",
 				"File comments",
-				"File versions",
 				"The reviewed work itself",
 				"CI checks and merge status",
 				"The code changes",

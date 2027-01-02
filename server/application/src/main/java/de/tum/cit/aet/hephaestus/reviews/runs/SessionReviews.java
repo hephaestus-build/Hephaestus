@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
@@ -10,6 +9,7 @@ import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.disputes.contract.AnotherLook;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewCause;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewQuestion;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
@@ -50,7 +50,6 @@ class SessionReviews implements AnotherLook {
     private final ReviewRequestTransactions transactions;
     private final ReviewTermination termination;
     private final PinnedEvidence evidence;
-    private final ItemDescriptorRegistry descriptors;
 
     @Override
     public Answer request(Look look, BooleanSupplier stands) {
@@ -76,7 +75,7 @@ class SessionReviews implements AnotherLook {
             case null -> true;
             case Revision.Reviewed(ItemVersion version) -> version.value().equals(current);
             case Revision.Observed(var version) ->
-                version.equals(descriptors.require(pinned.item().kind()).providerVersion(pinned.version()));
+                version.equals(pinned.version().provider());
         };
         if (!matches)
             return new Answer.Refused(

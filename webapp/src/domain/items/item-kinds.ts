@@ -11,13 +11,12 @@ export const ITEM_KIND = {
 	workItem: "gitlab.work_item",
 	project: "gitlab.project",
 	approval: "gitlab.approval",
-	pullRequestReview: "github.pull_request_review",
 	issue: "github.issue",
 	repository: "github.repository",
 	file: "scm.file",
 	thread: "slack.thread",
 	document: "outline.document",
-	board: "design.board",
+	board: "figma.board",
 	designFile: "figma.file",
 } as const;
 
@@ -63,7 +62,6 @@ const neutral = {
 	[ITEM_KIND.project]: { one: "project", many: "projects" },
 	[ITEM_KIND.approval]: { one: "approval", many: "approvals" },
 	[ITEM_KIND.pullRequest]: { one: "code change", many: "code changes" },
-	[ITEM_KIND.pullRequestReview]: { one: "review", many: "reviews" },
 	[ITEM_KIND.repository]: { one: "codebase", many: "codebases" },
 	[ITEM_KIND.issue]: { one: "issue", many: "issues" },
 	[ITEM_KIND.file]: { one: "file", many: "files" },
@@ -74,10 +72,9 @@ const neutral = {
 } satisfies Record<KnownItemKind, WorkNoun>;
 
 const practiceKinds = new Map<string, WorkNoun>([
-	["change", neutral[ITEM_KIND.pullRequest]],
+	["pull_request", neutral[ITEM_KIND.pullRequest]],
 	["issue", neutral[ITEM_KIND.issue]],
-	["review", neutral[ITEM_KIND.pullRequestReview]],
-	["conversation", { one: "conversation", many: "conversations" }],
+	["thread", neutral[ITEM_KIND.thread]],
 	["document", neutral[ITEM_KIND.document]],
 	["design", { one: "design", many: "designs" }],
 ]);
@@ -131,21 +128,16 @@ export function itemKindLabel(
 	const noun = nounOf(kind, options);
 	return noun ? capitalise(count === 1 ? noun.one : noun.many) : "Other work";
 }
-export function collective(kind?: string): WorkNoun {
-	if (kind === "review" || kind === ITEM_KIND.pullRequestReview) {
-		return { one: "review", many: "reviews" };
-	}
-	return { one: "work", many: "work" };
-}
+export const COLLECTIVE: WorkNoun = { one: "work", many: "work" };
 
 /** Use the population of the measure, never the first page of results. */
 export function workNames(kinds: readonly { key: string; name: WorkNoun }[]): WorkNoun {
 	const first = kinds[0];
-	if (!first || kinds.some((kind) => kind.key !== first.key)) {
-		return collective();
-	}
-	if (kinds.every(({ name }) => name.one === first.name.one && name.many === first.name.many)) {
-		return first.name;
-	}
-	return collective(first.key);
+	const shared =
+		first !== undefined &&
+		kinds.every(
+			({ key, name }) =>
+				key === first.key && name.one === first.name.one && name.many === first.name.many,
+		);
+	return shared ? first.name : COLLECTIVE;
 }

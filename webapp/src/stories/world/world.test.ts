@@ -256,7 +256,7 @@ describe("the story world", () => {
 		expect(kindsOf(normal)).toStrictEqual(
 			new Set([
 				"slack.thread",
-				"design.board",
+				"figma.board",
 				"outline.document",
 				"github.issue",
 				"github.pull_request",

@@ -32,6 +32,12 @@ class EmergencyAccessDatabaseTest {
         try (var source = new SingleConnectionDataSource(app.jdbcUrl(), app.username(), app.password(), true)) {
             var jdbc = new JdbcTemplate(source);
             jdbc.execute("SET hephaestus.organization_id = '1'");
+            assertThatThrownBy(() -> jdbc.execute("SELECT public.active_instance_admin(41,1)"))
+                    .isInstanceOf(DataAccessException.class)
+                    .hasStackTraceContaining("permission denied for function active_instance_admin");
+            assertThatThrownBy(() -> jdbc.execute("SELECT public.remove_organization_passkeys(2)"))
+                    .isInstanceOf(DataAccessException.class)
+                    .hasStackTraceContaining("permission denied for function remove_organization_passkeys");
             String route = "SELECT grant_id FROM emergency_route(102,41)";
             assertThat(jdbc.queryForList(route, Long.class)).isEmpty();
             owner.execute("""

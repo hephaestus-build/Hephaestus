@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.runs.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
@@ -39,7 +39,7 @@ public record ReviewRequest(
         @Nullable UUID requestKey,
         @Nullable String requestDigest,
         List<Long> practiceIds,
-        Set<ItemEventName> occasions,
+        Set<EventType> occasions,
         Set<UUID> coalesced,
         @Nullable CommentAnswer commentAnswer,
         @Nullable Long practiceVersionId,

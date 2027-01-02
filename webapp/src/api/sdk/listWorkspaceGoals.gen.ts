@@ -12,7 +12,7 @@ import type {
 /**
  * List what you work on in this workspace
  *
- * Your goals that you tied to a competency of this workspace, and your goals for every workspace. A goal stays in its workspace when the competency is deleted.
+ * Your goals that you or your Mentor wrote here, and those that count everywhere.
  */
 export const listWorkspaceGoals = <ThrowOnError extends boolean = false>(
 	options: Options<ListWorkspaceGoalsData, ThrowOnError>,
@@ -29,6 +29,6 @@ export const listWorkspaceGoals = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/profile/goals",
+		url: "/workspaces/{workspaceSlug}/plans/goals",
 		...options,
 	});

@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentoring.sessions;
 
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DirectReplies.Place;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.DirectMessage;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Kind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -65,7 +65,7 @@ public class PersonalMessagePlaces {
         var receiver = source.cause().receiver();
         var fact = source.event();
         owners.keepWorkspaceJob(receiver.workspaceId());
-        if (fact.kind() == Kind.MESSAGE_EDITED) {
+        if (fact.type().equals(EventType.COMMENT_EDITED)) {
             var revision = fact.version().orElseThrow().value();
             return jdbc.sql("""
                     UPDATE personal_message_place SET revision=?
@@ -111,7 +111,7 @@ public class PersonalMessagePlaces {
                 .param(fact.message().orElseThrow().value())
                 .param(fact.parent().map(MessageId::value).orElse(null))
                 .param(fact.version().orElseThrow().value())
-                .param(fact.kind() == Kind.MESSAGE_REMOVED)
+                .param(fact.type().equals(EventType.COMMENT_REMOVED))
                 .query(StoredPlace.class)
                 .optional()
                 .map(StoredPlace::place);

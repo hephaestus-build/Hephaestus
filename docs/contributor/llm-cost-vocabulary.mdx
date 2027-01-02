@@ -71,7 +71,7 @@ The field names are history.** Do not rename copy to match a field.
 `PRICED` / `NO_CHARGE` / `UNPRICED` and `WITHIN` / `EXHAUSTED` / `UNVERIFIABLE` are internal states.
 None of those words appears on screen.
 
-For price, `webapp/src/areas/ai/models/forms/llm-pricing.ts#priceLabel` owns the word choice, and it varies by audience:
+For price, `webapp/src/modules/ai/models/llm-pricing.ts#priceLabel` owns the word choice, and it varies by audience:
 
 - `PRICED` → the number itself, never the word ("$0.075 input · $0.30 output / 1M tokens")
 - `NO_CHARGE` → "No metered API cost"
@@ -446,10 +446,10 @@ The new release enforces any budget that still has the state `NOT_CHOSEN`.
 
 | Concern | Owner |
 | --- | --- |
-| Price wording (rules 1, 4) | `webapp/src/areas/ai/models/forms/llm-pricing.ts` |
+| Price wording (rules 1, 4) | `webapp/src/modules/ai/models/llm-pricing.ts` |
 | USD rendering (rules 1, 5) | `webapp/src/lib/money.ts` |
 | Which purse, and whether it pauses (rules 2, 4) | `LlmBudgetVerdict`, `UsageFundingSource`, `LlmBudgetService` |
-| What a budget is (rule 13) | `LlmBudgetChoice`, `LlmBudgetOrigin`, `UpdateLlmBudgetRequestDTO`, `webapp/src/areas/ai/budgets/cap-state-defs.ts` |
+| What a budget is (rule 13) | `LlmBudgetChoice`, `LlmBudgetOrigin`, `UpdateLlmBudgetRequestDTO`, `webapp/src/modules/ai/budgets/cap-state-defs.ts` |
 | The budget a new workspace starts with (rule 13) | `WorkspaceBudgets#onWorkspaceCreated` |
 | Which calls wait for a choice (rule 13) | `LlmBudgetService#verdict`, `LlmBudgetService#hold`, `ModelCharges` |
 | Measurement acceptance and repair eligibility (rule 9) | `MeasurementVerification`, `LlmUsageRecorder`, `LlmUsageRepricer`, `LlmUsageEventRepository` |

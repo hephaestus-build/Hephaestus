@@ -1,14 +1,16 @@
 import { use, type ReactNode } from "react";
 import type { EvidenceCitation } from "@/api/types.gen";
-import { EvidenceOrigin, useEvidenceGlyph } from "@/areas/reviews/vocabulary/evidence-origin";
+import { EvidenceOrigin } from "@/areas/reviews/vocabulary/evidence-origin";
 import { CitationEvidence } from "@/domain/evidence/CitationEvidence";
 
 import {
+	type EvidenceSourceDef,
 	type EvidenceSourceGroup,
 	groupCitationsBySource,
 } from "@/domain/evidence/evidence-source-defs";
+import { evidenceArtwork, useWorkGlyph } from "@/domain/integrations/artwork";
 
-export interface CheckEvidenceProps {
+interface CheckEvidenceProps {
 	citations: EvidenceCitation[];
 	children?: ReactNode;
 	hidden?: boolean;
@@ -88,4 +90,11 @@ function EvidenceSourceSection({
 			</CitationEvidence>
 		</section>
 	);
+}
+
+function useEvidenceGlyph(source: EvidenceSourceDef) {
+	const reference = use(EvidenceOrigin);
+	const { kind, provider } = evidenceArtwork(reference, source);
+	const Glyph = useWorkGlyph(kind ?? "", provider);
+	return provider === undefined ? source.icon : Glyph;
 }

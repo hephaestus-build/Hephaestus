@@ -19,10 +19,8 @@ import lombok.ToString;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.CurrentTimestamp;
-import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.SourceType;
 import org.hibernate.generator.EventType;
-import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 
 @Entity
@@ -84,13 +82,6 @@ public class PracticeGroup {
     @Column(name = "work_copy_enabled", nullable = false)
     @ColumnDefault("true")
     private boolean workCopyEnabled = true;
-
-    @Column(name = "catalog_slug", length = 64)
-    private @Nullable String catalogSlug;
-
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "catalog_base", columnDefinition = "jsonb")
-    private @Nullable GroupDefinition catalogBase;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

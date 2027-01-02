@@ -183,6 +183,8 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     @Test
     void shouldTellOnlyThePersonWithAnUnmetPracticeThatAReviewOfEarlierWorkGivesNoFeedback() {
         long colleague = anotherMember("Colleague who met the practice");
+        fixtureRows.update(
+                "UPDATE review SET origin='BACKFILL' WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
         tell(new ReviewEnded.End(
                 workspace.getId(),
                 reviewId,

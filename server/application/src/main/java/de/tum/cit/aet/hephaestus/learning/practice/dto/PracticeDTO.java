@@ -32,7 +32,6 @@ public record PracticeDTO(
         PracticeState state,
 
         FeedbackModeAssignmentDTO feedbackMode,
-        CatalogOriginDTO catalogOrigin,
 
         Instant createdAt,
 

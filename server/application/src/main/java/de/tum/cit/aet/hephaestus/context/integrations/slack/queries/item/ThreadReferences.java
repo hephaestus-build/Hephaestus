@@ -183,7 +183,7 @@ public class ThreadReferences implements ItemReferenceSource.Live {
         var provider = team.connection().kind();
         var origin =
                 ProviderReference.Origin.connection(team.connection().connectionId(), provider, "https://slack.com");
-        var name = words.name(provider.name(), ThreadEvents.THREAD.value());
+        var name = words.name(ThreadEvents.THREAD.value());
         var noun = new ProviderReference.Noun(name.one(), name.many());
         var result = new HashMap<Long, ProviderReference>();
         for (var row : rows.select(connectionId, team.teamId(), ids.keySet())) {

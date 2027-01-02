@@ -1,12 +1,13 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations;
 
-import de.tum.cit.aet.hephaestus.mentoring.conversations.metrics.ConversationMetrics;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.telemetry.MentoringLog;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.telemetry.MentoringLogEvent;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.telemetry.MentoringLogField;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.telemetry.MentoringLogKey;
 import io.micrometer.core.instrument.MeterRegistry;
-import io.micrometer.core.instrument.Timer;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,25 +23,17 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * <p>A turn's model call retries a busy fence for about two minutes, so an exclusive hold stays well under that. Each
  * hold is timed from its first lock to the end of its transaction, and a hold past the target is logged.
  */
-@Slf4j
 @Component
 public class ConversationContextFence {
 
-    /** The longest exclusive hold that stays well inside a turn's retries of a busy model call. */
-    private static final Duration HOLD_TARGET = Duration.ofSeconds(30);
-
-    /** Half a turn's retries of a busy model call: a longer hold can fail turns, and its alert fires. */
-    private static final Duration HOLD_ALERT = Duration.ofSeconds(60);
+    private static final MentoringLog LOG = MentoringLog.of(ConversationContextFence.class);
 
     private final ConversationContextLockRepository locks;
-    private final Timer holds;
+    private final ConversationMeters meters;
 
     ConversationContextFence(ConversationContextLockRepository locks, MeterRegistry registry) {
         this.locks = locks;
-        this.holds = Timer.builder(ConversationMetrics.CONTEXT_FENCE_HOLD)
-                .description("Time a transaction held a workspace's conversation context fence exclusively")
-                .serviceLevelObjectives(Duration.ofSeconds(1), Duration.ofSeconds(10), HOLD_TARGET, HOLD_ALERT)
-                .register(registry);
+        this.meters = new ConversationMeters(registry);
     }
 
     /**
@@ -94,22 +87,23 @@ public class ConversationContextFence {
 
     private final class HoldTimer implements TransactionSynchronization {
         private final long started;
-        private final String workspaces;
+        private final List<Long> workspaces;
 
         private HoldTimer(long started, Collection<Long> workspaceIds) {
             this.started = started;
-            this.workspaces = workspaceIds.toString();
+            this.workspaces = List.copyOf(workspaceIds);
         }
 
         @Override
         public void afterCompletion(int status) {
             Duration held = Duration.ofNanos(System.nanoTime() - started);
-            holds.record(held);
-            if (held.compareTo(HOLD_TARGET) > 0)
-                log.warn(
-                        "Held the conversation context fence too long: workspaces={}, heldMs={}",
-                        workspaces,
-                        held.toMillis());
+            meters.fenceHeld(held);
+            if (held.compareTo(ConversationMeters.HOLD_TARGET) <= 0) return;
+            for (long workspace : workspaces)
+                LOG.warn(
+                        MentoringLogEvent.CONTEXT_FENCE_HELD,
+                        MentoringLogField.of(MentoringLogKey.WORKSPACE_ID, workspace),
+                        MentoringLogField.of(MentoringLogKey.DURATION, held));
         }
     }
 }

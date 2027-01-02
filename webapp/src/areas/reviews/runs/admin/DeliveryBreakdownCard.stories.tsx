@@ -5,15 +5,15 @@ import preview from "#.storybook/preview";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow, expectTablesScrollInPlace } from "@/stories/reflow";
 
-import { DeliveryBreakdownCard } from "./DeliveryBreakdownCard";
 import {
 	deliveredCounts,
 	practiceReviewOverview,
 	readyReviewOverview,
 	reviewOverviewScope,
 	withheldByReasonCounts,
-} from "./overview-fixtures";
-import type { ReviewListTarget } from "./review-outcomes";
+} from "@/mocks/fixtures/review-overview";
+import { DeliveryBreakdownCard } from "./DeliveryBreakdownCard";
+import type { ReviewListTarget } from "./review-list-target";
 import type { ReviewCountState } from "./review-states";
 
 const FAILED_DELIVERIES: ReviewListTarget = {

@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
-import de.tum.cit.aet.hephaestus.context.commands.spi.IntegrationActions;
-import de.tum.cit.aet.hephaestus.context.commands.spi.IntegrationActions.Offered;
-import de.tum.cit.aet.hephaestus.context.commands.text.FeedbackTextPolicy;
+import de.tum.cit.aet.hephaestus.context.actions.spi.IntegrationActions;
+import de.tum.cit.aet.hephaestus.context.actions.spi.IntegrationActions.Offered;
+import de.tum.cit.aet.hephaestus.context.actions.text.FeedbackTextPolicy;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionInput;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter.Finding;
@@ -266,8 +266,7 @@ class SessionComments implements PersonalFeedback.Delivery {
                 || !Sessions.shared(item).equals(send.by())
                 || !send.text().equals(inputs.getOrDefault("text", send.text()))
                 || !current.thread().equals(Optional.ofNullable(inputs.get("thread")))) return refuse(ws, item, send);
-        var descriptor = items.actionTarget(current.owner(), item).orElse(null);
-        if (descriptor == null) return refuse(ws, item, send);
+        if (!items.holdToAct(current.owner(), item)) return refuse(ws, item, send);
         var correcting = name.equals("correct") ? correction(current) : Optional.<Offered>empty();
         var offer = correcting.orElseGet(() -> current.offers().stream()
                 .filter(o -> name.equals(o.name()))
@@ -311,9 +310,7 @@ class SessionComments implements PersonalFeedback.Delivery {
                         || said.findingId() == null
                         || target.itemId() != item
                         || target.itemVersion() == null
-                        || !current.seen()
-                                .version()
-                                .equals(descriptor.providerVersion(new ItemVersion(target.itemVersion(), null))))
+                        || !current.seen().version().equals(new ItemVersion(target.itemVersion(), null).provider()))
                     return refuse(ws, item, send);
                 pins.put(entry, said.findingId());
                 findings.add(new Finding(

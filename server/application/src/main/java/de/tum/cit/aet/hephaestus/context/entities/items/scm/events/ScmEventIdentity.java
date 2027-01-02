@@ -65,14 +65,12 @@ public final class ScmEventIdentity {
     }
 
     /**
-     * The identity of {@code event}. A close or a merge is identified by the moment that the event stores,
-     * which every path stores alike; any other event carries the identity its producer gave it, or none.
+     * The identity of {@code event}. A submitted review is identified by itself: nobody submits it twice. A close or a
+     * merge is identified by the moment that the event stores, which every path stores alike; any other event carries the identity its producer gave it, or none.
      */
     public static @Nullable String of(ScmDomainEvent.ContextualEvent event) {
         return switch (event) {
-            case ScmDomainEvent.ReviewSubmitted submitted ->
-                transition(
-                        submitted.review().id(), "submitted", submitted.review().submittedAt());
+            case ScmDomainEvent.ReviewSubmitted submitted -> submitted.review().id() + ":submitted";
             case ScmDomainEvent.PullRequestMerged merged ->
                 transition(
                         merged.pullRequest().id(),

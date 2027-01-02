@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataRows;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnosticAspect;
 import java.util.Arrays;
 import java.util.Collection;
@@ -87,24 +88,19 @@ public record TestDataOwner(Owner owner, OwnedStores local) implements DataOwner
     }
 
     @Override
-    public Map<String, Policy> stores() {
-        return local.policies();
+    public Map<String, Step> stores() {
+        return local.steps();
     }
 
     @Override
-    public Found find(Search search) {
-        return search instanceof Sources(var person) ? new Person(person) : local.find(search);
+    public PersonScope withSources(PersonScope person) {
+        return person;
     }
 
     @Override
     public List<Section> export(ExportRequest request) {
         if (request instanceof Frozen frozen) return local.records(frozen);
         throw new AssertionError("A test module has no portable file");
-    }
-
-    @Override
-    public Result erase(Removal removal) {
-        return local.erase(removal);
     }
 
     private record Replaced(DataOwner module, TestDataOwner replacement) implements DataOwner {
@@ -114,22 +110,15 @@ public record TestDataOwner(Owner owner, OwnedStores local) implements DataOwner
         }
 
         @Override
-        public Map<String, Policy> stores() {
+        public Map<String, Step> stores() {
             var stores = new HashMap<>(module.stores());
             stores.putAll(replacement.stores());
             return Map.copyOf(stores);
         }
 
         @Override
-        public Found find(Search search) {
-            return ownerOf(
-                            switch (search) {
-                                case Sources _ -> "";
-                                case Rows rows -> rows.store();
-                                case Left left -> left.store();
-                                case OutsideCopies copies -> copies.store();
-                            })
-                    .find(search);
+        public PersonScope withSources(PersonScope person) {
+            return module.withSources(person);
         }
 
         @Override
@@ -138,20 +127,13 @@ public record TestDataOwner(Owner owner, OwnedStores local) implements DataOwner
         }
 
         @Override
-        public Result erase(Removal removal) {
-            return ownerOf(
-                            switch (removal) {
-                                case Admit admit -> admit.store();
-                                case Prepare prepare -> prepare.store();
-                                case LockWorkspaces lock -> lock.store();
-                                case EraseRows rows -> rows.store();
-                                case EraseActions _, EraseReferences _ -> "";
-                            })
-                    .erase(removal);
+        public void eraseActions(long accountId) {
+            module.eraseActions(accountId);
         }
 
-        private DataOwner ownerOf(String store) {
-            return replacement.stores().containsKey(store) ? replacement : module;
+        @Override
+        public void eraseReferences(long accountId) {
+            module.eraseReferences(accountId);
         }
     }
 }

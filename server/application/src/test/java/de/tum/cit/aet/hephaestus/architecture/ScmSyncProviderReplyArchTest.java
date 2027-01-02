@@ -32,15 +32,21 @@ class ScmSyncProviderReplyArchTest extends HephaestusArchitectureTest {
         for (String folder : Set.of(
                 "context/integrations/github/entities/items",
                 "context/integrations/gitlab/entities/items",
+                "context/integrations/github/sync/jobs",
+                "context/integrations/gitlab/sync/jobs",
+                "context/integrations/github/sync/webhooks",
+                "context/integrations/gitlab/sync/webhooks",
                 "operations/contributors",
                 "context/integrations/github/queries/contributors",
-                "context/commands/scm",
-                "context/integrations/github/commands",
-                "context/integrations/gitlab/commands")) {
+                "context/actions/scm",
+                "context/integrations/github/actions",
+                "context/integrations/gitlab/actions")) {
             Path root = MAIN.resolve(folder);
             try (var files = Files.walk(root)) {
-                for (Path file :
-                        files.filter(path -> path.toString().endsWith(".java")).toList()) {
+                for (Path file : files.filter(path -> path.toString().endsWith(".java"))
+                        // The setup of a webhook asks for the status: no such hook, or no right to read it.
+                        .filter(path -> !path.startsWith(root.resolve("ingress")))
+                        .toList()) {
                     String source = Files.readString(file).replaceAll("(?s)/\\*.*?\\*/", "");
                     String meant = MEANT.get(file.getFileName().toString());
                     if (meant != null) source = source.replaceFirst(Pattern.quote(meant), "");

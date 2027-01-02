@@ -5,7 +5,7 @@ import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } fr
 import { refText } from "@/domain/items/ladder";
 
 import type { ReviewCheck, ReviewSummary } from "@/api/types.gen";
-import { developerLabel } from "@/areas/reviews/runs/admin/review-format";
+import { developerLabel } from "@/areas/reviews/runs/admin/ReviewPerson";
 import { resultSummary } from "@/domain/reviews/check-words";
 import {
 	checkDetail,

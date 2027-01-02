@@ -1,10 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventDefinition;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
+import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.OccasionKind;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries;
@@ -30,12 +28,12 @@ import tools.jackson.databind.json.JsonMapper;
 class OffPracticeMilestones {
     private final ReviewPracticeQueries practiceQueries;
     private final FeedbackModeQuery feedbackModes;
-    private final ItemDescriptorRegistry itemOptions;
+    private final IntegrationManifestRegistry manifests;
     private final JsonMapper json;
 
     /** Whether every one of {@code occasions} continues: none of them is a milestone or an outcome. */
-    boolean continuing(ItemKind kind, Collection<ItemEventName> occasions) {
-        return occasions.stream().allMatch(name -> itemOptions.occasion(kind, name) == OccasionKind.CONTINUING);
+    boolean continuing(Collection<EventType> occasions) {
+        return occasions.stream().allMatch(name -> OccasionKind.of(name) == OccasionKind.CONTINUING);
     }
 
     /** {@link #waitingForAMilestone(long, ItemKind, Collection)} for the practices of these IDs that are in use. */
@@ -50,10 +48,9 @@ class OffPracticeMilestones {
     Set<Long> waitingForAMilestone(long workspaceId, ItemKind kind, Collection<PracticeFacts> practices) {
         var modes = feedbackModes.effectiveModes(
                 workspaceId, practices.stream().map(PracticeFacts::id).toList());
-        var moments = itemOptions.require(kind).events().stream()
-                .filter(event -> event.occasion() != OccasionKind.CONTINUING)
-                .map(ItemEventDefinition::name)
-                .map(ItemEventName::common)
+        var moments = manifests.kind(kind).orElseThrow().events().keySet().stream()
+                .filter(name -> OccasionKind.of(name) != OccasionKind.CONTINUING)
+                .map(EventType::wire)
                 .collect(Collectors.toSet());
         return practices.stream()
                 .filter(practice -> modes.getOrDefault(practice.id(), FeedbackMode.OFF) == FeedbackMode.OFF)

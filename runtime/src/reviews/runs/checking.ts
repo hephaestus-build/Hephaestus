@@ -1,6 +1,6 @@
 import { WorkflowError, code } from "#src/platform/runtime/channel.ts";
 import { fitsKey } from "#src/platform/runtime/schema.ts";
-import { selectPages } from "#src/reviews/runs/investigate.ts";
+import { factsOf, selectPages } from "#src/reviews/runs/investigate.ts";
 import type {
 	Assigned,
 	CheckResult,
@@ -14,7 +14,7 @@ import type {
 	Subject,
 	SubjectRef,
 } from "#src/reviews/workflows/contract/checks.ts";
-import type { PartType, SubjectType } from "#src/reviews/workflows/contract/items.ts";
+import type { SubjectType } from "#src/reviews/workflows/contract/items.ts";
 import type {
 	Page,
 	PinnedRead,
@@ -30,6 +30,7 @@ import {
 	form,
 	keyOf,
 	refOf,
+	shownWhole,
 	sizeOf,
 	someOf,
 	weakest,
@@ -46,8 +47,6 @@ export interface Work {
 	revision: string;
 	reads: readonly Source[];
 	criteria: readonly Assigned[];
-	/** The names under which the tools read each type of part. */
-	names: Partial<Record<PartType, string>>;
 	earlier: readonly (EarlierFinding & { criteria: readonly string[] })[];
 	corrections?: readonly Correction[];
 	question?: string;
@@ -84,7 +83,7 @@ export interface Step {
 	criteria: readonly string[];
 	/** The ids of the subjects that the method chose. Absent: every subject of the type. */
 	subjects?: readonly string[];
-	evidence: readonly Read[];
+	evidence: readonly Evidence[];
 	excluded: readonly { subject: string; criterion: string; because: string }[];
 	combine?: Combine;
 	by:
@@ -110,8 +109,8 @@ interface Seen {
 }
 interface Found {
 	subjects: readonly Subject[];
-	/** Parts whose key is too long to store. No answer can name one, so none is asked for. */
-	unnamed?: true;
+	/** Why parts are missing that no answer can name: the read was refused, or the key is too long to store. */
+	open?: Reason;
 	complete: boolean;
 }
 interface Scope {
@@ -155,18 +154,17 @@ export class Checking {
 		}
 		return pending;
 	}
-	private async list(type: SubjectType, where: string[]): Promise<Found> {
+	private async list(partType: SubjectType, where: string[]): Promise<Found> {
 		const { item } = this.work;
-		const partType = this.named(type);
 		// A file is opened by itself, because a diff can be large. Every other type is read once, and its parts are
 		// then listed at the version that was read.
 		const full =
-			type === "changed_file"
+			partType === "changed_file"
 				? undefined
 				: await this.all({ op: "open", item, partType }, [...where, "open"]);
 		const opened = full?.reads[0]?.result;
 		if (full && opened?.state !== "opened") {
-			return { complete: false, subjects: [] };
+			return { complete: false, subjects: [], ...openBy(full.reads) };
 		}
 		const index = await this.all(
 			{
@@ -184,13 +182,13 @@ export class Checking {
 		const pages = full ? pagesByKey(full.reads) : await this.each(partType, named, where);
 		return {
 			complete: index.complete && !unnamed,
-			...(unnamed ? { unnamed } : {}),
+			...openBy(index.reads, unnamed ? "RESOURCE_LIMIT" : undefined),
 			subjects: named.map(({ key, version }) => {
 				const own = pages.get(key) ?? [];
 				const writer = own.find((page) => page.writer !== undefined)?.writer;
 				return {
-					id: `${type}/${key}`,
-					partType: type,
+					id: `${partType}/${key}`,
+					partType,
 					partKey: key,
 					version,
 					...(writer === undefined ? {} : { writer }),
@@ -219,13 +217,6 @@ export class Checking {
 		);
 		return pages;
 	}
-	private named(type: PartType) {
-		const name = this.work.names[type];
-		if (name === undefined) {
-			throw new WorkflowError("UNSUPPORTED");
-		}
-		return name;
-	}
 	private async all(query: Query, where: string[]) {
 		const reads: PinnedRead[] = [];
 		const seen = new Set<string>();
@@ -245,25 +236,39 @@ export class Checking {
 	}
 
 	/**
-	 * The required sources that no read reached to the end, and the parts of each type that were. A question about a
-	 * part needs the whole list of the parts and its own one, so a file that cannot be read closes no other file. The
-	 * server refuses a result by the same rules.
+	 * Why a subject cannot be judged: a required source that no read reached to the end. A question about a part needs the
+	 * whole list of the parts and its own one, so a file that cannot be read closes no other file. The server refuses a
+	 * result by the same rules.
 	 */
 	private missing() {
-		const { complete, ended, opened } = reachedBy(this.io.receipts());
+		const { receipts, complete, ended, opened } = reachedBy(this.io.receipts());
 		const names = this.work.reads
 			.filter(({ required }) => required)
-			.map((source) => ("partType" in source ? this.named(source.partType) : source.relation))
+			.map((source) => ("partType" in source ? source.partType : source.relation))
 			.filter((name) => !complete.has(name));
-		return ({ partType, partKey }: Subject) => {
-			const own = partType === undefined ? undefined : this.named(partType);
-			return names.filter(
+		return ({ partType, partKey, pages }: Subject) => {
+			const open = names.filter(
 				(name) =>
-					name !== own ||
+					name !== partType ||
 					partKey === undefined ||
 					!ended.has(name) ||
 					opened.get(name)?.has(partKey) !== true,
 			);
+			if (partType !== undefined && pages.length === 0) {
+				open.push(partType);
+			}
+			return open.length === 0
+				? undefined
+				: (refusalOf(
+						receipts.filter(
+							({ query, scope }) =>
+								open.includes(scope) &&
+								(scope !== partType ||
+									!("partKey" in query) ||
+									query.partKey === undefined ||
+									query.partKey === partKey),
+						),
+					) ?? "INCOMPLETE");
 		};
 	}
 
@@ -346,7 +351,7 @@ export class Checking {
 					{
 						op: "open",
 						item,
-						partType: this.named(partType),
+						partType,
 						...(partKey === undefined ? {} : { partKey }),
 					},
 					[...where, "corrections", name],
@@ -383,14 +388,11 @@ export class Checking {
 				return false;
 			}
 			const bytes = subject.pages.reduce((n, page) => n + sizeOf(page), 0);
-			const unread =
-				missing(subject).length > 0 ||
-				(subject.partType !== undefined && subject.pages.length === 0);
-			if (unread || bytes > largest) {
-				this.fail(one, unread ? "INCOMPLETE" : "RESOURCE_LIMIT");
-				return false;
+			const reason = missing(subject) ?? (bytes > largest ? "RESOURCE_LIMIT" : undefined);
+			if (reason !== undefined) {
+				this.fail(one, reason);
 			}
-			return true;
+			return reason === undefined;
 		});
 	}
 	private put({ subject, criterion }: Asked, result: Outcome) {
@@ -598,7 +600,9 @@ export class Checking {
 		return this.io
 			.receipts()
 			.flatMap((receipt) =>
-				receipt.status === "complete" && receipts.includes(receipt.id) ? [receipt] : [],
+				receipt.status === "complete" && receipts.includes(receipt.id) && !foundWords(receipt)
+					? [receipt]
+					: [],
 			);
 	}
 
@@ -713,7 +717,7 @@ export class Checking {
 								failed.get(subject.id) ??
 								(chosen.has(subject.id) ? (failure ?? "NO_RESULT") : ("NOT_SELECTED" as const)),
 						})),
-					...(found.unnamed ? [{ reason: "RESOURCE_LIMIT" as const }] : []),
+					...(found.open === undefined ? [] : [{ reason: found.open }]),
 				],
 			};
 		});
@@ -777,11 +781,26 @@ function reachedBy(all: readonly Receipt[]) {
 			complete.add(scope);
 		}
 	}
-	return { complete, ended, opened };
+	return { receipts: [...receipts.values()], complete, ended, opened };
+}
+/** A source that we may not read is no source that we failed to read, and the reader is told which one it was. */
+function refusalOf(receipts: readonly Read["receipt"][]): Reason | undefined {
+	if (receipts.some(({ status }) => status === "withheld")) {
+		return "WITHHELD";
+	}
+	return receipts.some(({ status }) => status === "unavailable") ? "UNAVAILABLE" : undefined;
+}
+function openBy(reads: readonly Read[], otherwise?: Reason): Pick<Found, "open"> {
+	const open = refusalOf(reads.map(({ receipt }) => receipt)) ?? otherwise;
+	return open === undefined ? {} : { open };
 }
 
+/** A search for words that found some proves nothing about what is missing. */
+const foundWords = ({ query, matches }: Read["receipt"]) =>
+	query.op === "search" && query.text !== "" && matches > 0;
+
 /** The evidence in pieces that fit one call. Evidence that fits is one piece. */
-function piecesOf(evidence: readonly Read[]): Evidence[][] {
+function piecesOf(evidence: readonly Evidence[]): Evidence[][] {
 	const pieces = [new Map<Read, Page[]>()];
 	let left = callBytes;
 	for (const read of evidence) {
@@ -799,13 +818,15 @@ function piecesOf(evidence: readonly Read[]): Evidence[][] {
 	if (pieces.length === 1) {
 		return [[...evidence]];
 	}
-	return pieces.map((piece, i) =>
-		[...piece].map(([read, pages]) => ({
+	const items = evidence.filter((read) => factsOf(read) !== undefined);
+	return pieces.map((piece, i) => [
+		...items,
+		...[...piece].map(([read, pages]) => ({
 			...read,
 			pages,
 			piece: `piece ${i + 1} of ${pieces.length}, so it shows nothing about what is missing`,
 		})),
-	);
+	]);
 }
 /** The numbers of each piece apart from those of the others. */
 function renumbered(said: Said, piece: number): Said {
@@ -815,8 +836,8 @@ function renumbered(said: Said, piece: number): Said {
 		findings: said.findings.map((one) => ({ ...one, n: to(one.n) })),
 	};
 }
-/** What the pieces quoted, with the lines around it. A source that was read to its end can still show an absence. */
-function quoted(evidence: readonly Read[], saids: readonly Said[]): Evidence[] {
+/** What the pieces quoted, with the lines around it. */
+function quoted(evidence: readonly Evidence[], saids: readonly Said[]): Evidence[] {
 	const quotes = saids.flatMap(({ answers, findings }) =>
 		[...answers, ...findings].flatMap((one) => one.quotes),
 	);
@@ -841,6 +862,7 @@ function quoted(evidence: readonly Read[], saids: readonly Said[]): Evidence[] {
 			}
 			return apart;
 		});
-		return selectPages([read], { receipt: read.receipt.id, pages });
+		const selected = selectPages([read], { receipt: read.receipt.id, pages });
+		return { ...selected, inPieces: shownWhole(read) };
 	});
 }

@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item;
 
-import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemAccess;
-import de.tum.cit.aet.hephaestus.context.access.scm.ScmRepositoryAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemMergeTimeQuery;
@@ -34,10 +32,8 @@ public class ScmItemMergeTimeQuery implements ItemMergeTimeQuery {
         if (workspaceId <= 0 || refs.stream().anyMatch(ref -> ref.workspaceId() != workspaceId))
             throw new ItemCaptureException(
                     ItemCaptureCode.ITEM_NOT_VISIBLE, "Item does not belong to the requested workspace");
-        var supported = refs.stream()
-                .filter(ref -> ref.kind().isChange() || ref.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW))
-                .distinct()
-                .toList();
+        var supported =
+                refs.stream().filter(ref -> ref.kind().isChange()).distinct().toList();
         if (supported.isEmpty()) return Map.of();
         // An item without an active connection, or whose rows no longer agree with it, keeps an unknown merge time. A
         // missing fact about one item is not a fact about the others, and a reader such as the timing route would

@@ -103,20 +103,20 @@ class DefinerFunctionAllowlistDatabaseTest {
             "github.erase_repository_readers(identities jsonb)",
             "public.connection_webhook_holders(p_target text, p_native_id text)",
             "public.connection_webhook_recorded()",
-            "public.erase_person_mentoring_plans()",
+            "public.erase_person_programs()",
             "public.maintain_auth_event_partitions()",
-            "public.competency_names(ids bigint[])",
-            "public.own_mentoring_plans(p_workspace bigint, p_held uuid)",
-            "public.person_mentoring_plans()",
+            "public.outcome_names(ids bigint[])",
+            "public.own_programs(p_workspace bigint, p_held uuid)",
+            "public.person_programs()",
             "public.erase_person_practice_publications()",
             "public.erase_person_workflow_decisions()",
             "public.person_row_sweep(rule text, subject_id bigint, other_id bigint, cutoff timestamp with time zone)");
 
     // PostgreSQL supplies the affected rows. These functions cannot be called directly.
     private static final Set<String> ROW_TRIGGERS = Set.of(
+            "public.clear_item_text", // Clear the words of the item whose discussion or project text changed.
             "public.clear_work_description", // Clear copies under the server ID on the changed issue or request.
             "public.delete_board_feedback_of_source",
-            "public.end_mentoring_plan_names",
             "slack.invalidate_members",
             "public.llm_adjust_charges",
             "public.llm_record_charges");
@@ -138,7 +138,8 @@ class DefinerFunctionAllowlistDatabaseTest {
             delimiter = '|',
             value = {
                 "comment|true /* organization_id=public.current_organization() */",
-                "nullable|public.current_organization() IS NULL OR w.organization_id=public.current_organization()"
+                "nullable|public.current_organization() IS NULL OR w.organization_id=public.current_organization()",
+                "nullable_owner|public.current_organization() IS NULL OR public.workspace_in_current_organization(c.workspace_id)"
             })
     void shouldRejectAnUnscopedReadEvenInAListedFunction(String probeName, String condition) throws SQLException {
         var probe = TestDatabaseCleanup.copyDatabase("hephaestus_unguarded_" + probeName, INSTALLED);
@@ -212,10 +213,15 @@ class DefinerFunctionAllowlistDatabaseTest {
                                 "public.current_organization() is null or w.organization_id = public.current_organization()");
                     // Only the first host can forget the passkeys of an organization, and never its own.
                     case "public.forget_passkeys" ->
-                        guard.contains(
-                                "where o.id=p_organization and not o.first_organization and public.first_host()",
-                                "where c.organization_id=p_organization and o.id=c.organization_id"
-                                        + " and not o.first_organization and public.first_host()");
+                        guard.contains("select public.remove_organization_passkeys(o.id) from public.organization o"
+                                + " where o.id=p_organization and not o.first_organization and public.first_host()");
+                    case "public.restore_email_counts" ->
+                        guard.endsWith(
+                                " and public.first_host() and public.active_instance_admin(p_actor, public.current_organization()) ");
+                    case "public.oldest_open_question" ->
+                        guard.doesNotContain("public.current_organization() is null or")
+                                .contains(
+                                        "and public.workspace_runs_practices(n.workspace_id, public.current_organization())");
                     // Installation totals are available only on the first host.
                     case "public.llm_organization_totals" -> guard.contains("public.first_host()");
                     // A first admin appointment or an emergency grant names both the home and target organizations.
@@ -226,13 +232,29 @@ class DefinerFunctionAllowlistDatabaseTest {
                                 "t.id=target");
                     case "public.emergency_route" ->
                         guard.contains(
+                                "home.first_organization and public.active_instance_admin(g.instance_admin_id,home.id)",
                                 "home.id=public.current_organization()",
                                 "o.id=public.current_organization()",
                                 "g.instance_admin_id=p_actor");
+                    case "public.take_sessions" ->
+                        guard.contains(
+                                "if not public.lock_workspace_for_purge(subject_id) then return",
+                                "if not public.account_in_current_organization(subject_id)"
+                                        + " or not public.account_in_current_organization(other_id) then");
+                    case "public.claim_person_plan_rows" ->
+                        guard.contains(
+                                "if not public.account_in_current_organization(p_unclaimed)"
+                                        + " or not public.account_in_current_organization(p_claimed) then",
+                                "public.account_in_current_organization(p_claimed, true)",
+                                "public.workspace_in_current_organization(");
+                    case "public.reassign_review_people" ->
+                        guard.contains("if not public.account_in_current_organization(claimed)"
+                                + " or not public.account_in_current_organization(unclaimed) then");
                     // The owner helpers check the organization before returning a key.
                     default ->
                         guard.doesNotContain("public.current_organization() is null or")
                                 .containsPattern("organization_id *= *public\\.current_organization\\(\\)"
+                                        + "|public\\.workspace_in_current_organization\\([a-z_.]+\\)"
                                         + "|target bigint := public\\.current_organization\\(\\).*organization_id *= *target\\b"
                                         + "|(?:account_id|admin_id) *= *public\\.current_owner_account\\(\\)"
                                         + "|ws is distinct from public\\.current_owner_workspace\\(\\)");

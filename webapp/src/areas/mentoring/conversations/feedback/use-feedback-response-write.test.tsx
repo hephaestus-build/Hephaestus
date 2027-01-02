@@ -7,14 +7,7 @@ import { describe, expect, it } from "vitest";
 import {
 	getFeedbackCardQueryKey,
 	getOwnPracticePageFeedbackQueryKey,
-	getOwnCheckQueryKey,
 	getReviewFeedbackQueryKey,
-	getReviewTabCountsQueryKey,
-	getOwnPracticeProfileOverviewQueryKey,
-	listOwnGroupReviewsInfiniteQueryKey,
-	listOwnItemReviewsInfiniteQueryKey,
-	listOwnChecksQueryKey,
-	listOwnReviewsInfiniteQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { FeedbackResponse } from "@/api/types.gen";
 import { problemType } from "@/lib/problem-detail";
@@ -26,6 +19,13 @@ const workspaceSlug = "acme";
 const feedbackId = "00000000-0000-0000-0000-000000000103";
 const answerId = "00000000-0000-0000-0000-000000000104";
 const RESPONSE_PATH = "*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/response";
+
+/** The key of a read that Reviews owns, as the generated client builds it. */
+const reviewsRead = (
+	id: string,
+	path: Record<string, string>,
+	query?: Record<string, unknown>,
+): QueryKey => [{ _id: id, path, query }];
 
 const recorded = (response: Partial<FeedbackResponse>): FeedbackResponse => ({
 	createdAt: new Date("2026-09-09T14:10:00Z"),
@@ -218,18 +218,18 @@ describe("useFeedbackResponseWrite", () => {
 		const elsewhere = { workspaceSlug: "other" };
 		const carriers: QueryKey[] = [
 			getOwnPracticePageFeedbackQueryKey({ path }),
-			getOwnPracticeProfileOverviewQueryKey({ path }),
-			listOwnGroupReviewsInfiniteQueryKey({ path: { ...path, groupSlug: "packaging" } }),
-			listOwnReviewsInfiniteQueryKey({ path, query: { size: 25 } }),
-			listOwnItemReviewsInfiniteQueryKey({ path: { ...path, itemId: "1423" } }),
-			listOwnChecksQueryKey({ path, query: { itemId: "1423" } }),
-			getOwnCheckQueryKey({ path: { ...path, checkId: "00000000-0000-0000-0000-000000000102" } }),
+			reviewsRead("getOwnPracticeProfileOverview", path),
+			reviewsRead("listOwnGroupReviews", { ...path, groupSlug: "packaging" }),
+			reviewsRead("listOwnReviews", path, { size: 25 }),
+			reviewsRead("listOwnItemReviews", { ...path, itemId: "1423" }),
+			reviewsRead("listOwnChecks", path, { itemId: "1423" }),
+			reviewsRead("getOwnCheck", { ...path, checkId: "00000000-0000-0000-0000-000000000102" }),
 			getFeedbackCardQueryKey({ path: { ...path, feedbackId } }),
 			getReviewFeedbackQueryKey({ path: { ...path, feedbackId } }),
 		];
 		const unchanged = [
 			getOwnPracticePageFeedbackQueryKey({ path: elsewhere }),
-			getReviewTabCountsQueryKey({ path }),
+			reviewsRead("getReviewTabCounts", path),
 		];
 		for (const key of [...carriers, ...unchanged]) {
 			client.setQueryData(key, {});

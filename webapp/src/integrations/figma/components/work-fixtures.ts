@@ -50,12 +50,12 @@ export const boardPage: FigJamBoardPage = {
 		revision: "4481",
 		item: {
 			id: "7303",
-			kind: "design.board",
+			kind: "figma.board",
 			lastActivityAt: hoursBefore(5),
 			lastActivityKind: "SUBMITTED",
 			reference: exampleReference({
 				...origin,
-				kind: "design.board",
+				kind: "figma.board",
 				id: "7303",
 				itemId: "7303",
 				title: "Closed stops: what riders need",

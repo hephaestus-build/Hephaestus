@@ -74,16 +74,16 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.dom
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackChannelErasure;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.privacy.retention.SlackRetentionPurger;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackRetentionPurger;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.sync.events.SlackDirectChanges;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.sync.events.SlackIngestService;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEventHandling;
+import de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
@@ -919,7 +919,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             beans.getBean(OwnerScope.class).ofJob(ownerAccount);
             assertThat(fixtureRows.queryForList(
-                            "SELECT id FROM learning_goal WHERE account_id = ?", UUID.class, ownerAccount))
+                            "SELECT id FROM plan_goal WHERE account_id = ?", UUID.class, ownerAccount))
                     .containsExactly(replacement);
         });
     }
@@ -928,7 +928,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             beans.getBean(OwnerScope.class).ofJob(ownerAccount);
             fixtureRows.update("""
-                    INSERT INTO learning_goal (id, account_id, words, started_by, state, revision, created_at)
+                    INSERT INTO plan_goal (id, account_id, words, started_by, state, revision, created_at)
                     VALUES (?, ?, ?, 'PERSON', 'ACTIVE', 1, now())
                     """, id, ownerAccount, words);
         });
@@ -1856,9 +1856,24 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldKeepAPersonOutWhoLeftTheWorkspaceThemselves() throws Exception {
         long leaver = member();
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        UUID program = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO plan_program(id, workspace_id, draft, revision, audience, created_at, updated_at)
+                VALUES (?, ?, '{}', 1, 'NAMED_PEOPLE', now(), now())
+                """, program, workspace.getId());
+        owner.update("""
+                INSERT INTO plan_program_person(program_id, role, account_id, workspace_id, created_at)
+                VALUES (?, 'AUDIENCE', ?, ?, now())
+                """, program, leaver, workspace.getId());
         String manifest = membershipEnded(leaver, "\"endedBy\":\"PERSON\",");
 
         recover(manifest);
+
+        assertThat(owner.queryForList(
+                        "SELECT role FROM plan_program_person WHERE program_id = ?", String.class, program))
+                .as("the restored program names the person no more")
+                .isEmpty();
 
         assertThat(membership(leaver))
                 .containsEntry("role_source", "PERSON")

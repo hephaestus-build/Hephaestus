@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.signin.spi.WorkspaceAdminAssurance;
-import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewRequestStatus;
 import de.tum.cit.aet.hephaestus.reviews.requests.dto.ReviewRequestOutcomeDTO;
 import de.tum.cit.aet.hephaestus.reviews.requests.spi.ReviewModelBindings;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRefusal;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewQuestion;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewRequest;
@@ -47,7 +48,7 @@ public class ReviewRequestService {
     private final ReviewService reviews;
     private final WorkspaceMemberships memberships;
     private final WorkspaceAdminAssurance adminAssurance;
-    private final ItemDescriptorRegistry descriptors;
+    private final IntegrationManifestRegistry manifests;
     private final ReviewRequestAdmission admission;
     private final ReviewRequestTransactions transactions;
     private final ReviewModelBindings models;
@@ -204,7 +205,7 @@ public class ReviewRequestService {
     private ItemSnapshot check(ItemRef item, long accountId, BooleanSupplier admin) {
         long workspaceId = item.workspaceId();
         // A kind without roles has nobody to review. Refuse it before the access check (422).
-        if (descriptors.descriptorFor(item.kind()).map(d -> d.roles().isEmpty()).orElse(true))
+        if (manifests.kind(item.kind()).map(kind -> kind.roles().isEmpty()).orElse(true))
             throw new ReviewRequestRejected(ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.NO_PRACTICE);
         // What stops everybody comes first, then who may ask, then the choice of the person who asks, and then the
         // rest.

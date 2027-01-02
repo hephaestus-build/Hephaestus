@@ -9,9 +9,8 @@ import type { WorkTypeTool } from "./work-filters";
 import { WorkTableFilters } from "./WorkTableFilters";
 
 const status = (code: string, label: string, open = true) => ({ code, label, open });
-const issues = (tool: string): WorkTypeTool["types"][number] => ({
-	key: `${tool}.issue`,
-	kind: "github.issue",
+const issues = (kind: string): WorkTypeTool["types"][number] => ({
+	kind,
 	name: { one: "issue", many: "issues" },
 	statuses: [status("open", "Open"), status("closed", "Closed", false)],
 });
@@ -22,7 +21,6 @@ const tools: WorkTypeTool[] = [
 		name: "GitHub",
 		types: [
 			{
-				key: "github.pull_request",
 				kind: "github.pull_request",
 				name: { one: "pull request", many: "pull requests" },
 				statuses: [
@@ -32,16 +30,15 @@ const tools: WorkTypeTool[] = [
 					status("merged", "Merged", false),
 				],
 			},
-			issues("github"),
+			issues("github.issue"),
 		],
 	},
-	{ key: "GITLAB", name: "GitLab", types: [issues("gitlab")] },
+	{ key: "GITLAB", name: "GitLab", types: [issues("gitlab.work_item")] },
 	{
 		key: "SLACK",
 		name: "Slack",
 		types: [
 			{
-				key: "slack.thread",
 				kind: "slack.thread",
 				name: { one: "thread", many: "threads" },
 				statuses: [],

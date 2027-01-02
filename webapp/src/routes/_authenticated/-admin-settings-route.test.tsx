@@ -4,14 +4,14 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse } from "msw";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-	adminGetPublicAddressQueryKey,
-	getPublicUsagePolicyQueryKey,
-} from "@/api/@tanstack/react-query.gen";
 import type { PublicAddress, PublicUsagePolicy, RestoreHoldRaised } from "@/api/types.gen";
-import { publicUsageOptions } from "@/areas/operations/installation/public-usage/use-public-usage-published";
+import { publicAddressOptions } from "@/areas/context/connections/public-address-cache";
 import type { Wire } from "@/lib/dates";
 import { toast } from "@/lib/toast";
+import {
+	publicUsageOptions,
+	publicUsagePolicyOptions,
+} from "@/modules/operations/installation/use-public-usage-published";
 import { deferred } from "@/test/async";
 import { dismissConfirmAccess } from "@/test/confirm-access";
 import { ObserverStub } from "@/test/observers";
@@ -208,7 +208,7 @@ describe("Statistics", () => {
 			return HttpResponse.json(usagePolicy(true));
 		};
 		await act(async () => {
-			void queryClient.refetchQueries({ queryKey: getPublicUsagePolicyQueryKey() });
+			void queryClient.refetchQueries({ queryKey: publicUsagePolicyOptions().queryKey });
 		});
 		await waitFor(() => expect(pending).toHaveLength(1));
 		await user.click(publish);
@@ -596,7 +596,7 @@ describe("public address of this server", () => {
 		expect(screen.queryByText("Changes are allowed")).toBeNull();
 
 		// A background read of the hold returns after the confirmation has saved revision 10.
-		const queryKey = adminGetPublicAddressQueryKey();
+		const { queryKey } = publicAddressOptions();
 		const readsBeforeRefresh = reads.requests.length;
 		const heldRead = deferred<Response>();
 		reads.answer = async () => heldRead.promise;
@@ -724,6 +724,8 @@ describe("organization enrollment", () => {
 		await user.click(
 			await screen.findByRole("button", { name: "Add organization" }, ROUTE_RENDER_WAIT),
 		);
+		const heading = screen.getByRole("heading", { name: "Organizations" });
+		await waitFor(() => expect(document.activeElement).toBe(heading));
 		await user.type(screen.getByLabelText("Organization name"), "North");
 		await user.type(screen.getByLabelText("Host name"), "north.example.org");
 		await user.type(screen.getByLabelText("Client ID"), "example");
@@ -735,6 +737,7 @@ describe("organization enrollment", () => {
 		expect(create.requests).toHaveLength(0);
 		await user.click(screen.getByRole("button", { name: "Create organization" }));
 		await screen.findByRole("button", { name: "Add organization" });
+		await waitFor(() => expect(document.activeElement).toBe(heading));
 		expect(create.requests[0]?.body).toMatchObject({
 			name: "North",
 			host: "north.example.org",

@@ -1,0 +1,344 @@
+import { cn } from "cn";
+import { ArrowRightIcon } from "lucide-react";
+import {
+	type ComponentProps,
+	Fragment,
+	type MouseEvent,
+	type ReactElement,
+	type ReactNode,
+} from "react";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { CurrentList } from "@/components/ui/current-list";
+import { ROW_CONTROL_FOCUS } from "@/components/ui/focus";
+import { InlineLink } from "@/components/ui/inline-link";
+import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
+
+/** Skeleton rows while the first load is in flight, about a small workspace's worth. */
+const LOADING_ROWS = 4;
+
+export interface PracticeTableBody<TRow> {
+	"aria-label": string;
+	"aria-describedby"?: string;
+	rows: readonly TRow[];
+	rowKey: (row: TRow) => string;
+	renderRow: (row: TRow) => ReactNode;
+	/**
+	 * What the table says when there are none, in the shape every practice surface says it in:
+	 * the icon over a title and one sentence on when something will show up here. `null` when the
+	 * table's own sections hold the rows instead, so no empty state claims there are none.
+	 */
+	empty: { icon: ReactNode; title: string; description: string } | null;
+	loading?: boolean;
+	/**
+	 * One skeleton row, drawn a few times while loading; without one the body stays empty until
+	 * then.
+	 */
+	loadingRow?: ReactNode;
+}
+
+export interface PracticeTableFrameProps<TRow> extends PracticeTableBody<TRow> {
+	/** ID of the row in view, if the rows use CurrentListItem. */
+	currentId?: string;
+	head: ReactNode;
+	/** The empty state spans this many columns. */
+	columns: number;
+	/** Classes on the `<table>`, such as the narrow layout `PracticeTable` gives its rows. */
+	tableClassName?: string;
+	/**
+	 * Further `<tbody>` sections under the rows, in the same table, so their cells share its columns:
+	 * the folds of the Practice profile.
+	 */
+	sections?: ReactNode;
+}
+
+/**
+ * The hairline frame every practice table is drawn in. It scrolls sideways below its columns'
+ * width instead of widening the page.
+ */
+export function PracticeTableFrame<TRow>({
+	"aria-label": label,
+	"aria-describedby": describedBy,
+	head,
+	columns,
+	rows,
+	rowKey,
+	renderRow,
+	empty,
+	loading = false,
+	loadingRow,
+	tableClassName,
+	currentId,
+	sections,
+}: PracticeTableFrameProps<TRow>) {
+	let body: ReactNode;
+	if (loading) {
+		body =
+			loadingRow !== undefined &&
+			Array.from({ length: LOADING_ROWS }, (_, index) => (
+				<TableRow key={index} aria-hidden>
+					{loadingRow}
+				</TableRow>
+			));
+	} else if (rows.length === 0 && empty !== null) {
+		body = (
+			<TableRow variant="static">
+				{/* The cell is `whitespace-nowrap` by default, which the block's sentence must wrap
+				    out of; the cell's own padding is what the block sits in. */}
+				<TableCell colSpan={columns} className="p-4 whitespace-normal">
+					<EmptyState variant="plain" {...empty} />
+				</TableCell>
+			</TableRow>
+		);
+	} else {
+		body = rows.map((row) => <Fragment key={rowKey(row)}>{renderRow(row)}</Fragment>);
+	}
+	return (
+		// `shrink-0`: an `overflow-hidden` flex item has no automatic minimum size, so a level's column
+		// would squash the frame and clip its last rows.
+		<div className="@container shrink-0 overflow-hidden rounded-xl border bg-background">
+			<Table
+				aria-label={label}
+				aria-describedby={describedBy}
+				aria-busy={loading || undefined}
+				className={cn("min-w-152", tableClassName)}
+			>
+				<TableHeader>
+					<TableRow>{head}</TableRow>
+				</TableHeader>
+				<CurrentList currentId={currentId} render={<TableBody />}>
+					{body}
+				</CurrentList>
+				{sections}
+			</Table>
+		</div>
+	);
+}
+
+/**
+ * Below the width the columns need (`min-w-152`), as in a sheet on a phone, a row is no longer a
+ * line of columns that scrolls sideways out of sight: it stacks, the subject's name first and whole,
+ * then the standing and the counts side by side, then the row's link. The Standing sort stays
+ * visible; the other headings stay available to a screen reader.
+ */
+export const STACKED = [
+	"@max-[38rem]:block @max-[38rem]:min-w-0",
+	"@max-[38rem]:[&_thead]:block @max-[38rem]:[&_tbody]:block",
+	"@max-[38rem]:[&_th:not([data-standing-sort])]:sr-only @max-[38rem]:[&_th[data-standing-sort]]:block @max-[38rem]:[&_th[data-standing-sort]]:w-auto @max-[38rem]:[&_th[data-standing-sort]]:p-0",
+	"@max-[38rem]:[&_tr]:flex @max-[38rem]:[&_tr]:flex-wrap @max-[38rem]:[&_tr]:items-start @max-[38rem]:[&_tr]:gap-x-4 @max-[38rem]:[&_tr]:gap-y-2 @max-[38rem]:[&_tr]:px-3 @max-[38rem]:[&_tr]:py-3",
+	// Without a sort control, the header row has nothing to show at this width.
+	"@max-[38rem]:[&_thead:not(:has([data-standing-sort]))_tr]:border-0 @max-[38rem]:[&_thead:not(:has([data-standing-sort]))_tr]:p-0",
+	"@max-[38rem]:[&_td]:block @max-[38rem]:[&_td]:min-w-0 @max-[38rem]:[&_td]:p-0 @max-[38rem]:[&_td]:whitespace-normal",
+	"@max-[38rem]:[&_td[data-subject]]:order-first @max-[38rem]:[&_td[data-subject]]:basis-full",
+	"@max-[38rem]:[&_td:last-child]:basis-full @max-[38rem]:[&_td:last-child]:text-left",
+	"@max-[38rem]:[&_td[colspan]]:basis-full",
+].join(" ");
+
+/**
+ * A click that landed on a nested control — a practice link — is that control's, and everything
+ * else opens the row. The row's own link carries `data-row-link`, and a button that exists only
+ * to put a sentence within reach — the standing badge, the trend chip — carries
+ * `data-tooltip-only`: a mouse press on it answers nothing of its own, so it is the row's, and the
+ * hover already showed the sentence. A tap opens the sentence and stops at the button
+ * (`StatusTooltip`). A keyboard's Enter or Space arrives as a click with `detail` 0, and that reader
+ * came for the sentence, not the row; the row's keyboard path is its own link.
+ */
+function landedOnNestedControl(event: MouseEvent<HTMLElement>): boolean {
+	if (!(event.target instanceof Element)) {
+		return false;
+	}
+	const control = event.target.closest<HTMLElement>("button, a");
+	if (control === null || Object.hasOwn(control.dataset, "rowLink")) {
+		return false;
+	}
+	return !Object.hasOwn(control.dataset, "tooltipOnly") || event.detail === 0;
+}
+
+/** A press on the row's own link, which a real link answers itself. */
+function landedOnRowLink(event: MouseEvent<HTMLElement>): boolean {
+	return event.target instanceof Element && event.target.closest("[data-row-link]") !== null;
+}
+
+/**
+ * The row's own link at its end and what it opens. One record, so a row never draws a link that
+ * opens nothing, nor opens on a press with no link for a keyboard to reach.
+ */
+export type PracticeTableRowLink = {
+	/** The words on the link: "Open group", "Open practice". */
+	text: string;
+	/**
+	 * What the row stands for — "Testing your changes" — which the link's accessible name adds after
+	 * the words: every row's link reads the same, and the name is what tells them apart.
+	 */
+	name: string;
+} & (
+	| { onOpen: () => void; render?: undefined }
+	| {
+			/**
+			 * A real link to open instead, such as a `DetailStackLink`, so the row also opens in a new
+			 * tab. A press elsewhere on the row is passed to it, so both paths open the same address.
+			 */
+			render: ReactElement;
+			onOpen?: undefined;
+	  }
+);
+
+export interface PracticeTableRowProps extends Omit<ComponentProps<typeof TableRow>, "onClick"> {
+	/**
+	 * Opens what the row stands for, from the whole row and the link at its end; without it the row
+	 * is not a control and the link's cell stays, empty, so the columns keep their width.
+	 */
+	link?: PracticeTableRowLink;
+	/**
+	 * True while the row's detail level is open over the page; the row keeps a bar on its leading
+	 * edge.
+	 */
+	open?: boolean;
+	/**
+	 * The row's own controls, such as the menu of a row of Reviews, in a column of their own before
+	 * the link's: the table's head names it. A press anywhere in that cell is its own and never opens
+	 * the row, so a press that misses the control by a pixel does not open the sheet instead.
+	 */
+	action?: ReactNode;
+}
+
+/**
+ * The bar on the open row's leading edge, worn by the first cell of a `PracticeTableRow`, which
+ * is `StandingCell` here: a `<td>` positions it reliably and a `<tr>` does not. It takes the
+ * accent from the row's `data-state`, from a marked row's `aria-current`, or from the row's own link
+ * when that link is a real one to the level in front: the router marks it `aria-current`, so what a
+ * screen reader hears and what the eye sees are one fact.
+ */
+export const OPEN_ROW_BAR =
+	"relative before:absolute before:inset-y-0 before:left-0 before:w-0.5 group-data-[state=open]/row:before:bg-brand group-aria-[current=true]/row:before:bg-brand group-has-[[data-row-link][aria-current=page]]/row:before:bg-brand";
+
+/**
+ * A row whose "Open …" link at its end is the keyboard path and whose whole surface is the pointer
+ * path; the link carries its own focus styles, since it is only as wide as its words.
+ */
+export function PracticeTableRow({
+	link,
+	open = false,
+
+	action,
+	className,
+	children,
+	...props
+}: PracticeTableRowProps) {
+	return (
+		<TableRow
+			data-state={open ? "open" : undefined}
+
+			// Marks the whole row as the pointer's target, which the reflow checks measure.
+			data-row-press={link ? "" : undefined}
+			className={cn("group/row", link && "group/link cursor-pointer", className)}
+			onClick={
+				link &&
+				((event) => {
+					// A popup that a row's control opened renders inside the row, and a press in it is the popup's.
+					const popup = event.target instanceof Element ? event.target.closest("[popover]") : null;
+					if (popup !== null && event.currentTarget.contains(popup)) {
+						return;
+					}
+					// The actions column is the row's controls' own, gaps between them included.
+					if (event.target instanceof Element && event.target.closest("[data-row-actions]")) {
+						return;
+					}
+					if (landedOnNestedControl(event)) {
+						return;
+					}
+					if (link.render === undefined) {
+						link.onOpen();
+					} else if (!landedOnRowLink(event)) {
+						event.currentTarget.querySelector<HTMLElement>("[data-row-link]")?.click();
+					}
+				})
+			}
+			{...props}
+		>
+			{children}
+			{action !== undefined && (
+				<TableCell data-row-actions className="cursor-default align-top">
+					<span className="flex items-center gap-2">{action}</span>
+				</TableCell>
+			)}
+			<RowLinkCell link={link} />
+		</TableRow>
+	);
+}
+
+export interface SubjectCellProps {
+	/** The pill or name of the practice or the group. */
+	badge: ReactNode;
+	/** What happened to it since the latest run, one bullet per sentence; none shows only the pill. */
+	sentences?: readonly ReactNode[];
+	/** What else goes under the badge: the group table's list of events. */
+	children?: ReactNode;
+	/** `OPEN_ROW_BAR` where the subject is the row's first cell. */
+	className?: string;
+}
+
+/** The subject's pill with its sentence under it, wrapping rather than widening the column. */
+export function SubjectCell({ badge, sentences, children, className }: SubjectCellProps) {
+	return (
+		<TableCell data-subject className={cn("whitespace-normal", className)}>
+			<div className="flex min-w-0 flex-col items-start gap-2">
+				{badge}
+				{sentences !== undefined && sentences.length > 0 && (
+					// `w-full`: in the cell's `items-start` column the list would shrink to its words, and
+					// a row pill in a sentence would then wrap at its own width instead of the column's.
+					<ul className="w-full max-w-md list-disc space-y-1 pl-4 text-sm marker:text-muted-foreground">
+						{sentences.map((sentence, index) => (
+							<li key={index}>{sentence}</li>
+						))}
+					</ul>
+				)}
+				{children}
+			</div>
+		</TableCell>
+	);
+}
+
+/**
+ * The look of a row's own link, for a table that draws its link itself: plain at rest, the accent
+ * and an underline while the row (`group/row`) is hovered, with its arrow after the words.
+ */
+export const ROW_LINK_CLASS = cn("whitespace-nowrap", ROW_CONTROL_FOCUS);
+
+/** The arrow after a row link's words, which steps forward while the row is hovered. */
+export function RowLinkArrow() {
+	return (
+		<ArrowRightIcon
+			className="size-3.5 shrink-0 transition-transform motion-safe:group-hover/row:translate-x-0.5"
+			aria-hidden
+		/>
+	);
+}
+
+/**
+ * The row's own link at its end: an `InlineLink` drawn as a button carrying `data-row-link` and no
+ * handler of its own, so the press bubbles to the row, which owns the opening. A row given a real
+ * link draws that instead, carrying the same mark, and the link opens itself. The link rule is
+ * `InlineLink`'s, and the row's own hover is added since the whole row is the pointer path. The
+ * accessible name is built from the visible words, so it always starts with what is on screen and
+ * a reader who speaks them reaches the link (WCAG 2.2 SC 2.5.3). An `aria-label` rather than
+ * hidden text after the words: how name-from-content joins an out-of-flow child to the text before
+ * it differs between engines, and a label is one string everywhere.
+ */
+function RowLinkCell({ link }: { link: PracticeTableRowLink | undefined }) {
+	return (
+		<TableCell className="text-right">
+			{link && (
+				<InlineLink
+					render={link.render ?? <button type="button" />}
+					data-row-link
+					aria-label={`${link.text} ${link.name}`}
+					tone="action"
+					className={ROW_LINK_CLASS}
+				>
+					{link.text}
+					<RowLinkArrow />
+				</InlineLink>
+			)}
+		</TableCell>
+	);
+}

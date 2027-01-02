@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.git.queries;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -18,12 +19,17 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.Location;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartList;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryKey;
+import de.tum.cit.aet.hephaestus.context.evidence.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitDetails;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitFileChange.ChangeType;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryLockManager;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryProperties;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitTransportFixtures;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -35,6 +41,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import org.eclipse.jgit.api.Git;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -75,7 +82,7 @@ class GitPartsTest extends BaseUnitTest {
                 .when(git)
                 .forEachCommitBetween(eq(key), eq(base), eq(sha), any());
         var authors = mock(GitCommitAuthors.class);
-        var reader = new GitCommits(git, authors);
+        var reader = new GitCommits(git, authors, new GitDiff(git));
         var range = new GitCommits.Range(key, base, sha);
         var address = Address.item("github.pull_request", "3").at(sha).parts(PartType.COMMIT);
         var other = new PersonIdentity(1, "7", null);
@@ -103,6 +110,82 @@ class GitPartsTest extends BaseUnitTest {
     }
 
     @Test
+    void aCommitHasItsOwnPatchOnlyWhenThatFieldIsReadAndAMergeHasNone(@TempDir Path directory) throws Exception {
+        var key = new RepositoryKey(1, 2);
+        var git = new GitRepositoryManager(
+                new GitRepositoryProperties(true, 1, 1L << 30, 1L << 30),
+                new GitRepositoryLockManager(),
+                new FabricLayout(directory.resolve("fabric").toString()),
+                GitTransportFixtures.guarded(),
+                new SimpleMeterRegistry());
+        var remote = directory.resolve("source");
+        String base;
+        String first;
+        String second;
+        String large;
+        String head;
+        try (var source = Git.init().setDirectory(remote.toFile()).call()) {
+            GitTestFixtures.disableSigning(source.getRepository());
+            base = write(source, "Base");
+            first = write(source, "First");
+            var main = source.getRepository().getBranch();
+            source.checkout().setCreateBranch(true).setName("other").call();
+            var other = source.commit().setAllowEmpty(true).setMessage("Other").call();
+            source.checkout().setName(main).call();
+            second = write(source, "Second");
+            large = write(source, "x".repeat(40_000));
+            head = source.merge()
+                    .include(other)
+                    .setMessage("Merge")
+                    .call()
+                    .getNewHead()
+                    .name();
+        }
+        git.ensureRepository(key, remote.toString(), null);
+        var writer = new PersonIdentity(3, "42", null);
+        var authors = mock(GitCommitAuthors.class);
+        when(authors.authors(eq(key), any())).thenAnswer(call -> {
+            List<CommitDetails> commits = call.getArgument(1);
+            return commits.stream()
+                    .collect(Collectors.toMap(
+                            CommitDetails::sha, commit -> new GitCommitAuthors.Authors(writer, Set.of(writer))));
+        });
+        var reader = new GitCommits(git, authors, new GitDiff(git));
+        var range = new GitCommits.Range(key, base, head);
+        var item = Address.item("github.pull_request", "3").at(head);
+
+        assertThat(fields(reader, range, item.part(PartType.COMMIT, second))).doesNotContainKey("patch");
+        assertThat(fields(reader, range, item.part(PartType.COMMIT, first).field("patch")))
+                .containsEntry("patch", "modify notes\n@@ -1 +1 @@\n-Base\n+First\n");
+        assertThat(fields(reader, range, item.part(PartType.COMMIT, second).field("patch")))
+                .containsEntry("patch", "modify notes\n@@ -1 +1 @@\n-First\n+Second\n");
+        assertThat(fields(reader, range, item.part(PartType.COMMIT, head).field("patch")))
+                .doesNotContainKey("patch");
+        assertThat(reader.open(range, item.part(PartType.COMMIT, large).field("patch")))
+                .isEqualTo(Gap.TOO_LARGE);
+        assertThat(reader.open(range, item.part(PartType.COMMIT, base).field("patch")))
+                .as("a commit that is not in the change")
+                .isEqualTo(Gap.UNAVAILABLE);
+    }
+
+    private static Map<String, String> fields(GitCommits reader, GitCommits.Range range, Address address) {
+        var opened = (Content) reader.open(range, address);
+        assertThat(opened.writers()).hasSize(1);
+        return opened.value().parts().getFirst().fields();
+    }
+
+    private static String write(Git git, String line) throws Exception {
+        Files.writeString(git.getRepository().getWorkTree().toPath().resolve("notes"), line + "\n");
+        git.add().addFilepattern("notes").call();
+        return git.commit()
+                .setMessage("Write")
+                .setAuthor("Writer", "writer@example.org")
+                .setCommitter("Writer", "writer@example.org")
+                .call()
+                .name();
+    }
+
+    @Test
     void aDifferentReviewerInvalidatesTheSearchHitEvenWhenTheWordsMatch() {
         var address = Address.item("github.pull_request", "3").parts(PartType.REVIEW);
         var first = approval(new PersonIdentity(1, "reviewer", null));
@@ -116,6 +199,23 @@ class GitPartsTest extends BaseUnitTest {
             assertThat(changed.open(hit)).isEqualTo(Gap.UNAVAILABLE);
             assertThat(changed.open(address.at(original.value().version()))).isEqualTo(Gap.UNAVAILABLE);
         }
+    }
+
+    @Test
+    void anIncompleteListSaysWhatItCanLackOnlyForTheWholeType() {
+        var item = Address.item("github.pull_request", "3");
+        var decision = new ItemContent.Part(PartType.REVIEW, "decision", "-", ItemContent.Format.TEXT, "")
+                .by(new PersonIdentity(1, "reviewer", null), null, Instant.EPOCH);
+        var list = PartList.lacking(List.of(decision), "earlier decisions").digested(item);
+        var whole = (Content) list.open(item.parts(PartType.REVIEW));
+        assertThat(whole.gap()).contains(Gap.INCOMPLETE);
+        assertThat(whole.missing()).contains("earlier decisions");
+        var one = (Content) list.open(item.part(PartType.REVIEW, "decision"));
+        assertThat(one.gap()).isEmpty();
+        assertThat(one.missing()).isEmpty();
+        assertThatThrownBy(() ->
+                        new PartList(List.of(decision), Map.of(), Map.of(), Optional.empty(), Optional.of("more")))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     private static PartList approval(PersonIdentity writer) {

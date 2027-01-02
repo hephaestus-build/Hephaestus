@@ -1,7 +1,7 @@
 import { assert, describe, expect, it } from "vitest";
 
 import { feedbackSlots } from "@/areas/reviews/runs/admin/feedback-outcomes";
-import { type ReviewListTarget, slotsTotal } from "@/areas/reviews/runs/admin/review-outcomes";
+import type { ReviewListTarget } from "@/areas/reviews/runs/admin/review-list-target";
 import { definitionFor, statusValues } from "@/components/patterns/status/status-def";
 
 import {
@@ -79,7 +79,7 @@ describe("delivery families", () => {
 			{ from: "2026-09-01", to: "2026-09-30" },
 		);
 
-		expect(slotsTotal(slots)).toStrictEqual({ count: 127, missing: 0 });
+		expect(slots.reduce((sum, { count }) => sum + count, 0)).toBe(127);
 		expect(slots.map(({ key, count }) => [key, count])).toStrictEqual(
 			slots.map(({ key, target }) => [
 				key,

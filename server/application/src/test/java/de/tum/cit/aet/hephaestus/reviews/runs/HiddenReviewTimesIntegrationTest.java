@@ -409,7 +409,7 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
 
     /** The developer's scenario on a new board of the workspace. */
     private Scenario board() {
-        return data.onOtherWork(scm, new ItemKind("design.board"), BoardRows.board(ws));
+        return data.onOtherWork(scm, new ItemKind("figma.board"), BoardRows.board(ws));
     }
 
     /** The context that the MCP endpoint sets for the workspace's administrator before a tool runs. */

@@ -1,7 +1,7 @@
 ---
 format: hephaestus.practice/1
 name: Record significant decisions and the rationale
-kind: change
+kind: pull_request
 group: decisions-and-documentation
 reviewOn:
   events:

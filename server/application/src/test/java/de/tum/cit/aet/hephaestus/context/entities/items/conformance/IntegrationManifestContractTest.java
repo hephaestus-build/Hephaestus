@@ -6,9 +6,8 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ActivityWord;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventDefinition;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PlaceKind;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.HashSet;
 import java.util.List;
@@ -26,16 +25,10 @@ abstract class IntegrationManifestContractTest extends BaseUnitTest {
     protected abstract List<ItemDescriptor> descriptors();
 
     @Test
-    void shouldRaiseOnlyTheProviderEventsOfTheKindsThatItObserves() {
-        var contribution = manifest().reviewContribution();
-        assertThat(descriptors()).extracting(ItemDescriptor::kind).containsAll(contribution.observes());
-
-        assertThat(descriptors().stream()
-                        .filter(descriptor -> contribution.observes().contains(descriptor.kind()))
-                        .flatMap(descriptor -> descriptor.events().stream())
-                        .filter(event -> event.trigger() == ItemEventDefinition.Trigger.PROVIDER)
-                        .map(ItemEventDefinition::name))
-                .containsAll(contribution.raises());
+    void shouldDescribeEachKindThatItObserves() {
+        assertThat(descriptors())
+                .extracting(ItemDescriptor::kind)
+                .containsAll(manifest().reviewContribution().observes());
     }
 
     @Test
@@ -56,16 +49,10 @@ abstract class IntegrationManifestContractTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldObserveKindsWithTheirOwnEventsAndARecordSchema() {
-        for (var descriptor : descriptors()) {
-            assertThat(descriptor.evidence().recordSchemaResource()).isNotBlank();
-            assertThat(descriptor.events())
-                    .extracting(ItemEventDefinition::name)
-                    .doesNotHaveDuplicates();
-            assertThat(descriptor.events())
-                    .allMatch(event ->
-                            event.name().value().startsWith(descriptor.kind().value() + "."));
-        }
+    void shouldGiveEachKindARecordSchema() {
+        assertThat(descriptors())
+                .allSatisfy(descriptor ->
+                        assertThat(descriptor.evidence().recordSchemaResource()).isNotBlank());
     }
 
     /** A kind can stand within itself or an earlier kind, so no tool can declare a cycle. */
@@ -82,14 +69,14 @@ abstract class IntegrationManifestContractTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldNameOneTypeForEachKindOfWorkThatTheToolHas() {
+    void shouldListAndDeclareEachKindOfWorkThatTheToolHas() {
         var manifest = manifest();
-        assertThat(manifest.workTypes())
-                .extracting(WorkType::kind)
+        assertThat(manifest.listed())
                 .containsExactlyInAnyOrderElementsOf(Stream.concat(
                                 manifest.reviewContribution().observes().stream(), manifest.submittedKinds().stream())
                         .collect(Collectors.toSet()));
-        assertThat(manifest.workTypes()).extracting(WorkType::code).doesNotHaveDuplicates();
+        assertThat(manifest.kinds().keySet())
+                .containsAll(manifest.listed().stream().map(ItemKind::value).toList());
     }
 
     @Test

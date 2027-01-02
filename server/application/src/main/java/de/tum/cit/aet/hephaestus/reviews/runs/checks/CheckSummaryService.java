@@ -17,6 +17,7 @@ import java.util.Objects;
 import java.util.TreeMap;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
+import liquibase.Scope;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -34,8 +35,9 @@ class CheckSummaryService implements CheckSummaries {
             if (scope.mine()) {
                 // A count of the reader's own work quotes nothing, so it does not depend on what they can open now.
                 var recent = clock.instant().minus(Duration.ofDays(STATUS_DAYS));
-                var pieces = rows.pieces(workspaceId, readerId, scope, since.isBefore(recent) ? since : recent);
-                return own(pieces, since, recent);
+                var counted = rows.pieces(workspaceId, readerId, scope, since);
+                // An old answer about a piece of work belongs to the counts of a longer time, and never to the status.
+                return own(counted, since.equals(recent) ? counted : rows.pieces(workspaceId, readerId, scope, recent));
             }
             return all(
                     rows.pieces(workspaceId, readerId, scope, since).stream()
@@ -47,23 +49,23 @@ class CheckSummaryService implements CheckSummaries {
         });
     }
 
-    /** @param recent from when on a piece of work counts for the status */
-    static List<Summary> own(List<Piece> newestFirst, Instant since, Instant recent) {
-        var pieces = newestFirst.stream()
-                .collect(groupingBy(piece -> piece.question().criterion()));
-        return questions(newestFirst.stream()
-                        .filter(piece -> !piece.at().isBefore(since))
-                        .map(Piece::question))
+    /**
+     * Both newest first.
+     *
+     * @param recent what the answers of the days of the status say about each piece
+     */
+    static List<Summary> own(List<Piece> counted, List<Piece> recent) {
+        var pieces =
+                counted.stream().collect(groupingBy(piece -> piece.question().criterion()));
+        var judged =
+                recent.stream().collect(groupingBy(piece -> piece.question().criterion()));
+        return questions(counted.stream().map(Piece::question))
                 .map(question -> {
-                    var asked = pieces.getOrDefault(question.criterion(), List.of());
-                    var scores = asked.stream()
-                            .filter(piece -> !piece.at().isBefore(recent))
+                    var scores = judged.getOrDefault(question.criterion(), List.of()).stream()
                             .map(Piece::score)
                             .filter(Objects::nonNull)
                             .toList();
-                    var counts = Counts.of(asked.stream()
-                            .filter(piece -> !piece.at().isBefore(since))
-                            .toList());
+                    var counts = Counts.of(pieces.getOrDefault(question.criterion(), List.of()));
                     return new Summary(
                             question,
                             counts.met(),

@@ -2,12 +2,12 @@ package de.tum.cit.aet.hephaestus.context.queries.activity.overview;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference.Origin;
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ReadableItems;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.place.ScmPlaces;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkActivityReader.Event;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkActivityReader.Found;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;

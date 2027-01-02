@@ -162,9 +162,12 @@ A draft from `vp run db:draft-changelog` names no schema. Add `schemaName` to ea
 For a change to the [personal-data map](../admin/dsms/personal-data-map), `vp run check:affected` selects the server and documentation checks.
 The Architecture job runs `PersonalDataInventoryArchTest` without a database.
 If it fails, check the Java paths in the map.
-Declare each store on one `PersonDataCatalog` with `@PersonDataStores`.
+
+Register each store in one `PersonDataCatalog`.
+If the store erases other tables with the same keys and receipt, return their names from `dependentTables()`.
+List them after the store name in `server/application/src/test/resources/person-data/erasure-order.txt`.
 List the store once in the implementation inventory.
-Cite the Java file of its owner in both the export and erasure columns.
+Cite the Java file of its catalog first in the export column and again in the erasure column.
 
 The [review shard](./ci-cd.mdx#integration-shards) runs `PersonalDataMapArchTest` against the migrated schema and the registered stores.
 Classify each new table in the map or add it to `NOT_PERSONAL_DATA` if it holds no personal data.
@@ -426,7 +429,8 @@ It ships a `.migration` fragment whose heading starts with `#### 🔴 Stop every
 The maintainer allows this for every release that adds a person-data store (2026-11-30).
 
 `scripts/check-changelog-compatibility.ts` enforces it.
-It compares the `@PersonDataStores` names of the head with those of the previous release.
+It compares the store and dependent table names in the tested erasure order with those of the previous release.
+For an older release without that list, it reads the store annotations.
 From 1.0.0 on, it fails if a store was added or removed and no such fragment exists.
 
 A request that a server froze before the upgrade lacks the keys of the new store.

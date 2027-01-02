@@ -64,14 +64,6 @@ public class StoredWorkReader {
                 .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
-    public Optional<StoredReview> review(long id) {
-        return reviews(List.of(id)).stream().findFirst();
-    }
-
-    public List<StoredReview> reviews(Collection<Long> ids) {
-        return ids.isEmpty() ? List.of() : all(tools, tool -> tool.reviews(ids));
-    }
-
     public Optional<StoredRepository> repository(long id) {
         return repositories(List.of(id)).stream().findFirst();
     }

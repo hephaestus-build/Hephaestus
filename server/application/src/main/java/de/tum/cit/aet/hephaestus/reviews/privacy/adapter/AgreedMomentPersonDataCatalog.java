@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.privacy.adapter;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonRows;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -16,14 +14,13 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@PersonDataStores("agreed_moment")
 @ErasesColumns("agreed_moment.account_id")
 class AgreedMomentPersonDataCatalog implements PersonDataCatalog.ConversationStores {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
 
     @Override
-    public List<PersonDataContributor> contributors() {
+    public List<PersonDataCatalog.Store> contributors() {
         return List.of(new PersonRows(
                 jdbc,
                 mapper,

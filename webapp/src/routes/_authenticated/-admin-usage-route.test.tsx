@@ -2,9 +2,9 @@ import { fireEvent, screen, within } from "@testing-library/react";
 import { HttpResponse, http, type PathParams } from "msw";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { adminUsageReport } from "@/areas/ai/usage/admin/fixtures";
-import { currentMonthUtc } from "@/areas/ai/usage/admin/usage-utils";
 import { server } from "@/mocks/server";
+import { adminUsageReport } from "@/modules/ai/usage/fixtures";
+import { currentMonthUtc } from "@/modules/ai/usage/usage-utils";
 import { ROUTE_RENDER_WAIT, renderRouteAt, loadRouteCode } from "@/test/router-harness";
 
 // Mounting the real route pulls in the whole admin layout and its lazy modules.

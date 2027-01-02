@@ -55,8 +55,8 @@ public class GitHubClient implements GitHubCalls {
     }
 
     @Override
-    public Access ofWorkspace(long workspaceId, ConnectionFencingToken connection) {
-        return access(credentials.ofWorkspace(workspaceId, connection));
+    public Access ofWorkspace(long workspaceId, ConnectionFencingToken connection, ConnectionPurpose purpose) {
+        return access(credentials.ofWorkspace(workspaceId, connection, purpose));
     }
 
     @Override

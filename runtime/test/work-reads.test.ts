@@ -22,7 +22,12 @@ void test("the server and all callers use the same generated input schemas", () 
 	assert.equal(
 		readFileSync(file, "utf8"),
 		`${JSON.stringify(
-			{ inputs: readSchemas, page: readResults.find, open: readResults.open },
+			{
+				inputs: readSchemas,
+				page: readResults.find,
+				open: readResults.open,
+				history: readResults.history,
+			},
 			null,
 			"\t",
 		)}\n`,
@@ -35,9 +40,10 @@ const calls = {
 	open: { ...part, partKey: "03", version: "published" },
 	search: { ...part, text: "name", cursor: "next" },
 	follow: { ...part, relation: "attendees", incoming: true },
+	history: { ...part, partKey: "03", after: "2026-01-01T10:00:00Z" },
 } satisfies { [Name in ReadName]: ReadInput<Name> };
 
-for (const name of ["find", "open", "search", "follow"] as const) {
+for (const name of ["find", "open", "search", "follow", "history"] as const) {
 	const { check } = validators[name];
 	const input = calls[name];
 	void test(`${name} accepts new vocabulary without giving the caller authority`, () => {
@@ -146,7 +152,7 @@ void test("people can cite a named item and passage while the next read keeps th
 		nativeKey: "#18",
 		link: "https://example.test/pulls/18",
 		kind: "pull_request",
-		common: "change",
+		common: "pull_request",
 		version: "head",
 		instructions: "",
 		filterHelp: "",
@@ -209,7 +215,7 @@ void test("the item answer carries fields, people, counts and versions, and a pa
 		state: "opened",
 		item: "item:42",
 		kind: "pull_request",
-		common: "change",
+		common: "pull_request",
 		instructions: "",
 		filterHelp: "",
 		partTypes: { comment: "A comment" },
@@ -297,5 +303,50 @@ void test("the mentor receives only the displayed writer on a work read", () => 
 	assert.deepEqual(JSON.parse(readText(result)), {
 		...result,
 		content: [{ ...result.content[0], writer: displayed }],
+	});
+});
+
+void test("the mentor reads who did what, without the IDs of the people and never as a whole list", () => {
+	const ada = { serverId: "7", subject: "u1", name: "Ada" };
+	const event = {
+		event: "ready_for_review",
+		label: "Marked ready for review",
+		version: "head",
+		recorded: "2026-01-01T10:00:01Z",
+		changes: [{ field: "draft", side: "old" as const, value: "true" }],
+	} satisfies Extract<ReadResult<"history">, { state: "events" }>["events"][number];
+	const result = {
+		state: "events",
+		item: "item:42",
+		since: "2026-01-01T00:00:00Z",
+		events: [
+			{
+				...event,
+				by: ada,
+				onBehalfOf: { ...ada, accountId: "12" },
+				changes: [{ field: "assignee", side: "new", person: ada }],
+			},
+			event,
+		],
+		gap: "incomplete",
+	} satisfies ReadResult<"history">;
+	const { check } = compile(readResults.history);
+	assert.ok(check(result));
+	assert.ok(!check({ ...result, gap: undefined }));
+	assert.ok(
+		!check({ ...result, events: [{ ...event, changes: [{ field: "draft", side: "both" }] }] }),
+	);
+	const name = { name: "Ada" };
+	assert.deepEqual(JSON.parse(readText(result)), {
+		...result,
+		events: [
+			{
+				...event,
+				by: name,
+				onBehalfOf: name,
+				changes: [{ field: "assignee", side: "new", person: name }],
+			},
+			event,
+		],
 	});
 });

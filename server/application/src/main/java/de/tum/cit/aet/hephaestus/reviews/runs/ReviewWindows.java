@@ -1,10 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemEventTiming;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
-import de.tum.cit.aet.hephaestus.context.queries.ItemEventTiming;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewOccasions.Open;
 import java.time.Clock;
 import java.time.Duration;
@@ -19,26 +18,17 @@ import org.springframework.stereotype.Component;
 public class ReviewWindows {
     private final Clock clock;
     private final ItemEventTiming properties;
-    private final ItemDescriptorRegistry itemOptions;
-
-    public List<String> terminalNames(ItemKind kind) {
-        return itemOptions.descriptorFor(kind).stream()
-                .flatMap(descriptor -> descriptor.events().stream())
-                .filter(event -> event.signal().terminal())
-                .map(event -> event.name().value())
-                .toList();
-    }
 
     /** Whether an occasion of this name joins the item's quiet window. Every other occasion is decided alone. */
-    public boolean joins(ItemKind kind, ItemEventName name) {
-        return itemOptions.occasion(kind, name).joinsWindow();
+    public boolean joins(EventType name) {
+        return OccasionKind.of(name).joinsWindow();
     }
 
     /** The open occasions that an offer of this event decides together. It is empty when the event is not open. */
-    public List<Open> offered(ItemKind kind, List<Open> open, UUID eventId) {
+    public List<Open> offered(List<Open> open, UUID eventId) {
         var offered = open.stream().filter(event -> event.id().equals(eventId)).toList();
-        if (offered.isEmpty() || !joins(kind, offered.getFirst().name())) return offered;
-        return open.stream().filter(event -> joins(kind, event.name())).toList();
+        if (offered.isEmpty() || !joins(offered.getFirst().name())) return offered;
+        return open.stream().filter(event -> joins(event.name())).toList();
     }
 
     /**

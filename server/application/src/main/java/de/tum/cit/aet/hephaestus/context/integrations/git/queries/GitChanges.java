@@ -69,7 +69,6 @@ public class GitChanges {
     private record Inventory(
             Change change,
             ItemParts.Change range,
-            boolean whole,
             Set<PersonIdentity> writers,
             List<String> paths,
             GitDiff.Changes changes,
@@ -103,22 +102,17 @@ public class GitChanges {
         return connections.isCurrent(key.workspaceId(), source.fencingToken());
     }
 
-    private @Nullable Inventory inventory(Change change, Address address, ItemParts.@Nullable Change verified) {
-        var target = verified == null ? change.target() : verified.base();
-        var head = verified == null ? change.head() : verified.head();
+    private @Nullable Inventory inventory(Change change, Address address) {
+        var target = change.target();
+        var head = change.head();
         if (target == null || !ObjectId.isId(target) || !ObjectId.isId(head) || !git.isEnabled()) return null;
-        if (verified == null) {
-            if (address.itemVersion().filter(version -> !head.equals(version)).isPresent()) return null;
-        } else if (!verified.version().equals(address.version().orElse(null))) return null;
+        if (address.itemVersion().filter(version -> !head.equals(version)).isPresent()) return null;
         var cached = ChangePage.last(Inventory.class);
-        if (cached != null
-                && cached.change().equals(change)
-                && (verified == null ? cached.whole() : !cached.whole() && verified.equals(cached.range())))
-            return answers(cached, address);
+        if (cached != null && cached.change().equals(change)) return answers(cached, address);
         var key = change.key();
         if ((!git.isRepositoryCloned(key) || !git.commitExists(key, head) || !git.commitExists(key, target))
                 && !fetch(change)) return null;
-        var base = verified == null ? git.reviewBase(key, target, head) : verified.base();
+        var base = git.reviewBase(key, target, head);
         if (base == null) return null;
         var people = contributors.changeAuthors(new PreparedReview(key, head, base));
         if (people.isEmpty()) throw new SecurityException();
@@ -136,13 +130,7 @@ public class GitChanges {
         // A path that is still in the change names that file, not the file that had the path before.
         paths.forEach(earlier::remove);
         var inventory = new Inventory(
-                change,
-                new ItemParts.Change(base, head),
-                verified == null,
-                Set.copyOf(writers),
-                paths,
-                files,
-                Map.copyOf(earlier));
+                change, new ItemParts.Change(base, head), Set.copyOf(writers), paths, files, Map.copyOf(earlier));
         ChangePage.remember(inventory);
         return answers(inventory, address);
     }
@@ -159,14 +147,9 @@ public class GitChanges {
 
     /** One changed file by its path. A whole change is too large to open: list its files with an empty search. */
     public Answer open(Change change, Address address) {
-        return open(change, address, null);
-    }
-
-    /** The caller has proved that the commit belongs to the reviewed change and that the base is its first parent. */
-    public Answer open(Change change, Address address, ItemParts.@Nullable Change verified) {
         if (address.partKey().isEmpty()) return Gap.UNSUPPORTED;
         try {
-            var files = inventory(change, address, verified);
+            var files = inventory(change, address);
             if (files == null) return Gap.UNAVAILABLE;
             return patch(files, address);
         } catch (TooLarge limit) {
@@ -208,14 +191,9 @@ public class GitChanges {
 
     /** Each changed file whose path or patch has the text, with the first line that has it. */
     public Candidates search(Change change, Search query) {
-        return search(change, query, null);
-    }
-
-    /** The same proof as for {@link #open(Change, Address, ItemParts.Change)} applies to each returned path. */
-    public Candidates search(Change change, Search query, ItemParts.@Nullable Change verified) {
         var root = query.root();
         try {
-            var files = inventory(change, root, verified);
+            var files = inventory(change, root);
             if (files == null) return gap(Gap.UNAVAILABLE);
             int offset = query.page().offset();
             if (offset > files.paths().size() || (offset != 0 && root.version().isEmpty())) return gap(Gap.INCOMPLETE);

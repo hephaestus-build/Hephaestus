@@ -3,37 +3,44 @@ import { definitionFor } from "@/components/patterns/status/status-def";
 import { ItemScope } from "@/domain/items/ItemReference";
 
 import type { ReviewCheck } from "@/api/types.gen";
+import { RecordTimeCell } from "@/areas/reviews/runs/RecordTimeCell";
+import { ReviewItemCell } from "@/areas/reviews/runs/ReviewItemCell";
+import { CHECK_MARK_DEFS } from "@/areas/reviews/vocabulary/check-mark-defs";
+import { ClaimCurrentnessBadge } from "@/areas/reviews/vocabulary/ClaimCurrentness";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { PracticeTableRow } from "@/components/patterns/results/RecordRow";
 import {
 	RecordDayTable,
 	RecordGroupedTable,
 	type RecordTableColumn,
-	RecordTimeCell,
 	WORK_COLUMN,
-} from "@/areas/reviews/runs/RecordTable";
-import { ReviewItemCell } from "@/areas/reviews/runs/ReviewDayTable";
-import { CHECK_MARK_DEFS } from "@/areas/reviews/vocabulary/check-mark-defs";
-import { ClaimCurrentnessBadge } from "@/areas/reviews/vocabulary/ClaimCurrentness";
-import { PracticeTableRow } from "@/areas/reviews/vocabulary/PracticeTable";
-import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+	ROW_ACTIONS_COLUMN,
+	ROW_OPEN_COLUMN,
+} from "@/components/patterns/results/RecordTable";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { TableCell } from "@/components/ui/table";
 import { checkSummaryText } from "@/domain/learning/check-summary";
 import { StatusLabel } from "@/domain/learning/StatusTooltip";
-import { OUTCOME_DEFS, problemCount } from "@/domain/reviews/outcome-defs";
+import { checkOutcomeDef, OUTCOME_DEFS, problemCount } from "@/domain/reviews/outcome-defs";
+import { REVIEW_ORIGIN_DEFS } from "@/domain/reviews/review-origin-defs";
 import { SEVERITY_DEFS } from "@/domain/reviews/severity-defs";
 import { formatDayTime } from "@/lib/dates";
 import { useNow } from "@/lib/hooks/use-now";
 
-import { RecordChecks, type RecordChecksStatus, type RecordChecksWords } from "./RecordChecks";
-import { RecordRowActions, ROW_ACTIONS_COLUMN, ROW_OPEN_COLUMN } from "./RecordRowActions";
-import { checkLevel } from "./review-levels";
-import { ResultOriginNote, checkOutcomeDef } from "./ReviewBadges";
+import {
+	RecordListState,
+	type RecordListStatus,
+	type RecordListWords,
+} from "@/components/patterns/results/RecordListState";
+import { checkLevel } from "./record-levels";
+import { RecordRowActions } from "./RecordRowActions";
+import { REVIEW_PAGE_SIZE } from "./review-search";
 import { ReviewPracticeName } from "./ReviewPracticeLink";
 import { useTracked } from "./use-tracked";
 
 /** See `FeedbackReviewChecksState`: a filtered empty state has to carry the way out of itself. */
 export type CheckRowsState =
-	| Exclude<RecordChecksStatus, { status: "ready" }>
+	| Exclude<RecordListStatus, { status: "ready" }>
 	| { status: "ready"; checks: ReviewCheck[] };
 
 export interface CheckRowsProps {
@@ -58,7 +65,7 @@ export const RESULT_COLUMNS: readonly RecordTableColumn[] = [
 	ROW_OPEN_COLUMN,
 ];
 
-const CHECK_WORDS: RecordChecksWords = {
+const CHECK_WORDS: RecordListWords = {
 	errorTitle: "We could not load checks",
 	icon: ScanSearchIcon,
 	emptyTitle: "No checks listed",
@@ -72,10 +79,11 @@ export function CheckRows({ state, byDay = true, loadingMore }: CheckRowsProps) 
 	const rows = state.status === "ready" ? state.checks : [];
 	return (
 		<ItemScope items={rows.map(({ item }) => item.reference)}>
-			<RecordChecks
+			<RecordListState
 				state={state}
 				aria-label={LIST_LABEL}
 				columns={RESULT_COLUMNS}
+				loadingRows={REVIEW_PAGE_SIZE}
 				words={CHECK_WORDS}
 			>
 				{(empty) =>
@@ -102,7 +110,7 @@ export function CheckRows({ state, byDay = true, loadingMore }: CheckRowsProps) 
 						/>
 					)
 				}
-			</RecordChecks>
+			</RecordListState>
 		</ItemScope>
 	);
 }
@@ -205,7 +213,9 @@ export function CheckRow({ check, withDay = false }: CheckRowProps) {
 							<span>{problemCount(check.problemCount)}</span>
 						)}
 						{severity && <StatusLabel def={severity} className="text-xs" />}
-						<ResultOriginNote origin={check.origin} />
+						{check.origin !== "EVENT" && (
+							<span>{definitionFor(REVIEW_ORIGIN_DEFS, check.origin).label}</span>
+						)}
 					</span>
 					<ResultExceptions check={check} />
 				</span>

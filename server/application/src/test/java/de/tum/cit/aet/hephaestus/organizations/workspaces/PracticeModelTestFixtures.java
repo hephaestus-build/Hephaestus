@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.learning.practice.Practice;
-import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.learning.version.ReviewOn;
@@ -40,6 +39,7 @@ import de.tum.cit.aet.hephaestus.reviews.workflows.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.WorkflowFacts;
+import de.tum.cit.aet.hephaestus.testconfig.PracticeKinds;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import jakarta.persistence.EntityManager;
@@ -131,7 +131,7 @@ public class PracticeModelTestFixtures {
                         new ReviewOn(List.of(), Map.of())),
                 false);
         var practice = versions.create(new PracticeVersionService.NewPractice(
-                workspace.getId(), slug, PracticeKind.of(itemKind), definition, null, 0, null));
+                workspace.getId(), slug, PracticeKinds.of(itemKind), definition, null, 0, null));
         var now = Instant.now();
         var review = Review.builder()
                 .id(UUID.randomUUID())

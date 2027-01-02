@@ -1,11 +1,11 @@
 import { expect, it } from "vitest";
 
-import { findSettings } from "@/areas/accounts/account/settings/find-settings";
+import { findSettings } from "@/app/settings/find-settings";
 
 import { searchableSettings } from "./searchable-settings";
 
 it.each([
-	["gitlab", "Connected accounts"],
+	["gitlab", "Linked accounts"],
 	["merge request", "Comments on your work"],
 	["slack", "Slack messages"],
 	["channels", "Slack messages"],

@@ -12,7 +12,6 @@ import { bundledGuidance, bundledPractice } from "@/stories/practice-guidance-st
 import { expectNoOverflowingElement } from "@/stories/reflow";
 import { precedes } from "@/test/dom";
 
-import { handOffWorkflow } from "@/areas/learning/catalog/admin/fixtures";
 import { practiceScript } from "./fixtures";
 import { WorkspacePracticeDefinitionPreview } from "./WorkspacePracticeDefinitionPreview";
 
@@ -35,7 +34,7 @@ const meta = preview.meta({
 });
 
 export const Complete = meta.story({
-	args: { kind: "change", definition, version: 4 },
+	args: { kind: "pull_request", definition, version: 4 },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText("Hephaestus does not run this practice")).toBeNull();
 		const settings = canvas.getByRole("region", { name: "Review settings" });
@@ -71,34 +70,22 @@ export const Complete = meta.story({
 /** A migrated practice bound to an event of another kind of work: Hephaestus never selects it. */
 export const NotRunnable = meta.story({
 	args: {
-		kind: "change",
+		kind: "pull_request",
 		definition: definitionOf({
-			reviewOn: { events: ["submitted"], state: {} },
+			reviewOn: { events: ["settled"], state: {} },
 		}),
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Hephaestus does not run this practice")).toBeVisible();
 		await expect(
-			canvas.getByText(/Pull request review submitted, which this kind of work does not offer/u),
+			canvas.getByText(/Discussion settled, which this kind of work does not offer/u),
 		).toBeVisible();
-	},
-});
-
-export const StandardWorkflow = meta.story({
-	args: {
-		kind: "change",
-		definition: { ...definition, script: null },
-		workflowPackage: null,
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Standard")).toBeVisible();
-		await expect(canvas.queryByRole("button", { name: "Practice script" })).not.toBeInTheDocument();
 	},
 });
 
 export const ReadsOnlySomeFiles = meta.story({
 	args: {
-		kind: "change",
+		kind: "pull_request",
 		definition: {
 			...definition,
 			reads: { ...definition.reads, extensions: [".java", ".ts"] },
@@ -111,7 +98,7 @@ export const ReadsOnlySomeFiles = meta.story({
 
 export const ReviewedByPeople = meta.story({
 	args: {
-		kind: "change",
+		kind: "pull_request",
 		definition: definitionOf({
 			reviewedBy: {
 				by: "PEOPLE",
@@ -129,7 +116,7 @@ export const ReviewedByPeople = meta.story({
 
 export const ReviewedByNobody = meta.story({
 	args: {
-		kind: "change",
+		kind: "pull_request",
 		definition: definitionOf({
 			reviewedBy: { by: "NOBODY", humanReason: null, limits: [] },
 			reads: { sources: [] },
@@ -145,7 +132,7 @@ export const ReviewedByNobody = meta.story({
 
 export const ScopedMerger = meta.story({
 	args: {
-		kind: "change",
+		kind: "pull_request",
 		definition: definitionOf({
 			about: "MERGER",
 			appliesWhen: {
@@ -162,7 +149,7 @@ export const ScopedMerger = meta.story({
 });
 
 export const AboutTheWork = meta.story({
-	args: { kind: "change", definition: definitionOf({ about: null }) },
+	args: { kind: "pull_request", definition: definitionOf({ about: null }) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("The work")).toBeVisible();
 	},
@@ -170,7 +157,7 @@ export const AboutTheWork = meta.story({
 
 export const LongContentInDarkMode = meta.story({
 	args: {
-		kind: "change",
+		kind: "pull_request",
 		definition: {
 			...definition,
 			criteria:
@@ -194,7 +181,7 @@ export const LongContentInDarkMode = meta.story({
  */
 export const CriteriaIsMarkdown = meta.story({
 	args: {
-		kind: "change",
+		kind: "pull_request",
 		definition: {
 			...definition,
 			script: null,
@@ -266,7 +253,7 @@ export const NarrowViewport = meta.story({
  */
 export const WithVisualAndGuide = meta.story({
 	args: {
-		kind: "change",
+		kind: "pull_request",
 		definition: {
 			...definition,
 			guidance: {
@@ -319,22 +306,5 @@ export const UnderASheetSection = meta.story({
 		await expect(
 			await canvas.findByRole("heading", { name: "The standard", level: 5 }),
 		).toBeVisible();
-	},
-});
-
-export const WorkflowPackage = meta.story({
-	args: { definition: { ...definition, script: null }, workflowPackage: handOffWorkflow },
-	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByText(/Issue handoff · Read the description → Check the issue link/u),
-		).toBeVisible();
-		await expect(canvas.queryByText("Built-in")).toBeNull();
-	},
-});
-
-export const WorkflowNotSupplied = meta.story({
-	args: { kind: "change", definition: { ...definition, script: null } },
-	play: async ({ canvas }) => {
-		await expect(canvas.queryByText("Standard")).toBeNull();
 	},
 });

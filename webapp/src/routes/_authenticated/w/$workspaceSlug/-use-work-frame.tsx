@@ -3,7 +3,12 @@ import type { ComponentType } from "react";
 
 import { periodFromSearch, periodSearch } from "@/areas/context/items/activity/activity-period";
 import type { WorkSearch } from "@/areas/context/items/activity/activity-search";
+import { RepositoryFilterContainer } from "@/areas/context/items/github/RepositoryFilterContainer";
+import { TeamFilterContainer } from "@/areas/context/items/github/TeamFilterContainer";
+import { GroupFilterContainer } from "@/areas/context/items/gitlab/GroupFilterContainer";
+import { ProjectFilterContainer } from "@/areas/context/items/gitlab/ProjectFilterContainer";
 import { useImportRefresh } from "@/areas/context/items/hooks/use-import-refresh";
+import type { ToolFilterProps } from "@/areas/context/items/tool-filter";
 import type { WorkFrameOf } from "@/areas/context/items/tool-work";
 import { toolKey } from "@/areas/context/items/work-address";
 import { toolFilters, toolSearch } from "@/areas/context/items/work-pages";
@@ -12,22 +17,17 @@ import type { WorkFilter } from "@/domain/integrations/contract/define-integrati
 import { useWorkspaceTools } from "@/domain/workspaces/workspace-tools";
 import { useSearchState } from "@/lib/search-params";
 
-import type { ToolFilterProps } from "./-facet-status";
 import { useImportingTools } from "./-use-importing-tools";
-import { WorkGroupFilter } from "./-WorkGroupFilter";
 import { WorkPersonFilter } from "./-WorkPersonFilter";
-import { WorkProjectFilter } from "./-WorkProjectFilter";
-import { WorkRepositoryFilter } from "./-WorkRepositoryFilter";
-import { WorkTeamFilter } from "./-WorkTeamFilter";
 
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
 
 /** Each filter of a tool reads and names its own noun. The tool says which of them it has. */
 const TOOL_FILTERS = {
-	repository: WorkRepositoryFilter,
-	team: WorkTeamFilter,
-	project: WorkProjectFilter,
-	group: WorkGroupFilter,
+	repository: RepositoryFilterContainer,
+	team: TeamFilterContainer,
+	project: ProjectFilterContainer,
+	group: GroupFilterContainer,
 } satisfies Record<WorkFilter, ComponentType<ToolFilterProps>>;
 
 const NOBODY: readonly string[] = [];

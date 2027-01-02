@@ -3,16 +3,25 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeAll, expect, it, vi } from "vitest";
 
-import { getMyEvaluationTraceQueryKey } from "@/api/@tanstack/react-query.gen";
-import type { Dispute, DisputeRequest, FollowedItemTrace } from "@/api/types.gen";
+import type {
+	Dispute,
+	DisputeRequest,
+	FollowedItemTrace,
+	LearningOutcome,
+	LinkedLearningEntry,
+	ProfileReviewDetail,
+} from "@/api/types.gen";
 import { ownItemTrace } from "@/mocks/fixtures/review-items";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
+import { openProfileReviewDetail } from "@/stories/profile-reviews-story-mock-data";
 import { deferred } from "@/test/async";
+import { cachedReadKey } from "@/test/cached-read-key";
 import {
 	loadRouteCode,
 	renderRouteAt,
+	renderRouteAtWithRouter,
 	ROUTE_RENDER_WAIT,
 	testQueryClient,
 } from "@/test/router-harness";
@@ -25,9 +34,8 @@ beforeAll(async () => loadRouteCode(path), ROUTE_RENDER_WAIT.timeout);
 const missing = () => HttpResponse.json({ status: 404 }, { status: 404 });
 
 /** The server of a review with one answer. It keeps what a reader says against it. */
-function reviewWithAnAnswer(
+function serveReview(
 	answers: () => Response | undefined | Promise<Response> = () => undefined,
-	client = testQueryClient(),
 	review?: FollowedItemTrace,
 ) {
 	const disputes: Dispute[] = [];
@@ -41,7 +49,7 @@ function reviewWithAnAnswer(
 		),
 		http.get("*/workspaces/acme/my-reviews/:review/runs/*", missing),
 		http.get("*/workspaces/acme/practice-profile/reviews/:review", missing),
-		http.get("*/workspaces/acme/practices/reviewed", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/learning/outcomes", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/practices/reviews/:review/answers", async () => {
 			const refused = await answers();
 			return (
@@ -73,7 +81,13 @@ function reviewWithAnAnswer(
 									recordedAt: "2026-12-01T10:00:00Z",
 									people: [],
 									evidence: [
-										{ kind: "LOCATION", partType: "comment", open: true, quote: "Fix this." },
+										{
+											kind: "LOCATION",
+											ofReviewedWork: true,
+											partType: "comment",
+											open: true,
+											quote: "Fix this.",
+										},
 									],
 									disputes,
 								},
@@ -107,6 +121,14 @@ function reviewWithAnAnswer(
 			return new HttpResponse(null, { status: 204 });
 		}),
 	);
+}
+
+function reviewWithAnAnswer(
+	answers?: Parameters<typeof serveReview>[0],
+	client = testQueryClient(),
+	review?: FollowedItemTrace,
+) {
+	serveReview(answers, review);
 	renderRouteAt(path, client);
 	return userEvent.setup();
 }
@@ -116,7 +138,7 @@ it("shows the answer with its quote, and a dispute until the reader takes it bac
 	await screen.findByText("Fix this.", {}, ROUTE_RENDER_WAIT);
 
 	await user.click(screen.getByRole("button", { name: "Dispute" }));
-	const form = within(screen.getByRole("form", { name: /^Dispute:/u }));
+	const form = within(await screen.findByRole("form", { name: /^Dispute:/u }));
 	await user.type(form.getByRole("textbox", { name: "Why?" }), "It names the line.");
 	await user.click(form.getByRole("button", { name: "Dispute" }));
 
@@ -205,8 +227,13 @@ it("reads the answers again when the review ends", async () => {
 	const before = answers.mock.calls.length;
 
 	act(() => {
-		client.setQueryData(
-			getMyEvaluationTraceQueryKey({ path: { workspaceSlug: "acme", reviewId: REVIEW } }),
+		client.setQueriesData(
+			{
+				queryKey: cachedReadKey("getMyEvaluationTrace", {
+					workspaceSlug: "acme",
+					reviewId: REVIEW,
+				}),
+			},
 			{
 				...running,
 				live: { ...running.live, status: "COMPLETE" },
@@ -215,4 +242,51 @@ it("reads the answers again when the review ends", async () => {
 		);
 	});
 	await waitFor(() => expect(answers).toHaveBeenCalledTimes(before + 1));
+});
+
+it("names the competency of a practice, and opens the practice in Learning", async () => {
+	serveReview();
+	const practice: LinkedLearningEntry = {
+		key: "migration-safety",
+		kind: "RESOURCE",
+		type: "PRACTICE",
+		name: "Migration safety",
+		summary: "A migration can be undone.",
+		state: "ACTIVE",
+		minutes: null,
+		source: "PAGE",
+	};
+	const outcome = {
+		key: "undo-a-migration",
+		name: "Undo a migration",
+		type: "LEARNING_OUTCOME",
+		summary: "Take a migration back without loss.",
+		icon: null,
+		color: null,
+		helpsWith: [],
+		helpedBy: [practice],
+	} satisfies LearningOutcome;
+	server.use(
+		http.get("*/workspaces/acme/practice-profile/reviews/:review", () =>
+			HttpResponse.json({
+				...openProfileReviewDetail,
+				review: { ...openProfileReviewDetail.review, id: REVIEW },
+			} satisfies ProfileReviewDetail),
+		),
+		http.get("*/workspaces/acme/learning/outcomes", () =>
+			HttpResponse.json([
+				// A learning outcome also lists the practice, and is no group.
+				outcome,
+				{ ...outcome, key: "safe-changes", name: "Safe changes", type: "COMPETENCY" },
+			] satisfies LearningOutcome[]),
+		),
+		http.get("*/workspaces/acme/learning/entries/migration-safety", missing),
+	);
+	const { router } = renderRouteAtWithRouter(path);
+	await screen.findByRole("rowheader", { name: "Safe changes" }, ROUTE_RENDER_WAIT);
+	expect(screen.queryByRole("rowheader", { name: "Undo a migration" })).toBeNull();
+
+	await userEvent.click(screen.getByRole("button", { name: "Migration safety" }));
+	await waitFor(() => expect(router.state.status).toBe("idle"), ROUTE_RENDER_WAIT);
+	expect(router.state.location.pathname).toBe("/w/acme/learning/resources/migration-safety");
 });

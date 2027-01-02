@@ -1,8 +1,12 @@
 import { CircleAlertIcon, InfoIcon, OctagonAlertIcon, TriangleAlertIcon } from "lucide-react";
 
-import type { Problem } from "@/api/types.gen";
+import type { Problem, ReviewCheck } from "@/api/types.gen";
 
-import type { StatusDefs } from "@/components/patterns/status/status-def";
+import {
+	definitionFor,
+	type StatusDef,
+	type StatusDefs,
+} from "@/components/patterns/status/status-def";
 
 export type Severity = Problem["severity"];
 
@@ -33,3 +37,11 @@ export const SEVERITY_DEFS: StatusDefs<Severity> = {
 		description: "A small gap. Fix it when it is cheap.",
 	},
 };
+
+// Severity describes the cost of Not met problems; it must not label Met checks.
+export function resultSeverity({
+	outcome,
+	severity,
+}: Pick<ReviewCheck, "outcome" | "severity">): StatusDef | undefined {
+	return outcome === "NOT_MET" && severity ? definitionFor(SEVERITY_DEFS, severity) : undefined;
+}

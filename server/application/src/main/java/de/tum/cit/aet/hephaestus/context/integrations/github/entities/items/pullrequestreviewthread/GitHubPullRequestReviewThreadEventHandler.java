@@ -5,13 +5,13 @@ import static de.tum.cit.aet.hephaestus.platform.telemetry.logging.LoggingUtils.
 import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.ProviderStateVersion;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.ProcessingContextFactory;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.GitHubPullRequestProcessor;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreviewthread.dto.GitHubPullRequestReviewThreadEventDTO;
-import de.tum.cit.aet.hephaestus.context.sync.ProviderStateVersion;
 import de.tum.cit.aet.hephaestus.context.sync.events.WorkEventHandling;
 import java.time.Instant;
 import org.slf4j.Logger;

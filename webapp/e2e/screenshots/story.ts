@@ -167,13 +167,11 @@ export const story = {
 			headline: "New behavior arrives without a test",
 		},
 	},
-	/** Alex's mentoring plan with Theo. The step is due on the Friday after `NOW`. */
+	/** Alex's program with Theo. The step is due on the Friday after `NOW`. */
 	plan: { name: "First release", nextStep: "Write the first test plan", due: "2026-10-23" },
 	goal: "Explain my changes so that a reviewer can check them alone",
 	/** Since when Slack refuses the connection of Orbit Labs. */
 	slackRefusedSince: daysAgo(1),
-	/** The practice whose update from the catalog waits for a decision. */
-	waitingUpdate: { slug: "describe-what-and-why", name: "Describe what changed and why" },
 } as const;
 
 /** The rest of the course. They have no work of their own in the lists, but count wherever people count. */
@@ -271,7 +269,8 @@ function withWorkspaceSlug<TPractice extends { name: string; group: { slug: stri
 const pullRequestPractices = (
 	[
 		{
-			...story.waitingUpdate,
+			slug: "describe-what-and-why",
+			name: "Describe what changed and why",
 			group: courseGroups.packaging,
 			active: true,
 			problem: "The description lists files, but gives no reason for the change.",

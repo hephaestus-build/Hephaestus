@@ -11,18 +11,18 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.signin.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.signin.jwt.RevocationAwareJwtDecoder;
 import de.tum.cit.aet.hephaestus.accounts.signin.jwt.TokenConstraints;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionRequest;
-import de.tum.cit.aet.hephaestus.context.commands.action.AgentActions;
-import de.tum.cit.aet.hephaestus.context.commands.action.RestoreScope;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionRequest;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.AgentActions;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.RestoreScope;
 import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemEventRecorded;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemEventService;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventInput;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.context.queries.ItemEventRecorded;
-import de.tum.cit.aet.hephaestus.context.queries.ItemEventService;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventStore;
@@ -460,7 +460,7 @@ class EvaluationIntegrationTest {
         UUID id = UUID.randomUUID();
         jdbc.sql("""
                 INSERT INTO item_event (id, workspace_id, item_id, name, item_version, recorded_at,
-                  found_by) VALUES (:id,:workspace,:item,'github.pull_request.evaluation','fixture-version',CAST(:recordedAt AS timestamptz),'WEBHOOK')
+                  found_by) VALUES (:id,:workspace,:item,'github.evaluation','fixture-version',CAST(:recordedAt AS timestamptz),'WEBHOOK')
                 """)
                 .param("id", id)
                 .param("workspace", workspace)
@@ -551,7 +551,7 @@ class EvaluationIntegrationTest {
                     var _ = events.record(new ItemEventInput(
                             workspace,
                             item,
-                            new ItemEventName("github.pull_request.evaluation"),
+                            EventType.of("github.evaluation"),
                             "fixture-version",
                             clock.instant(),
                             FoundBy.WEBHOOK,

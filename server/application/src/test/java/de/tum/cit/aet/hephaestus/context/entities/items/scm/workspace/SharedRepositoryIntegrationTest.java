@@ -157,8 +157,7 @@ class SharedRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var pinned = new Principal(id, first, provider, "github", "", "");
         var met = meetings.meet(
                 Tx.stopping(() -> choose(second), "INSERT INTO repository_connection"),
-                Tx.running(() ->
-                        asWriter(() -> observed.actionTarget(pinned, issueItem).isPresent())));
+                Tx.running(() -> asWriter(() -> observed.holdToAct(pinned, issueItem))));
         assertThat(met.secondWaited()).isTrue();
         assertThat(met.second()).isFalse();
         boolean valid = asWriter(() -> observed.holdForAction(pinned, issueItem));
@@ -220,6 +219,19 @@ class SharedRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(connectionOf(issueItem)).isEqualTo(first);
         assertThat(number("SELECT count(*) FROM repository_connection WHERE workspace_id=?", id))
                 .isZero();
+    }
+
+    @Test
+    void aPausedConnectionKeepsItsRepositoryFromTheOtherConnection() {
+        jdbc.update("UPDATE connection SET paused_at=now() WHERE id=?", first);
+
+        assertThat(connectionOf(repositoryItem)).isEqualTo(first);
+        assertThat(connectionOf(issueItem)).isEqualTo(first);
+
+        assertThat(choose(second))
+                .as("an admin moves the repository on purpose")
+                .isEqualTo(shared(second, true));
+        assertThat(connectionOf(issueItem)).isEqualTo(second);
     }
 
     @Test

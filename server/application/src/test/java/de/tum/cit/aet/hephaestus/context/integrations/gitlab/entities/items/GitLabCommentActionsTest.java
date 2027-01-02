@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionDispatcher;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionHandler;
@@ -13,9 +14,11 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.UnconfirmedAction;
+import de.tum.cit.aet.hephaestus.context.entities.items.conformance.ActionsContract;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabCalls;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabNotes;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabNotes.Author;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabNotes.Award;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabNotes.Discussion;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabNotes.Note;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabWorkRequests;
@@ -33,7 +36,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 
 @Tag("unit")
-class GitLabCommentActionsTest implements Requests.Transport {
+class GitLabCommentActionsTest implements Requests.Transport, ActionsContract {
     private final GitLabSelection subjects = mock();
     private final List<GitLabNotes.Position> positions = new ArrayList<>();
     private boolean moved;
@@ -43,25 +46,39 @@ class GitLabCommentActionsTest implements Requests.Transport {
     private final ActionDispatcher dispatcher =
             new ActionDispatcher(new GitLabActions(subjects).actions(), key -> Optional.ofNullable(receipts.get(key)));
     private final Requests.ConnectionClient client =
-            new Requests.ConnectionClient(new Requests.Receiver(1, 2), this, new GitLabIntegration().reads());
+            new Requests.ConnectionClient(new Requests.Receiver(1, 2), this, GitLabWorkRequests.READS);
     private final Integration.State current =
             new Integration.State(new ProviderVersion("head"), "readers", "review:7", "open");
     private final ActionInput.Address thread = new ActionInput.Address("4", Optional.of("7"));
     private final List<Note> messages =
             new ArrayList<>(List.of(new Note(7, new Author(11, false), "Why?", false, false, 44, Instant.EPOCH)));
+    /** The thread that a comment on a line starts. */
+    private final List<Note> pinned = new ArrayList<>();
+
+    private final List<Award> awards = new ArrayList<>();
     private final GitLabCalls.Access gitlab = mock(GitLabCalls.Access.class, call -> {
         if (call.getMethod().getName().equals("read")) {
-            assertThat(call.getArgument(2, String.class))
-                    .isEqualTo("/projects/33/merge_requests/12/discussions?per_page=100&page={page}");
-            return ResponseEntity.ok(new Discussion[] {new Discussion("7", messages)});
+            String read = call.getArgument(2, String.class);
+            if (read.equals("/projects/33/merge_requests/12/notes/7/award_emoji?per_page=100&page={page}"))
+                return ResponseEntity.ok(awards.toArray(Award[]::new));
+            assertThat(read).isEqualTo("/projects/33/merge_requests/12/discussions?per_page=100&page={page}");
+            return ResponseEntity.ok(new Discussion[] {new Discussion("7", messages), new Discussion("8", pinned)});
         }
         if (!call.getMethod().getName().equals("send")) throw new AssertionError(call.getMethod());
         call.getArgument(1, ProviderWriteGuard.class).requireAllowed(call.getArgument(2, String.class));
         var method = call.getArgument(3, HttpMethod.class);
-        writes.add(method + " " + call.getArgument(6, String.class));
+        String path = call.getArgument(6, String.class);
+        writes.add(method + " " + path);
+        boolean reacting = path.contains("/award_emoji");
+        var discussion = path.contains("/discussions/8/") ? pinned : messages;
         if (HttpMethod.DELETE.equals(method)) {
-            messages.removeLast();
+            (reacting ? awards : discussion).removeLast();
             return ResponseEntity.noContent().build();
+        }
+        if (reacting) {
+            String emoji = (String) call.getArgument(4, Map.class).get("name");
+            awards.add(new Award(21, emoji, new Author(5, true)));
+            return ResponseEntity.ok(awards.getLast());
         }
         if (call.getArgument(4, Map.class).get("resolved") instanceof Boolean resolved) {
             var first = messages.getFirst();
@@ -70,12 +87,13 @@ class GitLabCommentActionsTest implements Requests.Transport {
         }
         String text = (String) call.getArgument(4, Map.class).get("body");
         var result = new Note(8, new Author(5, true), text, false, false, 44, Instant.EPOCH);
-        if (HttpMethod.PUT.equals(method)) messages.removeLast();
-        messages.add(result);
+        if (HttpMethod.PUT.equals(method)) discussion.removeLast();
         if (call.getArgument(4, Map.class).get("position") instanceof GitLabNotes.Position position) {
             positions.add(position);
+            pinned.add(result);
             return ResponseEntity.ok(new Discussion("8", List.of(result)));
         }
+        discussion.add(result);
         return ResponseEntity.ok(result);
     });
 
@@ -135,8 +153,37 @@ class GitLabCommentActionsTest implements Requests.Transport {
                         Instant.EPOCH,
                         null,
                         null,
+                        List.of(),
                         null,
                         "base")));
+    }
+
+    @Override
+    public IntegrationKind kind() {
+        return IntegrationKind.GITLAB;
+    }
+
+    @Override
+    public Ground ground() {
+        messages.set(0, started(5, false, 5L));
+        return new Ground(
+                client,
+                new GitLabActions(subjects).actions(),
+                "head",
+                new ActionInput.Address("4", Optional.empty()),
+                "limit.ts#L1",
+                thread,
+                new ActionHandler.Location("note:7", "7"),
+                Optional.empty());
+    }
+
+    @Override
+    public List<String> shown() {
+        var shown = new ArrayList<String>();
+        for (var notes : List.of(messages, pinned))
+            for (var note : notes) if (note.by("5")) shown.add(note.body() + " resolved " + note.resolved());
+        for (var award : awards) shown.add(award.name());
+        return shown;
     }
 
     private UnconfirmedAction<?> action(String name, String key, ActionInput input) {
@@ -192,7 +239,17 @@ class GitLabCommentActionsTest implements Requests.Transport {
     private static Note started(long author, boolean resolved, Long by) {
         var resolver = resolved ? new Author(by, true) : null;
         return new Note(
-                7, new Author(author, true), "Finding", false, false, 44, Instant.EPOCH, true, resolved, resolver);
+                7,
+                new Author(author, true),
+                "Finding",
+                false,
+                false,
+                44,
+                Instant.EPOCH,
+                true,
+                resolved,
+                resolver,
+                null);
     }
 
     @Test

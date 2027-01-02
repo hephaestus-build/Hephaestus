@@ -14,10 +14,12 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionVers
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Declared;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Help;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Kind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartReads;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Words;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.notebook.NotebookProvider;
 import java.util.Map;
 import java.util.Optional;
@@ -65,17 +67,17 @@ class ConnectionReadersTest {
     @ValueSource(strings = {"SHARED", "REVIEW"})
     void anUnlinkedGuestReadsOnlyOrdinaryPartsOfTheSelectedItemAtThatVersion(String purpose) {
         var provider = spy(new NotebookProvider(Map.of()));
-        var note = Address.item("note", "1").at("v1");
+        var note = Address.item("notebook.note", "1").at("v1");
         var thread = note.part(PartType.COMMENT, "question");
         var body = note.part(PartType.TEXT, "text");
         var internal = note.part(PartType.COMMENT, "internal");
-        var other = Address.item("note", "2").at("v1").part(PartType.TEXT, "text");
+        var other = Address.item("notebook.note", "2").at("v1").part(PartType.TEXT, "text");
         doReturn(Map.of(
-                        "note",
+                        "notebook.note",
                         new Kind(
                                 "document",
-                                "Read the note.",
-                                "Filter by ID.",
+                                new Words("note", "notes"),
+                                new Help("Read the note.", "Filter by ID."),
                                 Map.of(
                                         PartType.TEXT,
                                         Declared.text("Read the text."),
@@ -92,7 +94,7 @@ class ConnectionReadersTest {
                 .thenReturn(new Reader(1, 2, 0, "origin", new ConnectionVersion(1, 1), Set.of("author")));
         var origin = new PartReads<>(provider.integration(), grants, purpose, mock());
         if (purpose.equals("REVIEW"))
-            assertThat(origin.reviewDestination("note", "1", "v1")).isEqualTo(note);
+            assertThat(origin.reviewDestination("notebook.note", "1", "v1")).isEqualTo(note);
         var audience = ConnectionReaders.sharing(origin, thread, mock(ItemReaders.class));
         var reader = new PartReads<>(provider.integration(), grants, purpose, mock(), Optional.of(audience));
         var comments = note.now().parts(PartType.COMMENT);

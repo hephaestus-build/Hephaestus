@@ -7,7 +7,7 @@ export interface InstanceNavigationProps {
 	/** The workspace that the reader came from, which the pages keep. */
 	workspaceSlug?: string;
 	organization?: boolean;
-	/** An instance admin without this role has the audit log among the pages of the instance. */
+	/** An instance admin without this role has the change log among the pages of the instance. */
 	isOrganizationAdmin: boolean;
 }
 

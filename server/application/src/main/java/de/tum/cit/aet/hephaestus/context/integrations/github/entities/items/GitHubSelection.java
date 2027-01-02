@@ -1,9 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess;
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess.Feature;
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess.Source;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.AccessRule;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
@@ -17,12 +14,17 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Recei
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryKey;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.context.evidence.capture.CapturedReferences;
 import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitChanges;
+import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitMergeHistory;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -48,32 +50,18 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
+class GitHubSelection implements AccessRule<GitHubScope> {
     private final RepositoryReadAccess access;
     private final JdbcClient jdbc;
+    private final GitMergeHistory history;
     private final PullRequestRepository pulls;
 
-    record Scope(long workspaceId, long connectionId, boolean system, Map<Source, Set<Feature>> features)
-            implements AccessRule.AccessParameters {
-        SqlArrayValue repositories(Feature feature) {
-            return new SqlArrayValue(
-                    "bigint",
-                    features.entrySet().stream()
-                            .filter(entry -> entry.getKey().connectionId() == connectionId
-                                    && entry.getValue().contains(feature)
-                                    && (feature != Feature.FILES
-                                            || entry.getValue().contains(Feature.CHANGES)))
-                            .map(entry -> entry.getKey().repositoryId())
-                            .toArray());
-        }
-    }
-
     @Override
-    public Scope decide(Reader reader, Request request) {
+    public GitHubScope decide(Reader reader, Request request) {
         boolean system = reader.accountId() == 0;
         if (system && !Set.of("WORK", "SHARED", "REVIEW").contains(request.purpose()))
             throw new SecurityException("No GitHub reader");
-        return new Scope(
+        return new GitHubScope(
                 reader.workspaceId(),
                 reader.connectionId(),
                 system,
@@ -98,11 +86,31 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
             @Nullable Instant createdAt,
             @Nullable Instant closedAt,
             @Nullable Instant mergedAt,
-            @Nullable Boolean mergedByAuthor,
+            List<ItemContent.Person> others,
+            @Nullable Boolean draft,
             @Nullable String base) {
         /** The item in the version of its fields. The head commit is the version of the item. */
         Address address() {
             return Address.item(kind, id).at(updated);
+        }
+
+        /** Null if the work did not merge, or if one of the two people is not known. */
+        @Nullable
+        Boolean mergedByAuthor() {
+            if (writers.isEmpty()) return null;
+            return others.stream()
+                    .filter(person -> person.role().equals(ItemContent.Person.MERGED_BY))
+                    .findFirst()
+                    .map(person -> writers.contains(person.identity()))
+                    .orElse(null);
+        }
+
+        /** The author and each person who did something to the work. A person who is not known is absent. */
+        List<ItemContent.Person> people() {
+            var people = new ArrayList<ItemContent.Person>();
+            for (var author : writers) people.add(new ItemContent.Person(ItemContent.Person.AUTHOR, author, null));
+            people.addAll(others);
+            return people;
         }
 
         GitChanges.Change change() {
@@ -122,12 +130,49 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                    OR (i.kind='github.pull_request' AND r.id=ANY(?)))
             """;
 
-    private JdbcClient.StatementSpec visible(ItemAccess<Scope> grant, boolean files, String filter) {
-        return bind(jdbc.sql(VISIBLE + filter), grant, files);
+    /**
+     * Who did something to the work of row {@code s}, each as role and number. A reviewer submitted a review, and an
+     * approver stands by an approval: no later decision of the same person replaced it and nobody dismissed it.
+     */
+    private static final String PEOPLE = """
+            ARRAY(SELECT done.role || ':' || person.native_number
+                FROM (
+                    SELECT 'merged_by' AS role,merged_by_id AS user_id FROM github.pull_request
+                    WHERE id=s.row_id AND merged_at IS NOT NULL
+                    UNION SELECT 'closed_by',closed_by_id FROM github.pull_request
+                    WHERE id=s.row_id AND state='CLOSED' AND closed_at IS NOT NULL
+                    UNION SELECT 'closed_by',closed_by_id FROM github.issue
+                    WHERE id=s.row_id AND state='CLOSED' AND closed_at IS NOT NULL
+                    UNION SELECT 'assignee',user_id FROM github.pull_request_assignee WHERE pull_request_id=s.row_id
+                    UNION SELECT 'assignee',user_id FROM github.issue_assignee WHERE issue_id=s.row_id
+                    UNION SELECT 'requested_reviewer',user_id FROM github.requested_reviewer
+                    WHERE pull_request_id=s.row_id
+                    UNION SELECT 'reviewer',v.author_id FROM github.review v
+                    JOIN github.pull_request pull ON pull.id=v.pull_request_id
+                    WHERE v.pull_request_id=s.row_id AND v.submitted_at IS NOT NULL AND v.state<>'PENDING'
+                      AND NOT v.authored_text_erased AND v.author_id IS DISTINCT FROM pull.author_id
+                    UNION SELECT 'approver',decision.author_id FROM (
+                        SELECT DISTINCT ON (author_id) author_id,state FROM github.review
+                        WHERE pull_request_id=s.row_id AND NOT is_dismissed AND NOT authored_text_erased
+                          AND state IN ('APPROVED','CHANGES_REQUESTED')
+                        ORDER BY author_id,submitted_at DESC NULLS FIRST,id DESC
+                    ) decision WHERE decision.state='APPROVED'
+                ) done
+                JOIN public.provider_user person ON person.id=done.user_id AND person.server_id=s.server_id
+                    AND NOT public.person_identity_erased(person.server_id,person.provider_user_key,'')
+                ORDER BY done.role,person.native_number) AS people
+            """;
+
+    private static String withPeople(String subjects) {
+        return "SELECT s.*," + PEOPLE + " FROM (" + subjects + ") s";
+    }
+
+    private JdbcClient.StatementSpec visible(ItemAccess<GitHubScope> grant, boolean files, String filter) {
+        return bind(jdbc.sql(withPeople(VISIBLE + filter)), grant, files);
     }
 
     private static JdbcClient.StatementSpec bind(
-            JdbcClient.StatementSpec query, ItemAccess<Scope> grant, boolean files) {
+            JdbcClient.StatementSpec query, ItemAccess<GitHubScope> grant, boolean files) {
         var scope = grant.parameters();
         return permitted(query.params(scope.workspaceId(), scope.connectionId()), grant)
                 .params(
@@ -136,7 +181,7 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                         scope.repositories(files ? Feature.FILES : Feature.CHANGES));
     }
 
-    private static JdbcClient.StatementSpec permitted(JdbcClient.StatementSpec query, ItemAccess<Scope> grant) {
+    static JdbcClient.StatementSpec permitted(JdbcClient.StatementSpec query, ItemAccess<GitHubScope> grant) {
         return query.params(
                 grant.permitted().isEmpty(),
                 new SqlArrayValue(
@@ -146,12 +191,46 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                                 .toArray()));
     }
 
+    // A later read can supply the draft flag, or the people of the work, without changing the provider's timestamp.
+    private static String fieldsVersion(ResultSet row) throws SQLException {
+        var version =
+                new StringBuilder(row.getTimestamp("updated_at").toInstant().toString());
+        if (ItemKind.GITHUB_PULL_REQUEST.equals(row.getString("kind")))
+            version.append('/').append(Objects.toString(row.getObject("draft", Boolean.class), "?"));
+        var people = people(row);
+        if (people.length > 0) {
+            var digest = new CanonicalDigest();
+            for (var person : people) digest.add(person);
+            version.append('/').append(digest.hex());
+        }
+        return version.toString();
+    }
+
+    private static String[] people(ResultSet row) throws SQLException {
+        return (String[]) row.getArray("people").getArray();
+    }
+
+    private static List<ItemContent.Person> others(ResultSet row) throws SQLException {
+        var others = new ArrayList<ItemContent.Person>();
+        for (var person : people(row)) {
+            int end = person.indexOf(':');
+            var identity = new PersonIdentity(row.getLong("server_id"), person.substring(end + 1), null);
+            others.add(new ItemContent.Person(person.substring(0, end), identity, null));
+        }
+        return others;
+    }
+
+    private static @Nullable PersonIdentity person(ResultSet row, String name) throws SQLException {
+        var id = row.getString(name);
+        return id == null ? null : new PersonIdentity(row.getLong("server_id"), id, null);
+    }
+
     private static @Nullable Instant instant(ResultSet row, String name) throws SQLException {
         var time = row.getTimestamp(name);
         return time == null ? null : time.toInstant();
     }
 
-    private static List<Work> rows(Scope scope, JdbcClient.StatementSpec query) {
+    private static List<Work> rows(GitHubScope scope, JdbcClient.StatementSpec query) {
         return rows(new Receiver(scope.workspaceId(), scope.connectionId()), query);
     }
 
@@ -166,7 +245,7 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
     private static List<Work> rows(Receiver receiver, JdbcClient.StatementSpec query) {
         return query.query((row, index) -> {
                     String updated = row.getTimestamp("updated_at").toInstant().toString();
-                    String author = row.getString("author");
+                    var author = person(row, "author");
                     return new Work(
                             receiver,
                             row.getString("id"),
@@ -177,23 +256,22 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                             row.getLong("row_id"),
                             row.getLong("repository_id"),
                             Objects.requireNonNullElse(row.getString("head_sha"), updated),
-                            updated,
+                            fieldsVersion(row),
                             row.getString("title"),
                             Objects.requireNonNullElse(row.getString("body"), ""),
-                            author == null
-                                    ? Set.of()
-                                    : Set.of(new PersonIdentity(row.getLong("server_id"), author, null)),
+                            author == null ? Set.of() : Set.of(author),
                             row.getString("state"),
                             instant(row, "created_at"),
                             instant(row, "closed_at"),
                             instant(row, "merged_at"),
-                            row.getObject("merged_by_author", Boolean.class),
+                            others(row),
+                            row.getObject("draft", Boolean.class),
                             row.getString("base_sha"));
                 })
                 .list();
     }
 
-    public Optional<Work> one(ItemAccess<Scope> access, String id, boolean files) {
+    public Optional<Work> one(ItemAccess<GitHubScope> access, String id, boolean files) {
         if (!id.matches("[1-9][0-9]{0,18}")) return Optional.empty();
         return rows(
                         access.parameters(),
@@ -202,21 +280,105 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                 .findFirst();
     }
 
-    public List<Work> list(ItemAccess<Scope> access, int offset, int limit) {
+    public List<Work> list(ItemAccess<GitHubScope> access, int offset, int limit) {
         return rows(
                 access.parameters(),
                 visible(access, false, " ORDER BY i.id LIMIT ? OFFSET ?").params(limit, offset));
     }
 
-    public long count(ItemAccess<Scope> access) {
+    /** The item of a repository, with its row and its name. */
+    record Root(String id, long repositoryId, String name) {}
+
+    private static final String ROOT = """
+            SELECT r.id,r.name_with_owner
+            FROM item root JOIN item_connection c ON c.workspace_id=root.workspace_id AND c.item_id=root.id
+                AND c.parent_item_id IS NULL
+            JOIN active_connection active ON active.workspace_id=c.workspace_id
+                AND active.connection_id=c.connection_id AND active.server_id=root.server_id AND active.kind='GITHUB'
+            JOIN github.repository r ON r.server_id=root.server_id AND r.native_id=root.native_number
+            JOIN github.connected_repository selected ON selected.workspace_id=c.workspace_id
+                AND selected.connection_id=c.connection_id AND selected.server_id=r.server_id
+                AND selected.native_id=r.native_id AND selected.name_with_owner=r.name_with_owner
+            WHERE root.workspace_id=? AND c.connection_id=? AND root.kind='github.repository'
+                AND root.removed_at IS NULL
+                AND (? OR root.id=ANY(?))
+                AND (? OR r.id=ANY(?) OR r.id=ANY(?))
+                AND CAST(root.id AS text)=?
+            """;
+
+    /** The repository itself, for a reader of its issues or of its pull requests. */
+    public Optional<Root> root(ItemAccess<GitHubScope> grant, String id) {
+        if (!id.matches("[1-9][0-9]{0,18}")) return Optional.empty();
+        return bind(jdbc.sql(ROOT), grant, false)
+                .param(id)
+                .query((row, index) -> new Root(id, row.getLong(1), row.getString(2)))
+                .list()
+                .stream()
+                .findFirst();
+    }
+
+    /** There is no proof of a whole 90-day history. Silence proves neither a sole author nor a lack of issues. */
+    public Map<String, String> repositoryFacts(ItemAccess<GitHubScope> grant, long rootItemId, Set<Feature> allowed) {
+        boolean issues = allowed.contains(Feature.ISSUES);
+        boolean pullsAllowed = allowed.contains(Feature.CHANGES);
+        if (!issues && !pullsAllowed) return Map.of();
+        var query = jdbc.sql("""
+                WITH recent AS (
+                """ + VISIBLE + """
+                    AND c.parent_item_id=?
+                    AND ((? AND i.kind='github.issue') OR (? AND i.kind='github.pull_request'))
+                    AND w.created_at BETWEEN CURRENT_TIMESTAMP - INTERVAL '90 days' AND CURRENT_TIMESTAMP
+                )
+                SELECT bool_or(v.kind='github.issue') AS has_issue,
+                       count(DISTINCT link.account_id) >= 2 AS several_authors
+                FROM recent v
+                LEFT JOIN public.standing_link_view link ON v.kind='github.pull_request' AND v.author_type='USER'
+                    AND link.server_id=v.server_id AND link.provider_team_id=''
+                    AND link.provider_user_key=v.author_key
+                """);
+        var fields = bind(query, grant, false)
+                .params(rootItemId, issues, pullsAllowed)
+                .query((row, index) -> {
+                    var recent = new HashMap<String, String>();
+                    if (row.getBoolean("has_issue")) recent.put("recentIssue", "true");
+                    if (row.getBoolean("several_authors")) recent.put("severalChangeAuthors", "true");
+                    return recent;
+                })
+                .single();
+        if (!pullsAllowed || !allowed.contains(Feature.FILES)) return Map.copyOf(fields);
+        var merged = jdbc.sql("""
+                WITH visible AS (
+                """ + VISIBLE + """
+                    AND c.parent_item_id=? AND i.kind='github.pull_request'
+                    AND w.merged_at IS NOT NULL AND w.base_sha IS NOT NULL AND w.head_sha IS NOT NULL
+                )
+                SELECT v.repository_id,v.base_sha,v.head_sha,p.merge_commit_sha
+                FROM visible v JOIN github.pull_request p ON p.id=v.row_id AND p.server_id=v.server_id
+                WHERE p.merge_commit_sha IS NOT NULL
+                ORDER BY v.merged_at DESC, v.id DESC
+                """);
+        var counts = bind(merged, grant, true).param(rootItemId).query(row -> {
+            return history.counts(() -> row.next()
+                    ? new GitMergeHistory.Merge(
+                            new RepositoryKey(grant.parameters().workspaceId(), row.getLong("repository_id")),
+                            row.getString("base_sha"),
+                            row.getString("head_sha"),
+                            row.getString("merge_commit_sha"),
+                            null)
+                    : null);
+        });
+        fields.putAll(counts);
+        return Map.copyOf(fields);
+    }
+
+    public long count(ItemAccess<GitHubScope> access) {
         return bind(jdbc.sql("SELECT count(*) FROM (" + VISIBLE + ") permitted"), access, false)
                 .query(Long.class)
                 .single();
     }
 
-    public List<Located> find(List<ItemAccess<Scope>> access, Find find) {
+    public List<Located> find(List<ItemAccess<GitHubScope>> access, Find find) {
         if (access.isEmpty()) return List.of();
-        if (ItemKind.GITHUB_PULL_REQUEST_REVIEW.equals(find.kind())) return findReviews(access, find);
         String matching = VISIBLE + """
                 AND i.kind=? AND (
                     i.id IN (SELECT * FROM public.matching_items(?,?,?))
@@ -227,11 +389,12 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                 WITH permitted AS (
                 """ + copies + """
                 )
-                SELECT DISTINCT ON (id) id,kind,connection_id,updated_at
+                """ + withPeople("""
+                SELECT DISTINCT ON (id) id,kind,connection_id,updated_at,draft,row_id,server_id
                 FROM permitted
                 ORDER BY id,acting DESC NULLS LAST,connection_id
                 LIMIT ? OFFSET ?
-                """);
+                """) + " ORDER BY s.id");
         String terms = find.filter().strip();
         for (var grant : access) {
             var scope = grant.parameters();
@@ -240,8 +403,7 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
         return query.params(find.page().limit() + 1, find.page().offset())
                 .query((row, index) -> new Located(
                         row.getLong("connection_id"),
-                        Address.item(row.getString("kind"), row.getString("id"))
-                                .at(row.getTimestamp("updated_at").toInstant().toString())))
+                        Address.item(row.getString("kind"), row.getString("id")).at(fieldsVersion(row))))
                 .list();
     }
 
@@ -318,9 +480,27 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
         return new PartList(jobs, incomplete ? Optional.of(Gap.INCOMPLETE) : Optional.empty()).with(together);
     }
 
+    /**
+     * The submitted reviews of a pull request. GitHub keeps a submitted review, so the list is complete when
+     * Hephaestus has read all reviews once and shows each of them.
+     */
     public PartList reviews(Work work) {
+        var receiver = work.receiver();
+        // Count before the list is read: a review that arrives between the two reads only adds to the list.
+        var submitted = jdbc.sql("""
+                SELECT (SELECT count(*) FROM github.review v
+                        WHERE v.pull_request_id=p.id AND v.server_id=p.server_id
+                          AND v.submitted_at IS NOT NULL AND v.state<>'PENDING')
+                FROM github.pull_request p
+                JOIN active_connection active ON active.server_id=p.server_id AND active.kind='GITHUB'
+                WHERE active.workspace_id=? AND active.connection_id=? AND p.id=? AND p.head_sha=?
+                  AND p.reviews_read_whole_at IS NOT NULL
+                """)
+                .params(receiver.workspaceId(), receiver.connectionId(), work.row(), work.version())
+                .query(Long.class)
+                .optional();
         var reviews = jdbc.sql("""
-                 SELECT p.number, v.native_id AS member, v.state, v.is_dismissed AS dismissed, v.submitted_at,
+                 SELECT p.number, v.native_id AS part_key, v.state, v.is_dismissed AS dismissed, v.submitted_at,
                         v.body,v.commit_id AS sha,p.reviewers_observed_at AS observed_at,
                         a.server_id,a.native_number,a.type,a.id=p.author_id AS by_author
                  FROM github.pull_request p JOIN github.review v ON v.pull_request_id=p.id
@@ -333,16 +513,24 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                     AND NOT public.person_identity_erased(a.server_id,a.provider_user_key,'')
                  ORDER BY v.submitted_at, v.native_id LIMIT 501
                  """)
-                .params(work.receiver().workspaceId(), work.receiver().connectionId(), work.row(), work.version())
+                .params(receiver.workspaceId(), receiver.connectionId(), work.row(), work.version())
                 .query((row, index) -> {
                     if (index < 500)
-                        CapturedReferences.include(DiscussionEntries.Kind.REVIEW_DECISION, row.getLong("member"));
+                        CapturedReferences.include(DiscussionEntries.Kind.REVIEW_DECISION, row.getLong("part_key"));
                     return decision(row);
                 })
                 .list();
-        // A current snapshot cannot prove that no earlier decision was withdrawn or deleted.
-        return new PartList(reviews.stream().limit(500).toList(), Optional.of(Gap.INCOMPLETE))
-                .digested(Address.item(work.kind(), work.id()));
+        var listed = reviews.stream().limit(500).toList();
+        var item = Address.item(work.kind(), work.id());
+        if (submitted.isEmpty())
+            return PartList.lacking(listed, "reviews from before Hephaestus read this pull request whole")
+                    .digested(item);
+        if (reviews.size() > 500)
+            return PartList.lacking(listed, "reviews after the first 500").digested(item);
+        if (submitted.get() > listed.size())
+            return PartList.lacking(listed, "reviews whose writer is erased or not known")
+                    .digested(item);
+        return new PartList(listed, Optional.empty()).digested(item);
     }
 
     /** One submitted review: its words, and its decision as fields. */
@@ -357,7 +545,7 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
         var submitted = instant(row, "submitted_at");
         put(fields, "observedAt", instant(row, "observed_at"));
         put(fields, "commit", row.getString("sha"));
-        var key = row.getString("member");
+        var key = row.getString("part_key");
         var part = new ItemContent.Part(
                         PartType.REVIEW,
                         key,
@@ -368,134 +556,11 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
         return part.by(author, null, submitted);
     }
 
-    record Submission(
-            long connection,
-            long repositoryId,
-            String repository,
-            int number,
-            String item,
-            String parent,
-            @Nullable String commit,
-            ItemContent.Part review) {
-        /** The submitted review as the only part of its type, with a version of its own. */
-        PartList decision() {
-            CapturedReferences.include(DiscussionEntries.Kind.REVIEW_DECISION, Long.parseLong(review.partKey()));
-            return new PartList(List.of(review), Optional.empty())
-                    .digested(Address.item(ItemKind.GITHUB_PULL_REQUEST_REVIEW, item));
-        }
-
-        Address address() {
-            return Address.item(ItemKind.GITHUB_PULL_REQUEST_REVIEW, item)
-                    .at(decision().parts().getFirst().version());
-        }
-
-        /** The decision as the fields of the item. Its words are the part {@code text}. */
-        ItemContent content() {
-            var by = review.by();
-            var fields = new HashMap<>(review.fields());
-            if (by != null && by.time() != null)
-                fields.put("submittedAt", by.time().toString());
-            return new ItemContent(
-                    item,
-                    address().version().orElseThrow(),
-                    fields,
-                    by == null
-                            ? List.of()
-                            : List.of(new ItemContent.Person(ItemContent.Person.AUTHOR, by.writer(), by.name())),
-                    Map.of());
-        }
-
-        ItemContent.Part text() {
-            var text = new ItemContent.Part(
-                    PartType.TEXT,
-                    "text",
-                    address().version().orElseThrow(),
-                    ItemContent.Format.TEXT,
-                    review.content());
-            var by = review.by();
-            return by == null ? text : text.by(by.writer(), by.name(), by.time());
-        }
-    }
-
-    // The grant names the submission. Its pull request and repository must still belong to this same connection.
-    private static final String SUBMITTED = """
-            SELECT i.id,c.connection_id,p.acting,
-                   p.id AS parent,p.repository_id,p.name_with_owner,p.number,v.native_id AS member,v.state,v.is_dismissed AS dismissed,
-                   v.submitted_at,v.body,v.commit_id AS sha,v.updated_at AS observed_at,
-                   a.server_id,a.native_number,a.type,a.native_number=p.author AS by_author
-            FROM (
-            """ + GitHubSubjects.SUBJECTS + """
-            ) p JOIN item_connection c ON c.workspace_id=p.workspace_id AND c.connection_id=p.connection_id
-                 AND c.parent_item_id=p.id
-            JOIN item i ON i.workspace_id=c.workspace_id AND i.id=c.item_id
-                 AND i.server_id=p.server_id AND i.kind='github.pull_request_review' AND i.removed_at IS NULL
-            JOIN github.review v ON v.server_id=i.server_id AND v.pull_request_id=p.row_id
-                 AND v.native_id=i.native_number
-            JOIN public.provider_user a ON a.id=v.author_id AND a.server_id=v.server_id
-            WHERE i.workspace_id=? AND p.kind='github.pull_request'
-              AND v.submitted_at IS NOT NULL AND v.state<>'PENDING' AND NOT v.authored_text_erased
-              AND NOT public.person_identity_erased(a.server_id,a.provider_user_key,'')
-              AND (? OR i.id=ANY(?)) AND (? OR p.repository_id=ANY(?))
-            """;
-
-    private static JdbcClient.StatementSpec submitted(JdbcClient.StatementSpec query, ItemAccess<Scope> grant) {
-        var scope = grant.parameters();
-        return permitted(query.params(scope.workspaceId(), scope.connectionId(), scope.workspaceId()), grant)
-                .params(scope.system(), scope.repositories(Feature.FILES));
-    }
-
-    private static Submission submission(ResultSet row, int index) throws SQLException {
-        return new Submission(
-                row.getLong("connection_id"),
-                row.getLong("repository_id"),
-                row.getString("name_with_owner"),
-                row.getInt("number"),
-                row.getString("id"),
-                row.getString("parent"),
-                row.getString("sha"),
-                decision(row));
-    }
-
-    public Optional<Submission> submission(ItemAccess<Scope> grant, String item) {
-        if (!item.matches("[1-9][0-9]{0,18}")) return Optional.empty();
-        return submitted(jdbc.sql(SUBMITTED + " AND CAST(i.id AS text)=?"), grant)
-                .param(item)
-                .query(GitHubSelection::submission)
-                .optional();
-    }
-
-    public Optional<Submission> submissionAt(ItemAccess<Scope> grant, String repository, int number, String nativeId) {
-        return submitted(jdbc.sql(SUBMITTED + """
-                AND lower(p.name_with_owner)=lower(?) AND p.number=? AND CAST(v.native_id AS text)=?
-                """), grant)
-                .params(repository, number, nativeId)
-                .query(GitHubSelection::submission)
-                .optional();
-    }
-
-    private List<Located> findReviews(List<ItemAccess<Scope>> access, Find find) {
-        String matching = SUBMITTED + """
-                AND strpos(lower(p.name_with_owner || '#' || p.number || ' ' || v.state || ' ' ||
-                                 coalesce(v.body,'')),lower(?))>0
-                """;
-        String copies = String.join(" UNION ALL ", Collections.nCopies(access.size(), matching));
-        var query = jdbc.sql("SELECT DISTINCT ON (id) * FROM (" + copies
-                + ") permitted ORDER BY id,acting DESC NULLS LAST,connection_id LIMIT ? OFFSET ?");
-        for (var grant : access) submitted(query, grant).param(find.filter().strip());
-        return query
-                .params(find.page().limit() + 1, find.page().offset())
-                .query(GitHubSelection::submission)
-                .list()
-                .stream()
-                .map(review -> new Located(review.connection(), review.address()))
-                .toList();
-    }
-
     record Times(@Nullable Instant createdAt, @Nullable Instant resolvedAt) {}
 
     public Map<String, Times> times(Work work) {
         var query = ItemKind.GITHUB_PULL_REQUEST.equals(work.kind()) ? jdbc.sql("""
-                SELECT 'issue:' || c.native_id AS member,c.created_at,NULL AS resolved_at
+                SELECT 'issue:' || c.native_id AS part_key,c.created_at,NULL AS resolved_at
                 FROM github.comment c
                 JOIN active_connection a ON a.server_id=c.server_id AND a.workspace_id=:workspace
                   AND a.connection_id=:connection AND a.kind='GITHUB'
@@ -508,7 +573,7 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                   AND a.connection_id=:connection AND a.kind='GITHUB'
                 WHERE c.pull_request_id=:row AND NOT c.authored_text_erased
                 """) : jdbc.sql("""
-                SELECT 'issue:' || c.native_id AS member,c.created_at,NULL::timestamptz AS resolved_at
+                SELECT 'issue:' || c.native_id AS part_key,c.created_at,NULL::timestamptz AS resolved_at
                 FROM github.comment c
                 JOIN active_connection a ON a.server_id=c.server_id AND a.workspace_id=:workspace
                   AND a.connection_id=:connection AND a.kind='GITHUB'
@@ -519,7 +584,7 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                 .param("connection", work.receiver().connectionId())
                 .param("row", work.row())
                 .query((row, index) -> Map.entry(
-                        row.getString("member"), new Times(instant(row, "created_at"), instant(row, "resolved_at"))))
+                        row.getString("part_key"), new Times(instant(row, "created_at"), instant(row, "resolved_at"))))
                 .list()
                 .stream()
                 .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));

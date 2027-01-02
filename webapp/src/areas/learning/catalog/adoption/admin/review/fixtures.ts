@@ -11,31 +11,19 @@ import type { WorkOption } from "@/domain/items/work-options";
 import { exampleReference } from "@/stories/integrations/test-data";
 
 export const documentOption = {
-	key: "outline.document",
 	statuses: [],
 	provider: "OUTLINE",
 	kind: ITEM_KIND.document,
-	group: "Documents",
 	name: { one: "document", many: "documents" },
-	part: { one: "section", many: "sections" },
-	roles: ["AUTHOR"],
-	events: [{ key: "published", label: "Published", versionScheme: "CONTENT_DIGEST" }],
-	peopleRoles: [],
-	onWork: [],
+	events: [{ key: "published", label: "Published" }],
 } satisfies WorkOption;
 
 export const boardOption = {
-	key: "figma.board",
 	statuses: [],
 	provider: "FIGMA",
 	kind: ITEM_KIND.board,
-	group: "Boards",
 	name: { one: "board", many: "boards" },
-	part: { one: "section", many: "sections" },
-	roles: [],
 	events: [],
-	peopleRoles: [],
-	onWork: [],
 } satisfies WorkOption;
 
 export function repository(id: string, path: string, provider: string, host?: string) {

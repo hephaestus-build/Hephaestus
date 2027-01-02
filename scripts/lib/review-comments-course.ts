@@ -27,7 +27,7 @@ async function practices(owner: Person, place: string) {
 		const { name, guidance } = asRecord(definition, "definition");
 		await owner.json("POST", `${place}/practices`, {
 			slug: `course-${shipped}`,
-			kind: "change",
+			kind: "pull_request",
 			groupSlug: null,
 			position: null,
 			definition: {

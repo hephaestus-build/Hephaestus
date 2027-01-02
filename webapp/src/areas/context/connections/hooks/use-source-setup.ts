@@ -1,10 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
+import { connectionCatalog, workspaceConnections } from "./connection-cache";
+import { workspaceSetup } from "./setup-cache";
 
-import {
-	getIntegrationCatalogOptions,
-	getWorkspaceSetupOptions,
-	listConnectionsOptions,
-} from "@/api/@tanstack/react-query.gen";
 import {
 	setupSources,
 	sourceSetupRows,
@@ -22,11 +19,10 @@ function inFlight(fact: SyncFact): boolean {
 
 /** The setup rows of the tools that a workspace connects, with the reads that they come from. */
 export function useSourceSetup(workspaceSlug: string, { enabled }: { enabled: boolean }) {
-	const path = { workspaceSlug };
-	const catalogQuery = useQuery({ ...getIntegrationCatalogOptions({ path }), enabled });
+	const catalogQuery = useQuery({ ...connectionCatalog(workspaceSlug), enabled });
 	// These reads poll while a first sync is waiting or running, and stop once the facts settle.
 	const setupQuery = useQuery({
-		...getWorkspaceSetupOptions({ path }),
+		...workspaceSetup(workspaceSlug),
 		enabled,
 		refetchInterval: (query) =>
 			query.state.data?.sources?.some(
@@ -36,7 +32,7 @@ export function useSourceSetup(workspaceSlug: string, { enabled }: { enabled: bo
 				: false,
 	});
 	const connectionsQuery = useQuery({
-		...listConnectionsOptions({ path }),
+		...workspaceConnections(workspaceSlug),
 		enabled,
 		refetchInterval: (query) =>
 			query.state.data?.some(

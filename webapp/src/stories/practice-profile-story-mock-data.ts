@@ -466,7 +466,7 @@ const REVIEWING_CHANGES: ProfileChange[] = [
 /** A member whose work Hephaestus reviews when they open a pull request or mark it ready. */
 export const READY_REVIEW_READINESS: MemberReviewReadiness = {
 	blocker: null,
-	events: ["change.opened", "change.ready_for_review"],
+	events: ["pull_request.opened", "pull_request.ready_for_review"],
 };
 
 export const SHARED_TRANSITION_OVERVIEW: PracticeProfileOverview = {

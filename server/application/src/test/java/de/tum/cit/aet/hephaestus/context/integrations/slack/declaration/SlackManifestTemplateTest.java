@@ -4,13 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventHandler;
+import de.tum.cit.aet.hephaestus.context.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.access.channel.SlackChannelLifecycleService;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.commands.conversation.SlackConversationDmMessageHandler;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.commands.conversation.SlackConversationService;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.commands.events.SlackChannelJoinNoticeHandler;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.commands.events.SlackMemberJoinedChannelEventHandler;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.commands.onboarding.SlackAppHomeOpenedEventHandler;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.commands.onboarding.SlackAppHomeService;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.actions.conversation.SlackConversationDmMessageHandler;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.actions.conversation.SlackConversationService;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.actions.events.SlackChannelJoinNoticeHandler;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.actions.events.SlackMemberJoinedChannelEventHandler;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.actions.onboarding.SlackAppHomeOpenedEventHandler;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.actions.onboarding.SlackAppHomeService;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.connection.SlackAppUninstalledEventHandler;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.connection.SlackBotTokenRevocationService;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.connection.SlackTokensRevokedEventHandler;
@@ -19,7 +20,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.sync.events.SlackIng
 import de.tum.cit.aet.hephaestus.context.integrations.slack.sync.webhook.SlackChannelMessageHandler;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.sync.webhook.SlackMessageAdmission;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.sync.webhook.SlackQuestions;
-import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;

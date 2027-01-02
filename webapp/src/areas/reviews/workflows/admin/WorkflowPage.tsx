@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Toggle } from "@/components/ui/toggle";
 import { lazyComponent, useLazyComponent } from "@/lib/lazy-component";
-import { stepName, type WorkflowGraph, type WorkflowNode } from "./workflow-graph";
+import { stepName, type workflowGraph, type WorkflowNode } from "./workflow-graph";
 import type { WorkflowEditorProps } from "./WorkflowEditor";
 
 const editor = lazyComponent<WorkflowEditorProps>(async () => {
@@ -24,7 +24,7 @@ export interface WorkflowPageProps {
 	versions: readonly string[];
 	draftRevision?: number;
 	source: string;
-	graph?: WorkflowGraph;
+	graph?: ReturnType<typeof workflowGraph.parse>;
 	original?: string;
 	/** The content of the tab "Tests". */
 	tests: ReactNode;

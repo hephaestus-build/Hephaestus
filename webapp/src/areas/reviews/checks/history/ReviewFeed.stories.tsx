@@ -1,12 +1,12 @@
 import { expect, fn, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { ownFeedbackRows } from "@/stories/feedback-rows";
+import { ownFeedbackRows } from "@/app/own-feedback-example";
 import { expectListPlaceholders } from "@/stories/loading-more";
 import { detailReviews } from "@/stories/practice-detail-story-mock-data";
 
+import type { ReviewFeedState } from "@/areas/reviews/runs/reviews";
 import { ReviewFeed } from "./ReviewFeed";
-import type { ReviewFeedState } from "./reviews";
 
 const onLoadMore = fn();
 

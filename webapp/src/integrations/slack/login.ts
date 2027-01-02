@@ -8,6 +8,8 @@ export const login = {
 	mark: tool.mark,
 	choice: { order: 3, label: "Slack (connect only)" },
 	workspaceId: true,
+	setup:
+		"Use the same Slack app client ID and secret. Add this redirect URI to the app’s redirect URLs.",
 	slackSettings: true,
 	scopes: openIdScopes,
 	rationale: "Ask Hephaestus questions in Slack.",

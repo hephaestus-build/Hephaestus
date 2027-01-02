@@ -2,19 +2,19 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 
-import { adminListWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
-import {
-	AdminAuthAuditPanel,
-	type AdminAuthAuditPanelProps,
-} from "@/areas/platform/audit/admin/AdminAuthAuditPanel";
-import { type AuditSearch, auditSearchSchema } from "@/areas/platform/audit/admin/audit-search";
-import { ConfigAuditPanel } from "@/areas/platform/audit/admin/ConfigAuditPanel";
-import { useAuthAuditRead } from "@/areas/platform/audit/hooks/use-auth-audit-read";
-import { useAdminConfigAuditRead } from "@/areas/platform/audit/hooks/use-config-audit-read";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useSearchState } from "@/lib/search-params";
+import {
+	AdminAuthAuditPanel,
+	type AdminAuthAuditPanelProps,
+} from "@/modules/accounts/audit/AdminAuthAuditPanel";
+import { type AuditSearch, auditSearchSchema } from "@/modules/accounts/audit/audit-search";
+import { ConfigAuditPanel } from "@/modules/accounts/audit/ConfigAuditPanel";
+import { useAuthAuditRead } from "@/modules/accounts/audit/use-auth-audit-read";
+import { useAdminConfigAuditRead } from "@/modules/accounts/audit/use-config-audit-read";
+import { allWorkspacesOptions } from "@/modules/organizations/workspaces/workspace-cache";
 import {
 	instanceAdminHead,
 	organizationAdminHead,
@@ -63,7 +63,7 @@ function OrganizationAudit() {
 		void setSearch((prev) => ({ ...prev, ...patch }), { replace: true });
 	};
 
-	const workspacesQuery = useQuery(adminListWorkspacesOptions());
+	const workspacesQuery = useQuery(allWorkspacesOptions());
 	const workspaceNames = new Map(
 		(workspacesQuery.data ?? []).map((w) => [w.id, w.displayName || w.workspaceSlug] as const),
 	);
@@ -73,7 +73,7 @@ function OrganizationAudit() {
 		<PageLayout>
 			<PageHeader
 				title={PAGE_LABELS["instance-audit-log"]}
-				description="Review sign-ins, permission changes, and settings changes across this instance."
+				description="Review sign-ins, permission changes, and settings changes in this organization."
 			/>
 
 			<Tabs
@@ -90,7 +90,7 @@ function OrganizationAudit() {
 					}));
 				}}
 			>
-				<TabsList aria-label="Audit log">
+				<TabsList aria-label="Change log">
 					<TabsTrigger value="signins">Access</TabsTrigger>
 					<TabsTrigger value="settings">Settings</TabsTrigger>
 				</TabsList>

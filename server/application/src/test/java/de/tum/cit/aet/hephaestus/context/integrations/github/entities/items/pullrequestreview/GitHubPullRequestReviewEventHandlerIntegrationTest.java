@@ -367,7 +367,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         handleIn(workspaceId, handler, objectMapper.treeToValue(submitted, GitHubPullRequestReviewEventDTO.class));
 
         PullRequest stored = storedPullRequest();
-        assertThat(stored.isDraft()).isTrue();
+        assertThat(stored.getDraft()).isTrue();
         assertThat(stored.getBody()).isEqualTo("Edited after the comment");
         assertThat(stored.getState()).isEqualTo(GitHubWork.State.CLOSED);
         assertThat(stored.isMerged()).isTrue();
@@ -381,19 +381,19 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         storePullRequestThroughAComment("2025-10-28T21:36:00Z");
         handleIn(workspaceId, handler, loadPayload("pull_request_review.submitted"));
         long pullRequestId = storedPullRequest().getId();
-        assertThat(occasions("github.pull_request.edited", pullRequestId)).isEmpty();
+        assertThat(occasions("edited", pullRequestId)).isEmpty();
 
         receivePullRequest("2025-10-28T21:37:58Z", 1);
 
         assertThat(storedPullRequest().getChangedFiles()).isEqualTo(1);
-        assertThat(occasions("github.pull_request.edited", pullRequestId)).isEmpty();
-        assertThat(occasions("github.pull_request.synchronized", pullRequestId)).isEmpty();
+        assertThat(occasions("edited", pullRequestId)).isEmpty();
+        assertThat(occasions("new_version", pullRequestId)).isEmpty();
 
         receivePullRequest("2025-10-28T21:38:00Z", 2, "c".repeat(40));
 
         assertThat(storedPullRequest().getHeadRefOid()).isEqualTo("c".repeat(40));
-        assertThat(occasions("github.pull_request.edited", pullRequestId)).isEmpty();
-        assertThat(occasions("github.pull_request.synchronized", pullRequestId))
+        assertThat(occasions("edited", pullRequestId)).isEmpty();
+        assertThat(occasions("new_version", pullRequestId))
                 .singleElement()
                 .satisfies(occasion -> assertThat(occasion.get("item_version")).isNotNull());
     }
@@ -411,8 +411,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
                 ProcessingContext.forSync(null, testRepository, IdentityProviderType.GITHUB));
 
         assertThat(storedPullRequest().getCommits()).isEqualTo(2);
-        assertThat(occasions("github.pull_request.edited", storedPullRequest().getId()))
-                .isEmpty();
+        assertThat(occasions("edited", storedPullRequest().getId())).isEmpty();
     }
 
     @Test
@@ -426,8 +425,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         assertThat(storedPullRequest().getChangedFiles()).isEqualTo(1);
         receivePullRequest("2025-10-28T21:41:00Z", 2);
 
-        assertThat(occasions("github.pull_request.edited", storedPullRequest().getId()))
-                .isEmpty();
+        assertThat(occasions("edited", storedPullRequest().getId())).isEmpty();
     }
 
     @Test
@@ -586,11 +584,12 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
     }
 
     private List<Map<String, @Nullable Object>> submittedOccasions(GitHubPullRequestReviewEventDTO event) {
-        long reviewId = reviewRepository
-                .findByNativeIdAndServerId(required(event.review().id()), gitServerId())
-                .orElseThrow()
+        long changeId = Objects.requireNonNull(reviewRepository
+                        .findByNativeIdAndServerId(required(event.review().id()), gitServerId())
+                        .orElseThrow()
+                        .getPullRequest())
                 .getId();
-        return occasions("github.pull_request_review.submitted", reviewId);
+        return occasions("review_submitted", changeId);
     }
 
     private List<Map<String, @Nullable Object>> occasions(String name, long sourceId) {
@@ -598,8 +597,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
                 SELECT e.id, e.item_version, jsonb_exists(e.evidence -> 'state', 'baseBranch') AS base_branch_recorded
                 FROM item_event e
                 JOIN item i ON i.id = e.item_id AND i.workspace_id = e.workspace_id
-                JOIN (SELECT id,server_id,native_id,'github.pull_request' AS kind FROM github.pull_request
-                      UNION ALL SELECT id,server_id,native_id,'github.pull_request_review' FROM github.review) w
+                JOIN (SELECT id,server_id,native_id,'github.pull_request' AS kind FROM github.pull_request) w
                   ON w.kind=i.kind AND w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
                 WHERE e.name = ? AND w.id = ?
                 """, name, sourceId);

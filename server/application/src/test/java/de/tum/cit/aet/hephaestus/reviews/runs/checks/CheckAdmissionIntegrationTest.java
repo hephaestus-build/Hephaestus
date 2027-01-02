@@ -22,24 +22,23 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.ai.models.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.ai.models.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.entities.events.ItemEventLedgerProperties;
 import de.tum.cit.aet.hephaestus.context.entities.events.ItemEventRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemEventRecorded;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemEventService;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventInput;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence;
-import de.tum.cit.aet.hephaestus.context.queries.ItemEventRecorded;
-import de.tum.cit.aet.hephaestus.context.queries.ItemEventService;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.learning.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.learning.practice.PracticeState;
 import de.tum.cit.aet.hephaestus.learning.practice.settings.PracticeSettingsFixtures;
-import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
@@ -113,6 +112,7 @@ import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.PracticeKinds;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.time.Duration;
@@ -325,15 +325,15 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var stores = TestDataOwner.contributors(catalogs).stream()
                 .filter(s ->
                         Set.of("review_person", "review_check", "review_item").contains(s.store()))
+                .map(personDataSteps::of)
                 .toList();
         assertThat(stores)
                 .extracting(PersonDataContributor::store)
                 .containsExactlyInAnyOrder("review_person", "review_check", "review_item");
         new TransactionTemplate(transactions).executeWithoutResult(tx -> {
-            owners.ofJob(bob);
             var frozen = stores.stream().map(s -> s.select(scope)).toList();
             for (int i = 0; i < stores.size(); i++) {
-                var contributor = (PersonDataCatalog.Store) stores.get(i);
+                var contributor = stores.get(i);
                 var selection = frozen.get(i);
                 var rows = contributor.export(selection, scope);
                 if (contributor.store().equals("review_person")) {
@@ -371,7 +371,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var pending = admissions.pending(thread, Instant.now(), alice);
         var review = pending.review().getId();
         var other = practiceVersions.create(new PracticeVersionService.NewPractice(
-                ws, "keep-context", PracticeKind.of(kind), definition, null, 0, alice));
+                ws, "keep-context", PracticeKinds.of(kind), definition, null, 0, alice));
         var second = practices.findById(other.getId()).orElseThrow();
         admissions.assigned(pending, second);
         data.freeze(pending.review(), bob, thread.practice());
@@ -1238,7 +1238,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var delivering = practiceVersions.create(new PracticeVersionService.NewPractice(
                 scenario.workspace().getId(),
                 "delivers-" + UUID.randomUUID().toString().substring(0, 8),
-                PracticeKind.of(scenario.item().getKind()),
+                PracticeKinds.of(scenario.item().getKind()),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,
@@ -1562,7 +1562,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         return new ItemEventInput(
                 workspace,
                 ref.itemId(),
-                new ItemEventName("github.pull_request.opened"),
+                EventType.OPENED,
                 version.value(),
                 Instant.now().minusSeconds(30),
                 FoundBy.WEBHOOK,
@@ -1596,31 +1596,24 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .isEqualTo(Map.of(current.getId(), NoLongerHolds.NEWER_CHECK));
     }
 
-    /** The stored end is history: the work as it is now decides, and work that cannot be read proves nothing. */
+    /** The work as it is now decides, and work that cannot be read proves nothing. */
     @Test
-    void shouldJudgeAResultThatAnEarlierReleaseEndedByTheWorkAsItIsNow() {
+    void shouldJudgeACheckByTheWorkAsItIsNow() {
         var input = eventInput();
         long workspace = input.workspaceId();
-        var ended = data.check(
+        var check = data.check(
                 scenario,
                 CheckOutcome.NOT_MET,
                 Objects.requireNonNull(input.occurredAt()).minusSeconds(30));
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            jdbcTemplate.execute("SET LOCAL session_replication_role = replica");
-            jdbcTemplate.update(
-                    "UPDATE review_check SET ended_at = now(), end_reason = 'WORK_CHANGED' WHERE workspace_id = ? AND id = ?",
-                    workspace,
-                    ended.getId());
-        });
         var source = fixtureSql.asWorkspaceCaller(productItems).require(workspace, input.itemId());
 
         doReturn(Currentness.STALE).when(productItems).compareRevision(eq(source), any());
-        assertThat(freshness.states(workspace, List.of(ended))).isEqualTo(Map.of(ended.getId(), Currentness.STALE));
-        assertThat(now.lapsed(workspace, List.of(ended))).isEqualTo(Map.of(ended.getId(), NoLongerHolds.WORK_CHANGED));
+        assertThat(freshness.states(workspace, List.of(check))).isEqualTo(Map.of(check.getId(), Currentness.STALE));
+        assertThat(now.lapsed(workspace, List.of(check))).isEqualTo(Map.of(check.getId(), NoLongerHolds.WORK_CHANGED));
 
         doReturn(Currentness.UNVERIFIABLE).when(productItems).compareRevision(eq(source), any());
-        assertThat(freshness.states(workspace, List.of(ended)))
-                .isEqualTo(Map.of(ended.getId(), Currentness.UNVERIFIABLE));
+        assertThat(freshness.states(workspace, List.of(check)))
+                .isEqualTo(Map.of(check.getId(), Currentness.UNVERIFIABLE));
     }
 
     @Test
@@ -1639,7 +1632,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             return itemIndex.record(new ItemEventInput(
                     workspace,
                     item,
-                    new ItemEventName("github.issue.deleted"),
+                    EventType.REMOVED,
                     Objects.requireNonNull(current.getRevision()),
                     at,
                     FoundBy.WEBHOOK,
@@ -1889,7 +1882,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         UUID occasion = itemEvents.record(new ItemEventInput(
                 workspace,
                 item,
-                new ItemEventName(scenario.item().getKind().value() + ".opened"),
+                EventType.OPENED,
                 version,
                 null,
                 Instant.now(),
@@ -1900,7 +1893,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 null,
                 null));
         started(occasion);
-        String carried = ItemEventName.carried(scenario.item().getKind()).value();
+        String carried = EventType.CARRIED.wire();
         // A person's requested review has no occasion of its own: what it owes waits for the next event.
         var requested = admissions.pending(scenario, Instant.now(), scenarioAccountId, version);
         admissions.withheld(requested, ReviewStopReason.NOT_RUN.name());
@@ -2268,7 +2261,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         itemEvents.record(new ItemEventInput(
                 scenario.workspace().getId(),
                 scenario.item().getId(),
-                new ItemEventName(scenario.item().getKind().value() + ".commented"),
+                EventType.of("github.commented"),
                 version,
                 null,
                 Instant.now(),
@@ -2349,7 +2342,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         return started(itemEvents.record(new ItemEventInput(
                 scenario.workspace().getId(),
                 scenario.item().getId(),
-                new ItemEventName(scenario.item().getKind().value() + ".opened"),
+                EventType.OPENED,
                 version,
                 null,
                 Instant.now(),
@@ -2400,7 +2393,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 UUID.class,
                 scenario.workspace().getId(),
                 scenario.item().getId(),
-                ItemEventName.carried(scenario.item().getKind()).value(),
+                EventType.CARRIED.wire(),
                 version);
     }
 

@@ -14,6 +14,11 @@ import java.util.List;
 public interface PersonDataContributor {
     String store();
 
+    /** Tables that share this store's frozen keys and receipt instead of taking their own erasure step. */
+    default List<String> dependentTables() {
+        return List.of();
+    }
+
     PersonDataSelection select(PersonScope person);
 
     /**

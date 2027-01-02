@@ -1,7 +1,8 @@
 import type { PracticeGuide, PracticeVisual as PracticeVisualValue } from "@/api/types.gen";
-import { PracticeVisual } from "@/areas/learning/material/guidance/PracticeVisual";
+import { PracticeVisual } from "@/domain/learning/PracticeVisual";
 
-import { figureDescription, guideFigurePath } from "./practice-guidance-draft";
+import { figureDescription } from "@/domain/learning/page-pictures";
+import { guideFigurePath } from "./practice-guidance-draft";
 
 /** One version of a visual, for an admin comparing versions: the picture, then its description. */
 export function PracticeVisualVersion({ visual }: { visual: PracticeVisualValue }) {

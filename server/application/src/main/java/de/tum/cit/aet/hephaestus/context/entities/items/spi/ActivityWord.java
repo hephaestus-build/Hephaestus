@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.spi;
 
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Words;
 import java.util.Set;
 
 /**
@@ -13,13 +14,13 @@ import java.util.Set;
  * @param counted what a count of the measure is called. A count has items and not events, so the noun is the item: "pull
  *     requests with comments". A code that happens on two kinds thus has a word for each
  */
-public record ActivityWord(String code, Set<ItemKind> on, String measure, String did, ItemDescriptor.Words counted) {
+public record ActivityWord(String code, Set<ItemKind> on, String measure, String did, Words counted) {
     public ActivityWord {
         on = Set.copyOf(on);
     }
 
     /** An activity with a count of its own. */
-    public ActivityWord(String code, ItemKind on, String did, ItemDescriptor.Words counted) {
+    public ActivityWord(String code, ItemKind on, String did, Words counted) {
         this(code, Set.of(on), code, did, counted);
     }
 }

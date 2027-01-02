@@ -33,7 +33,6 @@ public final class ReviewWithholdings {
     public static final String EARLIER_CHECK = "EARLIER_CHECK";
     public static final String ROLE_UNAVAILABLE = "ROLE_UNAVAILABLE";
     public static final String BOT_AUTHOR = "BOT_AUTHOR";
-    public static final String BOT_REVIEWER = "BOT_REVIEWER";
     public static final String OUTSIDE_REVIEW_SCOPE = "OUTSIDE_REVIEW_SCOPE";
     public static final String CHECKS_PENDING = "CHECKS_PENDING";
     public static final String CHECKS_AWAITING_APPROVAL = "CHECKS_AWAITING_APPROVAL";
@@ -116,7 +115,6 @@ public final class ReviewWithholdings {
                     Stream.of(
                             ROLE_UNAVAILABLE,
                             BOT_AUTHOR,
-                            BOT_REVIEWER,
                             OUTSIDE_REVIEW_SCOPE,
                             WORKSPACE_INACTIVE,
                             STALE_ROLLOUT_REVISION,

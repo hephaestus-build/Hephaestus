@@ -28,15 +28,15 @@ export const reviewPages = [
 				"The frame of the app: the sidebar, the account menu and Help around each page.",
 			],
 			[
-				"areas/organizations/workspaces/create-workspace/CreateWorkspacePage",
+				"modules/organizations/workspaces/create/CreateWorkspacePage",
 				"A person creates a workspace: its name and its address.",
 			],
 			[
-				"areas/organizations/membership/onboarding/WorkspaceOnboardingPage",
+				"modules/organizations/membership/onboarding/WorkspaceOnboardingPage",
 				"A new member sets up Hephaestus for the workspace: their AI choice and their accounts.",
 			],
 			[
-				"areas/organizations/membership/onboarding/FeedbackExamplePage",
+				"modules/organizations/membership/onboarding/FeedbackExamplePage",
 				"The public example of feedback: a card, what the review found, and the revised work.",
 			],
 			[
@@ -81,27 +81,48 @@ export const reviewPages = [
 				"Practices across the workspace: the reader's figures beside the typical range.",
 			],
 			[
-				"areas/mentoring/plans/OwnMentoringPlansPage",
-				"The member's own Mentoring Plans, with their milestones and dates.",
+				"modules/learning/outcomes/LearningOutcomesPage",
+				"Learning, Outcomes: what a member can get better at.",
+			],
+			[
+				"modules/learning/outcomes/LearningOutcomePage",
+				"One outcome: what it is, what to try and what helps.",
+			],
+			[
+				"modules/learning/activities/LearningActivitiesPage",
+				"Learning, Activities: what a member can try.",
+			],
+			[
+				"modules/learning/activities/LearningActivityPage",
+				"One activity: how to do it and the outcomes that it helps with.",
+			],
+			[
+				"modules/learning/resources/LearningResourcesPage",
+				"Learning, Resources: what a member can read or watch.",
+			],
+			[
+				"modules/learning/resources/LearningResourcePage",
+				"One resource: what it gives and where to open it.",
+			],
+			[
+				"modules/plans/steps/OwnProgramsPage",
+				"The member's own programs, with their steps and due dates.",
 			],
 			[
 				"areas/mentoring/conversations/activity/HephaestusActivityPage",
 				"Hephaestus activity: what Hephaestus did for the member, with its conversations, notes and tools.",
 			],
 			[
-				"areas/organizations/membership/people/PeopleDirectory",
+				"areas/context/people/PeopleDirectory",
 				"People: find a person by name or account, or open an organization, a group or a team of a connected tool.",
 			],
+			["areas/context/people/PersonPage", "One person: their linked accounts and roles."],
 			[
-				"areas/organizations/membership/people/PersonPage",
-				"One person: their connected accounts and roles.",
-			],
-			[
-				"areas/accounts/account/settings/SettingsDialog",
+				"app/settings/SettingsDialog",
 				"The settings of the person, over the page that they are on.",
 			],
 			[
-				"areas/accounts/signin/PairingApprovalPage",
+				"modules/organizations/workspaces/pairing/PairingApprovalPage",
 				"A member lets an editor, such as the Figma plugin, act for them.",
 			],
 		],
@@ -111,7 +132,7 @@ export const reviewPages = [
 		hint: "The pages under Admin in the sidebar of a workspace, and the pages where an admin confirms a connection, a client or a passkey.",
 		pages: [
 			[
-				"areas/organizations/workspaces/create-workspace/GitHubInstallationSetupPage",
+				"areas/context/connections/github-setup/GitHubInstallationSetupPage",
 				"Where GitHub sends a person after they install the GitHub App.",
 			],
 			[
@@ -119,28 +140,48 @@ export const reviewPages = [
 				"Where a provider returns to after a connection, before Integrations confirms it.",
 			],
 			[
-				"areas/organizations/membership/admin/members/WorkspaceMembersPage",
+				"modules/organizations/membership/WorkspaceMembersPage",
 				"Members: invite people, set roles, remove a member and choose who is visible.",
 			],
 			[
-				"areas/organizations/membership/admin/onboarding/WorkspaceOnboardingSettingsPage",
+				"modules/organizations/membership/onboarding/WorkspaceOnboardingSettingsPage",
 				"Member onboarding: what new members see after they join.",
 			],
 			[
-				"areas/organizations/workspaces/admin/settings/WorkspaceSettingsPage",
+				"modules/organizations/workspaces/WorkspaceSettingsPage",
 				"Settings of the workspace: its features and its access.",
 			],
 			[
-				"areas/ai/models/admin/workspace-llm/ModelAssignmentsPage",
+				"modules/ai/models/assignments/ModelAssignmentsPage",
 				"AI models: which model runs practice reviews and which answers in conversations.",
 			],
 			[
-				"areas/ai/usage/admin/WorkspaceLlmUsagePage",
+				"modules/ai/budgets/WorkspaceLlmUsagePage",
 				"Usage and budget: the model spend of this workspace beside its caps, by use and by day.",
 			],
 			[
-				"areas/learning/catalog/adoption/admin/WorkspaceCatalogUpdatesPage",
-				"Catalog updates: choose which catalog changes to apply to this workspace.",
+				"modules/learning/outcomes/LearningOutcomesManagePage",
+				"Learning, Manage: the outcomes, their order and their drafts.",
+			],
+			[
+				"modules/learning/activities/LearningActivitiesManagePage",
+				"Learning, Manage: the activities.",
+			],
+			[
+				"modules/learning/resources/LearningResourcesManagePage",
+				"Learning, Manage: the resources.",
+			],
+			[
+				"modules/learning/entry/EntryManagePage",
+				"One outcome, activity or resource: write it, connect it and publish it.",
+			],
+			[
+				"modules/learning/entry/TakeFromCatalogPage",
+				"Take from the catalog: choose what Hephaestus ships for this workspace.",
+			],
+			[
+				"modules/learning/entry/LearningReleasesPage",
+				"New texts of the catalog: compare each new text with the one in use and decide.",
 			],
 			[
 				"areas/learning/catalog/adoption/admin/review/ReviewSettingsPage",
@@ -154,24 +195,24 @@ export const reviewPages = [
 			["areas/reviews/runs/admin/ChecksListPage", "The Checks of all reviews."],
 			["areas/reviews/runs/admin/ProblemsListPage", "The Problems that reviews found."],
 			[
-				"areas/reviews/runs/admin/FeedbackListPage",
+				"app/reviews/FeedbackListPage",
 				"The feedback that Hephaestus composed: delivered, waiting or withheld.",
 			],
 			[
 				"areas/reviews/workflows/admin/WorkflowPage",
 				"One Workflow: its source, its versions and its tests.",
 			],
-			["areas/mentoring/plans/admin/MentoringPlansPage", "Each Mentoring Plan of the workspace."],
+			["modules/plans/programs/ProgramsPage", "Each program of the workspace."],
 			[
-				"areas/mentoring/plans/admin/MentoringPlanPage",
-				"One Mentoring Plan: prepare it, preview it, choose its people and publish it.",
+				"modules/plans/programs/ProgramPage",
+				"One program: prepare it, preview it, choose its people and publish it.",
 			],
 			[
-				"areas/accounts/signin/McpConsentPage",
+				"modules/accounts/clients/McpConsentPage",
 				"An admin decides which permissions an MCP client gets in one workspace.",
 			],
 			[
-				"areas/accounts/signin/PasskeyChallengePage",
+				"modules/accounts/signin/PasskeyChallengePage",
 				"The server asks for a recent passkey before an administration page or action.",
 			],
 		],
@@ -180,9 +221,16 @@ export const reviewPages = [
 		reader: "An instance admin",
 		hint: "The pages of instance administration, for every workspace of the server.",
 		pages: [
-			["areas/learning/catalog/admin/CatalogPage", "The practice catalog of the instance."],
 			[
-				"areas/accounts/privacy/admin/InstancePersonDataPage",
+				"modules/learning/entry/catalog/LearningCatalogPage",
+				"Learning catalog: what each workspace can take, and its order.",
+			],
+			[
+				"modules/learning/entry/catalog/CatalogEntryPage",
+				"One entry of the catalog: change its text, hide it or reset it.",
+			],
+			[
+				"modules/accounts/privacy/InstancePersonDataPage",
 				"Data requests: preview what Hephaestus holds about a person, then deliver or erase it.",
 			],
 		],
@@ -196,21 +244,21 @@ export const reviewPages = [
 				"The landing page: what Hephaestus is, how the feedback works and the questions that people ask.",
 			],
 			["site/about/AboutPage", "What Hephaestus is, who makes it and how to take part."],
-			["areas/accounts/signin/LoginPage", "Sign-in as a page of its own."],
+			["modules/accounts/signin/LoginPage", "Sign-in as a page of its own."],
 			[
-				"areas/accounts/signin/SigningInPage",
+				"modules/accounts/signin/SigningInPage",
 				"The return from a provider, while the session is checked.",
 			],
 			[
-				"areas/accounts/signin/AuthErrorPage",
+				"modules/accounts/signin/AuthErrorPage",
 				"Where the server sends a sign-in or an account connection that it refused.",
 			],
 			[
-				"areas/accounts/signin/ConsentPage",
+				"modules/accounts/privacy/ConsentPage",
 				"The terms of the account, and research participation as a separate choice.",
 			],
 			[
-				"areas/operations/installation/public-usage/PublicUsagePage",
+				"modules/operations/installation/PublicUsagePage",
 				"Statistics: the current totals of this server.",
 			],
 			[

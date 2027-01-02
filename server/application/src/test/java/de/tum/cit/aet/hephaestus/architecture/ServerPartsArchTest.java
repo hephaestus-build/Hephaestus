@@ -40,7 +40,7 @@ class ServerPartsArchTest extends HephaestusArchitectureTest {
         var parts = ServerParts.read();
         assertThat(parts.refuses(use("profile.ProfileChanges", "profile.reflections.OwnNote")))
                 .isTrue();
-        assertThat(parts.refuses(use("profile.ProfileChanges", "profile.goals.LearningGoal")))
+        assertThat(parts.refuses(use("profile.Profiles", "profile.reflections.OwnNote")))
                 .isFalse();
         assertThat(parts.refuses(use("reviews.checks.A", "reviews.runs.B"))).isTrue();
         assertThat(parts.refuses(use("reviews.runs.A", "reviews.checks.B"))).isFalse();
@@ -98,9 +98,9 @@ class ServerPartsArchTest extends HephaestusArchitectureTest {
     @Test
     void shouldRequirePartsAndNamedModuleEntries() {
         var parts = ServerParts.parse(List.of(
-                "profile\t-\tProfile", "profile/goals\tprofile\tGoals", "profile/Profiles.java\tprofile\tEntry"));
+                "profile\t-\tProfile", "profile/reflections\tprofile\tNotes", "profile/Profiles.java\tprofile\tEntry"));
         var entry = Path.of("profile/Profiles.java");
-        assertThat(parts.misplaced(List.of(entry, Path.of("profile/goals/Goal.java"))))
+        assertThat(parts.misplaced(List.of(entry, Path.of("profile/reflections/OwnNote.java"))))
                 .isEmpty();
         assertThat(parts.misplaced(List.of(entry, Path.of("profile/adapter/a/Writer.java"))))
                 .containsExactly("folder profile/adapter");

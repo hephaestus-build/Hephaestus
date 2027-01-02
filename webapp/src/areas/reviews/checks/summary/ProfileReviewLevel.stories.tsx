@@ -3,10 +3,10 @@ import preview, { isolatedDocs } from "#.storybook/preview";
 import type { FeedbackAfterReview } from "@/api/types.gen";
 import { exampleReference } from "@/stories/integrations/test-data";
 
-import { ROW_LINK_CLASS, RowLinkArrow } from "@/areas/reviews/vocabulary/PracticeTable";
 import { DetailDrawerHeader } from "@/components/patterns/details/drawer/DetailDrawerHeader";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { ROW_LINK_CLASS, RowLinkArrow } from "@/components/patterns/results/RecordRow";
 import { DrawerBody, DrawerTitle } from "@/components/ui/drawer";
 import { InlineLink } from "@/components/ui/inline-link";
 import { withPageBehind } from "@/stories/decorators";

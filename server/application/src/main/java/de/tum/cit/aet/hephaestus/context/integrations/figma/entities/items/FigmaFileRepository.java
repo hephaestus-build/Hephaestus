@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads.Item
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items.FigmaFileSource.Version;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -57,14 +58,18 @@ class FigmaFileRepository {
             UUID selection,
             boolean shared,
             String scope) {
-        /** The file itself. Its fields need no call to Figma. */
         ItemContent content() {
+            return content(List.of());
+        }
+
+        /** The file itself. Its fields need no call to Figma. */
+        ItemContent content(List<ItemContent.Person> people) {
             var url = new FigmaFileLink(key, Optional.empty(), Optional.empty()).uri(editor);
             return new ItemContent(
                     item,
                     version,
                     Map.of("name", name, "editor", editor, "scope", scope, "url", url.toASCIIString()),
-                    List.of(),
+                    people,
                     Map.of());
         }
 
@@ -133,15 +138,15 @@ class FigmaFileRepository {
     }
 
     /** Known once the event of a new version was handled. The next version clears it. */
-    public Optional<String> savedBy(long workspace, long connection, String item, String version) {
+    public Optional<PersonIdentity> savedBy(ItemAccess<Access> access, String item, String version) {
         return jdbc.sql("""
-                SELECT version_author_subject FROM figma.file
-                WHERE workspace_id=? AND connection_id=? AND item_id::text=? AND version=?
-                  AND version_author_subject IS NOT NULL
-                LIMIT 1
+                SELECT i.server_id,f.version_author_subject FROM figma.file f
+                JOIN item i ON i.workspace_id=f.workspace_id AND i.id=f.item_id
+                WHERE f.workspace_id=? AND f.connection_id=? AND f.item_id::text=? AND f.version=?
+                  AND f.version_author_subject IS NOT NULL
                 """)
-                .params(workspace, connection, item, version)
-                .query(String.class)
+                .params(access.parameters().workspaceId(), access.parameters().connectionId(), item, version)
+                .query((row, index) -> new PersonIdentity(row.getLong(1), row.getString(2), null))
                 .optional();
     }
 

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionAttempt;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionAttempt;
 import java.util.Collection;
 import java.util.Set;
 import java.util.UUID;

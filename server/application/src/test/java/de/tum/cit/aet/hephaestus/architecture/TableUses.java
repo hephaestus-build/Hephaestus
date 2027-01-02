@@ -4,8 +4,9 @@ import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.B
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.PRODUCTION_SOURCES;
 
 import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaModifier;
 import de.tum.cit.aet.hephaestus.architecture.ServerParts.Use;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import jakarta.persistence.Entity;
 import java.io.IOException;
 import java.lang.classfile.ClassFile;
@@ -18,6 +19,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -38,7 +40,7 @@ import org.springframework.modulith.core.ApplicationModules;
  * <p>It does not see:
  *
  * <ul>
- *   <li>a table name assembled at run time, and a store of {@link PersonDataStores} that has another name than its
+ *   <li>a table name assembled at run time, and a store of {@link PersonDataCatalog} that has another name than its
  *       table
  *   <li>a table after a subquery or a function in a comma list, or in a join in parentheses
  *   <li>SQL that a function builds as text, a view, and a function that only a constraint, a policy or a default calls
@@ -125,9 +127,9 @@ final class TableUses {
             "captured_work",
             "feedback_copy_location",
             "feedback_preference",
-            "learning_goal",
-            "mentoring_plan",
-            "mentoring_plan_person",
+            "plan_goal",
+            "plan_program",
+            "plan_program_person",
             "own_note",
             "personal_message_place",
             "review_feedback");
@@ -135,15 +137,36 @@ final class TableUses {
     /**
      * The functions that a module offers to the modules above it, as a contract, and that module. A call from below counts
      * as every other call. {@link #wrongContracts} proves that a function here belongs to its module, uses only the tables
-     * of that module and calls no other function.
+     * of that module and calls only functions that use no tables, call no other project function and run no dynamic SQL.
      */
-    static final Map<String, String> CONTRACTS = Map.of(
-            "scm_credential_is_active", "context",
-            "release_artifacts", "context",
-            "audit_restore_hold", "accounts",
-            "withdraw_item_actions", "context",
+    static final Map<String, String> CONTRACTS = Map.ofEntries(
+            Map.entry("remove_organization_passkeys", "accounts"),
+            Map.entry("active_instance_admin", "accounts"),
+            Map.entry("account_in_current_organization", "accounts"),
+            Map.entry("lock_workspace_for_purge", "organizations"),
+            Map.entry("moment_is_due", "reviews"),
+            Map.entry("scm_credential_is_active", "context"),
+            Map.entry("release_artifacts", "context"),
+            Map.entry("advance_account_authority_generation", "accounts"),
+            Map.entry("person_identity_erased", "accounts"),
+            Map.entry("current_owner_account", "accounts"),
+            Map.entry("current_owner_workspace", "organizations"),
+            Map.entry("first_host", "organizations"),
+            Map.entry("workspace_in_current_organization", "organizations"),
+            Map.entry("workspace_accepts_charges", "organizations"),
+            Map.entry("audit_restore_hold", "accounts"),
+            Map.entry("withdraw_item_actions", "context"),
+            Map.entry("lock_workspace_owner", "organizations"),
+            Map.entry("connection_app_available", "accounts"),
+            Map.entry("server_in_workspace", "accounts"),
+            Map.entry("organization_of_workspace", "organizations"),
+            Map.entry("workspace_runs_practices", "organizations"),
+            Map.entry("connection_in_workspace", "context"),
+            Map.entry("app_login_totals", "accounts"),
+            Map.entry("app_signs_in_account", "accounts"),
+            Map.entry("person_matches_identity", "accounts"),
             // Bulk deletion and account erasure must also remove the agreed moment that a quiet period owns.
-            "delete_owned_moment", "reviews");
+            Map.entry("delete_owned_moment", "reviews"));
 
     /**
      * A module can read platform tables. Only Platform writes them.
@@ -180,7 +203,10 @@ final class TableUses {
     static final Pattern STATEMENT = Pattern.compile(
             "(?i:\\b(?:select|insert|delete|with|merge|truncate)\\b|^[ (]*(?:from|join|update|lock|into|table)\\b)|\\b(?:FROM|JOIN|UPDATE|LOCK|INTO)\\b");
 
-    private static final Pattern CALL = Pattern.compile("\\b([a-z_][a-z0-9_]*)\\s*\\(");
+    private static final Pattern CALL =
+            Pattern.compile("(?:\"((?:[^\"]|\"\")+)\"|\\b([a-zA-Z_][a-zA-Z0-9_$]*))\\s*\\(");
+    private static final Pattern EXECUTE = Pattern.compile("\\bexecute\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern TABLE_STATEMENT = Pattern.compile("\\btable\\b", Pattern.CASE_INSENSITIVE);
 
     private TableUses() {}
 
@@ -289,21 +315,24 @@ final class TableUses {
      * The table of each store whose table moved to the schema of its tool. A store keeps its id, because erasures that
      * are frozen and receipts name it.
      */
-    static final Map<String, String> MOVED_STORE_TABLES = Map.of(
-            "slack_monitored_channel", "slack.channel",
-            "slack_thread", "slack.thread",
-            "slack_message", "slack.message",
-            "slack_channel_consent_event", "slack.channel_consent_event",
-            "slack_participant_consent", "slack.participant_consent",
-            "slack_channel_member", "slack.channel_member",
-            "slack_team_member", "slack.team_member",
-            "slack_direct_message_grant", "slack.direct_message_grant",
-            "outline_collection", "outline.collection",
-            "outline_document", "outline.document");
+    static final Map<String, String> MOVED_STORE_TABLES = Map.ofEntries(
+            Map.entry("slack_monitored_channel", "slack.channel"),
+            Map.entry("slack_thread", "slack.thread"),
+            Map.entry("slack_message", "slack.message"),
+            Map.entry("slack_channel_consent_event", "slack.channel_consent_event"),
+            Map.entry("slack_participant_consent", "slack.participant_consent"),
+            Map.entry("slack_channel_member", "slack.channel_member"),
+            Map.entry("slack_team_member", "slack.team_member"),
+            Map.entry("slack_direct_message_grant", "slack.direct_message_grant"),
+            Map.entry("figma_file_author", "figma.file"),
+            Map.entry("outline_document", "outline.document"),
+            Map.entry("outline_comment", "outline.comment"),
+            Map.entry("outline_document_collaborator", "outline.document_collaborator"),
+            Map.entry("outline_revision", "outline.revision"));
 
     /**
      * The SQL and JPQL of each top-level production class: its string literals, and the compiled value of each query
-     * annotation, because a constant in an annotation is whole only there. Each store of {@link PersonDataStores} that
+     * annotation, because a constant in an annotation is whole only there. Each store of {@link PersonDataCatalog} that
      * names a table counts as a write to it, because its contributor builds the SQL from an argument.
      */
     static Map<String, List<String>> statements(Iterable<JavaClass> classes) throws IOException {
@@ -331,14 +360,16 @@ final class TableUses {
                 }
             }
         }
+        var stores = PersonalDataInventoryArchTest.storesByCatalog();
         for (JavaClass type : classes) {
             var sql = statements.get(type.getName().replaceAll("\\$.*", ""));
             if (sql == null) continue;
             sql.addAll(compiledStatements(type, keyword));
             type.getMethods().forEach(method -> sql.addAll(SourceSql.annotationSql(method, false)));
-            if (type.isAnnotatedWith(PersonDataStores.class))
-                for (String store :
-                        type.getAnnotationOfType(PersonDataStores.class).value())
+            if (type.isAssignableTo(PersonDataCatalog.class)
+                    && !type.isInterface()
+                    && !type.getModifiers().contains(JavaModifier.ABSTRACT))
+                for (String store : Objects.requireNonNull(stores.get(type.getName()), type.getName()))
                     sql.add("DELETE FROM " + MOVED_STORE_TABLES.getOrDefault(store, store));
         }
         return statements;
@@ -432,7 +463,7 @@ final class TableUses {
 
     /**
      * The contracts that hide more than the tables of their own module: one that is gone, that names a table of another
-     * module, or that calls a further function.
+     * module, or that calls a function that can access other data.
      */
     static Set<String> wrongContracts(
             Map<String, String> contracts, Map<String, String> bodies, ServerParts modules, Schema schema) {
@@ -440,15 +471,27 @@ final class TableUses {
         contracts.forEach((function, owner) -> {
             String body = SourceSql.normalized(bodies.getOrDefault(function, ""));
             var called = calls(body, bodies.keySet());
-            called.remove(function);
             var tables = tables(body, schema.tables().keySet());
             boolean own = tables.stream()
                     .allMatch(table -> modules.ownerOf(schema.tables().getOrDefault(table.table(), ""))
                             .filter(owner::equals)
                             .isPresent());
-            if (tables.isEmpty() || !own || !called.isEmpty()) wrong.add(function);
+            if (tables.isEmpty()
+                    || !own
+                    || EXECUTE.matcher(body).find()
+                    || called.stream().anyMatch(name -> !isLeaf(bodies.getOrDefault(name, ""), bodies.keySet())))
+                wrong.add(function);
         });
         return wrong;
+    }
+
+    private static boolean isLeaf(String body, Set<String> functions) {
+        String sql = SourceSql.normalized(body);
+        return !sql.isBlank()
+                && !EXECUTE.matcher(sql).find()
+                && !TABLE_STATEMENT.matcher(sql).find()
+                && named(sql, name -> name).isEmpty()
+                && calls(sql, functions).isEmpty();
     }
 
     /** The tables that a function writes itself. */
@@ -462,7 +505,11 @@ final class TableUses {
     private static Set<String> calls(String sql, Set<String> functions) {
         var calls = new TreeSet<String>();
         Matcher call = CALL.matcher(sql);
-        while (call.find()) if (functions.contains(call.group(1))) calls.add(call.group(1));
+        while (call.find()) {
+            String quoted = call.group(1);
+            String name = quoted == null ? call.group(2).toLowerCase(Locale.ROOT) : quoted.replace("\"\"", "\"");
+            if (functions.contains(name)) calls.add(name);
+        }
         return calls;
     }
 

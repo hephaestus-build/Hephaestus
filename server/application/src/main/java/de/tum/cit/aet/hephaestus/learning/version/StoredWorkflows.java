@@ -5,14 +5,12 @@ import de.tum.cit.aet.hephaestus.learning.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.learning.contract.WorkflowContentDTO;
 import de.tum.cit.aet.hephaestus.learning.contract.WorkflowMetaDTO;
 import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
-import de.tum.cit.aet.hephaestus.learning.version.dto.WorkflowPackageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -93,19 +91,6 @@ public class StoredWorkflows implements PracticeWorkflows {
         requireDefinition(definition);
     }
 
-    public FolderWorkflow checked(FolderWorkflow folder) {
-        if (!WorkflowFiles.isKey(folder.key())) throw new InvalidInputException("Use a valid key for the workflow.");
-        return new FolderWorkflow(
-                folder.key(), folder.practice(), packages.check(folder.files()).files());
-    }
-
-    public @Nullable WorkflowPackageDTO describe(@Nullable FolderWorkflow folder) {
-        if (folder == null) return null;
-        var content = content(folder.key(), WorkflowFiles.digest(new TreeMap<>(folder.files())), folder.files());
-        return new WorkflowPackageDTO(
-                null, folder.key(), null, display(content), folder.practice(), titles(content), content);
-    }
-
     public @Nullable String keyOf(long workspaceId, long workflowId) {
         return rows.keyOf(workspaceId, workflowId).orElse(null);
     }
@@ -144,13 +129,6 @@ public class StoredWorkflows implements PracticeWorkflows {
     private static String display(WorkflowContentDTO content) {
         var meta = content.meta();
         return meta == null ? content.name() : meta.name();
-    }
-
-    private static List<String> titles(WorkflowContentDTO content) {
-        var meta = content.meta();
-        return meta == null
-                ? List.of()
-                : meta.phases().stream().map(WorkflowMetaDTO.PhaseDTO::title).toList();
     }
 
     private WorkflowContentDTO content(WorkflowVersionRepository.Stored row) {

@@ -13,6 +13,8 @@ import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.OpenWork;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceSuppression;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.context.evidence.Retention;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.TrialOutcomeDTO;
@@ -421,6 +423,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
             String kind,
             @Autowired OpenWork openWork,
             @Autowired SavedTrialInputs inputs,
+            @Autowired SourceSuppressions suppressions,
             @Autowired WorkReadAccess access) {
         if (!kind.equals("github.pull_request"))
             scenario = data.onOtherWork(
@@ -430,6 +433,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         long item = scenario.item().getId();
         // Keep the source and quote permissions fixed while the reader loses access to the work.
         doReturn(true).when(inputs).available(any());
+        doReturn(SourceSuppression.NONE).when(suppressions).cause(any());
         doReturn(true).when(access).permitsTrialQuotes(any(), eq(requester()));
         doReturn(true).when(opening).opens(eq(workspace), any(), eq(item));
         var trial = trialWithAnAnswer();

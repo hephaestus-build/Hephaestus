@@ -1,16 +1,9 @@
 package de.tum.cit.aet.hephaestus.platform.privacy;
 
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Admit;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Copies;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Left;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.OutsideCopies;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Owner;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Person;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Policy;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Rows;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Selected;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Sources;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Step;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
@@ -45,8 +38,7 @@ public class PersonDataRegistry {
     void admit(Map<String, PersonDataSelection> selections, PersonScope scope) {
         for (var store : stores) {
             var selection = selections.get(store.store());
-            if (selection != null && !selection.rows().isEmpty())
-                store.owner().erase(new Admit(store.store(), selection, scope));
+            if (selection != null && !selection.rows().isEmpty()) store.step().admit(selection, scope);
         }
     }
 
@@ -57,15 +49,15 @@ public class PersonDataRegistry {
                 throw new IllegalStateException("Duplicate data owner " + module.owner());
         if (!owners.keySet().equals(EnumSet.allOf(Owner.class)))
             throw new IllegalStateException("Missing data owner: only " + owners.keySet() + " are registered");
-        var unordered = new HashMap<ErasureOrder.Step, Policy>();
+        var unordered = new HashMap<ErasureOrder.Step, Step>();
         owners.forEach((owner, module) ->
-                module.stores().forEach((store, policy) -> unordered.put(new ErasureOrder.Step(owner, store), policy)));
+                module.stores().forEach((store, step) -> unordered.put(new ErasureOrder.Step(owner, store), step)));
         stores = new ArrayList<>();
         for (var step : order) {
-            var policy = unordered.remove(step);
-            if (policy == null)
+            var operation = unordered.remove(step);
+            if (operation == null)
                 throw new IllegalStateException("No module registers this step of the erasure order once: " + step);
-            stores.add(new Store(step.store(), Objects.requireNonNull(owners.get(step.owner())), policy));
+            stores.add(new Store(step.store(), Objects.requireNonNull(owners.get(step.owner())), operation));
         }
         if (!unordered.isEmpty()) throw new IllegalStateException("The erasure order lacks " + unordered.keySet());
         if (stores.stream().map(Store::store).distinct().count() != stores.size())
@@ -73,24 +65,21 @@ public class PersonDataRegistry {
     }
 
     /** One store of a module, and the requests that only it answers. */
-    public record Store(String store, DataOwner owner, Policy policy) {
+    public record Store(String store, DataOwner owner, Step step) {
+        public Policy policy() {
+            return step.policy();
+        }
+
         public PersonDataSelection select(PersonScope scope) {
-            if (owner.find(new Rows(store, scope)) instanceof Selected found) return found.selection();
-            throw unanswered();
+            return step.select(scope);
         }
 
         public PersonDataSelection left(PersonScope scope) {
-            if (owner.find(new Left(store, scope)) instanceof Selected found) return found.selection();
-            throw unanswered();
+            return step.left(scope);
         }
 
         List<ExternalDelivery> externalDeliveries(PersonDataSelection selection) {
-            if (owner.find(new OutsideCopies(store, selection)) instanceof Copies found) return found.copies();
-            throw unanswered();
-        }
-
-        private IllegalStateException unanswered() {
-            return new IllegalStateException(owner.owner() + " gave no answer for " + store);
+            return step.externalDeliveries(selection);
         }
     }
 
@@ -98,10 +87,8 @@ public class PersonDataRegistry {
         return Objects.requireNonNull(owners.get(owner));
     }
 
-    /** The person with what this module adds ({@link Sources}). */
     public PersonScope withSources(Owner owner, PersonScope person) {
-        if (owner(owner).find(new Sources(person)) instanceof Person found) return found.scope();
-        throw new IllegalStateException(owner + " gave no answer for a person");
+        return owner(owner).withSources(person);
     }
 
     public List<Store> stores() {

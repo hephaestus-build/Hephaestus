@@ -66,6 +66,9 @@ FeedbackRepository#restoreCandidateAccounts ALL_ROWS AGGREGATE_NO_TEXT restore d
 FeedbackRepository#stillExpired ALL_ROWS NEVER_SERVED retention selects expired ids under the lock
 FeedbackRepository#workspacesWithExpiredFeedback ALL_ROWS NEVER_SERVED retention finds workspaces with expired pieces; ids only
 FeedbackRepository#writtenByDeleteOf ALL_ROWS NEVER_SERVED retention and erasure select the ids that deletion changes
+FindingWriterRepository#copied ALL_ROWS NEVER_SERVED a comment on the work keeps who wrote the words that it can repeat, so that an erasure finds it; keys only
+FindingWriterRepository#writerAccounts ALL_ROWS NEVER_SERVED as FindingWriterRepository#copied, for the accounts behind the quotes; ids only
+FindingWriterRepository#writerKeys ALL_ROWS NEVER_SERVED as FindingWriterRepository#copied, for the writers of the quotes; keys only
 ItemReviewRepository#reviewsForItem CHECKED_IN_JAVA its own SQL drops BOARD reviews with the text of BoardAudience.REVIEW_Q, which the guard cannot match once literals are blanked
 PracticesPersonDataCatalog#<clinit> ALL_ROWS NEVER_SERVED erasure selects the migrated checks and feedback in the erased person's workspaces, every audience; it clears their text or deletes them. Erasure and export also select the card commands of the person's feedback by workspace and operation ids
 PracticesPersonDataCatalog$3#erase ALL_ROWS NEVER_SERVED erasure finds the feedback whose copy record names the person, every audience; ids only
@@ -123,6 +126,7 @@ CheckRepository#shareInIdOrder ALL_ROWS NEVER_SERVED feedback writers share-lock
 CheckRepository#shareWithProblemsInIdOrder ALL_ROWS NEVER_SERVED the writer of board feedback share-locks the checks that it rests on in id order; ids only
 CheckRepository#sourceCurrentness CHECKED_IN_JAVA the private WHERE builder of list, problems and their counts extends selection, which applies BoardAudience.STAFF_CHECK for staff and BoardAudience.CHECK for personal reads
 CheckRepository#stillExpired ALL_ROWS NEVER_SERVED the retention job asks again, after it locked the checks, which ones it may delete; ids only
+CriterionChecks#expired ALL_ROWS NEVER_SERVED retention selects the items whose reviews can have expired results; ids only
 ReviewItemCopiedIdentityRepository#findCustody ALL_ROWS NEVER_SERVED source authorization reads the copy custody of review items to decide whether their sources may still be read; never shown
 ReviewItemRepository#candidateRefusals ONE_REVIEW the refusal reason of each done practice of the reviews that the summary page or trace history already selected for the reader; reason codes only
 ReviewItemRepository#endStates ALL_ROWS AGGREGATE_NO_TEXT review outcome meters: counts by state for metrics, no text and no outcome per review
@@ -149,7 +153,6 @@ ReviewPersonalSources#reviewIds ALL_ROWS NEVER_SERVED erasure and export find th
 ReviewRepository#existNewerSealedReviewsOfEveryPractice ALL_ROWS NEVER_SERVED freshness asks whether later reviews of the item measured every practice again; a boolean
 ReviewRepository#existsNewerReviewTakingOverPractice ALL_ROWS NEVER_SERVED freshness asks whether a later review of the item takes the practice over; a boolean
 ReviewRepository#readCopies ALL_ROWS NEVER_SERVED the access check asks whether each earlier review stored a check; the answer holds only the ids of copies
-ReviewRepository#workspacesWithExpiredProof ALL_ROWS NEVER_SERVED retention finds the workspaces that hold expired proof
 ReviewCheckListRepository#problemCounts CHECKED_IN_JAVA ReviewCheckQueryService passes checks it read with CheckQueryFilter.forStaff or that the guard admitted
 ReviewCheckListRepository#problemSummaries CHECKED_IN_JAVA ReviewCheckQueryService passes checks it read with CheckQueryFilter.forStaff or that the guard admitted, and whose sources are permitted
 ReviewTargetRepository#answered ONE_REVIEW a run reads what the run that it continues said about its own targets; the outcome stays with the run

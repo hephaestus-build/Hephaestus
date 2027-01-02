@@ -30,7 +30,7 @@ const current = {
 		testState: "TESTED",
 		needsExpectation: false,
 		removed: false,
-		workflow: { kind: "STANDARD", itemKind: "change" },
+		workflow: { kind: "STANDARD", itemKind: "pull_request" },
 	},
 };
 const previous = {
@@ -583,7 +583,7 @@ const saved = {
 	reference: exampleWireReference({
 		id: "52",
 		provider: "GITHUB",
-		kind: "change",
+		kind: "pull_request",
 		path: "example/project",
 		title: "Keep the cart",
 		nativeLabel: "#12",

@@ -92,7 +92,7 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(0)
                 .jsonPath("$.checks.couldNotDetermine")
                 .isEqualTo(0)
-                .jsonPath("$.checksMarkedIncorrect")
+                .jsonPath("$.resultsMarkedIncorrect")
                 .isEqualTo(5)
                 .jsonPath("$.practices.length()")
                 .isEqualTo(1)

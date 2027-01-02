@@ -1,7 +1,7 @@
 ---
 format: hephaestus.practice/1
 name: Make the UI accessible by default
-kind: change
+kind: pull_request
 group: ios-app-craft
 reviewOn:
   events:

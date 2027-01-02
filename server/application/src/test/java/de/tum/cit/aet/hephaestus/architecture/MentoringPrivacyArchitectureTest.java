@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
 import static com.tngtech.archunit.base.DescribedPredicate.not;
-import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
@@ -21,24 +20,20 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * Mentoring and Plans each keep their privacy adapters closed (ADR 0188). Each package holds only
- * adapters that implement the privacy SPI of Platform, their direct
- * helpers, classes that read the stores through {@link OwnedStores}, and their nested classes. No other class
- * calls into it. The SPI reaches the adapters, and other Mentor code follows the rules in full.
+ * Mentoring keeps its privacy adapters closed (ADR 0188). The package holds only adapters that implement the privacy
+ * SPI of Platform, their direct helpers, classes that read the stores through {@link OwnedStores}, and their nested
+ * classes. No other class calls into it. The SPI reaches the adapters, and other Mentor code follows the rules in full.
  */
 class MentoringPrivacyArchitectureTest extends HephaestusArchitectureTest {
-    static final DescribedPredicate<JavaClass> PLAN_ADAPTERS = resideInAPackage(BASE_PACKAGE + ".plans.privacy..");
     private static final String SPI = BASE_PACKAGE + ".platform.privacy.spi";
 
     @Test
     void shouldKeepThePrivacyAdaptersClosed() {
-        closed(PLAN_ADAPTERS).check(classes);
         closed(MentoringModules.PERSON_DATA_ADAPTER).check(classes);
     }
 
     @Test
     void shouldHoldOnlyAdaptersOfThePrivacySpi() {
-        adaptersOnly(PLAN_ADAPTERS, HephaestusArchitectureTest::inProduction).check(classes);
         adaptersOnly(MentoringModules.PERSON_DATA_ADAPTER, HephaestusArchitectureTest::inProduction)
                 .check(classes);
     }

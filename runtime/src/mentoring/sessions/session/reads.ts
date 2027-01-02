@@ -16,6 +16,7 @@ export const results = {
 	open: readResult("open"),
 	search: readResult("search"),
 	follow: readResult("follow"),
+	history: readResult("history"),
 };
 
 export async function readWork(

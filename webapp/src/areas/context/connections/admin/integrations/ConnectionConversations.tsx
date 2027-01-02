@@ -4,6 +4,7 @@ import {
 	type ConversationLevelAbove,
 	ConversationSwitch,
 } from "@/domain/feedback/ConversationSwitch";
+import { setupForName } from "@/domain/integrations/setup";
 import type { PanelState } from "@/lib/panel-state";
 
 type Audience = "shared" | "private";
@@ -15,26 +16,13 @@ interface ConnectionConversation {
 }
 
 interface ConnectionConversationsProps {
-	integration: "GitHub" | "GitLab" | "Slack" | "Outline" | "Figma";
+	integration: string;
 	/** An audience that the integration does not have is absent: only Slack has `private`. */
 	conversations: PanelState<{ shared?: ConnectionConversation; private?: ConnectionConversation }>;
 	/** The switch whose change is on its way. Both switches wait for it. */
 	saving?: Audience;
 	onChange: (audience: Audience, enabled: boolean) => void;
 }
-
-const SHARED = {
-	GitHub:
-		"Hephaestus comments and answers in the repositories of this connection. Everybody who can read the work can read that.",
-	GitLab:
-		"Hephaestus comments and answers in the projects of this connection. Everybody who can read the work can read that.",
-	Slack:
-		"Hephaestus answers in the channels of this connection. Everybody in the channel can read that.",
-	Outline:
-		"Hephaestus comments and answers in the collections of this connection. Everybody who can read the document can read that.",
-	Figma:
-		"Hephaestus comments and answers in the files of this connection. Everybody who can open the file can read that.",
-};
 
 /**
  * Where Hephaestus takes part through one connection. A shared conversation is one that everybody
@@ -64,7 +52,7 @@ export function ConnectionConversations({
 					{...conversations.shared}
 					pending={saving !== undefined}
 					onChange={(enabled) => onChange("shared", enabled)}
-					on={SHARED[integration]}
+					on={setupForName(integration).sharedConversation}
 					off="When this is off, Hephaestus writes nothing there. Reviews still run, and their Checks and Findings are in Hephaestus."
 					silent="Hephaestus writes nothing here"
 				/>

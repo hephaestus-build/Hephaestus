@@ -4,9 +4,7 @@ import de.tum.cit.aet.hephaestus.evaluation.cases.CalibrationCleanup;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.LiveJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import java.util.List;
 import java.util.UUID;
@@ -20,7 +18,6 @@ import tools.jackson.databind.node.ObjectNode;
 
 @Component
 @RequiredArgsConstructor
-@PersonDataStores("workflow_conversation")
 @ErasesColumns("workflow_conversation.account_id")
 class CalibrationConversationData implements PersonDataCatalog {
     private final NamedParameterJdbcTemplate namedJdbc;
@@ -28,7 +25,7 @@ class CalibrationConversationData implements PersonDataCatalog {
     private final ObjectProvider<CalibrationCleanup> calibration;
 
     @Override
-    public List<PersonDataContributor> contributors() {
+    public List<PersonDataCatalog.Store> contributors() {
         return List.of(
                 new LiveJdbcPersonDataStore(
                         namedJdbc,

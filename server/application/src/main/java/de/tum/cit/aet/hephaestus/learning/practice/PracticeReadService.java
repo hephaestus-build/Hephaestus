@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.learning.contract.CatalogPractice;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackContext;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackPractices;
-import de.tum.cit.aet.hephaestus.learning.material.PracticeGuidanceRules;
 import de.tum.cit.aet.hephaestus.learning.practice.feedbackmode.FeedbackModeResolver;
 import de.tum.cit.aet.hephaestus.learning.spi.WorkspaceReviewDefaultsProvider;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersion;
@@ -57,10 +56,7 @@ class PracticeReadService implements FeedbackPractices {
                             guidance.whyItMatters(),
                             guidance.whatGoodLooksLike(),
                             guidance.visual() == null ? null : guidance.visual().alt(),
-                            guidance.guide() == null
-                                    ? null
-                                    : PracticeGuidanceRules.describeFigures(
-                                            guidance.guide().markdown()));
+                            guidance.guide() == null ? null : guidance.guide().described());
                 })
                 .toList();
     }

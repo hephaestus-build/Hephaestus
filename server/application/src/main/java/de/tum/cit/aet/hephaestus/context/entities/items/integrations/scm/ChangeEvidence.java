@@ -6,10 +6,8 @@ import static de.tum.cit.aet.hephaestus.context.entities.items.spi.EvidenceReade
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference.Visible;
-import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemSourceAccess;
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess;
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmCaptureConsent;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemEvents;
@@ -22,10 +20,12 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.EvidencePiece;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.EvidenceReader;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.PartlyWrittenItems;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryKey;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolChangeEvidence;
-import de.tum.cit.aet.hephaestus.context.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -49,7 +49,7 @@ class ChangeEvidence implements EvidenceReader.Local {
     private static final Pattern SUGGESTION = Pattern.compile("\\A```suggestion\\r?\\n([^`]+?)\\r?\\n```\\s*\\z");
     private final List<ToolChangeEvidence> tools;
     private final RepositoryReadAccess access;
-    private final ScmItemSourceAccess authors;
+    private final PartlyWrittenItems authors;
     private final ScmReferences references;
     private final IdentityProviderLookup providers;
     private final ReviewedDiff diffs;
@@ -101,20 +101,19 @@ class ChangeEvidence implements EvidenceReader.Local {
         var place = page.repository(work.serverId(), work.repositoryId(), plain(work.repositoryPath()), work.repoUrl());
         if (!(place instanceof Visible repo)
                 || !item.sourceTool().equals(repo.origin().provider())) return UNAVAILABLE;
-        var kind = item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW) ? ScmItemEvents.PULL_REQUEST : item.kind();
+        var kind = item.kind();
         var citation = request.citation();
         if (citation == null) {
-            if (!kind.equals(item.kind())
-                    || !(page.work(
-                                    work.serverId(),
-                                    work.id(),
-                                    kind,
-                                    work.number(),
-                                    plain(work.title()),
-                                    work.url(),
-                                    work.draft(),
-                                    place)
-                            instanceof Visible source)) return UNAVAILABLE;
+            if (!(page.work(
+                            work.serverId(),
+                            work.id(),
+                            kind,
+                            work.number(),
+                            plain(work.title()),
+                            work.url(),
+                            work.draft(),
+                            place)
+                    instanceof Visible source)) return UNAVAILABLE;
             return header(source, work, code);
         }
         if (kind.isIssue()) return UNAVAILABLE;

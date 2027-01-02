@@ -90,7 +90,7 @@ class OwnerFunctionsDatabaseTest {
     void shouldPurgeTheRowsOfEveryOwnerInTheWorkspaceOnly() throws Exception {
         TestDatabase database = TestDatabaseCleanup.copyDatabase("hephaestus_owner_functions_purge", SEEDED);
 
-        namedInPlans(database);
+        namedInPrograms(database);
         changedByAda(database);
 
         sweepAsApplication(database, RowSweepRule.WORKSPACE_PURGE, 1, null);
@@ -98,11 +98,7 @@ class OwnerFunctionsDatabaseTest {
         try (Connection connection = connect(PostgreSQLTestContainer.asOwner(database))) {
             JdbcTemplate owner = jdbc(connection);
             assertThat(places(owner)).containsExactly("bo-2 of 12");
-            for (String table : List.of(
-                    "mentoring_plan",
-                    "mentoring_plan_version",
-                    "mentoring_plan_person",
-                    "mentoring_plan_person_milestone")) {
+            for (String table : List.of("plan_program", "plan_program_version", "plan_program_person", "plan_step")) {
                 assertThat(owner.queryForList("SELECT DISTINCT workspace_id FROM " + table, Long.class))
                         .as(table)
                         .containsExactly(2L);
@@ -111,34 +107,34 @@ class OwnerFunctionsDatabaseTest {
     }
 
     /**
-     * A published plan in each workspace. Each names Bo in every role, and the one in the first workspace also names Ada
+     * A published program in each workspace. Each names Bo in every role, and the one in the first workspace also names Ada
      * as one of its people.
      */
-    private static void namedInPlans(TestDatabase database) throws SQLException {
+    private static void namedInPrograms(TestDatabase database) throws SQLException {
         try (Connection connection = connect(PostgreSQLTestContainer.asOwner(database))) {
             jdbc(connection).execute("""
-                    INSERT INTO mentoring_plan (id, workspace_id, draft, revision, audience, created_at, updated_at)
+                    INSERT INTO plan_program (id, workspace_id, draft, revision, audience, created_at, updated_at)
                     SELECT CAST('00000000-0000-0000-0000-00000000900' || w AS uuid), w, '{}', 1, 'NAMED_PEOPLE', now(), now()
                     FROM generate_series(1, 2) w;
-                    INSERT INTO mentoring_plan_version (plan_id, number, workspace_id, document, published_at)
-                    SELECT id, 1, workspace_id, '{}', now() FROM mentoring_plan;
-                    UPDATE mentoring_plan SET published_version = 1;
-                    INSERT INTO mentoring_plan_person (plan_id, role, account_id, workspace_id, created_at)
+                    INSERT INTO plan_program_version (program_id, number, workspace_id, document, published_at)
+                    SELECT id, 1, workspace_id, '{}', now() FROM plan_program;
+                    UPDATE plan_program SET published_version = 1;
+                    INSERT INTO plan_program_person (program_id, role, account_id, workspace_id, created_at)
                     SELECT id, role, 12, workspace_id, now()
-                    FROM mentoring_plan, (VALUES ('AUDIENCE'), ('CONTACT'), ('PUBLISHER')) roles(role);
-                    INSERT INTO mentoring_plan_person (plan_id, role, account_id, workspace_id, created_at)
-                    SELECT id, 'AUDIENCE', 11, workspace_id, now() FROM mentoring_plan WHERE workspace_id = 1;
+                    FROM plan_program, (VALUES ('AUDIENCE'), ('CONTACT'), ('PUBLISHER')) roles(role);
+                    INSERT INTO plan_program_person (program_id, role, account_id, workspace_id, created_at)
+                    SELECT id, 'AUDIENCE', 11, workspace_id, now() FROM plan_program WHERE workspace_id = 1;
                     """);
         }
     }
 
-    /** A milestone of each plan that Ada moved. */
+    /** A step of each program that Ada moved. */
     private static void changedByAda(TestDatabase database) throws SQLException {
         try (Connection connection = connect(PostgreSQLTestContainer.asOwner(database))) {
             jdbc(connection).execute("""
-                    INSERT INTO mentoring_plan_person_milestone
-                        (account_id, plan_id, milestone, workspace_id, days_later, left_out)
-                    SELECT 11, id, 'merged', workspace_id, 3, false FROM mentoring_plan;
+                    INSERT INTO plan_step
+                        (id, account_id, program_id, step_key, workspace_id, days_later, left_out)
+                    SELECT gen_random_uuid(), 11, id, 'merged', workspace_id, 3, false FROM plan_program;
                     """);
         }
     }
@@ -163,7 +159,7 @@ class OwnerFunctionsDatabaseTest {
     void shouldMoveTheRowsOfTheAbsorbedAccountToTheClaimingAccount() throws Exception {
         TestDatabase database = TestDatabaseCleanup.copyDatabase("hephaestus_owner_functions_absorb", SEEDED);
 
-        namedInPlans(database);
+        namedInPrograms(database);
 
         sweepAsApplication(database, RowSweepRule.ACCOUNT_ABSORB, 12, 11L);
 
@@ -173,9 +169,9 @@ class OwnerFunctionsDatabaseTest {
                     .as("the kept places of deleted copies follow their account in every workspace")
                     .containsExactly("ada-1 of 11", "bo-1 of 11", "bo-2 of 11");
             assertThat(owner.query(
-                            "SELECT workspace_id, role, account_id FROM mentoring_plan_person ORDER BY 1, 2",
+                            "SELECT workspace_id, role, account_id FROM plan_program_person ORDER BY 1, 2",
                             (rs, row) -> rs.getLong(1) + " " + rs.getString(2) + " " + rs.getLong(3)))
-                    .as("the plans name the claiming account, and once where they named both accounts")
+                    .as("the programs name the claiming account, and once where they named both accounts")
                     .containsExactly(
                             "1 AUDIENCE 11",
                             "1 CONTACT 11",
@@ -664,7 +660,7 @@ class OwnerFunctionsDatabaseTest {
     private static void insertCase(JdbcTemplate owner, long work, long account, long workspace, int ageDays) {
         owner.update(
                 "INSERT INTO captured_work (id, workspace_id, kind, source_key, created_at)"
-                        + " VALUES (?, ?, 'design.board', gen_random_uuid(), now())",
+                        + " VALUES (?, ?, 'figma.board', gen_random_uuid(), now())",
                 work,
                 workspace);
         owner.update(

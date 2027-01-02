@@ -16,9 +16,9 @@ public enum ConfigAuditEntityType {
     ACTIVITY_AUTOMATION,
     WORKSPACE_FEATURES,
     /**
-     * A Mentoring Plan. A row says how many people the plan names and whether it has a contact, never who.
+     * A program. A row says how many people it names and whether it has a contact, never who.
      */
-    MENTORING_PLAN,
+    PROGRAM,
     /** Whether a GitLab workspace follows every project of its group or only the ones it monitors. */
     PROJECT_SELECTION,
     /** Whether people from a connection can join the workspace. Its entity is the connection. */
@@ -41,12 +41,10 @@ public enum ConfigAuditEntityType {
     /** A practice's review definition, excluding its active state and catalog placement. */
     PRACTICE_DEFINITION,
     PRACTICE_GROUP,
-    /** A competency or its material: its words in use, its state, its look and its links. Never a draft. */
+    /** An outcome, activity or resource: its words in use, its state, its look and its links. Never a draft. */
     LEARNING_ENTRY,
     /** What the instance offers to its workspaces under one key. */
     LEARNING_CATALOG_ENTRY,
-    CATALOG_PRACTICE,
-    CATALOG_GROUP,
 
     /** A workspace's monthly cap on HOST-funded LLM spend. Set by instance admins. */
     WORKSPACE_INSTANCE_LLM_BUDGET,

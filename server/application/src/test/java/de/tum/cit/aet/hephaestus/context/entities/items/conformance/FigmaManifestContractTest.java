@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
@@ -35,7 +36,7 @@ class FigmaManifestContractTest extends ReadOnlyManifestContractTest implements 
 
     @Override
     public Webhook webhook() {
-        return new Webhook(FigmaWebhookFixture.parser(), "figma.22.FILE_UPDATE", "file", FigmaFileDescriptor.UPDATED);
+        return new Webhook(FigmaWebhookFixture.parser(), "figma.22.FILE_UPDATE", "file");
     }
 
     @Override
@@ -73,8 +74,8 @@ class FigmaManifestContractTest extends ReadOnlyManifestContractTest implements 
         assertThat(figma.kind().family()).isEqualTo(IntegrationFamily.SUBMISSION);
         assertThat(IntegrationKind.of(IdentityProviderType.FIGMA)).isEqualTo(figma.kind());
         assertThat(figma.reviewContribution().observes()).containsExactly(FigmaFileDescriptor.FILE);
-        assertThat(figma.reviewContribution().raises()).containsExactly(FigmaFileDescriptor.UPDATED);
-        assertThat(FigmaFileDescriptor.UPDATED.common()).isEqualTo("new_version");
+        assertThat(registry.kind(FigmaFileDescriptor.FILE).orElseThrow().events())
+                .containsOnlyKeys(EventType.NEW_VERSION);
         assertThat(new FigmaFileDescriptor().reviewable()).isTrue();
         assertThat(figma.submittedKinds()).containsExactly(CapturedBoardDescriptor.BOARD);
     }

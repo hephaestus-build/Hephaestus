@@ -5,10 +5,11 @@ import preview from "#.storybook/preview";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
+import { useFeedbackRatings } from "@/stories/feedback-ratings";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { precedes } from "@/test/dom";
 
-import { useExampleCards } from "./feedback-card-examples";
+import { exampleCards } from "./feedback-card-examples";
 import {
 	ADMINS_CAN_READ_ANSWERS,
 	FeedbackCardList,
@@ -16,7 +17,7 @@ import {
 } from "./FeedbackCardList";
 
 function OpenCards(props: FeedbackCardListProps) {
-	return <FeedbackCardList {...props} cards={useExampleCards().open} />;
+	return <FeedbackCardList {...props} cards={exampleCards(useFeedbackRatings()).open} />;
 }
 
 /** Two cards under a heading. The button of a card takes the card out of the list. */

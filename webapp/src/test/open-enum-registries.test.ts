@@ -2,37 +2,18 @@ import { describe, expect, it } from "vitest";
 
 import {
 	AccountStatusSchema,
-	ConfigurationRequirementSchema,
-	ConfigurationStatusSchema,
 	CurrentnessSchema,
 	FeedbackCopyKindSchema,
 	FeedbackDestinationSchema,
 	FeedbackResolutionSchema,
 	FeedbackUsefulnessSchema,
 	IntegrationKindSchema,
-	ConversationEntryKindSchema,
-	ReleaseCheckFailureSchema,
-	ReleaseCheckStatusSchema,
 	ReviewKindSchema,
 	ReviewOriginSchema,
 	ReviewRequestReasonSchema,
 	ReviewStatusSchema,
 	ReviewStopReasonSchema,
-	WorkspaceStatusSchema,
 } from "@/api/schemas.gen";
-import { ASSESSED_NOTHING } from "@/areas/evaluation/traces/lineage-story";
-import { READY_FOR } from "@/areas/evaluation/traces/trace-verdict";
-import { AUTHORS } from "@/areas/mentoring/conversations/timeline-rows";
-import {
-	CONFIGURATION_REQUIREMENT_DEFS,
-	CONFIGURATION_STATUS_DEFS,
-} from "@/areas/operations/installation/admin/configuration-status-defs";
-import {
-	RELEASE_CHECK_FAILURE_LABELS,
-	RELEASE_CHECK_STATUS_DEFS,
-} from "@/areas/operations/releases/admin/release-check-status-defs";
-import { WORKSPACE_STATUS_DEFS } from "@/areas/organizations/workspaces/admin/workspaces/AdminWorkspacesTable";
-import { REVIEW_COUNT } from "@/areas/reviews/runs/admin/review-outcomes";
 import { ACCOUNT_STATUS_LABELS } from "@/components/patterns/access/account-status";
 import { FEEDBACK_COPY_KIND_DEFS, KIND_NOUNS } from "@/domain/feedback/feedback-copy-defs";
 import { FEEDBACK_DESTINATION_DEFS } from "@/domain/feedback/feedback-destination-defs";
@@ -61,20 +42,12 @@ const REGISTRIES: [
 	schema: { examples: readonly string[] },
 ][] = [
 	["account status", Object.keys(ACCOUNT_STATUS_LABELS), AccountStatusSchema],
-	[
-		"configuration requirement",
-		Object.keys(CONFIGURATION_REQUIREMENT_DEFS),
-		ConfigurationRequirementSchema,
-	],
-	["configuration status", Object.keys(CONFIGURATION_STATUS_DEFS), ConfigurationStatusSchema],
 	["currentness", CURRENTNESS_VALUES, CurrentnessSchema],
 	["feedback copy kind", Object.keys(FEEDBACK_COPY_KIND_DEFS), FeedbackCopyKindSchema],
 	["feedback destination", Object.keys(FEEDBACK_DESTINATION_DEFS), FeedbackDestinationSchema],
 	["feedback resolution", Object.keys(FEEDBACK_RESOLUTION_DEFS), FeedbackResolutionSchema],
 	["feedback usefulness", Object.keys(FEEDBACK_USEFULNESS_DEFS), FeedbackUsefulnessSchema],
 	["integration kind", adapters.map(({ provider }) => provider), IntegrationKindSchema],
-	["release check failure", Object.keys(RELEASE_CHECK_FAILURE_LABELS), ReleaseCheckFailureSchema],
-	["release check status", Object.keys(RELEASE_CHECK_STATUS_DEFS), ReleaseCheckStatusSchema],
 	["review kind", Object.keys(PARTIAL_REVIEW_SCOPE), ReviewKindSchema],
 	["review origin", Object.keys(REVIEW_ORIGIN_DEFS), ReviewOriginSchema],
 	["review request reason", Object.keys(ITEM_EVENT_REASON_SENTENCES), ReviewRequestReasonSchema],
@@ -82,11 +55,6 @@ const REGISTRIES: [
 	["own review status", Object.keys(OWN_REVIEW_STATUS_DEFS), ReviewStatusSchema],
 	["review stop reason", Object.keys(REVIEW_STOP_REASON_SENTENCES), ReviewStopReasonSchema],
 	["feedback copy kind noun", Object.keys(KIND_NOUNS), FeedbackCopyKindSchema],
-	["ready feedback destination", Object.keys(READY_FOR), FeedbackDestinationSchema],
-	["review step", Object.keys(ASSESSED_NOTHING), ReviewStatusSchema],
-	["review count", Object.keys(REVIEW_COUNT), ReviewStatusSchema],
-	["conversation author", Object.keys(AUTHORS), ConversationEntryKindSchema],
-	["workspace status", Object.keys(WORKSPACE_STATUS_DEFS), WorkspaceStatusSchema],
 ];
 
 describe("open enum registries", () => {

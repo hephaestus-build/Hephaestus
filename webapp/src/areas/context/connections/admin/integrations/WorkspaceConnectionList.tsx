@@ -55,6 +55,15 @@ function ConnectionState({ connection, name }: { connection: ConnectionDetail; n
 			? `Disconnected · Data deletion scheduled for ${formatDate(connection.eraseAfter)}`
 			: "Disconnected";
 	}
+	if (connection.noActionReason === "PAUSED") {
+		return connection.pause ? (
+			<>
+				Paused <RelativeTime value={connection.pause.since} tooltip={false} />
+			</>
+		) : (
+			"Paused"
+		);
+	}
 	const notEnabled = connection.noActionReason === "NOT_ENABLED";
 	if (connection.problem) {
 		return (

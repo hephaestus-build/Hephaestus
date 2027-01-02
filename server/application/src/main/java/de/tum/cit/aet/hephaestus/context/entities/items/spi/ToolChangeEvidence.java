@@ -22,7 +22,7 @@ public interface ToolChangeEvidence {
             @Nullable String url,
             int number,
             String title,
-            boolean draft,
+            @Nullable Boolean draft,
             @Nullable String base,
             @Nullable String head,
             @Nullable String sha,

@@ -2,7 +2,7 @@ import { renderHook, waitFor } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { loadArtwork } from "./artwork";
 import { useScopeGlyph } from "./registry";
-import { workSourceSettings } from "./setup";
+import { otherCodeHostWork, setupForName, workSourceSettings } from "./setup";
 
 it.each([
 	["GITHUB", "github.repository", "repositories"],
@@ -31,4 +31,24 @@ it("uses the connection's own scope in the selection prompt", () => {
 	expect(workSourceSettings("GITLAB", scope).select?.("Example")).toContain(
 		"Add an archive to Example",
 	);
+});
+
+it("names the work that only one code host has with the name of its tool", () => {
+	expect(otherCodeHostWork()).toBe("GitHub Discussions and Projects");
+});
+
+it.each([
+	["GitHub", "pull request", "repositories"],
+	["GitLab", "merge request", "projects"],
+	["Figma", "design", "files"],
+	["Outline", "document", "collections"],
+	["Slack", undefined, "channels"],
+])("uses the registered review and conversation words for %s", (name, change, entries) => {
+	const setup = setupForName(name);
+	expect(setup.reviewChange).toBe(change);
+	expect(setup.sharedConversation).toContain(entries);
+});
+
+it("rejects an unknown connection name", () => {
+	expect(() => setupForName("Unknown")).toThrow("Missing setup for Unknown");
 });

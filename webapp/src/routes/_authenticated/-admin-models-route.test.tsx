@@ -366,13 +366,13 @@ describe("instance AI models route", () => {
 		fireEvent.click(
 			await screen.findByRole("button", { name: "Cache rates for GPT Test" }, ROUTE_RENDER_WAIT),
 		);
-		const dialog = await screen.findByRole("dialog", { name: "Missing cache rates for GPT Test" });
+		const dialog = await screen.findByRole("dialog", { name: "Cache rates for GPT Test" });
 		const rate = await within(dialog).findByLabelText("Cache write (USD)");
 		expect(within(dialog).queryByLabelText("Cache read (USD)")).toBeNull();
 		fireEvent.change(rate, { target: { value: "3.75" } });
 		fireEvent.click(within(dialog).getByRole("button", { name: "Save rates" }));
 
-		await within(dialog).findByText("All prices include cache rates.");
+		await within(dialog).findByText("No price lacks a cache rate.");
 		expect(saved).toStrictEqual([{ per1mCacheWriteUsd: 3.75 }]);
 	});
 
@@ -401,7 +401,7 @@ describe("instance AI models route", () => {
 		);
 		fireEvent.click(open);
 		const first = await screen.findByRole("dialog");
-		await within(first).findByText("All prices include cache rates.");
+		await within(first).findByText("No price lacks a cache rate.");
 		fireEvent.click(within(first).getByRole("button", { name: "Close" }));
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 

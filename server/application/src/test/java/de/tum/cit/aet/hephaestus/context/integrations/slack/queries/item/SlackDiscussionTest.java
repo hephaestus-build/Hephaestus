@@ -16,8 +16,8 @@ import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.ItemOrigins;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.access.item.ChannelReaders;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messaging.SlackMessageDetails;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackDependencies;
@@ -100,7 +100,7 @@ class SlackDiscussionTest extends BaseUnitTest {
                 messages,
                 TransactionOperations.withoutTransaction(),
                 Clock.fixed(Instant.ofEpochSecond(1790000010), ZoneOffset.UTC));
-        when(words.name("SLACK", ThreadEvents.THREAD.value())).thenReturn(new ItemOrigins.Name("thread", "threads"));
+        when(words.name(ThreadEvents.THREAD.value())).thenReturn(new ItemOrigins.Name("thread", "threads"));
         when(teams.findUse(7, 21)).thenReturn(messageUse(connection));
         when(threads.references(7, 21, 55, "T1", Set.of(19L))).thenReturn(List.of(19L));
         when(threads.whole(7, 21, "T1", Set.of(19L))).thenReturn(List.of(19L));

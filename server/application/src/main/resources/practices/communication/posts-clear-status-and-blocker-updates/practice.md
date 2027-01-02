@@ -1,7 +1,7 @@
 ---
 format: hephaestus.practice/1
 name: Post clear status and blocker updates
-kind: conversation
+kind: thread
 group: communication
 reviewOn:
   events:

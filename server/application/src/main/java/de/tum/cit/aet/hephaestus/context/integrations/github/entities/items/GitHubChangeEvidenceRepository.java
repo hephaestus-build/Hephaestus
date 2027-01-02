@@ -28,7 +28,7 @@ interface GitHubChangeEvidenceRepository extends Repository<PullRequest, Long> {
     String ON_CHANGE = " i.kind=:change AND w.id=:changeId AND " + READ_NOW;
 
     /** The names of the item kinds. */
-    record Kinds(String review, String change, String issue, String repository) {}
+    record Kinds(String change, String issue, String repository) {}
 
     @NativeQuery("""
             SELECT DISTINCT v.owner_id FROM (
@@ -70,7 +70,8 @@ interface GitHubChangeEvidenceRepository extends Repository<PullRequest, Long> {
 
         String getTitle();
 
-        boolean getDraft();
+        @Nullable
+        Boolean getDraft();
 
         @Nullable
         String getBaseRefName();
@@ -107,30 +108,23 @@ interface GitHubChangeEvidenceRepository extends Repository<PullRequest, Long> {
             FROM item i
             JOIN item_connection selected ON selected.workspace_id=i.workspace_id AND selected.item_id=i.id
                 AND selected.connection_id=:connectionId
-            JOIN item owner ON owner.workspace_id=i.workspace_id AND owner.removed_at IS NULL
-                AND owner.id=CASE WHEN i.kind=:#{#kinds.review()} THEN selected.parent_item_id ELSE i.id END
-                AND owner.kind=CASE WHEN i.kind=:#{#kinds.review()} THEN :#{#kinds.change()} ELSE i.kind END
             JOIN (SELECT :#{#kinds.issue()} AS kind,id,server_id,native_id,repository_id,html_url,number,title,false AS draft,
                     NULL AS base_ref_name,NULL AS head_ref_name,NULL AS head_sha,CAST(NULL AS timestamptz) AS read_whole_at,
                     NULL AS checks_state,NULL AS checks_sha,
                     NULL AS merge_state_status,discussion_read_whole,discussions_observed_at,
                     deleted_at IS NOT NULL OR authored_text_erased AS hidden
                 FROM github.issue
-                UNION ALL SELECT :#{#kinds.change()},id,server_id,native_id,repository_id,html_url,number,title,coalesce(draft,false),
+                UNION ALL SELECT :#{#kinds.change()},id,server_id,native_id,repository_id,html_url,number,title,draft,
                     base_ref_name,head_ref_name,head_sha,read_whole_at,checks_state,checks_sha,
                     merge_state_status,discussion_read_whole,discussions_observed_at,
                     deleted_at IS NOT NULL OR authored_text_erased
                 FROM github.pull_request) w
-                ON w.server_id=owner.server_id AND w.native_id=owner.native_number AND w.kind=owner.kind
+                ON w.server_id=i.server_id AND w.native_id=i.native_number AND w.kind=i.kind
                 AND NOT w.hidden
-            JOIN item_connection held ON held.workspace_id=owner.workspace_id AND held.item_id=owner.id
-                AND held.connection_id=selected.connection_id
-            JOIN item parent ON parent.workspace_id=owner.workspace_id AND parent.id=held.parent_item_id
+            JOIN item parent ON parent.workspace_id=i.workspace_id AND parent.id=selected.parent_item_id
                 AND parent.kind=:#{#kinds.repository()} AND parent.removed_at IS NULL
             JOIN github.repository r ON r.id=w.repository_id AND r.server_id=w.server_id
             WHERE i.id=:itemId AND i.source_tool=:tool AND parent.server_id=r.server_id AND parent.native_number=r.native_id AND length(w.title)<=512 AND length(r.name_with_owner)<=512
-                AND (i.kind<>:#{#kinds.review()} OR EXISTS (SELECT 1 FROM github.review v
-                    WHERE v.native_id=i.native_number AND v.server_id=w.server_id AND v.pull_request_id=w.id))
                 AND
             """ + READ_NOW)
     Optional<WorkRow> findWork(long workspaceId, long connectionId, long itemId, String tool, Kinds kinds);

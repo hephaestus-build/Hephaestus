@@ -91,7 +91,7 @@ class ConversationEventEmitter extends SseEmitter {
             super.send(frame);
             return null;
         });
-        Thread.ofVirtual().name("conversation-sse-write").start(write);
+        Thread.startVirtualThread(write);
         try {
             write.get(WRITE_DEADLINE_MS, TimeUnit.MILLISECONDS);
         } catch (TimeoutException timeout) {

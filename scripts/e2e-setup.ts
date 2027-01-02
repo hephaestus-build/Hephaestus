@@ -507,7 +507,7 @@ export async function definePractices(
 		await (existing === undefined
 			? api("POST", `/workspaces/${config.workspaceSlug}/practices`, {
 					slug: entry.slug,
-					kind: "change",
+					kind: "pull_request",
 					definition,
 					groupSlug: null,
 					position: null,

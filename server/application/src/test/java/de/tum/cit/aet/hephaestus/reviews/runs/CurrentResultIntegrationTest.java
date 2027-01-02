@@ -7,7 +7,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.signin.auth.RowSweepAdmission;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
@@ -112,7 +112,7 @@ class CurrentResultIntegrationTest extends BaseIntegrationTest {
         var pinned = ItemFixtures.snapshot(new ItemRef(ws, item(), s.item().getKind(), null), Map.of())
                 .version(new ItemVersion(version(), null))
                 .build();
-        var occasion = Set.of(new ItemEventName("github.pull_request.closed"));
+        var occasion = Set.of(EventType.CLOSED);
         var current = Map.of(earlier.getId(), Currentness.CURRENT);
         var definition = versions.definitionOf(s.practice().getCurrentVersion());
         versions.append(s.practice(), DefinitionTestFixtures.withCommentAtPlace(definition, false), developer);

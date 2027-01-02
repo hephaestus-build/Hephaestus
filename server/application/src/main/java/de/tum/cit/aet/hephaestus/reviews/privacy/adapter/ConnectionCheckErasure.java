@@ -63,6 +63,7 @@ public class ConnectionCheckErasure implements ConnectionDataErasure {
      * workspace keeps the access.
      */
     @EventListener
+    @Order(0) // An integration can withdraw the work on the same event. Its rows name the reviews to stop.
     @Transactional(propagation = Propagation.MANDATORY)
     public void onAccessEnded(ConnectionLifecycleEvent.Deactivated event) {
         if (event.accessEnded()

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.outline.connections.client;
 
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.Outline.Access;
 import java.time.Instant;
@@ -18,7 +19,8 @@ public interface OutlineKeys {
      */
     Optional<BearerToken> keyOf(Access grant);
 
-    void requireCurrent(Access grant);
+    /** @throws ConnectionEndedException when the grant is no longer current, or may not be used for this purpose now */
+    void requireCurrent(Access grant, ConnectionPurpose purpose);
 
     void observeKey(Access grant, Instant askedAt, boolean refused);
 
@@ -31,7 +33,12 @@ public interface OutlineKeys {
         private static final ScopedValue<BiConsumer<Instant, Boolean>> KEY_OBSERVER = ScopedValue.newInstance();
 
         public static <T extends @Nullable Object> T call(OutlineKeys access, Access grant, Supplier<T> request) {
-            Runnable check = () -> access.requireCurrent(grant);
+            return call(access, grant, ConnectionPurpose.WORK, request);
+        }
+
+        public static <T extends @Nullable Object> T call(
+                OutlineKeys access, Access grant, ConnectionPurpose purpose, Supplier<T> request) {
+            Runnable check = () -> access.requireCurrent(grant, purpose);
             check.run();
             return ScopedValue.where(ATTEMPT_CHECK, check)
                     .where(KEY_OBSERVER, (askedAt, refused) -> access.observeKey(grant, askedAt, refused))

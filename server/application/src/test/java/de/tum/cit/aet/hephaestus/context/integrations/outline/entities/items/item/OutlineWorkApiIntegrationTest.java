@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionReposi
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.entities.items.conformance.ToolWorkContract;
+import de.tum.cit.aet.hephaestus.context.evidence.pin.InMemoryEvidenceObjects;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineTestFixtures;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
@@ -18,9 +19,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Import;
 
+@Import(InMemoryEvidenceObjects.class)
 @WithOutline
 class OutlineWorkApiIntegrationTest extends ToolWorkContract {
     @Autowired
@@ -65,8 +69,7 @@ class OutlineWorkApiIntegrationTest extends ToolWorkContract {
     protected Said said() {
         var work = prepare();
         var item = Objects.requireNonNull(work.items().get("outline.document"));
-        long workspace = fixtureSql.read(jdbc -> Objects.requireNonNull(
-                jdbc.queryForObject("SELECT id FROM workspace WHERE slug = ?", Long.class, work.workspace())));
+        long workspace = workspaceId(work);
         var inWorkspace = OrganizationJobs.workspace(workspace);
         inWorkspace.run(() -> fixtureSql.write(jdbc -> jdbc.update(
                 "UPDATE outline.document SET created_by_subject = ?, updated_by_subject = ? WHERE item_id = ?",
@@ -80,6 +83,32 @@ class OutlineWorkApiIntegrationTest extends ToolWorkContract {
     }
 
     @Override
+    protected Whole whole() {
+        var said = said();
+        long item = Long.parseLong(said.part().item());
+        OrganizationJobs.workspace(workspaceId(said.work()))
+                .run(() -> fixtureSql.write(jdbc -> {
+                    jdbc.update("""
+                            INSERT INTO outline.comment(workspace_id, connection_id, document_id, comment_id, author_subject,
+                                body, anchor_text, created_at, updated_at, reader_registration, reader_generation,
+                                document_revision)
+                            SELECT workspace_id, connection_id, id, 'first', 'outline-stranger', 'Say who runs the export.',
+                                'words', now() - interval '1 hour', now() - interval '1 hour', reader_registration,
+                                reader_generation, outline_revision
+                            FROM outline.document WHERE item_id = ?
+                            """, item);
+                    jdbc.update("""
+                            UPDATE outline.document SET comments_revision = outline_revision,
+                                revisions_revision = outline_revision WHERE item_id = ?
+                            """, item);
+                }));
+        return new Whole(
+                said.work(),
+                said.connection(),
+                List.of(Address.item(said.part().kind(), said.part().item())));
+    }
+
+    @Override
     protected Work prepare() {
         var reader = persistUser("testuser");
         var stranger = persistUser("mentor");
@@ -89,6 +118,8 @@ class OutlineWorkApiIntegrationTest extends ToolWorkContract {
         var document = OutlineTestFixtures.document(documents, connection);
         document.setTitle("Recover a stalled export");
         document.setSlug("recover-a-stalled-export-x7HWxYz9");
+        document.setBodyMarkdown(
+                "[Export plan](/api/attachments.redirect?id=" + UUID.randomUUID() + ")\n\nThe document's words.");
         document = OutlineTestFixtures.listed(beans, connection, accountId(reader), document);
         var provider = gitProviderRepository
                 .findByTypeAndServerUrl(IdentityProviderType.OUTLINE, "https://wiki.example.com")

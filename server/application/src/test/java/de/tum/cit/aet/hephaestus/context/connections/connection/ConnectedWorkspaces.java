@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connect
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -58,6 +59,7 @@ public final class ConnectedWorkspaces extends StoredCredentials {
     private @Nullable Row everywhere;
     private final Map<Long, Row> beside = new HashMap<>();
     private final Set<Long> suspended = new HashSet<>();
+    private final Set<Long> paused = new HashSet<>();
     private final Set<Long> ended = new HashSet<>();
     private volatile boolean recorded;
     private final AtomicInteger tokenReads = new AtomicInteger();
@@ -161,6 +163,11 @@ public final class ConnectedWorkspaces extends StoredCredentials {
         suspended.add(workspaceId);
     }
 
+    /** An admin holds the connections of this workspace. */
+    public void pause(long workspaceId) {
+        paused.add(workspaceId);
+    }
+
     /** The row stays, and its next lifecycle generation begins. */
     public void disconnect(long workspaceId) {
         ended.add(workspaceId);
@@ -206,6 +213,7 @@ public final class ConnectedWorkspaces extends StoredCredentials {
         ReflectionTestUtils.setField(connection, "id", fence.connectionId());
         ReflectionTestUtils.setField(connection, "lifecycleGeneration", fence.lifecycleGeneration() + (over ? 1 : 0));
         ReflectionTestUtils.setField(connection, "credentialsGeneration", fence.credentialGeneration());
+        if (paused.contains(workspaceId)) connection.pause(Instant.EPOCH, 1L);
         if (row.token() != null) {
             ReflectionTestUtils.setField(connection, "credentialsEncrypted", new byte[] {1});
             tokens.put(connection, row.token());

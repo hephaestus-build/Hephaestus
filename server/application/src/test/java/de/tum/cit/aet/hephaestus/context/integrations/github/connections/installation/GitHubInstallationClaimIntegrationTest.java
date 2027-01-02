@@ -307,7 +307,7 @@ class GitHubInstallationClaimIntegrationTest extends AbstractWorkspaceIntegratio
 
     private AppInstallation confirmed(String targetType) {
         return new AppInstallation(
-                installationId, targetType, new AppInstallation.Account(accountId, login, null), null, null);
+                installationId, targetType, new AppInstallation.Account(accountId, login, null), null, null, null);
     }
 
     private void givenTheCodeProves(long githubUserId, boolean accessible) {

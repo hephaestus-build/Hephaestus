@@ -26,7 +26,9 @@ class CriterionRepository {
      * @param words the criterion in the words of its file
      * @param basis the sources in the words that a run gets
      * @param sources the rows behind them, to compare them
-     * @param practices the practices of its basis, and those that help with its answers
+     * @param learning the versions of the learning entries that help with its answers
+     * @param entries the learning entries of its basis, and those that help with its answers
+     * @param practices the practices of the earlier model with the same keys
      */
     record Stored(
             long criterionId,
@@ -35,9 +37,11 @@ class CriterionRepository {
             JsonNode basis,
             JsonNode sources,
             Set<Long> learning,
+            Set<Long> entries,
             Set<Long> practices) {}
 
-    record Practice(long id, long versionId) {}
+    /** @param versionId the words in use, or null when nobody published it */
+    record Entry(long id, String type, @Nullable Long versionId, boolean archived) {}
 
     record Link(String key, long criterion, long version) {}
 
@@ -55,10 +59,8 @@ class CriterionRepository {
               WHERE o.criterion_version_id=v.id AND o.workspace_id=v.workspace_id))) AS words,
           coalesce((SELECT jsonb_agg(CASE WHEN p.id IS NULL
                 THEN jsonb_build_object('kind','PASSAGE','text',b.quote)
-                ELSE jsonb_build_object('kind','PRACTICE','name',p.name,'text',
-                  coalesce(nullif(p.definition->'guidance'->>'whatGoodLooksLike',''),p.definition->>'criteria')) END
-                ORDER BY b.ordinal)
-              FROM reviews.criterion_basis b LEFT JOIN public.practice_version p ON p.id=b.learning_entry_version_id
+                ELSE jsonb_build_object('kind','PRACTICE','name',p.name,'text',p.summary) END ORDER BY b.ordinal)
+              FROM reviews.criterion_basis b LEFT JOIN public.learning_entry_version p ON p.id=b.learning_entry_version_id
                 AND p.workspace_id=b.workspace_id
               WHERE b.criterion_version_id=v.id AND b.workspace_id=v.workspace_id),'[]') AS basis,
           coalesce((SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('practice',cast(b.learning_entry_version_id AS text),
@@ -66,17 +68,20 @@ class CriterionRepository {
                 'quote',b.quote)) ORDER BY b.ordinal)
               FROM reviews.criterion_basis b
               WHERE b.criterion_version_id=v.id AND b.workspace_id=v.workspace_id),'[]') AS sources,
-          array(SELECT l.learning_entry_id FROM reviews.criterion_learning l
+          array(SELECT l.learning_entry_version_id FROM reviews.criterion_learning l
               WHERE l.criterion_version_id=v.id AND l.workspace_id=v.workspace_id) AS learning,
-          array(SELECT l.learning_entry_id FROM reviews.criterion_learning l
-              WHERE l.criterion_version_id=v.id AND l.workspace_id=v.workspace_id
-            UNION SELECT p.practice_id FROM reviews.criterion_basis b JOIN public.practice_version p
-                ON p.id=b.learning_entry_version_id AND p.workspace_id=b.workspace_id
-              WHERE b.criterion_version_id=v.id AND b.workspace_id=v.workspace_id) AS practices
+          named.entries,
+          array(SELECT p.id FROM practice p JOIN public.learning_entry e ON e.key=p.slug AND e.workspace_id=p.workspace_id
+              WHERE p.workspace_id=v.workspace_id AND e.id=ANY(named.entries)) AS practices
         """;
     private static final String TABLES = """
         JOIN reviews.criterion_version v ON v.id=w.criterion_version_id AND v.workspace_id=w.workspace_id
         JOIN reviews.criterion k ON k.id=w.criterion_id AND k.workspace_id=w.workspace_id
+        CROSS JOIN LATERAL (SELECT array(SELECT l.learning_entry_id FROM reviews.criterion_learning l
+              WHERE l.criterion_version_id=v.id AND l.workspace_id=v.workspace_id
+            UNION SELECT p.learning_entry_id FROM reviews.criterion_basis b JOIN public.learning_entry_version p
+                ON p.id=b.learning_entry_version_id AND p.workspace_id=b.workspace_id
+              WHERE b.criterion_version_id=v.id AND b.workspace_id=v.workspace_id) AS entries) named
         """;
 
     /** Each question that the Workflow ever asked, by its key at the last version that asked it. */
@@ -104,20 +109,28 @@ class CriterionRepository {
                         json.readTree(row.getString("basis")),
                         json.readTree(row.getString("sources")),
                         Set.of((Long[]) row.getArray("learning").getArray()),
+                        Set.of((Long[]) row.getArray("entries").getArray()),
                         Set.of((Long[]) row.getArray("practices").getArray())))
                 .list();
     }
 
-    /** Each practice with its current version, by its slug. Also a draft, because a trial of it needs its workflow. */
-    public Map<String, Practice> practices(long workspace, Collection<String> slugs) {
-        if (slugs.isEmpty()) return Map.of();
+    /** The practices and competencies with these keys, in every state. */
+    public Map<String, Entry> entries(long workspace, Collection<String> keys) {
+        if (keys.isEmpty()) return Map.of();
         return jdbc
                 .sql("""
-                SELECT slug,id,current_version_id FROM practice WHERE workspace_id=:workspace AND slug IN (:slugs)
+                SELECT key,id,type,current_version_id,state FROM public.learning_entry
+                WHERE workspace_id=:workspace AND key IN (:keys)
                 """)
                 .param("workspace", workspace)
-                .param("slugs", slugs)
-                .query((row, _) -> Map.entry(row.getString(1), new Practice(row.getLong(2), row.getLong(3))))
+                .param("keys", keys)
+                .query((row, _) -> Map.entry(
+                        row.getString("key"),
+                        new Entry(
+                                row.getLong("id"),
+                                row.getString("type"),
+                                row.getObject("current_version_id", Long.class),
+                                row.getString("state").equals("ARCHIVED"))))
                 .list()
                 .stream()
                 .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
@@ -165,21 +178,26 @@ class CriterionRepository {
                 .param("words", words.toString())
                 .update();
         jdbc.sql("""
-                INSERT INTO reviews.criterion_basis(workspace_id,criterion_version_id,ordinal,learning_entry_version_id)
-                SELECT :workspace,:version,ordinal-1,cast(b->>'practice' AS bigint)
-                FROM jsonb_array_elements(cast(:sources AS jsonb)) WITH ORDINALITY AS e(b,ordinal)
+                INSERT INTO reviews.criterion_basis(workspace_id,criterion_version_id,ordinal,learning_entry_id,
+                    learning_entry_version_id)
+                SELECT :workspace,:version,b.ordinal-1,v.learning_entry_id,v.id
+                FROM jsonb_array_elements(cast(:sources AS jsonb)) WITH ORDINALITY AS b(source,ordinal)
+                JOIN public.learning_entry_version v ON v.workspace_id=:workspace
+                  AND v.id=cast(b.source->>'practice' AS bigint)
                 """)
                 .param("workspace", workspace)
                 .param("version", version)
                 .param("sources", sources.toString())
                 .update();
         jdbc.sql("""
-                INSERT INTO reviews.criterion_learning(workspace_id,criterion_version_id,learning_entry_id)
-                SELECT :workspace,:version,practice FROM unnest(cast(:practices AS bigint[])) AS practice
+                INSERT INTO reviews.criterion_learning(workspace_id,criterion_version_id,learning_entry_id,
+                    learning_entry_version_id)
+                SELECT :workspace,:version,learning_entry_id,id FROM public.learning_entry_version
+                WHERE workspace_id=:workspace AND id=ANY(:learning)
                 """)
                 .param("workspace", workspace)
                 .param("version", version)
-                .param("practices", learning.toArray(Long[]::new))
+                .param("learning", learning.toArray(Long[]::new))
                 .update();
         return version;
     }

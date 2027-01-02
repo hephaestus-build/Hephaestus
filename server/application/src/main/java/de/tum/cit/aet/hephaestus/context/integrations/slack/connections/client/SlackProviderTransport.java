@@ -55,8 +55,9 @@ class SlackProviderTransport implements ProviderTransport {
             URI origin,
             String team,
             ConnectionVersion version,
-            Optional<CredentialBundle> credential) {
-        var grant = grants.findWithBot(receiver.workspaceId(), receiver.connectionId(), team, ConnectionPurpose.WORK)
+            Optional<CredentialBundle> credential,
+            ConnectionPurpose purpose) {
+        var grant = grants.findWithBot(receiver.workspaceId(), receiver.connectionId(), team, purpose)
                 .filter(g -> g.lifecycleGeneration() == version.lifecycle())
                 .orElseThrow(SecurityException::new);
         var bot = Objects.requireNonNull(grant.botUserId());

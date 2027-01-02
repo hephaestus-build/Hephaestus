@@ -4,10 +4,11 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.context.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.context.connections.contract.Connection;
+import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.client.OutlineLimits;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.Outline;
-import de.tum.cit.aet.hephaestus.context.integrations.outline.sync.webhooks.ingress.OutlineDeliveryProof;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.webhook.OutlineDeliveryProof;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -73,7 +74,7 @@ public class OutlineSourceReader implements Outline {
     @Override
     public Delivery delivery(Event.Connection proof) {
         var delivery = OutlineDeliveryProof.resolve(proof);
-        if (delivery instanceof Access access) resolver.orElseThrow().requireCurrent(access);
+        if (delivery instanceof Access access) resolver.orElseThrow().requireCurrent(access, ConnectionPurpose.WORK);
         return delivery;
     }
 }

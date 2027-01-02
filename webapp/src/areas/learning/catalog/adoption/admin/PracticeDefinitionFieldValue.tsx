@@ -1,4 +1,8 @@
-import type { PracticeDefinition, PracticeItemTypeOption } from "@/api/types.gen";
+import type {
+	PracticeDefinition,
+	PracticeDefinitionField,
+	PracticeItemTypeOption,
+} from "@/api/types.gen";
 import { definitionFieldText } from "@/areas/learning/catalog/adoption/admin/practice-definition-fields";
 import {
 	PracticeGuideVersion,
@@ -6,7 +10,6 @@ import {
 } from "@/areas/learning/material/admin/practice-guidance-version";
 import { CodeBlock, CodeBlockActions, CodeBlockContent } from "@/components/ui/code-block";
 import { CopyButton } from "@/components/ui/copy-button";
-import type { PracticeDefinitionField } from "@/domain/learning/practice-definition";
 
 export interface PracticeDefinitionFieldValueProps {
 	definition: PracticeDefinition;

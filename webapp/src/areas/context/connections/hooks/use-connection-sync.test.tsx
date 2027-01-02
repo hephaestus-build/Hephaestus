@@ -5,13 +5,14 @@ import type { ReactNode } from "react";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { exampleReference, exampleWireReference } from "@/stories/integrations/test-data";
 
-import { listConnectionSyncJobsQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { ConnectionSyncStatus, IntegrationCatalogEntry, SyncJob } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 import { problemStatusOf } from "@/lib/problem-detail";
 import { server } from "@/mocks/server";
 import { retainedReadFailure } from "@/runtime/tanstack-query/retained-read";
 import { deferred } from "@/test/async";
+import { usePageWorkspace } from "@/test/page-workspace";
+import { syncJobsKey } from "./sync-cache";
 
 import { useConnectionSync } from "./use-connection-sync";
 import { useWorkspaceFailedEvents } from "./use-failed-events";
@@ -20,6 +21,7 @@ import { useOutlineIntegration } from "./use-outline-integration";
 import { useRepositoryConnection } from "./use-repository-connection";
 import { useSlackIntegration } from "./use-slack-integration";
 
+const refreshWorkspace = vi.fn(async () => undefined);
 const toasts = vi.hoisted(() => ({ info: vi.fn<(message: string) => void>() }));
 vi.mock("@/lib/toast", () => ({
 	toast: { info: toasts.info, success: vi.fn(), error: vi.fn() },
@@ -81,6 +83,7 @@ it.each([
 		const { result, unmount } = renderHook(
 			() =>
 				useConnectionSync({
+					onSyncEnded: async () => undefined,
 					workspaceSlug: "acme",
 					connectionId: 1,
 					isConnectionActive: true,
@@ -172,6 +175,7 @@ it("starts replacement connections on the first page without showing the old con
 	const { result, rerender, unmount } = renderHook(
 		({ connectionId }: { connectionId: number | undefined }) =>
 			useConnectionSync({
+				onSyncEnded: async () => undefined,
 				workspaceSlug: "acme",
 				connectionId,
 				isConnectionActive: connectionId !== undefined,
@@ -214,6 +218,7 @@ it("keeps the jobs through an outage, and withdraws them for good on a refusal",
 	const { result, unmount } = renderHook(
 		() =>
 			useConnectionSync({
+				onSyncEnded: async () => undefined,
 				workspaceSlug: "acme",
 				connectionId: 1,
 				isConnectionActive: true,
@@ -255,9 +260,7 @@ it("keeps the jobs through an outage, and withdraws them for good on a refusal",
 		]) {
 			const fail = () => HttpResponse.json({ status }, { status });
 			server.use(http.get("*/workspaces/acme/connections/1/sync/jobs", fail));
-			await act(async () =>
-				client.invalidateQueries({ queryKey: listConnectionSyncJobsQueryKey({ path }) }),
-			);
+			await act(async () => client.invalidateQueries({ queryKey: syncJobsKey(path) }));
 			await waitFor(() => expect(shown()).toStrictEqual({ rows, retained: kept, status }));
 		}
 	} finally {
@@ -372,30 +375,35 @@ async function openPage<T>(usePage: () => T) {
 	return result;
 }
 
+const useRepositoryPage = () =>
+	useRepositoryConnection("acme", {
+		workspace: { query: usePageWorkspace("acme"), refresh: refreshWorkspace },
+	});
+
 const once = (paths: readonly string[]) => new Map(paths.map((path) => [path, 1]));
 
 const FAILED_EVENTS = ["/failed-events?size=1", "/failed-events?size=50"];
 
-// The section's layout route reads the catalog and the workspace every minute, so these pages read them
-// only when a sync ends. The route test of the failed events covers the layout.
+// The section's layout route reads the catalog every minute, so these pages read it only when a sync
+// ends. The route test of the failed events covers the layout.
 it.each([
 	{
 		kind: "GITLAB",
-		usePage: useRepositoryConnection,
+		usePage: useRepositoryPage,
 		syncing: [...SYNC_LISTS, "/connections/7/projects"],
 		idle: ["/connections/7"],
-		layout: ["", CATALOG],
+		layout: [CATALOG],
 	},
 	{
 		kind: "SLACK",
-		usePage: useSlackIntegration,
+		usePage: () => useSlackIntegration("acme", { onSyncEnded: refreshWorkspace }),
 		syncing: [...SYNC_LISTS, "/connections/7/channels"],
 		idle: ["/connections/7/check", "/connections/7/opt-outs"],
 		layout: [CATALOG],
 	},
 	{
 		kind: "OUTLINE",
-		usePage: useOutlineIntegration,
+		usePage: () => useOutlineIntegration("acme", { onSyncEnded: refreshWorkspace }),
 		syncing: [...SYNC_LISTS, "/connections/7/collections"],
 		idle: ["/connections", "/connections/7/check"],
 		layout: [CATALOG],
@@ -407,7 +415,7 @@ it.each([
 		const result = await openPage(() => {
 			useFailedEventsCheck("acme");
 			useWorkspaceFailedEvents("acme");
-			return usePage("acme").syncStatusHeaderProps.status?.activeJob?.id;
+			return usePage().syncStatusHeaderProps.status?.activeJob?.id;
 		});
 		const counted = () =>
 			new Map(page.reads.map((path) => [path, page.reads.filter((read) => read === path).length]));
@@ -456,9 +464,10 @@ it.each([
 ] satisfies { before: string; lastJob: Wire<SyncJob> | undefined }[])(
 	"reads the results again after a sync that started and ended between two reads, after $before",
 	async ({ lastJob }) => {
+		refreshWorkspace.mockClear();
 		const page = serveIntegrationPage("GITLAB");
 		page.lastJob = lastJob;
-		await openPage(() => useRepositoryConnection("acme"));
+		await openPage(useRepositoryPage);
 		const statusAnswer = deferred();
 		page.statusGate = statusAnswer.promise;
 
@@ -470,8 +479,9 @@ it.each([
 		await later(500);
 
 		expect(new Set(page.reads)).toStrictEqual(
-			new Set([...SYNC_LISTS, "/connections/7/projects", "", CATALOG]),
+			new Set([...SYNC_LISTS, "/connections/7/projects", CATALOG]),
 		);
+		expect(refreshWorkspace).toHaveBeenCalledOnce();
 	},
 );
 

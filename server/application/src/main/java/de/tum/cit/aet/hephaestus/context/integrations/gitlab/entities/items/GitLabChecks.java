@@ -79,7 +79,7 @@ class GitLabChecks {
             var answer = report.jobs().open(address, Optional.of(report.stamp()));
             // The report is about the work of the author of the merge request.
             return answer instanceof Content content
-                    ? new Content(content.value(), work.writers(), content.gap())
+                    ? new Content(content.value(), work.writers(), content.gap(), content.missing())
                     : answer;
         } catch (RuntimeException failure) {
             return gap(failure);

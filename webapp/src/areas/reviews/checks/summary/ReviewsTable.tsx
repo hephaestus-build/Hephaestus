@@ -1,22 +1,22 @@
 import { ActivityIcon, CrosshairIcon, PlayIcon } from "lucide-react";
 import type { ReactElement } from "react";
-import type { RecordTableColumn } from "@/areas/reviews/runs/RecordTable";
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";
+import type { RecordTableColumn } from "@/components/patterns/results/RecordTable";
 import { isAvailableReference } from "@/domain/navigation/reference-visibility";
 
 import { cn } from "cn";
 
 import type { ItemRef, ProfileReview, ReviewCheckCounts } from "@/api/types.gen";
 import { OUTCOME_COUNT_KEYS, type ReviewSaw } from "@/areas/reviews/runs/review-saw";
-import { ReviewOriginTag } from "@/areas/reviews/runs/review-tags";
+import { ReviewOrdinalTag, ReviewOriginTag } from "@/areas/reviews/runs/review-tags";
 import {
 	ReviewDayTable,
 	ReviewDayTableSkeleton,
-	ReviewItemCell,
 	ReviewSawCell,
 } from "@/areas/reviews/runs/ReviewDayTable";
-import { OPEN_ROW_BAR, PracticeTableRow } from "@/areas/reviews/vocabulary/PracticeTable";
+import { ReviewItemCell } from "@/areas/reviews/runs/ReviewItemCell";
 import { LOADING_MORE_ROWS } from "@/components/patterns/results/LoadMore";
+import { OPEN_ROW_BAR, PracticeTableRow } from "@/components/patterns/results/RecordRow";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { Button } from "@/components/ui/button";
 import { TableCell } from "@/components/ui/table";
@@ -262,9 +262,12 @@ function ReviewRow({
 			{/* The sequence on the work and "Requested" share one line under the work. */}
 			<ReviewItemCell
 				item={item}
-				position={entry.positionOnWork}
-				total={entry.totalOnWork}
-				tags={review.origin !== "EVENT" && <ReviewOriginTag origin={review.origin} />}
+				tags={
+					<>
+						<ReviewOrdinalTag position={entry.positionOnWork} total={entry.totalOnWork} />
+						{review.origin !== "EVENT" && <ReviewOriginTag origin={review.origin} />}
+					</>
+				}
 			/>
 			<ReviewSawCell saw={sawOf(entry)} />
 			<TableCell className="align-top whitespace-normal">

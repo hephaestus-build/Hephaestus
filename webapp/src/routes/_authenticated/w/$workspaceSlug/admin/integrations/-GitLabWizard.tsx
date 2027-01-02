@@ -1,10 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useId, useReducer, useState } from "react";
-import {
-	validateGitLabTokenMutation,
-	listGitLabGroupsMutation,
-	listGitLabProjectsMutation,
-} from "@/api/@tanstack/react-query.gen";
 import type { ReconnectGitLabRequest } from "@/api/types.gen";
 import { GitLabConnectSteps } from "@/areas/context/connections/admin/integrations/gitlab-setup/GitLabConnectSteps";
 import {
@@ -16,6 +11,7 @@ import {
 	wizardReducer,
 } from "@/areas/context/connections/admin/integrations/gitlab-setup/wizard-context";
 import { WorkspaceGitLabSetup } from "@/areas/context/connections/admin/integrations/WorkspaceGitLabSetup";
+import { groupSetup } from "@/areas/context/connections/hooks/group-setup-cache";
 import { usePagedChoices } from "@/areas/context/connections/hooks/use-paged-choices";
 import type { LevelHeaderProps } from "@/components/patterns/details/drawer/LevelHeader";
 import { providerGrammar } from "@/domain/items/grammar";
@@ -23,7 +19,7 @@ import { providerGrammar } from "@/domain/items/grammar";
 import {
 	credentialConfirmation,
 	useCredentialDraft,
-} from "@/routes/_authenticated/-credential-confirmation";
+} from "@/modules/accounts/signin/credential-confirmation";
 
 const tool = providerGrammar({ kinds: [] }).source({ provider: "GITLAB" }).name;
 
@@ -46,18 +42,13 @@ export function GitLabWizard(props: GitLabWizardProps) {
 	);
 	const [state, dispatch] = useReducer(wizardReducer, serverUrl, createInitialWizardState);
 	const tokenValidation = useMutation({
-		...validateGitLabTokenMutation(),
-		gcTime: 0,
+		...groupSetup.validate,
 		onSuccess: (data, { body }) => {
 			dispatch({ type: "SET_TOKEN_VALIDATION_RESULT", result: data, request: body });
 		},
 	});
-	const groups = usePagedChoices(listGitLabGroupsMutation(), (body) =>
-		isForCurrentToken(state, body),
-	);
-	const projects = usePagedChoices(listGitLabProjectsMutation(), (body) =>
-		isForCurrentGroup(state, body),
-	);
+	const groups = usePagedChoices(groupSetup.groups, (body) => isForCurrentToken(state, body));
+	const projects = usePagedChoices(groupSetup.projects, (body) => isForCurrentGroup(state, body));
 	const page = projects.choices.status === "ready" ? projects.choices.items : undefined;
 	useEffect(() => {
 		if (page) {

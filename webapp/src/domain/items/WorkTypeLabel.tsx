@@ -10,7 +10,7 @@ export interface WorkTypeLabelProps {
 	itemKind: string | undefined;
 	/** Keep the filter's plural or the count in a summary. */
 	label?: string;
-	/** The instance catalog has event capabilities but no workspace vocabulary. */
+	/** The tools of a kind that the workspace has no work options for. */
 	events?: readonly ItemEventOption[];
 	fallbackLabel?: string;
 	className?: string;

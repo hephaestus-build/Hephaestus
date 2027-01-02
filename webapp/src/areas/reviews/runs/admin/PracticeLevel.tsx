@@ -192,10 +192,6 @@ function practiceHistory(practice: Practice): SheetEvent[] {
 			key: "created",
 			at: practice.createdAt,
 			title: "Created",
-			detail:
-				practice.catalogOrigin.catalogSlug === null
-					? "Written in this workspace."
-					: `Adopted from the catalog (${practice.catalogOrigin.catalogSlug}).`,
 		},
 	];
 	if (

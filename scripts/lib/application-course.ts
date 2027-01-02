@@ -113,7 +113,7 @@ export async function configureCourse(
 	place: string,
 	port: number,
 	example: {
-		kind: "document" | "change" | "design";
+		kind: "document" | "pull_request" | "design";
 		event: string;
 		sources: string[];
 		criteria: string;

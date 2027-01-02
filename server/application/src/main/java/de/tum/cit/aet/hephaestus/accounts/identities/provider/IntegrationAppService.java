@@ -139,7 +139,7 @@ public class IntegrationAppService implements AppRegistrations {
     private IntegrationAppDTO view(Scope scope, Registered row, IntegrationApp app) {
         List<AppConnectionDTO> affected =
                 scope.organization() == null ? List.of() : connections.activeForApp(row.id(), scope.workspace());
-        var dependents = store.dependents(row.id());
+        var dependents = connections.dependents(row.id());
         return new IntegrationAppDTO(
                 app.getId(),
                 row.kind(),
@@ -269,7 +269,7 @@ public class IntegrationAppService implements AppRegistrations {
     private void remove(Scope scope, UUID id) {
         require(beforeChange(scope), id);
         store.lockForRemoval(id);
-        var dependents = store.dependents(id);
+        var dependents = connections.dependents(id);
         if (dependents.connections() > 0)
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT, "Disconnect the connections that use this app first.");

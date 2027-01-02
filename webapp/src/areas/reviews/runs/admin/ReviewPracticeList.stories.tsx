@@ -1,5 +1,6 @@
 import { expect, fn, type screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { reviewFeedback } from "@/app/review-feedback-example";
 
 import type { ReviewDetail, ReviewPractice, ReviewTrace } from "@/api/types.gen";
 import { WITHHELD_CONTENT } from "@/domain/reviews/review-content-state";
@@ -14,7 +15,6 @@ import {
 	reviewTraceOf,
 	withheldReview,
 } from "@/mocks/fixtures/review-records";
-import { PracticeFeedback } from "./PracticeFeedback";
 import { ReviewPracticeList, type ReviewPracticeListProps } from "./ReviewPracticeList";
 
 const { createdAt } = reviewDetailCompleted;
@@ -92,7 +92,7 @@ const meta = preview.meta({
 		workspaceSlug: "demo",
 		review: timed,
 		trace: traced(),
-		renderFeedback: (check) => <PracticeFeedback {...check} />,
+		renderFeedback: reviewFeedback.renderPracticeFeedback,
 	},
 	argTypes: { review: { control: false }, trace: { control: false } },
 });

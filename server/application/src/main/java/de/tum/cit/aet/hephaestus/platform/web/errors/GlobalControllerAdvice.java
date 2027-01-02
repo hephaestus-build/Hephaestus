@@ -122,7 +122,7 @@ public class GlobalControllerAdvice extends ResponseEntityExceptionHandler {
         return problem(
                 HttpStatus.INTERNAL_SERVER_ERROR,
                 "Change not recorded",
-                "We could not record this change in the audit log, so the change was not saved. Try again in a"
+                "We could not record this change in the change log, so the change was not saved. Try again in a"
                         + " moment.");
     }
 

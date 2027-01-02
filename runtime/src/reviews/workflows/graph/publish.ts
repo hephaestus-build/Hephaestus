@@ -224,7 +224,7 @@ function checkAccess(node: ts.Node, fail: Reject) {
 		nameOf(node.expression) === "kit" &&
 		node.name.text === "read"
 	) {
-		fail(node, "Use find, open, search or follow.");
+		fail(node, "Use find, open, search, follow or history.");
 	}
 	if (
 		ts.isBindingElement(node) &&

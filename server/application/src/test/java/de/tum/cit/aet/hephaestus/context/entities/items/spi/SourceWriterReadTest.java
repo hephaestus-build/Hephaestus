@@ -12,16 +12,15 @@ import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.people.People;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemSourceAccess;
-import de.tum.cit.aet.hephaestus.context.access.scm.ScmRepositoryAccess;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.ScmPersonSourceIdentityContributor;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmRepositoryAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredRepository;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredReview;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredRevision;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.client.OutlineClientFixture;
@@ -166,34 +165,6 @@ class SourceWriterReadTest extends BaseUnitTest {
         assertThat(outline.permits(1, 2, SourceReadAudience.HUMAN_RECORDED_STANDING))
                 .isTrue();
         verify(identities).accountFor(AUTHOR);
-    }
-
-    @Test
-    void shouldRequireTheStoredReviewAndItsPullRequest() {
-        pullRequest();
-        var review = new ItemRef(1, 6, ScmItemEvents.PULL_REQUEST_REVIEW, CONNECTION_ID);
-        store(review);
-        when(items.rowId(review)).thenReturn(7L);
-        when(items.parent(review, PULL.kind())).thenReturn(PULL);
-        var elsewhere = new StoredReview(
-                7L,
-                7L,
-                9L,
-                null,
-                null,
-                StoredReview.State.COMMENTED,
-                StoredReview.State.COMMENTED,
-                false,
-                null,
-                null,
-                null,
-                false,
-                null,
-                null);
-        when(stored.review(7L)).thenReturn(Optional.empty()).thenReturn(Optional.of(elsewhere));
-        assertThat(scm.permits(review, PURPOSE)).isFalse();
-        assertThat(scm.permits(review, PURPOSE)).isFalse();
-        verifyNoInteractions(people);
     }
 
     @Test

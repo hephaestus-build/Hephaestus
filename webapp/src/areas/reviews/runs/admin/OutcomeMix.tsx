@@ -6,7 +6,7 @@ import { OutcomeLegend, OutcomeStrip, type OutcomeStripSlot } from "@/domain/rev
 import { exactCount, type ShownSum, sumText } from "@/lib/small-counts";
 
 import { OVERVIEW_TYPE } from "./overview-type-scale";
-import type { OutcomeSlot } from "./review-outcomes";
+import type { OutcomeSlot } from "./review-list-target";
 import { ReviewListLink } from "./ReviewListLink";
 
 function legendSlot(workspaceSlug: string | undefined, slot: OutcomeSlot): OutcomeStripSlot {

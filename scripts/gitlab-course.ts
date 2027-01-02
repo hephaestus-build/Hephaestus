@@ -517,7 +517,7 @@ async function course() {
 	const endpoint = `${place}/connections/${String(connection.id)}`;
 	await takePart(owner, place, endpoint);
 	await configureCourse(owner, place, port, {
-		kind: "change",
+		kind: "pull_request",
 		event: "opened",
 		sources: [
 			"scm.pull-request.core",

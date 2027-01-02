@@ -77,8 +77,8 @@ class PracticeHistoryDatabaseTest {
     @ParameterizedTest
     @CsvSource(
             value = {
-                "prod,CATALOG_PRACTICE,992101",
-                "dev,CATALOG_PRACTICE,992101",
+                "prod,LEARNING_CATALOG_ENTRY,992101",
+                "dev,LEARNING_CATALOG_ENTRY,992101",
                 "prod,WORKSPACE_ROLE,NULL",
                 "dev,WORKSPACE_ROLE,NULL",
                 "prod,UNKNOWN,992101",

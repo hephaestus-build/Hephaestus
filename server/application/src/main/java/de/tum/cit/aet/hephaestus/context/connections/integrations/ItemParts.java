@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -91,6 +92,9 @@ public interface ItemParts<A extends AccessParameters> {
          * @throws AwayException while the tool gives no answer
          */
         Optional<Messages> messages(Address item);
+
+        /** Those of these people whose choice of No AI keeps them out of an answer to this reader. */
+        Set<PersonIdentity> refusing(Collection<PersonIdentity> people);
 
         /** Asks the authors of stored content again. Only the pages of Hephaestus show what this leaves out. */
         Answer permitted(Content stored);
@@ -181,39 +185,74 @@ public interface ItemParts<A extends AccessParameters> {
     }
 
     /**
-     * What one kind of item can be read as. {@link #parts()} is the one place that says which part types a kind has.
+     * The one declaration of a kind of item: what it is called, what it is made of, what can happen to it and how a
+     * model reads it. The manifest of the tool holds it, so it is there while the tool is switched off.
      *
+     * @param common the name that groups the same work of more than one tool. A practice selects by it
+     * @param parts the one place that says which part types a kind has. A kind without part types is only its fields,
+     *     such as a repository
      * @param relations the name of each relation with its help text
-     * @param notSearched what {@code find} does not look into
+     * @param events what can happen to such an item and stays in its history. A Workflow can start by it
+     * @param heard what else the tool reports of such an item. A conversation gets it, and no history keeps it
+     * @param roles the roles of the people that {@code open} names, from {@link ItemContent.Person}
+     * @param states in the tool's order; an item is in the first one that applies, or in none. Empty if the tool or
+     *     Hephaestus keeps no fact that says who has the next step
      */
     @NamedInterface(name = "integrations", propagate = false)
     record Kind(
             String common,
-            String instructions,
-            String filterHelp,
+            Words name,
+            Help help,
             Map<PartType, Declared> parts,
             Map<String, String> relations,
-            List<String> notSearched) {
+            Map<EventType, EventUse> events,
+            Set<EventType> heard,
+            Set<String> roles,
+            List<StateUse> states) {
+        /** A kind whose every event stays in its history. */
         public Kind(
                 String common,
-                String instructions,
-                String filterHelp,
+                Words name,
+                Help help,
                 Map<PartType, Declared> parts,
-                Map<String, String> relations) {
-            this(common, instructions, filterHelp, parts, relations, List.of());
+                Map<String, String> relations,
+                Map<EventType, EventUse> events,
+                Set<String> roles,
+                List<StateUse> states) {
+            this(common, name, help, parts, relations, events, Set.of(), roles, states);
+        }
+
+        /** A kind that no event, person or state is known of. */
+        public Kind(
+                String common, Words name, Help help, Map<PartType, Declared> parts, Map<String, String> relations) {
+            this(common, name, help, parts, relations, Map.of(), Set.of(), List.of());
         }
 
         public Kind {
             parts = Map.copyOf(parts);
             relations = Map.copyOf(relations);
-            notSearched = List.copyOf(notSearched);
+            events = Map.copyOf(events);
+            heard = Set.copyOf(heard);
+            roles = Set.copyOf(roles);
+            states = List.copyOf(states);
             if (common.isBlank()
-                    || instructions.isBlank()
-                    || filterHelp.isBlank()
-                    || parts.isEmpty()
+                    || !ItemContent.Person.ROLES.containsAll(roles)
+                    || !Collections.disjoint(events.keySet(), heard)
+                    || states.stream().map(StateUse::code).distinct().count() != states.size()
                     || !relations.entrySet().stream()
-                            .allMatch(entry -> !entry.getKey().isBlank() && help(entry.getValue())))
+                            .allMatch(entry -> !entry.getKey().isBlank() && Help.fits(entry.getValue())))
                 throw new IllegalArgumentException("Invalid item declaration");
+        }
+
+        /** The same kind with the parts that one reader can open. */
+        public Kind withParts(Map<PartType, Declared> readable) {
+            return new Kind(common, name, help, readable, relations, events, heard, roles, states);
+        }
+
+        /** True for an event that a delivery of the tool can report of such an item. */
+        public boolean reports(EventType type) {
+            var use = events.get(type);
+            return use == null ? heard.contains(type) : !use.byClock();
         }
 
         /** True for a part that changes on its own, such as a comment. Its address has its own version. */
@@ -221,8 +260,26 @@ public interface ItemParts<A extends AccessParameters> {
             var declared = parts.get(type);
             return declared != null && declared.ownVersion();
         }
+    }
 
-        private static boolean help(String text) {
+    /**
+     * What a model is told about a kind of item.
+     *
+     * @param filter what {@code find} looks into
+     * @param notSearched what {@code find} does not look into
+     */
+    @NamedInterface(name = "integrations", propagate = false)
+    record Help(String instructions, String filter, List<String> notSearched) {
+        public Help(String instructions, String filter) {
+            this(instructions, filter, List.of());
+        }
+
+        public Help {
+            notSearched = List.copyOf(notSearched);
+            if (instructions.isBlank() || filter.isBlank()) throw new IllegalArgumentException("A kind needs help");
+        }
+
+        private static boolean fits(String text) {
             return !text.isBlank() && text.length() <= 1024;
         }
     }
@@ -238,7 +295,7 @@ public interface ItemParts<A extends AccessParameters> {
     record Declared(String help, Set<Location.Form> locations, boolean ownVersion, boolean hasWriter) {
         public Declared {
             locations = Set.copyOf(locations);
-            if (!Kind.help(help)) throw new IllegalArgumentException("Invalid part declaration");
+            if (!Help.fits(help)) throw new IllegalArgumentException("Invalid part declaration");
         }
 
         /** A part that is fixed by the version of its item and cited by its words. */
@@ -599,12 +656,14 @@ public interface ItemParts<A extends AccessParameters> {
         Set<PersonIdentity> asked() {
             var all = new HashSet<>(fieldAuthors);
             authors.values().forEach(all::addAll);
+            for (var person : value.people()) if (!person.wrote()) all.add(person.identity());
             for (var saved : value.versions().orElse(List.of())) if (saved.author() != null) all.add(saved.author());
             return all;
         }
 
         /**
-         * Leaves out the fields and each part by one of these people, and each version that one of them saved. There
+         * Leaves out the fields and each part by one of these people, and each version that one of them saved. A person
+         * who only did something to the item, such as merge it, is left out of its people, and nothing else goes. There
          * is no answer when the parts are all gone, or the fields of an answer that has no parts.
          */
         Answer without(Set<PersonIdentity> refused) {
@@ -615,9 +674,13 @@ public interface ItemParts<A extends AccessParameters> {
                     .map(all -> all.stream()
                             .filter(version -> version.author() == null || !refused.contains(version.author()))
                             .toList());
+            var people = value.people().stream()
+                    .filter(person -> person.wrote() || !refused.contains(person.identity()))
+                    .toList();
             boolean fields = !value.fields().isEmpty() && !Collections.disjoint(fieldAuthors, refused);
-            if (kept.size() == value.parts().size() && saved.equals(value.versions()) && !fields) return this;
-            if (value.parts().isEmpty() ? fields : kept.isEmpty()) return Gap.REFUSED;
+            boolean whole = kept.size() == value.parts().size() && saved.equals(value.versions()) && !fields;
+            if (whole && people.size() == value.people().size()) return this;
+            if (value.parts().isEmpty() ? fields : !whole && kept.isEmpty()) return Gap.REFUSED;
             var named = new HashMap<ItemContent.PartRef, Set<PersonIdentity>>();
             for (var part : kept) {
                 var by = authorsOf(part.ref());
@@ -630,15 +693,15 @@ public interface ItemParts<A extends AccessParameters> {
                             value.item(),
                             value.version(),
                             fields ? Map.of() : value.fields(),
-                            value.people(),
+                            people,
                             value.counts(),
                             saved,
                             kept),
                     others,
                     fields ? Set.of() : fieldAuthors,
                     named,
-                    true,
-                    Optional.of(gap.orElse(Gap.INCOMPLETE)),
+                    withheld || !whole,
+                    whole ? gap : Optional.of(gap.orElse(Gap.INCOMPLETE)),
                     missing);
         }
 
@@ -757,7 +820,8 @@ public interface ItemParts<A extends AccessParameters> {
 
     /**
      * For an item: its fields, people and the counts that need no further call. For a part type: each part in order.
-     * For a key: this part. The framework cuts a location out of the part.
+     * For a key: this part. The framework cuts a location out of the part, and it picks the field that the address
+     * names. An integration can supply a large field only for an address that names it.
      *
      * <p>The fields of an item can change while the item stays in its version. Then an item address can name the
      * version of the item or the version of its fields, and the answer names the version of its fields.

@@ -25,7 +25,7 @@ import org.springframework.data.repository.Repository;
 class TrialCountsArchTest extends HephaestusArchitectureTest {
     private static final Set<String> DECIDED = Set.of(
             // The filter that every selection starts with, in the same class, admits only the reader's own trials.
-            "ReviewQueriesImpl#count",
+            "ReviewQueries#count",
             // Numbers the reviews that recorded a result about a developer, and a trial records none.
             "CheckQueriesImpl#placesOnWork",
             // The board reviews that one member asked for on one captured version, and a trial is never one.

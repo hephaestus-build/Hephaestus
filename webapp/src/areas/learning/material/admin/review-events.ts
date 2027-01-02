@@ -8,7 +8,6 @@ import {
 	GitMergeIcon,
 	GitPullRequestArrowIcon,
 	GitPullRequestClosedIcon,
-	LinkIcon,
 	ListChecksIcon,
 	type LucideIcon,
 	MessageSquareTextIcon,
@@ -59,17 +58,11 @@ const EVENTS: Record<string, EventDef> = {
 		phase: "during",
 		repeats: true,
 	},
-	checks_completed: { icon: ListChecksIcon, phase: "during", repeats: true },
+	ci_completed: { icon: ListChecksIcon, phase: "during", repeats: true },
 	edited: { icon: FilePenLineIcon, phase: "during", repeats: true },
-	linked_issue_updated: { icon: LinkIcon, phase: "during", repeats: true },
+	review_submitted: { icon: MessageSquareTextIcon, phase: "during", repeats: true },
 	merged: { icon: GitMergeIcon, phase: "end", repeats: false },
 	closed: { icon: GitPullRequestClosedIcon, phase: "end", repeats: false },
-
-	submitted: {
-		icon: MessageSquareTextIcon,
-		phase: "start",
-		repeats: false,
-	},
 
 	settled: { icon: MessagesSquareIcon, phase: "end", repeats: false },
 
@@ -91,7 +84,7 @@ export function eventProvider(option: ItemEventOption, sources: readonly WorkOpt
 	const matches = sources.filter(
 		(source) =>
 			option.raisedBy.includes(source.provider) &&
-			source.events.some((event) => event.practiceEvent === option.name),
+			source.events.some((event) => event.key === option.name),
 	);
 	return matches.length === 1 ? matches[0]?.provider : undefined;
 }

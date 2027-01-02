@@ -75,6 +75,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
     private static final Set<String> NOT_PERSONAL_DATA = Set.of(
             // The connection that can read an item.
             "item_connection",
+            // The connection that a workspace chose for a repository, and the time of a pause.
+            "repository_connection",
             // A relation names two items on the same connection.
             "item_relation",
             // A tool, problem and repair, with the time and source revision. The workspace owns the notice.
@@ -113,11 +115,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // feedback_plan store, whose step also deletes a problem that only the erased person was to be told.
             "item_news_head",
             "feedback_plan_problem",
-            // A Mentoring Plan and its published versions: what the admins of a workspace wrote for everybody, no
-            // account.
-            // The people beside a plan are in the mentoring_plan_person store.
-            "mentoring_plan",
-            "mentoring_plan_version",
             // A pending provider repair keeps this authorization reference. It names no person or provider resource.
             "provider_resource_operation_owner",
             // The provider hooks of a connection: provider ids, a URL fingerprint and an Outline route key. No person.
@@ -165,13 +162,13 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "review_practice",
             // RunSelection stores workflow version references or a refusal code, plus the dispatch state.
             "review_assignment",
-            "catalog_entry",
             "learning_catalog_entry",
             "practice_group",
-            // What a competency or a practice is, its drawings and its links. Who wrote a text is in its version.
+            // What an outcome, an activity or a resource is, its drawings and its links. Who wrote a text is in its
+            // version.
             "learning_entry",
             "learning_entry_picture",
-            "competency_material",
+            "learning_link",
             // When the workspace got its copy of the catalog, with no person.
             "learning_settings",
             // When the workspace got its copy of the catalog, with no person.
@@ -192,15 +189,27 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "review_scope_repository",
             // A ReplicaSet's template hash, a release version, a commit and an image digest.
             "provider_event_step", // Event ids and step names contain no person data.
+            // The linked memberships and grants have separate stores. The containers have no person reference.
+            "outline.collection",
+            "outline.group",
+            "outline.collection_group_membership",
+            "figma.selection",
+            // The trace key identifies an operation. The end time controls the release of its pinned artifacts.
+            "artifact_trace",
+            "organization_erasure",
             // Repositories, teams, labels and the links between items of GitHub, and what a workspace follows of them.
             "github.connected_repository",
             "github.deleted_item",
+            "github.discussion_label",
             "github.issue_label",
             "github.issue_type",
             "github.label",
             "github.organization",
             "git.commit_parent",
             "github.commit",
+            "github.project_field",
+            "github.project_field_option",
+            "github.project_item",
             "github.pull_request_commit",
             "github.pull_request_label",
             "github.repository",
@@ -328,6 +337,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
 
     /** Columns whose name matches the person heuristic but that hold no person. */
     private static final Map<String, String> NOT_A_PERSON = Map.ofEntries(
+            Map.entry("artifact_trace.owner_id", "The operation that pinned the artifacts"),
             Map.entry(
                     "reviews.evidence.is_subject",
                     "whether the quote is the part of the work that the answer is about"),
@@ -337,10 +347,15 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             Map.entry("git.commit_actor.actor_id", "The role keeps the key of the emptied actor after erasure"),
             Map.entry("git.actor_account.actor_id", "A key of a Git actor. Erasure removes the link by its user_id"),
             Map.entry("item_event.found_by", "How the event was found: a fixed code"),
+            Map.entry("item_relation.from_member", "The id of a comment, a commit or another member of an item"),
+            Map.entry("item_relation.to_member", "The id of a comment, a commit or another member of an item"),
+            Map.entry("agreed_moment.reached_by", "The key of the event that ended the wait, or the word timeout"),
+            Map.entry("artifact_reference.owner_id", "The review, the case or the trace that keeps the artifact"),
             Map.entry(
                     "case_expectation.proven_by",
                     "What proves the expected answer: the work, a person or an invented case, as a fixed word"),
             Map.entry("github.organization.login", "The login of a provider organization"),
+            Map.entry("github.project.owner_id", "The GitHub id of the organization that owns the project"),
             Map.entry("llm_model.operated_by", "Who operates the model: the own organisation or the provider"),
             Map.entry(
                     "workspace_llm_model.operated_by", "Who operates the model: the own organisation or the provider"),
@@ -378,8 +393,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
         Set<String> required = tableNames();
         required.removeAll(NOT_PERSONAL_DATA);
         required.removeAll(SECURITY_RETENTION.keySet());
-        // The profile uses account export and purge. A staff preview must not identify them.
-        required.removeAll(Set.of("learning_goal", "feedback_preference", "own_note"));
+        // What a person keeps for themself uses account export and purge. A staff preview must not identify it.
+        required.removeAll(Set.of("plan_goal", "feedback_preference", "own_note", "plan_step"));
         // The export reads each session in the runtime. The erasure removes the rows with an erasure of each store.
         required.remove("session");
         // The copy store exports and deletes both rows together. A second store would freeze a second selection.
@@ -390,13 +405,14 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                     .contains("ExternalFeedbackPersonDataStore");
         });
         required.remove("comment_placement");
-        assertThat(declared).doesNotContain("learning_goal", "feedback_preference", "own_note", "session");
+        assertThat(declared).doesNotContain("plan_goal", "feedback_preference", "own_note", "plan_step", "session");
         assertThat(beans.getBeansWithAnnotation(ErasesColumns.class).values().stream()
                         .flatMap(bean -> declared(bean).stream()))
                 .contains(
-                        "learning_goal.account_id",
+                        "plan_goal.account_id",
                         "feedback_preference.account_id",
                         "own_note.account_id",
+                        "plan_step.account_id",
                         "session.account_id",
                         "connection_audit.actor_account_id",
                         "connection_audit.actor_ref",
@@ -409,6 +425,18 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                 .as("Register an erasure store for each declared table (docs/contributor/database-migration.mdx)")
                 .isEmpty();
     }
+
+    /** Texts that no store can search for the words of a person, because nothing says who wrote them. */
+    private static final Map<String, String> WORDS_WITHOUT_A_WRITER = Map.ofEntries(
+            Map.entry("github.issue_type", "The description of an issue type of an organization"),
+            Map.entry("github.label", "The description of a label of a repository"),
+            Map.entry("github.repository", "The description of a repository"),
+            Map.entry("github.team", "The description of a team"),
+            Map.entry("gitlab.group", "The description of a group"),
+            Map.entry("gitlab.label", "The description of a label of a project"),
+            Map.entry("gitlab.project", "The description of a project"),
+            Map.entry("outline.collection", "The description of a collection"),
+            Map.entry("sync_job", "The error that a tool gave for a synchronization"));
 
     /** A store keeps its id across table renames so already frozen erasures can still call it. */
     @Test
@@ -448,7 +476,12 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
         assertThat(covered)
                 .as("The same text must not be rewritten by two stores")
                 .doesNotHaveDuplicates();
+        assertThat(words)
+                .as("WORDS_WITHOUT_A_WRITER entries that hold no text, or that a store covers now")
+                .containsAll(WORDS_WITHOUT_A_WRITER.keySet());
+        assertThat(covered).doesNotContainAnyElementsOf(WORDS_WITHOUT_A_WRITER.keySet());
         words.removeAll(covered);
+        words.removeAll(WORDS_WITHOUT_A_WRITER.keySet());
         assertThat(words)
                 .as("Supply TextErasure.Store for the original words and copies in these tables")
                 .isEmpty();
@@ -883,6 +916,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                         JOIN LATERAL unnest(fk.conkey, fk.confkey) k(child_key, parent_key) ON true
                         JOIN pg_attribute pa ON pa.attrelid = parent.oid AND pa.attnum = k.parent_key
                         WHERE fk.contype = 'f' AND fk.conrelid = t.oid AND k.child_key = a.attnum
+                          -- The organization is a part of a composite key. It names no person.
+                          AND pa.attname <> 'organization_id'
                           AND (parent.relname IN ('account', 'user', 'identity')
                             OR (parent.relname = 'membership' AND pa.attname = 'account_id'))))
                 """, String.class));

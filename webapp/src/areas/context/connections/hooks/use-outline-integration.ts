@@ -48,7 +48,12 @@ export function useOutlineIntegration(
 	{
 		connectionId: selectedId,
 		onConnected,
-	}: { connectionId?: number; onConnected?: (connectionId: number) => void } = {},
+		onSyncEnded,
+	}: {
+		connectionId?: number;
+		onConnected?: (connectionId: number) => void;
+		onSyncEnded: () => Promise<void>;
+	},
 ) {
 	const queryClient = useQueryClient();
 
@@ -97,6 +102,7 @@ export function useOutlineIntegration(
 	});
 
 	const sync = useConnectionSync({
+		onSyncEnded,
 		workspaceSlug,
 		connectionId,
 		isConnectionActive,

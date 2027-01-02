@@ -7,7 +7,7 @@ import {
 	EMPTY_REVIEW_FEED,
 	type ReviewFeedState,
 	reviewFeedState,
-} from "@/areas/reviews/checks/history/reviews";
+} from "@/areas/reviews/runs/reviews";
 import { usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { offsetPageParams } from "@/runtime/tanstack-query/list-pages";
 

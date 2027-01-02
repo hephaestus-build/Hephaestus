@@ -1,11 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { type ComponentType, lazy, Suspense, useState } from "react";
-import { IntegrationApps } from "@/routes/_authenticated/-IntegrationApps";
-
 import {
-	getIntegrationCatalogOptions,
-	listConnectionsOptions,
-} from "@/api/@tanstack/react-query.gen";
+	workspaceConnections,
+	connectionCatalog,
+} from "@/areas/context/connections/hooks/connection-cache";
+
 import type { IntegrationCatalogEntry } from "@/api/types.gen";
 import {
 	WorkspaceConnectionList,
@@ -38,6 +37,7 @@ import {
 	type IntegrationsSearch,
 } from "./-integrations-search";
 import type { ConnectionLevelProps } from "./-RepositoryConnection";
+import { WorkspaceApps } from "./-WorkspaceApps";
 
 const AddRepositoryConnection = lazy(async () => {
 	const { AddRepositoryConnection: Level } = await import("./-AddRepositoryConnection");
@@ -107,9 +107,8 @@ export interface IntegrationsProps {
 
 /** The connections of the workspace and the level of the one that is open. */
 export function Integrations({ workspaceSlug, search, draft, headingId }: IntegrationsProps) {
-	const path = { workspaceSlug };
 	// Each connection is a row of this read, with its problem, its next step and how far its sync is.
-	const connectionsOptions = listConnectionsOptions({ path });
+	const connectionsOptions = workspaceConnections(workspaceSlug);
 	const connectionsQuery = useQuery({
 		...connectionsOptions,
 		// The provider's answer says only that one came. This read says what is connected.
@@ -123,7 +122,7 @@ export function Integrations({ workspaceSlug, search, draft, headingId }: Integr
 		connectionsQuery.error,
 	);
 	// The catalog says which tools the instance offers and whether one more can be connected.
-	const catalogOptions = getIntegrationCatalogOptions({ path });
+	const catalogOptions = connectionCatalog(workspaceSlug);
 	const catalogQuery = useQuery(catalogOptions);
 	useQueryReadRefusal(catalogOptions.queryKey, catalogQuery.isError, catalogQuery.error);
 	// An outage keeps the list and the open level. A refusal withdraws both.
@@ -220,7 +219,7 @@ export function Integrations({ workspaceSlug, search, draft, headingId }: Integr
 			)}
 			{state.status === "ready" && <WorkspaceConnectionList tools={tools} />}
 			{state.status === "ready" && (
-				<IntegrationApps scope="workspace" key={workspaceSlug} workspaceSlug={workspaceSlug} />
+				<WorkspaceApps key={workspaceSlug} workspaceSlug={workspaceSlug} />
 			)}
 
 			{install && (

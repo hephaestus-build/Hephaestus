@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { listWorkflowsOptions } from "@/api/@tanstack/react-query.gen";
+import { workflowListOptions } from "@/areas/evaluation/runs/calibration/workflow-requests-cache";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -14,11 +14,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/wor
 });
 function Workflows() {
 	const { workspaceSlug } = Route.useParams();
-	const query = useQuery({
-		...listWorkflowsOptions({ path: { workspaceSlug } }),
-		gcTime: 0,
-		staleTime: 0,
-	});
+	const query = useQuery(workflowListOptions(workspaceSlug));
 	if (query.isError) {
 		return (
 			<QueryErrorAlert

@@ -4,12 +4,12 @@ import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DirectReplies;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Actor;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Address;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Kind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.ActionClient;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Change;
@@ -156,7 +156,7 @@ public final class SlackMessageEvents implements Integration.Listen<SlackMessage
     public Observation.DirectInput direct(Delivery verified, Observation message) {
         if (!(verified instanceof Direct direct) || !translate(direct).contains(message))
             throw new IllegalArgumentException("The delivery does not contain this direct message");
-        if (message.kind() == Kind.MESSAGE_REMOVED) return new Observation.DirectInput("", false);
+        if (message.type().equals(EventType.COMMENT_REMOVED)) return new Observation.DirectInput("", false);
         var source = SlackChannelEvents.message(direct.event());
         return new Observation.DirectInput(source.path("text").asString(""), hasFile(source));
     }
@@ -168,11 +168,6 @@ public final class SlackMessageEvents implements Integration.Listen<SlackMessage
     }
 
     @Override
-    public Set<Kind> reports() {
-        return Set.of(Kind.MESSAGE_ADDED, Kind.MESSAGE_EDITED, Kind.MESSAGE_REMOVED);
-    }
-
-    @Override
     public List<Observation> translate(Delivery delivery) {
         return observations(delivery);
     }
@@ -181,14 +176,14 @@ public final class SlackMessageEvents implements Integration.Listen<SlackMessage
         JsonNode event = delivery.event();
         if (!"message".equals(event.path("type").asString(""))) return List.of();
         String subtype = event.path("subtype").asString("");
-        var kind = switch (subtype) {
-            case "message_deleted" -> Kind.MESSAGE_REMOVED;
-            case "message_changed" -> Kind.MESSAGE_EDITED;
-            case "", "thread_broadcast", "file_share", "me_message" -> Kind.MESSAGE_ADDED;
+        var type = switch (subtype) {
+            case "message_deleted" -> EventType.COMMENT_REMOVED;
+            case "message_changed" -> EventType.COMMENT_EDITED;
+            case "", "thread_broadcast", "file_share", "me_message" -> EventType.COMMENT_ADDED;
             default -> null;
         };
-        if (kind == null) return List.of();
-        boolean deletion = kind == Kind.MESSAGE_REMOVED;
+        if (type == null) return List.of();
+        boolean deletion = type.equals(EventType.COMMENT_REMOVED);
         var source = deletion ? event.path("previous_message") : SlackChannelEvents.message(event);
         String user = Optional.ofNullable(text(source, "user")).orElse("");
         String ts = deletion
@@ -208,6 +203,9 @@ public final class SlackMessageEvents implements Integration.Listen<SlackMessage
                 || (!user.isEmpty() && !ID.matcher(user).matches())) return List.of();
         String channel = event.path("channel").asString("");
         if (!ID.matcher(channel).matches()) return List.of();
+        Optional<String> edited = type.equals(EventType.COMMENT_EDITED)
+                ? Optional.of(source.path("edited").path("ts").asString(""))
+                : Optional.empty();
         @Nullable String item;
         Optional<String> version;
         String thread;
@@ -220,10 +218,7 @@ public final class SlackMessageEvents implements Integration.Listen<SlackMessage
                         || user.isBlank()
                         || direct.bot().equals(user)) return List.of();
                 item = null;
-                version = Optional.of(
-                        kind == Kind.MESSAGE_EDITED
-                                ? source.path("edited").path("ts").asString("")
-                                : ts);
+                version = Optional.of(edited.orElse(ts));
                 thread = channel;
                 address = Address.DIRECT;
             }
@@ -237,13 +232,9 @@ public final class SlackMessageEvents implements Integration.Listen<SlackMessage
                 address = !deletion && isMention(source, selected.bot()) ? Address.MENTION : Address.SHARED;
             }
         }
-        String occurrence = switch (kind) {
-            case MESSAGE_EDITED -> source.path("edited").path("ts").asString("");
-            case MESSAGE_REMOVED -> event.path("event_ts").asString("");
-            default -> ts;
-        };
+        String occurrence = deletion ? event.path("event_ts").asString("") : edited.orElse(ts);
         return List.of(new Observation(
-                kind,
+                type,
                 item,
                 deletion ? "deleted" : "posted",
                 version.map(ProviderVersion::new),

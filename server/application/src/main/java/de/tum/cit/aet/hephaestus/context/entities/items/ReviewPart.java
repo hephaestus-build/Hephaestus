@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.context.entities.items;
 
-import de.tum.cit.aet.hephaestus.context.evidence.CitationCapabilities;
-import de.tum.cit.aet.hephaestus.context.evidence.CitationRequirement;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceSections;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.CitationCapabilities;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.CitationRequirement;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceSections;
 import java.util.Optional;
 import java.util.Set;
 

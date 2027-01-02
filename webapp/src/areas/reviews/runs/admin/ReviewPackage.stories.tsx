@@ -1,10 +1,10 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { FeedbackCopy } from "@/api/types.gen";
+import { feedbackMarkdownLoader } from "@/app/feedback-markdown-example";
 import { WRITTEN_BY_HEPHAESTUS } from "@/domain/learning/WrittenByHephaestusNote";
 import { gitlabMergeRequest } from "@/mocks/fixtures/review-items";
 import { reviewFeedbackDetail } from "@/mocks/fixtures/review-records";
-import { feedbackMarkdownLoader } from "@/stories/feedback-markdown-loader";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { ReviewPackage } from "./ReviewPackage";
 

@@ -1,6 +1,16 @@
-import { CircleCheckIcon, CircleDashedIcon, CircleHelpIcon, WrenchIcon } from "lucide-react";
+import {
+	CircleCheckIcon,
+	CircleDashedIcon,
+	CircleHelpIcon,
+	CircleOffIcon,
+	WrenchIcon,
+} from "lucide-react";
 import type { CheckList, TrialOutcome } from "@/api/types.gen";
-import { definitionFor, type StatusDefs } from "@/components/patterns/status/status-def";
+import {
+	definitionFor,
+	type StatusDef,
+	type StatusDefs,
+} from "@/components/patterns/status/status-def";
 
 export type Outcome = CheckList["outcome"];
 export const OUTCOME_DEFS: StatusDefs<Outcome> = {
@@ -56,3 +66,15 @@ export function outcomeLabel(outcome: Outcome, problems: number | undefined): st
 		? `${label} · ${problemCount(problems)}`
 		: label;
 }
+
+export function checkOutcomeDef(outcome: Outcome, problems: number | undefined): StatusDef {
+	return { ...definitionFor(OUTCOME_DEFS, outcome), label: outcomeLabel(outcome, problems) };
+}
+
+/** A check that ended without a result. It is never an outcome. */
+export const NOT_REVIEWED_DEF = {
+	label: "Not reviewed",
+	icon: CircleOffIcon,
+	badgeVariant: "outline",
+	description: "This review recorded no result for the practice.",
+} as const;

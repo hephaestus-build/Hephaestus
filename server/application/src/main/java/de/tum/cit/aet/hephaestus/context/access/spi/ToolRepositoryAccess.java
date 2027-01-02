@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.access.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.context.queries.workspace.MonitoredReadersProof;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;

@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -49,8 +50,11 @@ record OutlinePage(String item, String revision, Set<PersonIdentity> writers, lo
         if (address.version()
                 .filter(asked -> !asked.equals(revision) && !asked.equals(version))
                 .isPresent()) return Gap.UNAVAILABLE;
-        return Content.by(
-                writers, new ItemContent(item, version, fields, List.of(), counts), writers, Optional.empty());
+        var people = writers.stream()
+                .sorted(Comparator.comparing(PersonIdentity::subject))
+                .map(writer -> new ItemContent.Person(ItemContent.Person.AUTHOR, writer, null))
+                .toList();
+        return Content.by(writers, new ItemContent(item, version, fields, people, counts), writers, Optional.empty());
     }
 
     Answer text(Address address, URI origin, @Nullable String markdown) {

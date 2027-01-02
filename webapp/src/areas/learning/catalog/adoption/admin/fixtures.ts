@@ -1,11 +1,9 @@
-import type { Practice, PracticeGroup, PracticeReleaseProposal } from "@/api/types.gen";
+import type { Practice, PracticeGroup } from "@/api/types.gen";
 import {
 	definitionOf,
 	mockPracticeOf,
 	chosenFeedbackMode,
 	inheritedFeedbackMode,
-	OWN_ORIGIN,
-	catalogOrigin,
 } from "@/mocks/fixtures/practice";
 
 export function practiceScript(): string {
@@ -31,7 +29,6 @@ export function practiceScript(): string {
 export const mockPractice = mockPracticeOf({
 	id: "1",
 	slug: "pr-description-quality",
-	catalogOrigin: catalogOrigin("pr-description-quality"),
 	definition: definitionOf({
 		name: "PR Description Quality",
 		criteria:
@@ -53,11 +50,10 @@ export const mockPractices: Practice[] = [
 	mockPracticeOf({
 		id: "2",
 		slug: "code-review-thoroughness",
-		kind: "review",
 		position: 1,
 		definition: definitionOf({
 			name: "Code Review Thoroughness",
-			reviewOn: { events: ["submitted"], state: {} },
+			reviewOn: { events: ["review_submitted"], state: {} },
 			about: "REVIEWER",
 			criteria:
 				"## Code Review Thoroughness\n\nEvaluate depth and quality of code reviews. Reviewers should engage with logic and design, not just style.",
@@ -123,7 +119,6 @@ export function practiceGroup(overrides: Partial<PracticeGroup> = {}): PracticeG
 		etag: '"group-1"',
 		shownToPeople: true,
 		feedbackMode: inheritedFeedbackMode(),
-		catalogOrigin: OWN_ORIGIN,
 		createdAt: new Date("2025-06-01"),
 		updatedAt: null,
 		...overrides,
@@ -142,7 +137,6 @@ export const mockGroups: PracticeGroup[] = [
 		shownToPeople: true,
 		position: 1,
 		feedbackMode: inheritedFeedbackMode(),
-		catalogOrigin: catalogOrigin("review-ready-work"),
 		createdAt: new Date("2025-06-01"),
 		updatedAt: new Date("2025-06-01"),
 	},
@@ -157,72 +151,7 @@ export const mockGroups: PracticeGroup[] = [
 		shownToPeople: true,
 		position: 3,
 		feedbackMode: inheritedFeedbackMode(),
-		catalogOrigin: OWN_ORIGIN,
 		createdAt: new Date("2025-06-01"),
 		updatedAt: new Date("2025-06-01"),
 	},
 ];
-
-export const releaseBase = definitionOf({
-	name: "Explain the change",
-	criteria: "Earlier criteria",
-});
-
-export function releaseProposal(
-	overrides: Partial<PracticeReleaseProposal> = {},
-): PracticeReleaseProposal {
-	const base = releaseBase;
-	const workflow = { kind: "STANDARD", itemKind: "change" } as const;
-	const { practiceSlug = "explain-the-change", currentVersionId = "801" } = overrides;
-	return {
-		practiceSlug: "explain-the-change",
-		currentVersionId: "801",
-		base,
-		current: { ...base, criteria: "Our criteria" },
-		offered: { ...base, criteria: "New catalog criteria", commentAtPlace: false },
-		offeredDigest: "sha256:offered",
-		etag: "reviewed-offer",
-		pending: true,
-		baseWorkflow: workflow,
-		currentWorkflow: workflow,
-		offeredWorkflow: workflow,
-		workflowChoice: "OFFERED",
-		merged: { ...base, criteria: "Our criteria", commentAtPlace: false },
-		displacedEdits: [],
-		guideChanged: false,
-		checkChanged: true,
-		mixed: false,
-		needsExpectation: false,
-		testState: "TESTED",
-		targets: [
-			{
-				practiceSlug,
-				expectedVersionId: currentVersionId,
-				name: overrides.current?.name ?? base.name,
-				selected: true,
-				before: workflow,
-				after: workflow,
-				testState: "TESTED",
-				needsExpectation: false,
-				mixed: false,
-			},
-		],
-		fields: [
-			{
-				field: "CRITERIA",
-				changedLocally: true,
-				suggestion: "CURRENT",
-				offeredChanged: true,
-				conflict: true,
-			},
-			{
-				field: "COMMENT_AT_PLACE",
-				changedLocally: false,
-				suggestion: "OFFERED",
-				offeredChanged: true,
-				conflict: false,
-			},
-		],
-		...overrides,
-	};
-}

@@ -48,7 +48,8 @@ public final class GitLabNotes {
             @JsonProperty("created_at") @Nullable Instant createdAt,
             @Nullable Boolean resolvable,
             @Nullable Boolean resolved,
-            @JsonProperty("resolved_by") @Nullable Author resolvedBy) {
+            @JsonProperty("resolved_by") @Nullable Author resolvedBy,
+            @Nullable Place position) {
         public Note(
                 long id,
                 Author author,
@@ -57,7 +58,7 @@ public final class GitLabNotes {
                 boolean system,
                 long noteableId,
                 @Nullable Instant createdAt) {
-            this(id, author, body, internal, system, noteableId, createdAt, null, null, null);
+            this(id, author, body, internal, system, noteableId, createdAt, null, null, null, null);
         }
 
         public boolean by(String account) {
@@ -73,6 +74,34 @@ public final class GitLabNotes {
             return "GitLab note " + id;
         }
     }
+
+    /**
+     * Where a note stands in the change. GitLab moves it to the newest commit for as long as the line is still there.
+     *
+     * @param oldLine null for a line that the change added
+     * @param newLine null for a line that the change removed
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Place(
+            @JsonProperty("head_sha") @Nullable String head,
+            @JsonProperty("old_path") @Nullable String oldPath,
+            @JsonProperty("new_path") @Nullable String newPath,
+            @JsonProperty("old_line") @Nullable Integer oldLine,
+            @JsonProperty("new_line") @Nullable Integer newLine,
+            @JsonProperty("line_range") @Nullable Range range) {
+        @Override
+        public String toString() {
+            return "GitLab place";
+        }
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Range(@Nullable End start) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record End(
+            @JsonProperty("old_line") @Nullable Integer oldLine,
+            @JsonProperty("new_line") @Nullable Integer newLine) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Discussion(String id, List<Note> notes) {

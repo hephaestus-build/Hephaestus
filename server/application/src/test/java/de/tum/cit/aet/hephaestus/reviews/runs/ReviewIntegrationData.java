@@ -6,12 +6,11 @@ import de.tum.cit.aet.hephaestus.ai.models.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.ai.models.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.context.entities.items.item.Item;
 import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.context.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.learning.practice.Practice;
-import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
@@ -68,6 +67,7 @@ import de.tum.cit.aet.hephaestus.reviews.workflows.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.PracticeKinds;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.sql.Timestamp;
@@ -319,7 +319,7 @@ public class ReviewIntegrationData {
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 practiceSlug,
-                PracticeKind.of(item.getKind()),
+                PracticeKinds.of(item.getKind()),
                 definition,
                 null,
                 0,
@@ -761,6 +761,19 @@ public class ReviewIntegrationData {
             @Nullable Long requester,
             ReviewKind kind,
             ReviewVersionKind versionKind) {
+        return activeReview(s, subject, status, orderedAt, requester, kind, versionKind, ReviewAudience.PERSONAL);
+    }
+
+    @Transactional
+    public Review activeReview(
+            Scenario s,
+            long subject,
+            ReviewStatus status,
+            Instant orderedAt,
+            @Nullable Long requester,
+            ReviewKind kind,
+            ReviewVersionKind versionKind,
+            ReviewAudience audience) {
         var origin = requester == null ? ReviewOrigin.EVENT : ReviewOrigin.REQUEST;
         if (kind == ReviewKind.TRIAL) origin = ReviewOrigin.TRIAL;
         var review = reviews.saveAndFlush(Review.builder()
@@ -771,7 +784,7 @@ public class ReviewIntegrationData {
                 .kind(kind)
                 .origin(origin)
                 .versionKind(versionKind)
-                .audience(ReviewAudience.PERSONAL)
+                .audience(audience)
                 .requestedById(requester)
                 .status(status)
                 .itemVersion(revision(s))

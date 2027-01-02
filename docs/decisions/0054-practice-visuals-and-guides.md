@@ -82,7 +82,7 @@ The fields follow the rules of other developer guidance:
 - The definition digest includes both fields. The review-rule fingerprint excludes them, so a change keeps the recurrence chain.
 - The review model never receives them. Hephaestus receives the descriptions and the guide text.
 
-`PracticeGuidanceRules` is an allowlist of shape and text elements and of geometry and presentation attributes.
+`PictureRules` is an allowlist of shape and text elements and of geometry and presentation attributes.
 The server applies it when a definition is saved and when the bundled catalog loads.
 It refuses ids, styles, links, `url(...)` references, and a DOCTYPE.
 The webapp sanitizes the markup again with DOMPurify [9] and draws it inline.

@@ -4,11 +4,11 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ScmDiffVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
-import de.tum.cit.aet.hephaestus.context.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabCalls;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mergerequest.GitLabReviewDecisions;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabProjectAdmission.ProjectRead;
@@ -48,9 +48,7 @@ public final class GitLabMergeRequestFacts {
                     || !Long.valueOf(connection.connectionId()).equals(item.connectionId())
                     || !IntegrationKind.GITLAB.name().equals(item.sourceTool())
                     || !IntegrationKind.GITLAB.equals(connection.fencingToken().kind())
-                    || ScmVersion.parse(version)
-                            .filter(parsed -> parsed.reviewCommit() == null)
-                            .isEmpty())
+                    || ScmVersion.parse(version).isEmpty())
                 throw new IllegalArgumentException("Invalid GitLab merge request origin or revision");
         }
     }

@@ -24,8 +24,7 @@ public record MergeRequestBefore(
         if (stored.getState() == null || stored.getTitle() == null)
             return new MergeRequestBefore(null, null, null, null);
         String head = stored.getHeadSha();
-        return new MergeRequestBefore(
-                stored.isOpen(), stored.isMerged(), (stored.isDraft() || head != null) ? stored.isDraft() : null, head);
+        return new MergeRequestBefore(stored.isOpen(), stored.isMerged(), stored.getDraft(), head);
     }
 
     /** The events between this state and {@code now}, each under the identity that its own webhook gives it. */
@@ -37,7 +36,7 @@ public record MergeRequestBefore(
             events.add(new ScmDomainEvent.PullRequestSynchronized(
                     data, context.withSourceKey(ScmEventIdentity.push(now.getId(), head, newHead))));
         }
-        if (draft != null && draft != now.isDraft()) {
+        if (draft != null && now.getDraft() != null && !draft.equals(now.getDraft())) {
             events.add(
                     draft
                             ? new ScmDomainEvent.PullRequestReady(data, dated(now, "ready", context))

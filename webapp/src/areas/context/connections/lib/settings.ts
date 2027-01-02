@@ -18,7 +18,7 @@ export function scmSettings(provider: string | undefined) {
 	return provider === undefined ? undefined : setupByProvider.get(provider)?.scm;
 }
 
-/** An offer and a connected account can have the same kind. Only the account has an ID. */
+/** An offer and a linked account can have the same kind. Only the account has an ID. */
 export function scmOffer(entry: IntegrationCatalogEntry) {
 	return entry.connectionId === undefined &&
 		entry.connectionState === undefined &&
@@ -57,10 +57,6 @@ export function connectionWords(provider: string) {
 
 export function installationUrl(entry: IntegrationCatalogEntry | undefined) {
 	return entry && setupByProvider.get(entry.kind)?.installationUrl?.(entry);
-}
-
-export function needsManualTokenRevocation(kind: string, resourceType: string) {
-	return setupByProvider.get(kind)?.manualTokenRevocation === resourceType;
 }
 
 export function disconnectSettings(connection: DisconnectedConnection) {

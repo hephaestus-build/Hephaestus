@@ -6,17 +6,14 @@ import {
 	getReviewQueueOptions,
 	getReviewTimingOptions,
 } from "@/api/@tanstack/react-query.gen";
-import type { ReviewOverview } from "@/api/types.gen";
+import type { PreviousReviewPeriodState } from "@/areas/reviews/runs/admin/overview-section";
 import { QUEUE_POLL_MS, queueActive } from "@/areas/reviews/runs/admin/review-queue";
 import {
 	REVIEW_RANGE_DEFS,
 	type ReviewRange,
 	UTC_DAY_MS,
 } from "@/areas/reviews/runs/admin/review-range";
-import type {
-	PreviousReviewPeriodState,
-	ReviewOverviewState,
-} from "@/areas/reviews/runs/admin/review-states";
+import { type ReviewOverviewState, reviewsActive } from "@/areas/reviews/runs/admin/review-states";
 import type { ReviewQueueState } from "@/areas/reviews/runs/admin/ReviewQueueNow";
 import type { ReviewTimingState } from "@/areas/reviews/runs/admin/ReviewTimeCard";
 import { panelState } from "@/lib/panel-state";
@@ -154,8 +151,3 @@ const SETTLING_READS: ReadonlySet<string> = new Set([
 	"listReviewFeedback",
 	"getReviewTabCounts",
 ]);
-
-/** Keep refreshing while reviews in the range are queued or running. */
-export function reviewsActive({ reviews }: ReviewOverview): boolean {
-	return reviews.queued !== 0 || reviews.running !== 0;
-}

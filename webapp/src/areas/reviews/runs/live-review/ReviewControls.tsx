@@ -6,8 +6,9 @@ import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { lazyComponent, useLazyComponent } from "@/lib/lazy-component";
 import { STARTS_REVIEW } from "@/modules/platform/navigation/shared/open-confirmation";
-import { hasEnded, type LiveReviewData } from "./live-review";
+import type { LiveReviewData } from "./live-review";
 import type { RepeatQuestionDialogProps } from "./RepeatQuestionDialog";
+import { hasEnded } from "./review-tally";
 
 /** A review opens without the form for a question: its code loads when the reader reaches for the button. */
 const questionForm = lazyComponent<RepeatQuestionDialogProps>(async () => {

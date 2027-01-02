@@ -1,20 +1,14 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.docs.item;
 
-import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.ReviewPart;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventDefinition;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersionScheme;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.OccasionKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewLimitation;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewStateDimension;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewStateValue;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
 import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Component;
@@ -24,61 +18,6 @@ public class DocumentItemDescriptor implements ItemDescriptor {
     @Override
     public ItemKind kind() {
         return DocumentEvents.DOCUMENT;
-    }
-
-    @Override
-    public ProviderVersion providerVersion(ItemVersion revision) {
-        return new ProviderVersion(DocumentEvents.readRevision(revision.value()));
-    }
-
-    @Override
-    public WorkWords words() {
-        return new WorkWords(
-                "Document",
-                new Words("document", "documents"),
-                new Words("section", "sections"),
-                "Document",
-                List.of("EDITOR"));
-    }
-
-    @Override
-    public List<ItemEventDefinition> events() {
-        return List.of(
-                new ItemEventDefinition(
-                        DocumentEvents.PUBLISHED,
-                        "Published",
-                        ItemEventDefinition.Trigger.PROVIDER,
-                        ItemVersionScheme.CONTENT_DIGEST,
-                        true,
-                        true,
-                        OccasionKind.MILESTONE,
-                        ItemEventDefinition.Signal.OPENED,
-                        true),
-                new ItemEventDefinition(
-                        DocumentEvents.UPDATED,
-                        "Content changed",
-                        ItemEventDefinition.Trigger.PROVIDER,
-                        ItemVersionScheme.CONTENT_DIGEST,
-                        true,
-                        true,
-                        OccasionKind.CONTINUING,
-                        ItemEventDefinition.Signal.VERSION,
-                        true),
-                new ItemEventDefinition(
-                        DocumentEvents.ARCHIVED,
-                        "Archived",
-                        ItemEventDefinition.Trigger.PROVIDER,
-                        ItemVersionScheme.TERMINAL_STATE,
-                        false,
-                        true,
-                        OccasionKind.IMMEDIATE,
-                        ItemEventDefinition.Signal.ARCHIVED,
-                        true));
-    }
-
-    @Override
-    public Set<AboutRole> roles() {
-        return Set.of(AboutRole.AUTHOR);
     }
 
     @Override

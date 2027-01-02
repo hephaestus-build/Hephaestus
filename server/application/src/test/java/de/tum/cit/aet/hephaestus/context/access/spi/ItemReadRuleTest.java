@@ -22,8 +22,6 @@ import de.tum.cit.aet.hephaestus.context.access.spi.ItemReadRule.PublicRead;
 import de.tum.cit.aet.hephaestus.context.access.spi.ItemReadRule.Readers;
 import de.tum.cit.aet.hephaestus.context.access.spi.ItemReadRule.Refusal;
 import de.tum.cit.aet.hephaestus.context.access.spi.ItemReadRule.Repository;
-import de.tum.cit.aet.hephaestus.context.access.spi.ItemReadRule.Review;
-import de.tum.cit.aet.hephaestus.context.access.spi.ItemReadRule.ReviewRow;
 import de.tum.cit.aet.hephaestus.context.access.spi.ItemReadRule.ThreadSource;
 import de.tum.cit.aet.hephaestus.context.access.spi.ItemReadRule.ThreadStanding;
 import de.tum.cit.aet.hephaestus.context.access.spi.ItemReadRule.Work;
@@ -54,8 +52,6 @@ class ItemReadRuleTest {
             Kind.ISSUE,
             ScmItemEvents.PULL_REQUEST,
             Kind.PULL_REQUEST,
-            ScmItemEvents.PULL_REQUEST_REVIEW,
-            Kind.REVIEW,
             DocumentEvents.DOCUMENT,
             Kind.DOCUMENT,
             ThreadEvents.THREAD,
@@ -68,7 +64,7 @@ class ItemReadRuleTest {
     private static final Indexed PULL = new Indexed(new ItemRef(1, 4, ScmItemEvents.PULL_REQUEST, 41L), false);
     private static final WorkRow ROW =
             new WorkRow(PULL, REPOSITORY, false, ROOT.item().itemId());
-    private static final Indexed REVIEW = new Indexed(new ItemRef(1, 6, ScmItemEvents.PULL_REQUEST_REVIEW, 41L), false);
+    private static final Indexed DOCUMENT = new Indexed(new ItemRef(1, 6, DocumentEvents.DOCUMENT, 41L), false);
     private static final Profile NO_AI = new Profile(Account.Status.ACTIVE, AiChoice.NO_AI);
     private static final Writers NONE = new Writers(PROCESSING, 0, List.of());
     private static final DocumentSource SOURCE =
@@ -82,7 +78,7 @@ class ItemReadRuleTest {
         var unknownWork = new WorkRow(
                 new Indexed(unknown, false), REPOSITORY, false, ROOT.item().itemId());
         assertThat(RULE.decide(new Work(unknownWork, NONE))).isEqualTo(Refusal.UNKNOWN_KIND);
-        var wrongWork = new WorkRow(REVIEW, REPOSITORY, false, ROOT.item().itemId());
+        var wrongWork = new WorkRow(DOCUMENT, REPOSITORY, false, ROOT.item().itemId());
         assertThat(RULE.decide(new Work(wrongWork, NONE))).isEqualTo(Refusal.WRONG_ITEM);
         assertThat(RULE.decide(ItemReadRule.Missing.UNAVAILABLE)).isEqualTo(Refusal.UNAVAILABLE);
         assertThat(RULE.decide(new Work(ROW, new Writers(PROCESSING, 1, List.of()))))
@@ -109,20 +105,6 @@ class ItemReadRuleTest {
                             new WorkRow(item, REPOSITORY, true, ROOT.item().itemId()), NONE)))
                     .isEqualTo(Refusal.REMOVED);
         }
-    }
-
-    @Test
-    void shouldRequireThePullRequestAndCheckTheReviewer() {
-        var row = new ReviewRow(REVIEW, ROW, PULL.item().itemId());
-        assertThat(RULE.decide(new Review(row, NONE)).allowed()).isTrue();
-        assertThat(RULE.decide(new Review(row, new Writers(PROCESSING, 1, List.of(NO_AI)))))
-                .isEqualTo(Refusal.NO_AI);
-        assertThat(RULE.decide(new Review(new ReviewRow(REVIEW, ROW, null), NONE)))
-                .isEqualTo(Refusal.WRONG_PARENT);
-        var deleted = new WorkRow(PULL, REPOSITORY, true, ROOT.item().itemId());
-        assertThat(RULE.decide(
-                        new Review(new ReviewRow(REVIEW, deleted, PULL.item().itemId()), NONE)))
-                .isEqualTo(Refusal.REMOVED);
     }
 
     @Test

@@ -13,10 +13,12 @@ import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectAttempt;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionCompletion;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.AppInstallations;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubCalls;
@@ -200,7 +202,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         doAnswer(call -> GitHubCallsFixture.over(bot, "synthetic-installation-token")
                         .ofWorkspace(call.<Long>getArgument(0)))
                 .when(calls)
-                .ofWorkspace(anyLong(), any(ConnectionFencingToken.class));
+                .ofWorkspace(anyLong(), any(ConnectionFencingToken.class), any(ConnectionPurpose.class));
     }
 
     @AfterEach
@@ -392,8 +394,10 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         await().pollInSameThread()
                 .atMost(Duration.ofSeconds(30))
-                .untilAsserted(() ->
-                        assertThat(sources.providerSuspended(workspace.getId())).isTrue());
+                .untilAsserted(() -> assertThat(sources.findActive(workspace.getId())
+                                .filter(ActiveConnection::paused)
+                                .isPresent())
+                        .isTrue());
         awaitStatus(workspace, WorkspaceStatus.ACTIVE);
     }
 
@@ -410,8 +414,10 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .untilAsserted(() -> verify(appTokens, times(2)).isInstallationSuspended(installationId));
         await().pollInSameThread()
                 .atMost(Duration.ofSeconds(30))
-                .untilAsserted(() ->
-                        assertThat(sources.providerSuspended(workspace.getId())).isFalse());
+                .untilAsserted(() -> assertThat(sources.findActive(workspace.getId())
+                                .filter(ActiveConnection::paused)
+                                .isPresent())
+                        .isFalse());
     }
 
     @Test

@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.AccessRule.Rea
 import de.tum.cit.aet.hephaestus.context.connections.integrations.AccessRule.Request;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DeliveryId;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent.PartRef;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
@@ -29,6 +30,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Decl
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Find;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Follow;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Help;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Kind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Located;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Matches;
@@ -40,8 +42,10 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.PartReads;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Words;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.notebook.Note;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.notebook.NotebookProvider;
+import de.tum.cit.aet.hephaestus.context.entities.events.ItemHistory;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
@@ -95,20 +99,21 @@ import tools.jackson.databind.node.ObjectNode;
 
 @Tag("unit")
 class ItemEvidenceTest {
-    private static final Address ITEM = Address.item("note", "3");
+    private static final Address ITEM = Address.item("notebook.note", "3");
     /** The text of the note: the parts of one type, without a key. */
     private static final Address ADDRESS = ITEM.parts(PartType.TEXT);
 
     private static final PartRef TEXT = PartRef.of(PartType.TEXT, "text");
     private final Map<String, ArtifactIndex.Stored> rows = new HashMap<>();
     private final ItemRelations relations = mock();
+    private final ItemHistory history = mock();
     private final Map<String, List<JsonNode>> receipts = new HashMap<>();
     private final ArtifactRecords index = mock(ArtifactRecords.class);
     private final EvidenceObjects objects = spy(new InMemoryEvidenceObjects());
     private final PersonDataCopyFence fence = mock(PersonDataCopyFence.class);
     private final ItemReaders bindings = mock(ItemReaders.class);
-    private final ItemEvidence evidence =
-            new ItemEvidence(bindings, relations, index, fence, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), objects);
+    private final ItemEvidence evidence = new ItemEvidence(
+            bindings, relations, history, index, fence, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), objects);
     private final NotebookProvider provider = spy(new NotebookProvider(new HashMap<>(Map.of(
             "3", new Note("3", "book", "author", "The @chosen words" + " ".repeat(1100), Instant.EPOCH, "v1", true)))));
     private long blocked = -1;
@@ -219,7 +224,7 @@ class ItemEvidenceTest {
                 .when(provider)
                 .open(any(), eq(address));
         var items = mock(WorkItems.class);
-        when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "note"));
+        when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "notebook.note"));
         var people = mock(PersonIdentityResolver.class);
         var members = mock(WorkspaceMemberships.class);
         when(people.accountFor(writer)).thenReturn(Optional.of(17L));
@@ -263,14 +268,10 @@ class ItemEvidenceTest {
 
     /** Note 3 with one picture. Call it before a reader is made: a reader keeps the kinds that it was made with. */
     private Address image() {
-        var kind = Objects.requireNonNull(provider.kinds().get("note"));
+        var kind = Objects.requireNonNull(provider.kinds().get("notebook.note"));
         var types = new HashMap<>(kind.parts());
         types.put(PartType.ATTACHMENT, Declared.text("Read a picture of the note."));
-        doReturn(Map.of(
-                        "note",
-                        new Kind(kind.common(), kind.instructions(), kind.filterHelp(), types, kind.relations())))
-                .when(provider)
-                .kinds();
+        doReturn(Map.of("notebook.note", kind.withParts(types))).when(provider).kinds();
         var address = ITEM.part(FRAME).at("v1");
         var image = new ItemContent.Part(FRAME.partType(), FRAME.partKey(), "v1", ItemContent.Format.IMAGE, "Caption");
         doReturn(Optional.of("visible")).when(provider).visibility(any(), eq(address));
@@ -292,7 +293,7 @@ class ItemEvidenceTest {
         assertThat(review.image().orElseThrow().data()).isEqualTo(bytes);
         assertThat(review.verifies(FRAME, "Caption")).isTrue();
         var items = mock(WorkItems.class);
-        when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "note"));
+        when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "notebook.note"));
         var tools = new WorkTools(evidence, items, bindings, mock(), mock(), mock(), mock(), mock());
         var input = EvidenceService.JSON
                 .createObjectNode()
@@ -497,14 +498,14 @@ class ItemEvidenceTest {
         var query = new Follow(original, "mentions", false, page);
         var linked = new Read(bound(7, "9", "Design notes", "CASE", 3).reader(), saved.cause(), Owner.CASE);
         when(bindings.linked(saved.reader())).thenReturn(List.of(linked.reader()));
-        var notes = Address.item("note", "9").parts(PartType.TEXT).at("v1");
+        var notes = Address.item("notebook.note", "9").parts(PartType.TEXT).at("v1");
         var links = new Matches(
                 List.of(new Located(7, notes, List.of(TEXT), Map.of())),
                 Optional.of(Gap.UNRESOLVED),
                 Optional.empty(),
                 Optional.empty());
         when(relations.follow(eq(saved.reader()), any())).thenReturn(links);
-        evidence.saveCase(saved, "note", "3", "v1");
+        evidence.saveCase(saved, "notebook.note", "3", "v1");
         provider.stored().put("3", new Note("3", "book", "author", "replacement", Instant.EPOCH, "v2", true));
         doReturn(Gap.UNAVAILABLE).when(provider).open(any(), any());
         when(relations.follow(eq(saved.reader()), any())).thenThrow(new AssertionError("Live relation read"));
@@ -564,6 +565,7 @@ class ItemEvidenceTest {
         var later = new ItemEvidence(
                 bindings,
                 relations,
+                history,
                 index,
                 fence,
                 Clock.fixed(Instant.EPOCH.plusSeconds(31L * 86400), ZoneOffset.UTC),
@@ -603,6 +605,7 @@ class ItemEvidenceTest {
                 .by(new PersonIdentity(1, "other", null), "Robin", Instant.EPOCH);
         var body = new ItemEvidence.Body(
                 new ItemContent("3", "v1", List.of(part)),
+                Optional.empty(),
                 Optional.empty(),
                 List.of(),
                 List.of(),
@@ -726,7 +729,8 @@ class ItemEvidenceTest {
         var left = bound(2, "3", "https://notes7.example/9?v1#paragraph");
         var right = bound(7, "9", "referenced");
         var page = new Page(0, 10);
-        var destination = Address.item("note", "9").parts(PartType.TEXT).at("v1");
+        var destination =
+                Address.item("notebook.note", "9").parts(PartType.TEXT).at("v1");
         for (boolean incoming : List.of(false, true)) {
             var source = incoming ? right : left;
             var root = incoming ? destination : ADDRESS;
@@ -750,8 +754,10 @@ class ItemEvidenceTest {
         var readers = List.of(left.reader(), right.reader());
         when(bindings.linked(any())).thenReturn(readers);
         var items = mock(WorkItems.class);
-        when(items.items(1, Set.of(3L))).thenReturn(List.of(new WorkItems.Stored(3, "note", null, 2L, null, null)));
-        when(bindings.shared(1, 2, "note", "3")).thenReturn(new ItemReaders.Destination(left.reader(), ITEM.at("v1")));
+        when(items.items(1, Set.of(3L)))
+                .thenReturn(List.of(new WorkItems.Stored(3, "notebook.note", null, 2L, null, null)));
+        when(bindings.shared(1, 2, "notebook.note", "3"))
+                .thenReturn(new ItemReaders.Destination(left.reader(), ITEM.at("v1")));
         var tools = new WorkTools(evidence, items, bindings, mock(), mock(), mock(), mock(), mock());
         var url = "https://notes7.example/9?v1#paragraph";
         var links = Set.of(url, "https://notes7.example/9?v1#missing", "https://notes7.example.invalid/9", "https://[");
@@ -775,12 +781,11 @@ class ItemEvidenceTest {
         when(descriptors.all()).thenReturn(List.of(descriptor));
         var address = Address.item(name, "3").at("v1");
         var declaration = new Kind(
-                "change",
-                "Read the description.",
-                "Search by number.",
+                "pull_request",
+                new Words("pull request", "pull requests"),
+                new Help("Read the description.", "Search by number.", List.of("File contents")),
                 Map.of(PartType.TEXT, Declared.text("Title and body")),
-                Map.of("mentions", "References"),
-                List.of("File contents"));
+                Map.of("mentions", "References"));
         doReturn(Map.of(name, declaration)).when(provider).kinds();
         // A find answers with items, and a search with the parts that hold the words.
         doReturn(new Candidates(List.of(address), Optional.empty(), Optional.empty(), Optional.of("v1")))
@@ -844,15 +849,16 @@ class ItemEvidenceTest {
     @Test
     void theFourOperationsUseTheDeclarationAndRejectUnknownNamesAndBindings() throws IOException {
         var items = mock(WorkItems.class);
-        when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "note"));
+        when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "notebook.note"));
         var tools = new WorkTools(evidence, items, bindings, mock(), mock(), mock(), mock(), mock());
         var input =
                 EvidenceService.JSON.createObjectNode().put("kind", "missing").put("filter", "");
         var read = read(3, "PERSONAL");
         var fixed = List.of(ADDRESS.at("v1"));
         assertThat(tools.invoke(read, fixed, "find", input).at("/valid/0").asString())
-                .isEqualTo("note");
-        var first = tools.invoke(read, fixed, "find", input.put("kind", "note")).at("/items/0");
+                .isEqualTo("notebook.note");
+        var first = tools.invoke(read, fixed, "find", input.put("kind", "notebook.note"))
+                .at("/items/0");
         assertThat(first.path("partTypes").has("text")).isTrue();
         var open = EvidenceService.JSON
                 .createObjectNode()
@@ -904,17 +910,21 @@ class ItemEvidenceTest {
     @Test
     void onlyTheSelectedConnectionCanSupplyTheReviewedSource() throws IOException {
         var items = mock(WorkItems.class);
-        when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "note"));
-        when(items.items(1, Set.of(3L))).thenReturn(List.of(new WorkItems.Stored(3, "note", null, 2L, null, null)));
+        when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "notebook.note"));
+        when(items.items(1, Set.of(3L)))
+                .thenReturn(List.of(new WorkItems.Stored(3, "notebook.note", null, 2L, null, null)));
         var root = read(3, "REVIEW");
         when(bindings.bind(1, 2, 3, ItemReaders.Purpose.REVIEW)).thenReturn(root.reader());
         var access = new PinnedSources.Access(1, 3, "run", UUID.randomUUID().toString(), 1, "PERSONAL");
         var descriptors = mock(ItemDescriptorRegistry.class);
         var source = new SourceKind("note.text");
-        when(descriptors.openedSources("note", "text")).thenReturn(List.of(source));
+        when(descriptors.openedSources("notebook.note", "text")).thenReturn(List.of(source));
         var tools = new WorkTools(evidence, items, bindings, descriptors, mock(), mock(), mock(), mock());
         var other = bound(7, "3", "other connection");
-        var find = EvidenceService.JSON.createObjectNode().put("kind", "note").put("filter", "");
+        var find = EvidenceService.JSON
+                .createObjectNode()
+                .put("kind", "notebook.note")
+                .put("filter", "");
         var local =
                 tools.invoke(root, List.of(), "find", find).at("/items/0/item").asString();
         var linked =
@@ -955,8 +965,9 @@ class ItemEvidenceTest {
     @Test
     void pinsOnlyTheAuthenticatedDecimalRootAndReadsEveryCharacterOfALongPart() throws IOException {
         var items = mock(WorkItems.class);
-        when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "note"));
-        when(items.items(1, Set.of(3L))).thenReturn(List.of(new WorkItems.Stored(3, "note", null, 2L, null, null)));
+        when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "notebook.note"));
+        when(items.items(1, Set.of(3L)))
+                .thenReturn(List.of(new WorkItems.Stored(3, "notebook.note", null, 2L, null, null)));
         var read = read(3, "REVIEW");
         when(bindings.bind(1, 2, 3, ItemReaders.Purpose.REVIEW)).thenReturn(read.reader());
         var access = new PinnedSources.Access(1, 3, "run", UUID.randomUUID().toString(), 1, "PERSONAL");
@@ -1002,18 +1013,41 @@ class ItemEvidenceTest {
     }
 
     @Test
+    void anIncompleteAnswerSaysWhatItCanLack() throws IOException {
+        var items = mock(WorkItems.class);
+        when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "notebook.note"));
+        when(items.items(1, Set.of(3L)))
+                .thenReturn(List.of(new WorkItems.Stored(3, "notebook.note", null, 2L, null, null)));
+        var read = read(3, "REVIEW");
+        when(bindings.bind(1, 2, 3, ItemReaders.Purpose.REVIEW)).thenReturn(read.reader());
+        var access = new PinnedSources.Access(1, 3, "run", UUID.randomUUID().toString(), 1, "PERSONAL");
+        var tools = new WorkTools(evidence, items, bindings, mock(), mock(), mock(), mock(), mock());
+        var part = new ItemContent.Part(PartType.TEXT, "text", "v1", ItemContent.Format.TEXT, "words")
+                .by(new PersonIdentity(1, "author", null), null, Instant.EPOCH);
+        doReturn(new ItemParts.Content(
+                        new ItemContent("3", "v1", List.of(part)),
+                        Set.of(),
+                        Optional.of(Gap.INCOMPLETE),
+                        Optional.of("earlier words")))
+                .when(provider)
+                .open(any(), any());
+        var input = EvidenceService.JSON.createObjectNode().put("item", "3").put("partType", "text");
+        var result = tools.pinned(access, read.cause(), 3, new ItemVersion("v1", null), "open", input)
+                .result();
+        assertThat(result.required("gap").asString()).isEqualTo("incomplete");
+        assertThat(result.required("missing").asString()).isEqualTo("earlier words");
+    }
+
+    @Test
     void fixesAnIndependentPartOnFirstOpenAndRefusesAChangeOnReplay() throws IOException {
         var items = mock(WorkItems.class);
-        when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "note"));
-        when(items.items(1, Set.of(3L))).thenReturn(List.of(new WorkItems.Stored(3, "note", null, 2L, null, null)));
-        var kind = Objects.requireNonNull(provider.kinds().get("note"));
+        when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "notebook.note"));
+        when(items.items(1, Set.of(3L)))
+                .thenReturn(List.of(new WorkItems.Stored(3, "notebook.note", null, 2L, null, null)));
+        var kind = Objects.requireNonNull(provider.kinds().get("notebook.note"));
         var types = new HashMap<>(kind.parts());
         types.computeIfPresent(NotebookProvider.BOOK, (_, declared) -> declared.own());
-        doReturn(Map.of(
-                        "note",
-                        new Kind(kind.common(), kind.instructions(), kind.filterHelp(), types, kind.relations())))
-                .when(provider)
-                .kinds();
+        doReturn(Map.of("notebook.note", kind.withParts(types))).when(provider).kinds();
         var read = read(3, "REVIEW");
         when(bindings.bind(1, 2, 3, ItemReaders.Purpose.REVIEW)).thenReturn(read.reader());
         var access = new PinnedSources.Access(1, 3, "run", UUID.randomUUID().toString(), 1, "PERSONAL");
@@ -1060,9 +1094,9 @@ class ItemEvidenceTest {
     }
 
     private static final Kind CHANGE = new Kind(
-            "change",
-            "Read the changes.",
-            "Choose a revision.",
+            "pull_request",
+            new Words("pull request", "pull requests"),
+            new Help("Read the changes.", "Choose a revision."),
             Map.of(PartType.CHANGED_FILE, Declared.text("Files at the verified revision.")),
             Map.of());
 
@@ -1079,7 +1113,7 @@ class ItemEvidenceTest {
 
     @Test
     void capturesEveryChangedMemberAtArrivalAndKeepsTheGapOnAnUnprovedLastPage() {
-        doReturn(Map.of("note", CHANGE)).when(provider).kinds();
+        doReturn(Map.of("notebook.note", CHANGE)).when(provider).kinds();
         var revision = ITEM.parts(PartType.CHANGED_FILE).at("v1");
         var first = file(revision, "a");
         var second = file(revision, "b");
@@ -1107,8 +1141,8 @@ class ItemEvidenceTest {
     @Test
     void aVerifiedRevisionStoresItsChangedFilesBeforeTheEventReturns() {
         var items = mock(WorkItems.class);
-        when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "note"));
-        doReturn(Map.of("note", CHANGE)).when(provider).kinds();
+        when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "notebook.note"));
+        doReturn(Map.of("notebook.note", CHANGE)).when(provider).kinds();
         var revision = ITEM.parts(PartType.CHANGED_FILE).at("v1");
         var file = file(revision, "file");
         doReturn(Optional.of("published")).when(provider).visibility(any(), any());
@@ -1119,7 +1153,7 @@ class ItemEvidenceTest {
         when(bindings.bind(1, 2, 0, ItemReaders.Purpose.WORK)).thenReturn(reader);
         var source = new Observation.Cause(new Receiver(1, 2), Optional.empty(), "inbox:3:0", Instant.EPOCH);
         var event = new Observation(
-                Observation.Kind.VERSION,
+                EventType.NEW_VERSION,
                 "3",
                 "open",
                 revision.version().map(ProviderVersion::new),
@@ -1181,17 +1215,21 @@ class ItemEvidenceTest {
     @Test
     void aPersonalSessionStartsWithDiscoveryAndASharedSessionUsesTheSelectedDestination() throws IOException {
         var items = mock(WorkItems.class);
-        var selected = new WorkItems.Stored(3, "note", null, 2L, null, null);
-        when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "note"));
+        var selected = new WorkItems.Stored(3, "notebook.note", null, 2L, null, null);
+        when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "notebook.note"));
         when(items.items(1, Set.of(3L))).thenReturn(List.of(selected));
         var personal = read(3, "PERSONAL");
         var shared = read(0, "SHARED");
         when(bindings.personal(1, 3)).thenReturn(personal.reader());
-        var root = ((PartReads<?>) shared.reader()).destination("note", "3");
+        var root = ((PartReads<?>) shared.reader()).destination("notebook.note", "3");
         assertThat(root).isEqualTo(ITEM.at("v1"));
-        when(bindings.shared(1, 2, "note", "3")).thenReturn(new ItemReaders.Destination(shared.reader(), root));
+        when(bindings.shared(1, 2, "notebook.note", "3"))
+                .thenReturn(new ItemReaders.Destination(shared.reader(), root));
         var tools = new WorkTools(evidence, items, bindings, mock(), mock(), mock(), mock(), mock());
-        var find = EvidenceService.JSON.createObjectNode().put("kind", "note").put("filter", "");
+        var find = EvidenceService.JSON
+                .createObjectNode()
+                .put("kind", "notebook.note")
+                .put("filter", "");
         var token = tools.personal(1, 3, personal.cause(), "find", find)
                 .at("/items/0/item")
                 .asString();
@@ -1222,16 +1260,19 @@ class ItemEvidenceTest {
         assertThat(tools.shared(1, 3, shared.cause(), "open", ask).has("content"))
                 .isFalse();
         doReturn(true).when(provider).restricted(any(), eq(root));
-        assertThatThrownBy(() -> ((PartReads<?>) shared.reader()).destination("note", "3"))
+        assertThatThrownBy(() -> ((PartReads<?>) shared.reader()).destination("notebook.note", "3"))
                 .isInstanceOf(SecurityException.class);
     }
 
     @Test
     void allAudiencesDiscoverSearchAndReadAnAdditionalPartWithoutANewTool() throws IOException {
         var items = mock(WorkItems.class);
-        when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "note"));
+        when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "notebook.note"));
         var tools = new WorkTools(evidence, items, bindings, mock(), mock(), mock(), mock(), mock());
-        var find = EvidenceService.JSON.createObjectNode().put("kind", "note").put("filter", "");
+        var find = EvidenceService.JSON
+                .createObjectNode()
+                .put("kind", "notebook.note")
+                .put("filter", "");
         for (var reader : List.of(read(0, "REVIEW"), read(0, "SHARED"), read(3, "PERSONAL"))) {
             var first = tools.invoke(reader, List.of(), "find", find).at("/items/0");
             assertThat(first.required("partTypes").has("notebook.book")).isTrue();

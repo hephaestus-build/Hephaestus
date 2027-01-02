@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.learning.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.learning.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.learning.version.dto.PracticeDefinitionInputDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
+import de.tum.cit.aet.hephaestus.testconfig.PracticeKinds;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -99,16 +100,16 @@ public final class DefinitionTestFixtures {
     }
 
     public static PracticeDefinition definition(ItemKind kind, String name, String criteria, @Nullable String script) {
-        String event = switch (kind.common()) {
+        String event = switch (PracticeKinds.of(kind).value()) {
             case "document" -> "published";
-            case "conversation" -> "settled";
+            case "thread" -> "settled";
             case "review" -> "submitted";
             default -> "opened";
         };
-        String source = switch (kind.common()) {
-            case "change", "review" -> "scm.pull-request.core";
+        String source = switch (PracticeKinds.of(kind).value()) {
+            case "pull_request", "review" -> "scm.pull-request.core";
             case "issue" -> "scm.issue.core";
-            case "conversation" -> "slack.conversation.thread";
+            case "thread" -> "slack.conversation.thread";
             case "document" -> "docs.document.core";
             default -> throw new IllegalArgumentException("Unsupported fixture kind");
         };

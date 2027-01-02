@@ -1,9 +1,8 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item;
 
-import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess.Feature;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.ReviewPart;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.CitationRequirement;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.GeneralReviewCommentContentSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.LinkedWorkItemContentSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.PullRequestContentSource;
@@ -12,16 +11,13 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ScmCa
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventDefinition;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewLimitation;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewStateDimension;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewStateValue;
-import de.tum.cit.aet.hephaestus.context.evidence.CitationRequirement;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -30,18 +26,6 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class PullRequestItemDescriptor implements ItemDescriptor, ItemDescriptor.RepositoryWork, ItemDescriptor.Child {
-    @Override
-    public ProviderVersion providerVersion(ItemVersion revision) {
-        String reviewVersion = revision.value();
-        // The occasion also tracks the base and description. File addresses use the head alone.
-        String[] parts = reviewVersion.split(":", 4);
-        if (parts.length != 4 || !parts[0].equals("change")) return new ProviderVersion(reviewVersion);
-        return ScmVersion.parse(revision.baseVersion() == null ? new ItemVersion(reviewVersion, parts[2]) : revision)
-                .map(ScmVersion.Parsed::head)
-                .map(ProviderVersion::new)
-                .orElseThrow(SecurityException::new);
-    }
-
     @Override
     public List<ItemKind> ancestors() {
         return List.of(ScmItemEvents.REPOSITORY);
@@ -58,41 +42,6 @@ public class PullRequestItemDescriptor implements ItemDescriptor, ItemDescriptor
     @Override
     public ItemKind kind() {
         return ScmItemEvents.PULL_REQUEST;
-    }
-
-    /** GitHub gives a comment on the whole item no thread of its own. */
-    @Override
-    public boolean onItem(String thread) {
-        return thread.startsWith("issue:");
-    }
-
-    @Override
-    public WorkWords words() {
-        return new WorkWords("Work", new Words("work", "work"), new Words("file", "files"), "Code changes", List.of());
-    }
-
-    @Override
-    public List<ItemEventDefinition> events() {
-        return List.of(
-                ScmItemEvents.declare(ScmItemEvents.PULL_REQUEST_OPENED, "Opened", true, true),
-                ScmItemEvents.declare(ScmItemEvents.PULL_REQUEST_READY, "Marked ready for review", true, true),
-                ScmItemEvents.declare(ScmItemEvents.PULL_REQUEST_SYNCHRONIZED, "New commits pushed", true, true),
-                ScmItemEvents.declare(ScmItemEvents.PULL_REQUEST_CHECKS_COMPLETED, "Checks finished", false, true),
-                ScmItemEvents.declare(
-                        ScmItemEvents.PULL_REQUEST_CHANGED, "Version changed, fields unknown", false, false),
-                ScmItemEvents.declare(ScmItemEvents.PULL_REQUEST_EDITED, "Title or description edited", false, true),
-                ScmItemEvents.declare(
-                        ScmItemEvents.PULL_REQUEST_LINKED_ISSUE_UPDATED, "Linked issue outcome updated", false, false),
-                ScmItemEvents.declare(ScmItemEvents.PULL_REQUEST_REVIEW_REQUESTED, "Review requested", false, false),
-                ScmItemEvents.declare(
-                        ScmItemEvents.PULL_REQUEST_REQUEST_REMOVED, "Review request removed", false, false),
-                ScmItemEvents.declare(ScmItemEvents.PULL_REQUEST_MERGED, "Merged", false, true),
-                ScmItemEvents.declare(ScmItemEvents.PULL_REQUEST_CLOSED, "Closed without merging", false, true));
-    }
-
-    @Override
-    public Set<AboutRole> roles() {
-        return Set.of(AboutRole.AUTHOR, AboutRole.ASSIGNEE, AboutRole.MERGER);
     }
 
     @Override

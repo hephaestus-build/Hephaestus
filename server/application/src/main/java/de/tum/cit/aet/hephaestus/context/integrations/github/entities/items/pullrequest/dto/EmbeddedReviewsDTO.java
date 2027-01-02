@@ -15,18 +15,18 @@ import org.jspecify.annotations.Nullable;
  */
 public record EmbeddedReviewsDTO(
         List<GitHubReviewDTO> reviews,
-        int totalCount,
+        @Nullable Integer totalCount,
         boolean hasNextPage,
         @Nullable String endCursor) {
     /**
      * Creates an EmbeddedReviewsDTO from a GraphQL GHPullRequestReviewConnection.
      *
      * @param connection the GraphQL connection (may be null)
-     * @param context    contextual description for overflow logging (e.g. "PR #42 in owner/repo")
+     * @param answered whether the provider reported no errors on the review list
      * @return EmbeddedReviewsDTO or empty DTO if connection is null
      */
     public static EmbeddedReviewsDTO fromConnection(
-            @Nullable GHPullRequestReviewConnection connection, String context) {
+            @Nullable GHPullRequestReviewConnection connection, boolean answered) {
         if (connection == null) {
             return empty();
         }
@@ -44,14 +44,18 @@ public record EmbeddedReviewsDTO(
         String endCursor =
                 connection.getPageInfo() != null ? connection.getPageInfo().getEndCursor() : null;
 
-        return new EmbeddedReviewsDTO(reviews, connection.getTotalCount(), hasNextPage, endCursor);
+        boolean readable = answered
+                && connection.getNodes() != null
+                && reviews.size() == connection.getNodes().size()
+                && connection.getPageInfo() != null;
+        return new EmbeddedReviewsDTO(reviews, readable ? connection.getTotalCount() : null, hasNextPage, endCursor);
     }
 
     /**
      * Returns an empty EmbeddedReviewsDTO.
      */
     public static EmbeddedReviewsDTO empty() {
-        return new EmbeddedReviewsDTO(Collections.emptyList(), 0, false, null);
+        return new EmbeddedReviewsDTO(Collections.emptyList(), null, false, null);
     }
 
     /**

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.contract;
 
-import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -18,11 +17,6 @@ import org.jspecify.annotations.Nullable;
  *
  * @param workspaceId the tenant whose SCM mirror is being erased
  * @param connectionId the ended connection, or null for a full purge
- * @param repositoryIds the stored mirror rows, including stopped projects
  */
 public record ScmMirrorErasedEvent(
-        long workspaceId, @Nullable Long connectionId, List<Long> repositoryIds) {
-    public ScmMirrorErasedEvent {
-        repositoryIds = List.copyOf(repositoryIds);
-    }
-}
+        long workspaceId, @Nullable Long connectionId) {}

@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProble
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.context.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.sync.webhooks.ingress.OutlineSubjectParser;
@@ -600,6 +601,84 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
         report(github, ConnectionProblemType.PROVIDER_SUSPENDED, true);
 
         assertThat(claim(event).failures()).isZero();
+    }
+
+    @UnboundEntryPoint
+    @ParameterizedTest
+    @ValueSource(strings = {"GITLAB", "GITHUB", "SLACK", "OUTLINE"})
+    void shouldKeepTheEventsOfAPausedConnectionInOrder(IntegrationKind kind) {
+        var organization = fixtureSql.first();
+        var paused = connected(kind);
+        long running = organization.bind().call(() -> stored(paused, "running"));
+        long next = organization.bind().call(() -> {
+            var claimed = claim(running);
+            long later = stored(paused, "next");
+            pause(paused, true);
+
+            assertThatThrownBy(() -> store.claimStep(running, claimed.leaseEpoch(), "step"))
+                    .isInstanceOf(ProviderEventPausedException.class);
+            assertThat(store.complete(running, claimed.leaseEpoch())).isFalse();
+            assertThat(store.release(running, claimed.leaseEpoch())).isTrue();
+            assertThat(claim()).isEmpty();
+            return later;
+        });
+        age(running, 3600);
+        assertThat(oldestDue(kind)).as("the connection shows the pause").isZero();
+
+        pause(paused, false);
+
+        assertThat(oldestDue(kind)).isGreaterThanOrEqualTo(3600);
+        organization.bind().run(() -> {
+            for (long event : List.of(running, next)) {
+                var again = claim(event);
+                assertThat(again.failures()).isZero();
+                assertThat(store.complete(event, again.leaseEpoch())).isTrue();
+            }
+        });
+    }
+
+    @Test
+    void shouldHandleTheEventsOfAnotherConnectionInTheSameScopeDuringThePause() {
+        var paused = connected(IntegrationKind.GITLAB);
+        var other = new Connection(
+                paused.getWorkspaceId(),
+                IntegrationKind.GITLAB,
+                new GitLabConfig("https://gitlab.example.org", 99L, null));
+        ConnectionFixtures.reachState(other, ConnectionState.ACTIVE);
+        connections.saveAndFlush(other);
+        stored(paused, "held");
+        long due = stored(other, "due");
+        fixtureRows.update("UPDATE provider_event SET scope_key = 'shared'");
+        pause(paused, true);
+
+        assertThat(store.complete(due, claim(due).leaseEpoch())).isTrue();
+        assertThat(claim()).isEmpty();
+    }
+
+    @Test
+    void shouldHandleARemovalWhileItsConnectionIsPaused() {
+        var paused = connected(IntegrationKind.SLACK);
+        store.store(List.of(new Arrival(
+                paused.getWorkspaceId(),
+                IntegrationKind.SLACK,
+                "slack.T1.D9.message_im",
+                "deletion",
+                true,
+                ProviderEvents.details(),
+                new byte[0])));
+        fixtureRows.update("UPDATE provider_event SET connection_id = ?", paused.getId());
+        pause(paused, true);
+
+        var removal = claim().orElseThrow();
+        assertThat(store.claimStep(removal.id(), removal.leaseEpoch(), "step")).isTrue();
+        assertThat(store.complete(removal.id(), removal.leaseEpoch())).isTrue();
+    }
+
+    private void pause(Connection connection, boolean paused) {
+        fixtureRows.update(
+                "UPDATE connection SET paused_at = CASE WHEN ? THEN now() END WHERE id = ?",
+                paused,
+                connection.getId());
     }
 
     private void refuse(Connection connection) {

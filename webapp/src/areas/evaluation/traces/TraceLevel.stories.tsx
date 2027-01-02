@@ -1,12 +1,12 @@
-import { TraceStack } from "@/stories/TraceStack";
+import { TraceStack } from "@/app/trace-stack-example";
 
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
+import { feedbackMarkdownLoader } from "@/app/feedback-markdown-example";
 import { ItemReference } from "@/domain/items/ItemReference";
 import { eventLabel, reviewItem, untouchedItemTrace } from "@/mocks/fixtures/review-items";
 import { reviewDetail } from "@/mocks/fixtures/review-records";
 import { withPageBehind } from "@/stories/decorators";
-import { feedbackMarkdownLoader } from "@/stories/feedback-markdown-loader";
 import { expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
 import { levelsOpenedBy } from "@/test/detail-stack";
 import { LINEAGE_FEEDBACK, LINEAGE_REVIEW_ID, wholeReview } from "./lineage-fixtures";

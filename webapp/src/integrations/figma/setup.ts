@@ -3,6 +3,10 @@ import { tool } from "./tool";
 
 export const setup = {
 	source: tool,
+	sharedConversation:
+		"Hephaestus comments and answers in the files of this connection. Everybody who can open the file can read that.",
+	reviewChange: "design",
+
 	scope: { one: "file", many: "files" },
 	add: { label: "Connect", rest: tool.name },
 	offers: "Designs and boards in Work, and reviews of the files you choose.",
