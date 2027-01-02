@@ -12,8 +12,8 @@ erDiagram
     EmergencyAccess {
         BIGINT id PK
         BIGINT workspace_id FK "NOT NULL"
-        BIGINT instance_admin_id FK "NOT NULL"
-        VARCHAR(500) reason "NOT NULL"
+        BIGINT instance_admin_id FK
+        VARCHAR(500) reason
         TIMESTAMPTZ started_at "NOT NULL"
         TIMESTAMPTZ expires_at "NOT NULL"
         TIMESTAMPTZ ended_at

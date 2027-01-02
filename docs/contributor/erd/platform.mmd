@@ -9,130 +9,16 @@ erDiagram
 
     direction LR
 
-    AuthEvent {
-        BIGINT organization_id FK
-        BIGINT id PK
-        TIMESTAMPTZ occurred_at PK
-        BIGINT account_id FK
-        BIGINT acting_account_id FK
-        VARCHAR(48) event_type "NOT NULL"
-        VARCHAR(16) result "NOT NULL"
-        VARCHAR(64) failure_reason
-        BIGINT server_id FK
-        BIGINT workspace_id FK
-        BIGINT identity_id FK
-        INET ip_inet
-        VARCHAR(512) user_agent
-        TEXT details
-        BOOLEAN elevated_via_instance_admin "NOT NULL"
-        BIGINT emergency_access_id
-    }
-
-    ConfigAuditEvent {
-        BIGINT organization_id FK
-        BIGINT id PK
-        TIMESTAMPTZ occurred_at "NOT NULL"
-        BIGINT workspace_id FK
-        VARCHAR(16) actor_kind "NOT NULL"
-        BIGINT actor_account_id FK
-        BIGINT acting_account_id FK
-        VARCHAR(48) entity_type "NOT NULL"
-        VARCHAR(64) entity_id "NOT NULL"
-        VARCHAR(16) action "NOT NULL"
-        ARRAY changed_keys "NOT NULL"
-        TEXT old_value
-        TEXT new_value
-        BOOLEAN elevated_via_instance_admin "NOT NULL"
-        BIGINT emergency_access_id
-        UUID mcp_client_grant_id FK
-    }
-
-    IdentityRestriction {
-        UUID id PK
-        BIGINT server_id FK,UK "NOT NULL"
-        VARCHAR(255) provider_user_key UK "NOT NULL"
-        VARCHAR(255) provider_team_id UK "NOT NULL"
-        VARCHAR(16) kind UK "NOT NULL"
-        UUID active_request_id FK
-    }
-
-    PersonDataReplyDeletion {
-        BIGINT organization_id FK "NOT NULL"
-        UUID id PK
-        TIMESTAMPTZ created_at "NOT NULL"
-        VARCHAR(48) last_code
-        VARCHAR(512) locator UK "NOT NULL"
-        VARCHAR(32) outcome
-        UUID request_id FK,UK "NOT NULL"
-        TIMESTAMPTZ resolved_at
-        BIGINT workspace_id "NOT NULL"
-    }
-
-    PersonDataRequest {
-        BIGINT organization_id FK "NOT NULL"
-        UUID id PK
-        BIGINT administrator_account_id FK
-        TIMESTAMPTZ completed_at
-        TEXT completed_json "NOT NULL"
-        TEXT counts_json "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ expires_at "NOT NULL"
-        VARCHAR(48) failure_code
-        TEXT scope_json
-        TEXT selections_json
-        VARCHAR(24) state "NOT NULL"
-        BIGINT version "NOT NULL"
-        TIMESTAMPTZ next_check_at
-        VARCHAR(32) waiting_for
-        TIMESTAMPTZ waiting_since
-        TIMESTAMPTZ delivered_at
-        XID8 open_writes_bound
-        TIMESTAMPTZ selected_again_at
-        TEXT listed_copies_json
-    }
-
     SystemSecret {
         VARCHAR(64) name PK
         BYTEA sealed_value "NOT NULL"
         TIMESTAMPTZ created_at "NOT NULL"
     }
 
-    Account["Account · Accounts"]
-    Identity["Identity · Accounts"]
-    IntegrationServer["IntegrationServer · Accounts"]
-    McpClientGrant["McpClientGrant · Accounts"]
-    Organization["Organization · Organizations"]
-    Workspace["Workspace · Organizations"]
-
     %% Relationships
-    %% One-to-Many relationships
-    Organization ||--o{ AuthEvent : has
-    Account ||--o{ AuthEvent : account_id
-    Account ||--o{ AuthEvent : acting_account_id
-    IntegrationServer ||--o{ AuthEvent : has
-    Identity ||--o{ AuthEvent : has
-    Workspace ||--o{ AuthEvent : has
-    Organization ||--o{ ConfigAuditEvent : has
-    Account ||--o{ ConfigAuditEvent : acting_account_id
-    Account ||--o{ ConfigAuditEvent : actor_account_id
-    McpClientGrant ||--o{ ConfigAuditEvent : has
-    Workspace ||--o{ ConfigAuditEvent : has
-    IntegrationServer ||--o{ IdentityRestriction : has
-    PersonDataRequest ||--o{ IdentityRestriction : references
-    Organization ||--o{ PersonDataReplyDeletion : has
-    PersonDataRequest ||--o{ PersonDataReplyDeletion : has
-    Organization ||--o{ PersonDataRequest : has
-    Account ||--o{ PersonDataRequest : has
-
     %% Styling
     classDef primaryEntity stroke-width:2px
     classDef associationEntity stroke-width:1px
     classDef metadataEntity stroke-width:1px
     classDef referenceEntity stroke-dasharray:5 5
 
-    class Account referenceEntity
-    class Identity referenceEntity
-    class IntegrationServer referenceEntity
-    class McpClientGrant referenceEntity
-    class Organization referenceEntity
-    class Workspace referenceEntity

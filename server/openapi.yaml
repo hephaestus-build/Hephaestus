@@ -37294,6 +37294,8 @@ components:
         actorId:
           type: integer
           format: int64
+          description: The account of the instance admin. Absent if the account is
+            deleted.
         actorName:
           type: string
           description: Name of the instance admin. Absent if the account is deleted.
@@ -37308,6 +37310,8 @@ components:
           format: int64
         reason:
           type: string
+          description: Why the instance admin needed access. Absent if the account
+            is deleted.
         startedAt:
           type: string
           format: date-time
@@ -37315,10 +37319,8 @@ components:
           type: integer
           format: int64
       required:
-      - actorId
       - expiresAt
       - id
-      - reason
       - startedAt
       - workspaceId
     EmergencyStop:

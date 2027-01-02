@@ -7065,6 +7065,7 @@ export const EmergencyGrantSchema = {
 		actorId: {
 			type: "integer",
 			format: "int64",
+			description: "The account of the instance admin. Absent if the account is deleted.",
 		},
 		actorName: {
 			type: "string",
@@ -7084,6 +7085,7 @@ export const EmergencyGrantSchema = {
 		},
 		reason: {
 			type: "string",
+			description: "Why the instance admin needed access. Absent if the account is deleted.",
 		},
 		startedAt: {
 			type: "string",
@@ -7094,7 +7096,7 @@ export const EmergencyGrantSchema = {
 			format: "int64",
 		},
 	},
-	required: ["actorId", "expiresAt", "id", "reason", "startedAt", "workspaceId"],
+	required: ["expiresAt", "id", "startedAt", "workspaceId"],
 } as const;
 
 export const EmergencyStopSchema = {

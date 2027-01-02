@@ -1296,12 +1296,12 @@ export const zEmailTestResponse = z.object({
 });
 
 export const zEmergencyGrant = z.object({
-	actorId: z.int(),
+	actorId: z.int().optional(),
 	actorName: z.string().optional(),
 	endedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	id: z.int(),
-	reason: z.string(),
+	reason: z.string().optional(),
 	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	workspaceId: z.int(),
 });

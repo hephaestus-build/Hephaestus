@@ -3716,7 +3716,10 @@ export type EmailTestResponse = {
 };
 
 export type EmergencyGrant = {
-	actorId: number;
+	/**
+	 * The account of the instance admin. Absent if the account is deleted.
+	 */
+	actorId?: number;
 	/**
 	 * Name of the instance admin. Absent if the account is deleted.
 	 */
@@ -3724,7 +3727,10 @@ export type EmergencyGrant = {
 	endedAt?: Date;
 	expiresAt: Date;
 	id: number;
-	reason: string;
+	/**
+	 * Why the instance admin needed access. Absent if the account is deleted.
+	 */
+	reason?: string;
 	startedAt: Date;
 	workspaceId: number;
 };
