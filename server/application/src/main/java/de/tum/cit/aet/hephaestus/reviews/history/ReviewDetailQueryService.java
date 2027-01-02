@@ -79,7 +79,7 @@ public class ReviewDetailQueryService {
                 s.batchId(),
                 s.orderedAt(),
                 s.stopReason(),
-                s.workflows(),
+                shown ? state.workflows() : List.of(),
                 s.practices(),
                 s.checks(),
                 s.feedback(),

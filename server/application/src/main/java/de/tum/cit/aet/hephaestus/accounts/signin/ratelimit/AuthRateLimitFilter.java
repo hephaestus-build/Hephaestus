@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.signin.auth.OAuthLoginPaths;
 import de.tum.cit.aet.hephaestus.platform.security.HostAddresses;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
-import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
+import de.tum.cit.aet.hephaestus.platform.web.ProblemResponse;
 import de.tum.cit.aet.hephaestus.platform.web.RequestRoutes;
 import de.tum.cit.aet.hephaestus.platform.web.ratelimit.BucketLimit;
 import de.tum.cit.aet.hephaestus.platform.web.ratelimit.BucketResolver;
@@ -29,7 +29,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -39,7 +38,6 @@ import org.springframework.security.web.servlet.util.matcher.PathPatternRequestM
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.method.HandlerMethod;
-import tools.jackson.databind.ObjectMapper;
 
 /**
  * Charges each request to the {@link RateLimit budget} that its operation declares with {@link RateLimited}. A controller
@@ -66,19 +64,16 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
     private final AuthRateLimitProperties properties;
     private final BucketResolver bucketResolver;
     private final RequestRoutes routes;
-    private final ObjectMapper objectMapper;
     private final AuthMetrics metrics;
 
     public AuthRateLimitFilter(
             AuthRateLimitProperties properties,
             BucketResolver bucketResolver,
             RequestRoutes routes,
-            ObjectMapper objectMapper,
             AuthMetrics metrics) {
         this.properties = properties;
         this.bucketResolver = bucketResolver;
         this.routes = routes;
-        this.objectMapper = objectMapper;
         this.metrics = metrics;
     }
 
@@ -121,7 +116,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         }
         // Tag by bucket name — bounded, no PII.
         metrics.recordRateLimitBlocked(budget.bucket());
-        RateLimitResponse.writeTooManyRequests(request, response, retryAfterSeconds, objectMapper);
+        RateLimitResponse.writeTooManyRequests(request, response, retryAfterSeconds);
     }
 
     /** The budget that the request's operation declares, or null when it declares none. */
@@ -237,8 +232,6 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
                 HttpStatus.SERVICE_UNAVAILABLE, "We could not check the request rate. Try again in a moment.");
         problem.setTitle("Service Unavailable");
         problem.setInstance(URI.create(request.getRequestURI()));
-        response.setStatus(HttpStatus.SERVICE_UNAVAILABLE.value());
-        response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
-        response.getWriter().write(objectMapper.writeValueAsString(RequestReference.name(problem, response)));
+        ProblemResponse.write(response, problem);
     }
 }

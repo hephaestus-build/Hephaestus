@@ -107,7 +107,7 @@ class OrganizationTest {
         request.setServerName(SECOND.host());
         var response = new MockHttpServletResponse();
         var mapper = JsonMapper.builder().build();
-        new OrganizationFilter(directory, mapper, webhook -> false).doFilter(request, response, (req, res) -> {
+        new OrganizationFilter(directory, webhook -> false).doFilter(request, response, (req, res) -> {
             throw new AssertionError("Unexpected authentication");
         });
         assertThat(response.getStatus()).isEqualTo(503);
@@ -125,10 +125,9 @@ class OrganizationTest {
         request.setServerName("unknown.example.test");
         request.addHeader("X-Forwarded-Host", FIRST.host());
         var response = new MockHttpServletResponse();
-        new OrganizationFilter(directory, JsonMapper.builder().build(), webhook -> false)
-                .doFilter(request, response, (req, res) -> {
-                    throw new AssertionError("Unexpected authentication");
-                });
+        new OrganizationFilter(directory, webhook -> false).doFilter(request, response, (req, res) -> {
+            throw new AssertionError("Unexpected authentication");
+        });
         assertThat(response.getStatus()).isEqualTo(404);
         assertThat(OrganizationContext.current()).isEmpty();
     }
@@ -175,11 +174,10 @@ class OrganizationTest {
         var http = new MockHttpServletRequest(parts[0], "/api" + parts[1]);
         http.setServerName(SECOND.host());
         var response = new MockHttpServletResponse();
-        new OrganizationFilter(directory, JsonMapper.builder().build(), webhook -> false)
-                .doFilter(http, response, (req, res) -> {
-                    assertThat(OrganizationContext.privacyOnly()).isTrue();
-                    response.setStatus(204);
-                });
+        new OrganizationFilter(directory, webhook -> false).doFilter(http, response, (req, res) -> {
+            assertThat(OrganizationContext.privacyOnly()).isTrue();
+            response.setStatus(204);
+        });
         assertThat(OrganizationContext.current()).isEmpty();
         return response.getStatus();
     }
@@ -191,7 +189,7 @@ class OrganizationTest {
         var request = new MockHttpServletRequest();
         request.setServerName("TWO.example.test");
         request.setServerPort(8000);
-        var filter = new OrganizationFilter(directory, JsonMapper.builder().build(), webhook -> false);
+        var filter = new OrganizationFilter(directory, webhook -> false);
         assertThatThrownBy(() -> filter.doFilter(request, new MockHttpServletResponse(), (req, res) -> {
                     var scope = OrganizationContext.current().orElseThrow();
                     assertThat(scope).isEqualTo(SECOND);

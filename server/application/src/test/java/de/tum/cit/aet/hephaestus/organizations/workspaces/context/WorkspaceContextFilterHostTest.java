@@ -56,7 +56,6 @@ class WorkspaceContextFilterHostTest extends BaseUnitTest {
             memberships,
             mock(CurrentAccountUsers.class),
             history,
-            JsonMapper.builder().build(),
             mock(AuditLog.class),
             mock(WorkspaceActorSelector.class),
             mock(AdminPasskeyAccess.class),

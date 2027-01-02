@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { assert, beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { feedbackDetail } from "@/mocks/fixtures/review-records";
@@ -26,7 +26,6 @@ describe("what feedback is based on", () => {
 	it("names what the review found, and opens the review in the feedback's place", async () => {
 		const detail = feedbackDetail();
 		const { statement } = detail.finding;
-		assert(statement !== null);
 		server.use(
 			...feedbackCountHandlers(),
 			http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/:feedbackId", () =>

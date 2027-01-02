@@ -201,7 +201,7 @@ class ReviewPlanner {
      */
     private static Selected selection(WorkflowInUse workflow, ReviewItemCoverage.Covered covered) {
         if (!refused(workflow, covered).isEmpty())
-            return new Selected(workflow, Map.of(), ReviewWithholdings.ROLE_UNAVAILABLE);
+            return new Selected(workflow, Map.of(), ReviewWithholdings.AI_NOT_ALLOWED);
         if (workflow.roles().isEmpty())
             return new Selected(workflow, Map.of(), covered.holders(null).reason());
         var people = new EnumMap<AboutRole, List<Long>>(AboutRole.class);

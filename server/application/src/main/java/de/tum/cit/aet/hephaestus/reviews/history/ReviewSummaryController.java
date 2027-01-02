@@ -116,11 +116,12 @@ public class ReviewSummaryController {
             summary = "Count reviews and feedback in scope, and checks and open findings in the last 90 days")
     public ReviewTabCountsDTO tabCounts(
             WorkspaceContext ws, @Valid @ParameterObject ReviewTabCountFilterParams filter) {
-        var answers = counts.of(ws.id(), SecurityUtils.getCurrentAccountId().orElseThrow());
+        long reader = SecurityUtils.getCurrentAccountId().orElseThrow();
+        var answers = counts.of(ws.id(), reader);
         return new ReviewTabCountsDTO(
                 queryService.count(ws.id(), filter.reviews()),
                 answers.checks(),
                 answers.findings(),
-                feedback.count(ws.id(), filter.feedback()));
+                feedback.count(ws.id(), reader, filter.feedback()));
     }
 }

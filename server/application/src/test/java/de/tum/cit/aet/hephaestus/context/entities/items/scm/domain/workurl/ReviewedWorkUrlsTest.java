@@ -119,6 +119,18 @@ class ReviewedWorkUrlsTest extends BaseUnitTest {
                     .contains("https://gitlab.example.test:8443");
         }
 
+        @Test
+        void shouldReadPlainHttpOnlyAtTheAddressOfTheSimulator() {
+            String simulator = "http://127.0.0.1:8099";
+            assertThat(ReviewedWorkUrls.configuredOrigin(simulator)).contains(simulator);
+            assertThat(ReviewedWorkUrls.page(simulator + "/g/p/-/issues/1").map(Page::origin))
+                    .contains(simulator);
+            assertThat(ReviewedWorkUrls.page("http://127.0.0.1.example.test:8099/g/p/-/issues/1"))
+                    .isEmpty();
+            assertThat(ReviewedWorkUrls.page(simulator + "@example.test/g/p/-/issues/1"))
+                    .isEmpty();
+        }
+
         @ParameterizedTest
         @ValueSource(
                 strings = {

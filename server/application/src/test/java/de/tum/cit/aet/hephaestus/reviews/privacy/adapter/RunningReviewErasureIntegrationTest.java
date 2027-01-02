@@ -29,13 +29,16 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineTestFixtures;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackDependencies;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackChannelErasure;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackPersonErasureService;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackRetentionPurger;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationErasureInterleavings;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationErasureInterleavings.Order;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.RoleHolder;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredCollectionErasures;
@@ -308,10 +311,10 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
         assertThat(state(keptThread)).isEqualTo(tuple("RUNNING", false));
 
         long stranger = Objects.requireNonNull(data.member(workspace).getId());
-        erase(ErasedWork.THREADS.about(stranger, null), () -> {});
+        erase(ErasedWork.THREADS.about(stranger, List.of(), null), () -> {});
         assertThat(state(keptThread)).isEqualTo(tuple("RUNNING", false));
 
-        erase(ErasedWork.THREADS.about(Objects.requireNonNull(keptThread.developerId()), null), () -> {});
+        erase(ErasedWork.THREADS.about(Objects.requireNonNull(keptThread.developerId()), List.of(), null), () -> {});
         assertThat(state(keptThread)).isEqualTo(tuple("CANCELLED", true));
     }
 
@@ -547,6 +550,48 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
         assertThat(state(kept)).isEqualTo(tuple("RUNNING", false));
     }
 
+    /** The account of the thread is another person's. Only the copy that the run reads names the Slack user. */
+    @Test
+    void shouldStoreNoResultOfARunningReviewAfterASlackUserWithoutAnAccountOptsOut(
+            @Autowired SlackPersonErasureService optOuts, @Autowired OwnerScope owners) {
+        var read = running("slack.thread");
+        var other = running("slack.thread");
+        readAndClosed(read);
+        readAndClosed(other);
+        wroteIn(read, "U-LEFT");
+        wroteIn(other, "U-STAYS");
+        var early = admissions.admit(read, admissions.candidate(read, CheckOutcome.NOT_MET));
+        assertThat(early).isNotEmpty();
+
+        transactions.executeWithoutResult(status -> {
+            owners.ofWorkspaceJob(workspace);
+            optOuts.erasePerson(workspace, "T1", null, "U-LEFT");
+        });
+
+        assertThat(state(read)).isEqualTo(tuple("CANCELLED", true));
+        assertThat(copies(read)).isEqualTo(tuple(0, 0, 0, "deleted"));
+        assertThat(checks(read)).as("what the run had stored").isZero();
+        var refused = new AtomicReference<@Nullable RuntimeException>();
+        storeCheck(read, refused, () -> {});
+        assertThat(refused.get()).as("the late result").isInstanceOf(IllegalArgumentException.class);
+        assertThat(checks(read)).isZero();
+
+        assertThat(state(other)).isEqualTo(tuple("RUNNING", false));
+        assertThat(copies(other)).isEqualTo(tuple(1, 1, 1, "ready"));
+        storeCheck(other, refused, () -> {});
+        assertThat(checks(other)).as("the result of the other run").isPositive();
+    }
+
+    /** The source that {@code SlackDiscussion} names for each message of the thread that a review reads. */
+    private void wroteIn(ReviewAdmissionData.Pending pending, String slackUser) {
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "INSERT INTO artifact_dependency(workspace_id,artifact_id,ordinal,source_key) VALUES (?,?,2,?)",
+                        workspace,
+                        pending.review().getId(),
+                        SlackDependencies.author(workspace, "T1", slackUser));
+    }
+
     /** Gives the open run of the review a copy of its item, a step and a closed target. */
     private static void readAndClosed(ReviewAdmissionData.Pending pending) {
         var owner = PostgreSQLTestContainer.ownerJdbc();
@@ -598,7 +643,7 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
     }
 
     private static ErasedWork work(String kind) {
-        return new ErasedWork(kind, null, null, null, null);
+        return new ErasedWork(kind, null, null, List.of(), null, null);
     }
 
     private void erase(ErasedWork work, Runnable hold) {

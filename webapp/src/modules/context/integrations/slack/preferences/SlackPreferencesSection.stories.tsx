@@ -9,7 +9,7 @@ import { SlackPreferencesSection } from "./SlackPreferencesSection";
 
 /**
  * Each workspace has its own Slack preferences. Unlinking a Slack account ends permission to start direct messages. Turning off message use deletes collected
- * messages and the Checks and feedback about you that came from them.
+ * messages and the Checks and feedback that came from them and are only about you.
  */
 const meta = preview.meta({
 	component: SlackPreferencesSection,

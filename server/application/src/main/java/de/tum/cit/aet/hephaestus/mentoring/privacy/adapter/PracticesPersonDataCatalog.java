@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentoring.privacy.adapter;
 
 import de.tum.cit.aet.hephaestus.mentoring.conversations.adapter.CopiedIdentityMatch;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.ErasedCheckLocks;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ErasedPlanWords;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationAccountErasure;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasesColumns;
@@ -173,7 +172,6 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog.Conversatio
     private final ObjectProvider<SlackReplyDeletion> slackReplyDeletion;
     private final ConversationContextLocks context;
     private final OwnerScope owners;
-    private final ErasedPlanWords planWords;
 
     @Override
     @WorkspaceAgnostic("Erasure clears the review feedback of this account in all its workspaces")
@@ -302,26 +300,8 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog.Conversatio
                                 Map<Long, Set<UUID>> deleted = byWorkspace(selection);
                                 context.exclude(new TreeSet<>(deleted.keySet()));
                                 deleted.forEach(PracticesPersonDataCatalog.this.checks::lock);
-                                // A check that commits later has words of its own, and it is not erased here.
-                                deleted.forEach(this::forgetPlanWords);
                                 deleted.forEach(PracticesPersonDataCatalog.this.checks::keepReplaced);
                                 return super.erase(selection, frozenScope);
-                            }
-
-                            private void forgetPlanWords(long workspace, Set<UUID> checks) {
-                                Set<Long> items = new TreeSet<>();
-                                Set<UUID> problems = new TreeSet<>();
-                                jdbc.query(
-                                        "SELECT p.item_id,p.id FROM problem p WHERE p.workspace_id=:workspace AND p.id IN("
-                                                + "SELECT s.problem_id FROM " + ProblemHistory.ROWS
-                                                + " s WHERE s.workspace_id=:workspace"
-                                                + " AND s.check_id=ANY(:checks))",
-                                        Map.of("workspace", workspace, "checks", checks.toArray(UUID[]::new)),
-                                        row -> {
-                                            items.add(row.getLong(1));
-                                            problems.add(Objects.requireNonNull(row.getObject(2, UUID.class)));
-                                        });
-                                if (!problems.isEmpty()) planWords.forgetFirst(workspace, items, problems);
                             }
                         },
                         // A problem belongs to its item and to no check, so the check step leaves it. This step

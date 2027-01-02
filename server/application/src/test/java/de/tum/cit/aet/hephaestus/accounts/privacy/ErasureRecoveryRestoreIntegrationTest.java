@@ -2211,8 +2211,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         UUID problem = UUID.randomUUID();
         owner.update("""
                 INSERT INTO feedback_delivery_problem(item_id,workspace_id,problem_id,state,version,revision,
-                    finding_version_id,review_id,said_at,severity,places,names) VALUES (?,?,?,'OPEN',1,'A',gen_random_uuid(),
-                    gen_random_uuid(),now(),'MINOR',ARRAY['7:9:src/Trips.java'],ARRAY['exportTrips'])
+                    finding_version_id,review_id,said_at,severity) VALUES (?,?,?,'OPEN',1,'A',gen_random_uuid(),
+                    gen_random_uuid(),now(),'MINOR')
                 """, item, workspace.getId(), problem);
         for (long person : List.of(first, second))
             owner.update("""

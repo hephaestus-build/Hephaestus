@@ -74,7 +74,7 @@ class FeedbackDeliveryControllerIntegrationTest extends AbstractWorkspaceIntegra
                 UUID.randomUUID(),
                 "review-1",
                 "A",
-                List.of(PlanUpdates.said(entry.problem(), List.of("nightly"), Told.onWork(author))));
+                List.of(PlanUpdates.said(entry.problem(), Told.onWork(author))));
         sends.send(
                 ws,
                 item,
@@ -87,7 +87,7 @@ class FeedbackDeliveryControllerIntegrationTest extends AbstractWorkspaceIntegra
                         plans.picture(ws, item).n(),
                         "The nightly job has no error path.",
                         List.of(),
-                        Map.of(),
+                        Map.of(entry, "The nightly job"),
                         Set.of()));
         sends.attempt(ws, item, "w1");
         sends.uncertain(ws, item, "w1");

@@ -3,11 +3,10 @@ package de.tum.cit.aet.hephaestus.reviews.review.spi;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The membership reasons for which Hephaestus withholds a practice on purpose, by a policy decision, not a failure.
- * Selection writes the role, bot, scope and checks reasons. Capture writes the readiness and fit reasons. Practice
+ * Selection writes the role, AI choice, bot, scope and checks reasons. Capture writes the readiness and fit reasons. Practice
  * start writes {@code REPLACED} when a newer review of the item measured the practice or can still measure it,
  * {@code SOURCES_MOVED} when its own sources moved and none does, and {@code READINESS_REFUSED} when they cannot be
  * verified. A replaced review writes {@code REPLACED}, or {@code SOURCES_MOVED} for a practice in feedback mode Off
@@ -32,6 +31,13 @@ public final class ReviewWithholdings {
 
     public static final String EARLIER_CHECK = "EARLIER_CHECK";
     public static final String ROLE_UNAVAILABLE = "ROLE_UNAVAILABLE";
+    /**
+     * The AI choice of a person whose work this is keeps every ready review model from it. It names no person, but on
+     * work with one author it points to that person: {@code ReviewWorkflowNames} decides who reads it. A later event
+     * reviews the practice again.
+     */
+    public static final String AI_NOT_ALLOWED = "AI_NOT_ALLOWED";
+
     public static final String BOT_AUTHOR = "BOT_AUTHOR";
     public static final String OUTSIDE_REVIEW_SCOPE = "OUTSIDE_REVIEW_SCOPE";
     public static final String CHECKS_PENDING = "CHECKS_PENDING";
@@ -51,12 +57,6 @@ public final class ReviewWithholdings {
      * deliberate, and nothing carries it: a later event reviews the practice again.
      */
     public static final String CONSENT_WITHHELD = "CONSENT_WITHHELD";
-
-    /**
-     * The run ended without the answers, because it may not read the work or may not store them: the access of the run
-     * ended, or a person whose work it read has not allowed it or was removed.
-     */
-    private static final String WITHHELD = "WITHHELD";
 
     /**
      * An admin stopped the practice after the review was asked for and before it started. Nothing carries it, so a
@@ -120,6 +120,7 @@ public final class ReviewWithholdings {
                     CARRIED.stream().filter(reason -> !reason.equals(ReviewStopReason.NOT_RUN.name())),
                     Stream.of(
                             ROLE_UNAVAILABLE,
+                            AI_NOT_ALLOWED,
                             BOT_AUTHOR,
                             OUTSIDE_REVIEW_SCOPE,
                             WORKSPACE_INACTIVE,
@@ -145,15 +146,6 @@ public final class ReviewWithholdings {
                     DELIBERATE.stream(),
                     Stream.of(ReviewStopReason.PERSON_DATA_ERASED.name(), ReviewStopReason.CANCELLED_BY_ADMIN.name()))
             .toList());
-
-    /**
-     * The reason for a reader who is not an admin of the workspace: a member on their own page.
-     * The missing consent can be another person's. Only an admin reads the stored reason (ADR 0202). Others see
-     * a role that no eligible person holds, a reason that other Workflows have too.
-     */
-    public static @Nullable String outsideAdministration(@Nullable String stored) {
-        return CONSENT_WITHHELD.equals(stored) || WITHHELD.equals(stored) ? ROLE_UNAVAILABLE : stored;
-    }
 
     private ReviewWithholdings() {}
 }

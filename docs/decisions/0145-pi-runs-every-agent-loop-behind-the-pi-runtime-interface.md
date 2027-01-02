@@ -4,6 +4,8 @@
 **Date:** 2026-11-24
 **Authors:** Felix T.J. Dietrich
 
+**Amended by:** [ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md) decision 18
+
 **Amends:** [ADR 0079](0079-one-agent-system.md) § Update — 2026-11-10: the JVM composer is gone
 
 **Builds on:** [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md) (sandboxes reach only the server), [ADR 0079](0079-one-agent-system.md) (one sandbox for each subject, the gateway)
@@ -89,3 +91,11 @@ Not enforced. The implementing issues add the checks below, and review of each i
 
 - Pi, [earendil-works/pi](https://github.com/earendil-works/pi). The SDK exposes sessions, extensions and hooks as public APIs. This gives decisions 1 and 9.
 - Anthropic, [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents). An agent is a model that uses tools in a loop, and simple composable patterns usually beat frameworks. This gives the second loop of decision 10.
+
+## Update — 2027-01-02: the agent runtime sends each model call
+
+Decisions 1, 6 and 7 name the LLM proxy. No proxy forwards a model call any more ([ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md) decision 18).
+
+- **Keys.** The server gives the agent runtime the key for one call, after every check. No sandbox gets a key.
+- **Cancel.** The server holds no connection to a provider, so it cannot end a call in flight. It refuses the next call of a run that ended.
+- **Retry.** One permission is good for one request. Each retry needs a new permission, so the server counts it.

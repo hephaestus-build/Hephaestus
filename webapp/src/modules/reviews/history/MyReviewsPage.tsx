@@ -86,17 +86,13 @@ function progress({ detail, runs, reviewLink }: Pick<Props, "detail" | "reviewLi
 			)}
 			{live !== null && live.workflows.length > 0 && (
 				<Section level={3} size="sm" title="Workflows">
-					<ReviewWorkflows workflows={live.workflows} own />
+					<ReviewWorkflows workflows={live.workflows} />
 				</Section>
 			)}
 			<ul className="divide-y">
 				{live?.practices.map((p) => {
 					const def = reviewPracticeStatusDef(p.status, p.reason ?? null);
-					// Here the server also gives this reason for a missing consent, so the sentence names no cause.
-					const reason =
-						p.reason === "ROLE_UNAVAILABLE"
-							? "It was not reviewed. This says nothing about the work."
-							: reviewReasonSentence(p.reason ?? null);
+					const reason = reviewReasonSentence(p.reason ?? null);
 					return (
 						<li key={p.slug} className="space-y-1 py-3">
 							<div className="flex flex-wrap items-center gap-2">

@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.platform.web.ProblemResponse;
-import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
 import de.tum.cit.aet.hephaestus.platform.web.errors.RefusalProblem;
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
@@ -44,14 +43,12 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Component;
 import org.springframework.web.ErrorResponseException;
 import org.springframework.web.util.UriUtils;
-import tools.jackson.databind.ObjectMapper;
 
 /**
  * Scopes slugged workspace routes after authentication. Inactive workspaces are hidden except on
@@ -79,7 +76,6 @@ public class WorkspaceContextFilter implements Filter {
     private final MembershipRepository workspaceMembershipRepository;
     private final CurrentAccountUsers currentAccountUsers;
     private final WorkspaceSlugHistoryRepository workspaceSlugHistoryRepository;
-    private final ObjectMapper objectMapper;
     private final AuditLog auditLog;
     private final WorkspaceActorSelector actorSelector;
     private final AdminPasskeyAccess passkeyAccess;
@@ -90,7 +86,6 @@ public class WorkspaceContextFilter implements Filter {
             MembershipRepository workspaceMembershipRepository,
             CurrentAccountUsers currentAccountUsers,
             WorkspaceSlugHistoryRepository workspaceSlugHistoryRepository,
-            ObjectMapper objectMapper,
             AuditLog auditLog,
             WorkspaceActorSelector actorSelector,
             AdminPasskeyAccess passkeyAccess,
@@ -99,7 +94,6 @@ public class WorkspaceContextFilter implements Filter {
         this.workspaceMembershipRepository = workspaceMembershipRepository;
         this.currentAccountUsers = currentAccountUsers;
         this.workspaceSlugHistoryRepository = workspaceSlugHistoryRepository;
-        this.objectMapper = objectMapper;
         this.auditLog = auditLog;
         this.actorSelector = actorSelector;
         this.passkeyAccess = passkeyAccess;
@@ -308,9 +302,7 @@ public class WorkspaceContextFilter implements Filter {
             passkeyAccess.requireWorkspaceAdmin(
                     true, true, !"GET".equals(request.getMethod()) && !"HEAD".equals(request.getMethod()));
         } catch (ErrorResponseException challenge) {
-            response.setStatus(challenge.getStatusCode().value());
-            response.setContentType("application/problem+json");
-            objectMapper.writeValue(response.getWriter(), RequestReference.name(challenge.getBody(), response));
+            ProblemResponse.write(response, challenge.getBody());
             return;
         }
         var target = new OrganizationContext(
@@ -452,9 +444,7 @@ public class WorkspaceContextFilter implements Filter {
         problem.setTitle("Resource not found");
         problem.setDetail(
                 "We could not find the workspace “" + slug + "”. Check the address, or choose another workspace.");
-        response.setStatus(HttpServletResponse.SC_NOT_FOUND);
-        response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
-        response.getWriter().write(objectMapper.writeValueAsString(RequestReference.name(problem, response)));
+        ProblemResponse.write(response, problem);
     }
 
     private void sendWorkspaceSlugValidationError(HttpServletResponse response, String slug) throws IOException {
@@ -466,18 +456,14 @@ public class WorkspaceContextFilter implements Filter {
                 Map.of(
                         "workspaceSlug",
                         List.of("The workspace path must contain a lowercase slug with at most 64 characters.")));
-        response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-        response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
-        response.getWriter().write(objectMapper.writeValueAsString(RequestReference.name(problem, response)));
+        ProblemResponse.write(response, problem);
     }
 
     private void sendWorkspaceUnauthorizedError(HttpServletResponse response, String slug) throws IOException {
         ProblemDetail problem = ProblemDetail.forStatus(HttpStatus.UNAUTHORIZED);
         problem.setTitle("Authentication required");
         problem.setDetail("To access workspace " + slug + ", you must sign in.");
-        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-        response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
-        response.getWriter().write(objectMapper.writeValueAsString(RequestReference.name(problem, response)));
+        ProblemResponse.write(response, problem);
     }
 
     private String extractInvalidSlug(String path) {

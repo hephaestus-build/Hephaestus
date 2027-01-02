@@ -87,15 +87,13 @@ public class FeedbackBasisRead {
                 && new ItemVersion(finding.itemVersion(), null).provider().equals(version);
     }
 
-    /** The statement can quote the item, so a reader who cannot open it gets only the questions and the answers. */
+    /** For a reader who may open the item. The statement can quote it. */
     public FeedbackFindingDTO finding(long ws, Snapshot snapshot, QuoteAccess access) {
         var version = snapshot.message().id();
         var finding = snapshot.finding();
-        var statement = access.mayOpen(finding.itemId())
-                ? Objects.requireNonNull(
-                                quotes.ofEach(ws, List.of(version), access).get(version))
-                        .shown(finding.statement())
-                : null;
+        var statement = Objects.requireNonNull(
+                        quotes.ofEach(ws, List.of(version), access).get(version))
+                .shown(finding.statement());
         return new FeedbackFindingDTO(
                 finding.findingId(),
                 statement,

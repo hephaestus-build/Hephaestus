@@ -31,17 +31,19 @@ public class ReviewEventHistory {
     private final WorkEvents work;
     private final ItemReviewRepository ledger;
 
-    public Page<ItemEventDTO> page(long workspaceId, long itemId, Pageable page) {
+    /** @param trueReasons only for an admin of the workspace who can open the work */
+    public Page<ItemEventDTO> page(long workspaceId, long itemId, Pageable page, boolean trueReasons) {
         var history = work.history(workspaceId, itemId, page.getPageNumber(), page.getPageSize());
-        return new PageImpl<>(show(workspaceId, history.events()), page, history.total());
+        return new PageImpl<>(show(workspaceId, history.events(), trueReasons), page, history.total());
     }
 
+    /** For reviews and lists of them, which do not ask whether the reader can open each work. They get no reason. */
     public Map<UUID, ItemEventDTO> references(long workspaceId, List<UUID> ids) {
-        return show(workspaceId, work.events(workspaceId, ids)).stream()
+        return show(workspaceId, work.events(workspaceId, ids), false).stream()
                 .collect(Collectors.toMap(ItemEventDTO::id, Function.identity()));
     }
 
-    private List<ItemEventDTO> show(long workspaceId, List<WorkEvents.Recorded> events) {
+    private List<ItemEventDTO> show(long workspaceId, List<WorkEvents.Recorded> events, boolean trueReasons) {
         if (events.isEmpty()) return List.of();
         owners.ofWorkspaceJob(workspaceId);
         var decisions = ledger
@@ -51,11 +53,12 @@ public class ReviewEventHistory {
                 .stream()
                 .collect(Collectors.toMap(ItemReviewRepository.EventRow::getId, Function.identity()));
         return events.stream()
-                .map(event -> shown(event, decisions.get(event.id())))
+                .map(event -> shown(event, decisions.get(event.id()), trueReasons))
                 .toList();
     }
 
-    private ItemEventDTO shown(WorkEvents.Recorded event, ItemReviewRepository.@Nullable EventRow row) {
+    private ItemEventDTO shown(
+            WorkEvents.Recorded event, ItemReviewRepository.@Nullable EventRow row, boolean trueReasons) {
         // The event commits before its publication opens the review occasion.
         if (row == null || row.getItemId() != event.itemId())
             return new ItemEventDTO(
@@ -87,7 +90,7 @@ public class ReviewEventHistory {
                 event.occurredAt(),
                 FoundBy.valueOf(event.foundBy()),
                 state,
-                reason,
+                trueReasons ? reason : null,
                 row.getDecidedAt(),
                 open ? retry : null,
                 row.getReviewId());

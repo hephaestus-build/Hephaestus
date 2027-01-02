@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.context.queries.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.learning.LearningEntries;
 import de.tum.cit.aet.hephaestus.learning.LearningType;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackQueryRepository.Message;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackQueryRepository.OnItem;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackDestinationCountDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.ReviewFeedbackDTO;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
@@ -25,7 +26,6 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.support.PageableExecutionUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
@@ -43,16 +43,28 @@ public class FeedbackListReadQuery {
     private final LearningEntries learning;
     private final ObjectMapper mapper;
 
-    public long count(long workspaceId, FeedbackQueryFilter filter) {
+    public long count(long workspaceId, FeedbackQueryFilter filter, QuoteAccess access) {
         owners.keepWorkspaceJob(workspaceId);
-        return queries.countMatching(workspaceId, parameter(workspaceId, filter));
+        return total(open(workspaceId, parameter(workspaceId, filter), access));
+    }
+
+    /** How much feedback is on each piece of work that the reader may open. */
+    private List<OnItem> open(long workspaceId, String filter, QuoteAccess access) {
+        return queries.byItem(workspaceId, filter).stream()
+                .filter(row -> access.mayOpen(row.item()))
+                .toList();
+    }
+
+    private static long total(List<OnItem> rows) {
+        return rows.stream().mapToLong(OnItem::count).sum();
     }
 
     /** Each message is on the work, so the tool of the work is its destination. */
-    public List<FeedbackDestinationCountDTO> destinations(long workspaceId, FeedbackQueryFilter filter) {
+    public List<FeedbackDestinationCountDTO> destinations(
+            long workspaceId, FeedbackQueryFilter filter, QuoteAccess access) {
         owners.keepWorkspaceJob(workspaceId);
         var counts = new TreeMap<@Nullable String, Integer>(Comparator.nullsLast(Comparator.naturalOrder()));
-        for (var row : queries.countsByKind(workspaceId, parameter(workspaceId, filter))) {
+        for (var row : open(workspaceId, parameter(workspaceId, filter), access)) {
             counts.merge(new ItemKind(row.kind()).sourceTool(), row.count(), Integer::sum);
         }
         return counts.entrySet().stream()
@@ -76,17 +88,16 @@ public class FeedbackListReadQuery {
         return mapper.writeValueAsString(parameter);
     }
 
-    public Page<ReviewFeedbackDTO> list(long workspaceId, FeedbackQueryFilter filter, Pageable pageable) {
+    public Page<ReviewFeedbackDTO> list(
+            long workspaceId, FeedbackQueryFilter filter, Pageable pageable, QuoteAccess access) {
         owners.keepWorkspaceJob(workspaceId);
         var request = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
         var filterJson = parameter(workspaceId, filter);
-        var page = PageableExecutionUtils.getPage(
-                queries.page(workspaceId, filterJson, request),
-                request,
-                () -> queries.countMatching(workspaceId, filterJson));
-        if (page.isEmpty()) return new PageImpl<>(List.of(), page.getPageable(), page.getTotalElements());
-        var refs = references(workspaceId, page.getContent());
-        return page.map(row -> refs.summary(row));
+        var open = open(workspaceId, filterJson, access);
+        var items = open.stream().map(OnItem::item).toList();
+        var rows = queries.page(workspaceId, filterJson, items, request);
+        var refs = references(workspaceId, rows);
+        return new PageImpl<>(rows.stream().map(refs::summary).toList(), request, total(open));
     }
 
     record Detail(ReviewFeedbackDTO summary, FeedbackBasisRead.Snapshot snapshot) {}

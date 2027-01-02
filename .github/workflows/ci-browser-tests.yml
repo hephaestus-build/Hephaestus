@@ -295,6 +295,7 @@ jobs:
             HEPHAESTUS_SECURITY_ENCRYPTION_KEY=e2eFixtureSystemKeyNotForUse0001 HEPHAESTUS_SECURITY_CREDENTIAL_ENCRYPTION_KEY=e2eFixtureCredentialKeyNotUse001 \
             SPRING_DOCKER_COMPOSE_ENABLED=false APPLICATION_HOST_URL=http://localhost:4200 \
             GITLAB_DEFAULT_SERVER_URL="$HEPHAESTUS_E2E_SCM_ORIGIN" HEPHAESTUS_MCP_ENABLED=true \
+            GITHUB_APP_ID=1 \
             SLACK_ENABLED=true SLACK_API_BASE_URL="$HEPHAESTUS_E2E_SCM_ORIGIN" SLACK_CLIENT_ID=stand-in SLACK_CLIENT_SECRET=stand-in \
             SPRING_MAIL_HOST=127.0.0.1 HEPHAESTUS_EMAIL_FROM=hephaestus@example.invalid SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH=false \
             SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE=false SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_REQUIRED=false \
@@ -318,8 +319,9 @@ jobs:
           export PGHOST=127.0.0.1 PGUSER=root PGDATABASE=hephaestus PGPASSWORD="$POSTGRES_PASSWORD"
           # Each suite runs also after a failed one, so that one failure does not hide the others. Any failure fails the job.
           FAILED=0
-          timeout 2m node scripts/promises/extension-comments.ts || FAILED=1
-          timeout --kill-after=30s 10m node scripts/ci-browser.ts vp run test:extension:e2e || FAILED=1
+          # The server reads each comment at the stand-in, so the suite runs while the stand-in does.
+          timeout --kill-after=30s 12m node scripts/promises/extension-comments.ts \
+            node scripts/ci-browser.ts vp run test:extension:e2e || FAILED=1
           # The promises to the people who use Hephaestus, on the same server: docs/contributor/e2e-testing.mdx § Promises.
           timeout --kill-after=10s 4m node --test --test-global-setup=scripts/promises/setup.ts 'scripts/promises/*.test.ts' || FAILED=1
           # These turn a switch of the whole instance, so they run after all others.

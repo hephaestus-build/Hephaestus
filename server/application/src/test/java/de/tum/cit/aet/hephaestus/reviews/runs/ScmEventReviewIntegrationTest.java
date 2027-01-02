@@ -156,6 +156,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.ChecksNow;
+import de.tum.cit.aet.hephaestus.reviews.runs.dto.ItemEventDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.job.ReviewMethodVerifier;
 import de.tum.cit.aet.hephaestus.reviews.runs.job.ReviewModelBindingsAdapter;
 import de.tum.cit.aet.hephaestus.reviews.triggers.ItemEventReviewListener;
@@ -237,6 +238,7 @@ import org.springframework.core.retry.Retryable;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
@@ -246,6 +248,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -505,18 +508,36 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .isEqualTo("WITHHELD:ROLE_UNAVAILABLE");
         when(runtime.usage(workspace, id))
                 .thenReturn(new ReviewUsageSnapshot(BigDecimal.ZERO, true, 0, 0, 0, List.of()));
-        http.get()
+        assertThat(reasonForTheAdmin(workspace, id))
+                .as("nothing proves that this admin can open the work")
+                .isEqualTo("NOT_REVIEWED");
+        String connected =
+                provider == IdentityProviderType.GITLAB ? "gitlab.connected_project" : "github.connected_repository";
+        confirmSource(prepared.item());
+        assertThat(jdbc.update(
+                        "UPDATE " + connected + " SET visibility_class='WORKSPACE',proof_state='PROVEN',"
+                                + "proof_reason='PUBLIC_ON_PROVIDER' WHERE workspace_id=?",
+                        workspace))
+                .isOne();
+        assertThat(reasonForTheAdmin(workspace, id))
+                .as("now the admin can open the work")
+                .isEqualTo("ROLE_UNAVAILABLE");
+    }
+
+    private String reasonForTheAdmin(long workspace, UUID review) {
+        var body = http.get()
                 .uri(
                         "/workspaces/{slug}/practices/reviews/{id}",
                         workspaces.findById(workspace).orElseThrow().getWorkspaceSlug(),
-                        id)
+                        review)
                 .headers(headers -> headers.setBearerAuth("mock-jwt-sub-" + memberAccount(workspace)))
                 .exchange()
                 .expectStatus()
                 .isOk()
-                .expectBody()
-                .jsonPath("$.live.workflows[0].reason")
-                .isEqualTo("ROLE_UNAVAILABLE");
+                .expectBody(JsonNode.class)
+                .returnResult()
+                .getResponseBody();
+        return Objects.requireNonNull(body).at("/live/workflows/0/reason").asString();
     }
 
     @ParameterizedTest
@@ -2113,7 +2134,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
         offerAgain(prepared, occasion);
 
-        // The event gives no reason, so nobody can tell the choice from it.
+        // The review keeps the reason, and the event started it.
         var started = events.findById(occasion.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(started.getState()).isEqualTo(ItemEventState.STARTED);
         assertThat(started.getReason()).isNull();
@@ -2122,7 +2143,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         assertThat(workflowsOf(workspaceId, Objects.requireNonNull(review.getId()))
                         .values())
                 .extracting(ReviewWorkflows.Selected::state, ReviewWorkflows.Selected::reason)
-                .containsExactly(tuple(ReviewWorkflowState.WITHHELD, ReviewWithholdings.ROLE_UNAVAILABLE));
+                .containsExactly(tuple(ReviewWorkflowState.WITHHELD, ReviewWithholdings.AI_NOT_ALLOWED));
         assertThat(PostgreSQLTestContainer.ownerJdbc()
                         .queryForObject(
                                 "SELECT count(*) FROM review_person WHERE workspace_id=? AND review_id=?",
@@ -6074,15 +6095,13 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                                         ws,
                                         occasion.getId()))
                         .isTrue();
-                var shown = Objects.requireNonNull(
-                        history.references(ws, List.of(occasion.getId())).get(occasion.getId()));
+                var shown = inHistory(history, ws, occasion);
                 assertThat(shown.state()).isEqualTo(ItemEventState.WAITING);
                 assertThat(shown.reason()).isEqualTo(ReviewRequestReason.SOURCE_UNAVAILABLE);
                 assertThat(shown.retryAt()).isEqualTo(retry);
                 advance(Duration.ofSeconds(299));
                 closeDueWindows();
-                assertThat(history.references(ws, List.of(occasion.getId())).get(occasion.getId()))
-                        .isEqualTo(shown);
+                assertThat(inHistory(history, ws, occasion)).isEqualTo(shown);
             }
             assertThat(itemReviews(prepared)).isEmpty();
             assertThat(output.getAll()
@@ -6098,9 +6117,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                     occasion.getId());
             advance(Duration.ofSeconds(1));
             closeDueWindows();
-            var recovered =
-                    Objects.requireNonNull(history.references(prepared.item().workspaceId(), List.of(occasion.getId()))
-                            .get(occasion.getId()));
+            var recovered = inHistory(history, prepared.item().workspaceId(), occasion);
             assertThat(recovered.state()).isEqualTo(ItemEventState.STARTED);
             assertThat(recovered.reason()).isNull();
             assertThat(recovered.retryAt()).isNull();
@@ -6350,6 +6367,14 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             assertThat(event(prepared).getState()).isEqualTo(ItemEventState.WITHHELD);
             assertThat(event(prepared).getReason()).isEqualTo(ReviewRequestReason.ITEM_CLOSED);
         }
+    }
+
+    /** The event as the history of its work shows it to an admin who can open the work. */
+    private static ItemEventDTO inHistory(ReviewEventHistory history, long workspace, OccasionHistory event) {
+        return history.page(workspace, event.getItemId(), PageRequest.ofSize(100), true).stream()
+                .filter(one -> one.id().equals(event.getId()))
+                .findFirst()
+                .orElseThrow();
     }
 
     /** What a sync or the backfill finds is judged by when it happened at the provider, not by when it was read. */

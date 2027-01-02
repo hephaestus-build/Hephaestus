@@ -213,7 +213,7 @@ export const LoadFailed = meta.story({
 	},
 });
 
-/** The tool did not give the text, or the admin may not read the work. */
+/** The tool did not give the text. */
 export const TextNotRead = meta.story({
 	args: { feedback: ready({ ...deliveredFeedbackDetail, textHidden: true, body: null }) },
 	play: async () => {
@@ -224,14 +224,13 @@ export const TextNotRead = meta.story({
 	},
 });
 
-/** The question did not apply or stayed open, and nobody can read the work now. */
-export const BasedOnHiddenWork = meta.story({
+/** The question did not apply or stayed open. */
+export const BasedOnNoAnswer = meta.story({
 	args: {
 		feedback: ready({
 			...reviewFeedbackDetail,
 			finding: {
 				...reviewFeedbackDetail.finding,
-				statement: null,
 				checks: reviewFeedbackDetail.finding.checks.map((check) => ({ ...check, answer: null })),
 			},
 		}),
@@ -240,9 +239,6 @@ export const BasedOnHiddenWork = meta.story({
 		const basis = within(
 			within(await settledDrawerPanel()).getByRole("region", { name: "Based on" }),
 		);
-		await expect(
-			basis.getByText("What the review found is hidden because you can’t open this work now."),
-		).toBeVisible();
 		await expect(basis.getAllByText("No answer")).toHaveLength(
 			reviewFeedbackDetail.finding.checks.length,
 		);

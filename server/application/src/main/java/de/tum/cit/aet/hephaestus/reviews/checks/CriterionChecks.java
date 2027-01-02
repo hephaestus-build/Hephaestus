@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.checks;
 
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.reviews.checks.Admission.Admitted;
 import de.tum.cit.aet.hephaestus.reviews.checks.Admission.Decision;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Answer;
@@ -16,12 +17,13 @@ import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -508,20 +510,56 @@ public class CriterionChecks {
     }
 
     /**
+     * What an erasure took.
+     *
+     * @param rows how many rows it erased or emptied, without those that go with them
+     * @param items the items whose answers it erased or emptied
+     * @param findings the Findings that it deleted, or of which it deleted a version
+     * @param since when the first of these answers was recorded
+     */
+    public record Erased(int rows, Set<Long> items, Set<UUID> findings, Instant since) {
+        public Erased {
+            items = Set.copyOf(items);
+            findings = Set.copyOf(findings);
+        }
+    }
+
+    /**
      * Erases what the Reviews of these items found. A Check of other work that quotes one of them stays, without the
      * words: it is about that work. A Check that compares other work with a requirement of an erased item goes too.
      * The caller can hold work of several workspaces, so each call binds its own.
      *
-     * @return how many rows it erased or emptied, without those that go with them
+     * @return empty if the Reviews found nothing
      */
-    public int erase(long workspace, List<Long> items) {
-        var erased = new AtomicInteger();
+    public Optional<Erased> erase(long workspace, List<Long> items) {
+        var erased = new AtomicReference<@Nullable Erased>();
         owners.inWorkspaceJob(workspace, () -> erased.set(eraseRows(workspace, items)));
-        return erased.get();
+        return Optional.ofNullable(erased.get());
     }
 
-    private int eraseRows(long workspace, List<Long> items) {
-        int erased = 0;
+    private @Nullable Erased eraseRows(long workspace, List<Long> items) {
+        var said = said(jdbc.sql("""
+                SELECT item_id,min(recorded_at) AS since FROM (
+                  SELECT c.item_id,c.recorded_at FROM reviews.review_check c
+                    WHERE c.workspace_id=:workspace AND (c.item_id IN (:items) OR c.requirement_item_id IN (:items))
+                  UNION ALL SELECT f.item_id,v.recorded_at FROM reviews.finding f JOIN reviews.finding_version v
+                    ON v.finding_id=f.id AND v.workspace_id=f.workspace_id
+                    WHERE f.workspace_id=:workspace AND f.item_id IN (:items)
+                  UNION ALL SELECT c.item_id,c.recorded_at FROM reviews.evidence e JOIN reviews.review_check c
+                    ON c.id=e.check_id AND c.workspace_id=e.workspace_id
+                    WHERE e.workspace_id=:workspace AND e.item_id IN (:items) AND num_nonnulls(e.quote,e.note)>0
+                  UNION ALL SELECT f.item_id,v.recorded_at FROM reviews.evidence e JOIN reviews.finding_version v
+                    ON v.id=e.finding_version_id AND v.workspace_id=e.workspace_id
+                    JOIN reviews.finding f ON f.id=v.finding_id AND f.workspace_id=v.workspace_id
+                    WHERE e.workspace_id=:workspace AND e.item_id IN (:items) AND num_nonnulls(e.quote,e.note)>0) said
+                GROUP BY item_id
+                """).param("workspace", workspace).param("items", items));
+        var findings = jdbc.sql("SELECT id FROM reviews.finding WHERE workspace_id=:workspace AND item_id IN (:items)")
+                .param("workspace", workspace)
+                .param("items", items)
+                .query((row, _) -> row.getObject(1, UUID.class))
+                .set();
+        int rows = 0;
         for (var sql : List.of(
                 "DELETE FROM reviews.finding WHERE workspace_id=:workspace AND item_id IN (:items)",
                 "DELETE FROM reviews.review_coverage WHERE workspace_id=:workspace AND item_id IN (:items)",
@@ -530,11 +568,177 @@ public class CriterionChecks {
                 "UPDATE reviews.evidence SET quote=NULL,quote_before=NULL,quote_after=NULL,note=NULL"
                         + " WHERE workspace_id=:workspace AND item_id IN (:items)"
                         + " AND num_nonnulls(quote,note)>0"))
-            erased += jdbc.sql(sql)
+            rows += jdbc.sql(sql)
                     .param("workspace", workspace)
                     .param("items", items)
                     .update();
-        return erased;
+        return erased(rows, said, findings);
+    }
+
+    /**
+     * Erases what the Reviews of items of this kind found about one person: each answer about their work alone, and
+     * each Finding that explains such an answer and no answer about somebody else. An answer about several people stays
+     * for the others and no longer names this one. What stays loses the words that this person wrote. The caller holds
+     * the locks of {@link #itemsAbout}, because a correction copies an answer with its people under that lock.
+     *
+     * @param account the account of the person, if there is one
+     * @param identities every provider account of the person, also one whose link ended
+     * @return empty if nothing was about the person or had their words
+     */
+    public Optional<Erased> eraseAbout(
+            long workspace, String kind, @Nullable Long account, List<PersonIdentity> identities) {
+        var erased = new AtomicReference<@Nullable Erased>();
+        owners.inWorkspaceJob(workspace, () -> erased.set(eraseRowsAbout(workspace, kind, account, identities)));
+        return Optional.ofNullable(erased.get());
+    }
+
+    /** The person {@code p} of an answer or of a quote is the one who leaves. */
+    private static final String LEAVES = " (p.account_id=cast(:account AS bigint) OR p.provider_user_id=ANY(:users)) ";
+    /** The items of the kind that a Review read. */
+    private static final String OF_KIND =
+            " (SELECT r.item_id FROM public.review r WHERE r.workspace_id=:workspace AND r.item_kind=:kind) ";
+
+    /** The items of this kind with an answer about the person or with their words, in the order of their locks. */
+    public List<Long> itemsAbout(long workspace, String kind, @Nullable Long account, List<PersonIdentity> identities) {
+        var items = new ArrayList<Long>();
+        owners.inWorkspaceJob(
+                workspace,
+                () -> items.addAll(
+                        jdbc.sql("""
+                SELECT c.item_id FROM reviews.review_check c JOIN reviews.check_person p
+                  ON p.check_id=c.id AND p.workspace_id=c.workspace_id
+                  WHERE c.workspace_id=:workspace AND c.item_id IN""" + OF_KIND + "AND" + LEAVES + """
+                UNION SELECT coalesce(c.item_id,f.item_id) FROM reviews.evidence e JOIN reviews.evidence_person p
+                  ON p.evidence_id=e.id AND p.workspace_id=e.workspace_id
+                  LEFT JOIN reviews.review_check c ON c.id=e.check_id AND c.workspace_id=e.workspace_id
+                  LEFT JOIN reviews.finding_version v ON v.id=e.finding_version_id AND v.workspace_id=e.workspace_id
+                  LEFT JOIN reviews.finding f ON f.id=v.finding_id AND f.workspace_id=v.workspace_id
+                  WHERE e.workspace_id=:workspace AND coalesce(c.item_id,f.item_id) IN""" + OF_KIND + "AND" + LEAVES + "ORDER BY 1")
+                                .params(leaving(workspace, kind, account, identities))
+                                .query(Long.class)
+                                .list()));
+        return items;
+    }
+
+    private Map<String, @Nullable Object> leaving(
+            long workspace, String kind, @Nullable Long account, List<PersonIdentity> identities) {
+        var users = jdbc.sql("""
+                SELECT u.id FROM public.provider_user_view u
+                JOIN jsonb_to_recordset(cast(:identities AS jsonb)) AS i("serverId" bigint,subject text,"teamId" text)
+                  ON i."serverId"=u.server_id AND i.subject=u.provider_user_key
+                    AND coalesce(i."teamId",'')=u.provider_team_id
+                """)
+                .param("identities", json.writeValueAsString(identities))
+                .query(Long.class)
+                .list();
+        var bound = new HashMap<String, @Nullable Object>();
+        bound.put("workspace", workspace);
+        bound.put("kind", kind);
+        bound.put("account", account);
+        bound.put("users", users.toArray(Long[]::new));
+        return bound;
+    }
+
+    private @Nullable Erased eraseRowsAbout(
+            long workspace, String kind, @Nullable Long account, List<PersonIdentity> identities) {
+        var bound = leaving(workspace, kind, account, identities);
+        var alone = jdbc.sql("""
+                SELECT c.id FROM reviews.review_check c
+                WHERE c.workspace_id=:workspace AND c.item_id IN""" + OF_KIND + """
+                  AND EXISTS (SELECT FROM reviews.check_person p WHERE p.check_id=c.id
+                    AND p.workspace_id=c.workspace_id AND""" + LEAVES + """
+                  ) AND NOT EXISTS (SELECT FROM reviews.check_person p WHERE p.check_id=c.id
+                    AND p.workspace_id=c.workspace_id AND""" + LEAVES + "IS NOT TRUE)")
+                .params(bound)
+                .query(UUID.class)
+                .list();
+        bound.put("alone", alone.toArray(UUID[]::new));
+        var findings = new HashSet<>(jdbc.sql("""
+                SELECT DISTINCT v.finding_id FROM reviews.check_finding l
+                JOIN reviews.finding_version v ON v.id=l.finding_version_id AND v.workspace_id=l.workspace_id
+                WHERE l.workspace_id=:workspace AND l.check_id=ANY(:alone)
+                  AND NOT EXISTS (SELECT FROM reviews.finding_version o
+                    JOIN reviews.check_finding k ON k.finding_version_id=o.id AND k.workspace_id=o.workspace_id
+                    JOIN reviews.check_person p ON p.check_id=k.check_id AND p.workspace_id=k.workspace_id
+                    WHERE o.finding_id=v.finding_id AND o.workspace_id=v.workspace_id
+                      AND""" + LEAVES + "IS NOT TRUE)")
+                .params(bound)
+                .query((row, _) -> row.getObject(1, UUID.class))
+                .set());
+        bound.put("findings", findings.toArray(UUID[]::new));
+        // A Finding that stays for somebody else loses what it said for this person alone.
+        var versions = jdbc.sql("""
+                SELECT DISTINCT v.id,v.finding_id FROM reviews.check_finding l
+                JOIN reviews.finding_version v ON v.id=l.finding_version_id AND v.workspace_id=l.workspace_id
+                WHERE l.workspace_id=:workspace AND l.check_id=ANY(:alone) AND v.finding_id<>ALL(:findings)
+                  AND NOT EXISTS (SELECT FROM reviews.check_finding k
+                    JOIN reviews.check_person p ON p.check_id=k.check_id AND p.workspace_id=k.workspace_id
+                    WHERE k.finding_version_id=v.id AND k.workspace_id=v.workspace_id
+                      AND""" + LEAVES + "IS NOT TRUE)")
+                .params(bound)
+                .query((row, _) -> Map.entry(row.getObject(1, UUID.class), row.getObject(2, UUID.class)))
+                .list();
+        bound.put("versions", versions.stream().map(Map.Entry::getKey).toArray(UUID[]::new));
+        findings.addAll(versions.stream().map(Map.Entry::getValue).toList());
+        var quotes = jdbc.sql("""
+                SELECT e.id FROM reviews.evidence e
+                LEFT JOIN reviews.review_check c ON c.id=e.check_id AND c.workspace_id=e.workspace_id
+                LEFT JOIN reviews.finding_version v ON v.id=e.finding_version_id AND v.workspace_id=e.workspace_id
+                LEFT JOIN reviews.finding f ON f.id=v.finding_id AND f.workspace_id=v.workspace_id
+                WHERE e.workspace_id=:workspace AND num_nonnulls(e.quote,e.note)>0
+                  AND coalesce(c.item_id,f.item_id) IN""" + OF_KIND + """
+                  AND EXISTS (SELECT FROM reviews.evidence_person p WHERE p.evidence_id=e.id
+                    AND p.workspace_id=e.workspace_id AND""" + LEAVES + ")")
+                .params(bound)
+                .query(UUID.class)
+                .list();
+        bound.put("quotes", quotes.toArray(UUID[]::new));
+        var said = said(jdbc.sql("""
+                SELECT item_id,min(recorded_at) AS since FROM (
+                  SELECT c.item_id,c.recorded_at FROM reviews.review_check c
+                    WHERE c.workspace_id=:workspace AND (c.item_id IN""" + OF_KIND + """
+                      AND EXISTS (SELECT FROM reviews.check_person p WHERE p.check_id=c.id
+                        AND p.workspace_id=c.workspace_id AND""" + LEAVES + """
+                      ) OR c.id IN (SELECT e.check_id FROM reviews.evidence e
+                        WHERE e.workspace_id=:workspace AND e.id=ANY(:quotes)))
+                  UNION ALL SELECT f.item_id,v.recorded_at FROM reviews.finding f JOIN reviews.finding_version v
+                    ON v.finding_id=f.id AND v.workspace_id=f.workspace_id
+                    WHERE f.workspace_id=:workspace AND (f.id=ANY(:findings)
+                      OR v.id IN (SELECT e.finding_version_id FROM reviews.evidence e
+                        WHERE e.workspace_id=:workspace AND e.id=ANY(:quotes)))) said
+                GROUP BY item_id
+                """).params(bound));
+        int rows = 0;
+        for (var sql : List.of(
+                "UPDATE reviews.evidence SET quote=NULL,quote_before=NULL,quote_after=NULL,note=NULL"
+                        + " WHERE workspace_id=:workspace AND id=ANY(:quotes)",
+                "DELETE FROM reviews.finding WHERE workspace_id=:workspace AND id=ANY(:findings)",
+                "DELETE FROM reviews.finding_version WHERE workspace_id=:workspace AND id=ANY(:versions)",
+                "DELETE FROM reviews.review_check WHERE workspace_id=:workspace AND id=ANY(:alone)",
+                "DELETE FROM reviews.check_person p USING reviews.review_check c WHERE c.id=p.check_id"
+                        + " AND c.workspace_id=p.workspace_id AND p.workspace_id=:workspace AND c.item_id IN" + OF_KIND
+                        + "AND" + LEAVES)) rows += jdbc.sql(sql).params(bound).update();
+        return erased(rows, said, findings);
+    }
+
+    private static Map<Long, Instant> said(JdbcClient.StatementSpec statement) {
+        return statement
+                .query((row, _) -> Map.entry(
+                        row.getLong("item_id"), row.getTimestamp("since").toInstant()))
+                .list()
+                .stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+
+    private static @Nullable Erased erased(int rows, Map<Long, Instant> said, Set<UUID> findings) {
+        // A coverage without an answer says nothing that somebody could have read.
+        return rows == 0
+                ? null
+                : new Erased(
+                        rows,
+                        said.keySet(),
+                        findings,
+                        said.values().stream().min(Instant::compareTo).orElse(Instant.EPOCH));
     }
 
     /** Those of these Reviews that answered a question or said that they could not. */

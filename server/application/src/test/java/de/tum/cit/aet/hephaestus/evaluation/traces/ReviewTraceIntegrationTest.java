@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.evaluation.traces;
 
+import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -13,6 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewWithholdings;
+import de.tum.cit.aet.hephaestus.reviews.runs.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
@@ -140,7 +142,17 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
 
     /** Also the reasons that a person's AI choice can cause. The history cannot store a reason that only an answer gives. */
     @Test
-    void shouldGiveAnAdminEachStoredReason() throws IllegalAccessException {
+    void shouldGiveAnAdminEachStoredReason(@Autowired MonitoredPullRequestData monitored)
+            throws IllegalAccessException {
+        scenario = monitored.of(scenario);
+        assertThat(jdbc.sql("""
+                UPDATE github.connected_repository SET visibility_class='WORKSPACE', proof_state='PROVEN',
+                    proof_reason='PUBLIC_ON_PROVIDER', repository_visibility_confirmed_at=statement_timestamp(),
+                    public_observation_at=statement_timestamp(), %s WHERE workspace_id=:ws
+                """.formatted(WITH_CURRENT_ACCESS))
+                        .param("ws", scenario.workspace().getId())
+                        .update())
+                .isOne();
         var review = data.answered(scenario, AT, ReviewAudience.OPERATIONAL);
         var workflowReasons = Stream.concat(
                         Arrays.stream(ReviewStopReason.values()).map(Enum::name), withholdings().stream())
@@ -180,9 +192,16 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
     void shouldShowAStateButNoEvidenceWhenTheWorkMayNotBeReadAnyMore() {
         var review = data.answered(scenario, AT, ReviewAudience.OPERATIONAL);
         data.commentAt(review, AT);
+        assertThat(jdbc.sql(
+                                "UPDATE reviews.review_workflow SET state='WITHHELD',reason='AI_NOT_ALLOWED' WHERE workspace_id=:ws AND review_id=:review")
+                        .param("ws", review.getWorkspaceId())
+                        .param("review", review.getId())
+                        .update())
+                .isPositive();
 
         var trace = trace(review);
 
+        assertThat(trace.toString()).contains("\"NOT_REVIEWED\"").doesNotContain("AI_NOT_ALLOWED");
         assertThat(trace.path("status").asString()).isEqualTo("COMPLETE");
         assertQuestion(trace.path("content"), review);
         assertThat(trace.path("content").path("feedback").path("onWork"))

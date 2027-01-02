@@ -497,20 +497,17 @@ JAR. Read `SERVER_PORT` and `WEBAPP_PORT` from `server/.env`. The defaults are `
      psql -v ON_ERROR_STOP=1 -U root -d hephaestus < extension/e2e/seed.sql
    ```
 
-3. Set the `PG*` variables for this database and the runtime port and token from step 1.
-   The next command releases Silent Mode and sends two comments to the stand-in.
-
-   ```bash
-   E2E_SERVER_URL=http://localhost:<SERVER_PORT> node scripts/promises/extension-comments.ts
-   ```
-
-4. Install Chromium for Playwright once (`vp -C extension exec playwright install chromium`).
+3. Install Chromium for Playwright once (`vp -C extension exec playwright install chromium`).
    Build the `e2e` bundle.
-   Run both projects with the server and web app addresses:
+
+4. Set the `PG*` variables for this database and the runtime port and token from step 1.
+   The next command releases Silent Mode and sends two comments to the stand-in.
+   Then it runs both projects with the server and web app addresses.
+   The server reads the comments at the stand-in, so the stand-in runs until the suite ends:
 
    ```bash
    E2E_SERVER_URL=http://localhost:<SERVER_PORT> E2E_WEB_APP_URL=http://localhost:<WEBAPP_PORT> \
-     vp run test:extension:e2e
+     node scripts/promises/extension-comments.ts vp run test:extension:e2e
    ```
 
 Use a fresh database for the next run. The server keeps the receipts of the comments.

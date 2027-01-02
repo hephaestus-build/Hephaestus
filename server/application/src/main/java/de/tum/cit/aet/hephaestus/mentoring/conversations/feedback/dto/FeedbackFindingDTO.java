@@ -4,16 +4,12 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 
 @JsonInclude(JsonInclude.Include.ALWAYS)
 public record FeedbackFindingDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
 
-        @Schema(
-                requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "What the review concluded. Null while the reader cannot open the item")
-        @Nullable
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "What the review concluded")
         String statement,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<FeedbackFindingPracticeDTO> practices,

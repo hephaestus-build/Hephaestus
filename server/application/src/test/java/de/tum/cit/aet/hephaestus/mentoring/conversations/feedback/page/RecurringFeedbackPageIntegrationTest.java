@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PublishedCriteria;
+import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
@@ -265,24 +266,6 @@ class RecurringFeedbackPageIntegrationTest extends BaseIntegrationTest implement
     }
 
     @Test
-    void shouldDeleteACardInTheNightAfterItsTimeIsOver() {
-        cardAboutThreePullRequests();
-        var cutoff = history.historyCutoff(Instant.now());
-
-        retention.purgeWorkspace(workspace, cutoff);
-        assertThat(cards(token)).as("its time is not over").hasSize(1);
-
-        jdbc.update(
-                "UPDATE recurring_feedback SET prepared_at=? WHERE workspace_id=?",
-                Timestamp.from(cutoff.minusSeconds(1)),
-                workspace);
-        retention.purge();
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM recurring_feedback WHERE workspace_id=?", Integer.class, workspace))
-                .isZero();
-    }
-
-    @Test
     void shouldTakeEachAnswerAndEachWayBack() throws Exception {
         var response = "/" + cardAboutThreePullRequests().id() + "/response";
 
@@ -384,9 +367,9 @@ class RecurringFeedbackPageIntegrationTest extends BaseIntegrationTest implement
         assertThat(cards(token)).isEmpty();
     }
 
-    /** The session calls with no workspace of the test around it. */
+    /** The session and the nightly job call with no workspace of the test around them. */
     @Nested
-    class TheSessionOfThePerson {
+    class WithoutTheWorkspaceOfTheTest {
         @Test
         @UnboundEntryPoint
         void shouldKeepTheAnswersOfAPersonWithoutAiOnTheirPageAndAwayFromTheirSession() {
@@ -470,6 +453,26 @@ class RecurringFeedbackPageIntegrationTest extends BaseIntegrationTest implement
                     .allSatisfy(check ->
                             assertThat(listed).contains(check + ": \"Does the description give the reason?\" NOT_MET"));
             assertThat(listed.lines().filter(line -> line.contains(" MET ("))).hasSize(1);
+        }
+
+        @Test
+        @UnboundEntryPoint
+        void shouldDeleteACardInTheNightAfterItsTimeIsOver() {
+            prepared(RecurringFeedbackPageIntegrationTest.this::cardAboutThreePullRequests);
+            var cutoff = history.historyCutoff(Instant.now());
+
+            prepared(() -> retention.purgeWorkspace(workspace, cutoff));
+            assertThat(cards(token)).as("its time is not over").hasSize(1);
+
+            prepared(() -> jdbc.update(
+                    "UPDATE recurring_feedback SET prepared_at=? WHERE workspace_id=?",
+                    Timestamp.from(cutoff.minusSeconds(1)),
+                    workspace));
+            ScheduledLocks.free(jdbc, CheckRetentionService.class, "purge");
+            retention.purge();
+            prepared(() -> assertThat(jdbc.queryForObject(
+                            "SELECT count(*) FROM recurring_feedback WHERE workspace_id=?", Integer.class, workspace))
+                    .isZero());
         }
 
         private void prepared(Runnable work) {

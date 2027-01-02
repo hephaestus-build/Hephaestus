@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.runs.WorkReadAccess.Reviewed;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewLiveDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewLivePracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewPracticeStage;
@@ -73,7 +74,7 @@ public class ReviewLiveQueryService {
     @Transactional(readOnly = true, noRollbackFor = EntityNotFoundException.class)
     public ReviewLiveDTO require(Reader reader) {
         var review = find(reader);
-        return review.flatMap(found -> admit(reader, found).map(scope -> project(found, scope)))
+        return review.flatMap(found -> admit(reader, found).map(scope -> project(reader, found, scope)))
                 .orElseThrow(() ->
                         new EntityNotFoundException("Review", reader.reviewId().toString()));
     }
@@ -113,17 +114,21 @@ public class ReviewLiveQueryService {
     public OwnState requireOwn(long workspaceId, long itemId, UUID reviewId, long account) {
         var reader = new Reader(Route.OWN, workspaceId, reviewId, itemId, account);
         return find(reader)
-                .flatMap(review ->
-                        own(reader, review).map(scope -> new OwnState(project(review, scope), scope == Scope.OWN)))
+                .flatMap(review -> own(reader, review)
+                        .map(scope -> new OwnState(project(reader, review, scope), scope == Scope.OWN)))
                 .orElseThrow(() -> new EntityNotFoundException("Review", reviewId.toString()));
     }
 
-    private ReviewLiveDTO project(Review review, Scope scope) {
+    private boolean opens(Reader reader, Review review) {
+        return access.permits(reader.workspaceId(), Reviewed.of(review), reader.accountId());
+    }
+
+    private ReviewLiveDTO project(Reader reader, Review review, Scope scope) {
         return new ReviewLiveDTO(
                 review.getStatus(),
                 review.isCancelRequested() && !review.getStatus().isTerminal(),
                 scope == Scope.STAFF ? review.getStopReason() : null,
-                scope == Scope.STATUS ? List.of() : workflows.of(review, scope == Scope.OWN),
+                scope == Scope.STATUS ? List.of() : workflows.of(review, scope == Scope.STAFF && opens(reader, review)),
                 scope == Scope.STAFF && review.getKind() == ReviewKind.TRIAL ? tried(review) : List.of());
     }
 

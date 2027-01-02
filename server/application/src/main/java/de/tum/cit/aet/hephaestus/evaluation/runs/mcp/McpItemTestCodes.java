@@ -154,6 +154,7 @@ final class McpItemTestCodes {
     private static Step withholding(String code) {
         return switch (code) {
             case ReviewWithholdings.ROLE_UNAVAILABLE,
+                    ReviewWithholdings.AI_NOT_ALLOWED,
                     ReviewWithholdings.BOT_AUTHOR,
                     ReviewWithholdings.OUTSIDE_REVIEW_SCOPE,
                     ReviewWithholdings.CONSENT_WITHHELD -> Step.NOT_PERMITTED;

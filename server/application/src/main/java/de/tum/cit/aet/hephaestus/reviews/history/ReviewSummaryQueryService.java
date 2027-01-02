@@ -291,7 +291,7 @@ public class ReviewSummaryQueryService {
             feedback = feedbackCounts.byReview(ws, ids);
             refs = pageReferences.read(ws, page);
             practices = practiceSummaries.read(ws, ids);
-            workflows = workflowNames.of(ws, ids, false);
+            workflows = workflowNames.of(ws, ids);
             methods = reviewWorkflows.methodsWithModel(ws, ids);
         }
     }

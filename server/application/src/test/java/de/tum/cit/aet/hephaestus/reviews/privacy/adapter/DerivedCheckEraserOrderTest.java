@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.privacy.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.reviews.checks.contract.ChecksErased;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckErasureCause;
 import de.tum.cit.aet.hephaestus.reviews.privacy.adapter.PracticesPrivacyRepository.ErasedOfItem;
 import de.tum.cit.aet.hephaestus.reviews.privacy.adapter.PracticesPrivacyRepository.LockedReview;
-import de.tum.cit.aet.hephaestus.reviews.privacy.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewTermination;
 import de.tum.cit.aet.hephaestus.reviews.runs.SavedCaseErasure;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
@@ -45,25 +44,15 @@ class DerivedCheckEraserOrderTest {
 
     private final PracticesPrivacyRepository rows = mock(PracticesPrivacyRepository.class);
     private final SavedCaseErasure cases = mock(SavedCaseErasure.class);
-    private final FeedbackErasure erasure = mock(FeedbackErasure.class);
     private final CheckRepository checks = mock(CheckRepository.class);
     private final ConversationContextLocks context = mock(ConversationContextLocks.class);
     private final ReviewTermination termination = mock(ReviewTermination.class);
     private final EndedVersionRepository reviews = mock(EndedVersionRepository.class);
     private final ItemIndexService items = mock(ItemIndexService.class);
     private final List<Object> events = new ArrayList<>();
+    private final CriterionChecks answers = mock(CriterionChecks.class);
     private final DerivedCheckEraser eraser = new DerivedCheckEraser(
-            rows,
-            Optional.empty(),
-            cases,
-            termination,
-            reviews,
-            erasure,
-            checks,
-            context,
-            items,
-            events::add,
-            mock(CriterionChecks.class));
+            rows, Optional.empty(), cases, termination, reviews, checks, context, items, events::add, answers);
 
     @Test
     void shouldEraseOnlyConnectedFigmaFilesWhenTheWorkspaceAlsoHasSubmittedBoards() {
@@ -98,25 +87,19 @@ class DerivedCheckEraserOrderTest {
     }
 
     @Test
-    void shouldForgetThePlanWordsBetweenTheCheckLocksAndTheCheckDelete() {
+    void shouldLockTheSightedProblemsBetweenTheCheckLocksAndTheCheckDelete() {
         var ids = List.of(UUID.randomUUID(), UUID.randomUUID());
         var selected = ids.toArray(UUID[]::new);
         var problems = List.of(UUID.randomUUID());
-        var item = mock(ErasedOfItem.class);
-        when(item.getItemId()).thenReturn(41L);
-        when(item.getSince()).thenReturn(Instant.EPOCH);
-        when(rows.itemsOf(WORKSPACE, selected)).thenReturn(List.of(item));
         when(rows.lockSightedProblems(WORKSPACE, selected)).thenReturn(problems);
-        var sighted = new FeedbackErasure.Sighted(List.of(41L), problems);
         when(rows.deleteChecks(WORKSPACE, selected)).thenReturn(2);
 
         assertThat(eraser.erase(WORKSPACE, ids, CheckErasureCause.WITHDRAWAL)).isEqualTo(2);
 
-        var order = inOrder(context, checks, erasure, rows);
+        var order = inOrder(context, checks, rows);
         order.verify(context).requireExcluded(WORKSPACE);
         order.verify(checks).lockInIdOrder(WORKSPACE, selected);
         order.verify(rows).lockSightedProblems(WORKSPACE, selected);
-        order.verify(erasure).forgetWords(WORKSPACE, sighted);
         order.verify(checks).keepReplaced(WORKSPACE, selected);
         order.verify(rows).deleteChecks(WORKSPACE, selected);
     }
@@ -126,7 +109,7 @@ class DerivedCheckEraserOrderTest {
     void shouldStopTheOpenReviewsOfTheWorkBeforeItSelectsTheChecks() {
         var open = review("RUNNING");
         var ended = review("COMPLETE");
-        var work = new ErasedWork(ItemKind.DOCUMENT, null, null, null, null);
+        var work = new ErasedWork(ItemKind.DOCUMENT, null, null, List.of(), null, null);
         when(rows.lockReviews(WORKSPACE, ItemKind.DOCUMENT, true, new Long[0], null, null))
                 .thenReturn(List.of(open, ended));
 
@@ -142,17 +125,24 @@ class DerivedCheckEraserOrderTest {
     }
 
     @Test
-    void shouldKeepTheSameItemsAndPersonForBothSelectionsInsideTheFence() {
-        var work =
-                ErasedWork.of(new ItemKind("slack.thread"), List.of(32L, 33L)).about(15L, null);
+    void shouldKeepTheSamePersonForBothSelectionsInsideTheFence() {
+        var work = ErasedWork.THREADS.about(15L, List.of(), null);
 
         eraser.erase(WORKSPACE, work);
 
         var order = inOrder(context, rows);
         order.verify(context).requireExcluded(WORKSPACE);
-        order.verify(rows).lockReviews(WORKSPACE, "slack.thread", false, new Long[] {32L, 33L}, 15L, null);
-        order.verify(rows).checkIds(WORKSPACE, "slack.thread", false, new Long[] {32L, 33L}, 15L);
+        order.verify(rows).lockReviews(WORKSPACE, "slack.thread", true, new Long[0], 15L, null);
+        order.verify(rows).checkIds(WORKSPACE, "slack.thread", true, new Long[0], 15L);
         verifyNoMoreInteractions(items);
+    }
+
+    /** The answers about a person are found by kind. An erasure of some threads would delete those on the others too. */
+    @Test
+    void shouldRefuseToEraseAPersonFromAPartOfTheWork() {
+        var some = ErasedWork.of(new ItemKind("slack.thread"), List.of(32L, 33L));
+
+        assertThatIllegalArgumentException().isThrownBy(() -> some.about(15L, List.of(), null));
     }
 
     private static LockedReview review(String status) {
@@ -216,6 +206,26 @@ class DerivedCheckEraserOrderTest {
         order.verify(rows).endQuotesOf(WORKSPACE, new Long[] {56L});
     }
 
+    /** What a session read of an answer ends with it. */
+    @Test
+    void shouldTellTheSessionsThatReadAnAnswerWhenItsItemIsErased() {
+        var since = Instant.parse("2026-01-02T00:00:00Z");
+        var finding = UUID.randomUUID();
+        when(answers.erase(WORKSPACE, List.of(56L)))
+                .thenReturn(Optional.of(new CriterionChecks.Erased(1, Set.of(41L, 56L), Set.of(finding), since)));
+        var work = ErasedWork.of(new ItemKind("slack.thread"), List.of(56L));
+
+        eraser.expire(WORKSPACE, work);
+        assertThat(events).as("an answer that reached its retention").isEmpty();
+
+        assertThat(eraser.erase(WORKSPACE, work)).isOne();
+
+        assertThat(events).singleElement().isInstanceOfSatisfying(ChecksErased.class, event -> {
+            assertThat(event.items()).isEqualTo(Set.of(41L, 56L));
+            assertThat(event.since()).isEqualTo(since);
+        });
+    }
+
     @Test
     void shouldLeaveTheConversationFenceToTheCallerWhenRetentionErases() {
         var ids = List.of(UUID.randomUUID());
@@ -223,7 +233,6 @@ class DerivedCheckEraserOrderTest {
         eraser.erase(WORKSPACE, ids, CheckErasureCause.RETENTION);
 
         verify(context, never()).requireExcluded(WORKSPACE);
-        verify(erasure).forgetWords(eq(WORKSPACE), any());
     }
 
     @Test
@@ -231,7 +240,6 @@ class DerivedCheckEraserOrderTest {
         assertThat(eraser.erase(WORKSPACE, List.of(), CheckErasureCause.WITHDRAWAL))
                 .isZero();
 
-        verify(erasure, never()).forgetWords(anyLong(), any());
         verify(rows, never()).deleteChecks(anyLong(), any());
     }
 }

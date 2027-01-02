@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.findings.FindingRepository;
+import de.tum.cit.aet.hephaestus.reviews.runs.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -24,6 +25,9 @@ class FeedbackReviewControllerIntegrationTest extends BaseIntegrationTest {
     ReviewIntegrationData data;
 
     @Autowired
+    MonitoredPullRequestData monitored;
+
+    @Autowired
     FindingRepository findings;
 
     @Autowired
@@ -40,7 +44,8 @@ class FeedbackReviewControllerIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void prepare() {
         databaseTestUtils.cleanDatabase();
-        scenario = data.scenario();
+        scenario = monitored.of(data.scenario());
+        monitored.openToEverybody(scenario);
         route = route(scenario);
         owner = ReviewIntegrationData.memberToken(scenario);
     }
@@ -100,9 +105,9 @@ class FeedbackReviewControllerIntegrationTest extends BaseIntegrationTest {
     void shouldFilterBeforePaginationAndApplyTheSameTimeAndLocationToCounts() {
         var at = Instant.parse("2026-01-03T00:00:00Z");
         post(scenario, at.minusSeconds(1));
-        var first = post(data.onOtherWork(scenario), at);
-        post(data.onOtherWork(scenario), at.plusSeconds(5));
-        post(data.onOtherWork(scenario), at.plusSeconds(10));
+        var first = post(monitored.another(scenario), at);
+        post(monitored.another(scenario), at.plusSeconds(5));
+        post(monitored.another(scenario), at.plusSeconds(10));
         var filter = "?from=" + at + "&to=" + at.plusSeconds(10) + "&tool=GITHUB";
         get(route + filter + "&size=1&page=1", owner)
                 .expectStatus()
@@ -139,7 +144,7 @@ class FeedbackReviewControllerIntegrationTest extends BaseIntegrationTest {
                 .expectBody(String.class)
                 .returnResult()
                 .getResponseBody();
-        var personal = data.check(data.onOtherWork(scenario), CheckOutcome.NOT_MET, at);
+        var personal = data.check(monitored.another(scenario), CheckOutcome.NOT_MET, at);
         var hidden = data.commentAt(personal, at);
         jdbc.update(
                 """

@@ -98,7 +98,6 @@ public class CheckRetentionService {
                         checks.stillExpired(workspaceId, ids.toArray(UUID[]::new), cutoff, active(workspaceId, cutoff));
                 if (deleted.isEmpty()) return 0;
                 var sighted = problems.findSightedIds(workspaceId, deleted.toArray(UUID[]::new));
-                erasure.forgetWords(workspaceId, new FeedbackErasure.Sighted(worked, sighted));
                 checks.keepReplaced(workspaceId, deleted.toArray(UUID[]::new));
                 int removed = checks.deleteExpired(workspaceId, deleted.toArray(UUID[]::new));
                 problems.deleteWithoutFinding(workspaceId, sighted.toArray(UUID[]::new));

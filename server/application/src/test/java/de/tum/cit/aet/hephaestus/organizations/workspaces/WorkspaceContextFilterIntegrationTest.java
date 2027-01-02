@@ -113,7 +113,9 @@ class WorkspaceContextFilterIntegrationTest extends AbstractWorkspaceIntegration
 
         assertThat(problem).isNotNull();
         assertThat(problem.getTitle()).isEqualTo("Resource not found");
-        assertThat(problem.getDetail()).contains("We could not find the workspace");
+        assertThat(problem.getDetail())
+                .isEqualTo("We could not find the workspace “unlinked-space”. Check the address, or choose another"
+                        + " workspace.");
     }
 
     @Test

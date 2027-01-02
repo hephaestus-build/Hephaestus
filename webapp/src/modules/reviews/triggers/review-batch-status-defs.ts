@@ -53,9 +53,7 @@ const REVIEW_BATCH_SKIP_REASON_SENTENCES = {
 	GATE_WITHHELD: ITEM_EVENT_REASON_SENTENCES.GATE_WITHHELD,
 	ITEM_INELIGIBLE: "This work did not meet the requirements for a review.",
 	ITEM_NOT_VISIBLE: ITEM_EVENT_REASON_SENTENCES.ITEM_NOT_VISIBLE,
-	// Also counts work that a person's private AI choice keeps from review, so it does not say which.
-	NO_ACTIVE_PRACTICE:
-		"No practice could review this work. Hephaestus does not always show the reason here.",
+	NO_ACTIVE_PRACTICE: "No practice could review this work.",
 	OUT_OF_REVIEW_SCOPE: ITEM_EVENT_REASON_SENTENCES.OUT_OF_REVIEW_SCOPE,
 	PRACTICES_DISABLED: ITEM_EVENT_REASON_SENTENCES.PRACTICES_DISABLED,
 	REQUEST_CONFLICT: "A conflict stopped the review request.",

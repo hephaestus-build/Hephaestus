@@ -83,6 +83,7 @@ const WORKFLOW_REASONS: Readonly<Record<string, string>> = {
 	NO_CHECKS_REPORTED: "It needs the CI checks of this commit, and none were reported.",
 	EARLIER_CHECK: "An earlier review of this version has the answer.",
 	ROLE_UNAVAILABLE: "Nobody whom Hephaestus may review here holds the role that it asks about.",
+	AI_NOT_ALLOWED: "The AI choice of a person whose work this is does not allow a review.",
 	CONSENT_WITHHELD: "Consent to read this work is missing.",
 	OUTSIDE_REVIEW_SCOPE: "This work or this person is outside the workspace’s review scope.",
 	BOT_AUTHOR: "A bot opened this work.",
@@ -116,31 +117,19 @@ const WORKFLOW_REASONS: Readonly<Record<string, string>> = {
 	UNPROVEN_ABSENCE: INVALID_ANSWER,
 };
 
-/**
- * Each can come from the AI choice of somebody else. On a person's own page the server gives
- * `ROLE_UNAVAILABLE` for a missing consent, and the run `WITHHELD` for an answer that it may not keep.
- */
-const ONLY_FOR_ADMINS: ReadonlySet<string> = new Set([
-	"ROLE_UNAVAILABLE",
-	"CONSENT_WITHHELD",
-	"WITHHELD",
-]);
-
-/**
- * Why a workflow has no answer, or why some of its questions have none. Absent without a reason.
- * The person whose work it is reads no cause that can be the choice of somebody else.
- */
-export function reviewWorkflowReason(
-	{ state, reason }: Pick<ReviewWorkflow, "state" | "reason">,
-	own: boolean,
-): string | undefined {
+/** Why a workflow has no answer, or why some of its questions have none. Absent without a reason. */
+export function reviewWorkflowReason({
+	state,
+	reason,
+}: Pick<ReviewWorkflow, "state" | "reason">): string | undefined {
 	if (reason === undefined) {
 		return undefined;
 	}
-	if (own && ONLY_FOR_ADMINS.has(reason)) {
+	// The server gives this value to everybody but an admin who can open the work.
+	if (reason === "NOT_REVIEWED") {
 		return state === "ANSWERED"
 			? "A part of it was not reviewed. This says nothing about the work."
-			: "It was not reviewed. This says nothing about the work.";
+			: "Not reviewed. This says nothing about the work.";
 	}
 	return WORKFLOW_REASONS[reason] ?? stopReason(reason) ?? "The reason is unavailable.";
 }

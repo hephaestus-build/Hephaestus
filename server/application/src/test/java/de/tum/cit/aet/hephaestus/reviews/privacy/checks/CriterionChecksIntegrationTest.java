@@ -13,12 +13,16 @@ import static org.assertj.core.api.Assertions.within;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceDependencies;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.context.evidence.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.context.evidence.EvidenceWriters.Writers;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.Spot;
 import de.tum.cit.aet.hephaestus.context.evidence.Retention;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
@@ -1176,6 +1180,52 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
                 .containsOnlyNulls();
     }
 
+    /** As when a person takes their messages back. Work of another kind keeps what it says about them. */
+    @Test
+    void shouldEraseWhatIsAboutOnePersonAndKeepWhatIsAlsoAboutSomebodyElse() {
+        var kind = scenario.item().getKind().value();
+        var person = List.of(identity(ada));
+        admit(review(0), answer("unclear", ada));
+        var alone = inForce().id();
+        // It ends the answer about Ada alone. What ended goes too.
+        admit(review(1), answer(SECOND, "unclear", List.of(quote(SECOND, ben)), ada, ben));
+        var shared = inForce().id();
+        // The Finding about both says something else for Ada alone.
+        var aboutAda = UUID.randomUUID();
+        transaction(() -> jdbc.update("""
+                INSERT INTO reviews.finding_version(id,workspace_id,finding_id,kind,number,item_version,state,statement,
+                    severity)
+                SELECT ?,workspace_id,finding_id,kind,2,item_version,'WITHDRAWN','Only about Ada.',severity
+                FROM reviews.finding_version WHERE id=?
+                """, aboutAda, explaining(shared))
+                + jdbc.update(
+                        "INSERT INTO reviews.check_finding(workspace_id,check_id,finding_version_id) VALUES (?,?,?)",
+                        workspace,
+                        alone,
+                        aboutAda));
+        long elsewhere = data.scenario().workspace().getId();
+        assertThat(transaction(() -> checks.eraseAbout(workspace, "slack.thread", null, person)))
+                .isEmpty();
+        transactions.executeWithoutResult(_ ->
+                assertThat(checks.eraseAbout(elsewhere, kind, null, person)).isEmpty());
+        assertThat(stored()).hasSize(2);
+        assertThat(transaction(() -> checks.itemsAbout(workspace, kind, null, person)))
+                .containsExactly(scenario.item().getId());
+
+        var erased = transaction(() -> checks.eraseAbout(workspace, kind, null, person))
+                .orElseThrow();
+
+        assertThat(erased.items()).containsExactly(scenario.item().getId());
+        assertThat(erased.findings()).hasSize(2);
+        assertThat(stored()).extracting(Row::id).containsExactly(shared);
+        assertThat(people(shared)).containsExactly(ben);
+        assertThat(findingStates()).containsExactly("1 ACTIVE");
+        assertThat(quotes()).containsExactly("Return early.");
+        assertThat(transaction(() -> checks.eraseAbout(workspace, kind, null, person)))
+                .as("a second erasure finds nothing")
+                .isEmpty();
+    }
+
     @Test
     void shouldKeepTheAnswerWithoutThePersonAndTheirWordsAfterAnErasure(
             @Autowired ReviewPeoplePersonDataCatalog catalog) {
@@ -1320,6 +1370,67 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
                 .isZero();
     }
 
+    /**
+     * A disconnect ends the link and leaves it on the account, and the answers name only the provider account. What the
+     * person answered in the web app is no Slack data, so it stays with a Finding that is also about somebody else.
+     */
+    @Test
+    void shouldEraseTheAnswersOfAnOptOutAfterTheLinkEndedAndKeepWhatThePersonAnsweredInTheWebApp(
+            @Autowired ConversationFeedbackErasure conversations, @Autowired ConversationContextLocks context) {
+        scenario = data.onOtherWork(scenario, new ItemKind("slack.thread"), 1735732800L);
+        admit(review(0), answer("unclear", ada));
+        admit(review(1), answer(SECOND, "unclear", List.of(quote(SECOND, ben)), ada, ben));
+        var shared = inForce().id();
+        assertThat(transaction(() -> jdbc.update("""
+                INSERT INTO identity(account_id,server_id,provider_user_key,linked_via,disabled_at)
+                SELECT ?,server_id,provider_user_key,'MANUAL',now() FROM provider_user WHERE id=?
+                """, account, ada))).isOne();
+        var said = UUID.randomUUID();
+        transaction(() -> jdbc.update("""
+                INSERT INTO feedback_response(id,workspace_id,account_id,finding_version_id,resolution)
+                VALUES (?,?,?,?,'ADDRESSED')
+                """, said, workspace, account, explaining(shared)));
+
+        assertThat(transaction(() -> {
+                    context.exclude(List.of(workspace));
+                    return conversations.eraseConversationFeedbackAboutUser(workspace, account, null);
+                }))
+                .isPositive();
+
+        assertThat(stored()).extracting(Row::id).containsExactly(shared);
+        assertThat(people(shared)).containsExactly(ben);
+        assertThat(transaction(() -> jdbc.queryForList(
+                        "SELECT id FROM feedback_response WHERE workspace_id=?", UUID.class, workspace)))
+                .containsExactly(said);
+    }
+
+    /** The correction copies the answer with its people, and the erasure of the opt-out would not see that copy. */
+    @Test
+    void shouldLeaveNoCopyOfAnAnswerAboutSomebodyWhoOptsOutWhileAnAdminCorrectsIt(
+            @Autowired ConversationFeedbackErasure conversations, @Autowired ConversationContextLocks context) {
+        var person = identity(ada);
+        var leaves = new PersonCopyIdentity("GITHUB", person.serverId(), person.subject(), null);
+        scenario = data.onOtherWork(scenario, new ItemKind("slack.thread"), 1735732800L);
+        admit(review(1), answer("unclear", ada));
+        var dispute = dispute(inForce().id(), "ANSWER");
+        Supplier<Integer> correct = () -> {
+            correct(dispute, says("clear"));
+            return 1;
+        };
+        Supplier<Integer> optOut = () -> transaction(() -> {
+            context.exclude(List.of(workspace));
+            return conversations.eraseConversationFeedbackAboutUser(workspace, null, leaves);
+        });
+
+        var outcome = meetings.meet(Tx.stopping(correct, "INSERT INTO reviews.check_person"), Tx.running(optOut));
+
+        assertThat(outcome.secondWaited()).isTrue();
+        assertThat(outcome.second()).isPositive();
+        assertThat(stored()).isEmpty();
+        assertThat(findingStates()).isEmpty();
+        assertThat(quotes()).isEmpty();
+    }
+
     @Test
     void shouldRefuseTheDisputeOfAPersonWhoseErasureStartedFirst(
             @Autowired MonitoredPullRequestData monitored,
@@ -1450,7 +1561,7 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
             for (var one : erased)
                 assertThat(checks.erase(
                                 one.workspace().getId(), List.of(one.item().getId())))
-                        .isPositive();
+                        .isPresent();
         });
 
         assertThat(erased)
@@ -3107,7 +3218,7 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(List.of("CRITERION", "FINDING"))
                 .jsonPath(names.formatted("nobody-names-it"))
                 .isEmpty();
-        send(http, HttpMethod.DELETE, admin, entries + "/" + slug + "?draftRevision=0", "")
+        send(http, HttpMethod.DELETE, admin, entries + "/" + slug + "?expectedRevision=0", "")
                 .expectStatus()
                 .isEqualTo(HttpStatus.CONFLICT)
                 .expectBody()

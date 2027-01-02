@@ -187,10 +187,15 @@ void describe("ci-contract: tooling", () => {
 		]) {
 			assert.match(
 				browser,
-				new RegExp(`^\\s+timeout .*node --test .*'${RegExp.escape(promises)}'$`, "mu"),
+				new RegExp(
+					`^\\s+timeout .*node --test .*'${RegExp.escape(promises)}'(?: \\|\\| FAILED=1)?$`,
+					"mu",
+				),
 			);
 			inputs.push(promises);
 		}
+		// A suite that failed lets the next one run, and the step still fails at its end.
+		assert.match(browser, /\|\| FAILED=1\n\s+exit "\$FAILED"$/mu);
 		// The restart test reports also after a failed extension test. It needs a database that nobody else writes to,
 		// so it removes the data of the extension step first. That is a bind mount, which `down -v` keeps.
 		const jobPath = ["jobs", "extension-e2e"];

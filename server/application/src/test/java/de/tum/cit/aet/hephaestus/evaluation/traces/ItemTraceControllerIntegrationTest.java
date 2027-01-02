@@ -3,6 +3,10 @@ package de.tum.cit.aet.hephaestus.evaluation.traces;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.reviews.requests.ReviewStarts;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
@@ -10,14 +14,17 @@ import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.runs.BoardStorageData;
+import de.tum.cit.aet.hephaestus.reviews.runs.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRepository;
+import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.BoardAnswerRows;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -36,6 +43,9 @@ class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     ReviewIntegrationData data;
+
+    @Autowired
+    MonitoredPullRequestData monitored;
 
     @Autowired
     WebTestClient http;
@@ -80,7 +90,9 @@ class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldTellAnAdminWhyAnEventStartedNoReview(@Autowired @FixtureSql.Rows JdbcTemplate jdbc) {
+    void shouldTellAnAdminWhoCanOpenTheWorkWhyAnEventStartedNoReview(@Autowired @FixtureSql.Rows JdbcTemplate jdbc) {
+        scenario = monitored.of(scenario);
+        WorkspaceTestFixtures.openRepositories(jdbc, scenario.workspace().getId());
         var workspace = scenario.workspace().getId();
         var item = scenario.item().getId();
         var event = UUID.randomUUID();
@@ -113,6 +125,47 @@ class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
                     .isEqualTo(1);
             assertThat(body(path)).contains(event.toString(), "\"state\":\"" + stored.get(0) + "\"", stored.get(1));
         }
+    }
+
+    @Test
+    void shouldShowTheReasonOfAnEventOnlyWhileTheAdminCanOpenTheWork(
+            @Autowired @FixtureSql.Rows JdbcTemplate jdbc,
+            @Autowired AccountRepository accounts,
+            @Autowired MembershipService memberships) {
+        scenario = monitored.of(scenario);
+        long workspace = scenario.workspace().getId();
+        var event = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by) VALUES (?,?,?,'new_version','trace-v1',now(),'WEBHOOK')",
+                event,
+                workspace,
+                scenario.item().getId());
+        OccasionHistory.decide(event, "WITHHELD", "CONSENT_WITHHELD", null);
+        long admin = Objects.requireNonNull(accounts.save(AccountFixtures.withStatus("Staff", Account.Status.ACTIVE))
+                .getId());
+        memberships.createMembership(scenario.workspace(), admin, WorkspaceRole.ADMIN);
+
+        WorkspaceTestFixtures.openRepositories(jdbc, workspace);
+        eventsFor(admin).jsonPath("$.events[0].reason").isEqualTo("CONSENT_WITHHELD");
+
+        WorkspaceTestFixtures.closeRepositories(jdbc, workspace);
+        eventsFor(admin)
+                .jsonPath("$.events[0].id")
+                .isEqualTo(event.toString())
+                .jsonPath("$.events[0].state")
+                .isEqualTo("WITHHELD")
+                .jsonPath("$.events[0].reason")
+                .isEmpty();
+    }
+
+    private WebTestClient.BodyContentSpec eventsFor(long admin) {
+        return http.get()
+                .uri(root() + "/evaluation/traces/items/" + scenario.item().getId())
+                .headers(h -> h.setBearerAuth("mock-jwt-member-" + admin))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody();
     }
 
     @Test

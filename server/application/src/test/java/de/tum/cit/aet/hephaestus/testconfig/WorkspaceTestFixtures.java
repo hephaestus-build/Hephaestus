@@ -320,6 +320,24 @@ public final class WorkspaceTestFixtures {
     /** As {@link #withCurrentAccess}, for {@code github.connected_repository}. */
     public static final String WITH_CURRENT_ACCESS = withCurrentAccess("github.connected_repository");
 
+    /** Every member of the workspace can now open the work in its GitHub repositories. */
+    public static void openRepositories(JdbcTemplate jdbc, long workspaceId) {
+        int opened = jdbc.update(
+                "UPDATE github.connected_repository SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                        + WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
+                workspaceId);
+        if (opened == 0) throw new IllegalStateException("Expected a connected repository");
+    }
+
+    /** Nothing proves any more that a member can open the work in the GitHub repositories of the workspace. */
+    public static void closeRepositories(JdbcTemplate jdbc, long workspaceId) {
+        int closed = jdbc.update(
+                "UPDATE github.connected_repository SET repository_visibility_confirmed_at=NULL, public_observation_at=NULL"
+                        + " WHERE workspace_id=?",
+                workspaceId);
+        if (closed == 0) throw new IllegalStateException("Expected a connected repository");
+    }
+
     /**
      * The list of one repository or project stopped before its end: the stored people stay and prove nothing, and each
      * workspace drops its readers and waits.

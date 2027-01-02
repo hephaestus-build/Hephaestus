@@ -73,7 +73,7 @@ class WorkAcrossWorkspacesServiceTest extends BaseUnitTest {
         });
         var meters = new SimpleMeterRegistry();
         var service = new WorkAcrossWorkspacesService(
-                memberWorkspaces, new OwnWorkInWorkspace(contexts, traces, meters), meters);
+                memberWorkspaces, new OwnWorkInWorkspace(contexts, traces, meters), contexts, meters);
 
         var answer = service.resolve(ACCOUNT, URL);
 

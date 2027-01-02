@@ -47,7 +47,6 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.util.ReflectionTestUtils;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * A registry route is a whole path segment: a workspace whose slug starts with one still gets its context. A personal
@@ -67,7 +66,6 @@ class WorkspaceContextFilterTest extends BaseUnitTest {
             memberships,
             linked,
             mock(WorkspaceSlugHistoryRepository.class),
-            JsonMapper.builder().build(),
             auditLog,
             mock(WorkspaceActorSelector.class),
             mock(AdminPasskeyAccess.class),

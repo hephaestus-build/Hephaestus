@@ -365,9 +365,9 @@ Such a choice has these Checks:
   The choice of another person withholds only the practices about them.
 - The choice of one writer of a Slack thread withholds the thread only if nobody else wrote in it.
   A thread or a document that is withheld gives the same capture code as for No AI.
-- A withheld practice has the reason `ROLE_UNAVAILABLE`, for each of these choices.
+- A withheld practice has the reason `AI_NOT_ALLOWED`, for each of these choices.
   An event, a batch and a request by another person record the review.
-  Thus, the answer does not tell which choice it is.
+  The reason names no person and no choice.
 - A person who asks for a review of their own work gets a 422 if their choice withholds it.
   The label is `review.refused.own-ai-choice`, or `review.refused.no-ai-choice` if the person has not chosen yet.
   For a document or a thread, it is the label of the capture code.
@@ -419,9 +419,20 @@ The Checks that the review already has stay.
 
 ### Who reads the reason
 
-An admin of the workspace reads the stored reason, as [ADR 0202](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) rule 1 says.
-A person on their own page reads `ROLE_UNAVAILABLE` for a practice with `CONSENT_WITHHELD`.
-The missing consent can be another person's.
+An admin who can open the work reads the stored reason on the page of the review.
+This follows [ADR 0202](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) rule 1.
+The reason names no person, but on work with one author it points to that person.
+
+Each other reader gets `NOT_REVIEWED` for a reason that can come from the choice of a person.
+This includes a person on their own page, and an admin who cannot open the work.
+A list gives `NOT_REVIEWED` too, because it does not check the access to each work.
+`ROLE_UNAVAILABLE` also reads as `NOT_REVIEWED`, so that the general value gives no hint.
+
+The history of a piece of work lists its events to admins only.
+An admin who can open the work reads why an event started no review.
+For an admin who cannot open it, the event has its state and no reason.
+The access is the stored access of the repository, so an event of a thread or a document has no reason yet.
+
 The answer to a review request with a missing consent says that the work cannot be read, because each member can ask for a review.
 
 Four reads do not follow rule 1 yet:

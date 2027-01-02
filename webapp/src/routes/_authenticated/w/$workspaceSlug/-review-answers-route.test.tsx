@@ -3,7 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeAll, expect, it, vi } from "vitest";
 
-import type { Dispute, DisputeRequest, FollowedItemTrace } from "@/api/types.gen";
+import type {
+	Dispute,
+	DisputeDecisionRequest,
+	DisputeRequest,
+	FollowedItemTrace,
+	ReviewAnswers,
+} from "@/api/types.gen";
 import { ownItemTrace } from "@/mocks/fixtures/review-items";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
@@ -227,7 +233,7 @@ it("reads the answers again when a write is refused, because the answer can have
 	expect(answers).toHaveBeenCalledOnce();
 
 	await user.click(screen.getByRole("button", { name: "Dispute" }));
-	const form = within(screen.getByRole("form", { name: /^Dispute:/u }));
+	const form = within(await screen.findByRole("form", { name: /^Dispute:/u }));
 	await user.type(form.getByRole("textbox", { name: "Why?" }), "It names the line.");
 	await user.click(form.getByRole("button", { name: "Dispute" }));
 
@@ -294,4 +300,83 @@ it("says how a review stands when the person may see none of its runs", async ()
 it("says that there is no review when the reader can read neither its progress nor its answers", async () => {
 	reviewWithAnAnswer(missing);
 	await screen.findByText("We could not find this review", {}, ROUTE_RENDER_WAIT);
+});
+
+it("sends the right measurement of an admin, and shows the decision in place of the action", async () => {
+	const dispute: Dispute = {
+		id: "00000000-0000-4000-8000-000000000003",
+		about: "ANSWER",
+		reason: "Two of the four tests are new.",
+		own: false,
+		createdAt: new Date("2026-12-02T10:00:00Z"),
+	};
+	const saved = vi.fn<(decision: DisputeDecisionRequest) => void>();
+	serveReview(() =>
+		HttpResponse.json({
+			criteria: [
+				{
+					key: "tested-changes",
+					question: "How many changes have a test?",
+					form: "MEASUREMENT",
+					unit: "changes",
+					options: [],
+					complete: true,
+					checks: [
+						{
+							id: "00000000-0000-4000-8000-000000000002",
+							status: "ANSWERED",
+							value: 1,
+							total: 4,
+							fromPerson: false,
+							recordedAt: new Date("2026-12-01T10:00:00Z"),
+							people: [],
+							evidence: [],
+							disputes: [dispute],
+						},
+					],
+					notChecked: [],
+				},
+			],
+			findings: [],
+		} satisfies ReviewAnswers),
+	);
+	server.use(
+		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership("ADMIN"))),
+		http.patch<{ dispute: string }, DisputeDecisionRequest>(
+			"*/workspaces/acme/practices/reviews/disputes/:dispute",
+			async ({ params, request }) => {
+				const decision = await request.json();
+				expect(params.dispute).toBe(dispute.id);
+				saved(decision);
+				Object.assign(dispute, {
+					decision: decision.decision,
+					decisionReason: decision.reason,
+					decidedAt: new Date("2026-12-03T10:00:00Z"),
+				});
+				return new HttpResponse(null, { status: 204 });
+			},
+		),
+	);
+	renderRouteAt(path);
+	const user = userEvent.setup();
+
+	await user.click(await screen.findByRole("button", { name: "Decide" }, ROUTE_RENDER_WAIT));
+	const form = within(await screen.findByRole("form", { name: /^Decide:/u }));
+	await user.click(form.getByRole("radio", { name: "The reader is right: correct the answer" }));
+	await user.click(form.getByRole("radio", { name: "Another value" }));
+	await user.type(form.getByRole("textbox", { name: "changes" }), "2");
+	await user.type(form.getByRole("textbox", { name: "Reason" }), "Both tests are in the diff.");
+	// A value without its total is not an answer yet.
+	expect(form.getByRole("button", { name: "Save decision" })).toHaveProperty("disabled", true);
+	await user.type(form.getByRole("textbox", { name: "Out of" }), "4");
+	await user.click(form.getByRole("button", { name: "Save decision" }));
+
+	await screen.findByText("Both tests are in the diff.");
+	expect(saved).toHaveBeenCalledExactlyOnceWith({
+		decision: "CORRECTED",
+		reason: "Both tests are in the diff.",
+		answer: { status: "ANSWERED", value: 2, total: 4 },
+		withdrawnFindings: [],
+	});
+	expect(screen.queryByRole("button", { name: "Decide" })).toBeNull();
 });

@@ -155,7 +155,7 @@ class SlackReplyRemovalTest extends BaseUnitTest {
 
         assertThat(attempt(adapter(), erased(), 1)).isEqualTo(new ActionResult.Abandoned());
         assertThat(meters.find(SlackReplyRemoval.ERASED_REPLY_DELETES).counters())
-                .isEmpty();
+                .allMatch(counter -> counter.count() == 0);
     }
 
     /** Slack was turned off on this server after the erasure froze the reply. */

@@ -249,17 +249,29 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldGiveOnlyAnAdminTheMissingConsentOfAContributor() {
+    void shouldGiveTheTrueReasonOnlyToAnAdminWhoCanOpenTheWork() {
         var list = root() + "/my-reviews";
         var before = read(list, second);
         jdbc.update("UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=?", first);
         end(OTHER, "WITHHELD", "CONSENT_WITHHELD");
-        end(ReviewIntegrationData.WORKFLOW, "WITHHELD", "WITHHELD");
+        end(ReviewIntegrationData.WORKFLOW, "WITHHELD", "AI_NOT_ALLOWED");
 
         assertThat(read(list, second)).isEqualTo(before);
-        assertThat(read(ownPath(), second).toString()).doesNotContain("CONSENT_WITHHELD", "NO_AI");
-        assertThat(reasons(readLive(ownPath(), second))).containsExactly("ROLE_UNAVAILABLE", "ROLE_UNAVAILABLE");
-        assertThat(reasons(readLive(staffPath(), admin))).containsExactly("CONSENT_WITHHELD", "WITHHELD");
+        var login = jdbc.queryForObject("SELECT display_name FROM account WHERE id=?", String.class, first);
+        assertThat(read(ownPath(), second).toString()).doesNotContain("NO_AI", "AI_NOT_ALLOWED", login);
+        assertThat(reasons(readLive(ownPath(), second))).containsExactly("NOT_REVIEWED", "NOT_REVIEWED");
+        var opened = read(staffPath(), admin);
+        assertThat(reasons(opened)).containsExactly("CONSENT_WITHHELD", "AI_NOT_ALLOWED");
+        assertThat(reasons(opened.path("live"))).containsExactly("CONSENT_WITHHELD", "AI_NOT_ALLOWED");
+        assertThat(opened.toString()).doesNotContain(login);
+
+        end(OTHER, "WITHHELD", "ROLE_UNAVAILABLE");
+        assertThat(reasons(readLive(ownPath(), second))).containsExactly("NOT_REVIEWED", "NOT_REVIEWED");
+        closeToMembers();
+        var closed = read(staffPath(), admin);
+        assertThat(closed.path("status").asString()).isEqualTo("RUNNING");
+        assertThat(reasons(closed)).containsExactly("NOT_REVIEWED", "NOT_REVIEWED");
+        assertThat(closed.toString()).doesNotContain("AI_NOT_ALLOWED", "ROLE_UNAVAILABLE");
     }
 
     private static List<String> reasons(JsonNode live) {

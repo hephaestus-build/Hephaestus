@@ -444,10 +444,10 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(1);
     }
 
-    /** An admin reads the stored reason, also when a person's own setting stopped the review (ADR 0202 rule 1). */
+    /** The list asks nobody whether the reader can open the work, and this admin cannot. */
     @ParameterizedTest
     @EnumSource(names = {"PERSONAL", "OPERATIONAL"})
-    void shouldTellAnAdminThatAPersonsSettingStoppedTheReview(ReviewAudience audience) {
+    void shouldTellAnAdminWithoutTheWorkThatAWorkflowWasSkippedAndNotWhy(ReviewAudience audience) {
         var review = data.answered(scenario, Instant.now(), audience);
         var event = UUID.randomUUID();
         jdbc.sql(
@@ -456,15 +456,18 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .param("ws", review.getWorkspaceId())
                 .param("item", review.getItemId())
                 .update();
-        jdbc.sql(
-                        "UPDATE reviews.review_workflow SET state='WITHHELD', reason='ROLE_UNAVAILABLE' WHERE review_id=:review")
+        jdbc.sql("UPDATE reviews.review_workflow SET state='WITHHELD', reason='AI_NOT_ALLOWED' WHERE review_id=:review")
                 .param("review", review.getId())
                 .update();
         OccasionHistory.decide(event, "WITHHELD", "CONSENT_WITHHELD", null);
 
-        assertThat(staffRead("/practices/reviews")).contains("ROLE_UNAVAILABLE");
-        assertThat(staffRead("/practices/reviews/" + review.getId())).contains("ROLE_UNAVAILABLE");
-        assertThat(staffRead("/evaluation/traces/items/" + review.getItemId())).contains("CONSENT_WITHHELD");
+        assertThat(staffRead("/practices/reviews")).contains("NOT_REVIEWED").doesNotContain("AI_NOT_ALLOWED");
+        assertThat(staffRead("/practices/reviews/" + review.getId()))
+                .contains("NOT_REVIEWED")
+                .doesNotContain("AI_NOT_ALLOWED");
+        assertThat(staffRead("/evaluation/traces/items/" + review.getItemId()))
+                .contains(event.toString())
+                .doesNotContain("CONSENT_WITHHELD");
     }
 
     private String staffRead(String path) {

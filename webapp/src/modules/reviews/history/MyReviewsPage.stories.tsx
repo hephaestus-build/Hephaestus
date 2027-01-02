@@ -190,7 +190,7 @@ export const NoAnswer = meta.story({
 							key: "handover",
 							name: "Clear handover",
 							state: "WITHHELD",
-							reason: "ROLE_UNAVAILABLE",
+							reason: "NOT_REVIEWED",
 						},
 						{ key: "boards", name: "Readable boards", state: "WITHHELD", reason: "NEW_REASON" },
 					],
@@ -203,7 +203,7 @@ export const NoAnswer = meta.story({
 		await expect(workflows.getAllByText("No answer")).toHaveLength(4);
 		await expect(workflows.getByText("Partly answered")).toBeVisible();
 		await expect(
-			workflows.getByText("It was not reviewed. This says nothing about the work."),
+			workflows.getByText("Not reviewed. This says nothing about the work."),
 		).toBeVisible();
 		// A newer server can know a reason that this page does not.
 		await expect(workflows.getByText("The reason is unavailable.")).toBeVisible();

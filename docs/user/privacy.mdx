@@ -39,8 +39,13 @@ You also need a linked Slack account. Admins follow the same rule.
 To check who can read a thread, Hephaestus stores the Slack user IDs of channel members and who is a guest. This includes people who don’t use Hephaestus.
 
 You can [stop the use of your channel messages](./user-settings#slack). Hephaestus then also stops storing your Slack user ID as a channel member. Only disconnecting your Slack account doesn’t do that.
-Hephaestus then deletes the messages it collected from you, and the Checks and feedback about you that came from them.
-Other people’s replies and answers can still quote you. While you’re opted out, you can’t read Slack threads in Hephaestus.
+
+An opt-out deletes the messages Hephaestus collected from you, and the Checks and feedback that came from them and are only about you.
+A Check that is also about somebody else stays, without your name and without quotes from your messages.
+It still shows where in the thread a quote was, and its explanation can still repeat what you wrote.
+Only [an erasure](./privacy#delete-your-account-or-request-wider-erasure) also searches the explanations for your words.
+
+What you wrote in the app stays. Other people’s replies and answers can still quote you. While you’re opted out, you can’t read Slack threads in Hephaestus.
 
 ## What does Hephaestus write? [#what-it-records]
 
@@ -71,8 +76,8 @@ An admin sees a quote only while they can open its source.
 Lists and counts for admins leave out personal and board reviews. An admin who can open the work can still open a personal review of it and read its Checks.
 An instance admin can enter a workspace without joining it, and Hephaestus records that.
 
-Admins can read why Hephaestus skipped a review. Your AI choice can be the cause, and so can other things.
-The reason gives no name, but somebody who knows the work can sometimes guess.
+Admins who can open the work can read why Hephaestus skipped a review, for example because somebody turned AI off. The reason gives no name, but somebody who knows the work can sometimes guess.
+If your own choice stops a review that you ask for, Hephaestus tells you. In all other cases, you and everybody who is not an admin read only **Not reviewed**.
 
 A workspace admin can try a practice on your work to improve it. You get no feedback from that, and no Check about you. [Works agreement](../admin/works-agreement#what-admins-can-see) says who can read the result.
 If you choose **No AI**, nobody can run such a trial about you.

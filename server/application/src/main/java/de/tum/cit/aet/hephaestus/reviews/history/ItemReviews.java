@@ -66,8 +66,19 @@ public class ItemReviews {
         return item;
     }
 
+    /** The events without the reasons of their decisions. */
     public Page<ItemEventDTO> events(long workspaceId, long itemId, Pageable page) {
         requireItem(workspaceId, itemId);
-        return history.page(workspaceId, itemId, page);
+        return history.page(workspaceId, itemId, page, false);
+    }
+
+    /** The events for this admin. On work with one author a reason points to that person, so it needs access to the work. */
+    public Page<ItemEventDTO> eventsForAdmin(long workspaceId, long itemId, Pageable page, long readerAccountId) {
+        requireItem(workspaceId, itemId);
+        return history.page(
+                workspaceId,
+                itemId,
+                page,
+                access.permits(workspaceId, new WorkReadAccess.Reviewed(null, itemId), readerAccountId));
     }
 }

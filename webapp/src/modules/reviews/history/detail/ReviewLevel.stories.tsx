@@ -133,7 +133,6 @@ export const Workflows = meta.story({
 		const panel = within(await settledDrawerPanel());
 		const workflows = within(panel.getByRole("list", { name: "Workflows" }));
 		await expect(workflows.getByText("Answered")).toBeVisible();
-		// An admin reads the cause, which a person on their own page does not.
 		await expect(
 			workflows.getByText(
 				"Nobody whom Hephaestus may review here holds the role that it asks about.",

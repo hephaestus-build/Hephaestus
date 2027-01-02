@@ -150,6 +150,7 @@
   "work.reason.absence-not-searched": "Die Suche hat nicht erfasst, was laut Ergebnis fehlt.",
   "work.reason.absence-unbounded": "Das Ergebnis nennt die Inhalte nicht, die die Prüfung nicht gelesen hat.",
   "work.reason.absent": "Die Prüfung hat bestätigt, dass die Änderung fehlt. Es ist nichts weiter zu tun.",
+  "work.reason.ai-not-allowed": "Die KI-Auswahl einer Person, deren Arbeit es ist, erlaubt keine Prüfung.",
   "work.reason.linked-work-not-accessible": "Dafür ist ein Issue in einem anderen Repository nötig, das Hephaestus nicht gelesen hat.",
   "work.reason.attempts-exhausted": "Alle Versuche sind fehlgeschlagen.",
   "work.reason.authority-changed": "Die Zugriffsrechte haben sich während des Vorgangs geändert.",

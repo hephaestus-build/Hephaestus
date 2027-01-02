@@ -238,6 +238,8 @@ const REVIEW_WITHHELD_REASON_SENTENCES: Readonly<Record<string, string>> = {
 	EARLIER_RESULT: "An earlier review of this work has the check.",
 	ROLE_UNAVAILABLE:
 		"Not reviewed: nobody whom Hephaestus may review here holds the role that this practice is about.",
+	AI_NOT_ALLOWED:
+		"Not reviewed: the AI choice of a person whose work this is does not allow a review. It says nothing about the work.",
 	CONSENT_WITHHELD:
 		"Not reviewed: consent to read this work is missing. It says nothing about the work.",
 	OUTSIDE_REVIEW_SCOPE: "This work or this person is outside the workspace’s review scope.",

@@ -21,7 +21,8 @@ public class ItemTraces {
         var history = records.history(ws, itemId, readerAccountId);
         return new ItemTraceDTO(
                 item,
-                records.events(ws, itemId, PageRequest.ofSize(100)).getContent(),
+                records.eventsForAdmin(ws, itemId, PageRequest.ofSize(100), readerAccountId)
+                        .getContent(),
                 history.reviews(),
                 history.questions().stream().map(TraceQuestionDTO::of).toList());
     }

@@ -298,6 +298,33 @@ class SlackDiscussionTest extends BaseUnitTest {
         assertThat(discussion.standing(saved, item)).isEmpty();
     }
 
+    /** An opt-out finds the reviews that read a message by its author, who can have no account here. */
+    @Test
+    void shouldNameAnAuthorWithoutAnAccountAsASourceOfTheReview() {
+        allow();
+        when(providers.findServerId("SLACK", "https://slack.com")).thenReturn(Optional.of(3L));
+        when(thread.getLastTs()).thenReturn(REPLY);
+        var payload = json.createObjectNode().put("truncated", false);
+        var turns = payload.putArray("messages");
+        turns.addObject()
+                .put("ts", ROOT)
+                .put("author", "U1")
+                .put("accountId", "56")
+                .put("text", "question");
+        turns.addObject().put("ts", REPLY).put("author", "U2").put("text", "reply");
+        when(projector.threadPayload(7, "T1", "C1", ROOT)).thenReturn(payload);
+        var version =
+                ThreadEvents.version(json.writeValueAsBytes(payload), REPLY).value();
+
+        var proof = discussion.authorize(access, item, version).orElseThrow();
+
+        assertThat(proof.dependencies())
+                .contains(
+                        SlackDependencies.author(7, "T1", "U2"),
+                        SourceDependencies.writer(new PersonIdentity(3, "U2", "T1")));
+        assertThat(proof.accounts()).containsExactly(55L, 56L);
+    }
+
     @Test
     void shouldCheckAnOlderPinnedQuoteAndRefuseItAfterAccessChanges() {
         allow();

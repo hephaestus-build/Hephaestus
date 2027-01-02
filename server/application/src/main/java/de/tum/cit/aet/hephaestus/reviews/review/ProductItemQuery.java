@@ -217,12 +217,11 @@ public class ProductItemQuery {
                     ItemCaptureCode.SOURCE_NOT_READY, "The tool of this address gives no answer now");
     }
 
+    /** A connection reads only an address of its own origin, and the scheme is a part of the origin. */
     private static Optional<URI> address(String url) {
         try {
             return Optional.of(new URI(url))
-                    .filter(link -> "https".equalsIgnoreCase(link.getScheme())
-                            && link.getHost() != null
-                            && link.getRawUserInfo() == null);
+                    .filter(link -> link.isAbsolute() && link.getHost() != null && link.getRawUserInfo() == null);
         } catch (URISyntaxException malformed) {
             return Optional.empty();
         }

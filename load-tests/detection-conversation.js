@@ -87,9 +87,9 @@ export function setup() {
 
 /** Every API path that a conversation VU calls, as `server/openapi.yaml` names it. */
 export const detectionConversationPaths = {
-	turns: "/workspaces/{workspaceSlug}/conversation/turns",
-	entries: "/workspaces/{workspaceSlug}/conversation/entries",
-	thread: "/workspaces/{workspaceSlug}/conversation/entries/{entryId}/thread",
+	turns: "/workspaces/{workspaceSlug}/mentoring/conversations/{conversationId}/turns",
+	entries: "/workspaces/{workspaceSlug}/mentoring/conversations/{conversationId}/entries",
+	thread: "/workspaces/{workspaceSlug}/mentoring/entries/{entryId}/thread",
 };
 
 /**

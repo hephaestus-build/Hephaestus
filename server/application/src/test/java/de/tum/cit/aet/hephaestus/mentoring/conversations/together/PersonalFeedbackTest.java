@@ -32,7 +32,7 @@ class PersonalFeedbackTest {
         var entries = mock(FeedbackDeliveryRepository.class);
         var locks =
                 new PlanLock(mock(), mock(), numbers, mock(), mock(), entries, mock(), mock(), mock(), clock, mock());
-        var plans = new ItemPlans(locks, numbers, mock(), mock(), entries, mock(), mock(), mock(), clock);
+        var plans = new ItemPlans(locks, numbers, mock(), mock(), mock(), entries, mock(), mock(), mock(), clock);
         var problem = UUID.randomUUID();
         var finding = UUID.randomUUID();
         var receipt = UUID.randomUUID();

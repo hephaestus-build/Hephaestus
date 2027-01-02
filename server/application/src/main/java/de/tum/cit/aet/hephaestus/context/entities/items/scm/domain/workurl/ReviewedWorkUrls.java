@@ -37,6 +37,12 @@ public final class ReviewedWorkUrls {
     private static final int DEFAULT_HTTPS_PORT = 443;
     private static final int MAX_PORT = 65_535;
 
+    /**
+     * The simulator of the {@code e2e} profile answers here with plain HTTP. No other server of a connection has such an
+     * address, because {@code ScmServerEndpointPolicy} refuses it.
+     */
+    private static final Pattern SIMULATOR = Pattern.compile("http://127\\.0\\.0\\.1:[1-9][0-9]{0,4}");
+
     /** Positive, no leading zero, and short enough that it cannot overflow an {@code int} unnoticed. */
     private static final Pattern NUMBER = Pattern.compile("[1-9][0-9]{0,9}");
 
@@ -118,6 +124,10 @@ public final class ReviewedWorkUrls {
     private static Optional<String> origin(URI uri) {
         String scheme = uri.getScheme();
         String host = uri.getHost();
+        String written = scheme + "://" + uri.getRawAuthority();
+        if (SIMULATOR.matcher(written).matches()) {
+            return Optional.of(written);
+        }
         if (scheme == null || !scheme.toLowerCase(Locale.ROOT).equals(HTTPS) || host == null || host.isEmpty()) {
             return Optional.empty();
         }

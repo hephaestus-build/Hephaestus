@@ -150,6 +150,7 @@
   "work.reason.absence-not-searched": "The search did not cover what the result says is missing.",
   "work.reason.absence-unbounded": "The result does not name the content that the review did not read.",
   "work.reason.absent": "The check confirmed that the change is absent. No further action is due.",
+  "work.reason.ai-not-allowed": "The AI choice of a person whose work this is does not allow a review.",
   "work.reason.linked-work-not-accessible": "It needs an issue in another repository that Hephaestus did not read.",
   "work.reason.attempts-exhausted": "All attempts failed.",
   "work.reason.authority-changed": "Access changed during the operation.",

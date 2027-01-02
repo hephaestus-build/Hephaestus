@@ -8,6 +8,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.account.access.RequireOrganizationAdmin;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
@@ -19,6 +21,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.export.AccountExportRepository
 import de.tum.cit.aet.hephaestus.accounts.privacy.export.ExportGenerationWorker;
 import de.tum.cit.aet.hephaestus.accounts.signin.spi.HostSessions;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
+import de.tum.cit.aet.hephaestus.context.entities.items.contract.OpenableItems;
+import de.tum.cit.aet.hephaestus.context.entities.items.contract.OpenableItems.Opening;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.OpenWork;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.Spot;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
@@ -63,6 +67,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -91,6 +96,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -256,9 +262,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(
                     W + "/admin/plans/programs/{programId}/versions/{number}",
                     "One version of a program; no review content."),
-            Map.entry(
-                    W + "/plans/programs/{programId}",
-                    "A published program and the reader's own dates; no review content."),
             Map.entry(W + "/connections/{connectionId}/channels", "Channel names and states; no review content."),
             Map.entry(W + "/connections/{connectionId}/channels/available", "Channel names; no review content."),
             Map.entry(
@@ -470,6 +473,9 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
     @Autowired
     private OpenWork openWork;
 
+    @MockitoSpyBean
+    private OpenableItems openableItems;
+
     @Autowired
     @FixtureSql.Rows
     private JdbcTemplate jdbc;
@@ -545,12 +551,33 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
     @Autowired
     private ReviewAdmissionData admissions;
 
-    /** No tool answers here. With every item open, a route that misses another check shows its content. */
+    /**
+     * No tool answers here. With every item open, a route that misses another check shows its content. Only a board
+     * keeps its real answer in a list: it opens for its sender and for nobody else.
+     */
     @BeforeEach
     void letEveryToolOpenItsWork() {
         doReturn(true)
                 .when(AopTestUtils.<OpenWork>getUltimateTargetObject(openWork))
                 .opens(anyLong(), any(), anyLong());
+        doAnswer(call -> openOfTools(call.getArgument(2), (Opening) call.callRealMethod()))
+                .when(AopTestUtils.<OpenableItems>getUltimateTargetObject(openableItems))
+                .open(anyLong(), anyLong(), anyCollection());
+        doAnswer(call -> openOfTools(call.getArgument(3), (Opening) call.callRealMethod()))
+                .when(AopTestUtils.<OpenableItems>getUltimateTargetObject(openableItems))
+                .through(anyLong(), anyLong(), any(), anyCollection());
+    }
+
+    private Opening openOfTools(Collection<Long> asked, Opening real) {
+        var open = new HashSet<>(real.items());
+        open.addAll(
+                jdbc.queryForList("SELECT id FROM item WHERE id=ANY(?) AND kind<>'figma.board'", Long.class, (Object)
+                        asked.toArray(Long[]::new)));
+        var opening = mock(Opening.class);
+        when(opening.items()).thenReturn(open);
+        when(opening.revisions()).thenReturn(real.revisions());
+        when(opening.recheck()).thenReturn(open);
+        return opening;
     }
 
     /** Only a sandbox's write asks for its job's owner, and no sandbox runs here. */
@@ -728,7 +755,10 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                 String filled = fill(route, probe.values());
                 long account = seeded.account(probe.reader());
                 var response = route.stream() ? firstEvent(filled, appToken(account)) : get(filled, account);
-                if (route.path().equals("/user/work")) assertOwnWorkTrace(probe.reader(), response);
+                if (route.path().equals("/user/work")) {
+                    assertOwnWorkTrace(probe.reader(), response);
+                    if (probe.reader() == Reader.PLAIN) signalSeen.add(route.path());
+                }
                 if (HOST_PATH.matcher(filled).matches()) {
                     hostProbes++;
                     var appOnly = read(filled, appToken(seeded.account(probe.reader())));
@@ -918,7 +948,10 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                 .as("trace read for %s", reader)
                 .isFalse();
         if (reader == Reader.PLAIN) {
-            assertThat(match.path("trace").path("checks").toString()).contains(TWIN);
+            // The trace names the review and none of its answers.
+            assertThat(match.path("trace").path("review").path("id").isString())
+                    .as("own trace for %s", reader)
+                    .isTrue();
         } else {
             assertThat(match.has("trace"))
                     .as("another person's trace for %s", reader)
@@ -1257,6 +1290,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         mark(twinCheck, PERSONAL);
         // The comment on the work about the problem of the twin. Its Finding names it on each route.
         UUID twinFeedback = data.commentAt(twin, at);
+        markFinding(ws, twinFeedback, PERSONAL);
         var twinRun = runOf(twinCheck, plain, TWIN);
         var boardRun = runOf(review.checkId(), member, BOARD);
         Map<String, String> twinIds = Map.of(
@@ -1315,7 +1349,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         shared.put("run", boardRun.id().toString());
         shared.put("questionId", Long.toString(boardRun.question()));
         shared.put("work", "EVERYONE");
-        shared.put("checkId", review.checkId().toString());
+        shared.put("checkId", BoardAnswerRows.answerOf(review.reviewId()).toString());
         shared.put("problemId", review.problemId().toString());
         shared.put("feedbackId", boardFeedback.toString());
         shared.put("itemId", Long.toString(review.itemId()));
@@ -1501,6 +1535,20 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                 check);
     }
 
+    /** The Finding that the pages read, which the comment on the work tells. */
+    private void markFinding(long workspace, UUID version, String marker) {
+        transactions.executeWithoutResult(status -> {
+            ownerScope.ofWorkspaceJob(workspace);
+            jdbc.execute("SET LOCAL session_replication_role = replica");
+            assertThat(jdbc.update(
+                            "UPDATE reviews.finding_version SET statement = ?, explanation = ? WHERE id = ?",
+                            marker,
+                            marker,
+                            version))
+                    .isOne();
+        });
+    }
+
     /** An update that the table's guard trigger refuses: written as a fixture, with the triggers off for it alone. */
     private void replica(String sql, Object... args) {
         transactions.executeWithoutResult(status -> {
@@ -1546,7 +1594,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                 .admit(pending, admissions.candidate(pending, CheckOutcome.NOT_MET))
                 .getFirst();
         mark(id, PERSONAL);
-        data.commentAt(checks.findById(id).orElseThrow(), Instant.now());
+        markFinding(ws, data.commentAt(checks.findById(id).orElseThrow(), Instant.now()), PERSONAL);
         var run = Map.of(
                 "review", review.toString(), "run", runOf(id, plain, TWIN).id().toString());
         return new Standing(Objects.requireNonNull(snapshot.label().url()), connectionId, run);

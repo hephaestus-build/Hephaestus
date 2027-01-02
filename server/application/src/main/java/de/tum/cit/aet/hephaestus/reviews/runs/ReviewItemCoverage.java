@@ -57,7 +57,7 @@ class ReviewItemCoverage {
         /** The holders of {@code role}, for a practice about it. A practice about nobody has none. */
         Holders holders(@Nullable AboutRole role) {
             // The writer's choice covers their work, also for a practice about somebody else or about nobody.
-            if (!refusedWriters.isEmpty()) return new Holders(List.of(), ReviewWithholdings.ROLE_UNAVAILABLE);
+            if (!refusedWriters.isEmpty()) return new Holders(List.of(), ReviewWithholdings.AI_NOT_ALLOWED);
             var holders = role == null ? List.<Long>of() : accounts.getOrDefault(role, List.of());
             if (role != null && holders.isEmpty()) return new Holders(holders, missingRoleReason(role));
             var admitted =

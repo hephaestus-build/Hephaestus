@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.signin.auth.PasskeySignInPaths;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
-import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
+import de.tum.cit.aet.hephaestus.platform.web.ProblemResponse;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.ServletException;
@@ -18,13 +18,11 @@ import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
-import tools.jackson.databind.ObjectMapper;
 
 @Component
 @Profile("!specs & !cds-training")
@@ -32,17 +30,12 @@ import tools.jackson.databind.ObjectMapper;
 @Order(Ordered.HIGHEST_PRECEDENCE + 20)
 class OrganizationFilter extends OncePerRequestFilter {
     private final OrganizationDirectory directory;
-    private final ObjectMapper objectMapper;
     private final RequestMatcher webhooks;
     private static final PathPatternRequestMatcher RUNTIME =
             PathPatternRequestMatcher.withDefaults().matcher("/internal/runtime/*");
 
-    OrganizationFilter(
-            OrganizationDirectory directory,
-            ObjectMapper objectMapper,
-            @Qualifier("webhookAddresses") RequestMatcher webhooks) {
+    OrganizationFilter(OrganizationDirectory directory, @Qualifier("webhookAddresses") RequestMatcher webhooks) {
         this.directory = directory;
-        this.objectMapper = objectMapper;
         this.webhooks = webhooks;
     }
 
@@ -130,9 +123,6 @@ class OrganizationFilter extends OncePerRequestFilter {
     }
 
     private void problem(HttpServletResponse response, HttpStatus status, String detail) throws IOException {
-        var problem = ProblemDetail.forStatusAndDetail(status, detail);
-        response.setStatus(status.value());
-        response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
-        response.getWriter().write(objectMapper.writeValueAsString(RequestReference.name(problem, response)));
+        ProblemResponse.write(response, ProblemDetail.forStatusAndDetail(status, detail));
     }
 }

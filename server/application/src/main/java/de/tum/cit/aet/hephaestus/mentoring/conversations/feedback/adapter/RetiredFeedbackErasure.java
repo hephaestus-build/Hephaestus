@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.adapter;
 
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.ExpiredReviewFeedback;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.page.RecurringFeedbackRows;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ErasedPlanWords;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.privacy.spi.FeedbackErasure;
 import java.time.Instant;
@@ -14,14 +14,13 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Answers Reviews' {@link FeedbackErasure} with the words that the feedback plans hold and the records of what a person
- * was told.
+ * Answers Reviews' {@link FeedbackErasure} with the feedback plans and the records of what a person was told.
  */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class RetiredFeedbackErasure implements FeedbackErasure {
-    private final ErasedPlanWords planWords;
+    private final ItemPlans plans;
     private final RecurringFeedbackRows pages;
     private final ExpiredReviewFeedback expired;
 
@@ -37,13 +36,7 @@ class RetiredFeedbackErasure implements FeedbackErasure {
 
     @Override
     public void holdPlans(long workspaceId, Collection<Long> itemIds) {
-        planWords.hold(workspaceId, itemIds);
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void forgetWords(long workspaceId, Sighted sighted) {
-        planWords.forget(workspaceId, sighted.items(), sighted.problems());
+        plans.holdAll(workspaceId, itemIds);
     }
 
     @Override

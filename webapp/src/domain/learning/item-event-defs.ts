@@ -41,7 +41,7 @@ export const ITEM_EVENT_STATE_DEFS: StatusDefs<ItemEventState> = {
 		label: "Withheld",
 		icon: EyeOffIcon,
 		badgeVariant: "warning",
-		description: "A check decided not to review on this event. The reason says which.",
+		description: "A check decided not to review on this event.",
 	},
 	EXPIRED: {
 		label: "Expired",
@@ -65,8 +65,7 @@ export const ITEM_EVENT_REASON_SENTENCES = {
 	STALE_ROLLOUT_REVISION: "Review settings changed before the review could start.",
 	WORKSPACE_INACTIVE: "The workspace is not active.",
 	PRACTICES_DISABLED: "Practice review is turned off for this workspace.",
-	NO_ACTIVE_PRACTICE:
-		"No practice could review on this event. Hephaestus does not always show the reason here.",
+	NO_ACTIVE_PRACTICE: "No practice could review on this event.",
 	REVIEW_MODEL_UNBOUND: "No AI model is assigned to practice review.",
 	MEMBER_AI_DECLINED: "The developer’s AI choice does not allow an AI review.",
 	MEMBER_AI_NOT_CHOSEN: "The developer has not chosen yet whether AI may review their work.",

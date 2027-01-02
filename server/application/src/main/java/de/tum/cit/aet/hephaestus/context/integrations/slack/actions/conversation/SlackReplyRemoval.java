@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.util.Objects;
-import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
@@ -18,13 +17,19 @@ import org.springframework.stereotype.Component;
 /** Removes the reply identified by a person's erasure request. */
 @Component
 @ConditionalOnServerRole
-@RequiredArgsConstructor
 public class SlackReplyRemoval {
     /** Deletes of Hephaestus's own Slack replies for an erasure, by {@code outcome} and {@code code}. */
     public static final String ERASED_REPLY_DELETES = "person.data.slack.reply.deletes";
 
     private final ObjectProvider<SlackReplyDeletion> deletion;
     private final MeterRegistry meters;
+
+    SlackReplyRemoval(ObjectProvider<SlackReplyDeletion> deletion, MeterRegistry meters) {
+        this.deletion = deletion;
+        this.meters = meters;
+        // An alert reads the increase of this series. A series that first appears with a count shows no increase.
+        meters.counter(ERASED_REPLY_DELETES, "outcome", "transient", "code", "credential_key_missing");
+    }
 
     public ActionResult erase(ActionAttempt attempt, String locator) {
         var port = deletion.getIfAvailable();

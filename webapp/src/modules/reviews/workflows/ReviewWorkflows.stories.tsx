@@ -53,6 +53,7 @@ export const WithoutAnAnswer = meta.story({
 			{ key: "c", name: "Tests", state: "WITHHELD", reason: "CANCELLED_BY_ADMIN" },
 			{ key: "d", name: "Handover", state: "WITHHELD", reason: "ANOTHER_REASON" },
 			{ key: "e", name: "Review comments", state: "ANSWERED", reason: "WITHHELD" },
+			{ key: "f", name: "Readable boards", state: "WITHHELD", reason: "AI_NOT_ALLOWED" },
 		],
 	},
 	play: async ({ canvas }) => {
@@ -63,6 +64,7 @@ export const WithoutAnAnswer = meta.story({
 			/No answer.*A workspace admin canceled it\./u,
 			/No answer.*The reason is unavailable\./u,
 			/Partly answered.*Hephaestus was not permitted to read a part of the work/u,
+			/No answer.*The AI choice of a person whose work this is does not allow a review\./u,
 		];
 		for (const [index, reason] of reasons.entries()) {
 			await expect(rows[index]).toHaveTextContent(reason);
@@ -70,24 +72,22 @@ export const WithoutAnAnswer = meta.story({
 	},
 });
 
-/** A person reads no cause where it can be the choice of somebody else. An admin reads it. */
-export const OwnWork = meta.story({
+/** Everybody but an admin who can open the work reads that it was skipped, without a hint at a person. */
+export const WithoutTheTrueReason = meta.story({
 	args: {
-		own: true,
 		workflows: [
-			{ key: "a", name: "Handover", state: "WITHHELD", reason: "ROLE_UNAVAILABLE" },
-			{ key: "b", name: "Small changes", state: "WITHHELD", reason: "WITHHELD" },
-			{ key: "c", name: "Review comments", state: "ANSWERED", reason: "WITHHELD" },
+			{ key: "a", name: "Handover", state: "WITHHELD", reason: "NOT_REVIEWED" },
+			{ key: "b", name: "Review comments", state: "ANSWERED", reason: "NOT_REVIEWED" },
 		],
 	},
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.getAllByText("It was not reviewed. This says nothing about the work."),
-		).toHaveLength(2);
-		await expect(
-			canvas.getByText("A part of it was not reviewed. This says nothing about the work."),
-		).toBeVisible();
-		await expect(canvas.queryByText(/holds the role|not permitted/u)).toBeNull();
+		const rows = canvas.getAllByRole("listitem");
+		await expect(rows[0]).toHaveTextContent(
+			/No answer.*Not reviewed\. This says nothing about the work\./u,
+		);
+		await expect(rows[1]).toHaveTextContent(
+			/Partly answered.*A part of it was not reviewed\. This says nothing about the work\./u,
+		);
 	},
 });
 

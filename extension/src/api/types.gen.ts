@@ -3589,9 +3589,9 @@ export type FeedbackFinding = {
 	id: string;
 	practices: Array<FeedbackFindingPractice>;
 	/**
-	 * What the review concluded. Null while the reader cannot open the item
+	 * What the review concluded
 	 */
-	statement: string | null;
+	statement: string;
 };
 
 export type FeedbackFindingCheck = {
@@ -8947,7 +8947,7 @@ export type ReviewFeedbackDetail = {
 	 */
 	person: ReviewPerson | null;
 	/**
-	 * The developer's answer, rating and note. Null without one, and for a response given before its page said that admins can read it
+	 * The developer's answer, rating and note. Null without one
 	 */
 	response: FeedbackResponse | null;
 	reviewId: string;

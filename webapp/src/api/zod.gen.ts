@@ -1327,7 +1327,7 @@ export const zFeedbackFinding = z.object({
 	checks: z.array(zFeedbackFindingCheck),
 	id: z.uuid(),
 	practices: z.array(zFeedbackFindingPractice),
-	statement: z.string().nullable(),
+	statement: z.string(),
 });
 
 export const zFeedbackOfChecksCopyState = z.enum([

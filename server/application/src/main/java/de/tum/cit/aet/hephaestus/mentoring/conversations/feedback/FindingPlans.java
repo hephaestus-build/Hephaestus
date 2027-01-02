@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.account.people.People.AccountView;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.settings.Conversations;
@@ -11,7 +10,6 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans.Beca
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans.Told;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans.Update;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.People;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Where;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingNews;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingNews.News;
@@ -106,25 +104,21 @@ class FindingPlans {
                 updates.add(Update.gone(news.findingId(), news.versionId(), became));
                 continue;
             }
-            var text = said.get(news.versionId());
             // While the erasure of a person runs, its words are not there to be told.
-            if (text == null) continue;
+            if (!said.containsKey(news.versionId())) continue;
             if (news.positive()) {
                 List<Told> author =
                         tells && !toldStrength && news.news() == News.FIRST ? author(news, people, onWork) : List.of();
                 toldStrength |= !author.isEmpty();
-                updates.add(
-                        Update.strength(news.findingId(), news.versionId(), author, text.statement(), places(text)));
+                updates.add(Update.strength(news.findingId(), news.versionId(), author));
                 continue;
             }
-            updates.add(Update.said(
+            updates.add(new Update(
                     news.findingId(),
                     news.versionId(),
                     became,
                     Objects.requireNonNull(news.severity()),
-                    tells ? told(news.about(), people, onWork) : List.of(),
-                    text.statement(),
-                    places(text)));
+                    tells ? told(news.about(), people, onWork) : List.of()));
         }
         return updates;
     }
@@ -164,17 +158,5 @@ class FindingPlans {
         return reviews.kindAndOrigin(event.workspaceId(), event.reviewId())
                 .filter(review -> review.origin() != ReviewOrigin.BACKFILL)
                 .isEmpty();
-    }
-
-    /** In a description or a comment the lines count inside that text, so only a file gives a place. */
-    private static List<Where> places(FindingWords.Words text) {
-        return text.places().stream()
-                .filter(place -> !place.removed()
-                        && place.partKey() != null
-                        && (PartType.CHANGED_FILE.wire().equals(place.partType())
-                                || PartType.FILE.wire().equals(place.partType())))
-                .map(place -> new Where(Objects.requireNonNull(place.partKey()), place.from(), place.to()))
-                .distinct()
-                .toList();
     }
 }

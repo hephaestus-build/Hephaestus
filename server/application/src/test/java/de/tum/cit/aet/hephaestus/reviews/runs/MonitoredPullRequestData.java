@@ -95,6 +95,19 @@ public class MonitoredPullRequestData {
         return pullRequest(seed, provider, author, connection);
     }
 
+    /** The tool shows each connected repository of the workspace to everybody. */
+    public void openToEverybody(ReviewIntegrationData.Scenario scenario) {
+        int opened = fixtures.update(
+                """
+                UPDATE github.connected_repository SET visibility_class = 'WORKSPACE', proof_state = 'PROVEN',
+                    proof_reason = 'PUBLIC_ON_PROVIDER', repository_visibility_confirmed_at = statement_timestamp(),
+                    public_observation_at = statement_timestamp(), %s
+                WHERE workspace_id = ?
+                """.formatted(WorkspaceTestFixtures.WITH_CURRENT_ACCESS),
+                scenario.workspace().getId());
+        if (opened == 0) throw new IllegalStateException("The workspace has no connected repository");
+    }
+
     /** Another pull request through the same repository connection and author. */
     public ReviewIntegrationData.Scenario another(ReviewIntegrationData.Scenario seed) {
         var first = pullOf(seed);

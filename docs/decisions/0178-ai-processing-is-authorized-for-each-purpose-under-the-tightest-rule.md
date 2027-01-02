@@ -497,3 +497,9 @@ Measure comprehension of questions and receipts, missed or unnecessary prompts, 
 
 Team projects are removed ([#7602](https://github.com/hephaestus-build/Hephaestus/issues/7602)).
 No review is the review of a team project, so no course rule for team AI applies. For a board review, the AI choice of the member who asks applies in full.
+
+## Update — 2027-01-02: the gate of a model call is its permission
+
+R6, R11 and the rule for host grants name the proxy. No proxy forwards a model call any more ([ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md) decision 18).
+The server permits each call, and the agent runtime sends it. The gates and the rechecks stay, and they run in that permission.
+The server holds the upper bound of a call when it reserves the call.

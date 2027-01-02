@@ -105,7 +105,6 @@ export function LiveReview({
 						<Section title="Workflows" level={2}>
 							<ReviewWorkflows
 								workflows={review.workflows}
-								own={review.personal}
 								name={({ key, name }) => {
 									const run = review.runs.find(({ workflow }) => workflow === key);
 									return (

@@ -33,6 +33,7 @@ Each ADR above has an update block, dated 2026-11-09, that names the sections th
 - [ADR 0134](0134-the-authorization-recheck-runs-at-three-boundaries-with-two-authorization-generations.md)
 - [ADR 0145](0145-pi-runs-every-agent-loop-behind-the-pi-runtime-interface.md)
 - [ADR 0147](0147-capacity-degrades-gracefully-and-a-question-is-never-refused-for-load.md)
+- [ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md) decision 18
 
 **Builds on:** [ADR 0070](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0070-1-0-is-a-cutover-release.md) (1.0 is a cutover) and [ADR 0078](0078-lifecycles-are-explicit-and-rigor-follows-the-damage.md) (explicit lifecycles).
 
@@ -858,3 +859,17 @@ Admission refused a claim that the repository lacks something when no search of 
 The rule compared words, so it also withheld correct results. It is removed, with its comparison of the searched files' digest.
 The loop still reports each proved search and its digest, and the result keeps them as evidence.
 The rules for citations and for reads that count for coverage stay the same.
+
+## Update — 2027-01-02: no proxy forwards a model call
+
+[ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md) decision 18 replaces the LLM proxy of this ADR.
+The server permits each model call, and the agent runtime sends it to the provider.
+So these parts no longer hold:
+
+- The diagram shows an arrow from the gateway to the model providers.
+- The gateway table lists the LLM proxy routes.
+- The sentence that every model call goes through the proxy. The server itself sends a model request only to test a connection or a model.
+- The two checks of 2026-11-13 that name the proxy. Now `ModelEgressConfig` refuses each model request of the server that is not such a test. `ModelCallBoundaryArchTest` lets only such a test and the permission of a call read a provider key.
+
+The usage rule stays: the server writes the row of a call before the call leaves, and completes it with the measured usage.
+[Model calls](../contributor/practice-review-runtime.mdx#model-calls) has the steps.

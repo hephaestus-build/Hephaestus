@@ -1,7 +1,7 @@
 /**
- * A deleted workspace is gone: none of its texts is left, also not in what the server holds about a person. Only an
- * instance admin still reads that the workspace was there. What belongs to a person and not to the workspace stays, and
- * so does another workspace. GitLab no longer has the webhook that the server registered there.
+ * A deleted workspace is gone: none of its texts is left, also not in what the server holds about a person. Nobody gets
+ * in, also no instance admin, because no role in a workspace follows from a role in the instance. What belongs to a
+ * person and not to the workspace stays, and so does another workspace. GitLab no longer has the webhook that the server registered there.
  */
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
@@ -46,10 +46,9 @@ void test("a deleted workspace is gone", async () => {
 		const inIt = answers.filter(
 			({ status, route }) => status === 200 && route.startsWith("/workspaces/{workspaceSlug}"),
 		);
-		// An instance admin still reads that the workspace was there and is deleted.
 		assert.deepEqual(
 			inIt.map(({ route }) => route),
-			reader === instanceAdmin ? ["/workspaces/{workspaceSlug}"] : [],
+			[],
 			`the ${who} still gets in`,
 		);
 		assert.deepEqual(

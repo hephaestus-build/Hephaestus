@@ -6026,8 +6026,6 @@ CREATE TABLE public.feedback_delivery_problem (
     review_id uuid NOT NULL,                                   -- the newest review that said it
     said_at timestamptz NOT NULL,                              -- when that review said it
     severity character varying(8),                              -- null for something that the person did well
-    places text[] NOT NULL,
-    names text[] NOT NULL,
     CONSTRAINT ck_feedback_delivery_problem_severity CHECK (severity IN ('MINOR', 'MAJOR', 'CRITICAL')),
     CONSTRAINT ck_feedback_delivery_problem_state CHECK (state IN ('OPEN', 'REPAIRED', 'WITHDRAWN', 'LAPSED'))
 );

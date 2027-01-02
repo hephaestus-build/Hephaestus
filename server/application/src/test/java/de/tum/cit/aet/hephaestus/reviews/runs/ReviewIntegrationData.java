@@ -244,13 +244,7 @@ public class ReviewIntegrationData {
                 "review:" + id + ":" + version,
                 Objects.requireNonNull(review.getItemVersion()),
                 List.of(new ItemPlans.Update(
-                        finding,
-                        version,
-                        ItemPlans.Became.SAID,
-                        "MAJOR",
-                        List.of(ItemPlans.Told.onWork(person)),
-                        List.of(),
-                        List.of())));
+                        finding, version, ItemPlans.Became.SAID, "MAJOR", List.of(ItemPlans.Told.onWork(person)))));
         deliver(sends, ws, item, seen, new EntryKey(finding, person, Place.WORK), version, "comment:" + version);
         fixtureSql.write(rows -> {
             owners.keepWorkspaceJob(ws);
@@ -433,8 +427,7 @@ public class ReviewIntegrationData {
                 review,
                 "review:" + review + ":" + version,
                 revision,
-                List.of(new ItemPlans.Update(
-                        problem, version, ItemPlans.Became.SAID, "MAJOR", List.of(people), List.of(), List.of())));
+                List.of(new ItemPlans.Update(problem, version, ItemPlans.Became.SAID, "MAJOR", List.of(people))));
     }
 
     /** A shared session claims the Finding, then the provider confirms the comment. */

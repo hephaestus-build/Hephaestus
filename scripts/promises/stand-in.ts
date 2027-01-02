@@ -60,6 +60,10 @@ async function control(path: string, body?: unknown): Promise<unknown> {
 	return response.json();
 }
 
+/**
+ * Adds the project, or its next merge request. An earlier one keeps its comments and can still be read, but `comments`
+ * and a query of GraphQL see only the last one.
+ */
 export async function addProject(project: Project): Promise<void> {
 	await control("projects", project);
 }
@@ -82,9 +86,17 @@ export async function received(): Promise<Received[]> {
 export const isAbout = (project: string, { path, body, project: named }: Received) =>
 	named === project || `${decodeURIComponent(path)} ${body}`.includes(project);
 
-/** From now on, GitLab does not answer a request about `project` until `release`. */
-export async function hold(project: string): Promise<void> {
-	await control("hold", { project });
+/**
+ * From now on, GitLab does not answer a request about `project` until `release`. With `afterRead`, that starts only after
+ * the next read of the merge request itself, which it still answers.
+ */
+export async function hold(project: string, { afterRead = false } = {}): Promise<void> {
+	await control("hold", { project, afterRead });
+}
+
+/** How many reads of the merge request of `project` wait for `release`. */
+export async function waiting(project: string): Promise<number> {
+	return Number(await control(`waiting?project=${encodeURIComponent(project)}`));
 }
 
 export async function release(project: string): Promise<void> {
@@ -156,9 +168,12 @@ function parsed(body: string): Record<string, unknown> {
 	return isRecord(value) ? value : {};
 }
 
+const placeOf = ({ path, mergeRequest }: Project) => `${path}!${mergeRequest.number}`;
+
 class GitLab {
 	readonly #projects = new Map<string, Project>();
-	readonly #notes = new Map<string, Note[]>();
+	/** The comments on each merge request, by the path of its project and its number. */
+	readonly #notes = new Map<string, { project: Project; notes: Note[] }>();
 	/** The webhooks of each group, by its ID. */
 	readonly #webhooks = new Map<string, (Webhook & { id: number })[]>();
 	#lastNote = 0;
@@ -166,17 +181,25 @@ class GitLab {
 
 	add(project: Project): void {
 		this.#projects.set(project.path, project);
-		this.#notes.set(project.path, []);
+		this.#notes.set(placeOf(project), { project, notes: this.#notesOn(project) });
+	}
+
+	#notesOn(project: Project | undefined): Note[] {
+		return (project && this.#notes.get(placeOf(project))?.notes) ?? [];
 	}
 
 	comments(project: string): string[] {
-		return (this.#notes.get(project) ?? []).map((note) => note.body);
+		return this.#notesOn(this.#projects.get(project)).map((note) => note.body);
 	}
 
 	addNote(project: string, body: string): Note {
+		return this.#write(this.#notesOn(this.#projects.get(project)), body);
+	}
+
+	#write(notes: Note[], body: string): Note {
 		this.#lastNote += 1;
 		const note = { id: this.#lastNote, body };
-		this.#notes.get(project)?.push(note);
+		notes.push(note);
 		return note;
 	}
 
@@ -216,12 +239,11 @@ class GitLab {
 			)?.groups;
 		// GitLab takes the path of a project or its ID.
 		const named = decodeURIComponent(below?.project ?? "");
-		const project =
-			this.#projects.get(named) ?? [...this.#projects.values()].find(({ id }) => id === named);
-		if (project === undefined || Number(below?.number) !== project.mergeRequest.number) {
-			return undefined;
-		}
-		return this.#mergeRequest(project, `${below?.method ?? ""} ${below?.rest ?? ""}`, body);
+		const on = [...this.#notes.values()].find(
+			({ project: { id, path, mergeRequest } }) =>
+				(path === named || id === named) && mergeRequest.number === Number(below?.number),
+		);
+		return on && this.#mergeRequest(on, `${below?.method ?? ""} ${below?.rest ?? ""}`, body);
 	}
 
 	/** A group, its projects, or the people who can read a project. */
@@ -292,11 +314,10 @@ class GitLab {
 	}
 
 	#mergeRequest(
-		project: Project,
+		{ project, notes }: { project: Project; notes: Note[] },
 		route: string,
 		body: string,
 	): { status: number; body: unknown } | undefined {
-		const notes = this.#notes.get(project.path) ?? [];
 		const one = /^(?<method>GET|DELETE) (?:discussions\/\d+\/)?notes\/(?<id>\d+)$/u.exec(
 			route,
 		)?.groups;
@@ -323,7 +344,7 @@ class GitLab {
 				return { status: 200, body: notes.map(restDiscussion(project)) };
 			}
 			case "POST discussions": {
-				const note = this.addNote(project.path, asString(parsed(body).body, "comment"));
+				const note = this.#write(notes, asString(parsed(body).body, "comment"));
 				return { status: 201, body: restDiscussion(project)(note) };
 			}
 			case "GET draft_notes": {
@@ -406,7 +427,7 @@ class GitLab {
 			return { currentUser, project: null };
 		}
 		const { id, number, head } = project.mergeRequest;
-		const notes = (this.#notes.get(project.path) ?? []).map(graphQlNote);
+		const notes = this.#notesOn(project).map(graphQlNote);
 		return {
 			currentUser,
 			project: {
@@ -530,11 +551,17 @@ function readProject(value: unknown): Project {
 	};
 }
 
+interface Hold extends PromiseWithResolvers<undefined> {
+	started: boolean;
+	/** How many reads of a merge request it has kept. */
+	reads: number;
+}
+
 function standIn() {
 	const gitlab = new GitLab();
 	const slack = new SlackStandIn();
 	const requests: Received[] = [];
-	const held = new Map<string, PromiseWithResolvers<undefined>>();
+	const held = new Map<string, Hold>();
 	/** What the tests ask of the stand-in itself. */
 	const controls: Record<string, (body: string, url: URL) => unknown> = {
 		projects: (body) => {
@@ -548,9 +575,18 @@ function standIn() {
 			return gitlab.addNote(asString(project, "project"), asString(text, "comment"));
 		},
 		hold: (body) => {
-			held.set(asString(parsed(body).project, "project"), Promise.withResolvers<undefined>());
+			const { project, afterRead } = parsed(body);
+			const name = asString(project, "project");
+			// What an earlier hold still keeps goes on.
+			held.get(name)?.resolve(undefined);
+			held.set(name, {
+				...Promise.withResolvers<undefined>(),
+				started: afterRead !== true,
+				reads: 0,
+			});
 			return {};
 		},
+		waiting: (_, url) => held.get(url.searchParams.get("project") ?? "")?.reads ?? 0,
 		release: (body) => {
 			held.get(asString(parsed(body).project, "project"))?.resolve(undefined);
 			return {};
@@ -576,10 +612,17 @@ function standIn() {
 			project: gitlab.projectIn(url.pathname),
 		};
 		requests.push(asking);
-		for (const [project, { promise }] of held) {
-			if (isAbout(project, asking)) {
-				await promise;
+		const isRead = method === "GET" && /\/merge_requests\/\d+$/u.test(url.pathname);
+		for (const [project, kept] of held) {
+			if (!isAbout(project, asking)) {
+				continue;
 			}
+			if (!kept.started) {
+				kept.started = isRead;
+				continue;
+			}
+			kept.reads += isRead ? 1 : 0;
+			await kept.promise;
 		}
 		const known =
 			method === "GET" && url.pathname === "/model/v1/models"

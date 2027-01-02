@@ -18,7 +18,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import tools.jackson.databind.ObjectMapper;
 
 /**
  * The instance's only bucket store is PostgreSQL: two filters that share the context's resolver
@@ -34,9 +33,6 @@ class AuthRateLimitStoreIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private RequestRoutes routes;
-
-    @Autowired
-    private ObjectMapper objectMapper;
 
     @Autowired
     private AuthMetrics metrics;
@@ -74,8 +70,8 @@ class AuthRateLimitStoreIntegrationTest extends BaseIntegrationTest {
                 configured.modelCheck(),
                 configured.startWork(),
                 configured.fileExport());
-        var first = new AuthRateLimitFilter(properties, buckets, routes, objectMapper, metrics);
-        var second = new AuthRateLimitFilter(properties, buckets, routes, objectMapper, metrics);
+        var first = new AuthRateLimitFilter(properties, buckets, routes, metrics);
+        var second = new AuthRateLimitFilter(properties, buckets, routes, metrics);
         String clientIp = "2001:db8::" + Integer.toHexString(UUID.randomUUID().hashCode() & 0xffff);
         String key = "oauth-authz:ip:" + clientIp;
         try {

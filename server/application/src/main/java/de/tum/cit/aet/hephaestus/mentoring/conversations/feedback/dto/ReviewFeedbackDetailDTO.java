@@ -49,8 +49,7 @@ public record ReviewFeedbackDetailDTO(
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "The developer's answer, rating and note. Null without one, and for a response given"
-                        + " before its page said that admins can read it")
+                description = "The developer's answer, rating and note. Null without one")
         @Nullable
         FeedbackResponseDTO response,
 

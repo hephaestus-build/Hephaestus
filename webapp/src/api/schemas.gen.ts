@@ -6446,8 +6446,8 @@ export const FeedbackFindingSchema = {
 			},
 		},
 		statement: {
-			type: ["string", "null"],
-			description: "What the review concluded. Null while the reader cannot open the item",
+			type: "string",
+			description: "What the review concluded",
 		},
 	},
 	required: ["checks", "id", "practices", "statement"],
@@ -17410,15 +17410,13 @@ export const ReviewFeedbackDetailSchema = {
 			anyOf: [
 				{
 					$ref: "#/components/schemas/FeedbackResponse",
-					description:
-						"The developer's answer, rating and note. Null without one, and for a response given before its page said that admins can read it",
+					description: "The developer's answer, rating and note. Null without one",
 				},
 				{
 					type: "null",
 				},
 			],
-			description:
-				"The developer's answer, rating and note. Null without one, and for a response given before its page said that admins can read it",
+			description: "The developer's answer, rating and note. Null without one",
 		},
 		reviewId: {
 			type: "string",

@@ -84,7 +84,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
     }
 
     private AuthRateLimitFilter filter(AuthRateLimitProperties props, BucketResolver store, AuthMetrics counts) {
-        return new AuthRateLimitFilter(props, store, ROUTES, objectMapper, counts);
+        return new AuthRateLimitFilter(props, store, ROUTES, counts);
     }
 
     /**

@@ -667,7 +667,7 @@ function findingOf(spec: FeedbackSpec): FeedbackFinding {
 	);
 	return {
 		id: spec.id,
-		statement: checks[0]?.summary ?? null,
+		statement: checks[0]?.summary ?? spec.body,
 		practices: [...practices].map(([slug, name]) => ({ slug, name })),
 		checks: checks.map((check) => ({
 			id: check.id,

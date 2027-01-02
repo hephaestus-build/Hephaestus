@@ -681,20 +681,32 @@ class WorkflowTestControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldLeaveATrialOutOfTheItemTraceOfAnAdminWithoutAccessToTheRepository() {
-        UUID trial = pendingTrial(admin());
-        String item = "/workspaces/" + scenario.workspace().getWorkspaceSlug() + "/evaluation/traces/items/"
-                + scenario.item().getId();
-        // The member of the scenario is an admin who can open the repository and did not start the trial.
-        var started = getJson(item, ReviewIntegrationData.memberToken(scenario));
-        assertThat(started.get("reviews")
-                        .valueStream()
-                        .map(review -> review.get("id").asString()))
-                .containsExactly(trial.toString());
+    void shouldShowATrialInTheItemTraceOnlyToItsStarterAndToAnAdminWhoCanOpenTheRepository(
+            @Autowired MonitoredPullRequestData monitored) {
+        scenario = monitored.of(scenario);
+        // The admin of the scenario starts the trial.
+        String trial = pendingTrial(null).toString();
+        String starter = ReviewIntegrationData.memberToken(scenario);
+        String otherAdmin = "mock-jwt-member-" + admin();
 
-        ObjectNode withoutTrial = started.deepCopy();
-        withoutTrial.putArray("reviews");
-        assertThat(getJson(item, "mock-jwt-member-" + admin())).isEqualTo(withoutTrial);
+        WorkspaceTestFixtures.openRepositories(fixtureRows, scenario.workspace().getId());
+        assertThat(reviewsInTheItemTrace(otherAdmin)).containsExactly(trial);
+
+        WorkspaceTestFixtures.closeRepositories(
+                fixtureRows, scenario.workspace().getId());
+        assertThat(reviewsInTheItemTrace(otherAdmin)).isEmpty();
+        assertThat(reviewsInTheItemTrace(starter)).containsExactly(trial);
+    }
+
+    private List<String> reviewsInTheItemTrace(String token) {
+        return getJson(
+                        "/workspaces/" + scenario.workspace().getWorkspaceSlug() + "/evaluation/traces/items/"
+                                + scenario.item().getId(),
+                        token)
+                .get("reviews")
+                .valueStream()
+                .map(review -> review.get("id").asString())
+                .toList();
     }
 
     @Test

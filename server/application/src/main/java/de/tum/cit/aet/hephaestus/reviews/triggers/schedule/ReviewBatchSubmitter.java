@@ -82,7 +82,7 @@ public class ReviewBatchSubmitter {
             case BOT_AUTHOR -> ReviewBatchSkipReason.BOT_AUTHOR;
             case GATE_WITHHELD -> ReviewBatchSkipReason.GATE_WITHHELD;
             case ITEM_NOT_VISIBLE -> ReviewBatchSkipReason.ITEM_NOT_VISIBLE;
-            case NO_ACTIVE_PRACTICE, MEMBER_AI_DECLINED -> ReviewBatchSkipReason.NO_ACTIVE_PRACTICE;
+            case NO_ACTIVE_PRACTICE -> ReviewBatchSkipReason.NO_ACTIVE_PRACTICE;
             case OUT_OF_REVIEW_SCOPE -> ReviewBatchSkipReason.OUT_OF_REVIEW_SCOPE;
             case PRACTICES_DISABLED -> ReviewBatchSkipReason.PRACTICES_DISABLED;
             case COMMITS_UNREADABLE -> ReviewBatchSkipReason.SOURCE_UNAVAILABLE;

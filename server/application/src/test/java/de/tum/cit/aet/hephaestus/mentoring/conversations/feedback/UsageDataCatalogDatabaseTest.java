@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.adapter.OutlineDocumentImportsAdapter;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.queries.adapter.SlackThreadImports;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ErasedPlanWords;
 import de.tum.cit.aet.hephaestus.mentoring.privacy.adapter.PersonBindings;
 import de.tum.cit.aet.hephaestus.mentoring.privacy.adapter.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.persistence.PracticeDatabase;
@@ -297,8 +296,7 @@ class UsageDataCatalogDatabaseTest {
                 deliveries,
                 new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),
                 mock(ConversationContextLocks.class),
-                mock(OwnerScope.class),
-                mock(ErasedPlanWords.class));
+                mock(OwnerScope.class));
     }
 
     private record Selected(PersonDataContributor store, PersonDataSelection selection) {}
