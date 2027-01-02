@@ -7,12 +7,6 @@ import { installSession } from "@/app/access/install-session";
 import { retainedReadFailure } from "@/runtime/tanstack-query/retained-read";
 import { exampleReference } from "@/stories/integrations/test-data";
 
-import {
-	getConnectionSyncStatusQueryKey,
-	getIntegrationCatalogQueryKey,
-	getWorkspaceSetupQueryKey,
-	listConnectionProjectsQueryKey,
-} from "@/api/@tanstack/react-query.gen";
 import type {
 	ConnectionProject,
 	ConnectionSyncStatus,
@@ -25,6 +19,10 @@ import { server } from "@/mocks/server";
 import { AuthProvider } from "@/runtime/auth/AuthContext";
 import { createReadQueryCache } from "@/runtime/tanstack-query/read-failure";
 import { deferred } from "@/test/async";
+import { connectionCatalog } from "./connection-cache";
+import { workspaceSetup } from "./setup-cache";
+import { syncStatusRead } from "./sync-cache";
+import { connectionProjectsKey } from "./use-connection-projects";
 
 import { PAGE_WORKSPACE_KEY, usePageWorkspace } from "@/test/page-workspace";
 
@@ -178,7 +176,9 @@ it("pauses a project, and the setup summary is read again", async () => {
 	);
 	expect(result.current.reviewSetup?.reading).toBe("unavailable");
 	expect(sent).toStrictEqual([{ paused: true }]);
-	expect(invalidate).toHaveBeenCalledWith({ queryKey: getWorkspaceSetupQueryKey(acme) });
+	expect(invalidate).toHaveBeenCalledWith({
+		queryKey: workspaceSetup(acme.path.workspaceSlug).queryKey,
+	});
 });
 
 it("removes a project with the version that the dialog read", async () => {
@@ -262,7 +262,9 @@ describe("disconnect", () => {
 
 		await screen.findByText("GitLab disconnected");
 		// The setup summary names the missing part from the workspace, so both reads start again.
-		expect(invalidate).toHaveBeenCalledWith({ queryKey: getWorkspaceSetupQueryKey(acme) });
+		expect(invalidate).toHaveBeenCalledWith({
+			queryKey: workspaceSetup(acme.path.workspaceSlug).queryKey,
+		});
 		expect(refreshWorkspace).toHaveBeenCalledOnce();
 	});
 
@@ -331,13 +333,13 @@ describe("disconnect", () => {
 describe("token replacement", () => {
 	it("shows the expiry of the new token when the first answer about the old one is still open", async () => {
 		serveGitLab();
-		const asked = deferred();
+		const asked = vi.fn();
 		const first = deferred();
 		server.use(
 			http.get(
 				"*/workspaces/acme/connections/7",
 				async () => {
-					asked.resolve();
+					asked();
 					await first.promise;
 					return HttpResponse.json({
 						id: 7,
@@ -373,9 +375,9 @@ describe("token replacement", () => {
 		);
 		const { result } = mountScm();
 		try {
-			await asked.promise;
-			act(() => {
-				void result.current.tokenSettingsProps.onSave("new-token");
+			await waitFor(() => expect(asked).toHaveBeenCalledOnce());
+			await act(async () => {
+				await expect(result.current.tokenSettingsProps.onSave("new-token")).resolves.toBe(true);
 			});
 			await waitFor(() =>
 				expect(result.current.tokenSettingsProps.tokenExpiresAt).toStrictEqual(
@@ -412,7 +414,9 @@ describe("token replacement", () => {
 				}),
 			);
 			await act(async () =>
-				queryClient.invalidateQueries({ queryKey: getIntegrationCatalogQueryKey(acme) }),
+				queryClient.invalidateQueries({
+					queryKey: connectionCatalog(acme.path.workspaceSlug).queryKey,
+				}),
 			);
 			await waitFor(() => expect(result.current.hasConnection).toBe(false));
 		} finally {
@@ -448,7 +452,9 @@ it.each([403, 503])(
 		server.use(http.get("*/workspaces/acme", () => HttpResponse.json({ status }, { status })));
 		const { queryClient, result } = mountScm();
 		await waitFor(() =>
-			expect(queryClient.getQueryData(getIntegrationCatalogQueryKey(acme))).toHaveLength(1),
+			expect(
+				queryClient.getQueryData(connectionCatalog(acme.path.workspaceSlug).queryKey),
+			).toHaveLength(1),
 		);
 		await waitFor(() =>
 			expect(connectionShown(result.current).error).toHaveProperty("status", status),
@@ -463,15 +469,13 @@ it.each<{ read: string; path: string; queryKey: QueryKey; shown: Shown }>([
 	{
 		read: "connection",
 		path: "/connections/catalog",
-		queryKey: getIntegrationCatalogQueryKey(acme),
+		queryKey: connectionCatalog(acme.path.workspaceSlug).queryKey,
 		shown: connectionShown,
 	},
 	{
 		read: "project list",
 		path: "/connections/7/projects",
-		queryKey: listConnectionProjectsQueryKey({
-			path: { ...acme.path, connectionId: 7 },
-		}),
+		queryKey: connectionProjectsKey({ ...acme.path, connectionId: 7 }),
 		shown: projectsShown,
 	},
 ])(
@@ -581,7 +585,7 @@ it.each([
 it("reads the projects of the synced connection again when its sync ends", async () => {
 	serveGitLab();
 	const { result, queryClient } = mountScm(7);
-	const other = listConnectionProjectsQueryKey({ path: { ...acme.path, connectionId: 8 } });
+	const other = connectionProjectsKey({ ...acme.path, connectionId: 8 });
 	queryClient.setQueryData(other, { newProjects: false, projects: [] });
 	await waitFor(() => {
 		expect(result.current.syncStatusHeaderProps.status).toBeDefined();
@@ -595,20 +599,17 @@ it("reads the projects of the synced connection again when its sync ends", async
 		),
 	);
 	act(() => {
-		queryClient.setQueryData(
-			getConnectionSyncStatusQueryKey({ path: { workspaceSlug: "acme", connectionId: 7 } }),
-			{
-				...status,
-				lastJob: {
-					id: 12,
-					status: "SUCCEEDED",
-					trigger: "SCHEDULED",
-					type: "RECONCILIATION",
-					createdAt: new Date("2026-01-02T00:00:00Z"),
-					cancelRequested: false,
-				},
-			} satisfies ConnectionSyncStatus,
-		);
+		queryClient.setQueryData(syncStatusRead({ workspaceSlug: "acme", connectionId: 7 }).queryKey, {
+			...status,
+			lastJob: {
+				id: 12,
+				status: "SUCCEEDED",
+				trigger: "SCHEDULED",
+				type: "RECONCILIATION",
+				createdAt: new Date("2026-01-02T00:00:00Z"),
+				cancelRequested: false,
+			},
+		} satisfies ConnectionSyncStatus);
 	});
 	await waitFor(() => expect(result.current.gitLabProjects?.entries).toStrictEqual([]));
 	expect(queryClient.getQueryState(other)?.isInvalidated).toBe(false);

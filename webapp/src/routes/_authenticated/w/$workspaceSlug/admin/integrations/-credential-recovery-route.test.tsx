@@ -11,15 +11,6 @@ import { connectionsOf } from "@/test/connections";
 import { failed, ok, serve, signInAgain } from "@/test/serve";
 import { toWire } from "@/test/to-wire";
 
-import {
-	getConnectionSyncStatusQueryKey,
-	listConnectionProjectsQueryKey,
-	getIntegrationCatalogQueryKey,
-	listConnectionSyncJobsQueryKey,
-	readQueryKey,
-	listConnectionChannelsQueryKey,
-	listConnectionsQueryKey,
-} from "@/api/@tanstack/react-query.gen";
 import type {
 	ConnectionDetail,
 	ConnectionSyncStatus,
@@ -32,6 +23,14 @@ import type {
 } from "@/api/types.gen";
 import { zUpdateConnectionProjectsRequest } from "@/api/zod.gen";
 import { DISCONNECT_EFFECTS } from "@/areas/context/connections/admin/integrations/disconnect-fixtures";
+import {
+	connectionCatalog,
+	connectionDetail,
+	workspaceConnections,
+} from "@/areas/context/connections/hooks/connection-cache";
+import { syncStatusRead, syncJobsKey } from "@/areas/context/connections/hooks/sync-cache";
+import { connectionChannelsKey } from "@/areas/context/connections/hooks/use-connection-channels";
+import { connectionProjectsKey } from "@/areas/context/connections/hooks/use-connection-projects";
 import type { Wire } from "@/lib/dates";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
@@ -54,7 +53,7 @@ const outlineUrl = levelUrl(7);
 beforeAll(async () => loadRouteCode(overviewUrl), ROUTE_RENDER_WAIT.timeout);
 
 const acme = { path: { workspaceSlug: "acme" } };
-const catalogKey = getIntegrationCatalogQueryKey(acme);
+const catalogKey = connectionCatalog(acme.path.workspaceSlug).queryKey;
 
 /** What the server says next about an active connection with no problem, and about a disconnected account. */
 const SYNCS = {
@@ -230,9 +229,7 @@ async function confirmationCloses() {
 }
 
 const projectsUrl = "*/workspaces/acme/connections/7/projects";
-const projectKey = listConnectionProjectsQueryKey({
-	path: { workspaceSlug: "acme", connectionId: 7 },
-});
+const projectKey = connectionProjectsKey({ workspaceSlug: "acme", connectionId: 7 });
 const project: Wire<ConnectionProject> = {
 	nativeId: "31",
 	path: "acme/api",
@@ -720,7 +717,11 @@ describe("GitLab", () => {
 		// The catalog can carry the old refusal for longer than the connection itself.
 		catalog.answer([refusedEntry]);
 		connection.answer({ ...detail, tokenExpiresAt: "2031-01-02" });
-		await reread(queryClient, catalogKey, readQueryKey({ path: { workspaceSlug: "acme", id: 7 } }));
+		await reread(
+			queryClient,
+			catalogKey,
+			connectionDetail({ workspaceSlug: "acme", id: 7 }).queryKey,
+		);
 		await screen.findByText("The token expires on 2 January 2031.");
 		expect(level.queryByText(warning)).toBeNull();
 		expect(screen.queryByRole("button", { name: "Sync now" })).toBeNull();
@@ -777,7 +778,11 @@ describe("GitLab", () => {
 		const problem = { type: "CREDENTIAL_EXPIRING", action: "REPLACE_TOKEN" };
 		catalog.answer([{ ...entry, problem }]);
 		connection.answer({ ...detail, problem });
-		await reread(queryClient, catalogKey, readQueryKey({ path: { workspaceSlug: "acme", id: 7 } }));
+		await reread(
+			queryClient,
+			catalogKey,
+			connectionDetail({ workspaceSlug: "acme", id: 7 }).queryKey,
+		);
 		await screen.findByText("The GitLab token is about to expire");
 		await waitFor(() => expect(placesOf(dialog)[0]).toBe("access"));
 		expect(screen.getByLabelText("New access token")).toBe(input);
@@ -1294,9 +1299,9 @@ async function refreshSync(queryClient: QueryClient) {
 	const path = { workspaceSlug: "acme", connectionId: 7 };
 	await reread(
 		queryClient,
-		getConnectionSyncStatusQueryKey({ path }),
-		listConnectionSyncJobsQueryKey({ path }),
-		listConnectionsQueryKey({ path: { workspaceSlug: "acme" } }),
+		syncStatusRead(path).queryKey,
+		syncJobsKey(path),
+		workspaceConnections("acme").queryKey,
 	);
 }
 
@@ -1649,9 +1654,7 @@ describe("Slack", () => {
 			// The activation dialog asks whether a model serves reviews.
 			http.get("*/workspaces/acme/model-assignments", () => HttpResponse.json([])),
 		);
-		const channelsKey = listConnectionChannelsQueryKey({
-			path: { ...acme.path, connectionId: 7 },
-		});
+		const channelsKey = connectionChannelsKey({ ...acme.path, connectionId: 7 });
 		const { queryClient, router } = renderRouteAtWithRouter(slackUrl);
 		const user = userEvent.setup();
 		const openRemove = async (name: string) => {

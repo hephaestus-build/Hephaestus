@@ -6,7 +6,7 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
-import { setup } from "@/integrations/figma/setup";
+import { setupForName } from "@/domain/integrations/setup";
 import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
 
 import { IncludeFilesDialog, type IncludeFilesDialogProps } from "./figma/IncludeFilesDialog";
@@ -28,6 +28,8 @@ import {
 } from "./WorkspaceFigmaAccess";
 
 /** The button that opens the choice of files. It takes the focus back when the choice closes. */
+const setup = setupForName("Figma");
+
 export const FIGMA_INCLUDE_ID = "figma-include-files";
 
 const REMOVAL = {

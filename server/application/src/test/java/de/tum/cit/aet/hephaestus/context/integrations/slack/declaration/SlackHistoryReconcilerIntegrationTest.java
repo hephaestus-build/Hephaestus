@@ -442,6 +442,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
         reconcile();
 
         assertThat(stored(workspaceId, KEPT).getText()).isEqualTo("edited during the outage");
+        assertThat(stored(workspaceId, KEPT).getEditedAt()).isEqualTo(SlackTs.toInstant(WATERMARK));
         assertThat(stored(workspaceId, DELETED).getDeletedAt()).isNull();
     }
 

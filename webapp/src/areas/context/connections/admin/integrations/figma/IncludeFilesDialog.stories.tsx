@@ -56,7 +56,7 @@ export const Checked = meta.story({
 
 /** While the server stores the choice, the dialog stays: Escape does not close it. */
 export const Saving = meta.story({
-	args: { check: { ...checked, saving: true } },
+	args: { check: { ...checked, pending: true } },
 	play: async ({ args, userEvent }) => {
 		const dialog = await openDialog();
 		await expect(dialog.queryByRole("button", { name: "Close" })).toBeNull();

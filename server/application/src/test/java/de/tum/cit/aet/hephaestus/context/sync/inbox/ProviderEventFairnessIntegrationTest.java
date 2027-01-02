@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -199,8 +200,8 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
                   (workspace_id, provider, subject, scope_key, delivery_key, payload, state, attempt, failures, lease_epoch)
                 SELECT id, 'github', 'github.other.repo.issues', id || ':repo', 'one', '{}'::bytea, 'QUEUED', 0, 0, 0 FROM added
                 """, count);
-        fixtureRows.execute("ANALYZE provider_event");
-        fixtureRows.execute("ANALYZE workspace");
+        // Only the owner of a table can tell the planner its size. PostgreSQL ignores ANALYZE from another role.
+        PostgreSQLTestContainer.ownerJdbc().execute("ANALYZE provider_event, workspace");
         explain(count, "first", false);
         assertThat(fixtureRows.queryForObject("""
                 SELECT state FROM provider_event WHERE workspace_id = ? AND delivery_key = 'event-1'

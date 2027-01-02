@@ -1,12 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import {
-	getPersonQueryKey,
-	removePersonMembershipMutation,
-	resetPersonRoleMutation,
-	setPersonMembershipMutation,
-	updatePersonMutation,
-} from "@/api/@tanstack/react-query.gen";
+import { membership } from "@/areas/context/people/membership-cache";
+import { personDetails } from "@/areas/context/people/people-cache";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import {
 	filedUnder,
@@ -76,13 +71,11 @@ export function useMemberActions({
 			queryKey: membersOptions(slug).queryKey,
 		});
 		void queryClient.invalidateQueries({
-			queryKey: getPersonQueryKey({
-				path: { workspaceSlug: slug, personKey: memberKey(accountId) },
-			}),
+			queryKey: personDetails({ workspaceSlug: slug, personKey: memberKey(accountId) }).queryKey,
 		});
 	};
 	const toggleHidden = useMutation({
-		...updatePersonMutation(),
+		...membership.updatePerson,
 		onSuccess: (_data, { path: { workspaceSlug: submitted, personKey } }) => {
 			refreshMembership(submitted, accountIdOfMemberKey(personKey));
 			// A hidden member is data that a reader may no longer see, so no cached copy waits on the refresh.
@@ -98,7 +91,7 @@ export function useMemberActions({
 	const [challenge, setChallenge] = useState<StepUpChallenge | undefined>(undefined);
 	const confirmAccess = useRecentSignIn(challenge !== undefined);
 	const assignRole = useMutation({
-		...filedUnder(accessKey, setPersonMembershipMutation()),
+		...filedUnder(accessKey, membership.set),
 		// The server answers with no body, so the outcome names the member from the row it came from.
 		// A role for a member who left adds them back, so the outcome says that instead.
 		onMutate: (variables) => {
@@ -142,7 +135,7 @@ export function useMemberActions({
 	});
 
 	const remove = useMutation({
-		...filedUnder(accessKey, removePersonMembershipMutation()),
+		...filedUnder(accessKey, membership.remove),
 		onMutate: (variables) => ({
 			name: memberOnPage(accountIdOfMemberKey(variables.path.personKey))?.name ?? "the member",
 		}),
@@ -174,7 +167,7 @@ export function useMemberActions({
 	});
 
 	const followProvider = useMutation({
-		...resetPersonRoleMutation(),
+		...membership.resetRole,
 		onMutate: (variables) => ({
 			name: memberOnPage(accountIdOfMemberKey(variables.path.personKey))?.name ?? "the member",
 		}),

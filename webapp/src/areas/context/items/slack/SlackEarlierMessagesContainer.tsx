@@ -30,6 +30,6 @@ function SlackEarlierMessages({ workspaceSlug, itemId, cursor, children }: Earli
 	});
 }
 
-export function SlackEarlierMessagesProvider({ children }: { children: ReactNode }) {
+export function SlackEarlierMessagesContainer({ children }: { children: ReactNode }) {
 	return <EarlierMessages value={SlackEarlierMessages}>{children}</EarlierMessages>;
 }

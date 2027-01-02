@@ -5,18 +5,12 @@ import { queryLoadState, readRetry } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 
-import {
-	disconnectConnectionMutation,
-	getIntegrationCatalogOptions,
-	checkConnectionOptions,
-	listConnectionCollectionsQueryKey,
-	listConnectionsOptions,
-	replaceConnectionTokenMutation,
-} from "@/api/@tanstack/react-query.gen";
-import { createConnection, type Options } from "@/api/sdk.gen";
-import type { IntegrationCatalogEntry, CreateConnectionData } from "@/api/types.gen";
+import type { IntegrationCatalogEntry } from "@/api/types.gen";
 import type { OutlineConnectInput } from "@/areas/context/connections/admin/integrations/WorkspaceOutlineAccess";
-import { useConnectionCollections } from "@/areas/context/connections/hooks/use-connection-collections";
+import {
+	connectionCollectionsKey,
+	useConnectionCollections,
+} from "@/areas/context/connections/hooks/use-connection-collections";
 import { useConnectionSync } from "@/areas/context/connections/hooks/use-connection-sync";
 import type { DisconnectTarget } from "@/areas/context/connections/lib/disconnect-target";
 import {
@@ -25,6 +19,8 @@ import {
 } from "@/areas/context/connections/lib/live-connection";
 import { problemDetailOf, stepUpChallengeOf } from "@/lib/problem-detail";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+import { workspaceConnections, connectionCatalog, credentialStatus } from "./connection-cache";
+import { endConnection, replaceCredential, connectWithStatus } from "./connection-changes-cache";
 
 const API_KEY_STATUS_STALE_MS = 5 * 60_000;
 
@@ -57,7 +53,7 @@ export function useOutlineIntegration(
 ) {
 	const queryClient = useQueryClient();
 
-	const connectionsQueryOptions = listConnectionsOptions({ path: { workspaceSlug } });
+	const connectionsQueryOptions = workspaceConnections(workspaceSlug);
 	const connectionsQuery = useQuery({
 		...connectionsQueryOptions,
 		enabled: Boolean(workspaceSlug),
@@ -70,7 +66,7 @@ export function useOutlineIntegration(
 	);
 	const connections = retainedRead(connectionsQuery).data;
 	// The catalog says what an admin can do next with Outline; the sidebar reads the same key.
-	const catalogQueryOptions = getIntegrationCatalogOptions({ path: { workspaceSlug } });
+	const catalogQueryOptions = connectionCatalog(workspaceSlug);
 	const catalogQuery = useQuery({
 		...catalogQueryOptions,
 		enabled: Boolean(workspaceSlug),
@@ -97,8 +93,9 @@ export function useOutlineIntegration(
 	// A catalog that never answered leaves the page with nothing to offer. An older answer still stands.
 	const failedRead = catalogQuery.isError && !catalog ? catalogQuery : connectionsQuery;
 
-	const apiKeyStatusQueryOptions = checkConnectionOptions({
-		path: { workspaceSlug, connectionId: connectionId ?? -1 },
+	const apiKeyStatusQueryOptions = credentialStatus({
+		workspaceSlug,
+		connectionId: connectionId ?? -1,
 	});
 
 	const sync = useConnectionSync({
@@ -113,9 +110,7 @@ export function useOutlineIntegration(
 		// A run mirrors collections and is where a rejected token shows up, so both refresh with it.
 		invalidateAlso: () => {
 			void queryClient.invalidateQueries({
-				queryKey: listConnectionCollectionsQueryKey({
-					path: { workspaceSlug, connectionId: connectionId ?? -1 },
-				}),
+				queryKey: connectionCollectionsKey({ workspaceSlug, connectionId: connectionId ?? -1 }),
 			});
 			void queryClient.invalidateQueries({ queryKey: apiKeyStatusQueryOptions.queryKey });
 		},
@@ -147,12 +142,7 @@ export function useOutlineIntegration(
 
 	const connectFormRef = useRef<HTMLFormElement>(null);
 	const connect = useMutation({
-		// The status says whether the server made a connection or changed the key of one that it has.
-		mutationFn: async (options: Options<CreateConnectionData>) => {
-			const { data, response } = await createConnection({ ...options, throwOnError: true });
-			return { connection: data.connection, created: response.status === 201 };
-		},
-		gcTime: 0,
+		...connectWithStatus,
 		onSuccess: async ({ connection, created }) => {
 			// An ended connection that is active again is a new connection for the reader.
 			const known = connections?.find((row) => row.id === connection?.id);
@@ -179,7 +169,7 @@ export function useOutlineIntegration(
 	});
 
 	const disconnect = useMutation({
-		...disconnectConnectionMutation(),
+		...endConnection,
 		onSuccess: () => {
 			toast.success("Outline disconnected");
 		},
@@ -195,8 +185,7 @@ export function useOutlineIntegration(
 	});
 
 	const replaceToken = useMutation({
-		...replaceConnectionTokenMutation(),
-		gcTime: 0,
+		...replaceCredential,
 		onSuccess: async () => {
 			// A first read that is still open asks about the old key, and a refetch would join it.
 			await queryClient.cancelQueries({ queryKey: apiKeyStatusQueryOptions.queryKey });

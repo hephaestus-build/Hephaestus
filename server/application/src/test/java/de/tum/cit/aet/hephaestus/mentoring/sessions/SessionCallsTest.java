@@ -10,6 +10,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.ai.models.run.model.ModelRoute;
@@ -129,6 +130,14 @@ class SessionCallsTest {
         assertThatThrownBy(() -> work.invoke(
                         channel, "told", json.readTree("{\"told\":[{\"item\":\"x\",\"id\":\"m\",\"words\":\"\"}]}")))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void shouldRefuseABlankField() {
+        var body = json.createObjectNode().put("turn", UUID.randomUUID().toString());
+        assertThatThrownBy(() -> work.invoke(WORK, "ended", body.put("end", " ")))
+                .isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(reads);
     }
 
     @ParameterizedTest

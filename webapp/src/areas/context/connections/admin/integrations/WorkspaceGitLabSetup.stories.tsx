@@ -3,7 +3,7 @@ import { expect, fn, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
 import type { GitLabGroup, GitLabProject } from "@/api/types.gen";
-import { setup } from "@/integrations/gitlab/setup";
+import { setupForName } from "@/domain/integrations/setup";
 import { settledDrawerPanel } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
@@ -20,6 +20,10 @@ import { WorkspaceGitLabSetup } from "./WorkspaceGitLabSetup";
 
 type Steps = ComponentProps<typeof GitLabConnectSteps>;
 
+const setup = setupForName("GitLab");
+if (!setup.add) {
+	throw new Error("Missing group setup action");
+}
 const gitlab = levelTool("GITLAB", "acme/platform", setup.scope);
 const HEADING_ID = "gitlab-setup-step";
 const SERVER = "https://gitlab.com";

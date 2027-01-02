@@ -120,7 +120,9 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                 SELECT workspace_id, id, (SELECT id FROM integration_server_view WHERE type='GITHUB' AND server_url='https://github.com'), 30000 + workspace_id, 'other-' || workspace_id || '/app'
                 FROM connection WHERE workspace_id IN (SELECT id FROM workspace WHERE slug LIKE 'other-%')
                 """);
-        jdbc.execute("ANALYZE workspace, connection, github.connected_repository, gitlab.connected_project");
+        // Only the owner of a table can tell the planner its size. PostgreSQL ignores ANALYZE from another role.
+        PostgreSQLTestContainer.ownerJdbc()
+                .execute("ANALYZE workspace, connection, github.connected_repository, gitlab.connected_project");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM workspace", Long.class))
                 .isEqualTo(1000L);
         assertThat(measureReceipts(statements, 1000)).isEqualTo(small);

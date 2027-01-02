@@ -52,3 +52,9 @@ it.each([
 it("rejects an unknown connection name", () => {
 	expect(() => setupForName("Unknown")).toThrow("Missing setup for Unknown");
 });
+
+it("restores the file or folder that was selected before sign-in", () => {
+	const input = setupForName("Figma").scopeInput;
+	expect(input?.parse(input.format("file:abc123"))).toBe("file:abc123");
+	expect(input?.parse(input.format("folder:234"))).toBe("folder:234");
+});

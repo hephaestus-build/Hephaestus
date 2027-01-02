@@ -117,6 +117,18 @@ export const Off = meta.story({
 	},
 });
 
+/** The saved choice has a model, and the server still cannot answer. Nothing the member can change helps. */
+export const NotNow = meta.story({
+	args: { notice: { reason: "not-now" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { level: 2 })).toHaveTextContent(
+			"Hephaestus cannot answer right now",
+		);
+		await expect(canvas.queryByText(/model/u)).toBeNull();
+		await expect(canvas.queryByRole("link")).not.toBeInTheDocument();
+	},
+});
+
 export const Unavailable = meta.story({
 	args: { notice: { reason: "unavailable", choice: "CLOUD" } },
 	play: async ({ canvas }) => {

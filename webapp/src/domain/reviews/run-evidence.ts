@@ -64,9 +64,12 @@ export function readCoverage(value: string, run: string, target: string) {
 	}
 	return data.coverage;
 }
+
+const recordLabel = "Work details";
+
 export function sourceName(path: string) {
 	if (path === "item/record.json") {
-		return "Pull request details";
+		return recordLabel;
 	}
 	if (path === "item/description.md") {
 		return "Description";
@@ -74,7 +77,7 @@ export function sourceName(path: string) {
 	return path;
 }
 const sourceLabels = new Map([
-	["record", "Pull request details"],
+	["record", recordLabel],
 	["change", "Changed files"],
 	["issues", "Closing issues"],
 	["discussion", "Discussion"],

@@ -1,9 +1,14 @@
+import { lazy } from "react";
 import type { Setup } from "@/domain/integrations/setup";
 import { article } from "@/domain/items/work-nouns";
 import { tool } from "./tool";
 
 export const setup = {
 	source: tool,
+	scopeIcon: lazy(async () => {
+		const { OutlineCollectionIcon } = await import("./items/document/CollectionIcon");
+		return { default: OutlineCollectionIcon };
+	}),
 	sharedConversation:
 		"Hephaestus comments and answers in the collections of this connection. Everybody who can read the document can read that.",
 	reviewChange: "document",

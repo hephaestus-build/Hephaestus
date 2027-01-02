@@ -46,6 +46,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -315,12 +316,19 @@ public class ScmWorkItemIndex {
                 || event instanceof ScmDomainEvent.IssueReopened
                 || (event instanceof ScmDomainEvent.IssueUpdated updated
                         && updated.changedFields().contains("state"));
+        boolean wordsChanged = event instanceof ScmDomainEvent.IssueUpdated updated
+                && !Collections.disjoint(updated.changedFields(), Set.of("title", "body"));
         if (name == null && !stateChanged) return;
         var audience = audience(issue.repository().id(), event.context());
         if (name != null) publish(audience, issue.id(), ISSUES, name, event, actedAt(event), ScmEventChanges::of);
-        if (!stateChanged) return;
+        if (!stateChanged && !wordsChanged) return;
         for (var source : audience.imports()) {
             long workspace = source.workspaceId();
+            // The version of a pull request includes the issues that it closes.
+            for (var closer : queries.closingChanges(workspace, source.connectionId(), issue.id()))
+                if (stored.claimReaders(access.claim(closer.repositoryId()), workspace)
+                        .contains(source)) pending.complete(List.of(source), closer.id());
+            if (!stateChanged) continue;
             queries.parentIssue(workspace, source.connectionId(), issue.id()).ifPresent(parent -> {
                 var holder = access.claim(parent.repositoryId());
                 if (stored.claimReaders(holder, workspace).contains(source))

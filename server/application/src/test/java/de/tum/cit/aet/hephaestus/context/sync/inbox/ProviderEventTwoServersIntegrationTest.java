@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventReceiver.Recept
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.nio.charset.StandardCharsets;
@@ -354,8 +355,10 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
                     installation);
             monitors.saveAndFlush(connectedRepository(added, login + "/app", installation));
         }
-        fixtureRows.execute(
-                "ANALYZE provider_event, workspace, connection, github.connected_repository, gitlab.connected_project");
+        // Only the owner of a table can tell the planner its size. PostgreSQL ignores ANALYZE from another role.
+        PostgreSQLTestContainer.ownerJdbc()
+                .execute(
+                        "ANALYZE provider_event, workspace, connection, github.connected_repository, gitlab.connected_project");
 
         var starts = new AtomicInteger();
         var quiet = new ConcurrentHashMap<String, SlowHandler.Start>();

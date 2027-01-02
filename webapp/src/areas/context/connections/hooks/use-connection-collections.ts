@@ -7,8 +7,10 @@ import {
 	includeConnectionCollectionsMutation,
 	listAvailableConnectionCollectionsOptions,
 	listConnectionCollectionsOptions,
+	listConnectionCollectionsQueryKey,
 	updateConnectionCollectionMutation,
 } from "@/api/@tanstack/react-query.gen";
+import type { ListConnectionCollectionsData } from "@/api/types.gen";
 import { removalState } from "@/areas/context/connections/lib/removed-work";
 import { syncPollInterval } from "@/areas/context/connections/lib/sync-poll";
 import { useWorkspaceTools } from "@/domain/workspaces/workspace-tools";
@@ -17,6 +19,9 @@ import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+
+export const connectionCollectionsKey = (path: ListConnectionCollectionsData["path"]) =>
+	listConnectionCollectionsQueryKey({ path });
 
 interface Target {
 	workspaceSlug: string;

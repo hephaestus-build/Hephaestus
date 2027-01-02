@@ -723,8 +723,8 @@ class GitHubPlanningIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     .contains("Pair with team", "3.125", "2026-03-17", "Active", "Spring", "Design", "Server")
                     .contains("\"field_id\":\"F7\"", "\"membership_id\":\"M\"")
                     .doesNotContain("Milestone Active");
-            assertThat(stores.erase(new DataOwner.EraseRows(name, selected, scope)))
-                    .isEqualTo(new DataOwner.Done(6));
+            assertThat(Objects.requireNonNull(stores.steps().get(name)).erase(selected, scope))
+                    .isEqualTo(6);
         });
         OrganizationJobs.workspace(workspace).run(() -> {
             assertThat(choices()).isZero();
@@ -775,16 +775,16 @@ class GitHubPlanningIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     .contains("answer_chosen_at", "\"id\":\"D\"", "\"answer_id\":\"C\"")
                     .doesNotContain("First");
             String name = "github.discussion_comment";
-            var found = (DataOwner.Selected) stores.find(new DataOwner.Rows(name, scope));
-            assertThat(found.selection().rows()).hasSize(1);
-            assertThat(found.selection().rows().getFirst().columns()).containsEntry("id", "C");
-            var frozen = new DataOwner.Frozen(scope, Map.of(name, found.selection()));
+            var step = Objects.requireNonNull(stores.steps().get(name));
+            var selected = step.select(scope);
+            assertThat(selected.rows()).hasSize(1);
+            assertThat(selected.rows().getFirst().columns()).containsEntry("id", "C");
+            var frozen = new DataOwner.Frozen(scope, Map.of(name, selected));
             var comments = new OwnedStores(
                     operations,
                     Map.of(name, Objects.requireNonNull(stores.stores().get(name))));
             assertThat(comments.records(frozen).getFirst().value().toString()).contains("Answer");
-            assertThat(stores.erase(new DataOwner.EraseRows(name, found.selection(), scope)))
-                    .isEqualTo(new DataOwner.Done(1));
+            assertThat(step.erase(selected, scope)).isEqualTo(1);
         });
     }
 }

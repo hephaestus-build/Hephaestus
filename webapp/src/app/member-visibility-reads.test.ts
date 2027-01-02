@@ -1,23 +1,22 @@
 import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 
-import {
-	listGitHubTeamMembersQueryKey,
-	listWorkItemsQueryKey,
-} from "@/api/@tanstack/react-query.gen";
+import { githubTeamMembersKey } from "@/areas/context/items/github/github-people-cache";
+import { workList } from "@/areas/context/items/work-cache";
 
-import { resetWorkspaceReads } from "./invalidate-workspace-reads";
-import { MEMBER_VISIBILITY_READS } from "./member-visibility-reads";
+import { resetWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
+import { MEMBER_VISIBILITY_READS } from "@/runtime/tanstack-query/member-visibility-reads";
 
 describe("member visibility reads", () => {
 	it("drops the members of a team and the work of the submitted workspace and no other", async () => {
 		const queryClient = new QueryClient();
-		const acmeTeams = listGitHubTeamMembersQueryKey({ path: { workspaceSlug: "acme", id: "7" } });
-		const acmeWork = listWorkItemsQueryKey({
-			path: { workspaceSlug: "acme" },
-			query: { of: "activity", from: "2026-09-01", to: "2026-10-01" },
+		const acmeTeams = githubTeamMembersKey("acme", "7");
+		const { queryKey: acmeWork } = workList("acme", {
+			of: "activity",
+			from: "2026-09-01",
+			to: "2026-10-01",
 		});
-		const betaTeams = listGitHubTeamMembersQueryKey({ path: { workspaceSlug: "beta", id: "7" } });
+		const betaTeams = githubTeamMembersKey("beta", "7");
 		for (const key of [acmeTeams, acmeWork, betaTeams]) {
 			queryClient.setQueryData(key, ["Bob"]);
 		}

@@ -76,7 +76,7 @@ export function useFigmaFiles(
 			scope: checkedScope,
 			...check.data,
 			files: check.data.files ?? 0,
-			saving: include.isPending,
+			pending: include.isPending,
 			error:
 				include.isError && !stepUpChallengeOf(include.error)
 					? problemDetailOf(include.error)

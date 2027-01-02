@@ -7,7 +7,6 @@ import {
 } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useId, useState } from "react";
-import { getPersonOptions } from "@/api/@tanstack/react-query.gen";
 import type { Person } from "@/api/types.gen";
 import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
 import { ActivityVisibility } from "@/areas/context/people/ActivityVisibility";
@@ -24,6 +23,13 @@ import {
 	searchFor,
 	type StructureSearch,
 } from "@/areas/context/people/people-address";
+import {
+	exceptionRead,
+	type Narrowed,
+	narrowedTo,
+	PEOPLE_PAGE,
+	personDetails,
+} from "@/areas/context/people/people-cache";
 import { EXCEPTION_TEXT, STRIP_EXCEPTIONS } from "@/areas/context/people/people-exceptions";
 import {
 	PeopleDirectory,
@@ -71,16 +77,7 @@ import {
 	useQueriesReadRefusal,
 	useQueryReadRefusal,
 } from "@/runtime/tanstack-query/use-query-read-refusal";
-import {
-	connectedReads,
-	exceptionRead,
-	listRead,
-	type Narrowed,
-	narrowedTo,
-	PEOPLE_PAGE,
-	peopleReads,
-	readsOf,
-} from "./-people-read";
+import { connectedReads, listRead, peopleReads, readsOf } from "./-people-read";
 
 const MemberAccess = lazy(async () => import("./-MemberAccess"));
 const PersonAdministration = lazy(async () => import("./-PersonAdministration"));
@@ -255,7 +252,7 @@ function Directory({
 	const opened = [...keys];
 	const reads = useQueries({
 		queries: opened.map((personKey) => ({
-			...getPersonOptions({ path: { workspaceSlug, personKey } }),
+			...personDetails({ workspaceSlug, personKey }),
 			gcTime: 0,
 		})),
 	});

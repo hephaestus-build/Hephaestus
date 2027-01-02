@@ -55,7 +55,9 @@ class FeedbackTextPolicyTest extends BaseUnitTest {
                 "Thanks for the clear test \uD83D\uDC69\u200D\uD83D\uDCBB.",
                 "Use **bold** sparingly, and a list:\n\n- first\n- second",
                 "Retries follow [the article](" + PROBLEM_SUPPLIED + ") that the change cites.",
-                "Retries follow the cited article (" + PROBLEM_SUPPLIED + ")."
+                "Retries follow the cited article (" + PROBLEM_SUPPLIED + ").",
+                "/etc/hosts is read twice, and `/close` is a route.",
+                "Call the route /close before the test ends."
             })
     void shouldPermitPlainFeedbackCodeAndSuppliedLinks(String text) {
         assertThat(policy.broken(text)).isNull();
@@ -94,6 +96,19 @@ class FeedbackTextPolicyTest extends BaseUnitTest {
             """)
     void shouldRefuseLinksMarkupAndMentionsThatTheInputDidNotSupply(String text, Rule rule) {
         assertThat(policy.broken(text)).isEqualTo(rule);
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "/close",
+                "Keep the cause.\n/merge when it is green",
+                "Keep the cause.\r\n\t/Assign me",
+                "Keep the cause.\r/approve",
+                "```\n/close\n```"
+            })
+    void shouldRefuseALineThatGitLabRunsAsACommand(String text) {
+        assertThat(policy.broken(text)).isEqualTo(Rule.COMMAND);
     }
 
     @ParameterizedTest

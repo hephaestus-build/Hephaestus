@@ -6,9 +6,9 @@ import type { AvailableCollection, IncludedCollection } from "@/api/types.gen";
 import { expectSettledVisible } from "@/stories/overlay";
 import { themeColor } from "@/stories/theme-color";
 
-import { OUTLINE_COLLECTION_READERS } from "@/integrations/outline/connections/collection-entries";
 import { type Deferred, deferred } from "@/test/async";
 import { AddCollectionDialog } from "./AddCollectionDialog";
+import { OUTLINE_COLLECTION_READERS } from "./collection-entries";
 
 const meta = preview.meta({
 	component: AddCollectionDialog,

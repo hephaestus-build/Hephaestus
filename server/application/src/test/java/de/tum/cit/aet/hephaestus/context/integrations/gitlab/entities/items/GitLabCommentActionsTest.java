@@ -27,6 +27,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -76,7 +77,8 @@ class GitLabCommentActionsTest implements Requests.Transport, ActionsContract {
             return ResponseEntity.noContent().build();
         }
         if (reacting) {
-            String emoji = (String) call.getArgument(4, Map.class).get("name");
+            String emoji = (String)
+                    Objects.requireNonNull(call.getArgument(4, Map.class).get("name"));
             awards.add(new Award(21, emoji, new Author(5, true)));
             return ResponseEntity.ok(awards.getLast());
         }

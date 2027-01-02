@@ -2,22 +2,18 @@ import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tan
 import type { ComponentProps } from "react";
 import { toast } from "@/lib/toast";
 
-import {
-	createConnectionMutation,
-	disconnectConnectionMutation,
-	getIntegrationCatalogOptions,
-	getWorkspaceSetupQueryKey,
-	listConnectionProjectsQueryKey,
-	listConnectionRepositoriesQueryKey,
-	readOptions,
-	replaceConnectionTokenMutation,
-} from "@/api/@tanstack/react-query.gen";
 import type { IntegrationCatalogEntry, Workspace } from "@/api/types.gen";
 import type { WorkspaceConnectionDisconnectProps } from "@/areas/context/connections/admin/integrations/WorkspaceConnectionDisconnect";
-import type { WorkspaceGitHubReconnect } from "@/areas/context/connections/admin/integrations/WorkspaceGitHubReconnect";
 import type { WorkspaceRepositoryTokenSettings } from "@/areas/context/connections/admin/integrations/WorkspaceRepositoryTokenSettings";
-import { useConnectionProjects } from "@/areas/context/connections/hooks/use-connection-projects";
-import { useConnectionRepositories } from "@/areas/context/connections/hooks/use-connection-repositories";
+import {
+	connectionProjectsKey,
+	useConnectionProjects,
+} from "@/areas/context/connections/hooks/use-connection-projects";
+import {
+	connectionRepositoriesKey,
+	useConnectionRepositories,
+	useGitHubReconnect,
+} from "@/areas/context/connections/hooks/use-connection-repositories";
 import {
 	type ConnectionSyncOptions,
 	useConnectionSync,
@@ -35,6 +31,14 @@ import {
 } from "@/areas/context/connections/lib/settings";
 import { problemIsRetryable, problemDetailOf } from "@/lib/problem-detail";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+import { connectionCatalog, connectionDetail } from "./connection-cache";
+import {
+	endConnection,
+	connectWithCredential,
+	replaceCredential,
+} from "./connection-changes-cache";
+import { refreshAfterSync } from "./refresh-after-sync";
+import { workspaceSetup } from "./setup-cache";
 
 /** Whether a failed refresh can be retried, so the data this key last read still stands beside it. */
 function refreshRetryable(query: { isRefetchError: boolean; error: unknown }) {
@@ -49,9 +53,7 @@ function useScmCredentialMetadata(
 	workspaceSlug: string,
 	entry: IntegrationCatalogEntry | undefined,
 ) {
-	const connectionQueryOptions = readOptions({
-		path: { workspaceSlug, id: entry?.connectionId ?? -1 },
-	});
+	const connectionQueryOptions = connectionDetail({ workspaceSlug, id: entry?.connectionId ?? -1 });
 	const readsGitLabDetail =
 		scmSettings(entry?.kind)?.checksExpiry === true && liveConnectionId(entry) !== undefined;
 	const connectionQuery = useQuery({
@@ -108,7 +110,7 @@ export function useRepositoryConnection(
 	const workspaceData =
 		!workspaceQuery.isError || refreshRetryable(workspaceQuery) ? workspaceQuery.data : undefined;
 
-	const catalogQueryOptions = getIntegrationCatalogOptions({ path: { workspaceSlug } });
+	const catalogQueryOptions = connectionCatalog(workspaceSlug);
 	const catalogQuery = useQuery(catalogQueryOptions);
 	useQueryReadRefusal(catalogQueryOptions.queryKey, catalogQuery.isError, catalogQuery.error);
 	// A refused lookup withdraws the connection it last read at once, before its entry is evicted, so
@@ -121,7 +123,8 @@ export function useRepositoryConnection(
 		(row) => row.connectionId !== undefined && scmSettings(row.kind) !== undefined,
 	);
 	const entry = workspaceData && selected;
-	const kind = scmSettings(entry?.kind)?.kind;
+	const scm = scmSettings(entry?.kind);
+	const kind = scm?.kind;
 	const scope = connectionScope(entry);
 
 	const isManagedAtProvider = entry?.managedAtProvider === true;
@@ -138,7 +141,7 @@ export function useRepositoryConnection(
 	const metadata = useScmCredentialMetadata(workspaceSlug, entry);
 
 	const sync = useConnectionSync({
-		onSyncEnded: workspace.refresh,
+		onSyncEnded: refreshAfterSync(queryClient, workspaceSlug, workspace.refresh),
 		workspaceSlug,
 		connectionId,
 		isConnectionActive,
@@ -150,12 +153,13 @@ export function useRepositoryConnection(
 	});
 
 	// Whether the setup summary still has an open step follows the connection and its repositories.
-	const setupQueryKey = getWorkspaceSetupQueryKey({ path: { workspaceSlug } });
+	const setupQueryKey = workspaceSetup(workspaceSlug).queryKey;
 
 	const gitHubRepositories = useConnectionRepositories({
 		workspaceSlug,
 		connectionId,
-		active: kind === "GITHUB" && isConnectionActive,
+		kind,
+		active: isConnectionActive,
 		syncing: sync.hasActiveJob,
 		onChanged: () => {
 			void queryClient.invalidateQueries({ queryKey: setupQueryKey });
@@ -166,7 +170,8 @@ export function useRepositoryConnection(
 	const gitLabProjects = useConnectionProjects({
 		workspaceSlug,
 		connectionId,
-		active: kind === "GITLAB" && isConnectionActive,
+		kind,
+		active: isConnectionActive,
 		syncing: sync.hasActiveJob,
 		onChanged: () => {
 			void queryClient.invalidateQueries({ queryKey: setupQueryKey });
@@ -177,8 +182,8 @@ export function useRepositoryConnection(
 	// A new token or connection can read other repositories or projects.
 	const invalidateRepositorySet = () => {
 		const path = { workspaceSlug, connectionId: connectionId ?? -1 };
-		void queryClient.invalidateQueries({ queryKey: listConnectionProjectsQueryKey({ path }) });
-		void queryClient.invalidateQueries({ queryKey: listConnectionRepositoriesQueryKey({ path }) });
+		void queryClient.invalidateQueries({ queryKey: connectionProjectsKey(path) });
+		void queryClient.invalidateQueries({ queryKey: connectionRepositoriesKey(path) });
 		void queryClient.invalidateQueries({ queryKey: setupQueryKey });
 		sync.invalidateSyncActivity();
 	};
@@ -198,8 +203,7 @@ export function useRepositoryConnection(
 		]);
 
 	const replaceToken = useMutation({
-		...replaceConnectionTokenMutation(),
-		gcTime: 0,
+		...replaceCredential,
 		onSuccess: async () => {
 			// A first read that is still open can answer about the old token, and a refetch would join it.
 			await Promise.all([
@@ -212,8 +216,7 @@ export function useRepositoryConnection(
 		},
 	});
 	const reconnectWithToken = useMutation({
-		...createConnectionMutation(),
-		gcTime: 0,
+		...connectWithCredential,
 		onSuccess: async () => {
 			await invalidateConnection();
 			invalidateRepositorySet();
@@ -256,12 +259,13 @@ export function useRepositoryConnection(
 		scope,
 		reviewSetup:
 			workspaceData &&
+			scm &&
 			connectionId !== undefined &&
 			(gitHubRepositories.enabled || gitLabProjects.enabled)
 				? ({
 						workspaceSlug,
 						connectionId,
-						source: gitHubRepositories.enabled ? "GitHub" : "GitLab",
+						source: scm.name,
 						reviewsEnabled: workspaceData.practicesEnabled,
 						reading: reviewReading(
 							gitHubRepositories.enabled ? gitHubRepositories : gitLabProjects,
@@ -283,10 +287,6 @@ export function useRepositoryConnection(
 		gitHubRepositories: gitHubRepositories.enabled ? gitHubRepositories : undefined,
 		disconnectProps,
 		gitHubReconnectProps: useGitHubReconnect(workspaceSlug, entry),
-		connectionStored:
-			catalogQuery.isSuccess && catalogQuery.isFetchedAfterMount
-				? selected?.kind === "GITHUB" && selected.connectionState === "ACTIVE"
-				: undefined,
 		syncStatusHeaderProps: sync.syncStatusHeaderProps,
 		jobHistoryProps: sync.jobHistoryProps,
 		tokenWrite: { error: tokenWrite.error, reset: tokenWrite.reset },
@@ -308,7 +308,7 @@ function useScmDisconnect(
 ): Omit<WorkspaceConnectionDisconnectProps, "focusAfterId"> | undefined {
 	const label = entry?.displayName ?? "connection";
 	const disconnect = useMutation({
-		...disconnectConnectionMutation(),
+		...endConnection,
 		onSuccess: () => {
 			toast.success(`${label} disconnected`);
 		},
@@ -332,41 +332,5 @@ function useScmDisconnect(
 			disconnect.mutate({ path: { workspaceSlug, id }, headers: { "If-Match": etag } });
 		},
 		pending: disconnect.isPending,
-	};
-}
-
-/** The way back to a disconnected app installation. A token connection returns through the token form. */
-function useGitHubReconnect(
-	workspaceSlug: string,
-
-	entry: IntegrationCatalogEntry | undefined,
-): ComponentProps<typeof WorkspaceGitHubReconnect> | undefined {
-	const install = useMutation({
-		...createConnectionMutation(),
-		onSuccess: (result) => {
-			if (result.nextAction?.type !== "REDIRECT") {
-				throw new Error("The answer to connecting GitHub has no page to open.");
-			}
-			window.location.assign(result.nextAction.url);
-		},
-		onError: (e) => {
-			toast.error("Couldn’t reconnect GitHub", { description: problemDetailOf(e) });
-		},
-	});
-	if (
-		entry?.kind !== "GITHUB" ||
-		!entry.managedAtProvider ||
-		entry.connectionState !== "DISCONNECTED" ||
-		entry.noActionReason === "ERASING"
-	) {
-		return undefined;
-	}
-	return {
-		reference: entry.reference,
-		onReconnect:
-			entry.nextAction === "RECONNECT"
-				? () => install.mutate({ path: { workspaceSlug }, body: { kind: "GITHUB" } })
-				: undefined,
-		pending: install.isPending,
 	};
 }

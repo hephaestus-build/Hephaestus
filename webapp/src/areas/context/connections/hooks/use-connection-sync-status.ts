@@ -2,43 +2,24 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useRef } from "react";
 import { syncPollInterval } from "@/areas/context/connections/lib/sync-poll";
 
-import {
-	listConnectionProjectsQueryKey,
-	getConnectionSyncStatusOptions,
-	getIntegrationCatalogQueryKey,
-	checkConnectionQueryKey,
-	listConnectionSyncJobsQueryKey,
-	listFailedEventsQueryKey,
-	listAvailableConnectionChannelsQueryKey,
-	listConnectionChannelsQueryKey,
-	listConnectionCollectionsQueryKey,
-	listConnectionOptOutsQueryKey,
-	listConnectionRepositoriesQueryKey,
-	listConnectionsQueryKey,
-} from "@/api/@tanstack/react-query.gen";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+import { syncStatusRead } from "./sync-cache";
 
-/** The reads that the result of a sync can change, by the id of their generated operation. */
-function readsOfSyncResult(workspaceSlug: string): ReadonlySet<string> {
-	const path = { workspaceSlug };
-	const connectionPath = { workspaceSlug, connectionId: 0 };
-	return new Set(
-		[
-			getIntegrationCatalogQueryKey({ path }),
-			listConnectionsQueryKey({ path }),
-			listFailedEventsQueryKey({ path }),
-			listConnectionCollectionsQueryKey({ path: connectionPath }),
-			listConnectionRepositoriesQueryKey({ path: connectionPath }),
-			checkConnectionQueryKey({ path: connectionPath }),
-			listConnectionChannelsQueryKey({ path: connectionPath }),
-			listAvailableConnectionChannelsQueryKey({ path: connectionPath }),
-			listConnectionOptOutsQueryKey({ path: connectionPath }),
-			listConnectionSyncJobsQueryKey({ path: connectionPath }),
-		].map(([key]) => key._id),
-	);
-}
+/** What can change at the end of a sync, across all pages of the workspace. */
+const SYNC_READS: ReadonlySet<string> = new Set([
+	"getIntegrationCatalog",
+	"listConnections",
+	"listFailedEvents",
+	"listConnectionCollections",
+	"listConnectionRepositories",
+	"checkConnection",
+	"listConnectionChannels",
+	"listAvailableConnectionChannels",
+	"listConnectionOptOuts",
+	"listConnectionSyncJobs",
+]);
 
 /**
  * The overview and the detail page share one read, including what happens when access changes and
@@ -51,9 +32,7 @@ export function useConnectionSyncStatus(
 ) {
 	const reportSyncEnded = useEffectEvent(onSyncEnded);
 	const queryClient = useQueryClient();
-	const options = getConnectionSyncStatusOptions({
-		path: { workspaceSlug, connectionId: connectionId ?? -1 },
-	});
+	const options = syncStatusRead({ workspaceSlug, connectionId: connectionId ?? -1 });
 	const statusQuery = useQuery({
 		...options,
 		enabled: connectionId != null,
@@ -80,12 +59,7 @@ export function useConnectionSyncStatus(
 			lastJobId !== undefined &&
 			before.lastJobId !== lastJobId
 		) {
-			void invalidateWorkspaceReads(queryClient, workspaceSlug, readsOfSyncResult(workspaceSlug));
-			void queryClient.invalidateQueries({
-				queryKey: listConnectionProjectsQueryKey({
-					path: { workspaceSlug, connectionId: statusConnectionId },
-				}),
-			});
+			void invalidateWorkspaceReads(queryClient, workspaceSlug, SYNC_READS);
 			void reportSyncEnded(statusConnectionId);
 		}
 	}, [queryClient, workspaceSlug, statusConnectionId, lastJobId]);

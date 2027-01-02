@@ -8,8 +8,8 @@ import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { queryLoadState } from "@/lib/panel-state";
 import { MEMBER_VISIBILITY_READS } from "@/runtime/tanstack-query/member-visibility-reads";
 
-import { listGitHubTeamsOptions } from "@/api/@tanstack/react-query.gen";
 import { useWorkspaceAccess, workspaceAdminState } from "@/app/access/use-workspace-access";
+import { githubTeams } from "@/areas/context/items/github/github-people-cache";
 import { pageParam, useSearchState } from "@/lib/search-params";
 import { hasText } from "@/lib/text";
 import { workspaceMemberRows } from "@/modules/organizations/membership/workspace-members";
@@ -55,10 +55,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/mem
 		}
 		const view = viewOf(context.membersSearch);
 		prefetchPageRead(context.queryClient, membersRead(params.workspaceSlug, view));
-		prefetchPageRead(
-			context.queryClient,
-			listGitHubTeamsOptions({ path: { workspaceSlug: params.workspaceSlug } }),
-		);
+		prefetchPageRead(context.queryClient, githubTeams(params.workspaceSlug));
 	},
 	component: AdminMembersContainer,
 });
@@ -119,9 +116,7 @@ function AdminMembersContainer() {
 	});
 	useQueryReadRefusal(membersQueryOptions.queryKey, membersQuery.isError, membersQuery.error);
 	const members = workspaceMemberRows(membersQuery.data?.content ?? []);
-	const teamsQueryOptions = listGitHubTeamsOptions({
-		path: { workspaceSlug: workspaceSlug ?? "" },
-	});
+	const teamsQueryOptions = githubTeams(workspaceSlug ?? "");
 	const teamsQuery = useQuery({
 		...teamsQueryOptions,
 		enabled: Boolean(workspaceSlug) && (teamsQueryOptions.enabled ?? true),

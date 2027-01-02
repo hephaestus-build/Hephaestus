@@ -7,9 +7,9 @@ import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { modelBindings } from "@/modules/ai/models/assignments/use-model-bindings";
 import { exampleWireReference } from "@/stories/integrations/test-data";
 
-import { listPeopleInfiniteQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { ConnectionProgress, Workspace, WorkspaceListItem } from "@/api/types.gen";
 import { SETUP_SYNC_POLL_MS } from "@/areas/context/connections/hooks/use-source-setup";
+import { hiddenPeopleOptions } from "@/areas/context/people/people-cache";
 import type { Wire } from "@/lib/dates";
 import { toast } from "@/lib/toast";
 import { currentUser } from "@/mocks/fixtures/auth";
@@ -83,10 +83,7 @@ function renderSettingsRoute(
 }
 
 const ACME = { path: { workspaceSlug: "acme" } };
-const hiddenPeopleKey = listPeopleInfiniteQueryKey({
-	...ACME,
-	query: { hidden: true, member: false, size: 50 },
-});
+const { queryKey: hiddenPeopleKey } = hiddenPeopleOptions(ACME.path.workspaceSlug);
 
 type ReadAnswer<TBody> = { status: 200; body: TBody } | { status: 403 | 503 };
 

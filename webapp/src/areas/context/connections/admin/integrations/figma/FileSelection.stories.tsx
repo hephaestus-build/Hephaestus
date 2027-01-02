@@ -78,7 +78,7 @@ export const NoFiles = meta.story({
 	},
 });
 export const Saving = meta.story({
-	args: { check: { ...checked, saving: true } },
+	args: { check: { ...checked, pending: true } },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.type(canvas.getByRole("textbox"), url);
 	},

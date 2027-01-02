@@ -8,9 +8,14 @@ import {
 	listAvailableConnectionChannelsOptions,
 	listConnectionChannelConsentEventsOptions,
 	listConnectionChannelsOptions,
+	listConnectionChannelsQueryKey,
 	updateConnectionChannelMutation,
 } from "@/api/@tanstack/react-query.gen";
-import type { ConnectionChannel, ConnectionChannelConsentTarget } from "@/api/types.gen";
+import type {
+	ConnectionChannel,
+	ConnectionChannelConsentTarget,
+	ListConnectionChannelsData,
+} from "@/api/types.gen";
 import { useSlackReadersNotice } from "@/areas/context/connections/hooks/use-slack-readers-notice";
 import { removalState } from "@/areas/context/connections/lib/removed-work";
 import { syncPollInterval } from "@/areas/context/connections/lib/sync-poll";
@@ -20,6 +25,9 @@ import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+
+export const connectionChannelsKey = (path: ListConnectionChannelsData["path"]) =>
+	listConnectionChannelsQueryKey({ path });
 
 interface Target {
 	workspaceSlug: string;

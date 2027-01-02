@@ -598,6 +598,24 @@ class SlackMessageServiceTest extends BaseUnitTest {
         }
     }
 
+    /** An admin who sees half of the channels cannot know that the others exist. */
+    @Test
+    void shouldFailInsteadOfListingOnlyTheChannelsOfTheFirstPage() throws Exception {
+        try (MockWebServer slackApi = new MockWebServer()) {
+            slackApi.start();
+            slackApi.enqueue(json("{\"ok\":true,\"channels\":[{\"id\":\"C1\",\"name\":\"one\"}],"
+                    + "\"response_metadata\":{\"next_cursor\":\"c2\"}}"));
+            slackApi.enqueue(new MockResponse.Builder().code(503).build());
+            try (LocalSlackMessages local = localService(slackApi)) {
+                assertThatThrownBy(() -> local.listConversations(42L))
+                        .isInstanceOfSatisfying(
+                                SlackSendException.class,
+                                failed -> assertThat(failed.slackError()).isEqualTo("transport_failure"));
+            }
+            assertThat(slackApi.getRequestCount()).isEqualTo(2);
+        }
+    }
+
     /** Messages whose calls go to {@code slackApi} under the workspace's connection. The test closes them. */
     private LocalSlackMessages localService(MockWebServer slackApi) {
         return localService(localConfig(slackApi));

@@ -5,7 +5,7 @@ import type { WorkspaceListItem } from "@/api/types.gen";
 import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
 import { workLink } from "@/app/work/work-link";
 import { WORK_ITEM_ID } from "@/areas/context/items/items/work-item-id";
-import { SlackEarlierMessagesProvider } from "@/areas/context/items/slack/SlackEarlierMessagesContainer";
+import { SlackEarlierMessagesContainer } from "@/areas/context/items/slack/SlackEarlierMessagesContainer";
 import { OwnEvidenceReader } from "@/areas/reviews/runs/use-evidence";
 import { EvidenceReaderContext } from "@/domain/evidence/readers";
 import { workOptions, WorkOptionsContext } from "@/domain/items/work-options";
@@ -27,7 +27,7 @@ import { EmergencyVisitContainer } from "./-EmergencyVisitContainer";
 import { OutlineComparisonProvider } from "./-OutlineComparison";
 import { reviewDetail, WorkItem } from "./-workspace-details";
 
-import { listToolsOptions } from "@/api/@tanstack/react-query.gen";
+import { workspaceToolsOptions } from "@/areas/context/items/work-cache";
 import {
 	workspaceDetailsOptions,
 	workspaceListOptions,
@@ -167,7 +167,7 @@ function WorkspaceLayout() {
 	const member =
 		workspace !== undefined && reader !== undefined && role !== undefined && error === undefined;
 	const tools = useQuery({
-		...listToolsOptions({ path: { workspaceSlug } }),
+		...workspaceToolsOptions(workspaceSlug),
 		queryKeyHashFn: (key) => hashKey([key, reader, role]),
 		enabled: member,
 		gcTime: 0,
@@ -197,7 +197,7 @@ function WorkspaceLayout() {
 								value={member ? (href, label) => workLink(workspaceSlug, href, label) : undefined}
 							>
 								<OutlineComparisonProvider>
-									<SlackEarlierMessagesProvider>
+									<SlackEarlierMessagesContainer>
 										<DetailBoundary
 											workspaceSlug={workspaceSlug}
 											resolve={(address) => {
@@ -238,7 +238,7 @@ function WorkspaceLayout() {
 											)}
 											<Outlet />
 										</DetailBoundary>
-									</SlackEarlierMessagesProvider>
+									</SlackEarlierMessagesContainer>
 								</OutlineComparisonProvider>
 							</MarkdownWorkLink>
 						</WorkWorkspace>

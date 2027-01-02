@@ -11,7 +11,13 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { scopeText, selectionScope } from "@/integrations/figma/selection";
+import { setupForName } from "@/domain/integrations/setup";
+
+const { scopeInput } = setupForName("Figma");
+if (!scopeInput) {
+	throw new Error("Missing file selection settings");
+}
+const { parse: selectionScope, format: scopeText } = scopeInput;
 
 export type SelectionCheck =
 	| { status: "idle" }
@@ -22,7 +28,7 @@ export type SelectionCheck =
 			scope: string;
 			name: string;
 			files: number;
-			saving?: boolean;
+			pending?: boolean;
 			error?: string;
 	  };
 
@@ -45,7 +51,7 @@ export function FileSelection({ initial, check, onCheck, onChange, onInclude }: 
 	const [submitted, setSubmitted] = useState(false);
 	const invalid = submitted && scope === undefined;
 	const result = check.status === "checked" && check.scope === scope ? check : undefined;
-	const pending = check.status === "checking" || result?.saving === true;
+	const pending = check.status === "checking" || result?.pending === true;
 	return (
 		<form
 			onSubmit={(event) => {
@@ -108,7 +114,7 @@ export function FileSelection({ initial, check, onCheck, onChange, onInclude }: 
 										aria-label="File access"
 										value={audience}
 										onValueChange={setAudience}
-										disabled={result.saving}
+										disabled={result.pending}
 									>
 										<Field orientation="horizontal">
 											<RadioGroupItem id={`${id}-workspace`} value="workspace" />
@@ -139,7 +145,7 @@ export function FileSelection({ initial, check, onCheck, onChange, onInclude }: 
 								<Button
 									type="button"
 									className="self-start"
-									pending={result.saving}
+									pending={result.pending}
 									onClick={() => onInclude(result.scope, audience === "workspace")}
 								>
 									{result.scope.startsWith("file:") ? "Include file" : "Include folder"}

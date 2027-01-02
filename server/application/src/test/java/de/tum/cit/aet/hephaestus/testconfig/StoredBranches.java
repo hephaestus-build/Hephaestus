@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryMana
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
 import java.util.Objects;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.errors.GitAPIException;
@@ -61,8 +60,9 @@ public class StoredBranches {
                     changed_files)
                 VALUES (?, ?, 'Retry the export', now() - interval '1 day', now() - interval '1 day', 1, 0, 1) RETURNING id
                 """, Long.class, repository, head));
-        for (var role : List.of("AUTHOR", "COMMITTER"))
-            new GitActorRows(jdbc).add(commit, role, author, writer.getName(), writer.getEmailAddress());
+        var actors = new GitActorRows(jdbc);
+        long actor = actors.add(commit, "AUTHOR", author, writer.getName(), writer.getEmailAddress());
+        actors.act(actor, commit, "COMMITTER");
         return new Branch(base, head);
     }
 }

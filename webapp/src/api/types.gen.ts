@@ -1641,7 +1641,7 @@ export type ConnectionDetail = {
 	 */
 	noActionReason?: IntegrationNoActionReason;
 	/**
-	 * Since when an admin holds the connection. Hephaestus then reads, reviews and writes nothing through it; absent while it is not paused
+	 * Since when an admin holds the connection. Hephaestus then reads and reviews nothing and posts nothing new through it, but can take back its own comments and reactions; absent while it is not paused
 	 */
 	pause?: ConnectionPause;
 	/**
@@ -9479,8 +9479,6 @@ export type ProblemDetail = {
 	largestFiles?: Array<PracticeFileSize>;
 	limitBytes?: number;
 	maxAgeSeconds?: number;
-	minPeople?: number;
-	people?: number;
 	practiceSlug?: string;
 	/**
 	 * Why a practice folder cannot become a practice: each problem with its file and, where known, its line and column

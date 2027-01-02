@@ -354,6 +354,12 @@ class SlackDiscussionTest extends BaseUnitTest {
             assertThat(entry.writers()).containsExactly(new PersonIdentity(3, "U1", "T1"));
             assertThat(entry.path()).isEqualTo("item/messages/" + REPLY + ".txt");
         });
+        // Evidence is the whole thread or nothing, so a thread that is too long gives none.
+        when(messages.fitsEvidenceWindow(7, "T1", "C1", ROOT)).thenReturn(false);
+        assertThat(discussion.open(access, pinned)).isEmpty();
+        assertThat(discussion.read(access, pinned)).isEmpty();
+        when(messages.fitsEvidenceWindow(7, "T1", "C1", ROOT)).thenReturn(true);
+        assertThat(discussion.open(access, pinned)).isPresent();
         reply.put("text", "changed");
         assertThat(discussion.read(access, pinned)).isEmpty();
     }

@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { updatePersonAccountMutation, updatePersonMutation } from "@/api/@tanstack/react-query.gen";
 import { ActivityVisibility } from "@/areas/context/people/ActivityVisibility";
 import type { DirectoryEntry } from "@/areas/context/people/directory";
+import { membership } from "@/areas/context/people/membership-cache";
 import { PersonAccounts } from "@/areas/context/people/PersonAccounts";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
@@ -39,7 +39,7 @@ export default function PersonAdministration({
 	const loginOf = (accountKey: string) =>
 		person.accounts.find((account) => account.key === accountKey)?.login ?? person.name;
 	const automation = useMutation({
-		...updatePersonAccountMutation(),
+		...membership.updateAccount,
 		onSuccess: async (_data, { path, body }) => {
 			const login = loginOf(path.accountKey);
 			toast.success(
@@ -56,7 +56,7 @@ export default function PersonAdministration({
 			),
 	});
 	const visibility = useMutation({
-		...updatePersonMutation(),
+		...membership.updatePerson,
 		onSuccess: async (_data, { path, body }) => {
 			toast.success(
 				body.hidden

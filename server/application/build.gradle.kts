@@ -960,10 +960,7 @@ tasks.jacocoTestCoverageVerification {
         }
         rule {
             element = "PACKAGE"
-            includes =
-                listOf(
-                    "de.tum.cit.aet.hephaestus.context.integrations.slack.sync.webhook",
-                )
+            includes = listOf("de.tum.cit.aet.hephaestus.context.integrations.slack.sync.webhook")
             limit {
                 counter = "BRANCH"
                 value = "COVEREDRATIO"

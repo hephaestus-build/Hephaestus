@@ -9205,16 +9205,6 @@ export const zProblemDetail = z.object({
 	largestFiles: z.array(zPracticeFileSize).optional(),
 	limitBytes: z.int().optional(),
 	maxAgeSeconds: z.int().optional(),
-	minPeople: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
-	people: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
 	practiceSlug: z.string().optional(),
 	problems: z.array(zPracticeFileProblem).optional(),
 	reason: z.string().optional(),

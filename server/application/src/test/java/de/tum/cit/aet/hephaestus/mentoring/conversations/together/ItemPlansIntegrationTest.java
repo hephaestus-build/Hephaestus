@@ -838,6 +838,24 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
+    void shouldNameWhatTheMentorToldBeforeAndMustCorrect() {
+        review("review-1", "A", open(P1, maya), open(P2, maya));
+        String personal = Sessions.personal(ws, maya);
+        EntryKey told = key(P1, maya, Place.PRIVATE);
+        plans.take(ws, item, personal, "turn-1", List.of(told), false);
+        plans.spoken(ws, item, personal, "turn-1", "An answer.", UUID.randomUUID());
+        plans.checkChanged(ws, item, "look-1", P1, Look.WITHDRAWN);
+
+        // The same request again gets the same answer.
+        var both = List.of(told, key(P2, maya, Place.PRIVATE));
+        for (int request = 0; request < 2; request++) {
+            assertThat(plans.take(ws, item, personal, "turn-2", both, false))
+                    .extracting("value")
+                    .isEqualTo(new ItemPlans.Taken(List.of(told)));
+        }
+    }
+
+    @Test
     void shouldFreeAPrivateEntryWhoseAnswerNeverCame() {
         review("review-1", "A", open(P1, maya));
         String personal = Sessions.personal(ws, maya);

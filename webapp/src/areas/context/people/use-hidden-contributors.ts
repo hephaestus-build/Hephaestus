@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 
-import { listPeopleInfiniteOptions, updatePersonMutation } from "@/api/@tanstack/react-query.gen";
+import { membership } from "@/areas/context/people/membership-cache";
+import { hiddenPeopleOptions } from "@/areas/context/people/people-cache";
 import type { WorkspaceHiddenPeopleState } from "@/areas/context/people/WorkspaceHiddenPeopleSettings";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
@@ -15,8 +16,7 @@ export function useHiddenContributors(workspaceSlug: string | undefined) {
 	const queryClient = useQueryClient();
 	const path = { workspaceSlug: workspaceSlug ?? "" };
 	const options = {
-		// A hidden member is shown again under Members, so only people with no membership come here.
-		...listPeopleInfiniteOptions({ path, query: { hidden: true, member: false, size: 50 } }),
+		...hiddenPeopleOptions(path.workspaceSlug),
 		initialPageParam: { path, query: { cursor: undefined } },
 		getNextPageParam: nextCursorOf,
 	};
@@ -30,7 +30,7 @@ export function useHiddenContributors(workspaceSlug: string | undefined) {
 		toast.success("Shown in activity again", { description: `In workspace ${submitted}.` });
 	};
 	const showAgain = useMutation({
-		...updatePersonMutation(),
+		...membership.updatePerson,
 		onSuccess: (_data, { path: { workspaceSlug: submitted } }) => shownAgain(submitted),
 		onError: (error, { path: { workspaceSlug: submitted } }) => {
 			// Somebody who is in no list once they are shown answers 404: another admin was first.

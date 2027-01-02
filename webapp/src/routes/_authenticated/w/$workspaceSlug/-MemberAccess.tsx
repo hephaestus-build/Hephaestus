@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { getPersonOptions } from "@/api/@tanstack/react-query.gen";
+import { personDetails } from "@/areas/context/people/people-cache";
 import { accountName } from "@/domain/people/account-name";
 import { queryLoadState } from "@/lib/panel-state";
 import {
@@ -25,7 +25,7 @@ export default function MemberAccess({
 	hasRoster?: boolean;
 }) {
 	const personKey = memberKey(accountId);
-	const options = getPersonOptions({ path: { workspaceSlug, personKey } });
+	const options = personDetails({ workspaceSlug, personKey });
 	const query = useQuery({ ...options, gcTime: 0, staleTime: 0 });
 	useQueryReadRefusal(options.queryKey, query.isError, query.error);
 	const { member, membership, key } = query.isSuccess ? query.data : {};

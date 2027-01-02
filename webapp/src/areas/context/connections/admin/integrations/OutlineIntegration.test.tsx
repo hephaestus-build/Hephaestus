@@ -6,11 +6,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "@/lib/toast";
 import { exampleReference } from "@/stories/integrations/test-data";
 
-import {
-	checkConnectionQueryKey,
-	listConnectionCollectionsQueryKey,
-} from "@/api/@tanstack/react-query.gen";
 import type { ConnectionCollection, IntegrationCatalogEntry, Tool } from "@/api/types.gen";
+import { credentialStatus } from "@/areas/context/connections/hooks/connection-cache";
+import { connectionCollectionsKey } from "@/areas/context/connections/hooks/use-connection-collections";
 import { useOutlineIntegration } from "@/areas/context/connections/hooks/use-outline-integration";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -675,9 +673,7 @@ describe("Outline integration — token lifecycle", () => {
 		await waitFor(() =>
 			expect(
 				queryClient.getQueryData(
-					checkConnectionQueryKey({
-						path: { workspaceSlug: "demo", connectionId: 7 },
-					}),
+					credentialStatus({ workspaceSlug: "demo", connectionId: 7 }).queryKey,
 				),
 			).toMatchObject({ accepted: false }),
 		);
@@ -892,9 +888,7 @@ function serveCollections(rows: (typeof engineering)[], removalAnswers: Deferred
 async function rereadCollections(queryClient: QueryClient) {
 	await act(async () => {
 		await queryClient.invalidateQueries({
-			queryKey: listConnectionCollectionsQueryKey({
-				path: { workspaceSlug: "demo", connectionId: 7 },
-			}),
+			queryKey: connectionCollectionsKey({ workspaceSlug: "demo", connectionId: 7 }),
 		});
 	});
 }

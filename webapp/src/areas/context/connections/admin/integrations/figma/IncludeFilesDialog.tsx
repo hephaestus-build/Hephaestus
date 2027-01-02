@@ -8,8 +8,10 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
-import { FileSelection } from "@/integrations/figma/components/FileSelection";
-import { setup } from "@/integrations/figma/setup";
+import { setupForName } from "@/domain/integrations/setup";
+import { FileSelection } from "./FileSelection";
+
+const setup = setupForName("Figma");
 
 export interface IncludeFilesDialogProps extends ComponentProps<typeof FileSelection> {
 	open: boolean;
@@ -25,22 +27,22 @@ export function IncludeFilesDialog({
 	finalFocus,
 	...selection
 }: IncludeFilesDialogProps) {
-	const saving = selection.check.status === "checked" && selection.check.saving === true;
+	const pending = selection.check.status === "checked" && selection.check.pending === true;
 	return (
 		<Dialog
 			open={open}
 			onOpenChange={(next, details) => {
-				if (!next && saving) {
+				if (!next && pending) {
 					details.cancel();
 					return;
 				}
 				onOpenChange(next);
 			}}
 		>
-			<DialogContent className="sm:max-w-lg" showCloseButton={!saving} finalFocus={finalFocus}>
+			<DialogContent className="sm:max-w-lg" showCloseButton={!pending} finalFocus={finalFocus}>
 				<DialogHeader>
 					<DialogTitle>Include files</DialogTitle>
-					<DialogDescription>{setup.select()}</DialogDescription>
+					<DialogDescription>{setup.select?.(setup.scope, setup.source.name)}</DialogDescription>
 				</DialogHeader>
 				<DialogBody>
 					<FileSelection {...selection} />
