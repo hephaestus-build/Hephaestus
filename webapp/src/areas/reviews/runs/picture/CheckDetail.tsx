@@ -1,17 +1,15 @@
 import { cn } from "cn";
 import { CircleHelpIcon, CircleSlashIcon } from "lucide-react";
-import { useId, useState, type ReactElement, type ReactNode } from "react";
+import { useId, type ReactElement, type ReactNode } from "react";
 
 import { ShareBar } from "@/components/patterns/metrics/ShareBar";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { InlineLink } from "@/components/ui/inline-link";
 import { LazyEvidenceExcerpt } from "@/domain/evidence/evidence-scope";
 import type { EvidenceState } from "@/domain/evidence/readers";
-import { FeedbackResponseForm } from "@/domain/feedback/FeedbackResponseForm";
 import { formatNumber } from "@/lib/numbers";
 import { andList, hasText } from "@/lib/text";
 
@@ -45,14 +43,8 @@ export interface CheckDetailProps {
 	level?: 2 | 3;
 	workflowLink?: ReactElement;
 	findingLink?: (finding: PictureCheck["findings"][number]) => ReactElement | undefined;
-	/** Absent where the reader cannot disagree. */
-	disagreement?: {
-		/** The reader's own disagreement that stands, with the note that they wrote. */
-		standing?: { note?: string };
-		pending?: boolean;
-		onDisagree: (note: string | undefined) => void;
-		onTakeBack: () => void;
-	};
+	/** What the reader can do about the answer, such as `DisputeForm`, below the parts. */
+	actions?: ReactNode;
 }
 
 /**
@@ -72,7 +64,7 @@ export function CheckDetail({
 	level = 2,
 	workflowLink,
 	findingLink,
-	disagreement,
+	actions,
 }: CheckDetailProps) {
 	const id = useId();
 	const { criterion, outcome } = check;
@@ -162,7 +154,7 @@ export function CheckDetail({
 					</ol>
 				</Part>
 			</ol>
-			{disagreement && <Disagreement {...disagreement} />}
+			{actions}
 		</article>
 	);
 }
@@ -362,46 +354,5 @@ function Evaluated({
 				</div>
 			)}
 		</div>
-	);
-}
-
-function Disagreement({
-	standing,
-	pending = false,
-	onDisagree,
-	onTakeBack,
-}: NonNullable<CheckDetailProps["disagreement"]>) {
-	const [writing, setWriting] = useState(false);
-	if (standing) {
-		return (
-			<div className="space-y-2 text-sm">
-				<p className="font-medium">You disagree with this answer.</p>
-				{hasText(standing.note) && <q className="block text-muted-foreground">{standing.note}</q>}
-				<Button variant="outline" size="sm" pending={pending} onClick={onTakeBack}>
-					Take back
-				</Button>
-			</div>
-		);
-	}
-	return writing ? (
-		<div className="space-y-2">
-			<FeedbackResponseForm
-				name="Why you disagree"
-				label="Why do you disagree?"
-				placeholder="Note (optional)"
-				submitLabel="Save disagreement"
-				adminsCanRead={false}
-				pending={pending}
-				onSave={(note) => onDisagree(note.trim() || undefined)}
-				onCancel={() => setWriting(false)}
-			/>
-			<p className="text-xs text-muted-foreground">
-				Everyone who can read this work can read what you write here.
-			</p>
-		</div>
-	) : (
-		<Button variant="outline" size="sm" onClick={() => setWriting(true)}>
-			I disagree
-		</Button>
 	);
 }

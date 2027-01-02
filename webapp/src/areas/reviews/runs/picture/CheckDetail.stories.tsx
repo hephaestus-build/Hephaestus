@@ -2,6 +2,7 @@ import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { EvidencePiece } from "@/api/types.gen";
+import { Button } from "@/components/ui/button";
 import { board, conversation, header, messages, passage } from "@/domain/evidence/fixtures";
 import { opened, recordedLink } from "@/stories/recorded-link";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -236,47 +237,25 @@ export const EvidenceFailed = meta.story({
 	},
 });
 
-const disagreement = { onDisagree: fn(), onTakeBack: fn() };
+const dispute = fn();
 
-/** The reader disagrees and says why. Cancel keeps the answer as it was. */
-export const Disagree = meta.story({
-	args: { disagreement },
-	play: async ({ canvas, userEvent, args }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "I disagree" }));
-		await userEvent.click(canvas.getByRole("button", { name: "Cancel" }));
-		await userEvent.click(canvas.getByRole("button", { name: "I disagree" }));
-		canvas.getByText("Everyone who can read this work can read what you write here.");
-		await expect(canvas.queryByText("Your workspace admins can read this.")).toBeNull();
-		await userEvent.type(
-			canvas.getByRole("textbox", { name: "Why do you disagree?" }),
-			"The thread above says what is wrong.",
-		);
-		await userEvent.click(canvas.getByRole("button", { name: "Save disagreement" }));
-		await expect(args.disagreement?.onDisagree).toHaveBeenCalledTimes(1);
-		await expect(args.disagreement?.onDisagree).toHaveBeenLastCalledWith(
-			"The thread above says what is wrong.",
-		);
-	},
-});
-
-/** A disagreement that stands, with its note. The reader can take it back. */
-export const Disagreed = meta.story({
+/** What the reader can do about the answer stands below the parts, as the caller draws it. */
+export const Actions = meta.story({
 	args: {
-		disagreement: {
-			...disagreement,
-			standing: { note: "The thread above says what is wrong." },
-		},
+		actions: (
+			<Button variant="outline" size="sm" onClick={dispute}>
+				Dispute this answer
+			</Button>
+		),
 	},
-	play: async ({ canvas, userEvent, args }) => {
-		canvas.getByText("You disagree with this answer.");
-		await expect(canvas.queryByRole("button", { name: "I disagree" })).toBeNull();
-		await userEvent.click(canvas.getByRole("button", { name: "Take back" }));
-		await expect(args.disagreement?.onTakeBack).toHaveBeenCalledTimes(1);
+	play: async ({ canvas, userEvent }) => {
+		dispute.mockClear();
+		await userEvent.click(canvas.getByRole("button", { name: "Dispute this answer" }));
+		await expect(dispute).toHaveBeenCalledTimes(1);
 	},
 });
 
 export const Phone = meta.story({
-	args: { disagreement },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await expect(await canvas.findByText("Fix this.", {}, { timeout: 5000 })).toBeVisible();
@@ -285,7 +264,6 @@ export const Phone = meta.story({
 });
 
 export const Dark = meta.story({
-	args: { disagreement },
 	globals: { theme: "dark" },
 	play: async ({ canvas }) => {
 		await expect(await canvas.findByText("Fix this.", {}, { timeout: 5000 })).toBeVisible();
