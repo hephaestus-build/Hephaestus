@@ -327,8 +327,8 @@ public class ReviewSummaryQueryService {
     public record ItemReview(ReviewRefDTO review, Map<Long, Assignment> assignments) {}
 
     public List<ItemReview> forItem(
-            long workspace, List<Review> history, Map<UUID, Map<Long, Assignment>> assignments) {
-        var refs = refs(workspace, history, false);
+            long workspaceId, List<Review> history, Map<UUID, Map<Long, Assignment>> assignments) {
+        var refs = refs(workspaceId, history, false);
         return history.stream()
                 .map(row -> new ItemReview(
                         Objects.requireNonNull(refs.get(row.getId())),

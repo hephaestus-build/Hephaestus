@@ -227,11 +227,11 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
         var unlinked = pullRequest(Given.NOT_LINKED);
 
         assertThat(request(refused)).isEqualTo(request(unlinked));
-        assertThat(get(refused, "trace")).isEqualTo(get(unlinked, "trace"));
+        assertThat(trace(refused)).isEqualTo(trace(unlinked));
     }
 
     private String facts(Written written) {
-        return get(written, "facts");
+        return answer(written, get(written, "/practices/items/" + written.itemId() + "/facts"));
     }
 
     private String traceAfterAnEvent(Given given) {
@@ -255,7 +255,7 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
                     null));
             return work;
         });
-        return get(written, "trace");
+        return trace(written);
     }
 
     private static long workspace(Written written) {
@@ -273,13 +273,17 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
                         .exchange());
     }
 
-    private String get(Written written, String path) {
-        return answer(
-                written,
-                http.get()
-                        .uri(root(written) + "/practices/items/" + written.itemId() + "/" + path)
-                        .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(written.scenario())))
-                        .exchange());
+    private String trace(Written written) {
+        var response = get(written, "/evaluation/traces/items/" + written.itemId());
+        response.expectStatus().isOk();
+        return answer(written, response);
+    }
+
+    private WebTestClient.ResponseSpec get(Written written, String path) {
+        return http.get()
+                .uri(root(written) + path)
+                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(written.scenario())))
+                .exchange();
     }
 
     private static String root(Written written) {
