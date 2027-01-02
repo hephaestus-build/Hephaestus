@@ -103,7 +103,9 @@ class RunResults {
                 run.toldCorrections());
         boolean askAgain = admission.admit(by, answers.all(), now);
         run.say(digest);
-        outcomes.answered(locked, answers.open);
+        // A run that failed before its first answer also sends a result, because that tells the reason.
+        if (answers.open != null && answers.answered.isEmpty()) outcomes.unanswered(locked, answers.open);
+        else outcomes.answered(locked, answers.open);
         if (askAgain) outcomes.askAgain(review);
         problems.announce(review.getWorkspaceId(), review.getId(), now);
         if (!review.isTrial()) findings.admitted(by, answers.unnamed(), now);
