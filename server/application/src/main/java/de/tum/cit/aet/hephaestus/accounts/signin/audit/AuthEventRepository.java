@@ -26,6 +26,17 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public interface AuthEventRepository extends JpaRepository<StoredAuthEvent, AuthEvent.Id>, AuditExport, SignInErasure {
     @Override
+    @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
+    @WorkspaceAgnostic("Account erasure removes a person from the audit entries of every workspace")
+    @Query(value = """
+        SELECT account_id FROM auth_event WHERE account_id = ANY(CAST(:accountIds AS bigint[]))
+        UNION
+        SELECT acting_account_id FROM auth_event WHERE acting_account_id = ANY(CAST(:accountIds AS bigint[]))
+        ORDER BY 1
+        """, nativeQuery = true)
+    List<Long> findActors(@Param("accountIds") Long[] accountIds);
+
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """

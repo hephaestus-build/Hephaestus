@@ -348,7 +348,11 @@ final class PersonDataRunner {
                                 store.store(),
                                 reapplying
                                         ? Objects.requireNonNull(previous)
-                                        : new PersonDataStoreReceipt(total, erasedAt, r.getAdministratorAccountId()));
+                                        : new PersonDataStoreReceipt(
+                                                total,
+                                                erasedAt,
+                                                r.getAdministratorAccountId(),
+                                                selection.perOrganization()));
                         r.setCompletedJson(mapper.writeValueAsString(completed));
                         if (!selection.unerased().isEmpty()) {
                             // With the receipt, so no later pass erases or counts these rows again.

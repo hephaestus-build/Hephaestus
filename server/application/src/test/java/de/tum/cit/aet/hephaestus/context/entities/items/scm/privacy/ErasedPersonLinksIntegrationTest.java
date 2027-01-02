@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.context.privacy.scm.ScmRestrictedIdentitySweep;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureRequestRows;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
@@ -156,6 +157,9 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private OwnerScope owners;
+
+    @Autowired
+    private ActorPlaces places;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -859,7 +863,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         var interrupted = new ScmRestrictedIdentitySweep(
                 jdbc,
                 catalog,
-                new ItemEventPersonDataCatalog(itemEventReads, mapper),
+                new ItemEventPersonDataCatalog(itemEventReads, mapper, places),
                 tools,
                 personRows,
                 owners,

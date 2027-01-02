@@ -13,6 +13,27 @@ import org.springframework.transaction.annotation.Transactional;
 @WorkspaceAgnostic("Account erasure removes a person from the audit entries of every workspace")
 @Transactional(readOnly = true)
 interface AuditErasureRepository extends Repository<ConfigAuditEvent, Long>, AuditErasure {
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
+    @WorkspaceAgnostic("Account erasure removes a person from the audit entries of every workspace")
+    @Query(value = """
+        SELECT actor_account_id FROM config_audit_event WHERE actor_account_id = ANY(CAST(:accountIds AS bigint[]))
+        UNION
+        SELECT acting_account_id FROM config_audit_event WHERE acting_account_id = ANY(CAST(:accountIds AS bigint[]))
+        ORDER BY 1
+        """, nativeQuery = true)
+    List<Long> findActors(@Param("accountIds") Long[] accountIds);
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
+    @WorkspaceAgnostic("Account erasure removes a person from the audit entries of every workspace")
+    @Query(value = """
+        SELECT DISTINCT CAST(entity_id AS bigint) FROM config_audit_event
+         WHERE entity_type = 'WORKSPACE_ROLE' AND entity_id = ANY(CAST(CAST(:accountIds AS bigint[]) AS text[]))
+         ORDER BY 1
+        """, nativeQuery = true)
+    List<Long> findRoleSubjects(@Param("accountIds") Long[] accountIds);
+
     /** The append-only audit trigger permits nulling account references and snapshots for erasure. */
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
@@ -37,18 +58,4 @@ interface AuditErasureRepository extends Repository<ConfigAuditEvent, Long>, Aud
          WHERE entity_type = 'WORKSPACE_ROLE' AND entity_id = CAST(:accountId AS text)
         """, nativeQuery = true)
     int eraseRoleSubject(@Param("accountId") Long accountId);
-
-    @Override
-    @WorkspaceAgnostic("Account erasure removes a person from the audit entries of every workspace")
-    @Query(value = """
-        SELECT a.id FROM account a JOIN config_audit_event c ON c.actor_account_id = a.id WHERE a.status = 'DELETED'
-        UNION
-        SELECT a.id FROM account a JOIN config_audit_event c ON c.acting_account_id = a.id WHERE a.status = 'DELETED'
-        UNION
-        SELECT a.id FROM account a
-          JOIN config_audit_event c ON c.entity_type = 'WORKSPACE_ROLE' AND c.entity_id = CAST(a.id AS text)
-         WHERE a.status = 'DELETED'
-        ORDER BY 1
-        """, nativeQuery = true)
-    List<Long> erasedAccountsStillNamed();
 }

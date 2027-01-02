@@ -42,6 +42,7 @@ import tools.jackson.databind.ObjectMapper;
     "mcp_client_grant",
     "account_export",
     "consent_decision",
+    "first_admin",
     CorePrivacyPersonDataCatalog.PRIVACY_JOURNAL
 })
 public class CorePrivacyPersonDataCatalog implements PersonDataCatalog.AccountStores {
@@ -69,6 +70,31 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog.AccountSt
     @Override
     public List<PersonDataContributor> contributors() {
         return List.of(
+                // The row stays: an instance admin can then name another first administrator.
+                new JdbcPersonDataStore(
+                        jdbc,
+                        mapper,
+                        "first_admin",
+                        "first_admin",
+                        """
+                        EXISTS (SELECT 1 FROM jsonb_to_recordset(CAST(:identities AS jsonb))
+                            AS i("serverId" bigint, subject text)
+                            WHERE i."serverId" = t.server_id AND i.subject = t.subject)
+                        """,
+                        "organization_id,server_id,subject",
+                        "organization_id",
+                        "subject=NULL") {
+                    // Another person can take the place of this one after the selection.
+                    @Override
+                    public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
+                        return exportMatchingScope(selection, frozenScope);
+                    }
+
+                    @Override
+                    public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+                        return eraseSelectedStillMatching(selection, frozenScope);
+                    }
+                },
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,

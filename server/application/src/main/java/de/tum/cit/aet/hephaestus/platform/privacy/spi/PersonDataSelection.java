@@ -4,10 +4,12 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
@@ -23,6 +25,9 @@ public record PersonDataSelection(
         @Nullable String externalDeliveryRevision,
         @JsonInclude(JsonInclude.Include.NON_EMPTY) List<RowKey> unerased,
         @JsonInclude(JsonInclude.Include.NON_DEFAULT) long erasedBefore) {
+    /** Names the organization of a selected row, next to the key columns of its table. */
+    private static final String ACTOR_ORGANIZATION = "actor_organization";
+
     public PersonDataSelection(List<RowKey> rows) {
         this(rows, null);
     }
@@ -41,6 +46,48 @@ public record PersonDataSelection(
         if (new HashSet<>(unerased).size() != unerased.size() || !new HashSet<>(rows).containsAll(unerased)) {
             throw new IllegalArgumentException("Unerased rows must be distinct rows of the selection");
         }
+    }
+
+    /** The rows that a visit of this organization found ({@link ActorPlaces}). */
+    PersonDataSelection foundIn(long organization) {
+        return new PersonDataSelection(rows.stream()
+                .map(row -> {
+                    var key = new HashMap<>(row.columns());
+                    key.put(ACTOR_ORGANIZATION, Long.toString(organization));
+                    return new RowKey(key);
+                })
+                .toList());
+    }
+
+    /** The rows that a visit of this organization found, with the key columns of their table alone. */
+    PersonDataSelection of(long organization) {
+        var name = Long.toString(organization);
+        return new PersonDataSelection(rows.stream()
+                .filter(row -> name.equals(row.columns().get(ACTOR_ORGANIZATION)))
+                .map(row -> {
+                    var key = new HashMap<>(row.columns());
+                    key.remove(ACTOR_ORGANIZATION);
+                    return new RowKey(key);
+                })
+                .toList());
+    }
+
+    /** The rows whose key names this workspace. */
+    PersonDataSelection inWorkspace(long workspace) {
+        var name = Long.toString(workspace);
+        return new PersonDataSelection(rows.stream()
+                .filter(row -> name.equals(row.columns().get("workspace_id")))
+                .toList());
+    }
+
+    /** The number of selected rows of each organization. Empty for a store that stays in the organization of the request. */
+    public Map<Long, Long> perOrganization() {
+        var counts = new TreeMap<Long, Long>();
+        for (var row : rows) {
+            var organization = row.columns().get(ACTOR_ORGANIZATION);
+            if (organization != null) counts.merge(Long.valueOf(organization), 1L, Long::sum);
+        }
+        return counts;
     }
 
     /** Only external-write operational facts and locators belong here, never personal content or credentials. */

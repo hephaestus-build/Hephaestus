@@ -75,7 +75,7 @@ public final class PersonDataStoreAdministrationContributor implements PersonDat
             rows.addAll(jdbc.query(
                     """
                 SELECT jsonb_build_object('requestId',id,'store',:store,
-                    'receipt',(completed_json::jsonb->CAST(:store AS text)) - 'count')::text
+                    'receipt',(completed_json::jsonb->CAST(:store AS text)) - 'count' - 'organizations')::text
                 FROM person_data_request WHERE id=:id
                 """, parameters(key), (rs, row) -> mapper.readTree(Objects.requireNonNull(rs.getString(1)))));
         return List.copyOf(rows);

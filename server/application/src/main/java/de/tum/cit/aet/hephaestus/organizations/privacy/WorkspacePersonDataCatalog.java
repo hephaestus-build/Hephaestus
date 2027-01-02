@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.organizations.privacy;
 
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.HoldsWorkspaceRows;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;
@@ -20,7 +22,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@PersonDataStores({"membership", "workspace_onboarding_settings", "workspace"})
+@PersonDataStores({"membership", "workspace_onboarding_settings", "workspace", "emergency_access"})
 // The membership store selects memberships of team workspaces; the personal space store deletes the space and its
 // owner's membership.
 @ErasesColumns({"membership.account_id", "workspace.personal_account_id"})
@@ -29,6 +31,7 @@ public class WorkspacePersonDataCatalog implements PersonDataCatalog {
     private final ObjectMapper mapper;
     private final WorkspaceLifecycleService personalSpaces;
     private final WorkspaceLocks workspaces;
+    private final ActorPlaces places;
 
     @Override
     public List<PersonDataContributor> contributors() {
@@ -43,7 +46,21 @@ public class WorkspacePersonDataCatalog implements PersonDataCatalog {
                         "workspace_id,enabled,required_connection_ids,revision",
                         "workspace_id",
                         ""),
-                new PersonalSpacePersonDataStore(jdbc, mapper, personalSpaces));
+                new PersonalSpacePersonDataStore(jdbc, mapper, personalSpaces),
+                ActorStore.inWorkspaces(
+                        places,
+                        new JdbcPersonDataStore(
+                                jdbc,
+                                mapper,
+                                "emergency_access",
+                                "emergency_access",
+                                "t.instance_admin_id=:account",
+                                "id,workspace_id,reason,started_at,expires_at,ended_at",
+                                "id,workspace_id",
+                                // An access that is open ends here, so none stays open without its admin.
+                                "ended_at=CASE WHEN ended_at IS NULL AND expires_at > statement_timestamp()"
+                                        + " THEN greatest(started_at, statement_timestamp()) ELSE ended_at END,"
+                                        + "instance_admin_id=NULL,reason=NULL")));
     }
 
     /**

@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.signin.audit;
 
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
@@ -23,10 +25,12 @@ import tools.jackson.databind.ObjectMapper;
 public class SignInPersonDataCatalog implements PersonDataCatalog.AccountStores {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
+    private final ActorPlaces places;
 
     @Override
     public List<PersonDataContributor> contributors() {
-        return List.of(
+        return List.of(ActorStore.inOrganizations(
+                places,
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -49,7 +53,8 @@ public class SignInPersonDataCatalog implements PersonDataCatalog.AccountStores 
                                                 + "t.event_type,'result',t.result,'failure_reason',t.failure_reason,"
                                                 + "'server_id',t.server_id,'workspace_id',t.workspace_id,"
                                                 + "'ip_inet',CASE WHEN " + own + " THEN t.ip_inet END,"
-                                                + "'user_agent',CASE WHEN " + own + " THEN t.user_agent END)::text",
+                                                + "'user_agent',CASE WHEN " + own
+                                                + " THEN t.user_agent END)::text",
                                         "auth_event t",
                                         selection)
                                 .stream()
@@ -57,6 +62,6 @@ public class SignInPersonDataCatalog implements PersonDataCatalog.AccountStores 
                                         row -> row.path("id").asString()))
                                 .toList();
                     }
-                });
+                }));
     }
 }

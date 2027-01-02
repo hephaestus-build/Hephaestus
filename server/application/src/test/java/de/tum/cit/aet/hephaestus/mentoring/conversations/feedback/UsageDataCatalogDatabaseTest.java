@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.mentoring.privacy.adapter.PracticesPersonDataCa
 import de.tum.cit.aet.hephaestus.platform.persistence.PracticeDatabase;
 import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.InPlaceActorPlaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
@@ -307,6 +308,7 @@ class UsageDataCatalogDatabaseTest {
                 new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),
                 mock(ConversationContextLocks.class),
                 mock(OwnerScope.class),
+                new InPlaceActorPlaces(jdbc.getJdbcOperations()),
                 mock(ErasedPlanWords.class));
     }
 

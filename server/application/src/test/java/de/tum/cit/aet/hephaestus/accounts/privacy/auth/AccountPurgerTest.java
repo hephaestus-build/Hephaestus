@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.signin.audit.SignInErasure;
 import de.tum.cit.aet.hephaestus.platform.privacy.AccountErasure;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.AuditErasure;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -34,6 +35,7 @@ class AccountPurgerTest extends BaseUnitTest {
                 personErasure,
                 journal,
                 mock(AuditErasure.class),
+                mock(ActorPlaces.class),
                 mock(SignInErasure.class));
 
         purger.purgeInCurrentTransaction(5L);

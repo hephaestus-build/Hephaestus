@@ -12,6 +12,8 @@ import de.tum.cit.aet.hephaestus.accounts.signin.webauthn.PasskeyChallengeStore;
 import de.tum.cit.aet.hephaestus.accounts.signin.webauthn.PasskeyJson;
 import de.tum.cit.aet.hephaestus.accounts.signin.webauthn.PasskeyRequiredException;
 import de.tum.cit.aet.hephaestus.accounts.signin.webauthn.PasskeyService;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
@@ -51,6 +53,9 @@ class OrganizationIsolationIntegrationTest extends RealAuthIntegrationTest {
 
     @Autowired
     private ConsentService consent;
+
+    @Autowired
+    private PersonDataService personData;
 
     @Autowired
     private PasskeyChallengeStore challenges;
@@ -192,6 +197,21 @@ class OrganizationIsolationIntegrationTest extends RealAuthIntegrationTest {
                 .isEqualTo(admin.workspace());
         get(first, token, "/workspaces/~" + admin.workspace()).expectStatus().isNotFound();
         get(second, customerToken, route).expectStatus().isNotFound();
+        // Only an account of the first organization gets emergency access. The erasure of its actions relies on this.
+        long colleague = insertAccount(owner, id);
+        for (var place : List.of(first, second))
+            assertThat(http.post()
+                            .uri(access)
+                            .header(HttpHeaders.HOST, place.host())
+                            .headers(h -> h.setBearerAuth(browserToken(second, colleague)))
+                            .bodyValue(Map.of("reason", "Repair"))
+                            .exchange()
+                            .returnResult(Void.class)
+                            .getStatus()
+                            .is4xxClientError())
+                    .isTrue();
+        assertThat(owner.queryForList("SELECT instance_admin_id FROM emergency_access", Long.class))
+                .containsExactly(admin.account());
         get(first, token, route + "/conversations").expectStatus().isNotFound();
         http.delete()
                 .uri(access + "/" + grant)
@@ -210,6 +230,19 @@ class OrganizationIsolationIntegrationTest extends RealAuthIntegrationTest {
                 .jsonPath("$[0].actorName")
                 .isEqualTo(Objects.requireNonNull(owner.queryForObject(
                         "SELECT display_name FROM account WHERE id=?", String.class, admin.account())));
+        owner.update("UPDATE emergency_access SET instance_admin_id=NULL,reason=NULL WHERE id=?", grant);
+        get(second, signIn(second, customer.account()), history)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$[0].startedAt")
+                .exists()
+                .jsonPath("$[0].actorId")
+                .doesNotExist()
+                .jsonPath("$[0].actorName")
+                .doesNotExist()
+                .jsonPath("$[0].reason")
+                .doesNotExist();
         long next = start(first, token, access);
         owner.update(
                 "UPDATE emergency_access SET started_at=now()-interval '2 hours',expires_at=now()-interval '1 hour' WHERE id=?",
@@ -220,6 +253,78 @@ class OrganizationIsolationIntegrationTest extends RealAuthIntegrationTest {
                         Long.class,
                         id))
                 .contains(grant);
+    }
+
+    /** The person was named for two organizations and is erased in one. The row stays, so the admin can name another. */
+    @Test
+    void shouldNameAnotherFirstAdministratorAfterTheErasureOfTheFirst() {
+        var owner = RealAuthDatasource.ownerJdbc();
+        var first = firstHost(owner);
+        var admin = OrganizationProject.create(owner, first.id());
+        owner.update("UPDATE account SET app_role='APP_ADMIN' WHERE id=?", admin.account());
+        var token = browserToken(first, admin.account());
+        var projects = new HashMap<Long, OrganizationProject>();
+        for (var host : List.of("second.example.test", "third.example.test")) {
+            long id = Objects.requireNonNull(owner.queryForObject(
+                    "INSERT INTO organization(host,name) VALUES (?, 'Course') RETURNING id", Long.class, host));
+            var project = OrganizationProject.create(owner, id);
+            projects.put(id, project);
+            var app = UUID.randomUUID();
+            owner.update("""
+                    INSERT INTO integration_app(id,organization_id,server_id,client_id,client_secret,scopes,version)
+                    VALUES (?,?,?,'client','sealed','read:user',0)
+                    """, app, id, project.server());
+            owner.update("""
+                    INSERT INTO login_provider(organization_id,server_id,app_id,registration_id,type,display_name,base_url,enabled,seeded_from_env)
+                    VALUES (?,?,?,'github','GITHUB','GitHub','https://github.com',true,false)
+                    """, id, project.server(), app);
+            owner.update(
+                    "INSERT INTO first_admin(organization_id,server_id,subject) VALUES (?,?,'321')",
+                    id,
+                    project.server());
+        }
+        long second = projects.keySet().stream().min(Long::compare).orElseThrow();
+        long third = projects.keySet().stream().max(Long::compare).orElseThrow();
+        long operator = insertAccount(owner, second);
+        owner.update("UPDATE account SET organization_admin=true WHERE id=?", operator);
+        long person = Objects.requireNonNull(projects.get(second)).account();
+
+        new OrganizationContext(second, "second.example.test", false).bind().run(() -> {
+            var request =
+                    personData.preview(operator, person, List.of()).request().getId();
+            personData.requestErasure(request, operator, true, false);
+            personData.run(request);
+            assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        });
+
+        String subject = "SELECT subject FROM first_admin WHERE organization_id=?";
+        assertThat(owner.queryForList(subject, String.class, second)).containsExactly((String) null);
+        assertThat(owner.queryForList(subject, String.class, third)).containsExactly("321");
+        var route = "/admin/organizations/" + second + "/first-admin";
+        get(first, token, route).expectStatus().isOk();
+        http.put()
+                .uri(route)
+                .header(HttpHeaders.HOST, first.host())
+                .headers(h -> h.setBearerAuth(token))
+                .bodyValue(Map.of("subject", "654"))
+                .exchange()
+                .expectStatus()
+                .isNoContent();
+        assertThat(owner.queryForList(subject, String.class, second)).containsExactly("654");
+    }
+
+    private static long insertAccount(JdbcTemplate owner, long organization) {
+        return Objects.requireNonNull(owner.queryForObject(
+                "INSERT INTO account(organization_id,display_name) VALUES (?, 'Lee') RETURNING id",
+                Long.class,
+                organization));
+    }
+
+    private String browserToken(OrganizationContext context, long account) {
+        var now = Instant.now();
+        return context.bind()
+                .call(() -> issuer.issue(account, TokenConstraints.browserSession(null, now, now, null), null)
+                        .value());
     }
 
     private WebTestClient.ResponseSpec get(OrganizationContext context, String token, String path) {

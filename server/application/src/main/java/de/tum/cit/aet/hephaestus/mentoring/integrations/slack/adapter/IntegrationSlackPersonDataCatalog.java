@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackTeamUsers;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
@@ -60,6 +62,7 @@ public class IntegrationSlackPersonDataCatalog
 
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
+    private final ActorPlaces places;
     private final IdentityProviderLookup providers;
 
     @Override
@@ -68,15 +71,17 @@ public class IntegrationSlackPersonDataCatalog
                 new SlackThreadPersonDataContributor(jdbc, mapper),
                 new Messages(),
                 participantConsent(),
-                new JdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "slack_channel_consent_event",
-                        "slack.channel_consent_event",
-                        "t.actor_account_id = :account",
-                        "id,workspace_id,slack_channel_id,from_state,to_state,actor_account_id,reason,created_at",
-                        "id",
-                        "actor_account_id=NULL,reason=NULL"),
+                ActorStore.inOrganizations(
+                        places,
+                        new JdbcPersonDataStore(
+                                jdbc,
+                                mapper,
+                                "slack_channel_consent_event",
+                                "slack.channel_consent_event",
+                                "t.actor_account_id = :account",
+                                "id,workspace_id,slack_channel_id,from_state,to_state,actor_account_id,reason,created_at",
+                                "id",
+                                "actor_account_id=NULL,reason=NULL")),
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
