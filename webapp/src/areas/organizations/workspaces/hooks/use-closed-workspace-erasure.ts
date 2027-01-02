@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { cancelErasureMutation, scheduleErasureMutation } from "@/api/@tanstack/react-query.gen";
-import { signInChoice } from "@/domain/integrations/login";
+import { signInChoice } from "@/domain/accounts/login";
 import { problemDetailOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 import { useRecentSignIn } from "@/runtime/auth/use-recent-sign-in";

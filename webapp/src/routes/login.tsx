@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { loginProvider } from "@/domain/integrations/login";
+import { loginProvider } from "@/domain/accounts/login";
 
 import { usePasskeySignIn } from "@/areas/accounts/hooks/use-passkey-sign-in";
 import { useSignInProviders } from "@/areas/accounts/hooks/use-sign-in-providers";

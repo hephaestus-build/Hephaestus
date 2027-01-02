@@ -7,7 +7,7 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { loginProvider } from "@/domain/integrations/login";
+import { loginProvider } from "@/domain/accounts/login";
 import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
 import { refText } from "@/domain/items/ladder";
 import { SETTINGS } from "@/domain/navigation/settings-pages";

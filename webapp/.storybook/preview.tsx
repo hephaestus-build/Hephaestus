@@ -20,6 +20,8 @@ import { themes } from "storybook/theming";
 
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { ToastHost } from "@/components/ui/ToastHost";
+import { installLoginProviders } from "@/domain/accounts/login";
+import { loginDeclarations } from "@/domain/integrations/login";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { toast } from "@/lib/toast";
 import { handlers } from "@/mocks/handlers";
@@ -34,6 +36,8 @@ import "./preview.css";
 // the render read one instant even when a run crosses midnight (`src/stories/story-clock.ts`).
 // oxlint-disable-next-line import/no-relative-parent-imports -- sb.mock resolves its path with Node's resolver, which does not know the "@/" alias.
 sb.mock(import("../src/lib/hooks/use-now.ts"));
+
+installLoginProviders(loginDeclarations);
 
 initialize(
 	{

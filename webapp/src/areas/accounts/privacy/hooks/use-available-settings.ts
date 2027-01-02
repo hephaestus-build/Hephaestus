@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { loginProvider } from "@/domain/integrations/login";
+import { loginProvider } from "@/domain/accounts/login";
 
 import {
 	getAccountAiChoiceOptions,

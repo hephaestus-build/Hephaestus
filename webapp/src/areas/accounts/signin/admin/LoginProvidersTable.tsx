@@ -34,7 +34,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
-import { loginProvider } from "@/domain/integrations/login";
+import { loginProvider } from "@/domain/accounts/login";
 import { SourceLabel } from "@/domain/items/SourceLabel";
 import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 

@@ -1,4 +1,4 @@
-import { signInChoice } from "@/domain/integrations/login";
+import { signInChoice } from "@/domain/accounts/login";
 import { useRecentSignIn } from "@/runtime/auth/use-recent-sign-in";
 
 export function useConfirmAccess(enabled: boolean, returnTo?: string) {

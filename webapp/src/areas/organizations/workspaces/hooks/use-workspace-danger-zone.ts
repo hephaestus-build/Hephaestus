@@ -7,7 +7,7 @@ import { listWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
 import { purgeWorkspace } from "@/api/sdk.gen";
 import type { ListWorkspacesResponse } from "@/api/types.gen";
 import type { WorkspaceDangerZoneSettingsProps } from "@/areas/organizations/workspaces/admin/settings/WorkspaceDangerZoneSettings";
-import { signInChoice } from "@/domain/integrations/login";
+import { signInChoice } from "@/domain/accounts/login";
 import { hasMinimumWorkspaceRole } from "@/domain/workspaces/workspace-roles";
 import {
 	isProblemType,

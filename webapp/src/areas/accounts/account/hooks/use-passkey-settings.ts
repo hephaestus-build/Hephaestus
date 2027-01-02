@@ -28,7 +28,7 @@ import {
 	defaultPasskeyLabel,
 } from "@/areas/accounts/signin/passkeys";
 import type { ConfirmAccessDialogProps } from "@/components/patterns/access/ConfirmAccessDialog";
-import { signInChoice } from "@/domain/integrations/login";
+import { signInChoice } from "@/domain/accounts/login";
 import {
 	isProblemType,
 	problemIsRetryable,

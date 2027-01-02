@@ -32,11 +32,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 
-import {
-	initialLoginProvider,
-	loginProvider,
-	loginProviderChoices,
-} from "@/domain/integrations/login";
+import { initialLoginProvider, loginProvider, loginProviderChoices } from "@/domain/accounts/login";
 
 const REGISTRATION_ID_PATTERN = String.raw`\s*[a-z][a-z0-9\-]{1,62}\s*`;
 const IDENTIFIER_CLAIM_PATTERN = String.raw`\s*[A-Za-z0-9_.:\-]{1,64}\s*`;
@@ -93,7 +89,7 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 	const isEdit = editing !== null;
 	const typeLabelId = useId();
 	const [registrationId, setRegistrationId] = useState(editing?.registrationId ?? "");
-	const [type, setType] = useState(editing?.type ?? initialLoginProvider);
+	const [type, setType] = useState(editing?.type ?? initialLoginProvider());
 	const [baseUrl, setBaseUrl] = useState(editing?.baseUrl ?? "");
 	const [clientId, setClientId] = useState("");
 	const [clientSecret, setClientSecret] = useState("");
@@ -104,11 +100,11 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 				{
 					value: type,
 					label:
-						loginProviderChoices.find((choice) => choice.value === type)?.label ??
+						loginProviderChoices().find((choice) => choice.value === type)?.label ??
 						registration.name,
 				},
 			]
-		: loginProviderChoices.filter((item) => !loginProvider(item.value).managed);
+		: loginProviderChoices().filter((item) => !loginProvider(item.value).managed);
 	const {
 		issuer: isOidc,
 		workspaceId: isSlack,
@@ -141,7 +137,7 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 			onUpdate(editing.registrationId, body);
 			return;
 		}
-		const selected = loginProviderChoices.find((choice) => choice.value === type);
+		const selected = loginProviderChoices().find((choice) => choice.value === type);
 		if (!selected || managed) {
 			return;
 		}
