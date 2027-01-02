@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.ai.budgets.usage;
 
 import de.tum.cit.aet.hephaestus.ai.models.UsageFundingSource;
 import java.io.Serial;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * Thrown at an LLM enforcement point when the monthly cap of whoever pays for the call is reached. The
@@ -12,6 +13,7 @@ import java.io.Serial;
  * controller, so a {@code @ResponseStatus} would suggest a status code no client can observe. An
  * enforcement point on a synchronous request path would need a mapping in its controller's advice.
  */
+@NamedInterface(name = "catalog", propagate = false)
 public class LlmBudgetExhaustedException extends RuntimeException {
 
     @Serial
