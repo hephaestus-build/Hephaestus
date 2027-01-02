@@ -237,7 +237,8 @@ class TableUsesTest {
                 schema);
         assertThat(sizes(TableUses.refused(statements, modules, schema)))
                 .isEqualTo(Map.of(
-                        "accounts", Map.of("organizations organization reads", 1, "organizations workspace writes", 1)));
+                        "accounts",
+                        Map.of("organizations organization reads", 1, "organizations workspace writes", 1)));
         assertThat(modules.refuses(new ServerParts.Use(caller, name("organizations.organization.Organization"))))
                 .isTrue();
         assertThat(modules.refuses(new ServerParts.Use(caller, name("organizations.workspaces.Workspace"))))
