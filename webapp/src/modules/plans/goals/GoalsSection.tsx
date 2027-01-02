@@ -12,6 +12,7 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { guidanceFor } from "@/domain/integrations/guidance";
+import { entryLabel } from "@/domain/learning/learning-entry";
 import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import type { PanelState } from "@/lib/panel-state";
 
@@ -81,9 +82,7 @@ export function GoalsSection({ state, onWrite, onRemove, onChange }: GoalsSectio
 					key={goal.id}
 					role="listitem"
 					label={<span className="whitespace-pre-wrap">{goalLabel(goal)}</span>}
-					description={
-						goal.startedBy === "HEPHAESTUS" ? "Hephaestus wrote this after you agreed." : undefined
-					}
+					description={aboutGoal(goal)}
 				>
 					<PlaceSelect
 						goal={goal}
@@ -123,6 +122,21 @@ export function GoalsSection({ state, onWrite, onRemove, onChange }: GoalsSectio
 				</SettingRow>
 			))}
 		</SettingGroup>
+	);
+}
+
+/** The label of a goal without words is the name of its outcome already. */
+function aboutGoal({ words, outcome, startedBy }: Goal) {
+	const named = words !== undefined && outcome !== undefined;
+	const written = startedBy === "HEPHAESTUS";
+	if (!named && !written) {
+		return null;
+	}
+	return (
+		<>
+			{named && <p>{`${entryLabel({ kind: "OUTCOME", type: outcome.type })}: ${outcome.name}`}</p>}
+			{written && <p>Hephaestus wrote this after you agreed.</p>}
+		</>
 	);
 }
 

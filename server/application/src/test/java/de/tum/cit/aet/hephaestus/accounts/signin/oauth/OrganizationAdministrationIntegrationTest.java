@@ -201,24 +201,26 @@ class OrganizationAdministrationIntegrationTest extends RealAuthIntegrationTest 
     }
 
     @Test
-    void shouldReturnPublicUsageOfOneOrganizationToTheSettingOfTheInstallation() {
+    void shouldLetOnlyTheInstanceAdminTurnOnTheStatisticsOfTheInstallation() {
         var path = "/admin/settings/public-usage";
-        for (var organization : new Organization[] {second, third}) {
-            send(HttpMethod.PUT, organization, path, Map.of("allowed", true))
-                    .isOk()
-                    .expectBody()
-                    .jsonPath("$.chosen")
-                    .isEqualTo(true);
+        send(HttpMethod.PUT, second, path, Map.of("allowed", true))
+                .isForbidden()
+                .expectBody(Void.class);
+        read(second, path).isForbidden().expectBody(Void.class);
+
+        send(HttpMethod.PUT, first, path, Map.of("allowed", true)).isOk().expectBody(Void.class);
+
+        for (var organization : new Organization[] {first, second, third}) {
+            read(organization, "/public/usage").isOk().expectBody(Void.class);
         }
-        send(HttpMethod.DELETE, second, path, null)
+        send(HttpMethod.DELETE, first, path, null)
                 .isOk()
                 .expectBody()
                 .jsonPath("$.allowed")
                 .isEqualTo(false)
                 .jsonPath("$.chosen")
                 .isEqualTo(false);
-        read(second, path).isOk().expectBody().jsonPath("$.chosen").isEqualTo(false);
-        read(third, path).isOk().expectBody().jsonPath("$.allowed").isEqualTo(true);
+        read(third, "/public/usage").isNotFound().expectBody(Void.class);
     }
 
     @Test

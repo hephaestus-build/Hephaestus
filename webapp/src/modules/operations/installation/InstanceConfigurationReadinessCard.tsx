@@ -251,8 +251,7 @@ function FactRow({ fact }: { fact: ConfigurationFact }) {
 				)}
 			</div>
 			<p className="text-sm text-muted-foreground">{fact.explanation}</p>
-			<p className="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
-				<span>Applies to {fact.roles.map((role) => role.toLowerCase()).join(", ")}</span>
+			<p className="text-xs text-muted-foreground">
 				<InlineLink href={fact.documentationUrl} external>
 					Read the guide <span className="sr-only">for {fact.subject}</span>
 				</InlineLink>

@@ -323,23 +323,6 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
         assertThat(readOptOuts()).isEmpty();
     }
 
-    /** Slack can use one channel ID in two teams, so the count needs the workspace and the team. */
-    @Test
-    void shouldCountTheStoredMessagesOfAChannelInItsWorkspaceAndTeam() {
-        long mine = workspace.getId();
-        long other = otherWorkspace().getId();
-        for (var ts : List.of("100.1", "100.2", "100.3"))
-            messageRepository.insertIfAbsent(mine, "T1", "C1", ts, null, "U1", null, "hello");
-        messageRepository.insertIfAbsent(mine, "T1", "C2", "100.1", null, "U1", null, "hello");
-        messageRepository.insertIfAbsent(mine, "T2", "C1", "100.4", null, "U1", null, "hello");
-        messageRepository.insertIfAbsent(other, "T1", "C1", "100.5", null, "U1", null, "hello");
-        fixtureRows.update("UPDATE slack.message SET deleted_at=now() WHERE workspace_id=? AND slack_ts='100.3'", mine);
-
-        assertThat(messageRepository.countByChannel(mine, "T1"))
-                .extracting(count -> count.getChannelId() + " " + count.getMessages())
-                .containsExactlyInAnyOrder("C1 2", "C2 1");
-    }
-
     private static final Instant OPTED_OUT = Instant.parse("2020-01-01T00:00:00Z");
 
     private Workspace otherWorkspace() {

@@ -18,7 +18,6 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @RestControllerAdvice(
         basePackages = {
             "de.tum.cit.aet.hephaestus.context.integrations.outline.connections",
-            "de.tum.cit.aet.hephaestus.context.integrations.outline.queries.people",
             "de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items"
         })
 @Order(Ordered.HIGHEST_PRECEDENCE)

@@ -176,7 +176,7 @@ final class ErasureOrder {
             new Step(WORK, "item_event_requester"),
             new Step(Owner.NOTIFICATIONS, "notification_subscription"),
             new Step(WORK, "sync_job"),
-            new Step(PRACTICES, "workflow_decision"),
+            new Step(REVIEWS, "workflow_decision"),
             new Step(PRACTICES, "learning_entry_version"),
             new Step(CONNECTIONS, "connection_member"),
             new Step(WORKSPACES, "membership"),
@@ -189,7 +189,6 @@ final class ErasureOrder {
             new Step(ACCOUNTS, "config_audit_event_membership_subject"),
             new Step(ACCOUNTS, "account_export"),
             new Step(ACCOUNTS, "account_feature"),
-            new Step(ACCOUNTS, "account_public_activity_hidden_by_default"),
             new Step(ACCOUNTS, "auth_rate_limit_bucket"),
             new Step(ACCOUNTS, "consent_decision"),
             // Before the identity that names the same person.

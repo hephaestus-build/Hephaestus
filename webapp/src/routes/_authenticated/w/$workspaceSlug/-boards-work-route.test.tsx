@@ -18,7 +18,6 @@ const figma = {
 	key: "FIGMA",
 	name: "FigJam",
 	connected: false,
-	activities: [],
 	placeKinds: [],
 	types: [],
 } satisfies Partial<Wire<Tool>>;

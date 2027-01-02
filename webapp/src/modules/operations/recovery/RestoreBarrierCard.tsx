@@ -2,10 +2,9 @@ import { ArchiveRestore, RefreshCw } from "lucide-react";
 import { type RefCallback, useId, useRef, useState } from "react";
 import { toolSource } from "@/domain/integrations/tools";
 
-import type { RestoreBarrier, RestoreOutcomeCount, RestoreSend } from "@/api/types.gen";
+import type { RestoreBarrier, RestoreHeldSends, RestoreOutcomeCount } from "@/api/types.gen";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
-import { LoadMore, LOADING_MORE_ROWS } from "@/components/patterns/results/LoadMore";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
@@ -21,7 +20,6 @@ import {
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
-	TableSkeleton,
 	Table,
 	TableBody,
 	TableCell,
@@ -31,6 +29,7 @@ import {
 } from "@/components/ui/table";
 import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import { formatNumber } from "@/lib/numbers";
+import type { PanelState } from "@/lib/panel-state";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
 
 import { RESTORE_OUTCOME_DEFS, restoreSendLabel } from "./restore-barrier-defs";
@@ -39,23 +38,9 @@ const githubName = toolSource("GITHUB").name;
 const gitlabName = toolSource("GITLAB").name;
 const slackName = toolSource("SLACK").name;
 
-/** The barrier as the card shows it: its state, its counts, and the sends of every loaded page. */
-export type RestoreBarrierView = Pick<
-	RestoreBarrier,
-	| "state"
-	| "heldSince"
-	| "liftedAt"
-	| "counts"
-	| "liftCounts"
-	| "someNotListed"
-	| "waitingSecurityEmails"
-	| "expiredEmails"
-> & { sends: RestoreSend[] };
-
-export type RestoreBarrierCardState =
-	| { status: "loading" }
-	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
-	| ({ status: "ready"; barrier: RestoreBarrierView } & MorePages);
+export type RestoreBarrierCardState = PanelState<
+	{ barrier: RestoreBarrier } & Pick<MorePages, "isRefreshing" | "refreshFailure">
+>;
 
 /** Keep the timestamps the admin saw when opening the dialog, even if a refresh finishes before confirmation. */
 export type RestoreChange =
@@ -79,24 +64,22 @@ const CONFIRMATIONS = {
 	hold: {
 		label: "Hold sends again",
 		description:
-			"Hephaestus will pause sends, new reviews and model calls across every workspace until an instance admin releases the hold. Emails that wait to go out now will not be sent. Sends whose checks you stopped stay stopped.",
+			"Hephaestus will pause sends, new reviews and model calls in every organization until an instance admin releases the hold. Emails that wait to go out now will not be sent. Sends whose checks you stopped stay stopped.",
 		failure: "No new hold started",
 	},
 	stop: {
 		label: "Stop the checks",
 		description:
-			"Hephaestus will not carry out a send whose check you stop. Each stopped send stays listed as not proven. The hold stays in place. This does not restart a stopped send.",
+			"This stops the checks of every organization. Hephaestus will not carry out a send whose check you stop. Each stopped send stays listed as not proven. The hold stays in place. This does not restart a stopped send.",
 		failure: "Nothing was stopped",
 	},
 	confirm: {
 		label: "Release the hold",
 		description:
-			"Hephaestus can resume sends, reviews and model calls across every workspace. Sends marked as not proven stay stopped. Release the hold only after you verify the recovery.",
+			"Hephaestus can resume sends, reviews and model calls in every organization. Sends marked as not proven stay stopped. Release the hold only after you verify the recovery.",
 		failure: "The hold could not be released",
 	},
 } as const;
-
-const SEND_COLUMNS = ["w-40", "w-28", "w-32", "w-20"] as const;
 
 function sendsLabel(count: number): string {
 	return count === 1 ? "1 send" : `${formatNumber(count)} sends`;
@@ -104,7 +87,8 @@ function sendsLabel(count: number): string {
 
 /**
  * The sends that a database restore held, for an instance admin: what each check found, and how to stop the checks
- * or hold sends again. Instance console only: a restore holds the sends of every workspace.
+ * or hold sends again. Instance console only: a restore holds the sends of every organization. The admin sees how many
+ * sends each one has, not what they say or who gets them.
  */
 export function RestoreBarrierCard({
 	state,
@@ -138,11 +122,11 @@ export function RestoreBarrierCard({
 							type="button"
 							variant="ghost"
 							size="sm"
-							pending={state.isRefreshing === true && !state.isLoadingMore}
+							pending={state.isRefreshing}
 							onClick={onRefresh}
 						>
 							<RefreshCw data-icon="inline-start" aria-hidden />
-							{state.isRefreshing === true && !state.isLoadingMore ? "Refreshing…" : "Refresh"}
+							{state.isRefreshing === true ? "Refreshing…" : "Refresh"}
 						</Button>
 					</CardAction>
 				)}
@@ -223,7 +207,8 @@ function ReadyBarrier({
 					{barrier.state === "UP" && heldSince !== undefined && !checksPending && (
 						<div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
 							<p className="text-sm text-muted-foreground">
-								All checks have ended. The hold stays in place until an instance admin releases it.
+								The checks of every organization have ended. The hold stays in place until an
+								instance admin releases it.
 							</p>
 							<Button
 								ref={actionRef}
@@ -252,7 +237,7 @@ function ReadyBarrier({
 							</Button>
 						</div>
 					)}
-					<HeldSends state={state} />
+					<HeldSends held={barrier.organizations} />
 				</>
 			)}
 			<ConfirmDialog
@@ -268,7 +253,7 @@ function ReadyBarrier({
 	);
 }
 
-function BarrierSummary({ barrier }: { barrier: RestoreBarrierView }) {
+function BarrierSummary({ barrier }: { barrier: RestoreBarrier }) {
 	if (barrier.state === "UP") {
 		return (
 			<div className="flex flex-col gap-3">
@@ -294,8 +279,7 @@ function BarrierSummary({ barrier }: { barrier: RestoreBarrierView }) {
 				<Alert variant="warning">
 					<AlertTitle>Some sends are no longer listed</AlertTitle>
 					<AlertDescription>
-						The counts are from the end of the hold. Some of those sends were deleted since, or this
-						version of Hephaestus cannot show them.
+						The counts are from the end of the hold. Some of those sends were deleted since.
 					</AlertDescription>
 				</Alert>
 			)}
@@ -321,70 +305,54 @@ function OutcomeCounts({ counts }: { counts: RestoreOutcomeCount[] }) {
 	);
 }
 
-function HeldSends({ state }: { state: Extract<RestoreBarrierCardState, { status: "ready" }> }) {
+function HeldSends({ held }: { held: RestoreHeldSends[] }) {
 	const headingId = useId();
-	const { sends } = state.barrier;
 	return (
 		<div className="flex flex-col gap-2">
 			<h3 id={headingId} className="text-sm font-medium">
-				Held sends
+				Held sends by organization
 			</h3>
-			{sends.length === 0 ? (
+			{held.length === 0 ? (
 				<p className="text-sm text-muted-foreground">No held send is listed.</p>
 			) : (
-				<Table aria-busy={state.isLoadingMore || undefined} aria-labelledby={headingId}>
+				<Table aria-labelledby={headingId}>
 					<TableHeader>
 						<TableRow>
+							<TableHead>Organization</TableHead>
 							<TableHead>Send</TableHead>
-							<TableHead>Workspace</TableHead>
 							<TableHead>Check</TableHead>
-							<TableHead>Created</TableHead>
+							<TableHead className="text-end">Number</TableHead>
 						</TableRow>
 					</TableHeader>
 					<TableBody>
-						{sends.map((send) => (
-							<HeldSendRow key={send.id} send={send} />
+						{held.map((sends) => (
+							<HeldSendsRow
+								key={[sends.organization, sends.kind, sends.operation, sends.outcome].join(" ")}
+								held={sends}
+							/>
 						))}
 					</TableBody>
-					{state.isLoadingMore && (
-						<TableSkeleton columns={SEND_COLUMNS} rows={LOADING_MORE_ROWS} continues />
-					)}
 				</Table>
 			)}
-			<LoadMore
-				hasMore={state.hasMore}
-				isLoadingMore={state.isLoadingMore}
-				isRefreshing={state.isRefreshing}
-				loadMoreError={state.loadMoreError}
-				onLoadMore={state.onLoadMore}
-				items="more sends"
-			/>
 		</div>
 	);
 }
 
-function HeldSendRow({ send }: { send: RestoreSend }) {
-	const def = definitionFor(RESTORE_OUTCOME_DEFS, send.outcome);
+function HeldSendsRow({ held }: { held: RestoreHeldSends }) {
+	const def = definitionFor(RESTORE_OUTCOME_DEFS, held.outcome);
 	return (
 		<TableRow>
-			<TableCell>{restoreSendLabel(send)}</TableCell>
-			<TableCell>
-				{send.workspaceSlug ?? <span className="text-muted-foreground">Not shown</span>}
-			</TableCell>
+			<TableCell>{held.organization}</TableCell>
+			<TableCell>{restoreSendLabel(held)}</TableCell>
 			<TableCell>
 				<div className="flex flex-col items-start gap-1">
 					<StatusBadge def={def} />
 					<span className="max-w-xs text-xs whitespace-normal text-muted-foreground">
 						{def.description}
 					</span>
-					{send.reason !== undefined && (
-						<span className="text-xs text-muted-foreground">{send.reason}</span>
-					)}
 				</div>
 			</TableCell>
-			<TableCell>
-				<RelativeTime value={send.createdAt} />
-			</TableCell>
+			<TableCell className="text-end tabular-nums">{formatNumber(held.sends)}</TableCell>
 		</TableRow>
 	);
 }
@@ -432,8 +400,8 @@ function ChangeOutcome({ outcome }: { outcome: RestoreChangeOutcome }) {
 							{outcome.stillPending === 1 ? "waits" : "wait"} for a check
 						</AlertTitle>
 						<AlertDescription>
-							A send was on its way when you stopped the checks, so its check goes on. Stop the
-							checks again after it ends.
+							A check of a send that is on its way goes on, and one stop does not end a very long
+							list. Stop the checks again in a moment.
 						</AlertDescription>
 					</Alert>
 				);

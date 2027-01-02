@@ -1,11 +1,4 @@
-import {
-	ArrowRightIcon,
-	CheckIcon,
-	ChevronRightIcon,
-	ClockIcon,
-	FootprintsIcon,
-	PackageIcon,
-} from "lucide-react";
+import { ArrowRightIcon, CheckIcon, ClockIcon, FootprintsIcon, PackageIcon } from "lucide-react";
 import { type ComponentProps, type ReactNode, useId, useState } from "react";
 import { useWorkGlyph } from "@/domain/integrations/artwork";
 import { refKey } from "@/domain/items/item-reference";
@@ -25,7 +18,6 @@ import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { definitionFor, statusValues } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Button } from "@/components/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { FOCUS_RING } from "@/components/ui/focus";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Meter, MeterSegments, MeterTrack, MeterValue } from "@/components/ui/meter";
@@ -38,8 +30,9 @@ import {
 	type ReviewedWorkOutcome,
 	type PracticeFeedbackCardGroup,
 	type PracticeFeedbackCardEntry,
-	type CopyOnlyFeedbackCardEntry,
-	isCopyOnly,
+	type CommentOnlyFeedbackCardEntry,
+	type FeedbackComment,
+	isCommentOnly,
 	type FeedbackRatingProps,
 } from "@/domain/feedback/feedback-card-model";
 import { ADMINS_CAN_READ, FeedbackResponseForm } from "@/domain/feedback/FeedbackResponseForm";
@@ -73,7 +66,6 @@ import { FeedbackText } from "@/domain/feedback/FeedbackText";
 import { FeedbackWorkTimeline } from "@/domain/feedback/FeedbackWorkTimeline";
 import { cleanProgress, timelinePieces } from "@/domain/feedback/practice-feedback-timeline";
 import { REMOVE_COMMENTS_CONFIRMATION, removalChoice } from "@/domain/items/comment-removal";
-import { COPY_TITLE, type CopySummary, copySummaryText } from "@/domain/learning/copy-on-the-work";
 import { PracticeInGroup } from "@/domain/learning/PracticeInGroup";
 import { PracticePill } from "@/domain/learning/PracticePill";
 import { WORK_READERS_SEE_REASON } from "@/domain/reviews/dispute-readers";
@@ -89,75 +81,30 @@ function practiceGroupMark(group?: PracticeFeedbackCardGroup): GroupMark | undef
 	});
 }
 
-/**
- * The copy on the work, closed by default. Closed, it says the line of the page's summary. Open, only
- * the copy's own read speaks, which may be newer. A card whose work got no copy has nothing to open.
- * Once the reader has opened it, the control stays also when the copy is gone, so the open section
- * does not disappear while they read it.
- */
-function CopyDisclosure({ summary, children }: { summary?: CopySummary; children?: ReactNode }) {
-	const [open, setOpen] = useState(false);
-	const [everOpened, setEverOpened] = useState(false);
+/** Says that the same feedback stands on the work, and leads there. */
+function CommentLine({ comment: { item, postedAt, url } }: { comment: FeedbackComment }) {
 	const now = new Date(useNow());
-	const lineId = useId();
-	if (
-		summary === undefined ||
-		children === undefined ||
-		(summary.copyState === "NONE" && !everOpened)
-	) {
-		return null;
-	}
 	return (
-		// Above the card's link, which would take a press on this control.
-		<div className="relative z-10 px-4 pb-2">
-			<Collapsible
-				open={open}
-				onOpenChange={(next) => {
-					setOpen(next);
-					setEverOpened(true);
-				}}
-			>
-				<CollapsibleTrigger
-					render={
-						<Button
-							type="button"
-							variant="ghost"
-							size="sm"
-							className="group -ml-2.5"
-							aria-describedby={open ? undefined : lineId}
-						/>
-					}
-				>
-					<ChevronRightIcon
-						aria-hidden
-						className="size-4 transition-transform group-aria-expanded:rotate-90 motion-reduce:transition-none"
-					/>
-					{COPY_TITLE}
-				</CollapsibleTrigger>
-				<CollapsibleContent className="pt-2 pb-1">{children}</CollapsibleContent>
-			</Collapsible>
-			{!open && (
-				<p id={lineId} className="pb-1 text-sm text-muted-foreground">
-					{copySummaryText(summary, (date) => formatDayTime(date, now))}
-				</p>
+		<p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm text-muted-foreground">
+			<span>
+				Hephaestus commented on <ItemReference to={item.reference} />{" "}
+				<time dateTime={postedAt.toISOString()}>{formatDayTime(postedAt, now)}</time>
+			</span>
+			{url !== undefined && (
+				<InlineLink href={url} external>
+					Read the comment
+				</InlineLink>
 			)}
-		</div>
+		</p>
 	);
 }
 
 export interface PracticeFeedbackCardProps extends FeedbackRatingProps {
-	/** A card that shows only its copy on the work draws only `onRemoveComments` of the handlers. */
-	card: PracticeFeedbackCardEntry | CopyOnlyFeedbackCardEntry;
+	/** A card that shows only its comment on the work draws only `onRemoveComments` of the handlers. */
+	card: PracticeFeedbackCardEntry | CommentOnlyFeedbackCardEntry;
 	/** Opens the practice's own words; without it, like its siblings, the button is not drawn. */
 	onLearnMore?: () => void;
 	onOpenPractice?: (slug: string) => void;
-	/**
-	 * The copy of this feedback on the work, under the work reviewed, behind a control that starts
-	 * closed and says the card's `copySummary`. It is mounted only while open, so a copy that reads for
-	 * itself reads for no closed card. The route supplies it, since only the feedback's owner sees it.
-	 * A card without it or without a `copySummary` has no control, as does a withdrawn card.
-	 */
-	copy?: ReactNode;
 	why?: ReactNode;
 	discuss?: ReactNode;
 	reviewAgain?: ReactNode;
@@ -174,7 +121,7 @@ const ANSWER_WORDS: Record<ResolvingAnswer, { label: string; effect: string }> =
 	},
 	NOT_APPLICABLE: {
 		label: "Does not fit my work",
-		effect: "Closes this card. Later reviews of the same work skip this point.",
+		effect: "Closes this card.",
 	},
 };
 
@@ -240,38 +187,32 @@ const INNER_RULE = "border-border/50";
  * the clean work is to resolving it and the reader's own way to close it; and the footer, when it
  * was written and how the reader rates it. Thin rules separate
  * them: above and below the band, and above the footer. Students in the first interview round found
- * the earlier card dense and its parts hard to tell apart; these zones answer that. A withdrawn card
- * keeps the head and the footer only, with the notice in between. A card whose words the page
- * cannot show keeps only its work, its copy on the work and the footer.
+ * the earlier card dense and its parts hard to tell apart; these zones answer that. A card
+ * whose words the page cannot show keeps only its comment on the work and the footer.
  */
 export function PracticeFeedbackCard(
 	props: PracticeFeedbackCardProps & { insideDisclosure?: boolean },
 ) {
 	const { card } = props;
-	return isCopyOnly(card) ? (
-		<CopyOnlyCard {...props} card={card} />
+	return isCommentOnly(card) ? (
+		<CommentOnlyCard {...props} card={card} />
 	) : (
 		<WordedCard {...props} card={card} />
 	);
 }
 
-/** The heading of a card that shows only its copy on the work. */
-const COPY_ONLY_HEADING = "This page no longer shows this feedback";
-
 /**
- * Only the work and the copy on it: no words, evidence, next step, meter or state badge. The copy's
- * control is the same as on every other card. Its confirmation shows the copy again, whose links are
- * the only way to see what goes.
+ * Only the comment on the work: no words, evidence, next step, meter or state badge. Its confirmation
+ * shows the comment again, whose link is the only way to see what goes.
  */
-function CopyOnlyCard({
-	card: { work, preparedAt, copySummary },
-	copy,
+function CommentOnlyCard({
+	card: { preparedAt, comment },
 	pending = false,
 	onRemoveComments,
 	className,
 	insideDisclosure = false,
-}: Pick<PracticeFeedbackCardProps, "copy" | "pending" | "onRemoveComments" | "className"> & {
-	card: CopyOnlyFeedbackCardEntry;
+}: Pick<PracticeFeedbackCardProps, "pending" | "onRemoveComments" | "className"> & {
+	card: CommentOnlyFeedbackCardEntry;
 	insideDisclosure?: boolean;
 }) {
 	const headingId = useId();
@@ -287,15 +228,12 @@ function CopyOnlyCard({
 			)}
 		>
 			<div className="flex flex-col gap-3 p-4">
-				<p className="text-sm text-muted-foreground">
-					On <ItemReference to={work.reference} />
-				</p>
 				<h3 id={headingId} className="text-lg font-semibold">
-					{COPY_ONLY_HEADING}
+					This page no longer shows this feedback
 				</h3>
-				<p className="max-w-3xl text-sm text-foreground">Only its copy on the work shows here.</p>
+				<p className="max-w-3xl text-sm text-foreground">Only the comment on the work remains.</p>
+				<CommentLine comment={comment} />
 			</div>
-			<CopyDisclosure summary={copySummary}>{copy}</CopyDisclosure>
 			<div
 				className={cn(
 					"flex flex-wrap items-center gap-x-4 gap-y-2 border-t px-4 py-2.5 text-xs",
@@ -316,16 +254,16 @@ function CopyOnlyCard({
 						onClick={() => setConfirming(true)}
 					>
 						<DisagreeIcon aria-hidden />
-						{copySummary.copyState === "REMOVAL_ASKED" ? "Ask again to remove" : DISAGREE.label}
+						{DISAGREE.label}
 					</Button>
 				)}
 			</div>
 			{onRemoveComments && (
 				<ConfirmDialog
-					subject={confirming ? work : null}
+					subject={confirming ? comment : null}
 					title={() => REMOVE_COMMENTS_CONFIRMATION.title}
 					description={REMOVE_COMMENTS_CONFIRMATION.description}
-					details={() => <div>{copy}</div>}
+					details={(shown) => <CommentLine comment={shown} />}
 					confirmLabel={REMOVE_COMMENTS_CONFIRMATION.confirmLabel}
 					onConfirm={onRemoveComments}
 					onClose={() => setConfirming(false)}
@@ -394,7 +332,7 @@ function WordedCard({
 		state,
 		timestamp,
 		preparedAt,
-		copySummary,
+		comment,
 	},
 	usefulness,
 	resolution,
@@ -410,7 +348,6 @@ function WordedCard({
 	onResolve,
 	onLearnMore,
 	onOpenPractice,
-	copy,
 	why,
 	discuss,
 	reviewAgain,
@@ -438,9 +375,8 @@ function WordedCard({
 	const earlier = reviewedWork.length + cleanWork.length - shown.length;
 
 	const missing = resolved || closed ? 0 : Math.max(cleanNeeded - cleanCount, 0);
-	// The kind and number of the work it was seen on, from the work itself; a withdrawn card says
-	// nothing about the work.
-	const seenIn = state === "withdrawn" ? [] : workSeenIn(reviewedWork.map((piece) => piece.ref));
+	// The kind and number of the work it was seen on, from the work itself.
+	const seenIn = workSeenIn(reviewedWork.map((piece) => piece.ref));
 	// What the feedback is about: the practice, its group, the work it was seen on, and where the
 	// feedback stands.
 	const head = (
@@ -482,39 +418,6 @@ function WordedCard({
 			</span>
 		</div>
 	);
-
-	if (state === "withdrawn") {
-		// What it said was taken back as wrong, so none of it is shown: not its words, its evidence, a
-		// next step, a meter that could read as progress, or buttons to answer it.
-		return (
-			<article
-				aria-labelledby={headingId}
-				className={cn("flex flex-col overflow-hidden", edge, className)}
-			>
-				<div className="flex flex-col gap-3 p-4">
-					{head}
-					<h3 id={headingId} className="text-lg font-semibold">
-						This feedback was withdrawn
-					</h3>
-					<p className="max-w-3xl text-sm text-foreground">
-						A workspace admin took it back because what it said was wrong. It says nothing about how
-						your work stands on this practice.
-					</p>
-				</div>
-				<div
-					className={cn(
-						"flex flex-wrap items-center gap-x-4 gap-y-2 border-t px-4 py-2.5 text-xs",
-						INNER_RULE,
-					)}
-				>
-					<span className="inline-flex items-center gap-1.5 text-muted-foreground">
-						<ClockIcon className="size-3.5 shrink-0" aria-hidden />
-						<time dateTime={timestamp.toISOString()}>{shownTimestamp}</time>
-					</span>
-				</div>
-			</article>
-		);
-	}
 
 	return (
 		<ItemScope items={references}>
@@ -658,7 +561,11 @@ function WordedCard({
 					</div>
 				</div>
 
-				<CopyDisclosure summary={copySummary}>{copy}</CopyDisclosure>
+				{comment && (
+					<div className="px-4 pb-3">
+						<CommentLine comment={comment} />
+					</div>
+				)}
 
 				{/* When it was written, and how the reader rates it. */}
 				<div
@@ -723,7 +630,7 @@ function WordedCard({
 						adminsCanRead,
 						pending,
 						pendingControl,
-						copySummary,
+						comment,
 						reviewedWork,
 						onSaveDisagreement,
 						onSaveNote,
@@ -847,7 +754,7 @@ function CardResponseForms({
 	adminsCanRead = false,
 	pending,
 	pendingControl,
-	copySummary,
+	comment: onWork,
 	reviewedWork,
 	onSaveDisagreement,
 	onSaveNote,
@@ -862,7 +769,7 @@ function CardResponseForms({
 	| "onSaveDisagreement"
 	| "onSaveNote"
 	| "onCancelResponse"
-> & { copySummary?: CopySummary; reviewedWork: ReviewedWorkOutcome[] }) {
+> & { comment?: FeedbackComment; reviewedWork: ReviewedWorkOutcome[] }) {
 	return (
 		<div className="relative z-10 flex flex-col">
 			{openForm === "disagreement" && (
@@ -873,7 +780,7 @@ function CardResponseForms({
 					submitLabel="Save disagreement"
 					placeholder="Note (optional)"
 					readers={<DisagreementReaders work={reviewedWork} />}
-					removal={removalChoice(copySummary)}
+					removal={removalChoice(onWork)}
 					disabled={pending}
 					pending={pendingControl === "send"}
 					onSave={onSaveDisagreement}

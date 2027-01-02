@@ -122,15 +122,23 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
             """, nativeQuery = true)
     int lockIfHolds(@Param("heldSince") Instant heldSince);
 
-    /** Every action of a checked kind that waits for its check, for an instance admin who stops the checks. */
+    /**
+     * The first checks of the organization that an instance admin can stop. An action under a live attempt lease is not
+     * one of them: {@link #endUnproven} leaves it pending.
+     */
     @WorkspaceAgnostic("An instance admin stops the checks of every workspace")
     @Query(value = """
             SELECT id FROM agent_action
-             WHERE restore_outcome = 'PENDING' AND restore_barrier_at = :heldSince AND kind IN (:check) ORDER BY id
+             WHERE restore_outcome = 'PENDING' AND restore_barrier_at = :heldSince AND kind IN (:check)
+               AND (state <> 'EXECUTING' OR leased_until <= clock_timestamp())
+             ORDER BY id LIMIT :limit
             """, nativeQuery = true)
-    List<UUID> findPendingChecks(@Param("heldSince") Instant heldSince, @Param("check") Collection<String> checkKinds);
+    List<UUID> findStoppable(
+            @Param("heldSince") Instant heldSince,
+            @Param("check") Collection<String> checkKinds,
+            @Param("limit") int limit);
 
-    @WorkspaceAgnostic("Counts the pending actions of every workspace")
+    @WorkspaceAgnostic("Counts the pending actions of every workspace of the organization")
     @Query(
             value =
                     "SELECT count(*) FROM agent_action WHERE restore_outcome = 'PENDING' AND restore_barrier_at = :heldSince",
@@ -169,23 +177,7 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
     @Query(value = "SELECT waiting, expired FROM public.restore_email_counts(:actor, :held)", nativeQuery = true)
     EmailCounts emailCounts(@Param("actor") long actor, @Param("held") Instant held);
 
-    interface OutcomeCount {
-        String getOutcome();
-
-        long getSends();
-    }
-
-    /** The actions that the barrier marked, by outcome, of the kinds that this build knows. */
-    @WorkspaceAgnostic("An instance admin reads the sends of every workspace that a restore held")
-    @Query(value = """
-            SELECT restore_outcome AS "outcome", count(*) AS "sends" FROM agent_action
-             WHERE restore_barrier_at = :heldSince AND kind IN (:kinds) GROUP BY restore_outcome
-            """, nativeQuery = true)
-    List<OutcomeCount> countMarked(@Param("heldSince") Instant heldSince, @Param("kinds") Collection<String> kinds);
-
-    interface MarkedRow {
-        UUID getId();
-
+    interface MarkedCount {
         String getKind();
 
         @Nullable
@@ -193,32 +185,17 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
 
         String getOutcome();
 
-        @Nullable
-        String getReason();
-
-        Instant getCreatedAt();
-
-        @Nullable
-        Long getWorkspaceId();
+        long getSends();
     }
 
-    /** One page of the actions that the barrier marked, oldest first, after the position a client handed back. */
-    @WorkspaceAgnostic("An instance admin reads the sends of every workspace that a restore held")
+    /** How many actions of the organization the barrier marked, by what they do and what their check found. */
+    @WorkspaceAgnostic("An instance admin counts the sends of every workspace that a restore held")
     @Query(value = """
-            SELECT id AS "id", kind AS "kind", operation AS "operation", restore_outcome AS "outcome",
-                   restore_reason AS "reason", created_at AS "createdAt", workspace_id AS "workspaceId"
-              FROM agent_action
-             WHERE restore_barrier_at = :heldSince AND kind IN (:kinds)
-               AND (CAST(:afterAt AS timestamptz) IS NULL
-                 OR (created_at, id) > (CAST(:afterAt AS timestamptz), CAST(:afterId AS uuid)))
-             ORDER BY created_at, id LIMIT :limit
+            SELECT kind AS "kind", operation AS "operation", restore_outcome AS "outcome", count(*) AS "sends"
+              FROM agent_action WHERE restore_barrier_at = :heldSince
+             GROUP BY kind, operation, restore_outcome ORDER BY kind, operation, restore_outcome
             """, nativeQuery = true)
-    List<MarkedRow> findMarked(
-            @Param("heldSince") Instant heldSince,
-            @Param("kinds") Collection<String> kinds,
-            @Param("afterAt") @Nullable Instant afterAt,
-            @Param("afterId") @Nullable UUID afterId,
-            @Param("limit") int limit);
+    List<MarkedCount> countMarked(@Param("heldSince") Instant heldSince);
 
     /** Ends one live action whose effect no provider can prove. It is never sent again. */
     @Transactional(propagation = Propagation.MANDATORY)

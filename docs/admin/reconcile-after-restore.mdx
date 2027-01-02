@@ -20,7 +20,9 @@ Use this procedure after each restore of a live instance.
 
 ## Check the restore barrier
 
-The restore barrier holds sends, new reviews and model calls across all workspaces.
+The restore barrier holds sends, new reviews and model calls in every organization of the installation.
+It also holds and checks the sends of a suspended organization.
+One pending check in any organization keeps the hold in place.
 Hephaestus can read provider state while the hold blocks delivery.
 Only an instance admin who signed in recently can release the hold.
 A later send can still need a check, for example a reply to a Slack question from before the restore.
@@ -28,14 +30,16 @@ A later send can still need a check, for example a reply to a Slack question fro
 1. As an instance admin, open **Instance administration → Settings**.
 2. On **Sends held after a restore**, select **Refresh**.
    After the hold ends, the counts show the results at the end of the hold.
-   Read the **Check** column under **Held sends** for the latest result of each send.
-   If the list has more rows, select **Show more sends**.
+   Read the latest results in **Held sends by organization**.
+   Each row gives an organization, a kind of send, a result and a number.
+   It shows no workspace, person or text.
 3. For **Waiting for its check**, verify provider access and rate limits.
    See `HephaestusRestoreBarrierHeld` in the [operations runbook](./production-operations-runbook#alert-response).
    If the provider can recover, wait for the next check.
    If the provider cannot answer, [stop the checks](#stop-the-checks).
-4. Record the results on every page of **Held sends** in the restricted incident record.
-   For **Will not be sent**, **Not proven** or **Unreadable**, check the destination before you request a replacement.
+4. Record the rows of **Held sends by organization** in the restricted incident record.
+   Find each organization with **Will not be sent**, **Not proven** or **Unreadable**.
+   Ask its admins to check the destinations before they request a replacement.
    A missing receipt does not prove that the send failed.
 5. Check the credentials and the work that can start again.
    Ask each workspace admin to open **Practice reviews** and select **Waiting** in the queue.
@@ -93,7 +97,8 @@ Restore the audit service before you retry.
 ### Stop the checks
 
 Only an instance admin who signed in recently can change the hold.
-A stop affects all pending checks of the active hold across all workspaces.
+A stop ends the pending checks of the active hold in every organization, also in a suspended one.
+One stop ends at most 500 checks of each organization.
 Hephaestus does not send a stopped item, even if you hold sends again.
 
 1. On **Sends held after a restore**, select **Refresh**.
@@ -101,7 +106,6 @@ Hephaestus does not send a stopped item, even if you hold sends again.
    If the hold is active, go to step 4.
    If the hold ended and a check is pending, record the hold time and each result.
    Use the restricted incident record.
-   Select **Show more sends** until you have recorded every page.
    The card shows only the latest hold.
 3. Select **Hold sends again…** and then **Hold sends again** to confirm.
    The new hold covers every live send.
@@ -110,10 +114,11 @@ Hephaestus does not send a stopped item, even if you hold sends again.
    To end those checks, select **Stop the checks…**.
    Select **Stop the checks** to confirm.
    Each stopped send shows **Not proven**.
-5. If a send was in progress, wait for its attempt to end.
-   Select **Refresh** to check the result.
+5. If sends still wait for a check, wait for a moment and select **Refresh**.
+   A send can be in progress, or there were too many checks for one stop.
+   If checks are still pending, stop the checks again.
    If the provider still cannot answer, repeat this procedure.
-6. Record the hold time and the results on every page of **Held sends**.
+6. Record the hold time and the rows of **Held sends by organization**.
    If you started a new hold, keep its results with those of the previous hold.
 
 A stop request that names an older hold returns `409`.

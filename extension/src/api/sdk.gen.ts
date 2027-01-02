@@ -319,15 +319,9 @@ import type {
 	ConfirmPersonalAiScopeData,
 	ConfirmPersonalAiScopeErrors,
 	ConfirmPersonalAiScopeResponses,
-	ContinueStartedSetupData,
-	ContinueStartedSetupErrors,
-	ContinueStartedSetupResponses,
 	CountReviewFeedbackByDestinationData,
 	CountReviewFeedbackByDestinationErrors,
 	CountReviewFeedbackByDestinationResponses,
-	CountReviewFeedbackByReasonData,
-	CountReviewFeedbackByReasonErrors,
-	CountReviewFeedbackByReasonResponses,
 	CountWorkspaceConfigAuditEventsData,
 	CountWorkspaceConfigAuditEventsErrors,
 	CountWorkspaceConfigAuditEventsResponses,
@@ -388,9 +382,6 @@ import type {
 	DiscardLearningDraftData,
 	DiscardLearningDraftErrors,
 	DiscardLearningDraftResponses,
-	DiscardStartedSetupData,
-	DiscardStartedSetupErrors,
-	DiscardStartedSetupResponses,
 	DisconnectConnectionData,
 	DisconnectConnectionErrors,
 	DisconnectConnectionResponses,
@@ -493,9 +484,6 @@ import type {
 	GetEvidenceData,
 	GetEvidenceErrors,
 	GetEvidenceResponses,
-	GetFeedbackCardData,
-	GetFeedbackCardErrors,
-	GetFeedbackCardResponses,
 	GetFeedbackDeliveriesData,
 	GetFeedbackDeliveriesErrors,
 	GetFeedbackDeliveriesResponses,
@@ -508,24 +496,6 @@ import type {
 	GetFigmaFileData,
 	GetFigmaFileErrors,
 	GetFigmaFileResponses,
-	GetGitHubInsightsData,
-	GetGitHubInsightsErrors,
-	GetGitHubInsightsResponses,
-	GetGitHubIssueData,
-	GetGitHubIssueErrors,
-	GetGitHubIssueResponses,
-	GetGitHubPullRequestData,
-	GetGitHubPullRequestErrors,
-	GetGitHubPullRequestResponses,
-	GetGitLabInsightsData,
-	GetGitLabInsightsErrors,
-	GetGitLabInsightsResponses,
-	GetGitLabIssueData,
-	GetGitLabIssueErrors,
-	GetGitLabIssueResponses,
-	GetGitLabMergeRequestData,
-	GetGitLabMergeRequestErrors,
-	GetGitLabMergeRequestResponses,
 	GetHephaestusActivityData,
 	GetHephaestusActivityErrors,
 	GetHephaestusActivityResponses,
@@ -592,9 +562,6 @@ import type {
 	GetMyEvaluationTraceData,
 	GetMyEvaluationTraceErrors,
 	GetMyEvaluationTraceResponses,
-	GetMyPersonData,
-	GetMyPersonErrors,
-	GetMyPersonResponses,
 	GetMyReviewReadinessData,
 	GetMyReviewReadinessErrors,
 	GetMyReviewReadinessResponses,
@@ -646,9 +613,6 @@ import type {
 	GetOwnPracticePageFeedbackData,
 	GetOwnPracticePageFeedbackErrors,
 	GetOwnPracticePageFeedbackResponses,
-	GetOwnProgramData,
-	GetOwnProgramErrors,
-	GetOwnProgramResponses,
 	GetPasskeyRegistrationOptionsData,
 	GetPasskeyRegistrationOptionsErrors,
 	GetPasskeyRegistrationOptionsResponses,
@@ -850,9 +814,6 @@ import type {
 	ListConnectionSyncJobsData,
 	ListConnectionSyncJobsErrors,
 	ListConnectionSyncJobsResponses,
-	ListConnectionSyncResourcesData,
-	ListConnectionSyncResourcesErrors,
-	ListConnectionSyncResourcesResponses,
 	ListConversationEntriesData,
 	ListConversationEntriesErrors,
 	ListConversationEntriesResponses,
@@ -880,9 +841,6 @@ import type {
 	ListFigmaSelectionsData,
 	ListFigmaSelectionsErrors,
 	ListFigmaSelectionsResponses,
-	ListGitHubIssuesData,
-	ListGitHubIssuesErrors,
-	ListGitHubIssuesResponses,
 	ListGitHubMembershipsData,
 	ListGitHubMembershipsErrors,
 	ListGitHubMembershipsResponses,
@@ -892,15 +850,9 @@ import type {
 	ListGitHubOrganizationsData,
 	ListGitHubOrganizationsErrors,
 	ListGitHubOrganizationsResponses,
-	ListGitHubPullRequestsData,
-	ListGitHubPullRequestsErrors,
-	ListGitHubPullRequestsResponses,
 	ListGitHubRepositoriesData,
 	ListGitHubRepositoriesErrors,
 	ListGitHubRepositoriesResponses,
-	ListGitHubRepositoryAccessData,
-	ListGitHubRepositoryAccessErrors,
-	ListGitHubRepositoryAccessResponses,
 	ListGitHubTeamMembersData,
 	ListGitHubTeamMembersErrors,
 	ListGitHubTeamMembersResponses,
@@ -913,18 +865,9 @@ import type {
 	ListGitLabGroupsData,
 	ListGitLabGroupsErrors,
 	ListGitLabGroupsResponses,
-	ListGitLabIssuesData,
-	ListGitLabIssuesErrors,
-	ListGitLabIssuesResponses,
 	ListGitLabMembershipsData,
 	ListGitLabMembershipsErrors,
 	ListGitLabMembershipsResponses,
-	ListGitLabMergeRequestsData,
-	ListGitLabMergeRequestsErrors,
-	ListGitLabMergeRequestsResponses,
-	ListGitLabProjectMembersData,
-	ListGitLabProjectMembersErrors,
-	ListGitLabProjectMembersResponses,
 	ListGitLabProjectsData,
 	ListGitLabProjectsErrors,
 	ListGitLabProjectsResponses,
@@ -1009,21 +952,9 @@ import type {
 	ListOrganizationsData,
 	ListOrganizationsErrors,
 	ListOrganizationsResponses,
-	ListOutlineCollectionMembersData,
-	ListOutlineCollectionMembersErrors,
-	ListOutlineCollectionMembersResponses,
 	ListOutlineDocumentsData,
 	ListOutlineDocumentsErrors,
 	ListOutlineDocumentsResponses,
-	ListOutlineGroupMembersData,
-	ListOutlineGroupMembersErrors,
-	ListOutlineGroupMembersResponses,
-	ListOutlineGroupsData,
-	ListOutlineGroupsErrors,
-	ListOutlineGroupsResponses,
-	ListOutlineMembershipsData,
-	ListOutlineMembershipsErrors,
-	ListOutlineMembershipsResponses,
 	ListOutlineReadableCollectionsData,
 	ListOutlineReadableCollectionsErrors,
 	ListOutlineReadableCollectionsResponses,
@@ -1072,21 +1003,12 @@ import type {
 	ListSessionsData,
 	ListSessionsErrors,
 	ListSessionsResponses,
-	ListSlackChannelMembersData,
-	ListSlackChannelMembersErrors,
-	ListSlackChannelMembersResponses,
-	ListSlackMembershipsData,
-	ListSlackMembershipsErrors,
-	ListSlackMembershipsResponses,
 	ListSlackThreadMessagesData,
 	ListSlackThreadMessagesErrors,
 	ListSlackThreadMessagesResponses,
 	ListSlackThreadsData,
 	ListSlackThreadsErrors,
 	ListSlackThreadsResponses,
-	ListStartedSetupsData,
-	ListStartedSetupsErrors,
-	ListStartedSetupsResponses,
 	ListTestCasesData,
 	ListTestCasesErrors,
 	ListTestCasesResponses,
@@ -1156,9 +1078,6 @@ import type {
 	PostConnectionReadersNoticeData,
 	PostConnectionReadersNoticeErrors,
 	PostConnectionReadersNoticeResponses,
-	PreviewHostCaptureData,
-	PreviewHostCaptureErrors,
-	PreviewHostCaptureResponses,
 	PreviewProgramData,
 	PreviewProgramErrors,
 	PreviewProgramResponses,
@@ -1354,9 +1273,6 @@ import type {
 	SaveTestCaseData,
 	SaveTestCaseErrors,
 	SaveTestCaseResponses,
-	SaveWorkspaceGoalData,
-	SaveWorkspaceGoalErrors,
-	SaveWorkspaceGoalResponses,
 	ScheduleErasureData,
 	ScheduleErasureErrors,
 	ScheduleErasureResponses,
@@ -3733,7 +3649,7 @@ export const adminCheckRelease = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Get the restore barrier and the sends it marked
+ * Get the restore barrier and the number of sends it marked in each organization
  */
 export const adminGetRestoreBarrier = <ThrowOnError extends boolean = false>(
 	options?: Options<AdminGetRestoreBarrierData, ThrowOnError>,
@@ -3783,7 +3699,7 @@ export const adminConfirmRestoreHold = <ThrowOnError extends boolean = false>(
 /**
  * Hold sends again from now
  *
- * Needs an instance admin with a recent sign-in. Marks the live sends of every workspace. Sends whose checks were stopped stay stopped.
+ * Needs an instance admin with a recent sign-in. Marks the live sends of every organization. Sends whose checks were stopped stay stopped.
  */
 export const adminHoldRestoreSends = <ThrowOnError extends boolean = false>(
 	options: Options<AdminHoldRestoreSendsData, ThrowOnError>,
@@ -3811,7 +3727,7 @@ export const adminHoldRestoreSends = <ThrowOnError extends boolean = false>(
 /**
  * End the pending restore checks as unproven
  *
- * Needs an instance admin with a recent sign-in. Each pending check of the named barrier ends as unproven, and its send is not sent. A new hold leaves stopped sends alone. A check under a live attempt stays pending and counts in stillPending: wait for the attempt to end, then stop again.
+ * Needs an instance admin with a recent sign-in. Ends pending checks of the named barrier in every organization as unproven, and their sends are not sent. A new hold leaves stopped sends alone. A check under a live attempt stays pending. One request ends at most 500 checks of an organization. While stillPending is not zero, stop again.
  */
 export const adminStopRestoreChecks = <ThrowOnError extends boolean = false>(
 	options: Options<AdminStopRestoreChecksData, ThrowOnError>,
@@ -4019,7 +3935,7 @@ export const adminHoldProviderChanges = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Return the public usage page to the setting of the installation
+ * Let the configuration of the server decide about the public usage page
  */
 export const resetPublicUsagePolicy = <ThrowOnError extends boolean = false>(
 	options?: Options<ResetPublicUsagePolicyData, ThrowOnError>,
@@ -4041,7 +3957,7 @@ export const resetPublicUsagePolicy = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Get the public usage policy of this organization
+ * Get whether this installation publishes its statistics
  */
 export const getPublicUsagePolicy = <ThrowOnError extends boolean = false>(
 	options?: Options<GetPublicUsagePolicyData, ThrowOnError>,
@@ -7292,74 +7208,6 @@ export const getIntegrationCatalog = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * List the connections that an admin started and nobody finished
- *
- * Has at most one entry for each integration, the newest.
- */
-export const listStartedSetups = <ThrowOnError extends boolean = false>(
-	options: Options<ListStartedSetupsData, ThrowOnError>,
-): RequestResult<ListStartedSetupsResponses, ListStartedSetupsErrors, ThrowOnError> =>
-	(options.client ?? client).get<ListStartedSetupsResponses, ListStartedSetupsErrors, ThrowOnError>(
-		{
-			security: [
-				{
-					key: "bearerAuth",
-					scheme: "bearer",
-					type: "http",
-				},
-			],
-			url: "/workspaces/{workspaceSlug}/connections/setups",
-			...options,
-		},
-	);
-
-/**
- * Discard a started setup
- */
-export const discardStartedSetup = <ThrowOnError extends boolean = false>(
-	options: Options<DiscardStartedSetupData, ThrowOnError>,
-): RequestResult<DiscardStartedSetupResponses, DiscardStartedSetupErrors, ThrowOnError> =>
-	(options.client ?? client).delete<
-		DiscardStartedSetupResponses,
-		DiscardStartedSetupErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/connections/setups/{setupId}",
-		...options,
-	});
-
-/**
- * Continue a started setup
- *
- * Answers with a new page of the provider. Every admin of the workspace can continue the setup. The page that the provider showed before no longer connects anything.
- */
-export const continueStartedSetup = <ThrowOnError extends boolean = false>(
-	options: Options<ContinueStartedSetupData, ThrowOnError>,
-): RequestResult<ContinueStartedSetupResponses, ContinueStartedSetupErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		ContinueStartedSetupResponses,
-		ContinueStartedSetupErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/connections/setups/{setupId}/continue",
-		...options,
-	});
-
-/**
  * List the channels of a Slack connection
  */
 export const listConnectionChannels = <ThrowOnError extends boolean = false>(
@@ -8553,32 +8401,6 @@ export const updateConnectionSyncJob = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Per-resource sync state (repos / channels / collections) for one connection
- */
-export const listConnectionSyncResources = <ThrowOnError extends boolean = false>(
-	options: Options<ListConnectionSyncResourcesData, ThrowOnError>,
-): RequestResult<
-	ListConnectionSyncResourcesResponses,
-	ListConnectionSyncResourcesErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).get<
-		ListConnectionSyncResourcesResponses,
-		ListConnectionSyncResourcesErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/sync/resources",
-		...options,
-	});
-
-/**
  * Replace the token of a connection
  *
  * Hephaestus asks the provider about the new token first. If the provider does not confirm it, the stored token stays. The connection and the work that Hephaestus copied stay in each case.
@@ -9333,34 +9155,6 @@ export const getBoardEvidence = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews/{reviewId}/checks/{checkId}/evidence/{index}",
 		...options,
-	});
-
-/**
- * Preview a board captured for a review
- *
- * Reads the draft as a submission would and stores nothing.
- */
-export const previewHostCapture = <ThrowOnError extends boolean = false>(
-	options: Options<PreviewHostCaptureData, ThrowOnError>,
-): RequestResult<PreviewHostCaptureResponses, PreviewHostCaptureErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		PreviewHostCaptureResponses,
-		PreviewHostCaptureErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "hostSession",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/host/previews",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
 	});
 
 /**
@@ -11196,24 +10990,6 @@ export const listPeople = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Read yourself, with the accounts that you linked and those that you can still link
- */
-export const getMyPerson = <ThrowOnError extends boolean = false>(
-	options: Options<GetMyPersonData, ThrowOnError>,
-): RequestResult<GetMyPersonResponses, GetMyPersonErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetMyPersonResponses, GetMyPersonErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/people/me",
-		...options,
-	});
-
-/**
  * Read one person and their accounts
  */
 export const getPerson = <ThrowOnError extends boolean = false>(
@@ -11404,32 +11180,6 @@ export const addWorkspaceGoal = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Save what you work on
- *
- * A change of the state alone keeps the words and the outcome.
- */
-export const saveWorkspaceGoal = <ThrowOnError extends boolean = false>(
-	options: Options<SaveWorkspaceGoalData, ThrowOnError>,
-): RequestResult<SaveWorkspaceGoalResponses, SaveWorkspaceGoalErrors, ThrowOnError> =>
-	(options.client ?? client).put<SaveWorkspaceGoalResponses, SaveWorkspaceGoalErrors, ThrowOnError>(
-		{
-			security: [
-				{
-					key: "bearerAuth",
-					scheme: "bearer",
-					type: "http",
-				},
-			],
-			url: "/workspaces/{workspaceSlug}/plans/goals/{id}",
-			...options,
-			headers: {
-				"Content-Type": "application/json",
-				...options.headers,
-			},
-		},
-	);
-
-/**
  * List programs that you see
  *
  * The published programs that are for you or that name you as the person to ask, with your own dates.
@@ -11446,24 +11196,6 @@ export const listOwnPrograms = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/plans/programs",
-		...options,
-	});
-
-/**
- * Read a program with your own dates
- */
-export const getOwnProgram = <ThrowOnError extends boolean = false>(
-	options: Options<GetOwnProgramData, ThrowOnError>,
-): RequestResult<GetOwnProgramResponses, GetOwnProgramErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetOwnProgramResponses, GetOwnProgramErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/plans/programs/{programId}",
 		...options,
 	});
 
@@ -11566,26 +11298,6 @@ export const getOwnPracticePageFeedback = <ThrowOnError extends boolean = false>
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/practices/feedback/practice-page",
-		...options,
-	});
-
-/**
- * Read the copy on the work of your practice feedback
- *
- * Shows the confirmed comment while you can still read it on the work.
- */
-export const getFeedbackCard = <ThrowOnError extends boolean = false>(
-	options: Options<GetFeedbackCardData, ThrowOnError>,
-): RequestResult<GetFeedbackCardResponses, GetFeedbackCardErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetFeedbackCardResponses, GetFeedbackCardErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/card",
 		...options,
 	});
 
@@ -12202,29 +11914,6 @@ export const countReviewFeedbackByDestination = <ThrowOnError extends boolean = 
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/destinations",
-		...options,
-	});
-
-export const countReviewFeedbackByReason = <ThrowOnError extends boolean = false>(
-	options: Options<CountReviewFeedbackByReasonData, ThrowOnError>,
-): RequestResult<
-	CountReviewFeedbackByReasonResponses,
-	CountReviewFeedbackByReasonErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).get<
-		CountReviewFeedbackByReasonResponses,
-		CountReviewFeedbackByReasonErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/reasons",
 		...options,
 	});
 
@@ -12974,66 +12663,6 @@ export const getFigJamInsights = <ThrowOnError extends boolean = false>(
 	);
 
 /**
- * Count work that you can open in GitHub
- *
- * A period selects openings unless you choose another stage. Without a period, weeks show openings in the last 12 calendar weeks.
- */
-export const getGitHubInsights = <ThrowOnError extends boolean = false>(
-	options: Options<GetGitHubInsightsData, ThrowOnError>,
-): RequestResult<GetGitHubInsightsResponses, GetGitHubInsightsErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetGitHubInsightsResponses, GetGitHubInsightsErrors, ThrowOnError>(
-		{
-			security: [
-				{
-					key: "bearerAuth",
-					scheme: "bearer",
-					type: "http",
-				},
-			],
-			url: "/workspaces/{workspaceSlug}/work/github/insights",
-			...options,
-		},
-	);
-
-/**
- * List the issues that you can open in GitHub
- *
- * A filter that GitHub does not have is refused. A person or a place that you cannot see answers 404, the same as one that does not exist.
- */
-export const listGitHubIssues = <ThrowOnError extends boolean = false>(
-	options: Options<ListGitHubIssuesData, ThrowOnError>,
-): RequestResult<ListGitHubIssuesResponses, ListGitHubIssuesErrors, ThrowOnError> =>
-	(options.client ?? client).get<ListGitHubIssuesResponses, ListGitHubIssuesErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/work/github/issues",
-		...options,
-	});
-
-/**
- * Read one issue and its related work
- */
-export const getGitHubIssue = <ThrowOnError extends boolean = false>(
-	options: Options<GetGitHubIssueData, ThrowOnError>,
-): RequestResult<GetGitHubIssueResponses, GetGitHubIssueErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetGitHubIssueResponses, GetGitHubIssueErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/work/github/issues/{itemId}",
-		...options,
-	});
-
-/**
  * List where people are on GitHub, one entry for each of their accounts
  *
  * Takes 1 to 50 keys of people, and me for yourself. Somebody whom you cannot see, or who has no account on GitHub, has no entry.
@@ -13108,52 +12737,6 @@ export const listGitHubOrganizationMembers = <ThrowOnError extends boolean = fal
 	});
 
 /**
- * List the pull requests that you can open in GitHub
- *
- * A filter that GitHub does not have is refused. A person or a place that you cannot see answers 404, the same as one that does not exist.
- */
-export const listGitHubPullRequests = <ThrowOnError extends boolean = false>(
-	options: Options<ListGitHubPullRequestsData, ThrowOnError>,
-): RequestResult<ListGitHubPullRequestsResponses, ListGitHubPullRequestsErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		ListGitHubPullRequestsResponses,
-		ListGitHubPullRequestsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/work/github/pull-requests",
-		...options,
-	});
-
-/**
- * Read one pull request and its related work
- */
-export const getGitHubPullRequest = <ThrowOnError extends boolean = false>(
-	options: Options<GetGitHubPullRequestData, ThrowOnError>,
-): RequestResult<GetGitHubPullRequestResponses, GetGitHubPullRequestErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		GetGitHubPullRequestResponses,
-		GetGitHubPullRequestErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/work/github/pull-requests/{itemId}",
-		...options,
-	});
-
-/**
  * List the repositories that you can open
  */
 export const listGitHubRepositories = <ThrowOnError extends boolean = false>(
@@ -13172,32 +12755,6 @@ export const listGitHubRepositories = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/work/github/repositories",
-		...options,
-	});
-
-/**
- * List the known readers of a repository
- */
-export const listGitHubRepositoryAccess = <ThrowOnError extends boolean = false>(
-	options: Options<ListGitHubRepositoryAccessData, ThrowOnError>,
-): RequestResult<
-	ListGitHubRepositoryAccessResponses,
-	ListGitHubRepositoryAccessErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).get<
-		ListGitHubRepositoryAccessResponses,
-		ListGitHubRepositoryAccessErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/work/github/repositories/{id}/access",
 		...options,
 	});
 
@@ -13348,66 +12905,6 @@ export const listGitLabGroupMembers = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Count work that you can open in GitLab
- *
- * A period selects openings unless you choose another stage. Without a period, weeks show openings in the last 12 calendar weeks.
- */
-export const getGitLabInsights = <ThrowOnError extends boolean = false>(
-	options: Options<GetGitLabInsightsData, ThrowOnError>,
-): RequestResult<GetGitLabInsightsResponses, GetGitLabInsightsErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetGitLabInsightsResponses, GetGitLabInsightsErrors, ThrowOnError>(
-		{
-			security: [
-				{
-					key: "bearerAuth",
-					scheme: "bearer",
-					type: "http",
-				},
-			],
-			url: "/workspaces/{workspaceSlug}/work/gitlab/insights",
-			...options,
-		},
-	);
-
-/**
- * List the issues that you can open in GitLab
- *
- * A filter that GitLab does not have is refused. A person or a place that you cannot see answers 404, the same as one that does not exist.
- */
-export const listGitLabIssues = <ThrowOnError extends boolean = false>(
-	options: Options<ListGitLabIssuesData, ThrowOnError>,
-): RequestResult<ListGitLabIssuesResponses, ListGitLabIssuesErrors, ThrowOnError> =>
-	(options.client ?? client).get<ListGitLabIssuesResponses, ListGitLabIssuesErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/work/gitlab/issues",
-		...options,
-	});
-
-/**
- * Read one issue and its related work
- */
-export const getGitLabIssue = <ThrowOnError extends boolean = false>(
-	options: Options<GetGitLabIssueData, ThrowOnError>,
-): RequestResult<GetGitLabIssueResponses, GetGitLabIssueErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetGitLabIssueResponses, GetGitLabIssueErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/work/gitlab/issues/{itemId}",
-		...options,
-	});
-
-/**
  * List where people are on GitLab, one entry for each of their accounts
  *
  * Takes 1 to 50 keys of people, and me for yourself. Somebody whom you cannot see, or who has no account on GitLab, has no entry.
@@ -13428,52 +12925,6 @@ export const listGitLabMemberships = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/work/gitlab/memberships",
-		...options,
-	});
-
-/**
- * List the merge requests that you can open in GitLab
- *
- * A filter that GitLab does not have is refused. A person or a place that you cannot see answers 404, the same as one that does not exist.
- */
-export const listGitLabMergeRequests = <ThrowOnError extends boolean = false>(
-	options: Options<ListGitLabMergeRequestsData, ThrowOnError>,
-): RequestResult<ListGitLabMergeRequestsResponses, ListGitLabMergeRequestsErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		ListGitLabMergeRequestsResponses,
-		ListGitLabMergeRequestsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/work/gitlab/merge-requests",
-		...options,
-	});
-
-/**
- * Read one merge request and its related work
- */
-export const getGitLabMergeRequest = <ThrowOnError extends boolean = false>(
-	options: Options<GetGitLabMergeRequestData, ThrowOnError>,
-): RequestResult<GetGitLabMergeRequestResponses, GetGitLabMergeRequestErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		GetGitLabMergeRequestResponses,
-		GetGitLabMergeRequestErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/work/gitlab/merge-requests/{itemId}",
 		...options,
 	});
 
@@ -13500,28 +12951,6 @@ export const listWorkspaceGitLabProjects = <ThrowOnError extends boolean = false
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/work/gitlab/projects",
-		...options,
-	});
-
-/**
- * List the members of a project
- */
-export const listGitLabProjectMembers = <ThrowOnError extends boolean = false>(
-	options: Options<ListGitLabProjectMembersData, ThrowOnError>,
-): RequestResult<ListGitLabProjectMembersResponses, ListGitLabProjectMembersErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		ListGitLabProjectMembersResponses,
-		ListGitLabProjectMembersErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/work/gitlab/projects/{id}/members",
 		...options,
 	});
 
@@ -13628,34 +13057,6 @@ export const listOutlineReadableCollections = <ThrowOnError extends boolean = fa
 	});
 
 /**
- * List the people who can open a collection by name or through a group, by name
- *
- * It has only people who linked their Outline account to Hephaestus, so it is not all of them and it has no total. Somebody who can open the collection only because everybody can is not in it. Refused with 403 if Hephaestus does not know who can open the collection.
- */
-export const listOutlineCollectionMembers = <ThrowOnError extends boolean = false>(
-	options: Options<ListOutlineCollectionMembersData, ThrowOnError>,
-): RequestResult<
-	ListOutlineCollectionMembersResponses,
-	ListOutlineCollectionMembersErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).get<
-		ListOutlineCollectionMembersResponses,
-		ListOutlineCollectionMembersErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/work/outline/collections/{id}/members",
-		...options,
-	});
-
-/**
  * List the Outline documents that you may open, last edited first
  */
 export const listOutlineDocuments = <ThrowOnError extends boolean = false>(
@@ -13724,50 +13125,6 @@ export const getOutlineComparison = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * List the groups that give access to a collection that you can open
- */
-export const listOutlineGroups = <ThrowOnError extends boolean = false>(
-	options: Options<ListOutlineGroupsData, ThrowOnError>,
-): RequestResult<ListOutlineGroupsResponses, ListOutlineGroupsErrors, ThrowOnError> =>
-	(options.client ?? client).get<ListOutlineGroupsResponses, ListOutlineGroupsErrors, ThrowOnError>(
-		{
-			security: [
-				{
-					key: "bearerAuth",
-					scheme: "bearer",
-					type: "http",
-				},
-			],
-			url: "/workspaces/{workspaceSlug}/work/outline/groups",
-			...options,
-		},
-	);
-
-/**
- * List the people in a group, by name
- *
- * It has only people who linked their Outline account to Hephaestus, so it is not all of them and it has no total.
- */
-export const listOutlineGroupMembers = <ThrowOnError extends boolean = false>(
-	options: Options<ListOutlineGroupMembersData, ThrowOnError>,
-): RequestResult<ListOutlineGroupMembersResponses, ListOutlineGroupMembersErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		ListOutlineGroupMembersResponses,
-		ListOutlineGroupMembersErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/work/outline/groups/{id}/members",
-		...options,
-	});
-
-/**
  * Count the Outline documents that you may open by collection and day, with the same filter as the list
  */
 export const getOutlineInsights = <ThrowOnError extends boolean = false>(
@@ -13786,30 +13143,6 @@ export const getOutlineInsights = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/work/outline/insights",
-		...options,
-	});
-
-/**
- * List where people are on Outline, one entry for each of their accounts
- *
- * Takes 1 to 50 keys of people, and me for yourself. Somebody whom you cannot see, or who did not link an account on Outline, has no entry.
- */
-export const listOutlineMemberships = <ThrowOnError extends boolean = false>(
-	options: Options<ListOutlineMembershipsData, ThrowOnError>,
-): RequestResult<ListOutlineMembershipsResponses, ListOutlineMembershipsErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		ListOutlineMembershipsResponses,
-		ListOutlineMembershipsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/work/outline/memberships",
 		...options,
 	});
 
@@ -13860,30 +13193,6 @@ export const listReadableSlackChannels = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * List the people of the workspace who are in a Slack channel, by name
- *
- * Takes q, a part of a name of the person or of an account of theirs.
- */
-export const listSlackChannelMembers = <ThrowOnError extends boolean = false>(
-	options: Options<ListSlackChannelMembersData, ThrowOnError>,
-): RequestResult<ListSlackChannelMembersResponses, ListSlackChannelMembersErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		ListSlackChannelMembersResponses,
-		ListSlackChannelMembersErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/work/slack/channels/{channelId}/members",
-		...options,
-	});
-
-/**
  * Count the Slack threads that you may open, also by channel, with the same filter as the list
  */
 export const getSlackInsights = <ThrowOnError extends boolean = false>(
@@ -13898,30 +13207,6 @@ export const getSlackInsights = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/work/slack/insights",
-		...options,
-	});
-
-/**
- * List where people are on Slack, one entry for each of their accounts
- *
- * Takes 1 to 50 keys of people, and me for yourself. Somebody whom you cannot see, or who linked no Slack account, has no entry.
- */
-export const listSlackMemberships = <ThrowOnError extends boolean = false>(
-	options: Options<ListSlackMembershipsData, ThrowOnError>,
-): RequestResult<ListSlackMembershipsResponses, ListSlackMembershipsErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		ListSlackMembershipsResponses,
-		ListSlackMembershipsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/work/slack/memberships",
 		...options,
 	});
 

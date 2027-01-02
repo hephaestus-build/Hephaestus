@@ -521,7 +521,14 @@ public class WorkTools {
         var shown = answered.stream().findFirst();
         var writers = shown.map(Answered::people).orElse(List.of());
         var object = shown.flatMap(Answered::object);
-        if (bare && answer instanceof ObjectNode value && value.has("item")) value.put("item", item);
+        // One name for one item: a run that opens a part from a list must not seem to open a linked item.
+        if (bare && answer instanceof ObjectNode value) {
+            if (value.has("item")) value.put("item", item);
+            var own = reference(read.reader(), item);
+            for (var entry : value.path("items"))
+                if (entry instanceof ObjectNode named
+                        && own.equals(named.path("item").asString(""))) named.put("item", item);
+        }
         // A linked item or an independent part can change while the reviewed revision stays the same.
         var fixedVersion = rootToken && (operation.equals("open") || operation.equals("search"))
                 ? fixed.stream()

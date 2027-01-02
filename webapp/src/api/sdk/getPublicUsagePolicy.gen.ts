@@ -10,7 +10,7 @@ import type {
 } from "../types.gen";
 
 /**
- * Get the public usage policy of this organization
+ * Get whether this installation publishes its statistics
  */
 export const getPublicUsagePolicy = <ThrowOnError extends boolean = false>(
 	options?: Options<GetPublicUsagePolicyData, ThrowOnError>,

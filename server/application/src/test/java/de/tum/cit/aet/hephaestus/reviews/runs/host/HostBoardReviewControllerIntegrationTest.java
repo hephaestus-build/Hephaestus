@@ -83,14 +83,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 /**
- * A member previews and submits a board, asks for its review and reads it, through the host routes of a workspace
+ * A member submits a board, asks for its review and reads it, through the host routes of a workspace
  * (ADR 0165, ADR 0175). Every current member who has the board's key reads the board's reviews.
  */
 class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegrationTest {
     private static final String WORKFLOW = "board-clarity";
     private static final String REVIEWS = "/reviews";
     private static final String SUBMISSIONS = "/submissions";
-    private static final String PREVIEWS = "/previews";
 
     @Autowired
     private WebTestClient http;
@@ -238,23 +237,6 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
     // --------------------------------------------------------------------------------------------------
 
     @Test
-    void shouldPreviewWhatASubmissionWouldStoreAndStoreNothing() {
-        var draft = draft(UUID.randomUUID(), "Return the cup");
-
-        var preview = Objects.requireNonNull(post(asker, PREVIEWS, draft)
-                .expectStatus()
-                .isOk()
-                .expectBody(JsonNode.class)
-                .returnResult()
-                .getResponseBody());
-
-        assertThat(preview.path("elements")).hasSize(1);
-        assertThat(preview.toString()).contains("Return the cup");
-        assertThat(rows.boards(workspace())).isZero();
-        assertThat(rows.versions(workspace())).isZero();
-    }
-
-    @Test
     void shouldAnswerTheStoredVersionForTheSameKeyAndForTheSameBytes() {
         UUID source = UUID.randomUUID();
         UUID key = UUID.randomUUID();
@@ -314,9 +296,7 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
                 draft(UUID.randomUUID(), "Return the cup", "SOME"),
                 draft(UUID.randomUUID(), "Return the cup", ""),
                 draft(UUID.randomUUID(), "Return the cup", 0))) {
-            var refused = problem(post(asker, PREVIEWS, body), HttpStatus.BAD_REQUEST);
-            assertThat(problem(submit(asker, body, UUID.randomUUID()), HttpStatus.BAD_REQUEST))
-                    .containsEntry("type", refused.get("type"));
+            problem(submit(asker, body, UUID.randomUUID()), HttpStatus.BAD_REQUEST);
         }
         assertThat(rows.versions(workspace())).isZero();
     }
@@ -702,7 +682,6 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
                             "workflows", get(reader, path("/workflows")),
                             "review", get(reader, board(source, review)),
                             "reviews of the board", get(reader, path("/boards/" + source + REVIEWS)),
-                            "preview", post(reader, PREVIEWS, draft),
                             "submission", submit(reader, draft, UUID.randomUUID()),
                             "request", ask(reader, stored.versionId(), WORKFLOW))
                     .entrySet()) {
@@ -763,10 +742,6 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
 
         problem(ask(asker, stored.versionId(), WORKFLOW), HttpStatus.SERVICE_UNAVAILABLE);
         assertThat(reviews()).isEmpty();
-        post(asker, PREVIEWS, draft(UUID.randomUUID(), "Another board"))
-                .expectStatus()
-                .isOk()
-                .expectBody(Void.class);
     }
 
     @Test
@@ -814,7 +789,6 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
         assertThat(rows.versions(workspace())).isEqualTo(2);
         var asPart = new HashMap<>(drafts.getFirst());
         asPart.put("extent", CapturedExtent.PART_OF_PAGE.name());
-        post(asker, PREVIEWS, asPart).expectStatus().isOk().expectBody(Void.class);
         submitted(asker, asPart, UUID.randomUUID(), HttpStatus.CREATED);
     }
 
@@ -980,8 +954,6 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
                         "GET",
                         path("/workflows"),
                         "GET",
-                        path(PREVIEWS),
-                        "POST",
                         path(SUBMISSIONS),
                         "POST",
                         path(REVIEWS),
@@ -1137,19 +1109,17 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
     }
 
     /**
-     * Neither a preview nor a submission takes a board now, for {@code reason} and with a text that says {@code text},
-     * and nothing more is stored.
+     * A submission takes no board now, for {@code reason} and with a text that says {@code text}, and nothing more is
+     * stored.
      */
     private void assertTakesNoBoard(ProblemType reason, String text) {
         long before = rows.versions(workspace());
         var next = draft(UUID.randomUUID(), "Another board");
-        for (var refused : List.of(post(asker, PREVIEWS, next), submit(asker, next, UUID.randomUUID())))
-            assertThat(problem(refused, HttpStatus.CONFLICT))
-                    .containsEntry("type", reason.uri().toString())
-                    .containsEntry("reason", reason.name())
-                    .hasEntrySatisfying(
-                            "detail",
-                            detail -> assertThat(String.valueOf(detail)).contains(text));
+        assertThat(problem(submit(asker, next, UUID.randomUUID()), HttpStatus.CONFLICT))
+                .containsEntry("type", reason.uri().toString())
+                .containsEntry("reason", reason.name())
+                .hasEntrySatisfying(
+                        "detail", detail -> assertThat(String.valueOf(detail)).contains(text));
         assertThat(rows.versions(workspace())).isEqualTo(before);
     }
 

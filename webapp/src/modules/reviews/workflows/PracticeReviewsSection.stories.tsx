@@ -50,6 +50,7 @@ export const Default = meta.story({
 		await expect(canvas.getByText(/^Hephaestus checks work against this practice/u)).toBeVisible();
 		const check = canvas.getByRole("switch", { name: "Check work against this practice" });
 		await expect(check).toBeChecked();
+		await expect(canvas.getByText(/The findings are for the author\./u)).toBeVisible();
 		await userEvent.click(check);
 		await expect(args.onTurn).toHaveBeenCalledWith(own, false);
 

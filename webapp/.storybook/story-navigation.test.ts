@@ -7,7 +7,7 @@ import { expect, it } from "vitest";
 import { recipes, workflows } from "@/stories/recipes";
 import { reviewIds } from "@/stories/review-ids";
 import { reviewPages } from "@/stories/review-pages";
-import { productAreas } from "@/stories/story-groups";
+import { productModules } from "@/stories/story-groups";
 
 import { componentIndex, indexedImports, reviewIndex, sharedStories } from "./shared-stories";
 
@@ -21,8 +21,8 @@ function productStories() {
 		.map((file) => ({ directory, file: file.replaceAll("\\", "/") }));
 }
 
-it("gives each product area one place in the guide", () => {
-	const names = productAreas.map((area) => area.id);
+it("gives each module one place in the guide", () => {
+	const names = productModules.map(({ id }) => id);
 	expect(new Set(names)).toStrictEqual(new Set(products.map(({ file }) => file.split("/")[0])));
 	expect(new Set(names).size).toBe(names.length);
 });
@@ -47,7 +47,7 @@ function destinations() {
 
 it("links each workflow step to an exported story and each example to its docs", () => {
 	const { stories, docs } = destinations();
-	const examples = productAreas.map(
+	const examples = productModules.map(
 		({ id, example }) => `modules-${id}-${example.toLowerCase()}--docs`,
 	);
 	for (const { links } of recipes) {

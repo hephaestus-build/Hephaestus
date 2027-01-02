@@ -8,7 +8,6 @@ import type {
 import type { FeedbackState } from "@/domain/feedback/feedback-state-defs";
 import type { FeedbackTextSegment } from "@/domain/feedback/feedback-text";
 import type { FeedbackUsefulness } from "@/domain/feedback/feedback-usefulness-defs";
-import type { CopySummary } from "@/domain/learning/copy-on-the-work";
 import type { Outcome } from "@/domain/reviews/outcome-defs";
 
 export type ResponseFormKind = "comment" | "disagreement";
@@ -61,6 +60,16 @@ export interface PracticeFeedbackCardGroup {
 	icon?: ComponentType<{ className?: string; size?: number }>;
 }
 
+/** The comment on the work about the same feedback, which the page read proves still stands. */
+export interface FeedbackComment {
+	item: ItemRef;
+	postedAt: Date;
+	/** Absent when the tool gives no address for it. */
+	url?: string;
+	/** Whether a disagreement with the card can also remove it. */
+	removable: boolean;
+}
+
 /**
  * One piece of practice feedback as the page lists it, keyed by the feedback's id: everything the
  * card shows. The handlers that open a level and the rating are bound by whoever renders it.
@@ -105,30 +114,27 @@ export interface PracticeFeedbackCardEntry {
 	timestamp: Date;
 	/** Immutable preparation time; the footer timestamp may instead describe a later closure. */
 	preparedAt: Date;
-	/** What the closed card says about the copy on the work; absent for a card that has no copy. */
-	copySummary?: CopySummary;
+	comment?: FeedbackComment;
 }
 
 /**
- * A card whose words the page cannot show: newer feedback replaced it before the reader answered
- * it, its practice no longer sends feedback to the page, or its evidence is gone. Its copy on the
- * work is still live, so the card keeps the work and that copy, and nothing else. It is never new.
- * The one answer that it takes is a disagreement that removes the comments.
+ * A card whose words the page cannot show: newer feedback replaced it, or something that its words
+ * rest on no longer counts or cannot be opened. Its comment still stands on the work, so the card
+ * shows that and nothing else. It is never new. The one answer that it takes is a disagreement that
+ * removes the comment.
  */
-export interface CopyOnlyFeedbackCardEntry {
-	kind: "copy-only";
+export interface CommentOnlyFeedbackCardEntry {
+	kind: "comment-only";
 	feedbackId: string;
-	/** The work that the copy is on. */
-	work: ItemRef;
 	/** Immutable preparation time, which the footer states. */
 	preparedAt: Date;
-	copySummary: CopySummary;
+	comment: FeedbackComment;
 }
 
-/** Whether the card shows only its copy on the work. */
-export function isCopyOnly(
-	card: PracticeFeedbackCardEntry | CopyOnlyFeedbackCardEntry,
-): card is CopyOnlyFeedbackCardEntry {
+/** Whether the card shows only its comment on the work. */
+export function isCommentOnly(
+	card: PracticeFeedbackCardEntry | CommentOnlyFeedbackCardEntry,
+): card is CommentOnlyFeedbackCardEntry {
 	return "kind" in card;
 }
 
@@ -173,8 +179,8 @@ export interface FeedbackRatingProps {
 	 */
 	onResolve?: (answer: ResolvingAnswer) => void;
 	/**
-	 * Disagrees and removes the comments, after the reader confirmed it. Only a card that shows only its
-	 * copy has it: without the words, there is nothing else to answer.
+	 * Disagrees and removes the comment, after the reader confirmed it. Only a card that shows only its
+	 * comment has it: without the words, there is nothing else to answer.
 	 */
 	onRemoveComments?: () => void;
 }

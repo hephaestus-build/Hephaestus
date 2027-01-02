@@ -58,7 +58,7 @@ class GoalController {
                     + " deleted.",
             operationId = "saveGoal")
     List<GoalDTO> save(@PathVariable UUID id, @Valid @RequestBody SaveGoalRequestDTO goal) {
-        goals.save(null, id, goal);
+        goals.save(id, goal);
         return goals.list();
     }
 

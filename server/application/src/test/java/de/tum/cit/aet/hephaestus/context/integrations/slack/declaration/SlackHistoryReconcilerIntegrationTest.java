@@ -313,7 +313,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
                 threads,
                 slack,
                 store,
-                new SlackHistory(storedMessages, new Retention(24, 90)),
+                new SlackHistory(storedMessages, new Retention(24)),
                 reconciler,
                 properties,
                 Clock.systemUTC());

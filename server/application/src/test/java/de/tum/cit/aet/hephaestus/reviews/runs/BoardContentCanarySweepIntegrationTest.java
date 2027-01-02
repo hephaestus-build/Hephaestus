@@ -290,9 +290,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     W + "/connections/{connectionId}/repositories/{nativeId}",
                     "The name and state of a repository; no review content."),
             Map.entry(
-                    W + "/work/slack/channels/{channelId}/members",
-                    "SlackChannelMembersDTO: people of the workspace; no review content."),
-            Map.entry(
                     W + "/work/slack/threads/{itemId}/messages",
                     "Slack messages. It refuses the items of every other tool, as the probed route of the thread does."));
 
@@ -373,10 +370,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(
                     W + "/work/figma/files/{itemId}",
                     "Opens only a figma.file item. A submission is a figma.board item."),
-            Map.entry(W + "/work/outline/collections/{id}/members", "People who can open an Outline collection."),
-            Map.entry(W + "/work/outline/groups", "Groups that give access to a collection the reader can open."),
-            Map.entry(W + "/work/outline/groups/{id}/members", "People in an Outline group."),
-            Map.entry(W + "/work/outline/memberships", "The Outline collections and groups of the requested people."),
             Map.entry(
                     W + "/work/figma/insights",
                     "FigJamInsightsDTO: how many boards the member submitted on which days."),
@@ -398,15 +391,11 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     W + "/work/slack/insights",
                     "SlackInsightsDTO: counts, times, channel ids and the caller's own filter."),
             Map.entry(
-                    W + "/work/slack/memberships",
-                    "SlackMembershipsDTO: keys of people and accounts, and channel ids."),
-            Map.entry(
                     W + "/practices/items/{itemId}/feedback-deliveries",
                     "Refuses a board: a plan is for work that takes comments. FeedbackDeliveriesTest covers who reads one."),
             Map.entry(W + "/context-echo", "A test controller (testconfig) that echoes the workspace context."),
             Map.entry(W + "/members", "WorkspaceMembershipDTO: accounts, roles and join times."),
             Map.entry(W + "/people", "Workspace members and linked accounts."),
-            Map.entry(W + "/people/me", "The reader’s own accounts."),
             Map.entry(W + "/people/{personKey}", "One person’s accounts."),
             Map.entry(W + "/tools", "ToolDTO: the names that each connected tool uses."),
             Map.entry(W + "/members/me", "WorkspaceMembershipDTO: the caller's membership."),
@@ -418,29 +407,11 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(W + "/work/github/organizations", "Organizations that the reader sees."),
             Map.entry(W + "/work/github/organizations/{id}/members", "People in one organization, with their roles."),
             Map.entry(W + "/work/github/repositories", "Repositories that the reader can open."),
-            Map.entry(
-                    W + "/work/github/repositories/{id}/access",
-                    "People who can open one repository, with their roles."),
-            Map.entry(W + "/work/github/pull-requests", "Pull requests that the reader can open; no board is one."),
-            Map.entry(
-                    W + "/work/github/pull-requests/{itemId}",
-                    "One pull request that the reader can open; no board is one."),
-            Map.entry(W + "/work/github/issues", "Issues that the reader can open; no board is one."),
-            Map.entry(W + "/work/github/issues/{itemId}", "One issue that the reader can open; no board is one."),
-            Map.entry(W + "/work/github/insights", "Counts and times of pull requests and issues."),
             Map.entry(W + "/work/github/teams", "Teams that the reader sees."),
             Map.entry(W + "/work/github/teams/{id}/members", "People in one team, with their roles."),
             Map.entry(W + "/work/gitlab/groups", "Groups that the reader sees."),
             Map.entry(W + "/work/gitlab/groups/{id}/members", "People in one group, with their roles."),
             Map.entry(W + "/work/gitlab/memberships", "Groups of people, as the reader sees them."),
-            Map.entry(W + "/work/gitlab/projects/{id}/members", "People in one project, with their roles."),
-            Map.entry(W + "/work/gitlab/merge-requests", "Merge requests that the reader can open; no board is one."),
-            Map.entry(
-                    W + "/work/gitlab/merge-requests/{itemId}",
-                    "One merge request that the reader can open; no board is one."),
-            Map.entry(W + "/work/gitlab/issues", "Issues that the reader can open; no board is one."),
-            Map.entry(W + "/work/gitlab/issues/{itemId}", "One issue that the reader can open; no board is one."),
-            Map.entry(W + "/work/gitlab/insights", "Counts and times of merge requests and issues."),
             Map.entry(W + "/work/gitlab/projects", "Projects that the reader can open."),
             Map.entry(W + "/personal-test/echo", "A test controller (testconfig) that echoes the caller's roles."),
             Map.entry(W + "/setup", "WorkspaceSetupDTO: setup status and readiness by source."),
@@ -756,7 +727,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                 standing.put("checkId", seeded.standingCheck().toString());
                 probes.add(new Probe("PLAIN(standing)", Reader.PLAIN, standing));
             }
-            // A feedback ID names one destination: a route that reads only practice-page feedback, such as the card,
+            // A feedback ID names one destination: a route that reads only practice-page feedback
             // takes the plain member's practice-page piece as its control.
             if (names.contains("feedbackId"))
                 probes.add(new Probe("PLAIN(twin page)", Reader.PLAIN, seeded.twinPageValues()));
@@ -862,7 +833,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     var readiness = json.readTree(body);
                     assertThat(readiness.size()).isEqualTo(2);
                     assertThat(readiness.has("blocker")).isTrue();
-                    assertThat(readiness.path("events").toString()).contains("\"change.opened\"");
+                    assertThat(readiness.path("events").toString()).contains("\"pull_request.opened\"");
                     signalSeen.add(route.path());
                 }
                 if (probe.label().equals("PLAIN(standing)")) {

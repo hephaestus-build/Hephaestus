@@ -70,7 +70,7 @@ export const Results = meta.story({
 	},
 });
 
-/** Feedback by delivery family, as text. A family with none in it is left out. */
+/** The feedback that reached the work, as text. */
 export const Feedback = meta.story({
 	args: {
 		total: slotsTotal(FEEDBACK),
@@ -84,12 +84,7 @@ export const Feedback = meta.story({
 	play: async ({ canvas }) => {
 		const legend = within(canvas.getByRole("list", { name: "Feedback by delivery" }));
 		await expect(legend.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-			"1 ready",
 			"14 delivered",
-			"1 delivery unconfirmed",
-			"4 withheld",
-			"1 failed to deliver",
-			"1 replaced by newer",
 		]);
 		await expect(legend.queryByRole("link")).not.toBeInTheDocument();
 	},
@@ -137,7 +132,7 @@ export const WordsOnly = meta.story({
 	},
 	play: async ({ canvas }) => {
 		const legend = within(canvas.getByRole("list", { name: "Feedback by delivery" }));
-		await expect(legend.getAllByRole("listitem")).toHaveLength(6);
+		await expect(legend.getAllByRole("listitem")).toHaveLength(1);
 		await expect(legend.queryAllByRole("link")).toHaveLength(0);
 	},
 });

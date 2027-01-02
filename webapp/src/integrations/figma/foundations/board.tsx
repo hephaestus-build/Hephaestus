@@ -911,7 +911,7 @@ const evidence = [
 			"evidence",
 			label,
 			link,
-			available(`HostCapturePreview.elements[] · HostCaptureElement.kind = ${element.kind}, text`),
+			available(`Submitted board · element kind = ${element.kind}, text`),
 			(r) => <CapturedElement register={r} element={element} />,
 			{ note: "The capture preserves the words. It omits color, position, and author." },
 		);
@@ -921,7 +921,7 @@ const evidence = [
 		"evidence",
 		"Connector outside the selection",
 		source.connector,
-		available("HostCaptureElement.text · figma.connector"),
+		available("Submitted board · element text · figma.connector"),
 		(r) => (
 			<BoardExcerpt
 				register={r}

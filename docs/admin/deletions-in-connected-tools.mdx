@@ -1,0 +1,176 @@
+---
+title: How Hephaestus finds deletions
+description: How a deletion or an edit in GitHub, GitLab, Outline or Slack reaches Hephaestus, what proof it needs, and what can stay.
+page_type: reference
+---
+
+This page describes how a deletion or an edit in a connected tool reaches the stored copies.
+Use it when a deleted item is still in Hephaestus.
+[Data retention](./data-retention) gives the periods.
+
+## Work and repositories deleted in GitHub or GitLab
+
+For GitHub Discussions and public organization Projects, a complete sync replaces the previous copy.
+It removes discussions, comments, Projects and field values that GitHub no longer lists.
+If an admin disconnects GitHub, Hephaestus removes all of them with the other data of the connection.
+If someone uninstalls the App, or if another installation replaces the connection, Hephaestus removes all of them at once.
+It then keeps the issues, pull requests, comments and commits.
+
+If GitHub keeps a deleted comment as the parent of a reply, Hephaestus keeps its reference without its text or author.
+A reader who loses repository access can no longer read its discussions or see its issues and pull requests in Projects.
+Other readers keep their access.
+
+GitHub sends an event when a person deletes an issue, a comment or a repository.
+Hephaestus then deletes its copy, and empties the events of the same item that still wait.
+A deleted issue takes its comments with it. A deleted repository goes as with [removal by an admin](/user/workspace#stop-reading-a-repository-or-project). The evidence of the item events of its work goes too.
+
+A workspace can stop monitoring a repository before someone deletes it in GitHub.
+If GitHub sends the deletion to this workspace, Hephaestus then also erases the evidence that the workspace still has.
+If GitHub does not send it there, for example after a transfer to another owner, the evidence stays for its usual period.
+An earlier version of Hephaestus did not store the link that this needs.
+So if the workspace stopped the repository before the upgrade, the evidence stays for its usual period.
+
+Hephaestus applies such a deletion also while an admin has the workspace suspended.
+An event that was already handled has no payload. Only an event that was handled before the upgrade to this behavior keeps it, for the period in [Provider events](./data-retention#provider-events).
+
+GitLab sends no event for a deleted issue, merge request or comment.
+GitHub sends no event while the installation is suspended in GitHub, and an event can fail to arrive.
+The scheduled reconciliation finds a deleted issue in both tools, and a deleted merge request or comment in GitLab.
+It handles what a tool no longer lists as follows:
+
+- An issue that the tool no longer lists is deleted with its comments, but only on proof. The tool itself must say that the issue does not exist. It must also still show the repository to the same access.
+- The same rule holds for a merge request in GitLab. It is deleted with its comments, reviews and diff comments.
+- In GitLab, an issue or merge request that Hephaestus stored in the last 10 minutes is not deleted yet. The next reconciliation checks it again.
+- Any other issue or merge request that the tool no longer lists only gets a mark. Examples are an issue that moved, a lost permission or a private repository. Others are a banned author in GitLab, a rate limit or an outage. Hephaestus keeps its text and no longer uses it as current work. The next reconciliation checks it again.
+- A pull request that GitHub no longer lists only gets the mark. Nobody can delete a pull request in the interface or the API of GitHub.
+- A GitLab comment that the tool no longer lists is deleted. A comment of the last 10 minutes waits for the next reconciliation.
+- A GitHub comment has no such check. If its event did not arrive, the comment stays until its issue or pull request goes.
+
+Hephaestus keeps the ID of each issue, merge request and comment that it deleted for one of these reasons, without its text or its author.
+A comment that was deleted with its issue or merge request needs no ID of its own.
+So an event that arrives late does not store the item again. The ID goes with the repository.
+
+A list that stops early removes nothing.
+One reconciliation checks at most 100 issues and 100 merge requests of a repository. The next one can check others.
+
+To see every issue of a project, a GitLab token needs the role Planner or higher. For every merge request it needs Reporter or higher.
+So with a token of a lower role, a deleted GitLab issue or merge request keeps its mark and its text.
+The same is true if GitLab does not confirm the `api` scope of the token. A token with fine-grained permissions does not have it.
+
+A deleted item also keeps both if GitLab or Hephaestus no longer knows its author. The same is true for a GitLab issue of an unknown type, or of another type than issue, incident or task.
+GitLab can hide some of these, so their absence proves nothing.
+
+## Documents deleted in Outline
+
+Outline sends an event when a person deletes a document or a collection.
+Hephaestus then erases the stored title, text and authors of each deleted document.
+It keeps a record of the deletion so that an earlier sync cannot restore the document.
+A sync deletes that record after 30 days (`hephaestus.integration.outline.removed-document-retention`).
+
+It also erases the answers and notes in conversations that can repeat the document. Answers that rest only on other work stay.
+The finished account exports of the members of the workspace end, and they can ask for a new one.
+
+Hephaestus applies the deletion also while the workspace is suspended or Outline refuses the API key.
+There is one exception. The event of a deleted document must show the document as deleted and contain the time of its last change. If it does not, Hephaestus asks Outline first, so it does not take this event in a suspended workspace.
+
+If the event of a deleted document does not arrive, the next complete Outline sync of its collection finds the deletion.
+That sync also erases the text of a document that Outline no longer shows to the API key. For a document in the trash, Outline can give the same answer.
+If the event of a deleted collection does not arrive, the next complete Outline sync of the workspace finds the deletion. This also applies to a paused collection.
+
+Outline before 0.85 does not tell Hephaestus if the collection is deleted or hidden from the API key. Then no sync erases its documents. The collection shows an error, unless it is paused. To erase the documents, select **Remove…** for the collection ([Connect Outline](/user/integrations#connect-outline)).
+
+A deleted collection stays in the list with the state **Deleted in Outline** until you remove it.
+
+## Messages deleted or edited in Slack
+
+Slack sends an event when a person deletes or edits a message in a monitored channel.
+For a deletion, Hephaestus erases the stored text and keeps only an empty marker.
+A handled [event](./data-retention#provider-events) keeps the words until its own retention ends.
+Checks, feedback and answers can still quote the message until their retention ends.
+Hephaestus takes back a comment on shared work if its session had read the thread after the message was posted.
+If the tool refuses, the comment stays on the work.
+
+The same applies to a message that Hephaestus wrote in a channel. It is stored with the thread of its question, and it goes with that thread.
+
+For an edit, Hephaestus stores the new text.
+Hephaestus applies a deletion also while the workspace is suspended or Slack refuses its token.
+Deletions and edits that arrived before the Slack app was removed still apply.
+They change the data that Hephaestus keeps until the erasure date.
+
+The event can fail to arrive: Slack stops after its retries, or the provider stops retrying during a long outage.
+The nightly Slack sync then finds the change.
+It reads the history of each active monitored channel and compares it with the stored messages:
+
+- A stored message that a complete read no longer returns is erased, as the event would erase it.
+- A stored message that Slack shows as edited gets its new text.
+
+A read that stops early removes nothing: an error, a rate limit, a request budget that ran out, a consent change or a cancelled job.
+
+These limits remain:
+
+- The sync reads only active channels.
+  In a paused or archived channel, a lost deletion stays until the channel is active again.
+  Otherwise, the retention sweep deletes it with its thread.
+- The sync compares only messages inside the retention window and from the last 89 days.
+  Slack's free plan hides messages older than 90 days from apps, so their absence proves nothing.
+  A thread that is still active keeps its older messages until the thread ages out.
+- Messages stored in the last 10 minutes are compared on a later night.
+- The sync compares a reply only when the reply count of its thread differs from the stored replies.
+  It finds the edit of a reply only then.
+- `hephaestus.integration.slack.sync.reconcile-request-budget` limits the requests for messages older than the last sync.
+  The default is 30 requests for each workspace each night.
+  Each request waits `hephaestus.integration.slack.sync.history-request-interval`, 60 seconds by default.
+  Thus the check can add 30 minutes to the nightly sync of each workspace.
+  At 15 messages a request, the default budget reads about 450 messages of Slack history a night.
+  The check continues each channel on the day where it stopped, and the channel checked longest ago goes first.
+  A larger workspace thus takes more nights for a full check.
+  One day of a channel that needs more than the whole budget is not compared.
+- The check keeps up only while one night's budget reads more than one day of the workspace's history.
+  At the defaults, that is about 450 messages and replies a day.
+  In a busier workspace, the oldest messages leave the 89-day window before the check reaches them.
+- The default budgets and interval suit the rate limits of commercially distributed apps outside the Slack Marketplace.
+  An app that you create for your own Slack workspace has higher limits.
+  For such an app, raise the budgets and shorten the interval.
+
+Direct messages with Hephaestus are not part of this sync.
+
+## Tool results in conversations
+
+A tool result is what Hephaestus read during an answer, for example its context, a review or a repository.
+The transcript of a session holds the tool results.
+A transcript is the working copy of a conversation for the model.
+The stored messages and notes do not include the tool results.
+
+A transcript goes as a whole, with every tool result in it.
+The session then builds a new one from the messages and notes that are left.
+This occurs after each deletion or correction in the session, and after an erasure of a source that the session can repeat.
+
+The person's own messages and Hephaestus's answers have no age limit.
+An answer can repeat what Hephaestus read, including channel messages. So can a note.
+Each answer and each note keeps the time of the reads that it can repeat.
+
+An erasure of a source uses these times.
+Thus, a person erasure also erases the answers and notes that can repeat a Slack message, in the workspaces that it selects.
+A channel removal does this for the reads after the channel was activated.
+A Slack disconnect does it for the reads after the first channel of the workspace was activated.
+
+Both also take back each comment on shared work if its session had read one of the erased threads.
+If the tool refuses, the comment stays on the work.
+A paused channel, a paused connection or a refused token erases nothing, so these comments stay.
+
+A person can also delete one message in a Slack channel.
+Then the answers and notes that can repeat its thread go, in every session of the workspace.
+Those after a read that does not name its work go too. Answers and notes about other work stay.
+
+An answer can outlive the stored thread, because the thread has a retention and the conversation has none.
+For this case, the record of the thread keeps a number that the server computes from the place of the thread in Slack.
+The number stays until workspace purge. It contains no words and no person.
+Someone who has the database and knows the place of a thread in Slack can check that the thread existed.
+Thus, a deletion in Slack also erases these answers and notes after the retention removed the thread.
+
+An edit of a channel message erases no answer and no note. Thus, they can still repeat the words from before the edit.
+
+The other erasures of Slack messages cannot tell whether an answer used the erased source.
+Thus, they erase every such answer in the workspace, also an answer about other work.
+
+An erased entry keeps its place in the conversation, as a deleted message does.

@@ -2,7 +2,7 @@ import type { ReviewFeedbackOutcomeSchema } from "@/api/schemas.gen";
 import type { FeedbackAfterReview } from "@/api/types.gen";
 import { definitionFor } from "@/components/patterns/status/status-def";
 
-/** The review ended and no comment went to the work. A reason follows it. */
+/** The review ended and no comment went to the work. The outcome follows it. */
 const NOTHING_POSTED = "Nothing was posted on the work.";
 
 /** The text on the work and the reader's own text have separate destinations. */
@@ -39,23 +39,12 @@ const FEEDBACK_WORDS = {
 	string | Record<"work" | "personal", string>
 >;
 
-/**
- * What became of the feedback for one destination. `withheldReason` says why the work got nothing,
- * for staff. It counts only while no other outcome is known.
- */
+/** What became of the feedback for one destination. */
 export function feedbackSentence(
 	feedback: FeedbackAfterReview | null | undefined,
 	destination: "work" | "personal",
-	withheldReason?: string,
 ): string | undefined {
 	const outcome = feedback?.[destination];
-	if (
-		destination === "work" &&
-		withheldReason !== undefined &&
-		(outcome === undefined || outcome === "NO_FEEDBACK")
-	) {
-		return `${NOTHING_POSTED} ${withheldReason}`;
-	}
 	if (outcome === undefined) {
 		return undefined;
 	}

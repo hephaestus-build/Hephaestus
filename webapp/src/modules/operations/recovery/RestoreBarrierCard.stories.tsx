@@ -1,16 +1,14 @@
 import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import type { RestoreSend } from "@/api/types.gen";
-import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
+import type { RestoreBarrier, RestoreHeldSends } from "@/api/types.gen";
 import { ApplyAlertUpdate, expectAlertUpdate } from "@/stories/alert-update";
-import { hoursBefore, minutesBefore } from "@/stories/story-clock";
+import { hoursBefore } from "@/stories/story-clock";
 
 import {
 	RestoreBarrierCard,
 	type RestoreBarrierCardProps,
 	type RestoreBarrierCardState,
-	type RestoreBarrierView,
 } from "./RestoreBarrierCard";
 
 /** The server keeps microseconds, and the card sends this string back unchanged. */
@@ -18,23 +16,21 @@ const HELD_SINCE = `${hoursBefore(5).toISOString().slice(0, -1)}456Z`;
 
 const LIFTED_AT = `${hoursBefore(2).toISOString().slice(0, -1)}789Z`;
 
-function send(
-	index: number,
-	outcome: string,
+const HERE = "hephaestus.example.org";
+
+const SUSPENDED = "course.example.org";
+
+function held(
+	organization: string,
 	kind: string,
-	extra: Partial<RestoreSend> = {},
-): RestoreSend {
-	return {
-		id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
-		kind,
-		outcome,
-		createdAt: minutesBefore(330 + index),
-		workspaceSlug: "course-team",
-		...extra,
-	};
+	outcome: string,
+	sends: number,
+	operation?: RestoreHeldSends["operation"],
+): RestoreHeldSends {
+	return { organization, kind, outcome, sends, operation };
 }
 
-const UP: RestoreBarrierView = {
+const UP: RestoreBarrier = {
 	state: "UP",
 	heldSince: HELD_SINCE,
 	counts: [
@@ -47,18 +43,18 @@ const UP: RestoreBarrierView = {
 	waitingSecurityEmails: 3,
 	expiredEmails: 1,
 	someNotListed: false,
-	sends: [
-		send(1, "PENDING", "WORK_COMMENT", { operation: "POST" }),
-		send(2, "PENDING", "SLACK_NOTICE"),
-		send(3, "FOUND", "SLACK_CONSENT", { workspaceSlug: undefined }),
-		send(4, "REPEATS", "WORK_COMMENT", { operation: "EDIT" }),
-		send(5, "SUPPRESSED", "EMAIL", { workspaceSlug: undefined }),
-		send(6, "LOCATED", "WORK_COMMENT", { operation: "RETRACT" }),
-		send(7, "REPEATS", "SLACK_REMOVE"),
+	organizations: [
+		held(HERE, "EMAIL", "SUPPRESSED", 1),
+		held(HERE, "SLACK_CONSENT", "FOUND", 1),
+		held(HERE, "SLACK_REMOVE", "REPEATS", 1),
+		held(HERE, "WORK_COMMENT", "PENDING", 1, "POST"),
+		held(HERE, "WORK_COMMENT", "LOCATED", 1, "RETRACT"),
+		held(SUSPENDED, "SLACK_NOTICE", "PENDING", 1),
+		held(SUSPENDED, "WORK_COMMENT", "REPEATS", 1, "EDIT"),
 	],
 };
 
-const LIFTED: RestoreBarrierView = {
+const LIFTED: RestoreBarrier = {
 	state: "LIFTED",
 	heldSince: HELD_SINCE,
 	liftedAt: LIFTED_AT,
@@ -75,27 +71,17 @@ const LIFTED: RestoreBarrierView = {
 	waitingSecurityEmails: 0,
 	expiredEmails: 0,
 	someNotListed: false,
-	sends: [
-		send(1, "FOUND", "WORK_COMMENT", { operation: "POST" }),
-		send(2, "ABSENT", "SLACK_NOTICE"),
-		send(3, "UNPROVEN", "SLACK_NOTICE", { reason: "checks-stopped" }),
+	organizations: [
+		held(HERE, "WORK_COMMENT", "FOUND", 1, "POST"),
+		held(HERE, "SLACK_NOTICE", "ABSENT", 1),
+		held(SUSPENDED, "SLACK_NOTICE", "UNPROVEN", 1),
 	],
 };
 
-const loadMore = fn();
+type ReadyState = Extract<RestoreBarrierCardState, { status: "ready" }>;
 
-function ready(
-	barrier: RestoreBarrierView,
-	more: Partial<MorePages> = {},
-): Extract<RestoreBarrierCardState, { status: "ready" }> {
-	return {
-		status: "ready",
-		barrier,
-		hasMore: false,
-		isLoadingMore: false,
-		onLoadMore: loadMore,
-		...more,
-	};
+function ready(barrier: RestoreBarrier, reading: Partial<ReadyState> = {}): ReadyState {
+	return { status: "ready", barrier, ...reading };
 }
 
 const meta = preview.meta({
@@ -108,7 +94,7 @@ const meta = preview.meta({
 			waitingSecurityEmails: 0,
 			expiredEmails: 0,
 			someNotListed: false,
-			sends: [],
+			organizations: [],
 		}),
 		pending: false,
 		onRefresh: fn(),
@@ -148,13 +134,13 @@ export const Failed = meta.story({
 	},
 });
 
-/** While sends are held, each one shows what its check found, and the stop is offered. */
+/** While sends are held, each organization shows how many wait, also a suspended one, and the stop is offered. */
 export const Holding = meta.story({
 	args: { state: ready(UP) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/Holding sends since/u)).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Release the hold…" })).toBeNull();
-		const table = canvas.getByRole("table", { name: "Held sends" });
+		const table = canvas.getByRole("table", { name: "Held sends by organization" });
 		await expect(table).toBeVisible();
 		await expect(canvas.getAllByRole("row")).toHaveLength(8);
 		await expect(canvas.getByRole("cell", { name: "Feedback on the work" })).toBeVisible();
@@ -163,32 +149,9 @@ export const Holding = meta.story({
 			within(sent).getByText("It took effect, so Hephaestus will not do it again."),
 		).toBeVisible();
 		await expect(canvas.getAllByText("Waiting for its check")).toHaveLength(3);
-		await expect(canvas.getAllByText("Not shown")).toHaveLength(2);
+		await expect(canvas.getAllByRole("cell", { name: SUSPENDED })).toHaveLength(2);
 		await expect(canvas.getByRole("button", { name: STOP })).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: HOLD })).toBeNull();
-	},
-});
-
-/** A long list shows one page and loads the next one on request. */
-export const ManySends = meta.story({
-	args: {
-		state: ready(
-			{
-				...UP,
-				counts: [{ outcome: "PENDING", sends: 120 }],
-				sends: Array.from({ length: 50 }, (_, index) =>
-					index % 2 === 0
-						? send(index + 1, "PENDING", "SLACK_NOTICE")
-						: send(index + 1, "PENDING", "WORK_COMMENT", { operation: "POST" }),
-				),
-			},
-			{ hasMore: true },
-		),
-	},
-	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getAllByRole("row")).toHaveLength(51);
-		await userEvent.click(canvas.getByRole("button", { name: "Show more sends" }));
-		await expect(loadMore).toHaveBeenCalled();
 	},
 });
 
@@ -198,6 +161,7 @@ export const ConfirmTheStop = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: STOP }));
 		const dialog = await screen.findByRole("alertdialog", { name: "Stop the checks?" });
+		await expect(dialog).toHaveTextContent("This stops the checks of every organization.");
 		await expect(dialog).toHaveTextContent("This does not restart a stopped send.");
 		await expect(dialog).toHaveTextContent("stays listed as not proven");
 		await expect(args.onConfirm).not.toHaveBeenCalled();
@@ -245,15 +209,15 @@ export const StillPending = meta.story({
 		await expectAlertUpdate(canvas, "1 send still waits for a check", async () =>
 			userEvent.click(canvas.getByRole("button", { name: "Apply update" })),
 		);
-		await expect(canvas.getByText(/Stop the checks again after it ends/u)).toBeVisible();
+		await expect(canvas.getByText(/Stop the checks again in a moment/u)).toBeVisible();
 	},
 });
 
-const CHECKED: RestoreBarrierView = {
+const CHECKED: RestoreBarrier = {
 	state: "UP",
 	heldSince: HELD_SINCE,
 	counts: LIFTED.counts,
-	sends: LIFTED.sends,
+	organizations: LIFTED.organizations,
 	waitingSecurityEmails: 0,
 	expiredEmails: 0,
 	someNotListed: false,
@@ -263,6 +227,7 @@ export const ConfirmRelease = meta.story({
 	args: { state: ready(CHECKED) },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.queryByRole("button", { name: STOP })).toBeNull();
+		await expect(canvas.getByText(/The checks of every organization have ended/u)).toBeVisible();
 		const release = canvas.getByRole("button", { name: "Release the hold…" });
 		await userEvent.click(release);
 		await userEvent.click(await screen.findByRole("button", { name: "Cancel" }));
@@ -344,7 +309,6 @@ export const Stopped = meta.story({
 		await expect(
 			canvas.getByText(/1 send will not be carried out. It stays listed/u),
 		).toBeVisible();
-		await expect(canvas.getByText("checks-stopped")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Release the hold…" })).toBeVisible();
 	},
 });
@@ -385,7 +349,7 @@ export const ConfirmTheHold = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: HOLD }));
 		const dialog = await screen.findByRole("alertdialog", { name: "Hold sends again?" });
-		await expect(dialog).toHaveTextContent("across every workspace");
+		await expect(dialog).toHaveTextContent("in every organization");
 		await expect(dialog).toHaveTextContent("Sends whose checks you stopped stay stopped.");
 		await expect(args.onConfirm).not.toHaveBeenCalled();
 		await userEvent.click(within(dialog).getByRole("button", { name: "Hold sends again" }));
@@ -426,7 +390,10 @@ export const HeldAgain = meta.story({
 });
 
 export const NoSendsToHold = meta.story({
-	args: { state: ready({ ...UP, counts: [], sends: [] }), outcome: { status: "held", marked: 0 } },
+	args: {
+		state: ready({ ...UP, counts: [], organizations: [] }),
+		outcome: { status: "held", marked: 0 },
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("There were no sends to hold.")).toBeVisible();
 	},
@@ -479,6 +446,6 @@ export const RefreshFailed = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("This list may be out of date")).toBeVisible();
-		await expect(canvas.getByRole("table", { name: "Held sends" })).toBeVisible();
+		await expect(canvas.getByRole("table", { name: "Held sends by organization" })).toBeVisible();
 	},
 });

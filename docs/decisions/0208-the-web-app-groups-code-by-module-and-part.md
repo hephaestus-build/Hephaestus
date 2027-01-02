@@ -55,7 +55,7 @@ A new tool must supply the files that each lookup expects.
 
 ## Confirmation
 
-`scripts/check-webapp-areas.ts` checks folders, imports, eager imports of tool views and cycles.
+`scripts/check-web-modules.ts` checks folders, imports, eager imports of tool views and cycles.
 It has no list of exceptions.
 `scripts/check-presentational-components.ts` checks query imports and hooks in components.
 `domain/integrations/registry.test.ts` checks tool discovery.

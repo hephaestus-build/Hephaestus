@@ -65,7 +65,9 @@ import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -237,7 +239,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldRemoveOnlyThePurgedWorkspacesHistoryAndPendingActions() {
+    void shouldRemoveOnlyThePurgedWorkspacesHistoryAndPendingActions() throws SQLException {
         Workspace removed = createGitLabWorkspaceWithData("remove-history");
         Workspace kept = createBareWorkspace("keep-history");
         long accountId = Objects.requireNonNull(persistAccount("Grant owner").getId());
@@ -298,6 +300,12 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 """, Long.class, ws);
         assertThat(storesWithHistory(ws)).containsExactlyElementsOf(HISTORY_STORES);
         assertThat(storesWithHistory(kept.getId())).containsExactlyElementsOf(HISTORY_STORES);
+        WorkspaceRowSeeder.seed(PostgreSQLTestContainer.administrator().jdbcUrl(), ws);
+        // The owner can also see tables that the application can only read through a function.
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        assertThat(DatabaseTestUtils.workspaceTables(owner).stream().filter(table -> !hasRowOf(owner, table, ws)))
+                .as("The purge of a table is proved only if the table has a row. Seed each new table")
+                .isEmpty();
 
         purgeIdle(workspaceLifecycleService, removed.getWorkspaceSlug());
 
@@ -311,12 +319,9 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isTrue();
         // Both the MCP request guard and a session refresh require this lookup to succeed.
         assertThat(grants.findActiveBySession(session)).isEmpty();
-        // The owner can also see tables that the application can only read through a function.
         // The personal-data map gives the retention reason for each exception.
-        var owner = PostgreSQLTestContainer.ownerJdbc();
         var remaining = DatabaseTestUtils.workspaceTables(owner).stream()
-                .filter(table -> Boolean.TRUE.equals(owner.queryForObject(
-                        "SELECT EXISTS (SELECT 1 FROM " + table + " WHERE workspace_id = ?)", Boolean.class, ws)))
+                .filter(table -> hasRowOf(owner, table, ws))
                 .toList();
         assertThat(remaining)
                 .containsExactlyInAnyOrder(
@@ -329,7 +334,22 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         "llm_usage_event", // The instance keeps its usage totals.
                         "person_data_reply_deletion", // An erasure must still account for the external reply.
                         "review_settings", // The scope modes stay with the workspace and name no person.
-                        "restore_target_read"); // A restore records which provider targets it checked.
+                        "restore_target_read", // A restore records which provider targets it checked.
+                        "mentoring_settings", // The switches stay with the workspace and name no person.
+                        "mentoring_connection", // The switches stay with the connection and name no person.
+                        "artifact", // The random address stays until the server has deleted the object.
+                        "artifact_trace", // It holds the end of a read and no content, and expires with its time.
+                        "plan_goal", // A goal belongs to its account, and its workspace limits where it shows.
+                        "integration_server", // No code gives a server to a workspace. It names no person.
+                        // Only a personal space waits for its namespace, and its own purge ends that.
+                        "workspace_namespace_erasure_connection");
+        assertThat(owner.queryForObject(
+                        "SELECT count(*) FROM artifact WHERE workspace_id = ?"
+                                + " AND (metadata IS NOT NULL OR object_key IS NOT NULL OR state <> 'deleted')",
+                        Long.class,
+                        ws))
+                .as("An artifact keeps no key and no content")
+                .isZero();
         assertThat(storesWithHistory(kept.getId())).containsExactlyElementsOf(HISTORY_STORES);
         // The app of the workspace held a client secret and a signing secret.
         assertThat(owner.queryForObject(
@@ -365,6 +385,11 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .execute(status -> connectionLocks.shareActive(ws, connectionId));
         assertThat(writable).isFalse();
         assertThat(connectionActivity.existsById(connectionId)).isFalse();
+    }
+
+    private static boolean hasRowOf(JdbcTemplate owner, String table, long workspace) {
+        return Boolean.TRUE.equals(owner.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM " + table + " WHERE workspace_id = ?)", Boolean.class, workspace));
     }
 
     /**

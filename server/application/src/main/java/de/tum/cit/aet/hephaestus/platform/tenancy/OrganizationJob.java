@@ -14,7 +14,6 @@ public @interface OrganizationJob {
     enum Scope {
         ACTIVE,
         INCLUDING_SUSPENDED,
-        FIRST,
         CURRENT
     }
 }

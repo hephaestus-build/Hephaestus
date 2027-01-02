@@ -74,8 +74,7 @@ class PracticeProfileOneReaderArchitectureTest extends HephaestusArchitectureTes
                 .distinct()
                 .toList();
         assertThat(callers)
-                .containsExactlyInAnyOrder(
-                        "RecurringCards", "FeedbackResponseService", "CheckFeedbackQuery", "FeedbackCardController");
+                .containsExactlyInAnyOrder("RecurringCards", "FeedbackResponseService", "CheckFeedbackQuery");
     }
 
     private static Stream<JavaClass> profileControllers() {

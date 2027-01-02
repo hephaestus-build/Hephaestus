@@ -65,18 +65,6 @@ class OwnPrograms {
     }
 
     /**
-     * One of the programs that {@link #list} gives. It does the same work for a program that the member may not see and for one
-     * that is absent.
-     */
-    @Transactional(readOnly = true)
-    public OwnProgramDTO get(long workspaceId, UUID programId, long accountId) {
-        return seen(workspaceId, accountId).stream()
-                .filter(own -> own.id().equals(programId))
-                .findFirst()
-                .orElseThrow(OwnPrograms::notFound);
-    }
-
-    /**
      * Replaces what the member says about one step. An open step without later days that is not left out is as in
      * the program, so it keeps no row: this is how a member takes a change back. A repeat changes nothing.
      */

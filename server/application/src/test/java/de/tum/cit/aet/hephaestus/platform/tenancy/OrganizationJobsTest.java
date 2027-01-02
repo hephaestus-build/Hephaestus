@@ -42,6 +42,23 @@ class OrganizationJobsTest {
     }
 
     @Test
+    void shouldReturnTheResultOfEachOrganizationAlsoOfASuspendedOneWithoutTheCallersScope() {
+        var stored = mock(StoredOrganizations.class);
+        when(stored.active()).thenReturn(List.of(FIRST));
+        when(stored.all()).thenReturn(List.of(FIRST, SECOND));
+        var jobs = new OrganizationJobs(stored);
+
+        var visited = FIRST.bind()
+                .call(() -> OrganizationJobs.workspace(21L)
+                        .call(() -> jobs.inEveryOrganization(() -> {
+                            assertThat(OrganizationJobs.currentWorkspace()).isEmpty();
+                            return OrganizationJobs.requireCurrent().id();
+                        })));
+
+        assertThat(visited).containsExactly(11L, 22L);
+    }
+
+    @Test
     void shouldRunEveryOrganizationEvenAfterFailureAndNeverLeaveItOnTheThread() {
         var calls = new ArrayList<Long>();
         var worker = worker(calls);

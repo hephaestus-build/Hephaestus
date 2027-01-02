@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.page.dto;
 
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackCopySummaryDTO;
 import io.swagger.v3.oas.annotations.media.DiscriminatorMapping;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
@@ -9,21 +8,21 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * One card on the person's Profile. {@code kind} says what the card can show: the words of the feedback, or only
- * the work and the copy on it, when the page cannot show the words but the copy is still live.
+ * the comment on the work, when the page cannot show the words but the comment still stands.
  */
 @Schema(
-        oneOf = {PracticePageFeedbackDTO.class, PracticePageCopyOnlyDTO.class},
+        oneOf = {PracticePageFeedbackDTO.class, PracticePageCommentOnlyDTO.class},
         discriminatorProperty = "kind",
         discriminatorMapping = {
             @DiscriminatorMapping(value = "FEEDBACK", schema = PracticePageFeedbackDTO.class),
             @DiscriminatorMapping(value = "REPLACED", schema = PracticePageFeedbackDTO.class),
-            @DiscriminatorMapping(value = "COPY_ONLY", schema = PracticePageCopyOnlyDTO.class)
+            @DiscriminatorMapping(value = "COMMENT_ONLY", schema = PracticePageCommentOnlyDTO.class)
         })
-public sealed interface PracticePageCardDTO permits PracticePageFeedbackDTO, PracticePageCopyOnlyDTO {
+public sealed interface PracticePageCardDTO permits PracticePageFeedbackDTO, PracticePageCommentOnlyDTO {
 
     String FEEDBACK = "FEEDBACK";
     String REPLACED = "REPLACED";
-    String COPY_ONLY = "COPY_ONLY";
+    String COMMENT_ONLY = "COMMENT_ONLY";
 
     String kind();
 
@@ -32,5 +31,5 @@ public sealed interface PracticePageCardDTO permits PracticePageFeedbackDTO, Pra
     Instant preparedAt();
 
     @Nullable
-    FeedbackCopySummaryDTO copy();
+    PracticePageCommentDTO comment();
 }

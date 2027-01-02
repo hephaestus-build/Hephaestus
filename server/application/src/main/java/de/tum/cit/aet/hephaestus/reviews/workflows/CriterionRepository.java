@@ -58,7 +58,7 @@ class CriterionRepository {
           coalesce((SELECT jsonb_agg(CASE WHEN p.id IS NULL
                 THEN jsonb_build_object('kind','PASSAGE','text',b.quote)
                 ELSE jsonb_build_object('kind','PRACTICE','name',p.name,'text',p.summary) END ORDER BY b.ordinal)
-              FROM reviews.criterion_basis b LEFT JOIN public.learning_entry_version p ON p.id=b.learning_entry_version_id
+              FROM reviews.criterion_basis b LEFT JOIN public.learning_entry_version_view p ON p.id=b.learning_entry_version_id
                 AND p.workspace_id=b.workspace_id
               WHERE b.criterion_version_id=v.id AND b.workspace_id=v.workspace_id),'[]') AS basis,
           coalesce((SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('practice',cast(b.learning_entry_version_id AS text),
@@ -75,7 +75,7 @@ class CriterionRepository {
         JOIN reviews.criterion k ON k.id=w.criterion_id AND k.workspace_id=w.workspace_id
         CROSS JOIN LATERAL (SELECT array(SELECT l.learning_entry_id FROM reviews.criterion_learning l
               WHERE l.criterion_version_id=v.id AND l.workspace_id=v.workspace_id
-            UNION SELECT p.learning_entry_id FROM reviews.criterion_basis b JOIN public.learning_entry_version p
+            UNION SELECT p.learning_entry_id FROM reviews.criterion_basis b JOIN public.learning_entry_version_view p
                 ON p.id=b.learning_entry_version_id AND p.workspace_id=b.workspace_id
               WHERE b.criterion_version_id=v.id AND b.workspace_id=v.workspace_id) AS entries) named
         """;
@@ -114,7 +114,7 @@ class CriterionRepository {
         if (keys.isEmpty()) return Map.of();
         return jdbc
                 .sql("""
-                SELECT key,id,type,current_version_id,state FROM public.learning_entry
+                SELECT key,id,type,current_version_id,state FROM public.learning_entry_view
                 WHERE workspace_id=:workspace AND key IN (:keys)
                 """)
                 .param("workspace", workspace)
@@ -177,7 +177,7 @@ class CriterionRepository {
                     learning_entry_version_id)
                 SELECT :workspace,:version,b.ordinal-1,v.learning_entry_id,v.id
                 FROM jsonb_array_elements(cast(:sources AS jsonb)) WITH ORDINALITY AS b(source,ordinal)
-                JOIN public.learning_entry_version v ON v.workspace_id=:workspace
+                JOIN public.learning_entry_version_view v ON v.workspace_id=:workspace
                   AND v.id=cast(b.source->>'practice' AS bigint)
                 """)
                 .param("workspace", workspace)
@@ -187,7 +187,7 @@ class CriterionRepository {
         jdbc.sql("""
                 INSERT INTO reviews.criterion_learning(workspace_id,criterion_version_id,learning_entry_id,
                     learning_entry_version_id)
-                SELECT :workspace,:version,learning_entry_id,id FROM public.learning_entry_version
+                SELECT :workspace,:version,learning_entry_id,id FROM public.learning_entry_version_view
                 WHERE workspace_id=:workspace AND id=ANY(:learning)
                 """)
                 .param("workspace", workspace)

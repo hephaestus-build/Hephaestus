@@ -1,11 +1,11 @@
 import { Link } from "@tanstack/react-router";
 import type { ComponentProps } from "react";
 
-import type { ReviewListTarget } from "./review-list-target";
+import type { OutcomeSlot } from "./review-list-target";
 
 interface ReviewListLinkProps extends Omit<ComponentProps<"a">, "href"> {
 	workspaceSlug: string;
-	destination: ReviewListTarget;
+	destination: NonNullable<OutcomeSlot["target"]>;
 }
 
 /**

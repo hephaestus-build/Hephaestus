@@ -109,7 +109,6 @@ class ProgramRoutesIntegrationTest extends AbstractProgramIntegrationTest {
         var published = ok(publish(saved));
         assertThat(published.path("status").asString()).isEqualTo("PUBLISHED");
         assertThat(published.path("publishedVersion").intValue()).isEqualTo(1);
-        assertThat(published.path("publishedBy")).isEqualTo(person(admin, "Ina Instructor"));
         assertThat(published.path("unpublishedChanges").booleanValue()).isFalse();
         assertThat(own(ada))
                 .singleElement()
@@ -168,8 +167,8 @@ class ProgramRoutesIntegrationTest extends AbstractProgramIntegrationTest {
         assertThat(withdrawn.path("status").asString()).isEqualTo("WITHDRAWN");
         assertThat(withdrawn.has("publishedVersion")).isFalse();
         assertThat(own(ada)).isEmpty();
-        assertThat(refusal(ask(HttpMethod.GET, ada, "/plans/programs/" + id(published), null)))
-                .isEqualTo(refusal(ask(HttpMethod.GET, ada, "/plans/programs/" + UUID.randomUUID(), null)));
+        assertThat(refusal(change(ada, id(published), "merged", "DONE", 0)))
+                .isEqualTo(refusal(change(ada, UUID.randomUUID(), "merged", "DONE", 0)));
 
         var again = ok(publish(withdrawn));
 
@@ -218,13 +217,12 @@ class ProgramRoutesIntegrationTest extends AbstractProgramIntegrationTest {
         ok(audience(alone, "NAMED_PEOPLE", ada, bo));
 
         assertThat(text(ask(HttpMethod.GET, ada, "/plans/programs", null))).isEqualTo(withoutBo);
-        assertThat(text(ask(HttpMethod.GET, ada, "/plans/programs/" + id(alone), null)))
-                .doesNotContain("Bo Hidden", "Ina Instructor", "NAMED_PEOPLE");
+        assertThat(withoutBo).doesNotContain("Ina Instructor", "NAMED_PEOPLE");
 
         // To a member whom the program does not name, it is like a program that nobody ever made.
         assertThat(own(cy)).isEmpty();
-        assertThat(refusal(ask(HttpMethod.GET, cy, "/plans/programs/" + id(alone), null)))
-                .isEqualTo(refusal(ask(HttpMethod.GET, cy, "/plans/programs/" + UUID.randomUUID(), null)));
+        assertThat(refusal(change(cy, id(alone), "merged", "DONE", 0)))
+                .isEqualTo(refusal(change(cy, UUID.randomUUID(), "merged", "DONE", 0)));
         for (UUID any : List.of(id(alone), UUID.randomUUID())) {
             ask(HttpMethod.DELETE, cy, "/plans/programs/" + any + "/contact", null)
                     .expectStatus()
@@ -312,8 +310,8 @@ class ProgramRoutesIntegrationTest extends AbstractProgramIntegrationTest {
         var program = ok(contact(create(PROGRAM), bo));
 
         assertThat(own(bo)).isEmpty();
-        assertThat(refusal(ask(HttpMethod.GET, bo, "/plans/programs/" + id(program), null)))
-                .isEqualTo(refusal(ask(HttpMethod.GET, bo, "/plans/programs/" + UUID.randomUUID(), null)));
+        assertThat(refusal(change(bo, id(program), "merged", "DONE", 0)))
+                .isEqualTo(refusal(change(bo, UUID.randomUUID(), "merged", "DONE", 0)));
     }
 
     @Test
@@ -651,9 +649,9 @@ class ProgramRoutesIntegrationTest extends AbstractProgramIntegrationTest {
         var left = get(program);
         assertThat(elements(left.path("people"))).containsExactly(person(bo, "Bo Hidden"));
         assertThat(left.has("contact")).isFalse();
-        assertThat(left.path("publishedBy"))
+        assertThat(rows("PUBLISHER"))
                 .as("who published is a fact, and goes with the erasure of the person")
-                .isEqualTo(person(second, "Ivo Instructor"));
+                .containsExactly(second);
         workspaceMembershipService.createMembership(course, ada, WorkspaceRole.MEMBER);
         assertThat(own(ada)).isEmpty();
         assertThat(rows("AUDIENCE")).containsExactly(bo);
@@ -800,7 +798,7 @@ class ProgramRoutesIntegrationTest extends AbstractProgramIntegrationTest {
                 .asString()
                 .contains("\"hasContact\":true")
                 .doesNotContain("Cy");
-        for (String key : List.of("accountId", "people", "contact\"", "publishedBy")) {
+        for (String key : List.of("accountId", "people", "contact\"")) {
             assertThat(entries)
                     .extracting(entry -> String.valueOf(entry.get("said")))
                     .noneMatch(said -> said.contains(key));

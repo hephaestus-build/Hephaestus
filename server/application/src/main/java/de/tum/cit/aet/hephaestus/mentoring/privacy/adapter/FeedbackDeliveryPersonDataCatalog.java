@@ -75,7 +75,7 @@ public class FeedbackDeliveryPersonDataCatalog implements PersonDataCatalog.Conv
                         FUNCTIONS,
                         "feedback_delivery",
                         "item_id,problem_id,person,place",
-                        "item_id,workspace_id,problem_id,finding_id,finding_version_id,person,place,state,receipt,delivered_at,owes,took_back,unsure,elsewhere,"
+                        "item_id,workspace_id,problem_id,finding_version_id,person,place,state,receipt,delivered_at,owes,took_back,unsure,elsewhere,"
                                 + "reason,because"),
                 new Sends(),
                 new RestingComments(jdbc, mapper, events, places, shown, owners, transactions),

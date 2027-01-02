@@ -238,6 +238,7 @@ function Catalog({
 				blockedEntryOrderBuckets={new Set(competencyKeys)}
 				blockedMoveDestinationSlugs={new Set([UNASSIGNED_CATALOG_BUCKET, ...competencyKeys])}
 				canOrderUnassigned={false}
+				startsClosed
 				showEntryReorderHandles={false}
 				onReorderGroups={(to) => onOrderCompetencies({ from: competencyKeys, to })}
 				// What helps is a part of the text of a competency, so its page has that order.

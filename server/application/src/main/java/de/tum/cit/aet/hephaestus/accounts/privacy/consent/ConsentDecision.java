@@ -76,7 +76,6 @@ public class ConsentDecision extends OrganizationOwned {
 
     public enum Purpose {
         TERMS_ACCEPTANCE,
-        PRIVACY_NOTICE_ACKNOWLEDGEMENT,
         RESEARCH_PARTICIPATION,
     }
 

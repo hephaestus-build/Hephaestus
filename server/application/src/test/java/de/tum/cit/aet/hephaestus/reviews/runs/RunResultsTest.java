@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Gap;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Left;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Place;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingNews.About;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.workflows.Criteria;
@@ -250,7 +251,7 @@ class RunResultsTest extends BaseUnitTest {
         verify(problems).announce(7, reviewId, NOW);
         verify(people, never()).idOf(person("ben"));
         verify(people, never()).idOf(person("cem"));
-        verify(findings).admitted(any(), eq(NOW));
+        verify(findings).admitted(any(), any(), eq(NOW));
         assertThat(answers.answers()).singleElement().satisfies(one -> {
             assertThat(one.place()).isEqualTo(new Place("comment", "ada"));
             assertThat(one.people()).containsExactly(11L);
@@ -264,6 +265,31 @@ class RunResultsTest extends BaseUnitTest {
                             new Left(new Place("comment", "ben"), Gap.WITHHELD),
                             new Left(new Place("comment", "cem"), Gap.WITHHELD));
         });
+    }
+
+    /** The people who are told what a question without a responsible role found. */
+    private List<About> unnamed(Map<String, Set<PersonIdentity>> holders) {
+        clearInvocations(findings);
+        results.admit(locked, said(), proof(holders));
+        ArgumentCaptor<List<About>> told = ArgumentCaptor.captor();
+        verify(findings).admitted(any(), told.capture(), eq(NOW));
+        return told.getValue();
+    }
+
+    @Test
+    void shouldTellTheAuthorOrWhoAskedWhenAQuestionHoldsNobodyResponsible() {
+        when(accounts.resolveAccountId(1L, "ada", null)).thenReturn(Optional.of(1L));
+        when(accounts.resolveAccountId(1L, "cem", null)).thenReturn(Optional.of(CEM));
+        when(review.getRequestedById()).thenReturn(5L);
+
+        assertThat(unnamed(Map.of("author", Set.of(person("ada")), "merged_by", Set.of(person("dan")))))
+                .containsExactly(new About(1, true));
+        assertThat(unnamed(Map.of("merged_by", Set.of(person("dan"))))).containsExactly(new About(5, false));
+        // Cem chose no reviews. That Cem is the author is no reason to tell somebody else.
+        assertThat(unnamed(Map.of("author", Set.of(person("cem"))))).isEmpty();
+
+        when(review.getRequestedById()).thenReturn(null);
+        assertThat(unnamed(Map.of())).isEmpty();
     }
 
     /** The answer about the comment of Ada, when the work is the one of the person who merged. */

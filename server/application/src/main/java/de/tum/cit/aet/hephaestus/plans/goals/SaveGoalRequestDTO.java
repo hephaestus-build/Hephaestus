@@ -20,15 +20,14 @@ public record SaveGoalRequestDTO(
         @Nullable
         String words,
 
-        @Schema(description = "The key of the outcome. Without this field it stays. An empty text removes it")
-        @Size(max = 64)
+        @Schema(
+                description =
+                        "Without this field the outcome stays. An empty text removes it. For another outcome, add a"
+                                + " new goal in its workspace")
+        @Size(max = 0)
         @Storable
         @Nullable
         String outcome,
 
-        @Schema(
-                description =
-                        "Whether the goal counts in every workspace. Without this field that stays, but an outcome"
-                                + " that you choose keeps the goal in the workspace of the outcome")
-        @Nullable
+        @Schema(description = "Whether the goal counts in every workspace. Without this field that stays") @Nullable
         Boolean everywhere) {}

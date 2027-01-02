@@ -61,14 +61,6 @@ public class PeopleController {
         return people.page(workspace.id(), reader(), filter, cursor, size);
     }
 
-    @GetMapping("/people/me")
-    @Operation(
-            operationId = "getMyPerson",
-            summary = "Read yourself, with the accounts that you linked and those that you can still link")
-    public PersonDTO getMyPerson(WorkspaceContext workspace) {
-        return people.me(workspace.id(), reader());
-    }
-
     @GetMapping("/people/{personKey}")
     @Operation(operationId = "getPerson", summary = "Read one person and their accounts")
     public PersonDTO getPerson(WorkspaceContext workspace, @PathVariable String personKey) {

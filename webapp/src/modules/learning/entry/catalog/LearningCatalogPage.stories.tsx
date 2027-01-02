@@ -50,13 +50,20 @@ async function openMenu(scope: Pick<typeof screen, "getAllByRole">, name: string
 	return within(await screen.findByRole("menu"));
 }
 
+const openCompetency = async (canvas: Pick<typeof screen, "getByRole">, name: string) =>
+	userEvent.click(canvas.getByRole("button", { name: new RegExp(`^${name}`, "u") }));
+
 /**
- * Each competency has everything that helps with it, also through another entry. What helps with no
- * competency stands at the end. A new text from Hephaestus waits above the list.
+ * Each competency starts closed and has everything that helps with it, also through another entry.
+ * What helps with no competency stands at the end. A new text from Hephaestus waits above the list.
  */
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { level: 1, name: "Learning catalog" })).toBeVisible();
+		await expect(canvas.queryByRole("link", { name: "Pair on risky changes" })).toBeNull();
+		await openCompetency(canvas, "Limiting work to one thing");
+		await openCompetency(canvas, "Working together");
+		await openCompetency(canvas, "Explaining decisions");
 		const rows = canvas.getAllByRole("listitem").filter((row) => within(row).queryByRole("button"));
 		await expect(rows.map((row) => within(row).getByRole("link").textContent)).toStrictEqual([
 			"Make parts that work alone",
@@ -80,6 +87,7 @@ export const Default = meta.story({
 
 export const ExcludeAnEntry = meta.story({
 	play: async ({ args, canvas }) => {
+		await openCompetency(canvas, "Limiting work to one thing");
 		const menu = await openMenu(canvas, "Make parts that work alone");
 		await userEvent.click(menu.getByRole("menuitem", { name: "Exclude from workspaces" }));
 		await expect(args.onSetOffered).toHaveBeenCalledWith(
@@ -149,6 +157,7 @@ export const NothingFound = meta.story({
 export const Saving = meta.story({
 	args: { pendingKeys: new Set(["one-logical-change"]), orderPending: true },
 	play: async ({ canvas }) => {
+		await openCompetency(canvas, "Limiting work to one thing");
 		const menu = await openMenu(canvas, "Keep each commit to one logical change");
 		await expect(menu.getByRole("menuitem", { name: "Exclude from workspaces" })).toHaveAttribute(
 			"aria-disabled",

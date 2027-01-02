@@ -78,6 +78,8 @@ export interface SortableCatalogTreeProps<
 	groupNoun?: string;
 	/** Off where the caller sorts the unassigned rows itself: they then have no grip and no order to change. */
 	canOrderUnassigned?: boolean;
+	/** For a long list: a reader with a keyboard then passes the groups and not every row. */
+	startsClosed?: boolean;
 }
 
 const handleClassName =
@@ -113,8 +115,11 @@ export function SortableCatalogTree<
 	unassignedLabel = "Unassigned",
 	groupNoun = "group",
 	canOrderUnassigned = true,
+	startsClosed = false,
 }: SortableCatalogTreeProps<TGroup, TEntry>) {
-	const [collapsedGroups, setCollapsedGroups] = useState<readonly string[]>([]);
+	const [collapsedGroups, setCollapsedGroups] = useState<readonly string[]>(() =>
+		startsClosed ? groups.map(({ slug }) => slug) : [],
+	);
 	// The control that started a move, until the move's save settles. `sawSave` tells a render that
 	// has not yet seen the save start from one that sees it end.
 	const focusAfterMove = useRef<{ key: string; sawSave: boolean; node?: HTMLButtonElement } | null>(

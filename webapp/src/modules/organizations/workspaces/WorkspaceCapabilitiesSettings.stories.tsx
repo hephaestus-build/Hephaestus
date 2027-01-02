@@ -29,7 +29,7 @@ export const Default = meta.story({
 /** Activity has no switch, so it names where each kind of subject is hidden and where it is shown again. */
 export const WhereToShowPeopleAgain = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: "Members" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "People: Manage" })).toHaveAttribute(
 			"href",
 			"/w/ase/admin/members",
 		);

@@ -253,6 +253,8 @@ public class ReviewIntegrationData {
         deliver(sends, ws, item, seen, new EntryKey(finding, person, Place.WORK), version, "comment:" + version);
         fixtureSql.write(rows -> {
             owners.keepWorkspaceJob(ws);
+            // In the transaction of a caller the receipt is not written yet.
+            reviews.flush();
             int delivered = rows.update("""
                 UPDATE feedback_delivery SET delivered_at=?
                 WHERE workspace_id=? AND finding_version_id=? AND place='WORK' AND state='SAID'
@@ -370,20 +372,7 @@ public class ReviewIntegrationData {
         long ws = check.getWorkspaceId();
         fixtureSql.write(rows -> {
             owners.keepWorkspaceJob(ws);
-            JdbcClient.create(rows)
-                    .sql("""
-                    INSERT INTO reviews.evidence_person(workspace_id,evidence_id,provider_user_id)
-                    SELECT DISTINCT e.workspace_id,e.id,u.id FROM reviews.evidence e
-                    JOIN public.review_item_copied_identity c ON c.workspace_id=e.workspace_id AND c.review_id=:review
-                      AND c.practice_id=:practice AND c.item_id=e.item_id AND NOT c.only_named
-                    JOIN public.provider_user u ON u.server_id=c.server_id AND u.provider_user_key=c.subject
-                    WHERE e.workspace_id=:ws AND e.finding_version_id=:version
-                    """)
-                    .param("ws", ws)
-                    .param("review", check.getReviewId())
-                    .param("practice", check.getPracticeId())
-                    .param("version", version)
-                    .update();
+            AnswerRows.quotesWriters(JdbcClient.create(rows), ws, check.getReviewId(), check.getPracticeId(), version);
         });
     }
 
@@ -499,20 +488,6 @@ public class ReviewIntegrationData {
             UUID finding,
             String receipt) {
         deliver(sends, ws, item, seen, entry, finding, receipt);
-        // The lists of staff still read the old Findings.
-        sql.write(rows -> {
-            var jdbc = JdbcClient.create(rows);
-            AnswerRows.inWorkspace(
-                    jdbc,
-                    ws,
-                    () -> jdbc.sql("""
-                    UPDATE feedback_delivery SET finding_id=finding_version_id
-                    WHERE workspace_id=:ws AND finding_version_id=:finding
-                    """)
-                            .param("ws", ws)
-                            .param("finding", finding)
-                            .update());
-        });
     }
 
     private static void deliver(

@@ -1,5 +1,4 @@
 import { cn } from "cn";
-import type { HostCaptureElement } from "@/api/types.gen";
 import type { NativeProps } from "@/domain/integrations/contract/native";
 import type { CitationViews } from "@/domain/integrations/contract/views";
 import { ItemReference } from "@/domain/items/ItemReference";
@@ -127,7 +126,16 @@ export function BoardExcerpt({
 	);
 }
 
-export function CapturedElement({ element, register }: Surface & { element: HostCaptureElement }) {
+/** One element of a board as the server reads it from a submission. */
+export interface BoardElement {
+	id: string;
+	kind: string;
+	label: string;
+	parentId?: string;
+	text: readonly string[];
+}
+
+export function CapturedElement({ element, register }: Surface & { element: BoardElement }) {
 	return <BoardExcerpt kind={element.kind} text={element.text.join("\n")} register={register} />;
 }
 
@@ -136,7 +144,7 @@ export function CapturedSection({
 	elements,
 	sectionId,
 	register = "native",
-}: Surface & { elements: readonly HostCaptureElement[]; sectionId: string }) {
+}: Surface & { elements: readonly BoardElement[]; sectionId: string }) {
 	const section = elements.find(
 		(element) => element.id === sectionId && symbolFor(element.kind) === "section",
 	);

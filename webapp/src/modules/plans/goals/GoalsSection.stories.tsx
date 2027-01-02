@@ -55,6 +55,34 @@ export const OfAnOutcome = meta.story({
 	},
 });
 
+/** Two goals in the reader's own words each name the outcome that they are for. */
+export const WordsForAnOutcome = meta.story({
+	args: {
+		state: ready({
+			goals: [
+				{ ...OUTCOME_GOAL, words: "Each fix of mine comes with a test." },
+				{
+					...OUTCOME_GOAL,
+					id: "explain",
+					words: "Every description of mine starts with the reason.",
+					startedBy: "HEPHAESTUS",
+					outcome: {
+						key: "explain-your-changes",
+						type: "LEARNING_OUTCOME",
+						name: "Explain your changes",
+					},
+				},
+			],
+		}),
+	},
+	play: async ({ canvas }) => {
+		const [first, second] = canvas.getAllByRole("listitem");
+		await expect(first).toHaveTextContent("Competency: Testing");
+		await expect(second).toHaveTextContent("Learning outcome: Explain your changes");
+		await expect(second).toHaveTextContent("Hephaestus wrote this after you agreed.");
+	},
+});
+
 export const OfADeletedWorkspace = meta.story({
 	args: { state: ready({ goals: [OF_DELETED_WORKSPACE] }) },
 });

@@ -42,7 +42,9 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.test.context.TestComponent;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
@@ -296,13 +298,68 @@ public class PracticeModelTestFixtures {
 
     /** A response to what was said in private belongs to one Finding, even after its delivery is withdrawn. */
     public static UUID response(JdbcTemplate rows, ReviewCheck check, String comment) {
+        return response(rows, check.getWorkspaceId(), check.getId(), comment);
+    }
+
+    /** The response of the person that this check is about. */
+    public static UUID response(JdbcTemplate rows, long workspace, UUID check, String comment) {
         UUID id = UUID.randomUUID();
-        int written = rows.update("""
-                INSERT INTO feedback_response(id, workspace_id, account_id, finding_id, resolution, comment)
-                SELECT ?, workspace_id, ?, id, 'DISAGREE', ? FROM finding
-                WHERE workspace_id=? AND check_id=?
-                """, id, check.getAboutAccountId(), comment, check.getWorkspaceId(), check.getId());
-        if (written != 1) throw new IllegalStateException("Expected a single Finding.");
+        // One call, so that the statements share a transaction and with it the workspace that opens their rows.
+        rows.execute((ConnectionCallback<UUID>) _ -> {
+            var jdbc = JdbcClient.create(rows);
+            AnswerRows.inWorkspace(jdbc, workspace, () -> respond(jdbc, id, workspace, check, comment));
+            return id;
+        });
         return id;
     }
+
+    private static void respond(JdbcClient jdbc, UUID id, long workspace, UUID check, String comment) {
+        var seen = jdbc.sql("""
+                SELECT c.review_id, c.practice_id, c.item_id, c.revision, c.about_account_id AS account_id,
+                       c.recorded_at, f.id AS finding_id,
+                       EXISTS (SELECT FROM reviews.finding_version v WHERE v.workspace_id=c.workspace_id AND v.id=f.id)
+                           AS stored
+                FROM review_check c JOIN finding f ON f.workspace_id=c.workspace_id AND f.check_id=c.id
+                WHERE c.workspace_id=:ws AND c.id=:check
+                """)
+                .param("ws", workspace)
+                .param("check", check)
+                .query(Seen.class)
+                .single();
+        // The version that the review stored has the id of the Finding of this check.
+        if (!seen.stored()) {
+            AnswerRows.store(
+                    jdbc,
+                    workspace,
+                    seen.reviewId(),
+                    seen.itemId(),
+                    seen.revision(),
+                    new AnswerRows.Said(check, seen.findingId(), seen.findingId(), List.of(seen.accountId())),
+                    "comment",
+                    "1",
+                    "The work does not say why.",
+                    seen.recordedAt());
+            AnswerRows.quotesWriters(jdbc, workspace, seen.reviewId(), seen.practiceId(), seen.findingId());
+        }
+        jdbc.sql("""
+                INSERT INTO feedback_response(id, workspace_id, account_id, finding_version_id, resolution, comment)
+                VALUES (:id, :ws, :account, :finding, 'NOT_APPLICABLE', :comment)
+                """)
+                .param("id", id)
+                .param("ws", workspace)
+                .param("account", seen.accountId())
+                .param("finding", seen.findingId())
+                .param("comment", comment)
+                .update();
+    }
+
+    private record Seen(
+            UUID reviewId,
+            long practiceId,
+            long itemId,
+            String revision,
+            long accountId,
+            Instant recordedAt,
+            UUID findingId,
+            boolean stored) {}
 }

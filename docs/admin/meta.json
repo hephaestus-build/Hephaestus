@@ -55,6 +55,7 @@
 		"---Security and compliance---",
 		"threat-model",
 		"data-retention",
+		"deletions-in-connected-tools",
 		"secret-custody",
 		"credential-key-rotation",
 		"release-image-lock",

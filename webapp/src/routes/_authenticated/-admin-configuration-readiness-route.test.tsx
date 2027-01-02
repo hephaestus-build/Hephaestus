@@ -17,7 +17,6 @@ const facts = [
 	{
 		id: "database.url",
 		subject: "spring.datasource.url",
-		roles: ["SERVER"],
 		requirement: "REQUIRED",
 		status: "SATISFIED",
 		explanation: "A PostgreSQL JDBC URL is required.",
@@ -26,7 +25,6 @@ const facts = [
 	{
 		id: "notification.email",
 		subject: "spring.mail.host",
-		roles: ["SERVER"],
 		requirement: "OPTIONAL",
 		status: "NOT_CONFIGURED",
 		explanation:
@@ -36,10 +34,9 @@ const facts = [
 	{
 		id: "auth.login-provider",
 		subject: "login-provider capability",
-		roles: ["SERVER"],
 		requirement: "REQUIRED",
 		status: "ACTION_REQUIRED",
-		explanation: "At least one enabled sign-in provider is required.",
+		explanation: "Each active organization needs at least one enabled sign-in provider.",
 		documentationUrl: `${GUIDE}#login`,
 	},
 ] satisfies ConfigurationFact[];

@@ -14,7 +14,7 @@ const OTHER = "7b0c9f6e-3d2a-4a51-9c1e-2f4f8a6b1d03";
 beforeAll(async () => loadRouteCode(path), ROUTE_RENDER_WAIT.timeout);
 
 /** The sidebar reads the tools too, and needs the lists of each. */
-const tool = { types: [], activities: [], placeKinds: [] };
+const tool = { types: [], placeKinds: [] };
 const unavailable = () => HttpResponse.json({ status: 503 }, { status: 503 });
 
 /** The notes as the server has them now. A test changes them as Hephaestus or a write would. */

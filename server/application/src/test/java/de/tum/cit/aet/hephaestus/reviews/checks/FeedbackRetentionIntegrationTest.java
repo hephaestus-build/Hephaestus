@@ -50,7 +50,7 @@ class FeedbackRetentionIntegrationTest extends BaseIntegrationTest {
         assertThat(checks.existsById(earlier.getId())).isTrue();
         assertThat(checks.existsById(disputed.getId())).isTrue();
         assertThat(rows.queryForObject(
-                        "SELECT finding_id FROM feedback_response WHERE workspace_id=? AND id=?",
+                        "SELECT finding_version_id FROM feedback_response WHERE workspace_id=? AND id=?",
                         UUID.class,
                         workspace,
                         response))

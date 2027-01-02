@@ -607,7 +607,9 @@ public class CriterionChecks {
         OR EXISTS (SELECT FROM reviews.finding x JOIN reviews.finding_version z ON z.finding_id=x.id
             AND z.workspace_id=x.workspace_id WHERE x.workspace_id=:workspaceId AND x.item_id=r.item_id
           AND (z.recorded_at>:cutoff OR EXISTS (SELECT FROM reviews.dispute y WHERE y.workspace_id=z.workspace_id
-            AND y.finding_version_id=z.id AND greatest(y.created_at,y.decided_at)>:cutoff)))
+            AND y.finding_version_id=z.id AND greatest(y.created_at,y.decided_at)>:cutoff)
+            OR EXISTS (SELECT FROM public.finding_response y WHERE y.workspace_id=z.workspace_id
+              AND y.finding_id=z.id AND y.created_at>:cutoff)))
         """;
     /**
      * The items {@code r} whose history ended. An item stays as a whole, so one with a check of the earlier model stays
@@ -617,7 +619,7 @@ public class CriterionChecks {
         SELECT r.item_id FROM (
           SELECT item_id FROM reviews.review_coverage WHERE workspace_id=:workspaceId
           UNION SELECT item_id FROM reviews.finding WHERE workspace_id=:workspaceId) r
-        WHERE NOT EXISTS (SELECT FROM public.item_event e WHERE e.workspace_id=:workspaceId AND e.item_id=r.item_id
+        WHERE NOT EXISTS (SELECT FROM public.item_event_view e WHERE e.workspace_id=:workspaceId AND e.item_id=r.item_id
             AND e.recorded_at>:cutoff)
           AND NOT EXISTS (SELECT FROM public.review q WHERE q.workspace_id=:workspaceId AND q.item_id=r.item_id
             AND (q.completed_at IS NULL OR q.completed_at>:cutoff))

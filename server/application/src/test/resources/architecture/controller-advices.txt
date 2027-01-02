@@ -27,7 +27,6 @@ ModelAssignmentController <- ModelControllerAdvice -2147483648
 NotificationPreferencesController <- NotificationPreferencesControllerAdvice -2147483648
 OrganizationLlmBudgetController <- ModelControllerAdvice -2147483648
 OutlineDocumentController <- OutlineCollectionControllerAdvice -2147483648
-OutlinePeopleController <- OutlineCollectionControllerAdvice -2147483648
 PasskeyController <- PasskeyExceptionHandler -2147483648
 PasskeySignInController <- PasskeySignInExceptionHandler -2147483648
 PersonalAiController <- ModelControllerAdvice -2147483648

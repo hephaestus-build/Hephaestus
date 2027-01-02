@@ -43,8 +43,6 @@ public class OrganizationJobAspect {
         var organizations = switch (job.value()) {
             case ACTIVE -> jobs.active();
             case INCLUDING_SUSPENDED -> jobs.all();
-            case FIRST ->
-                jobs.active().stream().filter(OrganizationContext::first).toList();
             case CURRENT -> throw new IllegalStateException();
         };
         Throwable failure = null;

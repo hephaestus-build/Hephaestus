@@ -9,14 +9,12 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackFi
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.reviews.checks.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import java.time.Instant;
-import java.util.List;
 import java.util.Objects;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,7 +26,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
     private static final Instant AT = Instant.parse("2026-01-01T00:00:00Z");
     private static final FeedbackQueryFilter ALL =
-            new FeedbackQueryFilter(null, null, null, null, null, null, null, null, null, null, null, null, null);
+            new FeedbackQueryFilter(null, null, null, null, null, null, null, null, null);
 
     @Autowired
     private ReviewIntegrationData data;
@@ -71,12 +69,11 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
         var request = PageRequest.ofSize(10);
         var row = query.list(ws, ALL, request).getContent().getFirst();
         assertThat(row.reviewId()).isEqualTo(shared.getReviewId());
-        assertThat(row.bodyPreview()).isNull();
-        assertThat(row.textHidden()).isTrue();
-        assertThat(row.checkCount()).isOne();
-        assertThat(row.copyCounts().posted()).isOne();
         assertThat(row.deliveredAt()).isEqualTo(AT);
-        var finding = details.detail(ws, row.id(), QuoteAccess.CLOSED).finding();
+        var detail = details.detail(ws, row.id(), QuoteAccess.CLOSED);
+        assertThat(detail.body()).isNull();
+        assertThat(detail.textHidden()).isTrue();
+        var finding = detail.finding();
         assertThat(finding.statement()).isNull();
         assertThat(finding.practices())
                 .extracting(FeedbackFindingPracticeDTO::slug)
@@ -86,12 +83,8 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(tuple(shared.getId(), "No"));
         assertThat(query.count(data.inAnotherWorkspace(scenario).workspace().getId(), ALL))
                 .isZero();
-        assertThat(query.count(ws, filter(scenario.practice().key(), FeedbackDestination.ON_WORK)))
-                .isOne();
-        assertThat(query.count(ws, filter("unknown-practice", FeedbackDestination.ON_WORK)))
-                .isZero();
-        assertThat(query.count(ws, filter(scenario.practice().key(), FeedbackDestination.CONVERSATION)))
-                .isZero();
+        assertThat(query.count(ws, filter(scenario.practice().key()))).isOne();
+        assertThat(query.count(ws, filter("unknown-practice"))).isZero();
         // A Finding can name a practice as its basis, as something to learn, or both.
         fixtureSql.write(rows -> {
             owners.keepWorkspaceJob(ws);
@@ -104,21 +97,18 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
             assertThat(rows.update("DELETE FROM reviews.finding_basis WHERE workspace_id=?", ws))
                     .isPositive();
         });
-        assertThat(query.count(ws, filter(scenario.practice().key(), FeedbackDestination.ON_WORK)))
-                .isOne();
+        assertThat(query.count(ws, filter(scenario.practice().key()))).isOne();
         assertThat(query.count(ws, ofTool("GITHUB"))).isOne();
         assertThat(query.count(ws, ofTool("GITLAB"))).isZero();
-        assertThat(query.destinations(ws, ALL))
-                .containsExactly(new FeedbackDestinationCountDTO(FeedbackDestination.ON_WORK, "GITHUB", 1));
+        assertThat(query.destinations(ws, ALL)).containsExactly(new FeedbackDestinationCountDTO("GITHUB", 1));
     }
 
     private static FeedbackQueryFilter ofTool(String tool) {
-        return new FeedbackQueryFilter(null, null, null, null, null, null, tool, null, null, null, null, null, null);
+        return new FeedbackQueryFilter(null, null, null, null, tool, null, null, null, null);
     }
 
-    private static FeedbackQueryFilter filter(String slug, FeedbackDestination place) {
-        return new FeedbackQueryFilter(
-                null, null, null, slug, List.of(place), null, null, null, null, null, null, AT, AT.plusSeconds(60));
+    private static FeedbackQueryFilter filter(String slug) {
+        return new FeedbackQueryFilter(null, null, null, slug, null, null, null, AT, AT.plusSeconds(60));
     }
 
     @Test

@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { toolSource } from "@/domain/integrations/tools";
 
-import type { RestoreSend } from "@/api/types.gen";
+import type { RestoreHeldSends } from "@/api/types.gen";
 import { definitionFor, type StatusDefs } from "@/components/patterns/status/status-def";
 
 const slackName = toolSource("SLACK").name;
@@ -90,7 +90,10 @@ export const RESTORE_WORK_COMMENT_LABELS = {
 } satisfies Record<string, string>;
 
 /** The label of a held send. A comment on the work with an operation that this build does not know keeps its kind. */
-export function restoreSendLabel({ kind, operation }: Pick<RestoreSend, "kind" | "operation">) {
+export function restoreSendLabel({
+	kind,
+	operation,
+}: Pick<RestoreHeldSends, "kind" | "operation">) {
 	const kindLabel = definitionFor(RESTORE_SEND_KIND_LABELS, kind, "Other send");
 	return operation === undefined
 		? kindLabel

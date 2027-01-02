@@ -36,12 +36,8 @@ class FeedbackQueryRepository {
           WHERE (q->>'reviewId' IS NULL OR f.review_id=CAST(q->>'reviewId' AS uuid))
             AND (q->>'itemId' IS NULL OR f.item_id=CAST(q->>'itemId' AS bigint))
             AND (q->>'itemKind' IS NULL OR f.item_kind=q->>'itemKind')
-            AND (q->>'destination' IS NULL OR jsonb_exists(q->'destination','ON_WORK'))
-            AND (q->>'state' IS NULL OR jsonb_exists(q->'state','DELIVERED'))
-            AND q->>'stopReason' IS NULL
             AND (q->>'tool' IS NULL OR split_part(f.item_kind,'.',1)=lower(q->>'tool'))
             AND (q->>'withdrawn' IS NULL OR f.withdrawn=CAST(q->>'withdrawn' AS boolean))
-            AND (q->>'partlyDelivered' IS NULL OR q->>'partlyDelivered'='false')
             AND (q->>'from' IS NULL OR f.delivered_at>=CAST(q->>'from' AS timestamptz))
             AND (q->>'to' IS NULL OR f.delivered_at<CAST(q->>'to' AS timestamptz))
             AND (q->>'practiceIds' IS NULL OR EXISTS (

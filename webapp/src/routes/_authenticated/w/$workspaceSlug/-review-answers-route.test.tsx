@@ -144,6 +144,47 @@ it("shows the answer with its quote, and a dispute until the reader takes it bac
 	expect(screen.queryByText("It names the line.")).toBeNull();
 });
 
+const comparisonPath = `*/workspaces/acme/practices/reviews/${REVIEW}/comparison`;
+
+it("opens what changed since the review before, above the answers", async () => {
+	const user = reviewWithAnAnswer();
+	server.use(
+		http.get(comparisonPath, () =>
+			HttpResponse.json({
+				workflows: [
+					{
+						key: "review-comments",
+						previous: {
+							reviewId: "00000000-0000-4000-8000-000000000009",
+							completedAt: "2026-11-28T10:00:00Z",
+						},
+						questions: [],
+						findings: [
+							{
+								id: "00000000-0000-4000-8000-000000000008",
+								kind: "NEGATIVE",
+								statement: "No comment says what to change.",
+								change: "RESOLVED",
+							},
+						],
+					},
+				],
+			}),
+		),
+	);
+	await user.click(
+		await screen.findByRole("button", { name: /: 1 Finding resolved$/u }, ROUTE_RENDER_WAIT),
+	);
+	await screen.findByText("No comment says what to change.");
+});
+
+it("keeps the answers when what changed could not be loaded, and says so", async () => {
+	reviewWithAnAnswer();
+	server.use(http.get(comparisonPath, () => HttpResponse.json({ status: 400 }, { status: 400 })));
+	await screen.findByText("Fix this.", {}, ROUTE_RENDER_WAIT);
+	screen.getByText("We could not load what changed since the review before");
+});
+
 it("says that the answers could not be loaded, and never that there are none", async () => {
 	reviewWithAnAnswer(() => HttpResponse.json({ status: 400 }, { status: 400 }));
 	await screen.findByText("We could not load the answers of this review", {}, ROUTE_RENDER_WAIT);

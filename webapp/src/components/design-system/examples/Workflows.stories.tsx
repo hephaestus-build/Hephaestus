@@ -3,7 +3,7 @@ import preview from "#.storybook/preview";
 import { InlineLink } from "@/components/ui/inline-link";
 import { GuideHeader } from "@/stories/GuideHeader";
 import { expectNoPageOverflow } from "@/stories/reflow";
-import { productAreas } from "@/stories/story-groups";
+import { productModules } from "@/stories/story-groups";
 
 import { ArrowRightIcon, ContactRoundIcon, Settings2Icon, UsersIcon } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -114,7 +114,7 @@ function Guide() {
 						compare them across modules.
 					</p>
 					<dl className="divide-y border-y">
-						{productAreas.map(({ id, name, task, example, link }) => (
+						{productModules.map(({ id, name, task, example, link }) => (
 							<div
 								key={id}
 								className="grid items-baseline gap-1 py-3 sm:grid-cols-[9rem_minmax(0,1fr)] sm:gap-5"

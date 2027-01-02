@@ -1882,7 +1882,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         targetAccount.setAiChoice(AiChoice.CLOUD);
         targetAccount.setAiChoiceAt(Instant.now());
         targetAccount.setAiChoiceWording("2026-12-23");
-        targetAccount.setPublicActivityVisible(true);
         targetAccount.setPasskeyUserHandle(PersonErasureAllStoresFixture.CANARY);
         targetAccount.setPasskeyProtectionEnabled(true);
         targetAccount.setPasskeyRecoveryRequired(true);
@@ -2499,7 +2498,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         Map<String, Long> removedWithCopies = Map.of(
                 "review_check", 3L,
                 "review_item", 3L,
-                "feedback_response", 1L,
                 "recurring_feedback", 1L,
                 "check_mark_created_actor", 1L,
                 "check_mark_removed_actor", 1L,
@@ -2567,7 +2565,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         assertThat(fixtureRows.queryForObject("""
             SELECT display_name='deleted-account' AND primary_email IS NULL AND primary_email_verified_at IS NULL
               AND time_zone IS NULL AND ai_choice IS NULL AND ai_choice_at IS NULL AND ai_choice_wording IS NULL
-              AND NOT feedback_delivery_enabled AND NOT public_activity_visible
+              AND NOT feedback_delivery_enabled
               AND passkey_user_handle IS NULL AND NOT passkey_protection_enabled AND NOT passkey_recovery_required
               AND first_agreement_answered_at IS NULL
             FROM account WHERE id=?

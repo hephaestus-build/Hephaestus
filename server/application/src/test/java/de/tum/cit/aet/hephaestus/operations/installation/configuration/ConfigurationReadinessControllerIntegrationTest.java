@@ -45,8 +45,6 @@ class ConfigurationReadinessControllerIntegrationTest extends AbstractWorkspaceI
                 .expectBody()
                 .jsonPath("$[0].id")
                 .isEqualTo("runtime.roles")
-                .jsonPath("$[0].roles[0]")
-                .isEqualTo("SERVER")
                 .jsonPath("$[?(@.id == 'auth.login-provider')]")
                 .exists();
     }

@@ -50,9 +50,7 @@ function InstanceBanner() {
 	const onSettingsPage = useMatchRoute()({ to: "/admin/settings" }) !== false;
 	const { barrierQuery } = useRestoreBarrier(!onSettingsPage);
 	const hold =
-		barrierQuery.isError && !problemIsRetryable(barrierQuery.error)
-			? undefined
-			: barrierQuery.data?.pages[0];
+		barrierQuery.isError && !problemIsRetryable(barrierQuery.error) ? undefined : barrierQuery.data;
 	let topStrip: ReactNode = null;
 	if (hold?.state === "UP") {
 		topStrip = <RestoreHoldBanner heldSince={hold.heldSince} />;

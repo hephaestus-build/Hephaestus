@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Kind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Words;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ActivityWord;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.CountedActivity;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PlaceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceOperationManifest;
@@ -54,13 +54,11 @@ public class SlackManifest implements SourceOperationManifest {
     }
 
     @Override
-    public List<ActivityWord> activityWords() {
-        // One count for both: a thread with messages in the period, whoever wrote it and whether it opens the thread or
-        // not.
-        var counted = new Words("thread with messages", "threads with messages");
+    public List<CountedActivity> countedActivities() {
+        // One count for both: a thread with messages in the period, whoever wrote it and whether it opens the thread.
         return List.of(
-                new ActivityWord("CREATED", Set.of(ThreadEvents.THREAD), "MESSAGE", "started a thread", counted),
-                new ActivityWord("REPLIED", Set.of(ThreadEvents.THREAD), "MESSAGE", "replied", counted));
+                new CountedActivity("CREATED", ThreadEvents.THREAD, "MESSAGE"),
+                new CountedActivity("REPLIED", ThreadEvents.THREAD, "MESSAGE"));
     }
 
     /**

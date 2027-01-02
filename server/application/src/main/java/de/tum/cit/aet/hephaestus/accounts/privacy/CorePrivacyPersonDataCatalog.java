@@ -170,15 +170,6 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog.AccountSt
                         "account_id,flag,enabled_at",
                         "account_id,flag",
                         ""),
-                new JdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "account_public_activity_hidden_by_default",
-                        "account_public_activity_hidden_by_default",
-                        "t.account_id = :account",
-                        "account_id",
-                        "account_id",
-                        ""),
                 new PersonDataStoreAdministrationContributor(jdbc, mapper),
                 new JdbcPersonDataStore(
                         jdbc,

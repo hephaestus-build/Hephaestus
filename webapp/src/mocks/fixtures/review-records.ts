@@ -2,21 +2,15 @@ import type {
 	AccountRef,
 	Facts,
 	CheckOutcome,
-	FeedbackCopy,
-	FeedbackCopyCounts,
-	FeedbackDecision,
 	FeedbackFinding,
-	FeedbackSend,
 	ItemEvent,
 	ItemFacts,
 	ItemRef,
 	ItemTrace,
 	ManagedLearningEntry,
-	ReasonCount,
 	ReviewDetail,
 	ReviewFeedback,
 	FeedbackDestinationCount,
-	ReviewFeedbackCounts,
 	ReviewFeedbackDetail,
 	ReviewPerson,
 	ReviewQueue,
@@ -26,14 +20,12 @@ import type {
 	ReviewCheckCounts,
 	ReviewSummary,
 	ReviewTrace,
-	ReviewTraceComment,
 	ReviewCost,
 	ReviewUsage,
 	RunSummary,
 	WorkspaceMembership,
 } from "@/api/types.gen";
-import { definitionFor, isKnownValue } from "@/components/patterns/status/status-def";
-import type { FEEDBACK_DESTINATION_DEFS } from "@/domain/feedback/feedback-destination-defs";
+import { definitionFor } from "@/components/patterns/status/status-def";
 import { ITEM_KIND, sourceTool } from "@/domain/items/item-kinds";
 import { isVisibleReference } from "@/domain/navigation/reference-visibility";
 import type { KnownReviewStatus } from "@/domain/reviews/review-status-defs";
@@ -213,42 +205,14 @@ export function practiceNameOf(key: string): string {
 }
 
 // Fixtures build only the values that this build names; the API can send others.
-type FeedbackState = ReviewFeedback["state"];
-type Destination = keyof typeof FEEDBACK_DESTINATION_DEFS;
 type ReviewStatus = KnownReviewStatus;
-type StopReason = NonNullable<ReviewFeedback["stopReason"]>;
-
-interface CopySpec {
-	kind: FeedbackCopy["kind"];
-	state: FeedbackCopy["state"];
-	body?: string;
-	at?: { path: string; startLine: number; endLine: number };
-	lastError?: string;
-}
-
-interface DecisionSpec {
-	action: FeedbackDecision["action"];
-	by: AccountRef | null;
-	at: string;
-	reasonCode?: NonNullable<FeedbackDecision["reasonCode"]>;
-	note?: string;
-}
 
 interface FeedbackSpec {
 	id: string;
 	commentUrl?: string;
-	body?: string;
-	destination: Destination;
-	state: FeedbackState;
-	stopReason?: StopReason;
-	composedAt: string;
-	deliveredAt?: string;
-	/** The feedback this one took the place of. */
-	replaces?: string;
-	anchoredAt?: { path: string; startLine: number; endLine: number };
+	body: string;
+	deliveredAt: string;
 	from: string[];
-	copies?: CopySpec[];
-	decisions?: DecisionSpec[];
 	withdrawn?: boolean;
 }
 
@@ -343,35 +307,12 @@ const LONG_BODY = [
 	"without HTTP.",
 ].join("\n");
 
-export const PRACTICE_PAGE_TEXT = "The runbook's first step is the one a tired reader most needs.";
-
 const LONG_FEEDBACK: FeedbackSpec = {
 	id: "44444444-4444-4444-4444-444444444444",
 	body: LONG_BODY,
 	commentUrl: "https://github.com/hephaestus-build/Hephaestus/pull/1423#issuecomment-2481933",
-	destination: "ON_WORK",
-	state: "DELIVERED",
-	composedAt: "2026-07-28T13:41:00Z",
 	deliveredAt: "2026-07-28T13:41:30Z",
-	replaces: "99999999-3333-3333-3333-333333333333",
 	from: ["66666666-6666-6666-6666-666666666666", "77777777-7777-7777-7777-777777777777"],
-	copies: [
-		{ kind: "SUMMARY", state: "POSTED" },
-		{
-			kind: "LINE_NOTE",
-			state: "FAILED",
-			body: "Fetch the row first, then check the grant, and answer 403 when the caller may not read it.",
-			at: { path: "ReviewQueryService.java", startLine: 116, endLine: 119 },
-			lastError: "GitHub answered 422: the line is no longer part of the diff.",
-		},
-		{
-			kind: "LINE_NOTE",
-			state: "FAILED",
-			body: "Rename this for the read it pins down: `returnsTheCachedMembersOnASecondRead`.",
-			at: { path: "ReviewQueryServiceTest.java", startLine: 44, endLine: 46 },
-			lastError: "GitHub answered 422: the line is no longer part of the diff.",
-		},
-	],
 };
 
 export const REVIEW_FIXTURE: ReviewSpec[] = [
@@ -418,98 +359,18 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 			{
 				id: "33333333-3333-3333-3333-333333333333",
 				body: "You kept the controller focused and moved the caching decision into the service, which is what lets the rest of this be tested without HTTP.",
-				destination: "ON_WORK",
-				state: "DELIVERED",
 				commentUrl: "https://github.com/hephaestus-build/Hephaestus/pull/1423#issuecomment-2481934",
-				composedAt: "2026-07-28T13:42:00Z",
 				deliveredAt: "2026-07-28T13:43:00Z",
 				from: ["55555555-5555-5555-5555-555555555555"],
 			},
 			LONG_FEEDBACK,
 			{
-				...LONG_FEEDBACK,
-				id: "44444444-4444-4444-4444-555555555555",
-				state: "FAILED",
-				composedAt: minutesBefore(1450).toISOString(),
-				deliveredAt: minutesBefore(1449).toISOString(),
-			},
-			{
 				id: "99999999-3333-3333-3333-333333333333",
 				body: "The lookup collapses two different failures into one 404. Worth splitting before this merges.",
-				destination: "ON_WORK",
-				state: "REPLACED",
 				commentUrl: "https://github.com/hephaestus-build/Hephaestus/pull/1423#issuecomment-2481931",
-				composedAt: "2026-07-28T09:12:00Z",
 				deliveredAt: "2026-07-28T09:12:20Z",
-				from: ["66666666-6666-6666-6666-666666666666"],
-			},
-			{
-				id: "aaaaaaaa-3333-3333-3333-333333333333",
-				body: "The description could say what was slow before the cache went in.",
-				destination: "ON_WORK",
-				state: "WITHHELD",
-				stopReason: "REACTED_DISAGREE",
-				composedAt: "2026-07-28T13:41:00Z",
-				from: ["88888888-8888-8888-8888-888888888888"],
-			},
-			{
-				id: "bbbbbbbb-3333-3333-3333-333333333333",
-				body: "Two failures share one status code here; the card names the split.",
-				destination: "PRACTICE_PAGE",
-				state: "DELIVERED",
-				composedAt: "2026-07-28T13:42:10Z",
-				deliveredAt: "2026-07-29T08:14:00Z",
-				from: ["66666666-6666-6666-6666-666666666666"],
 				withdrawn: true,
-				decisions: [
-					{
-						action: "WITHDRAW",
-						by: reviewAccounts.grace,
-						at: "2026-07-29T10:00:00Z",
-						reasonCode: "DUPLICATE",
-						note: "The comment on the pull request already says this.",
-					},
-				],
-			},
-			{
-				id: "cccccccc-3333-3333-3333-333333333333",
-				body: "Three test names hide the behaviour they pin down.",
-				destination: "PRACTICE_PAGE",
-				state: "DELIVERED",
-				composedAt: "2026-07-28T13:42:20Z",
-				deliveredAt: "2026-07-29T08:14:00Z",
-				from: ["77777777-7777-7777-7777-777777777777"],
-				decisions: [
-					{
-						action: "WITHDRAW",
-						by: reviewAccounts.grace,
-						at: "2026-07-28T14:10:30Z",
-						reasonCode: "INCORRECT",
-					},
-					{
-						action: "RESTORE",
-						by: reviewAccounts.grace,
-						at: "2026-07-28T15:02:30Z",
-						note: "The check stands after all, so the card can show again.",
-					},
-				],
-			},
-			{
-				id: "dddddddd-3333-3333-3333-333333333333",
-				body: "Rename the three cache tests for what they check.",
-				destination: "ON_WORK",
-				state: "REJECTED",
-				composedAt: "2026-07-28T13:41:20Z",
-				from: ["77777777-7777-7777-7777-777777777777"],
-			},
-			{
-				id: "eeeeeeee-3333-3333-3333-333333333333",
-				body: "The description lists files without saying why.",
-				destination: "PRACTICE_PAGE",
-				state: "WITHHELD",
-				stopReason: "CHECK_MARKED_INCORRECT",
-				composedAt: "2026-07-28T13:42:30Z",
-				from: ["88888888-8888-8888-8888-888888888888"],
+				from: ["66666666-6666-6666-6666-666666666666"],
 			},
 		],
 	},
@@ -539,10 +400,9 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 			{
 				id: "dddddddd-2222-2222-2222-222222222222",
 				body: "The public response exposes a name from the ledger schema. Renaming it now costs one migration; later it costs every caller, and the callers are other teams.",
-				destination: "ON_WORK",
-				state: "WITHHELD",
-				stopReason: "BACKFILL_QUIET",
-				composedAt: "2026-07-27T09:20:00Z",
+				commentUrl:
+					"https://gitlab.example.com/platform/billing-service/-/merge_requests/88#note_4711",
+				deliveredAt: "2026-07-27T09:21:00Z",
 				from: ["bbbbbbbb-2222-2222-2222-222222222222"],
 			},
 		],
@@ -568,34 +428,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				outcome: "MET",
 			},
 		],
-		feedback: [
-			{
-				id: "11111111-4444-4444-4444-444444444444",
-				body: "Before this thread scrolls away, drop the chosen strategy and who chose it into the runbook — a reader tomorrow cannot tell the thumbs-up from the end of the day.",
-				destination: "CONVERSATION",
-				state: "READY",
-				composedAt: "2026-07-26T16:05:00Z",
-				from: ["eeeeeeee-3333-3333-3333-333333333333"],
-			},
-			{
-				id: "22222222-4444-4444-4444-444444444444",
-				body: "You described the rollback in terms of what a customer would see rather than which tables move. That is the version somebody paged at 2am can act on.",
-				destination: "CONVERSATION",
-				state: "DELIVERED",
-				composedAt: "2026-07-26T16:06:00Z",
-				deliveredAt: "2026-07-26T18:40:00Z",
-				from: ["ffffffff-3333-3333-3333-333333333333"],
-			},
-			{
-				id: "33333333-4444-4444-4444-444444444444",
-				body: "The thread reads like the incident it is about, which makes it easy to follow.",
-				destination: "CONVERSATION",
-				state: "UNCONFIRMED",
-				stopReason: "DELIVERY_UNCONFIRMED",
-				composedAt: "2026-07-26T16:07:00Z",
-				from: ["ffffffff-3333-3333-3333-333333333333"],
-			},
-		],
+		feedback: [],
 	},
 	{
 		id: "44444444-4444-4444-4444-444444444444",
@@ -618,25 +451,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				outcome: "COULD_NOT_DETERMINE",
 			},
 		],
-		feedback: [
-			{
-				id: "33333333-5555-5555-5555-555555555555",
-				body: "The runbook puts the irreversible step first and says why, which is the order somebody under pressure will actually follow.",
-				destination: "ON_WORK",
-				state: "FAILED",
-				composedAt: "2026-07-25T11:32:00Z",
-				from: ["11111111-5555-5555-5555-555555555555"],
-			},
-			{
-				id: "44444444-5555-5555-5555-555555555555",
-				body: PRACTICE_PAGE_TEXT,
-				destination: "PRACTICE_PAGE",
-				state: "DELIVERED",
-				composedAt: "2026-07-25T11:33:00Z",
-				deliveredAt: "2026-07-25T11:33:00Z",
-				from: ["11111111-5555-5555-5555-555555555555"],
-			},
-		],
+		feedback: [],
 	},
 	{
 		id: "55555555-6666-6666-6666-666666666666",
@@ -667,78 +482,11 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 		],
 		feedback: [
 			{
-				id: "77777777-6666-6666-6666-666666666666",
-				body: "Giving up on a delivery is the one moment worth counting. A debug line means a provider outage and a quiet afternoon look the same on every dashboard you have.",
-				destination: "ON_WORK",
-				state: "WITHHELD",
-				stopReason: "ITEM_MERGED",
-				composedAt: "2026-07-29T08:20:00Z",
-				from: ["44444444-6666-6666-6666-666666666666"],
-			},
-			{
-				id: "88888888-6666-6666-6666-666666666666",
-				body: "Each retry test is named for the rule it pins down, so a red build points at which of the four broke.",
-				destination: "ON_WORK",
-				state: "WITHHELD",
-				stopReason: "REACTED_DISAGREE",
-				composedAt: "2026-07-29T08:19:00Z",
-				from: ["55555555-7777-7777-7777-777777777777"],
-			},
-			{
 				id: "99999999-6666-6666-6666-666666666666",
 				body: "The dashboard says outbox and the config says retry-buffer. Picking one and using it in both places would save the next admin a search.",
-				destination: "ON_WORK",
-				state: "DELIVERED",
 				commentUrl: "https://github.com/hephaestus-build/Hephaestus/pull/1431#discussion_r2481935",
-				composedAt: "2026-07-29T08:18:00Z",
 				deliveredAt: "2026-07-29T08:18:40Z",
-				anchoredAt: {
-					path: "server/application/src/main/resources/application.yml",
-					startLine: 118,
-					endLine: 120,
-				},
 				from: ["66666666-7777-7777-7777-777777777777"],
-			},
-			{
-				id: "aaaaaaaa-6666-6666-6666-666666666666",
-				body: "The four retry tests are named for the rules they pin down. Keep that shape for the next ones.",
-				destination: "ON_WORK",
-				state: "AWAITING_APPROVAL",
-				stopReason: "PRACTICE_REQUIRES_APPROVAL",
-				composedAt: "2026-07-29T08:21:00Z",
-				from: ["55555555-7777-7777-7777-777777777777"],
-				copies: [
-					{ kind: "SUMMARY", state: "PLANNED" },
-					{
-						kind: "LINE_NOTE",
-						state: "PLANNED",
-						body: "This name says the delay doubles, which is the rule a reader needs when the test goes red.",
-						at: {
-							path: "server/application/src/test/java/de/tum/cit/aet/hephaestus/integration/core/webhook/WebhookRetryPolicyTest.java",
-							startLine: 31,
-							endLine: 32,
-						},
-					},
-					{
-						kind: "FILE_NOTE",
-						state: "PLANNED",
-						body: "Every test in this file states its rule in its name.",
-						at: {
-							path: "server/application/src/test/java/de/tum/cit/aet/hephaestus/integration/core/webhook/WebhookRetryPolicyTest.java",
-							startLine: 1,
-							endLine: 1,
-						},
-					},
-				],
-			},
-			{
-				id: "bbbbbbbb-6666-6666-6666-666666666666",
-				body: "The outbox naming split also shows up in the metric tags.",
-				destination: "ON_WORK",
-				state: "READY",
-				composedAt: "2026-07-29T08:22:00Z",
-				from: ["66666666-7777-7777-7777-777777777777"],
-				copies: [{ kind: "SUMMARY", state: "WRITE_STARTED" }],
 			},
 		],
 	},
@@ -781,17 +529,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				outcome: "MET",
 			},
 		],
-		feedback: [
-			{
-				id: "eeeeeeee-8888-8888-8888-888888888888",
-				body: "Your review explains why each change matters.",
-				destination: "PRACTICE_PAGE",
-				state: "WITHHELD",
-				stopReason: "FEEDBACK_OFF",
-				composedAt: "2026-07-28T17:09:00Z",
-				from: ["dddddddd-8888-8888-8888-888888888888"],
-			},
-		],
+		feedback: [],
 	},
 	{
 		id: "dddddddd-9999-9999-9999-999999999999",
@@ -820,25 +558,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 	},
 ];
 
-// Preview bounds must match the server so bodyTruncated agrees with bodyPreview.
-const BODY_PREVIEW_LENGTH = 320;
-
 const MINUTE = 60_000;
-
-function adminBody(spec: FeedbackSpec): string | null {
-	return spec.destination === "CONVERSATION" ? null : (spec.body ?? null);
-}
-
-function preview(spec: FeedbackSpec) {
-	const body = adminBody(spec);
-	return {
-		bodyPreview: body?.slice(0, BODY_PREVIEW_LENGTH) ?? null,
-		bodyTruncated: (body?.length ?? 0) > BODY_PREVIEW_LENGTH,
-		textHidden: false,
-	};
-}
-
-const at = (iso: string | undefined): Date | null => (hasText(iso) ? new Date(iso) : null);
 
 const allReviews = REVIEW_FIXTURE;
 const allResultSpecs = allReviews.flatMap((review) =>
@@ -875,45 +595,12 @@ function feedbackSpec(feedbackId: string) {
 function feedbackFor(checkId: string) {
 	return allFeedbackSpecs
 		.filter(({ item }) => item.from.includes(checkId))
-		.sort((a, b) => b.item.composedAt.localeCompare(a.item.composedAt));
+		.sort((a, b) => b.item.deliveredAt.localeCompare(a.item.deliveredAt));
 }
 
 export function feedbackIdsFrom(checkId: string): ReadonlySet<string> {
 	return new Set(feedbackFor(checkId).map(({ item }) => item.id));
 }
-
-// A stored Awaiting approval row has no count: Approve first has ended.
-const COUNT_OF: Record<FeedbackState, keyof ReviewFeedbackCounts | undefined> = {
-	AWAITING_APPROVAL: undefined,
-	READY: "ready",
-	DELIVERED: "delivered",
-	UNCONFIRMED: "unconfirmed",
-	WITHHELD: "withheld",
-	REJECTED: "rejected",
-	REPLACED: "replaced",
-	FAILED: "failed",
-};
-
-export function feedbackCounts(states: readonly string[]): ReviewFeedbackCounts {
-	const counts: ReviewFeedbackCounts = {
-		ready: 0,
-		delivered: 0,
-		unconfirmed: 0,
-		withheld: 0,
-		rejected: 0,
-		replaced: 0,
-		failed: 0,
-	};
-	for (const state of states) {
-		const key = isKnownValue(COUNT_OF, state) ? COUNT_OF[state] : undefined;
-		if (key !== undefined) {
-			counts[key] += 1;
-		}
-	}
-	return counts;
-}
-
-export const ZERO_FEEDBACK = feedbackCounts([]);
 
 export function checkCounts(outcomes: readonly CheckOutcome[]): ReviewCheckCounts {
 	return {
@@ -927,203 +614,17 @@ export function checkCounts(outcomes: readonly CheckOutcome[]): ReviewCheckCount
 	};
 }
 
-export function reasonCounts(rows: readonly ReviewFeedback[]): ReasonCount[] {
-	const counts = new Map<StopReason, number>();
-	for (const row of rows) {
-		if (row.stopReason !== null) {
-			counts.set(row.stopReason, (counts.get(row.stopReason) ?? 0) + 1);
-		}
+export function toolCounts(rows: readonly ReviewFeedback[]): FeedbackDestinationCount[] {
+	const counts = new Map<string | null, number>();
+	for (const { item } of rows) {
+		const tool = item === null ? null : (sourceTool(item.kind) ?? null);
+		counts.set(tool, (counts.get(tool) ?? 0) + 1);
 	}
-	return [...counts].map(([reason, count]) => ({
-		reason,
-		description: reason,
-		count,
-	}));
-}
-
-export function destinationCounts(rows: readonly ReviewFeedback[]): FeedbackDestinationCount[] {
-	const counts = new Map<string, FeedbackDestinationCount>();
-	for (const { destination, item } of rows) {
-		const tool =
-			destination === "ON_WORK" && item !== null ? (sourceTool(item.kind) ?? null) : null;
-		const key = `${destination}:${tool ?? ""}`;
-		counts.set(key, { destination, tool, count: (counts.get(key)?.count ?? 0) + 1 });
-	}
-	return [...counts.values()];
+	return [...counts].map(([tool, count]) => ({ tool, count }));
 }
 
 function originOf(review: ReviewSpec): ReviewSummary["origin"] {
 	return review.origin ?? "EVENT";
-}
-
-const COPY_STATE_OF: Record<FeedbackState, FeedbackCopy["state"]> = {
-	AWAITING_APPROVAL: "PLANNED",
-	READY: "PLANNED",
-	DELIVERED: "POSTED",
-	REPLACED: "POSTED",
-	UNCONFIRMED: "WRITE_STARTED",
-	WITHHELD: "WITHHELD",
-	// A rejection sends nothing but keeps the package, which an approval after all then posts.
-	REJECTED: "PLANNED",
-	FAILED: "FAILED",
-};
-
-function copySpecsOf(spec: FeedbackSpec): CopySpec[] {
-	if (spec.copies) {
-		return spec.copies;
-	}
-	const state =
-		spec.withdrawn === true && spec.state === "DELIVERED" ? "RETRACTED" : COPY_STATE_OF[spec.state];
-	switch (spec.destination) {
-		case "CONVERSATION": {
-			return [{ kind: "CHAT_TURN", state }];
-		}
-		case "PRACTICE_PAGE": {
-			return [{ kind: "SUMMARY", state }];
-		}
-		case "ON_WORK": {
-			return spec.anchoredAt
-				? [{ kind: "LINE_NOTE", state, body: spec.body, at: spec.anchoredAt }]
-				: [
-						{
-							kind: "SUMMARY",
-							state,
-							lastError:
-								state === "FAILED"
-									? "The provider answered 403: Resource not accessible by integration."
-									: undefined,
-						},
-					];
-		}
-	}
-}
-
-function copiesOf(spec: FeedbackSpec): FeedbackCopy[] {
-	const composed = new Date(spec.composedAt);
-	const delivered = at(spec.deliveredAt) ?? new Date(composed.getTime() + 30_000);
-	return copySpecsOf(spec).map((copy, position) => {
-		const started = copy.state !== "PLANNED" && copy.state !== "WITHHELD";
-		const posted = copy.state === "POSTED" || copy.state === "RETRACTED";
-		const onWork = spec.destination === "ON_WORK";
-		const ref = String(2_481_933 + position);
-		return {
-			id: `${spec.id.slice(0, -3)}c${String(position).padStart(2, "0")}`,
-			kind: copy.kind,
-			position,
-			body: onWork ? (copy.body ?? (copy.kind === "SUMMARY" ? (spec.body ?? null) : null)) : null,
-			path: copy.at?.path ?? null,
-			startLine: copy.at?.startLine ?? null,
-			endLine: copy.at?.endLine ?? null,
-			side: copy.at === undefined ? null : "NEW",
-			state: copy.state,
-			writeStartedAt: started ? composed : null,
-			postedAt: posted ? delivered : null,
-			externalRef: posted && onWork ? ref : null,
-			externalUrl: posted && onWork && position === 0 ? (spec.commentUrl ?? null) : null,
-			stopReason: copy.state === "WITHHELD" ? (spec.stopReason ?? null) : null,
-			lastError: copy.lastError ?? null,
-			readback: null,
-		};
-	});
-}
-
-function copyCountsOf(copies: readonly FeedbackCopy[]): FeedbackCopyCounts {
-	const count = (state: FeedbackCopy["state"]) =>
-		copies.filter((copy) => copy.state === state).length;
-	return {
-		planned: count("PLANNED"),
-		writeStarted: count("WRITE_STARTED"),
-		posted: count("POSTED"),
-		failed: count("FAILED"),
-		withheld: count("WITHHELD"),
-		retracted: count("RETRACTED"),
-	};
-}
-
-function sendsOf(spec: FeedbackSpec, copies: readonly FeedbackCopy[]): FeedbackSend[] {
-	if (spec.destination !== "ON_WORK") {
-		return [];
-	}
-	const createdAt = new Date(spec.composedAt);
-	const base = {
-		feedbackId: spec.id,
-		createdAt,
-		nextAttemptAt: new Date(createdAt.getTime() + 10 * MINUTE),
-		awaitingWriteProof: false,
-		lastError: null,
-	};
-	const has = (state: FeedbackCopy["state"]) => copies.some((copy) => copy.state === state);
-	if (spec.withdrawn === true) {
-		return [{ ...base, action: "RETRACT", state: "DONE", attemptCount: 1, updatedAt: createdAt }];
-	}
-	if (has("WRITE_STARTED")) {
-		return [
-			{
-				...base,
-				action: "POST",
-				state: "UNCERTAIN",
-				attemptCount: 1,
-				updatedAt: new Date(createdAt.getTime() + MINUTE),
-				lastError: "The connection closed before GitHub answered.",
-			},
-		];
-	}
-	if (has("FAILED") && has("POSTED")) {
-		return [
-			{
-				...base,
-				action: "POST",
-				state: "PENDING",
-				attemptCount: 2,
-				updatedAt: new Date(createdAt.getTime() + 2 * MINUTE),
-				lastError: "GitHub answered 422 for both comments at specific places.",
-			},
-		];
-	}
-	if (has("FAILED")) {
-		return [
-			{
-				...base,
-				action: "POST",
-				state: "DONE",
-				attemptCount: 5,
-				updatedAt: new Date(createdAt.getTime() + 40 * MINUTE),
-				lastError: "The provider answered 403: Resource not accessible by integration.",
-			},
-		];
-	}
-	if (has("POSTED")) {
-		return [
-			{
-				...base,
-				action: "POST",
-				state: "DONE",
-				attemptCount: 1,
-				updatedAt: at(spec.deliveredAt) ?? createdAt,
-			},
-		];
-	}
-	if (spec.state === "READY") {
-		return [{ ...base, action: "POST", state: "PENDING", attemptCount: 0, updatedAt: createdAt }];
-	}
-	return [];
-}
-
-function contentDigestOf(spec: FeedbackSpec): string | null {
-	return spec.destination === "CONVERSATION" ? null : `sha256:${spec.id.slice(0, 8)}`;
-}
-
-function decisionsOf(spec: FeedbackSpec): FeedbackDecision[] {
-	return (spec.decisions ?? []).map((decision, index) => ({
-		id: `${spec.id.slice(0, -3)}d${String(index).padStart(2, "0")}`,
-		feedbackId: spec.id,
-		action: decision.action,
-		actor: decision.by,
-		reasonCode: decision.reasonCode ?? null,
-		note: decision.note ?? null,
-		contentDigest: contentDigestOf(spec),
-		decidedAt: new Date(decision.at),
-	}));
 }
 
 function developerOfFeedback(review: ReviewSpec): ReviewPerson {
@@ -1138,23 +639,15 @@ function toFeedback(review: ReviewSpec, spec: FeedbackSpec): ReviewFeedback {
 		id: spec.id,
 		reviewId: review.id,
 		item: review.item,
-		person: spec.destination === "CONVERSATION" ? null : developerOfFeedback(review),
-		destination: spec.destination,
-		state: spec.state,
-		stopReason: spec.stopReason ?? null,
-		replacesId: spec.replaces ?? null,
-		createdAt: new Date(spec.composedAt),
-		deliveredAt: at(spec.deliveredAt),
-		...preview(spec),
-		checkCount: spec.from.length,
-		copyCounts: copyCountsOf(copiesOf(spec)),
+		person: developerOfFeedback(review),
+		deliveredAt: new Date(spec.deliveredAt),
 		withdrawn: spec.withdrawn === true,
 	};
 }
 
 export const reviewFeedback: ReviewFeedback[] = allFeedbackSpecs
 	.map(({ review, item }) => toFeedback(review, item))
-	.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+	.sort((a, b) => b.deliveredAt.getTime() - a.deliveredAt.getTime());
 
 export function feedbackPracticeSlugs(feedbackId: string): string[] {
 	const found = allFeedbackSpecs.find(({ item }) => item.id === feedbackId);
@@ -1189,63 +682,29 @@ export function feedbackDetail(
 ): ReviewFeedbackDetail {
 	const feedbackId = typeof input === "string" ? input : "dddddddd-2222-2222-2222-222222222222";
 	const { review, item } = feedbackSpec(feedbackId);
-	const copies = copiesOf(item);
+	const withdrawn = item.withdrawn === true;
 	return {
 		...toFeedback(review, item),
-		body: adminBody(item),
+		body: withdrawn ? null : item.body,
+		textHidden: false,
+		externalUrl: withdrawn ? null : (item.commentUrl ?? null),
+		externalRef: "2481933",
 		response: null,
 		finding: findingOf(item),
-		copies,
-		sends: sendsOf(item, copies),
-		decisions: decisionsOf(item),
-		markedComment: null,
 		...(typeof input === "string" ? {} : input),
 	};
 }
 
 export const reviewFeedbackDetail = feedbackDetail();
 
-export const longFeedbackDetail: ReviewFeedbackDetail = feedbackDetail(
-	"44444444-4444-4444-4444-444444444444",
-);
-
-/** The summary posted and both comments at specific places failed: partly delivered. */
-export const partialPackageFeedbackDetail = feedbackDetail("44444444-4444-4444-4444-555555555555");
-
-export const awaitingApprovalFeedbackDetail: ReviewFeedbackDetail = feedbackDetail(
-	"aaaaaaaa-6666-6666-6666-666666666666",
-);
-
-export const uncertainWriteFeedbackDetail: ReviewFeedbackDetail = feedbackDetail(
-	"bbbbbbbb-6666-6666-6666-666666666666",
-);
+export const longFeedbackDetail: ReviewFeedbackDetail = feedbackDetail(LONG_FEEDBACK.id);
 
 export const deliveredFeedbackDetail: ReviewFeedbackDetail = feedbackDetail(
 	"33333333-3333-3333-3333-333333333333",
 );
 
-export const rejectedFeedbackDetail: ReviewFeedbackDetail = feedbackDetail(
-	"dddddddd-3333-3333-3333-333333333333",
-);
-
 export const withdrawnFeedbackDetail: ReviewFeedbackDetail = feedbackDetail(
-	"bbbbbbbb-3333-3333-3333-333333333333",
-);
-
-export const restoredFeedbackDetail: ReviewFeedbackDetail = feedbackDetail(
-	"cccccccc-3333-3333-3333-333333333333",
-);
-
-export const replacedFeedbackDetail: ReviewFeedbackDetail = feedbackDetail(
 	"99999999-3333-3333-3333-333333333333",
-);
-
-export const failedFeedbackDetail: ReviewFeedbackDetail = feedbackDetail(
-	"33333333-5555-5555-5555-555555555555",
-);
-
-export const unconfirmedFeedbackDetail: ReviewFeedbackDetail = feedbackDetail(
-	"33333333-4444-4444-4444-444444444444",
 );
 
 const MODEL = "openai/gpt-oss-120b";
@@ -1317,7 +776,7 @@ function toReview(review: ReviewSpec): ReviewSummary {
 		workflows: workflowsOf(review),
 		practices: [],
 		checks: checkCounts(review.checks.map((check) => check.outcome)),
-		feedback: feedbackCounts(review.feedback.map((item) => item.state)),
+		feedback: { delivered: review.feedback.length },
 		jobCount: review.runs ?? 1,
 		activeJobCount: review.status === "RUNNING" || review.status === "QUEUED" ? 1 : 0,
 		model: MODEL,
@@ -1511,15 +970,6 @@ export function reviewDetail(input: string | Partial<ReviewDetail> = {}): Review
 /** What the server's trace adds to a review: what each question came to and the feedback that rests on it. */
 export function reviewTraceOf(review: ReviewDetail): ReviewTrace {
 	const checks = REVIEW_FIXTURE.find(({ id }) => id === review.id)?.checks ?? [];
-	const feedbackOf = (destination: ReviewFeedback["destination"]) =>
-		reviewFeedback
-			.filter((feedback) => feedback.reviewId === review.id && feedback.destination === destination)
-			.map((feedback) => ({
-				feedback,
-				checkIds: checks
-					.map(({ id }) => id)
-					.filter((checkId) => feedbackIdsFrom(checkId).has(feedback.id)),
-			}));
 	return {
 		reviewId: review.id,
 		status: review.status,
@@ -1551,31 +1001,29 @@ export function reviewTraceOf(review: ReviewDetail): ReviewTrace {
 			})),
 			feedback: {
 				loaded: true,
-				onWork: feedbackOf("ON_WORK").map(({ feedback, checkIds }) => ({
-					id: feedback.id,
-					checkIds,
-					state: isKnownValue(COUNT_OF, feedback.state) ? feedback.state : "FAILED",
-					deliveredAt: feedback.deliveredAt,
-					text: null,
-					textHidden: false,
-					comments: feedbackDetail(feedback.id).copies.flatMap<ReviewTraceComment>((copy) =>
-						copy.state === "POSTED" &&
-						(copy.kind === "SUMMARY" || copy.kind === "LINE_NOTE" || copy.kind === "FILE_NOTE")
-							? [
+				onWork: reviewFeedback
+					.filter((feedback) => feedback.reviewId === review.id)
+					.map(({ id, deliveredAt, withdrawn }) => ({
+						id,
+						checkIds: checks
+							.map((check) => check.id)
+							.filter((checkId) => feedbackIdsFrom(checkId).has(id)),
+						state: "DELIVERED",
+						deliveredAt,
+						text: null,
+						textHidden: false,
+						comments: withdrawn
+							? []
+							: [
 									{
-										kind: copy.kind,
+										kind: "SUMMARY",
 										state: "POSTED",
-										postedAt: copy.postedAt,
-										url: copy.externalUrl,
+										postedAt: deliveredAt,
+										url: feedbackDetail(id).externalUrl,
 									},
-								]
-							: [],
-					),
-				})),
-				onPracticePage: feedbackOf("PRACTICE_PAGE").map(({ feedback, checkIds }) => ({
-					id: feedback.id,
-					checkIds,
-				})),
+								],
+					})),
+				onPracticePage: [],
 			},
 		},
 	};
@@ -1604,7 +1052,7 @@ function standaloneReview(
 		...toReview(reviewSpec("11111111-1111-1111-1111-111111111111")),
 		id,
 		checks: checkCounts([]),
-		feedback: ZERO_FEEDBACK,
+		feedback: { delivered: 0 },
 		workflows: [],
 		...overrides,
 	};
@@ -1744,11 +1192,11 @@ export function manyFeedback(count: number): ReviewFeedback[] {
 		return {
 			...source,
 			id: cycledId(source.id, cycle),
-			createdAt: new Date(source.createdAt.getTime() - cycle * 86_400_000),
+			deliveredAt: new Date(source.deliveredAt.getTime() - cycle * 86_400_000),
 		};
 	});
 	// Newest first, as the server sends them, so each day's rows stay together under one heading.
-	return rows.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+	return rows.sort((a, b) => b.deliveredAt.getTime() - a.deliveredAt.getTime());
 }
 
 /**
@@ -1806,17 +1254,6 @@ export const busyReviewQueue: ReviewQueue = {
 	oldestWaitingSince: minutesBefore(4),
 	head: Object.values(reviewQueueHead),
 };
-
-export const awaitingApprovalFeedback: ReviewFeedback[] = reviewFeedback
-	.filter((item) => item.state === "DELIVERED" || item.state === "WITHHELD")
-	.slice(0, 3)
-	.map((item) => ({
-		...item,
-		state: "AWAITING_APPROVAL",
-		deliveredAt: null,
-		stopReason: "PRACTICE_REQUIRES_APPROVAL",
-		withdrawn: false,
-	}));
 
 export function itemEventsOf(review: ReviewSummary): ItemEvent[] {
 	const asked = review.createdAt.getTime();

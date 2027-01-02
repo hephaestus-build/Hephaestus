@@ -57,7 +57,7 @@ public class PeopleService {
     public record Filter(
             @Nullable List<String> tool,
             @Nullable String q,
-            @Nullable Boolean member,
+            @Nullable Boolean withoutMembership,
             @Nullable Boolean automated,
             @Nullable Boolean hidden,
             @Nullable Boolean left,
@@ -68,7 +68,7 @@ public class PeopleService {
                             || accounts.stream()
                                     .anyMatch(account -> WorkPlaces.names(
                                             tool, account.reference().origin().provider())))
-                    && (member == null || member == (person.member() != null))
+                    && (!Boolean.TRUE.equals(withoutMembership) || person.member() == null)
                     && (automated == null || automated == accounts.stream().anyMatch(PersonAccountDTO::automated))
                     && (hidden == null || hidden == person.isHidden())
                     // Who left is asked for: they are nobody that a workspace has now.
@@ -151,22 +151,24 @@ public class PeopleService {
         return found;
     }
 
-    /** Admins also read a person who left, so that they can bring them back. */
+    /**
+     * Admins also read a person who left, so that they can bring them back. A hidden member gets their own page, and is
+     * not told that they are hidden.
+     */
     public PersonDTO one(long workspaceId, Reader reader, String key) {
-        return find(places.seen(workspaceId, reader), reader, key)
-                .orElseThrow(() -> new EntityNotFoundException("Person", key));
-    }
-
-    /** The reader, who is a member. A hidden member gets their accounts too, and is not told that they are hidden. */
-    public PersonDTO me(long workspaceId, Reader reader) {
-        var key = memberKey(reader.accountId());
         var seen = places.seen(workspaceId, reader);
         return find(seen, reader, key)
                 .or(() -> collected
                         .hiddenMember(seen)
+                        .filter(self -> self.key().equals(key))
                         .map(self ->
                                 withLinks(workspaceId, reader, List.of(self)).getFirst()))
                 .orElseThrow(() -> new EntityNotFoundException("Person", key));
+    }
+
+    /** The reader, who is a member. */
+    public PersonDTO me(long workspaceId, Reader reader) {
+        return one(workspaceId, reader, memberKey(reader.accountId()));
     }
 
     private Optional<PersonDTO> find(WorkPlaces.Seen seen, Reader reader, String key) {

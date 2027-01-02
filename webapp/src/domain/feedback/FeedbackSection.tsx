@@ -24,7 +24,7 @@ export interface FeedbackSectionProps {
 	onTabChange: (tab: FeedbackTab) => void;
 	/**
 	 * The cards of each tab, newest first. `resolved` holds each card that is not open, whether the work
-	 * resolved it, the reader marked it, it closed, or it was withdrawn.
+	 * resolved it, the reader marked it, or it closed.
 	 */
 	cards: Record<FeedbackTab, readonly FeedbackCardEntry[]>;
 	/** How many cards show first, on a page that has more sections below. Without it, every card shows. */

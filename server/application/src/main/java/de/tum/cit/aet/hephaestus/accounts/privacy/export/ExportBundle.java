@@ -44,6 +44,5 @@ public record ExportBundle(
             Instant linkedAt,
             @Nullable Instant lastLoginAt) {}
 
-    public record Preferences(
-            boolean participateInResearch, boolean practiceFeedbackDeliveryEnabled, boolean publicActivityVisible) {}
+    public record Preferences(boolean participateInResearch, boolean practiceFeedbackDeliveryEnabled) {}
 }

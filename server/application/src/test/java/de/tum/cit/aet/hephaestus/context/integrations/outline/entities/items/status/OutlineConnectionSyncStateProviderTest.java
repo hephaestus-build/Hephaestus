@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.dom
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineCollection.MirrorState;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineCollection.SyncStatus;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineCollectionRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Clock;
 import java.time.Instant;
@@ -53,12 +52,8 @@ class OutlineConnectionSyncStateProviderTest extends BaseUnitTest {
     @Mock
     private OutlineCollectionRepository collectionRepository;
 
-    @Mock
-    private OutlineDocumentRepository documentRepository;
-
     private OutlineConnectionSyncStateProvider provider(String cron, Clock clock) {
-        return new OutlineConnectionSyncStateProvider(
-                connectionRepository, hooks, collectionRepository, documentRepository, clock, cron);
+        return new OutlineConnectionSyncStateProvider(connectionRepository, hooks, collectionRepository, clock, cron);
     }
 
     private OutlineConnectionSyncStateProvider provider(String cron) {
@@ -151,34 +146,19 @@ class OutlineConnectionSyncStateProviderTest extends BaseUnitTest {
         collection.setSyncStatus(SyncStatus.COMPLETE);
         Instant syncedAt = Instant.parse("2026-07-01T00:00:00Z");
         collection.setDocumentsSyncedAt(syncedAt);
-        collection.setDocumentsUpstream(12);
         collection.setLastSyncError(null);
 
         when(collectionRepository.findByWorkspaceIdAndConnectionId(WORKSPACE, CONNECTION_ID))
                 .thenReturn(List.of(collection));
-        when(documentRepository.countLiveByCollection(WORKSPACE, CONNECTION_ID))
-                .thenReturn(List.<Object[]>of(new Object[] {"col-1", 9L}));
 
         List<SyncResourceState> resources = provider().resources(REF, CONNECTION_ID);
 
-        assertThat(resources).hasSize(1);
-        SyncResourceState resource = resources.get(0);
-        assertThat(resource.id()).isEqualTo("101");
-        assertThat(resource.externalId()).isEqualTo("col-1");
-        assertThat(resource.name()).isEqualTo("Design");
-        assertThat(resource.type()).isEqualTo(SyncResourceState.Type.COLLECTION);
-        assertThat(resource.state()).isEqualTo("COMPLETE");
-        assertThat(resource.lastSyncedAt()).isEqualTo(syncedAt);
-        assertThat(resource.itemCount()).isEqualTo(9L);
-        assertThat(resource.upstreamCount()).isEqualTo(12L);
-        assertThat(resource.lastError()).isNull();
-        assertThat(resource.backfillCompletedThrough()).isNull();
-        assertThat(resource.backfillPercent()).isNull();
+        assertThat(resources).containsExactly(new SyncResourceState(SyncResourceState.State.ACTIVE, syncedAt, null));
     }
 
     @ParameterizedTest
     @EnumSource(value = MirrorState.class, names = "ENABLED", mode = EnumSource.Mode.EXCLUDE)
-    void resources_collectionThatIsNotSynced_reportsItsStateRegardlessOfSyncStatus(MirrorState state) {
+    void resources_collectionThatTheConnectionDoesNotRead_isInactive(MirrorState state) {
         OutlineCollection unsynced = new OutlineCollection();
         unsynced.setId(102L);
         unsynced.setWorkspaceId(WORKSPACE);
@@ -190,26 +170,8 @@ class OutlineConnectionSyncStateProviderTest extends BaseUnitTest {
 
         when(collectionRepository.findByWorkspaceIdAndConnectionId(WORKSPACE, CONNECTION_ID))
                 .thenReturn(List.of(unsynced));
-        when(documentRepository.countLiveByCollection(WORKSPACE, CONNECTION_ID)).thenReturn(List.of());
 
-        assertThat(provider().resources(REF, CONNECTION_ID).get(0).state()).isEqualTo(state.name());
-    }
-
-    @Test
-    void resources_missingName_fallsBackToTheCollectionId() {
-        OutlineCollection unnamed = new OutlineCollection();
-        unnamed.setId(103L);
-        unnamed.setWorkspaceId(WORKSPACE);
-        unnamed.setConnectionId(CONNECTION_ID);
-        unnamed.setCollectionId("col-3");
-        unnamed.setState(MirrorState.ENABLED);
-        unnamed.setSyncStatus(SyncStatus.PENDING);
-
-        when(collectionRepository.findByWorkspaceIdAndConnectionId(WORKSPACE, CONNECTION_ID))
-                .thenReturn(List.of(unnamed));
-        when(documentRepository.countLiveByCollection(WORKSPACE, CONNECTION_ID)).thenReturn(List.of());
-
-        assertThat(provider().resources(REF, CONNECTION_ID).get(0).name()).isEqualTo("col-3");
+        assertThat(provider().resources(REF, CONNECTION_ID).get(0).state()).isEqualTo(SyncResourceState.State.INACTIVE);
     }
 
     @Test
@@ -226,7 +188,6 @@ class OutlineConnectionSyncStateProviderTest extends BaseUnitTest {
 
         when(collectionRepository.findByWorkspaceIdAndConnectionId(WORKSPACE, CONNECTION_ID))
                 .thenReturn(List.of(errored));
-        when(documentRepository.countLiveByCollection(WORKSPACE, CONNECTION_ID)).thenReturn(List.of());
 
         assertThat(provider().resources(REF, CONNECTION_ID).get(0).lastError())
                 .isEqualTo("Outline /api/documents.export failed (HTTP 500)");
@@ -236,7 +197,6 @@ class OutlineConnectionSyncStateProviderTest extends BaseUnitTest {
     void resources_noCollections_isEmpty() {
         when(collectionRepository.findByWorkspaceIdAndConnectionId(WORKSPACE, CONNECTION_ID))
                 .thenReturn(List.of());
-        when(documentRepository.countLiveByCollection(WORKSPACE, CONNECTION_ID)).thenReturn(List.of());
 
         assertThat(provider().resources(REF, CONNECTION_ID)).isEmpty();
     }

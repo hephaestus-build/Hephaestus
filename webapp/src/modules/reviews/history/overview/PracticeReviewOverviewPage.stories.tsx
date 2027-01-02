@@ -15,17 +15,15 @@ import { precedes } from "@/test/dom";
 import { DeliveryOverview, type DeliveryOverviewProps } from "@/app/reviews/DeliveryOverview";
 import {
 	practiceReviewTiming,
-	deliveredCounts,
+	deliveredByToolCounts,
 	practiceReviewOverview,
 	quietPracticeReviewOverview,
 	readyReviewOverview,
 	reviewOverviewScope,
-	withheldByReasonCounts,
 } from "@/mocks/fixtures/review-overview";
 import {
 	busyReviewQueue,
 	checkCounts,
-	feedbackCounts,
 	idleReviewQueue,
 	workspacePractices,
 } from "@/mocks/fixtures/review-records";
@@ -37,7 +35,7 @@ import {
 
 /** The Delivery section, as the route passes it. */
 function deliveryOf(
-	reads: Pick<DeliveryOverviewProps, "delivered" | "withheld">,
+	reads: Pick<DeliveryOverviewProps, "delivered">,
 ): PracticeReviewOverviewPageProps["renderDelivery"] {
 	return function Delivery(figures) {
 		return <DeliveryOverview {...figures} {...reads} />;
@@ -67,8 +65,7 @@ const meta = preview.meta({
 			period: { overview: practiceReviewOverview },
 		},
 		renderDelivery: deliveryOf({
-			delivered: { status: "ready", counts: deliveredCounts, stale: false },
-			withheld: { status: "ready", counts: withheldByReasonCounts, stale: false },
+			delivered: { status: "ready", counts: deliveredByToolCounts, stale: false },
 		}),
 		timing: { status: "ready", timing: practiceReviewTiming, stale: false },
 		queue: { status: "ready", queue: busyReviewQueue },
@@ -141,27 +138,13 @@ export const Default = meta.story({
 		const delivery = canvas.getByRole("list", { name: "Delivery" }).querySelectorAll(":scope > li");
 		await expect(delivery).toHaveLength(2);
 		await expect(delivery[0]).toHaveTextContent(/^Feedback/u);
-		await expect(delivery[1]).toHaveTextContent(/^Delivered and withheld/u);
-		await expect(delivery[1]?.querySelector("[role=group][aria-label=Failures]")).toHaveTextContent(
-			/^Feedback failed to deliver · 1 of 16 sent6%/u,
+		await expect(delivery[1]).toHaveTextContent(/^Delivered by tool/u);
+		// The count of the Feedback tile opens the Feedback table over the range.
+		const delivered = new URL(
+			canvas.getByRole<HTMLAnchorElement>("link", { name: "14 delivered" }).href,
 		);
-		// Every count of the Feedback tile opens the Feedback table filtered to it, over the range.
-		const feedbackLegend = within(canvas.getByRole("list", { name: "Feedback by delivery" }));
-		const opens = (name: string) => {
-			const url = new URL(feedbackLegend.getByRole<HTMLAnchorElement>("link", { name }).href);
-			return [
-				url.pathname,
-				url.searchParams.getAll("state").join(","),
-				url.searchParams.get("from"),
-				url.searchParams.get("to"),
-			];
-		};
-		await expect(opens("1 ready")[1]).toBe("READY");
-		await expect(opens("14 delivered")[1]).toBe("DELIVERED");
-		await expect(opens("1 delivery unconfirmed")[1]).toBe("UNCONFIRMED");
-		await expect(opens("4 withheld")[1]).toBe("WITHHELD,REJECTED");
-		await expect(opens("1 failed to deliver")[1]).toBe("FAILED");
-		await expect(opens("1 replaced by newer")[1]).toBe("REPLACED");
+		await expect(delivered.pathname).toBe("/w/demo/admin/practices/reviews/feedback");
+		await expect(Object.fromEntries(delivered.searchParams)).toEqual(RANGE);
 		const resultsLegend = canvas.getByRole("list", { name: "Checks by outcome" });
 		await expect(resultsLegend).toHaveTextContent(
 			"35 met27 not met10 does not apply6 could not determine",
@@ -255,18 +238,10 @@ export const Reflow = meta.story({
 
 const COURSE_DAY: ReviewOverview = {
 	...practiceReviewOverview,
-	feedback: {
-		...feedbackCounts([]),
-		delivered: 60,
-		ready: 5,
-		failed: 2,
-		withheld: 30,
-		rejected: 3,
-		replaced: 20,
-	},
+	feedback: { delivered: 60 },
 	practices: [
 		{
-			feedback: feedbackCounts([]),
+			feedback: { delivered: 0 },
 			practiceSlug: "thin-controllers",
 			practiceName: "Wiki pages are kept up to date",
 			checks: { ...checkCounts([]), doesNotApply: 29, couldNotDetermine: 1 },
@@ -335,7 +310,6 @@ export const Loading = meta.story({
 		previous: { status: "loading" },
 		renderDelivery: deliveryOf({
 			delivered: { status: "loading" },
-			withheld: { status: "loading" },
 		}),
 		timing: { status: "loading" },
 		queue: { status: "loading" },
@@ -366,12 +340,7 @@ export const Empty = meta.story({
 		overview: readyReviewOverview(quietPracticeReviewOverview),
 		previous: { status: "ready", period: { overview: quietPracticeReviewOverview } },
 		renderDelivery: deliveryOf({
-			delivered: {
-				status: "ready",
-				counts: { byDestination: [], partlyDelivered: 0 },
-				stale: false,
-			},
-			withheld: { status: "ready", counts: [], stale: false },
+			delivered: { status: "ready", counts: [], stale: false },
 		}),
 		timing: {
 			status: "ready",
@@ -405,7 +374,6 @@ export const Empty = meta.story({
 			"Nothing waits or runs.",
 			"No measured review time in the last 30 days.",
 			"Nothing delivered in the last 30 days",
-			"Nothing withheld in the last 30 days",
 			"No practice figures in this range",
 		]) {
 			await expect(canvas.getByText(said)).toBeVisible();
@@ -500,7 +468,7 @@ export const FoldedOverviewStillSaysItFailed = meta.story({
 			"aria-expanded",
 			"false",
 		);
-		await expect(canvas.queryByRole("region", { name: "Delivered and withheld" })).toBeNull();
+		await expect(canvas.queryByRole("region", { name: "Delivered by tool" })).toBeNull();
 		// The other sections stay as they were.
 		await expect(canvas.getByRole("button", { name: "Practices" })).toHaveAttribute(
 			"aria-expanded",

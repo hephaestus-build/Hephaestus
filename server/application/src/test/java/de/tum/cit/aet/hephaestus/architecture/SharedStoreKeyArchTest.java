@@ -57,8 +57,6 @@ class SharedStoreKeyArchTest extends HephaestusArchitectureTest {
                     // organization, never the data or the ID of one workspace or person. The key is the
                     // organization, and its entry goes a day after the last pass, also when it is deleted.
                     "PerOrganization.values",
-                    // Each organization has its own public usage switch. The key is its OrganizationContext.
-                    "PublicUsagePolicyService.lastKnownAllowed",
                     "SyncJobOutcomes.unsettled",
                     "SyncJobService.activeHandles",
                     "TokenRenewer.seen"),

@@ -45,7 +45,6 @@ erDiagram
         BOOLEAN elsewhere "NOT NULL"
         TEXT reason
         VARCHAR(16) because
-        UUID finding_id FK
         UUID finding_version_id FK
     }
 
@@ -76,7 +75,6 @@ erDiagram
         BIGINT account_id FK "NOT NULL"
         UUID recurring_feedback_id FK
         TEXT comment_key FK
-        UUID finding_id FK
         UUID finding_version_id FK
         VARCHAR(16) resolution
         VARCHAR(16) usefulness
@@ -189,7 +187,6 @@ erDiagram
     AgreedMoment["AgreedMoment · Reviews"]
     CapturedVersion["CapturedVersion · Context evidence"]
     CapturedWork["CapturedWork · Context evidence"]
-    Finding["Finding · Reviews"]
     Item["Item · Context entities"]
     RecurringFeedback["RecurringFeedback · Tables without an entity"]
     Review["Review · Reviews"]
@@ -207,7 +204,6 @@ erDiagram
     BoardFeedback ||--o{ BoardFeedbackSource : has
     ReviewsFindingVersion ||--o{ BoardFeedbackSource : has
     Account ||--o{ FeedbackDelivery : has
-    Finding ||--o{ FeedbackDelivery : has
     ReviewsFindingVersion ||--o{ FeedbackDelivery : has
     ItemNewsHead ||--o{ FeedbackDelivery : has
     FeedbackDeliveryProblem ||--o{ FeedbackDelivery : references
@@ -215,7 +211,6 @@ erDiagram
     ItemNewsHead ||--o{ FeedbackDeliveryProblem : has
     Account ||--o{ FeedbackResponse : has
     SendIntent ||--o{ FeedbackResponse : references
-    Finding ||--o{ FeedbackResponse : has
     ReviewsFindingVersion ||--o{ FeedbackResponse : has
     RecurringFeedback ||--o{ FeedbackResponse : has
     Workspace ||--o{ FeedbackResponse : has
@@ -245,7 +240,6 @@ erDiagram
     class AgreedMoment referenceEntity
     class CapturedVersion referenceEntity
     class CapturedWork referenceEntity
-    class Finding referenceEntity
     class Item referenceEntity
     class RecurringFeedback referenceEntity
     class Review referenceEntity

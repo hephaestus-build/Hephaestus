@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.DisconnectEffe
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.access.domain.SlackDirectMessageGrants;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackChannelMembers;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackThreadRepository;
@@ -39,6 +40,7 @@ public class SlackDataEraser implements ConnectionDataErasure {
     private final SlackThreadRepository slackThreadRepository;
     private final SlackThreadRemoval threadRemoval;
     private final SlackMonitoredChannelRepository slackMonitoredChannelRepository;
+    private final SlackChannelMembers members;
     private final ConversationContextLocks contextFence;
     private final AgentActions actions;
     private final StoredEvents events;
@@ -97,6 +99,7 @@ public class SlackDataEraser implements ConnectionDataErasure {
         slackMessageRepository.deleteByWorkspaceId(workspaceId);
         threadRemoval.remove(workspaceId, slackThreadRepository.findIdsByWorkspaceId(workspaceId));
         slackMonitoredChannelRepository.deleteByWorkspaceId(workspaceId);
+        members.removeTeams(workspaceId);
         // A person's choice about their channel messages stays until the workspace is purged: after a reconnect, a
         // channel's history is read again.
         // A reconnect starts without any grant: its owner chooses again.

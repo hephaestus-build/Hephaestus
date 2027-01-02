@@ -8,19 +8,12 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 import { daysBefore, hoursBefore } from "@/stories/story-clock";
 import { levelsOpenedBy } from "@/test/detail-stack";
 
-import { PRACTICE_PAGE_TEXT, reviewFeedback } from "@/mocks/fixtures/review-records";
+import { reviewFeedback } from "@/mocks/fixtures/review-records";
 import { FeedbackReviewChecks } from "./FeedbackReviewChecks";
 
 const [firstFeedback] = reviewFeedback;
 if (!firstFeedback) {
 	throw new Error("The review fixtures must contain a piece of feedback");
-}
-
-const postedFeedback = reviewFeedback.find(
-	(item) => item.destination === "ON_WORK" && item.state === "DELIVERED",
-);
-if (!postedFeedback) {
-	throw new Error("The review fixtures must contain delivered feedback on the work");
 }
 
 /** Storybook resets a spy that appears in `args` between runs, so one instance is enough. */
@@ -29,16 +22,17 @@ const retry = fn();
 
 const TABLE = { name: "Feedback" } as const;
 
-/** The fixture's feedback spread over a week, about three a day. */
-const overAWeek = reviewFeedback.map((item, index) => ({
-	...item,
-	createdAt: index < 3 ? hoursBefore(index + 1) : daysBefore(Math.floor(index / 3)),
+/** Seven rows over three days, the newest first. */
+const overSeveralDays = Array.from({ length: 7 }, (_row, index) => ({
+	...firstFeedback,
+	id: `several-days-${index}`,
+	deliveredAt: index < 3 ? hoursBefore(index + 1) : daysBefore(Math.floor(index / 3)),
 }));
 
 /**
- * The Feedback stream, drawn as the Reviews table: one body per day under its heading, the time and
- * the delivery as an icon, the first line of the text, where it went, the work, who it was for, and
- * what became of it. The whole row opens the feedback's sheet; its menu and its link end it.
+ * The Feedback stream, drawn as the Reviews table: one body per day under its heading, then the time
+ * of delivery, the work, who it was for and whether Hephaestus took the comment back. The whole row
+ * opens the feedback's sheet; its menu and its link end it.
  */
 const meta = preview.meta({
 	component: FeedbackReviewChecks,
@@ -62,41 +56,20 @@ export const Default = meta.story({
 			within(canvas.getByRole("table", TABLE))
 				.getAllByRole("columnheader")
 				.map((head) => head.textContent),
-		).toEqual(["Composed", "Destination", "Work", "Developer", "Delivery", "Actions", "Open"]);
-		await expect(canvas.getAllByText("Ready for conversation").length).toBeGreaterThan(0);
-		await expect(canvas.getAllByText("Delivered in conversation").length).toBeGreaterThan(0);
-		await expect(canvas.getAllByText("Failed to deliver").length).toBeGreaterThan(0);
-		await expect(canvas.getAllByText("Replaced by newer").length).toBeGreaterThan(0);
+		).toEqual(["Delivered", "Work", "Developer", "Status", "Actions", "Open"]);
 		await expect(canvas.getAllByRole("button", { name: /^Actions for feedback /u })).toHaveLength(
 			reviewFeedback.length,
 		);
 		await expect(canvas.queryByRole("link", { name: "a review" })).not.toBeInTheDocument();
 		await expect(canvas.getAllByRole("link")).toHaveLength(reviewFeedback.length);
-		// A withheld row says why in the words the "Why withheld" filter offers, and its precise reason
-		// on hover.
-		await expect(canvas.getAllByText("The work moved on").length).toBeGreaterThan(0);
-		await expect(canvas.getAllByText("The person’s choice")).toHaveLength(2);
-		canvas.getByTitle("The work was already merged, so a note on it would arrive too late.");
-		await expect(
-			canvas.getAllByTitle(
-				"The person disagreed with the same feedback before, so it was not sent again.",
-			),
-		).toHaveLength(2);
-		// No text is previewed.
-		await expect(canvas.queryByText(/Before this thread scrolls away/u)).toBeNull();
-		await expect(canvas.queryByText(PRACTICE_PAGE_TEXT)).toBeNull();
 		const names = canvas
-			.getAllByRole("link", { name: /^Open feedback /u })
-			.map((link) => link.getAttribute("aria-label"));
-		await expect(names).toHaveLength(21);
-		await expect(
-			new Set(
-				canvas
-					.getAllByRole("link", { name: /^Open feedback /u })
-					.map((link) => link.getAttribute("href")),
-			).size,
-		).toBe(21);
-		await expect(names[0]).toMatch(/^Open feedback .+/u);
+			.getAllByRole("link", { name: /^Open feedback for /u })
+			.map((link) => link.getAttribute("aria-label") ?? "");
+		await expect(names).toHaveLength(reviewFeedback.length);
+		await expect(names.filter((name) => name.includes(", Withdrawn, "))).toHaveLength(1);
+		await expect(names.filter((name) => name.includes(", Delivered, "))).toHaveLength(
+			reviewFeedback.length - 1,
+		);
 		// A row opens its feedback over the list rather than navigating away from it.
 		await expect(canvas.getAllByRole("link").map(levelsOpenedBy)).toContainEqual([
 			`feedback:${firstFeedback.id}`,
@@ -104,26 +77,9 @@ export const Default = meta.story({
 	},
 });
 
-/** A long note previews nothing in the row: its text is on its sheet. */
-export const LongFeedback = meta.story({
-	args: {
-		state: {
-			status: "ready",
-			feedback: reviewFeedback.filter((item) => item.bodyTruncated),
-		},
-	},
-	parameters: { chromatic: { viewports: [320, 1440] } },
-	play: async ({ canvas }) => {
-		await expect(await canvas.findAllByRole("link", { name: /^Open feedback /u })).toHaveLength(2);
-		await expect(canvas.queryByText(/2 issues to tighten/u)).not.toBeInTheDocument();
-		await expect(canvas.queryByText(/```/u)).not.toBeInTheDocument();
-		await expectNoPageOverflow();
-	},
-});
-
-/** A week of feedback: one heading per day, newest first, and each row carries only its time. */
+/** Several days of feedback: one heading per day, newest first, and each row carries only its time. */
 export const ManyDays = meta.story({
-	args: { state: { status: "ready", feedback: overAWeek } },
+	args: { state: { status: "ready", feedback: overSeveralDays } },
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas }) => {
 		const days = within(canvas.getByRole("table", TABLE)).getAllByRole("rowheader");
@@ -140,177 +96,6 @@ export const Narrow = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByRole("table", TABLE);
 		await expectNoPageOverflow();
-	},
-});
-
-/** Feedback posted with Windows line endings: the row stays named, and the hidden marker never shows. */
-export const PostedWithCrLf = meta.story({
-	args: {
-		state: {
-			status: "ready",
-			feedback: [
-				{
-					...postedFeedback,
-					bodyPreview:
-						"<!-- hephaestus:practice-review:00000000-0000-0000-0000-000000000001 -->\r\nKeep the lookup focused.\r\n",
-					bodyTruncated: false,
-				},
-			],
-		},
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: /^Open feedback /u })).toBeVisible();
-		await expect(canvas.queryByText(/hephaestus:practice-review/u)).toBeNull();
-	},
-});
-
-export const WithoutAPreview = meta.story({
-	args: {
-		state: {
-			status: "ready",
-			feedback: [{ ...firstFeedback, bodyPreview: null, bodyTruncated: false }],
-		},
-	},
-	parameters: { chromatic: { viewports: [1440] } },
-	play: async ({ canvas }) => {
-		const link = canvas.getByRole("link", { name: /^Open feedback /u });
-		await expect(link.getAttribute("aria-label")).toContain(" for ");
-	},
-});
-
-const githubItem =
-	reviewFeedback.find(({ item }) => item?.kind.startsWith("github.") === true)?.item ?? null;
-const gitlabItem =
-	reviewFeedback.find(({ item }) => item?.kind.startsWith("gitlab.") === true)?.item ?? null;
-
-/**
- * One row per destination. Each names where its feedback went in words and with the provider's mark: a
- * comment on the GitHub pull request or GitLab merge request, the developer's conversation with
- * Hephaestus, or a card on the developer's Profile. Feedback for the conversation has the same
- * label whether it was raised in the app or in Slack.
- */
-export const EveryDestination = meta.story({
-	args: {
-		state: {
-			status: "ready",
-			feedback: [
-				{
-					...firstFeedback,
-					id: "destination-github",
-					destination: "ON_WORK",
-					item: githubItem,
-				},
-				{
-					...firstFeedback,
-					id: "destination-gitlab",
-					destination: "ON_WORK",
-					item: gitlabItem,
-				},
-				{
-					...firstFeedback,
-					id: "destination-other-work",
-					destination: "ON_WORK",
-					item: null,
-				},
-				{
-					...firstFeedback,
-					id: "destination-conversation",
-					destination: "CONVERSATION",
-					state: "DELIVERED",
-				},
-				{
-					...firstFeedback,
-					id: "destination-practice-pages",
-					destination: "PRACTICE_PAGE",
-					state: "DELIVERED",
-				},
-			],
-		},
-	},
-	parameters: { chromatic: { viewports: [320, 1440] } },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("On GitHub")).toBeVisible();
-		await expect(canvas.getByText("On GitLab")).toBeVisible();
-		canvas.getByText("On the work");
-		canvas.getByText("In conversation");
-		canvas.getByText("On Profile");
-		await expectNoPageOverflow();
-	},
-});
-
-/**
- * Withdrawn feedback that was still ready reads as withdrawn on every destination, in the row and in
- * its accessible name. Feedback withdrawn after delivery keeps its receipt and gains the flag.
- */
-export const WithdrawnFeedback = meta.story({
-	args: {
-		state: {
-			status: "ready",
-			feedback: [
-				{
-					...firstFeedback,
-					id: "ready-conversation",
-					destination: "CONVERSATION",
-					state: "READY",
-					stopReason: null,
-					withdrawn: false,
-				},
-				{
-					...firstFeedback,
-					id: "withdrawn-ready-conversation",
-					destination: "CONVERSATION",
-					state: "READY",
-					stopReason: null,
-					withdrawn: true,
-				},
-				{
-					...firstFeedback,
-					id: "withdrawn-ready-practice-pages",
-					destination: "PRACTICE_PAGE",
-					state: "READY",
-					stopReason: null,
-					withdrawn: true,
-				},
-				{
-					...firstFeedback,
-					id: "withdrawn-ready-on-work",
-					destination: "ON_WORK",
-					item: githubItem,
-					state: "READY",
-					stopReason: null,
-					withdrawn: true,
-				},
-				{
-					...firstFeedback,
-					id: "withdrawn-delivered-conversation",
-					destination: "CONVERSATION",
-					state: "DELIVERED",
-					stopReason: null,
-					withdrawn: true,
-				},
-			],
-		},
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getAllByText("Ready, then withdrawn")).toHaveLength(3);
-		await expect(canvas.getAllByText("Ready for conversation")).toHaveLength(1);
-		await expect(canvas.queryByText("Ready for their Profile")).toBeNull();
-		await expect(canvas.queryByText("Ready to send")).toBeNull();
-		canvas.getByText("Delivered in conversation");
-		// Only the delivered piece needs the separate flag.
-		await expect(canvas.getAllByText("Withdrawn")).toHaveLength(1);
-		const names = canvas
-			.getAllByRole("link", { name: /^Open feedback /u })
-			.map((link) => link.getAttribute("aria-label") ?? "");
-		await expect(names.filter((name) => name.includes(", Ready, then withdrawn, "))).toHaveLength(
-			3,
-		);
-		await expect(names.filter((name) => name.includes(", Ready for conversation, "))).toHaveLength(
-			1,
-		);
-		await expect(
-			names.filter((name) => name.includes(", Delivered in conversation, withdrawn, ")),
-		).toHaveLength(1);
 	},
 });
 
@@ -359,7 +144,7 @@ export const LoadFailed = meta.story({
 	},
 });
 
-/** The delivery icons, the destination marks and the day headings keep their contrast on dark. */
+/** The status icons and the day headings keep their contrast on dark. */
 export const Dark = meta.story({
 	globals: { theme: "dark" },
 	parameters: { chromatic: { viewports: [1440] } },

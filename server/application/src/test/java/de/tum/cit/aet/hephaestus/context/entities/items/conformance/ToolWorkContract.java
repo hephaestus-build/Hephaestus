@@ -61,9 +61,6 @@ import tools.jackson.databind.JsonNode;
  * tool without a suite.
  */
 public abstract class ToolWorkContract extends AbstractWorkspaceIntegrationTest {
-    /** The gap of a tool whose activity is not counted. */
-    protected static final String COUNTS = "/work/counts";
-
     private static final Page LIST = new Page(0, 50);
 
     @Autowired
@@ -88,17 +85,17 @@ public abstract class ToolWorkContract extends AbstractWorkspaceIntegrationTest 
      * One type of work that the tool has.
      *
      * @param key such as {@code github.pull_request}
-     * @param list the tool's own address of such work
+     * @param list the tool's own address of such work, or null if only the shared list has it
      * @param stored whether work of this type is counted as it is now, and not only by its activity
      */
-    public record Type(String key, String list, boolean stored) {}
+    public record Type(String key, @Nullable String list, boolean stored) {}
 
     /**
      * What the work of a tool lies in, by the tool's own word.
      *
      * @param list the address of those that the reader can see
-     * @param filter the key that narrows the tool's own lists
-     * @param pointer the field of a row that names it
+     * @param filter the key that narrows a list
+     * @param pointer the field of a row of the tool's own list that names it
      */
     public record Noun(String list, String filter, String pointer) {}
 
@@ -150,9 +147,6 @@ public abstract class ToolWorkContract extends AbstractWorkspaceIntegrationTest 
         return OptionalLong.empty();
     }
 
-    /** The addresses that the tool still lacks. The suite fails when one of them answers, so a gap cannot outlive it. */
-    protected abstract Set<String> missing();
-
     @Test
     void shouldGiveTheWorkToItsReaderAndNoTraceOfItToAnotherMember() {
         var work = prepare();
@@ -166,7 +160,7 @@ public abstract class ToolWorkContract extends AbstractWorkspaceIntegrationTest 
                     .isEqualTo(type.key());
             assertThat(ids(read(work, work.stranger(), list))).isEmpty();
 
-            var opened = (missing().contains(type.list()) ? "/work/items" : type.list()) + "/" + item;
+            var opened = (type.list() == null ? "/work/items" : type.list()) + "/" + item;
             read(work, work.reader(), opened);
             status(work, work.stranger(), opened, HttpStatus.NOT_FOUND);
             for (var question : questions(type)) {
@@ -245,12 +239,6 @@ public abstract class ToolWorkContract extends AbstractWorkspaceIntegrationTest 
         for (var type : types()) {
             for (var question : questions(type)) {
                 var counts = read(work, work.reader(), "/work/counts?" + question);
-                if (missing().contains(COUNTS)) {
-                    assertThat(counts.has("total"))
-                            .as("%s has numbers: remove the gap", type.key())
-                            .isFalse();
-                    continue;
-                }
                 assertThat(counts.at("/total/count").asInt()).as(question).isEqualTo(1);
                 assertLists(work, counts.path("total"));
                 // A tool does not always say who acted, so only the groups by person can be empty.
@@ -279,32 +267,37 @@ public abstract class ToolWorkContract extends AbstractWorkspaceIntegrationTest 
             status(work, work.reader(), unknownType, HttpStatus.BAD_REQUEST);
         }
         for (var type : types()) {
-            if (!missing().contains(type.list()))
-                status(work, work.reader(), type.list() + "?place=1", HttpStatus.BAD_REQUEST);
+            if (type.list() != null) status(work, work.reader(), type.list() + "?place=1", HttpStatus.BAD_REQUEST);
         }
     }
 
     @Test
     void shouldHaveTheSameWorkAtTheAddressesOfTheTool() {
         var work = prepare();
-        for (var address : missing()) {
-            if (address.startsWith("/work/" + tool() + "/")) status(work, work.reader(), address, HttpStatus.NOT_FOUND);
-        }
         for (var type : types()) {
-            if (missing().contains(type.list())) continue;
+            if (type.list() == null) continue;
             var item = Objects.requireNonNull(work.items().get(type.key()));
             assertThat(ids(read(work, work.reader(), type.list()))).containsExactly(item);
             assertThat(ids(read(work, work.stranger(), type.list()))).isEmpty();
+            read(work, work.reader(), "/work/" + tool() + "/insights");
         }
-        if (!missing().contains(insights())) read(work, work.reader(), insights());
         var noun = noun();
-        if (noun == null || missing().contains(noun.list())) return;
+        if (noun == null) return;
         var seen = read(work, work.reader(), noun.list());
         assertThat(seen).as(noun.list()).hasSize(1);
         assertThat(read(work, work.stranger(), noun.list())).isEmpty();
         var id = seen.at("/0/id").asString();
         for (var type : types()) {
-            if (missing().contains(type.list())) continue;
+            if (type.list() == null) {
+                // The shared list tells nobody that a place exists which they cannot open.
+                var shared = "/work/items?type=" + type.key() + "&" + noun.filter() + "=";
+                assertThat(ids(read(work, work.reader(), shared + id)))
+                        .containsExactly(Objects.requireNonNull(work.items().get(type.key())));
+                assertThat(ids(read(work, work.stranger(), shared + id))).isEmpty();
+                assertThat(ids(read(work, work.reader(), shared + "999999999999")))
+                        .isEmpty();
+                continue;
+            }
             var narrowed = type.list() + "?" + noun.filter() + "=" + id;
             assertThat(read(work, work.reader(), narrowed)
                             .at("/content/0/" + noun.pointer())
@@ -648,10 +641,6 @@ public abstract class ToolWorkContract extends AbstractWorkspaceIntegrationTest 
 
     protected final String tool() {
         return kind().path();
-    }
-
-    private String insights() {
-        return "/work/" + tool() + "/insights";
     }
 
     /** Each way to count one type: as it is now if the tool's work is stored, and by the activity of the last days. */

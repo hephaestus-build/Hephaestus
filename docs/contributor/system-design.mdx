@@ -238,7 +238,7 @@ These tests apply the module rules:
 | --- | --- |
 | A module declares only dependencies that the module order allows. | `ModulithVerificationTest` |
 | The tests check uses of classes and tables across modules. The platform uses no table of a module. Only the platform writes its own tables. | `ServerPartsArchTest` |
-| Mentoring's own code adds no SQL outside `@Query` annotations and the methods in `mentoring-direct-sql.txt`: no plain JDBC, `JdbcClient`, `JdbcOperations` or `EntityManager.createNativeQuery`. | `DeclaredSqlArchTest` |
+| Mentoring's own code adds no SQL outside `@Query` annotations, JDBC repositories and the personal data stores of Plans: no plain JDBC, `JdbcClient`, `JdbcOperations` or `EntityManager.createNativeQuery`. | `DeclaredSqlArchTest` |
 | A module cannot add an entity or repository of another module to the types it uses. | `RepositoryOwnershipArchTest` |
 | Every table has an owner module. A foreign key refers to a table of the same module or a lower one. Only a key that names the organization or the workspace of its row can refer to a higher module. | `ForeignKeyDirectionDatabaseTest` |
 | Each mentoring layer names a module that exists, so no rule above checks an empty set. | `ModulithVerificationTest` |
@@ -589,7 +589,7 @@ These are the parts of the turn that the arrows alone do not explain:
 The runtime stores the messages in its bucket. PostgreSQL has one `session` row for each store and the profile of each person.
 The same class runs the shared session of an item, which decides what Hephaestus says on the item.
 
-[Conversation core](./conversation-core.mdx) gives the designed rules for who reads an answer and how a copy on the work is delivered.
+[Conversation core](./conversation-core.mdx) gives the designed rules for who reads an answer and how a comment on the work is delivered.
 
 Each account has one [Conversation](./practice-feedback-language.mdx#conversation) per workspace, with one level of threads.
 The app shows the whole conversation. Slack shows what was asked there.
@@ -616,4 +616,4 @@ A structural view has a legend, or the text before it explains the lines. [Docum
 | How do the review records relate? | Core data model | [Practice review glossary](./practice-review-glossary.mdx#the-core-data-model) |
 | Where can private text go in the conversation core? | Two zones, one wall, one bridge | [Conversation core](./conversation-core.mdx#two-zones-one-wall-one-bridge) |
 | Who works with Hephaestus on their work? | System context, developer view | [Conversation core](./conversation-core.mdx#who-works-with-the-conversation-core) |
-| How does a copy on the work change state? | Lifecycle of a copy on the work | [Conversation core](./conversation-core.mdx#lifecycles) |
+| How does a comment on the work change state? | Lifecycle of a comment on the work | [Conversation core](./conversation-core.mdx#lifecycles) |

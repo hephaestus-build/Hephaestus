@@ -66,15 +66,8 @@ class FeedbackReviewControllerIntegrationTest extends BaseIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(
-            strings = {
-                "?state=PREPARED",
-                "?state=INVALID",
-                "?size=101",
-                "?size=0",
-                "?page=-1",
-                "?page=30000000&size=100"
-            })
-    void shouldRejectUnknownStatesAndInvalidPageBounds(String query) {
+            strings = {"?sort=INVALID", "?tool=github", "?size=101", "?size=0", "?page=-1", "?page=30000000&size=100"})
+    void shouldRejectUnknownFilterValuesAndInvalidPageBounds(String query) {
         get(route + query, owner).expectStatus().isBadRequest();
     }
 
@@ -84,7 +77,7 @@ class FeedbackReviewControllerIntegrationTest extends BaseIntegrationTest {
         long ws = scenario.workspace().getId();
         var member = data.member(ws);
         String token = "mock-jwt-member-" + member.getId();
-        for (String path : List.of(route, route + "/destinations", route + "/reasons", route + "/" + id)) {
+        for (String path : List.of(route, route + "/destinations", route + "/" + id)) {
             get(path, token).expectStatus().isForbidden();
         }
         for (String role : List.of("ADMIN", "MEMBER")) {
@@ -110,7 +103,7 @@ class FeedbackReviewControllerIntegrationTest extends BaseIntegrationTest {
         var first = post(data.onOtherWork(scenario), at);
         post(data.onOtherWork(scenario), at.plusSeconds(5));
         post(data.onOtherWork(scenario), at.plusSeconds(10));
-        var filter = "?from=" + at + "&to=" + at.plusSeconds(10) + "&state=DELIVERED&tool=GITHUB";
+        var filter = "?from=" + at + "&to=" + at.plusSeconds(10) + "&tool=GITHUB";
         get(route + filter + "&size=1&page=1", owner)
                 .expectStatus()
                 .isOk()
@@ -118,21 +111,14 @@ class FeedbackReviewControllerIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.totalElements")
                 .isEqualTo(2)
                 .jsonPath("$.content[0].id")
-                .isEqualTo(first.toString())
-                .jsonPath("$.content[0].bodyPreview")
-                .isEmpty();
+                .isEqualTo(first.toString());
         get(route + "/destinations" + filter, owner)
                 .expectStatus()
                 .isOk()
                 .expectBody()
                 .jsonPath("$[0].count")
                 .isEqualTo(2);
-        for (String query : List.of(
-                "tool=GITLAB",
-                "destination=CONVERSATION",
-                "partlyDelivered=true",
-                "state=WITHHELD",
-                "withdrawn=true")) {
+        for (String query : List.of("tool=GITLAB", "withdrawn=true")) {
             get(route + "?" + query, owner)
                     .expectStatus()
                     .isOk()
@@ -156,7 +142,7 @@ class FeedbackReviewControllerIntegrationTest extends BaseIntegrationTest {
         long ws = scenario.workspace().getId();
         jdbc.update("""
             INSERT INTO feedback_response (id,workspace_id,account_id,finding_version_id,resolution,comment,admins_may_read,created_at)
-            VALUES (?, ?, ?, ?, 'DISAGREE', 'This response stays private.', false, clock_timestamp())
+            VALUES (?, ?, ?, ?, 'NOT_APPLICABLE', 'This response stays private.', false, clock_timestamp())
             """, UUID.randomUUID(), ws, scenario.account().getId(), id);
         var personal = data.check(data.onOtherWork(scenario), CheckOutcome.NOT_MET, at);
         data.commentAt(personal, at);

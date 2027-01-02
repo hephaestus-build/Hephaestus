@@ -13,7 +13,7 @@ export const personDetails = (path: GetPersonData["path"]) => getPersonOptions({
 export const hiddenPeopleOptions = (workspaceSlug: string) =>
 	listPeopleInfiniteOptions({
 		path: { workspaceSlug },
-		query: { hidden: true, member: false, size: 50 },
+		query: { hidden: true, withoutMembership: true, size: 50 },
 	});
 
 /** One page of people. The memberships of a page are one read per tool, and it takes 50 people at most. */
@@ -46,7 +46,9 @@ export function narrowedTo(
 
 /** What the people list takes for an exception. The server gives `unlinked` only to a member admin. */
 function exceptionFilter({ exception, tools }: Narrowed) {
-	return exception === "accounts-without-member" ? { member: false } : { unlinked: [...tools] };
+	return exception === "accounts-without-member"
+		? { withoutMembership: true }
+		: { unlinked: [...tools] };
 }
 
 export function peopleRead(workspaceSlug: string, q?: string, narrowed?: Narrowed) {

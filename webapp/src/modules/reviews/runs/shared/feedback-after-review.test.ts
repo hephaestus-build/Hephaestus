@@ -11,19 +11,6 @@ describe("feedback after a review", () => {
 		expect(feedbackSentence({ work: "LATER_OUTCOME" }, "work")).toBeUndefined();
 	});
 
-	it("gives staff the reason only while the comment has not been posted", () => {
-		const reason = "Posting on the work is off here.";
-		const nothing = "Nothing was posted on the work. Posting on the work is off here.";
-		expect(feedbackSentence({ work: "NO_FEEDBACK" }, "work", reason)).toBe(nothing);
-		expect(feedbackSentence(undefined, "work", reason)).toBe(nothing);
-		expect(feedbackSentence({ work: "FEEDBACK" }, "work", reason)).toBe(
-			"Hephaestus posted feedback on the work.",
-		);
-		expect(feedbackSentence({ work: "PENDING" }, "work", reason)).not.toContain(
-			"Nothing was posted",
-		);
-	});
-
 	it("keeps the comment separate from the reader's own feedback", () => {
 		expect(feedbackSentence({ work: "NO_FEEDBACK", personal: "NOT_WRITTEN" }, "work")).toBe(
 			"Hephaestus has no comment on the work to show here.",

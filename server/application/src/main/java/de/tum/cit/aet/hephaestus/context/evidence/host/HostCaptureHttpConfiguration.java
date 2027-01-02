@@ -17,7 +17,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 
 /**
- * An editor host's preview and submission are bounded before anything reads them, because the session's rate limit
+ * An editor host's submission is bounded before anything reads it, because the session's rate limit
  * counts requests and not bytes. A body over the limit is refused as a document that is too large, as the controller
  * refuses a document over its limit.
  */
@@ -25,7 +25,7 @@ import org.springframework.http.ProblemDetail;
 @ConditionalOnServerRole
 class HostCaptureHttpConfiguration {
 
-    private static final Pattern ROUTES = Pattern.compile("/workspaces/[^/]+/host/(?:previews|submissions)");
+    private static final Pattern ROUTES = Pattern.compile("/workspaces/[^/]+/host/submissions");
 
     /**
      * Runs after the workspace filter, so the session, the rate limit and the host CORS headers apply first

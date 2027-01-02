@@ -2,7 +2,7 @@ import { assert, describe, expect, it } from "vitest";
 
 import { practiceReviewOverview } from "@/mocks/fixtures/review-overview";
 import { checkSlots, slotsTotal } from "@/modules/reviews/history/review-outcomes";
-import { feedbackComposed, practiceTotals, practiceTotalsNotes } from "./practice-totals";
+import { practiceTotals, practiceTotalsNotes } from "./practice-totals";
 
 const figure = (count: number) => ({ count, missing: 0 });
 
@@ -34,15 +34,6 @@ describe("practiceTotals", () => {
 		);
 	});
 
-	it("counts the feedback composed once, leaving out the pieces replaced by newer ones", () => {
-		expect(feedbackComposed(practiceReviewOverview.feedback)).toStrictEqual(figure(21));
-		const totals = practiceTotals(practiceReviewOverview, practiceReviewOverview.practices);
-		expect(totals.feedback).toStrictEqual({ delivered: figure(14), composed: figure(21) });
-		expect(
-			practiceReviewOverview.practices.map((row) => feedbackComposed(row.feedback).count),
-		).toStrictEqual([10, 8, 2, 2, 0]);
-	});
-
 	it("says why the delivered rows add up to more than the pieces delivered", () => {
 		const totals = practiceTotals(practiceReviewOverview, practiceReviewOverview.practices);
 		expect(totals.feedbackDeliveredInRows).toStrictEqual(figure(16));
@@ -68,16 +59,6 @@ describe("practiceTotals", () => {
 		assert(row);
 		const overview = { ...practiceReviewOverview, practices: [row], feedback: row.feedback };
 		expect(practiceTotalsNotes(practiceTotals(overview, [row]))).toStrictEqual([]);
-	});
-
-	it("says why the rows are out of less when only undelivered feedback is missing from them", () => {
-		const [row] = practiceReviewOverview.practices;
-		assert(row);
-		const feedback = { ...row.feedback, withheld: row.feedback.withheld + 4 };
-		const overview = { ...practiceReviewOverview, practices: [row], feedback };
-		expect(practiceTotalsNotes(practiceTotals(overview, [row]))).toStrictEqual([
-			"Feedback composed adds up to 10 across the practices, but 14 pieces were composed. A piece about several practices counts in the row of each. A piece about no practice counts in none.",
-		]);
 	});
 
 	it("gives only a lower bound of what the filters hide when part of it is withheld", () => {

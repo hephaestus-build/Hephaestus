@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.BoardAnswerRows;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import java.time.Instant;
 import java.util.List;
@@ -27,6 +28,8 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import tools.jackson.databind.JsonNode;
@@ -136,6 +139,51 @@ class CheckReadersIntegrationTest extends BaseIntegrationTest implements Service
         });
     }
 
+    /** The choice keeps the work from AI, also in the session of another person. Each person still reads their own page. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepAnAnswerFromTheSessionWhenThePersonOrTheAuthorOfTheWorkChoseNoAi(boolean own) {
+        var review = data.answered(scenario, Instant.now(), ReviewAudience.PERSONAL);
+        var answer = BoardAnswerRows.answerOf(review.getId());
+        if (!own) giveTheWorkToTheColleague();
+        var reads = fixtureSql.asWorkspaceCaller(personal);
+        assertThat(reads.newest(workspace, account(), Instant.EPOCH, 10).checks())
+                .singleElement()
+                .satisfies(check -> assertThat(check.id()).isEqualTo(answer));
+        assertThat(reads.oneForConversation(workspace, account(), answer)).isPresent();
+
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=?",
+                        own ? account() : colleague);
+
+        var newest = reads.newest(workspace, account(), Instant.EPOCH, 10);
+        assertThat(newest.checks()).isEmpty();
+        assertThat(newest.withheld()).isOne();
+        assertThat(reads.oneForConversation(workspace, account(), answer)).isEmpty();
+        assertThat(reads.one(workspace, account(), answer)).isPresent();
+    }
+
+    private void giveTheWorkToTheColleague() {
+        String subject = "9" + colleague;
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        long author = Objects.requireNonNull(owner.queryForObject("""
+                INSERT INTO provider_user(server_id,provider_user_key,provider_team_id,login)
+                SELECT server_id,?,provider_team_id,'colleague' FROM identity WHERE account_id=?
+                RETURNING id
+                """, Long.class, subject, account()));
+        owner.update("""
+                INSERT INTO identity(organization_id,account_id,server_id,provider_user_key,provider_team_id,linked_via)
+                SELECT organization_id,?,server_id,?,provider_team_id,'MANUAL' FROM identity WHERE account_id=?
+                """, colleague, subject, account());
+        assertThat(owner.update(
+                        "UPDATE github.pull_request SET author_id=? WHERE server_id=? AND CAST(native_id AS text)=?",
+                        author,
+                        scenario.item().getServerId(),
+                        scenario.item().getNativeId()))
+                .isOne();
+    }
+
     @Test
     void shouldGiveTheWordsOfATakenFindingOnlyToTheMentorOfItsPersonWhileTheWorkIsOpenToThem() {
         var check = data.answered(scenario, Instant.now(), ReviewAudience.OPERATIONAL);
@@ -148,16 +196,14 @@ class CheckReadersIntegrationTest extends BaseIntegrationTest implements Service
         // The colleague knows the same work from another Finding.
         planned(check, UUID.randomUUID(), UUID.randomUUID(), ItemPlans.Told.inPrivate(People.person(colleague)));
 
-        assertThat(take(account(), account(), check, problem).path("evidence"))
-                .singleElement()
-                .satisfies(one -> {
-                    assertThat(one.path("entry").asString())
-                            .isEqualTo(new EntryKey(problem, People.person(account()), Place.PRIVATE).text());
-                    assertThat(one.path("text").asString()).startsWith("A recorded problem");
-                    assertThat(one.path("problem").path("id").asString()).isEqualTo(problem.toString());
-                    assertThat(one.path("sources").path(0).path("id").asString())
-                            .isEqualTo(Long.toString(check.getItemId()));
-                });
+        var taken = take(account(), account(), check, problem);
+        assertThat(taken.path("evidence")).as(taken.toString()).singleElement().satisfies(one -> {
+            assertThat(one.path("entry").asString())
+                    .isEqualTo(new EntryKey(problem, People.person(account()), Place.PRIVATE).text());
+            assertThat(one.path("text").asString()).startsWith("A recorded problem");
+            assertThat(one.path("problem").path("id").asString()).isEqualTo(problem.toString());
+            assertThat(one.path("sources").path(0).path("id").asString()).isEqualTo(Long.toString(check.getItemId()));
+        });
         var refused = take(colleague, account(), check, problem);
         assertThat(refused.path("ok").asBoolean()).isFalse();
         assertThat(refused.path("evidence")).isEmpty();

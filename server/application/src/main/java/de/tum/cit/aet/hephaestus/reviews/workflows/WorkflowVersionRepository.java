@@ -106,7 +106,7 @@ interface WorkflowVersionRepository extends JpaRepository<WorkflowVersion, Long>
         FROM workflow_head h JOIN
         """ + NAMED + """
           ON asks.workspace_id=h.workspace_id AND asks.workflow_version_id IN (h.active_version_id,h.draft_version_id)
-        JOIN learning_entry entry ON entry.workspace_id=asks.workspace_id AND entry.id=named.learning_entry_id
+        JOIN learning_entry_view entry ON entry.workspace_id=asks.workspace_id AND entry.id=named.learning_entry_id
         WHERE h.workspace_id=:workspaceId AND h.workflow_key=:workflowKey AND entry.type='PRACTICE'
           AND entry.current_version_id IS NOT NULL
         """, nativeQuery = true)
@@ -143,7 +143,7 @@ interface WorkflowVersionRepository extends JpaRepository<WorkflowVersion, Long>
     /** The Workflow in use that asks about each Learning version. Without one, the version has no row. */
     @Query(value = """
         SELECT DISTINCT ON (version.id) version.id AS "learningVersionId",h.active_version_id AS "versionId"
-        FROM learning_entry_version version JOIN
+        FROM learning_entry_version_view version JOIN
         """ + NAMED + """
           ON asks.workspace_id=version.workspace_id AND named.learning_entry_id=version.learning_entry_id
         JOIN workflow_head h ON h.workspace_id=asks.workspace_id AND h.active_version_id=asks.workflow_version_id
@@ -154,7 +154,7 @@ interface WorkflowVersionRepository extends JpaRepository<WorkflowVersion, Long>
 
     /** Whether a question of this Workflow version names the entry of the Learning version. */
     @Query(value = """
-        SELECT EXISTS (SELECT FROM learning_entry_version version JOIN
+        SELECT EXISTS (SELECT FROM learning_entry_version_view version JOIN
         """ + NAMED + """
           ON asks.workspace_id=version.workspace_id AND named.learning_entry_id=version.learning_entry_id
         WHERE version.workspace_id=:workspaceId AND version.id=:learningVersionId AND asks.workflow_version_id=:id)

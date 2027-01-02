@@ -1,4 +1,3 @@
-import { Link } from "@tanstack/react-router";
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
@@ -166,7 +165,6 @@ export const InACheck = meta.story({
 				headingId="check-question"
 				result={answered("rubric", RUBRIC.options[2])}
 				explanation="The comment names neither the part that is wrong nor another way."
-				detailLink={<Link to="/" />}
 				action={<DisputeRecord {...args} />}
 			/>
 		</SubjectChecks>
@@ -181,13 +179,10 @@ export const InACheck = meta.story({
 				.getByText("The comment names neither the part that is wrong nor another way.")
 				.getBoundingClientRect().top,
 		);
-		await expect(
-			canvas.getByRole("link", { name: /^Open check/u }).getBoundingClientRect().top,
-		).toBeGreaterThanOrEqual(button.getBoundingClientRect().bottom);
 	},
 });
 
-/** An open dispute takes the whole line of its Check, and the link stands under it. */
+/** An open dispute takes the whole line of its Check. */
 export const OpenInACheck = meta.story({
 	args: { state: "OPEN", note: NOTE },
 	render: (args) => (
@@ -195,20 +190,15 @@ export const OpenInACheck = meta.story({
 			<CheckRecord
 				question={DECISION.question}
 				result={answered("decision", DECISION.options[0])}
-				detailLink={<Link to="/" />}
 				dispute={<DisputeRecord {...args} />}
 			/>
 		</SubjectChecks>
 	),
 	play: async ({ canvas }) => {
 		const card = canvas.getByText("Dispute").closest("div")?.parentElement;
-		const link = canvas.getByRole("link", { name: /^Open check/u });
 		const record = canvas.getByRole("article");
 		await expect(card?.getBoundingClientRect().width).toBeGreaterThan(
 			record.getBoundingClientRect().width * 0.9,
-		);
-		await expect(link.getBoundingClientRect().top).toBeGreaterThanOrEqual(
-			card?.getBoundingClientRect().bottom ?? Infinity,
 		);
 	},
 });
@@ -221,7 +211,6 @@ export const WritingInACheck = meta.story({
 			<CheckRecord
 				question={DECISION.question}
 				result={answered("decision", DECISION.options[0])}
-				detailLink={<Link to="/" />}
 				dispute={<DisputeRecord {...args} />}
 			/>
 		</SubjectChecks>
@@ -232,9 +221,6 @@ export const WritingInACheck = meta.story({
 		await expect(form.getBoundingClientRect().width).toBeGreaterThan(
 			record.getBoundingClientRect().width * 0.9,
 		);
-		await expect(
-			canvas.getByRole("link", { name: /^Open check/u }).getBoundingClientRect().top,
-		).toBeGreaterThanOrEqual(form.getBoundingClientRect().bottom);
 	},
 });
 

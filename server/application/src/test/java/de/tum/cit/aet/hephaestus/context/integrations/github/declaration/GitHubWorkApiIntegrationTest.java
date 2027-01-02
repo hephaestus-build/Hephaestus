@@ -51,19 +51,12 @@ class GitHubWorkApiIntegrationTest extends RepositoryWorkContract {
 
     @Override
     protected List<Type> types() {
-        return List.of(
-                new Type("github.pull_request", "/work/github/pull-requests", true),
-                new Type("github.issue", "/work/github/issues", true));
+        return List.of(new Type("github.pull_request", null, true), new Type("github.issue", null, true));
     }
 
     @Override
     protected Noun noun() {
         return new Noun("/work/github/repositories", "repository", "repositoryId");
-    }
-
-    @Override
-    protected Set<String> missing() {
-        return Set.of();
     }
 
     @Override

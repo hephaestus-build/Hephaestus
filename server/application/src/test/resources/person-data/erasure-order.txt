@@ -129,7 +129,7 @@ WORK item_event_evidence
 WORK item_event_requester
 NOTIFICATIONS notification_subscription
 WORK sync_job
-PRACTICES workflow_decision
+REVIEWS workflow_decision
 PRACTICES learning_entry_version
 CONNECTIONS connection_member
 WORKSPACES membership
@@ -142,7 +142,6 @@ ACCOUNTS config_audit_event_acting_account
 ACCOUNTS config_audit_event_membership_subject
 ACCOUNTS account_export
 ACCOUNTS account_feature
-ACCOUNTS account_public_activity_hidden_by_default
 ACCOUNTS auth_rate_limit_bucket
 ACCOUNTS consent_decision
 ACCOUNTS first_admin

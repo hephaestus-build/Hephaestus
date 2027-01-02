@@ -7,7 +7,7 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type { FeedbackResponse, FeedbackResponseRequest } from "@/api/types.gen";
 import type {
-	CopyOnlyFeedbackCardEntry,
+	CommentOnlyFeedbackCardEntry,
 	ResponseFormKind,
 	FeedbackRatingProps,
 	PracticeFeedbackCardEntry,
@@ -20,7 +20,7 @@ import { problemDetailOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 import { adminsCanReadResponse } from "@/modules/mentoring/conversations/feedback-response";
 import {
-	toCopyOnlyCard,
+	toCommentOnlyCard,
 	toFeedbackCard,
 } from "@/modules/mentoring/conversations/feedback/practice-feedback-cards";
 import { useEvidenceRead } from "@/runtime/tanstack-query/use-evidence-read";
@@ -38,9 +38,9 @@ export interface PracticePageFeedbackRequest {
 export interface PracticePageFeedbackCards {
 	/** The cards that show the words of their feedback. */
 	cards: PracticeFeedbackCardEntry[];
-	/** The cards whose words the page cannot show: only their work and their copy on the work. */
-	copyOnlyCards: CopyOnlyFeedbackCardEntry[];
-	/** How a card that shows only its copy is answered: a disagreement with the feedback on the work. */
+	/** The cards whose words the page cannot show: only their comment on the work. */
+	commentOnlyCards: CommentOnlyFeedbackCardEntry[];
+	/** How a card that shows only its comment is answered: a disagreement with the feedback on the work. */
 	removalProps: (feedbackId: string) => Pick<FeedbackRatingProps, "pending" | "onRemoveComments">;
 	ratingProps: (feedbackId: string) => FeedbackRatingProps;
 	state: LoadState;
@@ -146,7 +146,7 @@ export function usePracticePageFeedback({
 		enabled,
 	});
 	const pageCards = read.status === "ready" ? read.data : [];
-	const feedback = pageCards.filter((card) => card.kind !== "COPY_ONLY");
+	const feedback = pageCards.filter((card) => card.kind !== "COMMENT_ONLY");
 	const queryClient = useQueryClient();
 	const responses = useFeedbackResponseWrite(workspaceSlug);
 	const { pendingResponses } = responses;
@@ -214,12 +214,12 @@ export function usePracticePageFeedback({
 
 	return {
 		cards: feedback.map((item) => toFeedbackCard(item)),
-		copyOnlyCards: pageCards.flatMap((card) =>
-			card.kind === "COPY_ONLY" ? [toCopyOnlyCard(card)] : [],
+		commentOnlyCards: pageCards.flatMap((card) =>
+			card.kind === "COMMENT_ONLY" ? [toCommentOnlyCard(card)] : [],
 		),
 		removalProps: (feedbackId) => {
 			const card = pageCards.find((item) => item.id === feedbackId);
-			const onWork = card?.kind === "COPY_ONLY" ? card.disagreeWith : null;
+			const onWork = card?.kind === "COMMENT_ONLY" ? card.disagreeWith : null;
 			return typeof onWork === "string"
 				? {
 						pending: pendingResponses.has(onWork),

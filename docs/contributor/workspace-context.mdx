@@ -147,7 +147,7 @@ They reach only the rows that name the bound account, also as the author of a dr
 When a membership ends, Organizations publishes `MembershipEndedEvent` in the same transaction.
 `ProgramDepartures` binds the workspace of the event and deletes the person from the audience and the contact of each program of that workspace.
 
-`person_row_sweep` deletes the programs of a purged workspace.
+`person_row_sweep` deletes the programs, the captured work and the workflow conversations of a purged workspace.
 It also moves the names of an unclaimed account to the account that claims it.
 
 `plan_step` has the workspace and is a person-owned table, so each statement on it needs the bound account.

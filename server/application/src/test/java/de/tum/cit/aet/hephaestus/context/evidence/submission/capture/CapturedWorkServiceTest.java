@@ -50,7 +50,7 @@ class CapturedWorkServiceTest {
                 owners,
                 mock(ItemIndexService.class),
                 events,
-                new Retention(24, 90));
+                new Retention(24));
         var sender = mock(PersonAct.class);
         var board = UUID.randomUUID();
         when(owners.fromPrincipal(sender)).thenReturn(7L);

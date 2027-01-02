@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.slack.sync.sync.status;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
@@ -11,7 +10,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ConnectionSyncDetail
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResourceState;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackCalls;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messaging.SlackTs;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackMonitoredChannelRepository;
@@ -29,6 +27,8 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 
 @Tag("unit")
@@ -49,9 +49,6 @@ class SlackConnectionSyncStateProviderTest extends BaseUnitTest {
     private SlackMonitoredChannelRepository monitoredChannelRepository;
 
     @Mock
-    private SlackMessageRepository messageRepository;
-
-    @Mock
     private SlackCalls calls;
 
     private SlackConnectionSyncStateProvider provider;
@@ -59,7 +56,6 @@ class SlackConnectionSyncStateProviderTest extends BaseUnitTest {
     private SlackConnectionSyncStateProvider providerWith(String cron, Clock clock) {
         return new SlackConnectionSyncStateProvider(
                 monitoredChannelRepository,
-                messageRepository,
                 new SlackSyncProperties(cron, 10, 15, Duration.ZERO, true, 5, true, 10),
                 calls,
                 clock);
@@ -132,46 +128,28 @@ class SlackConnectionSyncStateProviderTest extends BaseUnitTest {
 
         when(monitoredChannelRepository.findByWorkspaceIdAndConsentStateNot(WS, ConsentState.REVOKED))
                 .thenReturn(List.of(channel));
-        var messages = mock(SlackMessageRepository.ChannelMessages.class);
-        when(messages.getChannelId()).thenReturn("C1");
-        when(messages.getMessages()).thenReturn(12L);
-        when(messageRepository.countByChannel(WS, "T123")).thenReturn(List.of(messages));
 
         List<SyncResourceState> resources = provider.resources(REF, CONNECTION_ID);
 
-        assertThat(resources).hasSize(1);
-        SyncResourceState resource = resources.get(0);
-        assertThat(resource.id()).isEqualTo("101");
-        assertThat(resource.externalId()).isEqualTo("C1");
-        assertThat(resource.name()).isEqualTo("general");
-        assertThat(resource.type()).isEqualTo(SyncResourceState.Type.CHANNEL);
-        assertThat(resource.state()).isEqualTo("ACTIVE");
-        assertThat(resource.lastSyncedAt()).isEqualTo(syncedAt);
-        assertThat(resource.itemCount()).isEqualTo(12L);
-        assertThat(resource.counts())
-                .singleElement()
-                .satisfies(count -> assertThat(count.count()).isEqualTo(12L));
-        assertThat(resource.upstreamCount()).isNull();
-        assertThat(resource.lastError()).isEqualTo("History sync failed (SlackApiException)");
+        assertThat(resources)
+                .containsExactly(new SyncResourceState(
+                        SyncResourceState.State.ACTIVE, syncedAt, "History sync failed (SlackApiException)"));
     }
 
-    @Test
-    void resources_channelWithoutADisplayName_fallsBackToTheSlackChannelId() {
+    @ParameterizedTest
+    @CsvSource({"PENDING, INACTIVE", "ACTIVATING, INACTIVE", "PAUSED, INACTIVE", "FAILED, FAILED"})
+    void resources_channelThatHephaestusDoesNotRead_saysWhetherItFailed(
+            ConsentState consent, SyncResourceState.State expected) {
         SlackMonitoredChannel channel = new SlackMonitoredChannel();
         channel.setId(102L);
         channel.setWorkspaceId(WS);
         channel.setSlackTeamId("T123");
         channel.setSlackChannelId("C2");
-        channel.setConsentState(ConsentState.PENDING);
+        channel.setConsentState(consent);
 
         when(monitoredChannelRepository.findByWorkspaceIdAndConsentStateNot(WS, ConsentState.REVOKED))
                 .thenReturn(List.of(channel));
 
-        List<SyncResourceState> resources = provider.resources(REF, CONNECTION_ID);
-
-        assertThat(resources.get(0).name()).isEqualTo("C2");
-        assertThat(resources.get(0).state()).isEqualTo("PENDING");
-        assertThat(resources.get(0).lastSyncedAt()).isNull();
-        assertThat(resources.get(0).itemCount()).isZero();
+        assertThat(provider.resources(REF, CONNECTION_ID)).containsExactly(new SyncResourceState(expected, null, null));
     }
 }

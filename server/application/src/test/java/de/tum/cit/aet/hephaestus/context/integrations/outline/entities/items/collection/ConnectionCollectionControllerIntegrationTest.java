@@ -37,7 +37,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.dom
 import de.tum.cit.aet.hephaestus.context.integrations.outline.sync.webhooks.ingress.OutlineWebhookTestFixtures;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.context.sync.api.ConnectionSyncStatusDTO;
-import de.tum.cit.aet.hephaestus.context.sync.api.SyncResourceStateDTO;
 import de.tum.cit.aet.hephaestus.context.sync.api.TriggerSyncJobRequestDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
@@ -563,24 +562,8 @@ class ConnectionCollectionControllerIntegrationTest extends AbstractWorkspaceInt
         assertThat(status.resourceCounts().total()).isEqualTo(1L);
         assertThat(status.resourceCounts().errored()).isZero();
 
-        List<SyncResourceStateDTO> resources = syncResourcesRequest()
-                .expectStatus()
-                .isOk()
-                .expectBodyList(SyncResourceStateDTO.class)
-                .returnResult()
-                .getResponseBody();
-        assertThat(resources).hasSize(1);
-        SyncResourceStateDTO resource = resources.get(0);
-        // Only the live row counts; the tombstone is excluded.
-        assertThat(resource.itemCount()).isEqualTo(1L);
-        // No collection has finished a clean pass yet (documentsSyncedAt was never stamped by the seed).
-        assertThat(resource.lastSyncedAt()).isNull();
-        assertThat(resource.lastError()).isNull();
-        assertThat(resource.state()).isEqualTo(SyncStatus.COMPLETE.name());
-
-        // A pending collection and a sync error show up in the resource row.
+        // A sync error counts as an errored resource.
         OutlineCollection stored = registeredCollection();
-        stored.setSyncStatus(SyncStatus.PENDING);
         stored.setLastSyncError("Outline /api/documents.export failed (HTTP 500)");
         databaseTestUtils.saveInWorkspace(workspace.getId(), collectionRepository, stored);
 
@@ -592,17 +575,6 @@ class ConnectionCollectionControllerIntegrationTest extends AbstractWorkspaceInt
                 .getResponseBody();
         assertThat(withPending).isNotNull();
         assertThat(withPending.resourceCounts().errored()).isEqualTo(1L);
-
-        List<SyncResourceStateDTO> resourcesWithPending = syncResourcesRequest()
-                .expectStatus()
-                .isOk()
-                .expectBodyList(SyncResourceStateDTO.class)
-                .returnResult()
-                .getResponseBody();
-        assertThat(resourcesWithPending).hasSize(1);
-        assertThat(resourcesWithPending.get(0).state()).isEqualTo(SyncStatus.PENDING.name());
-        assertThat(resourcesWithPending.get(0).lastError())
-                .isEqualTo("Outline /api/documents.export failed (HTTP 500)");
 
         // The manual trigger always answers 202.
         webTestClient
@@ -621,14 +593,6 @@ class ConnectionCollectionControllerIntegrationTest extends AbstractWorkspaceInt
         return webTestClient
                 .get()
                 .uri("/workspaces/{slug}/connections/{id}/sync", workspace.getWorkspaceSlug(), connectionId)
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange();
-    }
-
-    private WebTestClient.ResponseSpec syncResourcesRequest() {
-        return webTestClient
-                .get()
-                .uri("/workspaces/{slug}/connections/{id}/sync/resources", workspace.getWorkspaceSlug(), connectionId)
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange();
     }

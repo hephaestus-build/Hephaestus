@@ -176,7 +176,7 @@ function WorkspaceSettingsPage() {
 					},
 					{
 						id: "public-address",
-						label: "Public address",
+						label: "Public address of this server",
 						icon: <Globe aria-hidden />,
 						content: (
 							<PublicAddressCard
@@ -205,7 +205,7 @@ function WorkspaceSettingsPage() {
 					},
 					{
 						id: "public-usage",
-						label: "Public usage statistics",
+						label: "Statistics",
 						icon: <ChartColumn aria-hidden />,
 						content: <InstancePublicUsageCard {...publicUsagePolicy} />,
 					},

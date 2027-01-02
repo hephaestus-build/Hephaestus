@@ -1,10 +1,4 @@
-import type {
-	AccountRef,
-	ActivityWord,
-	Person,
-	PersonAccount,
-	Tool as WorkspaceTool,
-} from "@/api/types.gen";
+import type { AccountRef, Person, PersonAccount, Tool as WorkspaceTool } from "@/api/types.gen";
 import { isVisibleReference } from "@/domain/navigation/reference-visibility";
 import type {
 	GitHubMemberships,
@@ -36,86 +30,26 @@ const GITLAB_ROLES = {
 	DEVELOPER: role("DEVELOPER", "Developer"),
 	REPORTER: role("REPORTER", "Reporter"),
 };
-const word = (
-	code: string,
-	did: string,
-	one: string,
-	many: string,
-	itemKinds: string[],
-): ActivityWord => ({
-	code,
-	did,
-	counted: { one, many },
-	itemKinds,
-	measure: "COUNT",
-});
-/** The words of each tool for its actions. */
-const TOOL_WORDS: Pick<WorkspaceTool, "key" | "name" | "activities">[] = [
+const TOOL_NAMES: Pick<WorkspaceTool, "key" | "name">[] = [
 	{
 		key: "GITHUB",
 		name: "GitHub",
-		activities: [
-			word("PULL_REQUEST_OPENED", "opened", "pull request opened", "pull requests opened", [
-				"github.pull_request",
-			]),
-			word("PULL_REQUEST_MERGED", "merged", "pull request merged", "pull requests merged", [
-				"github.pull_request",
-			]),
-			word("REVIEW_APPROVED", "approved", "approval", "approvals", ["github.pull_request"]),
-			word("REVIEW_CHANGES_REQUESTED", "requested changes", "change request", "change requests", [
-				"github.pull_request",
-			]),
-			word("COMMENTED", "commented", "comment", "comments", [
-				"github.pull_request",
-				"github.issue",
-			]),
-			word("ISSUE_OPENED", "opened", "issue opened", "issues opened", ["github.issue"]),
-		],
 	},
 	{
 		key: "GITLAB",
 		name: "GitLab",
-		activities: [
-			word("PULL_REQUEST_OPENED", "opened", "merge request opened", "merge requests opened", [
-				"gitlab.merge_request",
-			]),
-			word("PULL_REQUEST_MERGED", "merged", "merge request merged", "merge requests merged", [
-				"gitlab.merge_request",
-			]),
-			word("REVIEW_APPROVED", "approved", "approval", "approvals", ["gitlab.merge_request"]),
-			word("COMMENTED", "commented", "comment", "comments", [
-				"gitlab.merge_request",
-				"gitlab.work_item",
-			]),
-			word("ISSUE_OPENED", "opened", "issue opened", "issues opened", ["gitlab.work_item"]),
-		],
 	},
 	{
 		key: "SLACK",
 		name: "Slack",
-		activities: [
-			word("CREATED", "started", "thread started", "threads started", ["slack.thread"]),
-			word("REPLIED", "replied", "reply", "replies", ["slack.thread"]),
-		],
 	},
 	{
 		key: "OUTLINE",
 		name: "Outline",
-		activities: [
-			word("CREATED", "created", "document created", "documents created", ["outline.document"]),
-			word("REVISED", "revised", "revision", "revisions", ["outline.document"]),
-			word("PUBLISHED", "published", "document published", "documents published", [
-				"outline.document",
-			]),
-			word("COMMENTED", "commented", "comment", "comments", ["outline.document"]),
-		],
 	},
 	{
 		key: "FIGMA",
 		name: "Figma",
-		activities: [
-			word("SUBMITTED", "submitted", "board submitted", "boards submitted", ["figma.board"]),
-		],
 	},
 ];
 
@@ -311,7 +245,7 @@ export function selectPeople(world: World) {
 			github: gitHubMemberships(world, github),
 			gitlab: gitLabMemberships(world, gitlab),
 		},
-		tools: TOOL_WORDS.map((tool) => ({
+		tools: TOOL_NAMES.map((tool) => ({
 			...tool,
 			connected: connected.has(tool.key),
 			placeKinds: [],

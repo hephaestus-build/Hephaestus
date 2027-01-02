@@ -40,7 +40,7 @@ export const changesetGates = [
 
 const componentChecks = [
 	"scripts/check-presentational-components.ts",
-	"scripts/check-webapp-areas.ts",
+	"scripts/check-web-modules.ts",
 	"scripts/check-theme-tokens.ts",
 	"scripts/check-story-prose.ts",
 	"scripts/check-story-states.ts",

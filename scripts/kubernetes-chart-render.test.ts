@@ -502,20 +502,17 @@ await test("the server's operator settings reach the server alone", () => {
 
 const retention = (config: object) => {
 	const server = workload(rendered([...layersFor("small"), { config }]), "server");
-	return ["HISTORY_MONTHS", "TRACE_DAYS"].map((name) =>
-		envValue(server, `HEPHAESTUS_RETENTION_${name}`),
-	);
+	return envValue(server, "HEPHAESTUS_RETENTION_HISTORY_MONTHS");
 };
 
-await test("the server gets the retention of history and traces, inside the limits it accepts", () => {
-	assert.deepEqual(retention({}), ["24", "90"]);
-	assert.deepEqual(retention({ historyMonths: 6, traceDays: 7 }), ["6", "7"]);
-	assert.deepEqual(retention({ historyMonths: 60, traceDays: 180 }), ["60", "180"]);
+await test("the server gets the retention of history, inside the limits it accepts", () => {
+	assert.equal(retention({}), "24");
+	assert.equal(retention({ historyMonths: 6 }), "6");
+	assert.equal(retention({ historyMonths: 60 }), "60");
 	for (const [name, value] of [
 		["historyMonths", 5],
 		["historyMonths", 61],
-		["traceDays", 6],
-		["traceDays", 181],
+		["traceDays", 30],
 	] as const) {
 		const rejected = render([...layersFor("small"), { config: { [name]: value } }]);
 		assert.equal(rejected.ok, false, `${name}: ${value}`);

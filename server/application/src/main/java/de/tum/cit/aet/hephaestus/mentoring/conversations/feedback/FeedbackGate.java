@@ -8,14 +8,13 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkDeclarations;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberReviewScope;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingUse;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.RestoreHold;
-import de.tum.cit.aet.hephaestus.reviews.requests.ReviewScopeMode;
-import de.tum.cit.aet.hephaestus.reviews.requests.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.runs.FeedbackReviews;
@@ -38,6 +37,7 @@ public class FeedbackGate {
     private final WorkItems work;
     private final ProductItemQuery items;
     private final FeedbackReviews reviews;
+    private final MemberReviewScope people;
     private final Removals removals;
     private final RestoreHold restoreHold;
     private final StoredWorkReads sources;
@@ -78,13 +78,11 @@ public class FeedbackGate {
         var policy = basis.policy(workspaceId, author).orElse(null);
         var answer = review == null ? null : members.mayServe(serving(question, review));
         var stop = answer == null ? null : MaySpeak.answerRefusal(answer);
-        // The usual scope covers every repository, so it needs no read of the work.
         boolean inScope = policy != null
                 && !policy.getDeparted()
                 && stop != FeedbackStopReason.OUTSIDE_CURRENT_SCOPE
-                && WorkspaceReviewScope.admitsPerson(policy.getPeopleScope(), policy.getSelected())
-                && (policy.getRepositoryScope() == ReviewScopeMode.ALL
-                        || reviews.admitsWork(workspaceId, question.reviewId()));
+                && people.admittedAccountIds(workspaceId, Set.of(author)).contains(author)
+                && reviews.admitsWork(workspaceId, question.reviewId());
         var facts = new MaySpeak.Facts(
                 review == null || answer == null ? null : new MaySpeak.Review(review.status(), review.origin(), answer),
                 policy != null,

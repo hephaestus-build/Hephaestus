@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyMap;
@@ -27,8 +26,6 @@ import de.tum.cit.aet.hephaestus.learning.LearningEntries;
 import de.tum.cit.aet.hephaestus.learning.LearningState;
 import de.tum.cit.aet.hephaestus.learning.LearningType;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.DeliveredFeedbackPracticeDTO;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackCardDTO;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.page.RecurringCards;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.EntryKey;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Intent;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans;
@@ -36,9 +33,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans.Deli
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Place;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalSessionOperations;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.SessionAnswers;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.checks.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.checks.QuotesInText;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingOrigins;
@@ -176,7 +171,6 @@ class DeliveredFeedbackTest extends BaseUnitTest {
                         null,
                         List.of(),
                         List.of())));
-        when(developer.currentDeveloperId()).thenReturn(Optional.of(7L));
         var findings = Set.of(new Finding(id.toString(), new ProviderVersion("b".repeat(40))));
         var source = new IntegrationActions.Source(
                 new Principal(2, 3, 4, "notebook", "team", "bot"),
@@ -234,16 +228,6 @@ class DeliveredFeedbackTest extends BaseUnitTest {
                 .isEqualTo(comment.text());
         // An erasure took the Finding away.
         assertThat(proof.readAll(2, List.of(message), access)).isEmpty();
-        var workspace = mock(WorkspaceContext.class);
-        when(workspace.id()).thenReturn(2L);
-        var cards = new FeedbackCardController(feedback, mock(RecurringCards.class), developer);
-        assertThat(cards.getFeedbackCard(workspace, id).getBody())
-                .isInstanceOfSatisfying(FeedbackCardDTO.Posted.class, card -> {
-                    assertThat(card.copies()).hasSize(1);
-                    assertThat(card.problems())
-                            .extracting(FeedbackCardDTO.CardProblemDTO::problemId)
-                            .containsExactly(entry.problem());
-                });
         var card = feedback.read(2, 7).getFirst();
         var query = new CheckFeedbackQuery(feedback, mock(FeedbackResponseService.class));
         assertThat(query.own(2, 7, List.of(check.id()))
@@ -270,7 +254,6 @@ class DeliveredFeedbackTest extends BaseUnitTest {
         verify(removals).ask(2, 5, "answer");
         when(comments.delivered(2, 5)).thenReturn(List.of());
         assertThat(feedback.read(2, 7)).isEmpty();
-        assertThatThrownBy(() -> cards.getFeedbackCard(workspace, id)).isInstanceOf(EntityNotFoundException.class);
         assertThat(query.own(2, 7, List.of(check.id()))).isEmpty();
         verifyNoInteractions(sessions);
     }

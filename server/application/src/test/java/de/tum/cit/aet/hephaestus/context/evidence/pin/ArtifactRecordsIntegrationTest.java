@@ -458,7 +458,7 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
                 fence,
                 mock(),
                 Clock.systemUTC(),
-                new Retention(24, 90));
+                new Retention(24));
         expiry.expire(List.of(workspace));
         assertThat(records.opened(workspace, "TRACE", review)).containsExactlyInAnyOrder(cited, unused, receipt);
         records.inWorkspace(

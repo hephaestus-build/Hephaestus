@@ -171,11 +171,7 @@ class WorkItemRowRepository {
      */
     record Admitted(long workspaceId, long accountId, Map<Source, Set<Feature>> grants) {}
 
-    /** @param stored where each item lies in the tables of its tool, by the id of its row */
-    record Listed(List<WorkItemRowDTO> content, @Nullable TimeIdCursor next, Map<String, Stored> stored) {}
-
-    /** @param files whether the reader may read the files of the work too */
-    record Stored(long sourceId, boolean files) {}
+    record Listed(List<WorkItemRowDTO> content, @Nullable TimeIdCursor next) {}
 
     /**
      * @param before the same group in the period before; null if it was not counted
@@ -203,14 +199,12 @@ class WorkItemRowRepository {
             @Nullable Long median,
             @Nullable Long upper) {}
 
-    private static final String ROW = "SELECT i.id,i.kind,w.id,place.item_id,"
-            + "place.connection_id,"
-            + STATUS + ",w.created_at," + LAST + "," + ReadableItems.FILES + " ";
+    private static final String ROW =
+            "SELECT i.id,i.kind,w.id,place.item_id," + "place.connection_id," + STATUS + ",w.created_at," + LAST + " ";
     // Where ROW has these columns. The first five are the reference of the item.
     private static final int ROW_STATUS = 5;
     private static final int ROW_OPENED = 6;
     private static final int ROW_CHANGED = 7;
-    private static final int ROW_FILES = 8;
 
     private Admitted admit(long workspaceId, long accountId) {
         return new Admitted(workspaceId, accountId, access.features(workspaceId, accountId));
@@ -291,13 +285,7 @@ class WorkItemRowRepository {
             next = new TimeIdCursor(
                     Objects.requireNonNull(instant(last[oldestFirst ? ROW_OPENED : ROW_CHANGED])), number(last[0]));
         }
-        return new Listed(
-                content,
-                next,
-                rows.stream()
-                        .collect(Collectors.toMap(
-                                row -> String.valueOf(row[0]),
-                                row -> new Stored(number(row[2]), Boolean.TRUE.equals(row[ROW_FILES])))));
+        return new Listed(content, next);
     }
 
     /**
@@ -381,12 +369,11 @@ class WorkItemRowRepository {
                 + " GROUP BY " + positions + " ORDER BY "
                 // The reader, then everybody by their latest work: a number never orders people (ADR 0202 rule 3).
                 + (person >= 0 ? "acting.person=ANY(CAST(:self AS text[])) DESC,max(" + LAST + ")" : "count(*)")
-                + " DESC," + positions + (asked.query().tool() == null ? " LIMIT " + (GROUPS + 1) : "");
-        Map<List<Object>, List<Latest>> latest =
-                asked.query().tool() != null && by.size() > 1 ? Map.of() : latest(statement, expressions, join);
+                + " DESC," + positions + " LIMIT " + (GROUPS + 1);
+        var latest = latest(statement, expressions, join);
         if (person >= 0) statement.words.put("self", new String[] {PersonKeys.ofMember(reader.accountId())});
         var rows = statement.query(session(), sql).getResultList();
-        boolean more = asked.query().tool() == null && rows.size() > GROUPS;
+        boolean more = rows.size() > GROUPS;
         if (more) rows = rows.subList(0, GROUPS);
         var groups = new ArrayList<Group>();
         for (var row : rows) {
@@ -701,8 +688,6 @@ class WorkItemRowRepository {
                 text.append(" AND ").append(PLACE).append("=ANY(CAST(:places AS text[]))");
                 words.put("places", places);
             }
-            own(ToolWork::places, text);
-            own(ToolWork::facts, text);
             var chosen = filter.teams();
             if (chosen != null) {
                 text.append(" AND (")
@@ -794,16 +779,6 @@ class WorkItemRowRepository {
             }
         }
 
-        /** Adds the conditions of the filters that only the asking tool has. */
-        private void own(Function<ToolWork, Map<String, String>> conditions, StringBuilder target) {
-            if (query.tool() == null) return;
-            conditions.apply(query.tool()).forEach((key, condition) -> {
-                if (!query.has(key)) return;
-                target.append(" AND (").append(condition).append(")");
-                words.put(key, query.all(key).toArray(String[]::new));
-            });
-        }
-
         /** @param join one more join, or an empty text */
         String text(String join) {
             return ReadableItems.JOINS + join + text;
@@ -866,8 +841,6 @@ class WorkItemRowRepository {
 
         /** Whether the reader may read a repository that can hold the asked work, also if it holds none now. */
         boolean offered(Session session) {
-            var ofTool = new StringBuilder();
-            own(ToolWork::places, ofTool);
             var sql = "SELECT count(*) FROM " + ReadableItems.REPOSITORIES
                     + " JOIN LATERAL (VALUES (CASE place.kind WHEN 'github.repository' THEN 'github.issue' ELSE 'gitlab.work_item' END,place.issues),"
                     + "(CASE place.kind WHEN 'github.repository' THEN 'github.pull_request' ELSE 'gitlab.merge_request' END,place.changes)) AS granted(kind,level) ON granted.level>0"
@@ -878,7 +851,7 @@ class WorkItemRowRepository {
                     + " OR " + OF_TEAMS.formatted("groups") + ")"
                     + " AND (NOT :onlyChanges OR granted.kind" + CHANGES + ")"
                     // Without the files it is not known that the checks failed, so that is not zero.
-                    + " AND (NOT :checks OR granted.level=2)" + ofTool;
+                    + " AND (NOT :checks OR granted.level=2)";
             var asked = session.createNativeQuery(sql, Long.class)
                     .setParameter("workspaceId", values.get("workspaceId"))
                     .setParameter("onlyChanges", changes)
@@ -887,9 +860,6 @@ class WorkItemRowRepository {
                     .setParameter("places", words.get("places"), String[].class);
             for (var name : List.of("connections", "repositories", "issues", "changes", "teams", "groups"))
                 asked.setParameter(name, numbers.get(name), Long[].class);
-            if (query.tool() != null)
-                for (var name : query.tool().places().keySet())
-                    if (query.has(name)) asked.setParameter(name, words.get(name), String[].class);
             return asked.getSingleResult() > 0;
         }
 

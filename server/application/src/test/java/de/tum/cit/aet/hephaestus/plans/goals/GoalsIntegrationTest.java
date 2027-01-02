@@ -83,11 +83,8 @@ class GoalsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .containsExactly(tuple(null, "Testing in one"), tuple("Ask sooner", null));
         assertThat(goals(two)).extracting(GoalsIntegrationTest::nameOf).containsExactly("Testing in two");
 
-        // Neither the outcome nor the goal of the other workspace can be used from here.
+        // The outcome of the other workspace cannot be used from here.
         send(HttpMethod.POST, one, "", new AddGoalRequestDTO(null, "reviews", null), HttpStatus.NOT_FOUND);
-        var ofTwo = goals(two).getFirst();
-        send(HttpMethod.PUT, one, "/" + ofTwo.id(), state(ofTwo, Goal.State.ENDED), HttpStatus.CONFLICT);
-        assertThat(goals(two).getFirst()).isEqualTo(ofTwo);
     }
 
     @Test
@@ -143,17 +140,16 @@ class GoalsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(goals(two)).isEmpty();
         assertThat(wordsForMentor(two, account)).isEmpty();
 
-        // An outcome belongs to one workspace, so a goal that names it comes back there.
+        // An outcome belongs to one workspace. So a goal that names it stays there, and no other goal can take it.
         var goal = goals(one).getFirst();
-        sayWhere(goal, true, HttpStatus.OK);
-        goal = goals(one).getFirst();
-        save(one, goal, new SaveGoalRequestDTO(goal.revision(), Goal.State.ACTIVE, null, TESTING, null));
-        assertThat(goals(one)).singleElement().satisfies(tied -> {
-            assertThat(nameOf(tied)).isEqualTo("Testing");
-            assertThat(tied.everywhere()).isFalse();
-        });
+        ofTheAccount(
+                HttpMethod.PUT,
+                "/" + goal.id(),
+                new SaveGoalRequestDTO(goal.revision(), Goal.State.ACTIVE, null, TESTING, null),
+                HttpStatus.BAD_REQUEST);
+        sayWhere(add(one, new AddGoalRequestDTO(null, TESTING, null)).getLast(), true, HttpStatus.CONFLICT);
+        assertThat(goals(one)).extracting(GoalsIntegrationTest::nameOf).containsExactly(null, "Testing");
         assertThat(goals(two)).isEmpty();
-        sayWhere(goals(one).getFirst(), true, HttpStatus.CONFLICT);
         send(HttpMethod.POST, one, "", new AddGoalRequestDTO("Tests", TESTING, true), HttpStatus.CONFLICT);
     }
 
@@ -188,12 +184,12 @@ class GoalsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         send(HttpMethod.POST, workspace, "", new AddGoalRequestDTO("Small tests", TESTING, null), HttpStatus.CONFLICT);
 
-        save(workspace, goal, state(goal, Goal.State.REACHED));
+        save(goal, state(goal, Goal.State.REACHED));
         add(workspace, new AddGoalRequestDTO("Small tests", TESTING, null));
         var reached = goals(workspace).getFirst();
         assertThat(reached.state()).isEqualTo(Goal.State.REACHED);
         assertThat(nameOf(reached)).isEqualTo("Testing");
-        send(HttpMethod.PUT, workspace, "/" + reached.id(), state(reached, Goal.State.ACTIVE), HttpStatus.CONFLICT);
+        ofTheAccount(HttpMethod.PUT, "/" + reached.id(), state(reached, Goal.State.ACTIVE), HttpStatus.CONFLICT);
     }
 
     @Test
@@ -282,8 +278,7 @@ class GoalsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var chosen = goals(workspace).getLast();
         assertThat(nameOf(chosen)).isEqualTo("Software reviews");
         assertThat(Objects.requireNonNull(chosen.outcome()).type()).isEqualTo(LearningType.LEARNING_OUTCOME);
-        // The same outcome again is no new choice.
-        save(workspace, chosen, new SaveGoalRequestDTO(chosen.revision(), Goal.State.REACHED, null, "reviews", null));
+        save(chosen, state(chosen, Goal.State.REACHED));
         long shown = goals(workspace).getLast().revision();
 
         if (wholeWorkspace)
@@ -360,7 +355,6 @@ class GoalsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(ofTheAccount()).isEmpty();
         var change = new SaveGoalRequestDTO(1, Goal.State.ENDED, null, null, true);
         ofTheAccount(HttpMethod.PUT, "/" + goal, change, HttpStatus.CONFLICT);
-        send(HttpMethod.PUT, workspace, "/" + goal, change, HttpStatus.CONFLICT);
         ofTheAccount(HttpMethod.DELETE, "/" + goal + "?revision=1", Map.of(), HttpStatus.CONFLICT);
         assertThat(owner.queryForList(
                         "SELECT workspace_id FROM plan_goal WHERE id = ? AND revision = 1", Long.class, goal))
@@ -375,7 +369,7 @@ class GoalsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         competency(workspace, TESTING, "Testing");
         add(workspace, new AddGoalRequestDTO("Small tests", TESTING, null));
         var tied = goals(workspace).getFirst();
-        save(workspace, tied, new SaveGoalRequestDTO(tied.revision(), Goal.State.ACTIVE, null, "", null));
+        save(tied, new SaveGoalRequestDTO(tied.revision(), Goal.State.ACTIVE, null, "", null));
 
         assertThat(goals(workspace)).singleElement().satisfies(goal -> {
             assertThat(goal.words()).isEqualTo("Small tests");
@@ -505,8 +499,8 @@ class GoalsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         return read(HttpMethod.POST, workspace, "", goal);
     }
 
-    private void save(Workspace workspace, GoalDTO goal, SaveGoalRequestDTO change) {
-        read(HttpMethod.PUT, workspace, "/" + goal.id(), change);
+    private void save(GoalDTO goal, SaveGoalRequestDTO change) {
+        ofTheAccount(HttpMethod.PUT, "/" + goal.id(), change, HttpStatus.OK);
     }
 
     private List<GoalDTO> read(HttpMethod method, Workspace workspace, String goal, @Nullable Object body) {

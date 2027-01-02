@@ -89,7 +89,7 @@ export const Default = meta.story({
 		// The page says who can see it before the first section, and also without a card.
 		const who = canvas.getByText(/^Only you can open this page\./u);
 		await expect(who).toHaveTextContent(
-			"Workspace admins can read the text of your feedback cards, and not your goals.",
+			"Everyone who can open your work can read the comments on it.",
 		);
 		await expect(
 			precedes(who, canvas.getByRole("heading", { level: 2, name: "From Hephaestus" })),

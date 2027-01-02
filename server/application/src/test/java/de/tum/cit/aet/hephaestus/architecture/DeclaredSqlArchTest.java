@@ -83,11 +83,7 @@ class DeclaredSqlArchTest extends HephaestusArchitectureTest {
         // The catalog of Plans lies beside the tables it reads. Only it and its stores of the privacy SPI need JDBC.
         var planStores = resideInAPackage(BASE_PACKAGE + ".plans..")
                 .and(assignableTo(PersonDataCatalog.class).or(assignableTo(PersonDataCatalog.Store.class)));
-        LegacyBoundaryBaseline.assertRuleMatches(
-                "mentoring-direct-sql",
-                checkedSqlOnly(MentoringModules.CODE.and(not(planStores))),
-                classes,
-                "Use a Spring Data query or a JDBC repository");
+        checkedSqlOnly(MentoringModules.CODE.and(not(planStores))).check(classes);
     }
 
     /** A call of, or a method reference to, an entity manager's native query, whichever overload. */

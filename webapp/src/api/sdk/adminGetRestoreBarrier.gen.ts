@@ -3,7 +3,6 @@
 import type { RequestResult } from "../client";
 import { client } from "../client.gen";
 import type { Options } from "../sdk.gen";
-import { adminGetRestoreBarrierResponseTransformer } from "../transformers.gen";
 import type {
 	AdminGetRestoreBarrierData,
 	AdminGetRestoreBarrierErrors,
@@ -11,7 +10,7 @@ import type {
 } from "../types.gen";
 
 /**
- * Get the restore barrier and the sends it marked
+ * Get the restore barrier and the number of sends it marked in each organization
  */
 export const adminGetRestoreBarrier = <ThrowOnError extends boolean = false>(
 	options?: Options<AdminGetRestoreBarrierData, ThrowOnError>,
@@ -21,7 +20,6 @@ export const adminGetRestoreBarrier = <ThrowOnError extends boolean = false>(
 		AdminGetRestoreBarrierErrors,
 		ThrowOnError
 	>({
-		responseTransformer: adminGetRestoreBarrierResponseTransformer,
 		security: [
 			{
 				key: "bearerAuth",

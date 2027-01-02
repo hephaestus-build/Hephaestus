@@ -31,7 +31,8 @@ const FIGURES: { key: keyof PublicUsageFigures; label: string; definition: strin
 	{
 		key: "reviewedPeople",
 		label: "Developers whose work was reviewed",
-		definition: "People with at least one check on their work, each counted once.",
+		definition:
+			"People with at least one check on their work, each counted once in an organization.",
 	},
 	{
 		key: "reviewedWork",

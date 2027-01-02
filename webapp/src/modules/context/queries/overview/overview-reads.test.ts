@@ -12,13 +12,6 @@ const type = (kind: string, one: string) => ({
 	events: [],
 	statuses: [],
 });
-const word = (measure: string, itemKinds: string[], one: string, many: string, code = measure) => ({
-	code,
-	measure,
-	itemKinds,
-	did: "did",
-	counted: { one, many },
-});
 const REQUEST = "gitlab.merge_request";
 const ISSUE = "gitlab.work_item";
 const GITLAB = {
@@ -26,25 +19,6 @@ const GITLAB = {
 	name: "GitLab",
 	placeKinds: [],
 	types: [type(REQUEST, "merge request"), type(ISSUE, "issue")],
-	activities: [
-		word("PULL_REQUEST_MERGED", [REQUEST], "merged merge request", "merged merge requests"),
-		word(
-			"REVIEWED",
-			[REQUEST],
-			"reviewed merge request",
-			"reviewed merge requests",
-			"REVIEW_APPROVED",
-		),
-		word(
-			"REVIEWED",
-			[REQUEST],
-			"reviewed merge request",
-			"reviewed merge requests",
-			"REVIEW_COMMENTED",
-		),
-		word("COMMENTED", [REQUEST], "merge request with comments", "merge requests with comments"),
-		word("COMMENTED", [ISSUE], "issue with comments", "issues with comments"),
-	],
 } satisfies Tool;
 
 const counted = (
@@ -85,7 +59,7 @@ const ofGitLab = (...counts: WorkOverviewCount[]): WorkOverview["tools"][number]
 });
 
 describe("measuresOf", () => {
-	it("has each count of the server in the server's order, in the tool's words", () => {
+	it("has each count of the server in the server's order, with the tool's word for the work", () => {
 		const measures = measuresOf(
 			ofGitLab(
 				counted("gitlab.merge_request", "PULL_REQUEST_MERGED", 4, 6),
@@ -140,7 +114,7 @@ describe("measuresOf", () => {
 		]);
 	});
 
-	it("leaves out a count that its tool does not name, and one without a number", () => {
+	it("leaves out a count of an unknown activity or type, and one without a number", () => {
 		const counts = ofGitLab(
 			counted("gitlab.merge_request", "RENAMED", 5),
 			counted("gitlab.epic", "COMMENTED", 5),

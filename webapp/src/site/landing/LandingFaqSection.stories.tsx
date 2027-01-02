@@ -12,7 +12,7 @@ export const Default = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Where does feedback appear?" }));
 		await expect(
 			canvas.getByText(
-				/A copy on the work appears only while a workspace admin keeps Post on the work on\./u,
+				/A comment on the work appears only while a workspace admin keeps Post on the work on\./u,
 			),
 		).toBeVisible();
 	},

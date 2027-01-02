@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.learning.LearningEntries;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.platform.runtime.time.TimeRange;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.OwnChecks.Outcome;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
@@ -159,7 +160,9 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
         assertThat(counts.overview(workspaceId, range.from(), range.to(), new Long[] {from.getEpochSecond()})
                         .reviewsByPractice())
                 .isEqualTo(Map.of(local.practice().key(), 25));
-        var larger = reads.measure(() -> fixtureSql.asWorkspaceCaller(overview).overview(workspaceId, range));
+        // The measurement opens the transaction, so the workspace is bound around it.
+        var larger = OrganizationJobs.workspace(workspaceId)
+                .call(() -> reads.measure(() -> overview.overview(workspaceId, range)));
         assertThat(larger.sql())
                 .filteredOn(sql -> sql.contains("criterion_learning"))
                 .isNotEmpty()
@@ -231,11 +234,11 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldCountOnlyTheConfirmedReceiptOnTheWork() {
         var finding = data.commentAt(older, older.getOrderedAt());
-        assertThat(byReview(older)).isEqualTo(Map.of(older.getId(), delivered(1)));
-        assertThat(byCheck(older)).isEqualTo(Map.of(BoardAnswerRows.answerOf(older.getId()), delivered(1)));
+        assertThat(byReview(older)).isEqualTo(Map.of(older.getId(), 1));
+        assertThat(byCheck(older)).isEqualTo(Map.of(BoardAnswerRows.answerOf(older.getId()), 1));
         data.removeComment(older, finding);
         // Withdrawal does not rewrite the fact that the comment was delivered.
-        assertThat(byCheck(older)).isEqualTo(Map.of(BoardAnswerRows.answerOf(older.getId()), delivered(1)));
+        assertThat(byCheck(older)).isEqualTo(Map.of(BoardAnswerRows.answerOf(older.getId()), 1));
     }
 
     @Test
@@ -243,8 +246,8 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
         data.commentAt(older, older.getOrderedAt());
         data.commentAt(newer, newer.getOrderedAt());
 
-        assertThat(byReview(older)).isEqualTo(Map.of(older.getId(), delivered(1)));
-        assertThat(byCheck(older)).isEqualTo(Map.of(BoardAnswerRows.answerOf(older.getId()), delivered(1)));
+        assertThat(byReview(older)).isEqualTo(Map.of(older.getId(), 1));
+        assertThat(byCheck(older)).isEqualTo(Map.of(BoardAnswerRows.answerOf(older.getId()), 1));
     }
 
     @Test
@@ -285,20 +288,16 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
                 scenario, orderedAt, at, ReviewAudience.OPERATIONAL, outcome, List.of(scenario.practice()));
     }
 
-    private Map<UUID, ReviewFeedbackCounts.Counts> byReview(Review... checks) {
+    private Map<UUID, Integer> byReview(Review... checks) {
         return counts.byReview(ws, Set.of(checks).stream().map(Review::getId).toList());
     }
 
-    private Map<UUID, ReviewFeedbackCounts.Counts> byCheck(Review... checks) {
+    private Map<UUID, Integer> byCheck(Review... checks) {
         return counts.byCheck(
                 ws,
                 Set.of(checks).stream()
                         .map(Review::getId)
                         .map(BoardAnswerRows::answerOf)
                         .toList());
-    }
-
-    private static ReviewFeedbackCounts.Counts delivered(int count) {
-        return new ReviewFeedbackCounts.Counts(0, count, 0, 0, 0, 0, 0);
     }
 }

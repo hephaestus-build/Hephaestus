@@ -209,6 +209,23 @@ public final class AnswerRows {
         bind(jdbc, before);
     }
 
+    /** The people whose words the review copied from the item wrote what this version quotes. */
+    public static void quotesWriters(JdbcClient jdbc, long workspace, UUID review, long practice, UUID version) {
+        jdbc.sql("""
+                INSERT INTO reviews.evidence_person(workspace_id,evidence_id,provider_user_id)
+                SELECT DISTINCT e.workspace_id,e.id,u.id FROM reviews.evidence e
+                JOIN public.review_item_copied_identity c ON c.workspace_id=e.workspace_id AND c.review_id=:review
+                  AND c.practice_id=:practice AND c.item_id=e.item_id AND NOT c.only_named
+                JOIN public.provider_user u ON u.server_id=c.server_id AND u.provider_user_key=c.subject
+                WHERE e.workspace_id=:ws AND e.finding_version_id=:version
+                """)
+                .param("ws", workspace)
+                .param("review", review)
+                .param("practice", practice)
+                .param("version", version)
+                .update();
+    }
+
     /** Runs the statements with the rows of this workspace open, and then opens what was open before. */
     public static void inWorkspace(JdbcClient jdbc, long workspace, Runnable statements) {
         String before = bind(jdbc, Long.toString(workspace));

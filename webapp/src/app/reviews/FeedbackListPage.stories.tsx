@@ -10,16 +10,14 @@ import { loadedList, narrowedList } from "@/stories/paged-list";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
 
-import { reviewFeedback, selects } from "@/mocks/fixtures/review-records";
+import { reviewFeedback } from "@/mocks/fixtures/review-records";
 import { FEEDBACK_PAGE_SIZE } from "@/modules/mentoring/conversations/feedback/delivery/feedback-filter";
 import { type FeedbackSearch, feedbackQuery } from "./feedback-search";
 import { FeedbackListPage } from "./FeedbackListPage";
 
-const listed = (row: ReviewFeedback) => row.destination !== "CONVERSATION";
-const listedFeedback = reviewFeedback.filter(listed);
-const [firstFeedback] = listedFeedback;
+const [firstFeedback] = reviewFeedback;
 if (!firstFeedback) {
-	throw new Error("The review fixtures must contain listed feedback");
+	throw new Error("The review fixtures must contain delivered feedback");
 }
 
 /**
@@ -32,9 +30,7 @@ const pool = loadedList<ReviewFeedback>;
 /**
  * The route fetches; this screen only draws what it is handed. To keep the facets live in a story
  * without a network, the filtering the server does is applied here — over the query object the route
- * would actually send. That is what keeps the "Why withheld" facet honest: the URL carries families
- * and `feedbackQuery` expands them to the individual reasons rows actually carry, so a story that
- * filtered on the family name would pass while the real request returned nothing.
+ * would actually send.
  *
  * A row does not say which practices it belongs to, so the Practice facet narrows nothing here; that
  * it reaches the request is pinned by `-lists-route.test.tsx`.
@@ -47,13 +43,11 @@ function feedbackPage(
 	return narrowedList(
 		list,
 		(row) =>
-			(!query.from || row.createdAt >= new Date(query.from)) &&
-			(!query.to || row.createdAt < new Date(query.to)) &&
-			selects(query.state, row.state) &&
-			selects(query.destination, row.destination) &&
+			(!query.from || row.deliveredAt >= new Date(query.from)) &&
+			(!query.to || row.deliveredAt < new Date(query.to)) &&
 			(query.tool === undefined ||
 				(row.item !== null && sourceTool(row.item.kind) === query.tool)) &&
-			selects(query.stopReason, row.stopReason),
+			(query.withdrawn === undefined || row.withdrawn === query.withdrawn),
 		FEEDBACK_PAGE_SIZE,
 	);
 }
@@ -67,14 +61,9 @@ const meta = preview.meta({
 	decorators: [withWidePage, withStandardPage],
 	tags: ["page"],
 	args: {
-		search: {
-			state: undefined,
-			destination: undefined,
-			withheldFamily: undefined,
-			tool: undefined,
-		},
+		search: {},
 		onSearchChange: fn(),
-		feedback: pool(listedFeedback),
+		feedback: pool(reviewFeedback),
 		practices: STORY_PRACTICES,
 	},
 	// The screen is controlled: with a frozen `search` prop every facet reads as dead. The rows are
@@ -96,119 +85,33 @@ const meta = preview.meta({
 	),
 });
 
-/** The facets in a group, in order. A facet is a combobox named by its title. */
-function facets(group: HTMLElement, titles: readonly string[]) {
-	return within(group)
-		.getAllByRole("combobox")
-		.map((facet) => facet.getAttribute("aria-label") ?? "")
-		.filter((name) => titles.includes(name));
-}
-
-/**
- * The withheld rows are what this set exists for: each carries its own precise sentence, and no two
- * of them say the same thing, which is what keeps the reason from reading as decoration.
- */
 export const Default = meta.story({
 	play: async ({ canvas }) => {
-		await canvas.findByText("18 pieces of feedback.");
-		// The same order as on every tab: the scope, which applies to every tab, with the time order
-		// after its date, then this list's own facets, all in one row.
-		const scope = canvas.getByRole("group", { name: "Scope" });
-		await expect(facets(scope, ["Practice"])).toStrictEqual(["Practice"]);
-		within(scope).getByRole("button", { name: "Composed" });
-		within(scope).getByRole("combobox", { name: /Sort/u });
-		const filters = canvas.getByRole("group", { name: "Filters" });
-		await expect(facets(filters, ["Delivery", "Destination", "Why withheld"])).toStrictEqual([
-			"Delivery",
-			"Destination",
-			"Why withheld",
-		]);
-		await expect(canvas.queryByRole("button", { name: /More filters/u })).toBeNull();
-		await expect(
-			canvas.getAllByTitle(
-				"The person disagreed with the same feedback before, so it was not sent again.",
-			),
-		).toHaveLength(2);
-		canvas.getByTitle("Found while reviewing past work, which is measured but never sent.");
-		canvas.getByTitle("The work was already merged, so a note on it would arrive too late.");
-		// Staff see feedback on the work and on Profile.
-		const table = within(canvas.getByRole("table", { name: "Feedback" }));
-		await expect(table.getAllByText("On GitHub").length).toBeGreaterThan(0);
-		await expect(table.getAllByText("On GitLab").length).toBeGreaterThan(0);
-		await expect(table.getAllByText("On Profile").length).toBeGreaterThan(0);
-		await expect(table.queryByText("In conversation")).toBeNull();
-		// The endpoint sends a fixed-character cut of the stored Markdown, which on a real note ends
-		// inside a fenced code block. The row previews no text at all, so none of it reaches the list.
-		await expect(canvas.getAllByRole("link", { name: /^Open feedback /u }).length).toBeGreaterThan(
-			0,
-		);
+		await canvas.findByText("5 pieces of feedback.");
+		// The scope applies to every tab, with the time order after its date.
+		const scope = within(canvas.getByRole("group", { name: "Scope" }));
+		scope.getByRole("combobox", { name: "Practice" });
+		scope.getByRole("button", { name: "Delivered" });
+		scope.getByRole("combobox", { name: /Sort/u });
+		await expect(canvas.getAllByRole("link", { name: /^Open feedback /u })).toHaveLength(5);
+		// A row previews no text.
 		await expect(canvas.queryByText(/2 issues to tighten in this change/u)).not.toBeInTheDocument();
-		await expect(canvas.queryByText(/```java/u)).not.toBeInTheDocument();
 	},
 });
 
-/**
- * Composed order is the server's, like every other: the control only puts the choice in the search
- * the route turns into a request, and `-lists-route.test.tsx` pins that the endpoint spells it `sort`.
- */
-export const FilterAndSort = meta.story({
+/** The overview opens the list of one tool. Its pill clears, and every row comes back. */
+export const OneTool = meta.story({
+	args: { search: { tool: "GITLAB" } },
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ args, canvas, userEvent }) => {
-		await canvas.findByText("18 pieces of feedback.");
-		const trigger = canvas.getByRole("combobox", { name: "Destination" });
-		await userEvent.click(trigger);
-		const listbox = await screen.findByRole("listbox", { name: "Destination options" });
-		const options = within(listbox);
-		await expect(options.getByRole("option", { name: /On the work/u })).toBeVisible();
-		await expect(options.queryByRole("option", { name: /In conversation/u })).toBeNull();
-		await userEvent.click(options.getByRole("option", { name: /On Profile/u }));
-		await userEvent.click(trigger);
-		await canvas.findByText(/match(?:es)? your filters\./u);
-		const table = within(canvas.getByRole("table", { name: "Feedback" }));
-		await expect(table.queryByText("On GitHub")).not.toBeInTheDocument();
-		await expect(table.getAllByText("On Profile").length).toBeGreaterThan(0);
-		await expect(table.queryByText("In conversation")).toBeNull();
+		await canvas.findByText("1 piece of feedback matches your filters.");
+		await userEvent.click(canvas.getByLabelText("Clear tool filter (GitLab)"));
+		await canvas.findByText("5 pieces of feedback.");
 		await userEvent.click(canvas.getByRole("combobox", { name: /Sort/u }));
 		await userEvent.click(await screen.findByRole("option", { name: "Oldest first" }));
 		await expect(args.onSearchChange).toHaveBeenLastCalledWith(
 			expect.objectContaining({ order: "OLDEST" }),
 		);
-	},
-});
-
-/**
- * The facet offers families rather than every withholding reason, which is what fits it on the
- * toolbar. A row still shows its own precise sentence, and a family keeps exactly the rows whose
- * sentence sits under its heading.
- */
-export const FilterToOneWithholdingFamily = meta.story({
-	parameters: { chromatic: { viewports: [1440] } },
-	play: async ({ canvas, userEvent }) => {
-		await canvas.findByText("18 pieces of feedback.");
-		const trigger = canvas.getByRole("combobox", { name: "Why withheld" });
-		await userEvent.click(trigger);
-		const listbox = await screen.findByRole("listbox", { name: "Why withheld options" });
-		await within(listbox).findByRole("option", { name: /The work moved on/u });
-		await userEvent.click(
-			await within(listbox).findByRole("option", { name: /The person’s choice/u }),
-		);
-		// Closed again: these facets are multi-select and stay open after a choice, so the next facet
-		// would otherwise put a second listbox on screen.
-		await userEvent.click(trigger);
-		await canvas.findByText("2 pieces of feedback match your filters.");
-		await expect(
-			canvas.getAllByTitle(
-				"The person disagreed with the same feedback before, so it was not sent again.",
-			),
-		).toHaveLength(2);
-
-		await userEvent.click(canvas.getByRole("combobox", { name: "Destination" }));
-		const destinations = await screen.findByRole("listbox", { name: "Destination options" });
-		await userEvent.click(await within(destinations).findByRole("option", { name: /On Profile/u }));
-		await userEvent.keyboard("{Escape}");
-		await canvas.findByText("No feedback matches these filters");
-		await userEvent.click(canvas.getByRole("button", { name: "Clear all filters" }));
-		await canvas.findByText("18 pieces of feedback.");
 	},
 });
 
@@ -218,14 +121,14 @@ export const Mobile = meta.story({
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
-		await canvas.findByText("18 pieces of feedback.");
+		await canvas.findByText("5 pieces of feedback.");
 		await expectNoPageOverflow();
 	},
 });
 
 /** The count belongs to the earlier filters, so it waits for the new list. */
 export const ReadingAgain = meta.story({
-	args: { feedback: pool(listedFeedback, { isStale: true }) },
+	args: { feedback: pool(reviewFeedback, { isStale: true }) },
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("table", { name: "Feedback" })).toBeVisible();
@@ -237,9 +140,6 @@ export const ReadingAgain = meta.story({
 export const Tracked = meta.story({
 	args: {
 		search: {
-			state: undefined,
-			destination: undefined,
-			withheldFamily: undefined,
 			feedbackId: firstFeedback.id,
 			reviewId: firstFeedback.reviewId,
 			selected: true,

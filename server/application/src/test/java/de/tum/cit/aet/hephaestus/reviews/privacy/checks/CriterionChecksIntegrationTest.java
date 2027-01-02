@@ -405,11 +405,15 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
 
     /** Stores the answers of a run about this version of the item, and gives what became of each Finding. */
     private List<FindingNews> news(Review review, String version, RunAnswers answers) {
+        return news(review, version, answers, List.of());
+    }
+
+    private List<FindingNews> news(Review review, String version, RunAnswers answers, List<About> unnamed) {
         return transaction(() -> {
             var at = Instant.now();
             var by = run(review, version, at);
             admission.admit(by, answers, at);
-            return findingNews.of(by, at);
+            return findingNews.of(by, unnamed, at);
         });
     }
 
@@ -518,6 +522,26 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
                     at);
             return findingNews.decided(workspace, scenario.item().getId(), at);
         });
+    }
+
+    /** The same answers, whose Finding says what is good. */
+    private static RunAnswers praising(RunAnswers said, @Nullable UUID known) {
+        var claim = said.claims().getFirst();
+        return new RunAnswers(
+                said.coverage(),
+                said.answers(),
+                List.of(new Claim(
+                        claim.number(),
+                        known,
+                        "POSITIVE",
+                        claim.state(),
+                        claim.statement(),
+                        null,
+                        claim.explanation(),
+                        claim.basis(),
+                        claim.learning(),
+                        claim.evidence())),
+                said.digests());
     }
 
     /** The same answers, whose Finding states the earlier one again. */
@@ -792,6 +816,50 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
         assertThat(news(review(9), "v3", answer(SECOND, "clear", List.of(quote(SECOND, ada)), me)))
                 .extracting(FindingNews::findingId, FindingNews::news)
                 .containsExactly(tuple(id, News.LAPSED));
+    }
+
+    /** A strength is not repaired: the work changed, and nobody says it any more. */
+    @Test
+    void shouldTellWhatBecameOfAStrength() {
+        data.linkToGitHub(scenario);
+        long me = me();
+        var first = news(review(1), "v1", praising(answer("unclear", me), null)).getFirst();
+        assertThat(first)
+                .extracting(FindingNews::news, FindingNews::positive, FindingNews::severity, FindingNews::about)
+                .containsExactly(News.FIRST, true, null, List.of(new About(account, false)));
+        assertThat(news(review(2), "v1", praising(answer("unclear", me), first.findingId())))
+                .extracting(FindingNews::findingId, FindingNews::news, FindingNews::positive)
+                .containsExactly(tuple(first.findingId(), News.AGAIN, true));
+        assertThat(news(review(3), "v2", answer("clear", me)))
+                .extracting(FindingNews::findingId, FindingNews::news, FindingNews::positive)
+                .containsExactly(tuple(first.findingId(), News.LAPSED, true));
+    }
+
+    /** The answer stays about nobody, and the Finding still reaches somebody. */
+    @Test
+    void shouldTellWhoIsNamedForItWhenTheQuestionHoldsNobodyResponsible() {
+        data.linkToGitHub(scenario);
+        long me = me();
+        var unnamed = List.of(new About(account, true));
+        // The question names the author of the comment, whom the run may know nothing about.
+        assertThat(news(review(1), "v1", answer("unclear"), unnamed))
+                .extracting(FindingNews::about)
+                .containsExactly(List.of());
+        assertThat(news(review(2), "v1", answer("unclear", me), unnamed).stream()
+                        .filter(one -> one.news() == News.FIRST))
+                .extracting(FindingNews::about)
+                .containsExactly(List.of(new About(account, false)));
+
+        workflow = published.publish(
+                workspace,
+                "review-comments",
+                2,
+                CRITERIA.replace("the-practice", scenario.practice().key())
+                        .replace("\"responsible\":{\"scope\":\"SUBJECT\",\"role\":\"author\"},", ""));
+        assertThat(news(review(3), "v1", answer("unclear"), unnamed).stream().filter(one -> one.news() == News.FIRST))
+                .extracting(FindingNews::about)
+                .containsExactly(unnamed);
+        assertThat(people(stored().getLast().id())).isEmpty();
     }
 
     @Test

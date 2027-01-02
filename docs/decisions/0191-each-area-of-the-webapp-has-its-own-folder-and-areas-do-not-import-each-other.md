@@ -52,7 +52,7 @@ The Storybook address of a moved story changes, so an old link to a story no lon
 
 ## Confirmation
 
-`scripts/check-webapp-areas.ts` reads each import and refuses a new one that breaks the rules.
+`scripts/check-web-modules.ts` reads each import and refuses a new one that breaks the rules.
 
 ## Update — 2026-12-26: the area `delivery`
 

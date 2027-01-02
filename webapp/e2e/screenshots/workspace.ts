@@ -151,9 +151,12 @@ function feedback(
 		preparedAt: new Date(Date.parse(daysAgo(evidence[1].daysAgo)) + 12 * 60_000).toISOString(),
 		readAt: null,
 		response: null,
-
-		copy: { state: "POSTED", deadline: null, removable: true },
-		withdrawn: false,
+		comment: {
+			item: evidence[1].item,
+			postedAt: new Date(Date.parse(daysAgo(evidence[1].daysAgo)) + 13 * 60_000).toISOString(),
+			url: `https://github.com/acme/shop/issues/comments/${id}`,
+			removable: true,
+		},
 	};
 }
 
@@ -329,7 +332,6 @@ const thesisTools: Tool[] = [
 		name: "Outline",
 		connected: true,
 		placeKinds: [],
-		activities: [],
 		types: [
 			{
 				statuses: [],
@@ -357,7 +359,6 @@ const orbitTools: Tool[] = [
 		name: "GitHub",
 		connected: true,
 		placeKinds: [],
-		activities: [],
 		types: [
 			{
 				statuses: [],
@@ -376,7 +377,6 @@ const orbitTools: Tool[] = [
 		name: "Slack",
 		connected: true,
 		placeKinds: [],
-		activities: [],
 		types: [
 			{
 				statuses: [],

@@ -1,7 +1,4 @@
-import { ArrowRightIcon } from "lucide-react";
-import type { ReactElement, ReactNode } from "react";
-
-import { Button } from "@/components/ui/button";
+import type { ReactNode } from "react";
 
 import type { CheckResult } from "@/domain/reviews/check-answer";
 import { CheckAnswer } from "./CheckAnswer";
@@ -27,8 +24,6 @@ export interface CheckRecordProps {
 	action?: ReactNode;
 	/** What was said against the Check, and the form while the reader writes (`DisputeRecord`). */
 	dispute?: ReactNode;
-	/** The router link to the opened Check, which has its evidence and how it was answered. */
-	detailLink?: ReactElement;
 	/** The id of the heading, for an action that the question describes. */
 	headingId?: string;
 	/** One step below the heading of the subject that the Check stands under. */
@@ -37,8 +32,7 @@ export interface CheckRecordProps {
 
 /**
  * One Check of a subject (`SubjectChecks`): the question, then the answer and why. A chosen option
- * needs no Finding. The opened Check (`CheckDetail`) has the options, the evidence and how the Check
- * was answered.
+ * needs no Finding.
  */
 export function CheckRecord({
 	question,
@@ -51,7 +45,6 @@ export function CheckRecord({
 	findings,
 	action,
 	dispute,
-	detailLink,
 	headingId,
 	headingLevel = 4,
 }: CheckRecordProps) {
@@ -77,19 +70,6 @@ export function CheckRecord({
 			{explanation !== undefined && <div className="text-sm">{explanation}</div>}
 			{findings}
 			{dispute}
-			{detailLink !== undefined && (
-				<Button
-					variant="ghost"
-					size="sm"
-					className="self-end"
-					// Each link of a list needs a name of its own.
-					aria-label={`Open check: ${question}`}
-					render={detailLink}
-				>
-					Open check
-					<ArrowRightIcon aria-hidden className="rtl:-scale-x-100" />
-				</Button>
-			)}
 		</section>
 	);
 }

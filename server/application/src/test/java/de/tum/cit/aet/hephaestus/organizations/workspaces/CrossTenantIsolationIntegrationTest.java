@@ -42,6 +42,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -142,9 +143,12 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     private TenantData seed(Workspace ws) {
-        String slug = "practice-" + ws.getWorkspaceSlug();
         // A thread has no repository that could refuse the person their own feedback.
-        var work = modelFixtures.work(ws, slug, thread(ws));
+        return seed(ws, "practice-" + ws.getWorkspaceSlug(), thread(ws));
+    }
+
+    private TenantData seed(Workspace ws, String slug, ItemRef item) {
+        var work = modelFixtures.work(ws, slug, item);
         var author = accountId(overlapUser);
         String words = "Feedback in " + ws.getWorkspaceSlug();
         var check = modelFixtures.checkWithProblem(work, author, words, words);
@@ -376,11 +380,18 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         @Test
         @WithMentorUser
         void answersAndFindingsAreScopedToWorkspace() {
-            expectFinding(workspaceA, tenantA);
-            expectFinding(workspaceB, tenantB);
-            expectDetailStatus("/practices/reviews/{key}/answers", tenantB.reviewId())
+            signedIn(overlapUser);
+            expectFinding(workspaceA, reviewedChange(workspaceA));
+            var other = reviewedChange(workspaceB);
+            expectFinding(workspaceB, other);
+            expectDetailStatus("/practices/reviews/{key}/answers", other.reviewId())
                     .isNotFound()
                     .expectBody(Void.class);
+        }
+
+        private TenantData reviewedChange(Workspace workspace) {
+            var change = importWork(workspace, overlapUser, overlapUser).getFirst();
+            return seed(workspace, "change-" + workspace.getWorkspaceSlug(), change);
         }
 
         private void expectFinding(Workspace workspace, TenantData tenant) {
@@ -636,46 +647,6 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
                     .exchange()
                     .expectStatus();
         }
-
-        /** Imports one repository, which {@code reader} and the overlapping person can open, with work of each author. */
-        private void importWork(Workspace workspace, ProviderUser reader, ProviderUser... authors) {
-            var rows = new ToolRows(jdbc);
-            long id = Objects.requireNonNull(workspace.getId());
-            long connection = WorkFixtures.active(id, new ItemKind(ItemKind.GITHUB_REPOSITORY));
-            WorkFixtures.registerServer(id, connection);
-            var repository = StoredWorkFixtures.place(
-                    jdbc,
-                    ensureGitHubProvider(),
-                    SHARED_LOGIN + "/" + workspace.getWorkspaceSlug(),
-                    890_000L + id,
-                    "PRIVATE");
-            rows.connect(
-                    Tool.GITHUB,
-                    id,
-                    connection,
-                    repository.id(),
-                    Stream.of(reader, overlapUser).distinct().toArray(ProviderUser[]::new));
-            for (int number = 1; number <= authors.length; number++) {
-                StoredWorkFixtures.work(
-                                jdbc,
-                                repository,
-                                true,
-                                number,
-                                workspace.getWorkspaceSlug() + " " + number,
-                                null,
-                                authors[number - 1].getId(),
-                                Instant.parse("2026-12-22T09:00:00Z"))
-                        .select(id, connection);
-            }
-        }
-
-        /** An account from an import opens nothing until its person signs in. */
-        private long signedIn(ProviderUser user) {
-            var account = accountRepository.findById(accountId(user)).orElseThrow();
-            if (account.getStatus() == Account.Status.UNCLAIMED) account.claim();
-            return Objects.requireNonNull(
-                    accountRepository.saveAndFlush(account).getId());
-        }
     }
 
     @Nested
@@ -707,6 +678,47 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
                     .isForbidden()
                     .expectBody(Void.class);
         }
+    }
+
+    /** Imports one repository, which {@code reader} and the overlapping person can open, with work of each author. */
+    private List<ItemRef> importWork(Workspace workspace, ProviderUser reader, ProviderUser... authors) {
+        var rows = new ToolRows(jdbc);
+        long id = Objects.requireNonNull(workspace.getId());
+        long connection = WorkFixtures.active(id, new ItemKind(ItemKind.GITHUB_REPOSITORY));
+        WorkFixtures.registerServer(id, connection);
+        var repository = StoredWorkFixtures.place(
+                jdbc,
+                ensureGitHubProvider(),
+                SHARED_LOGIN + "/" + workspace.getWorkspaceSlug(),
+                890_000L + id,
+                "PRIVATE");
+        rows.connect(
+                Tool.GITHUB,
+                id,
+                connection,
+                repository.id(),
+                Stream.of(reader, overlapUser).distinct().toArray(ProviderUser[]::new));
+        var items = new ArrayList<ItemRef>();
+        for (int number = 1; number <= authors.length; number++) {
+            items.add(StoredWorkFixtures.work(
+                            jdbc,
+                            repository,
+                            true,
+                            number,
+                            workspace.getWorkspaceSlug() + " " + number,
+                            null,
+                            authors[number - 1].getId(),
+                            Instant.parse("2026-12-22T09:00:00Z"))
+                    .select(id, connection));
+        }
+        return items;
+    }
+
+    /** An account from an import opens nothing until its person signs in. */
+    private long signedIn(ProviderUser user) {
+        var account = accountRepository.findById(accountId(user)).orElseThrow();
+        if (account.getStatus() == Account.Status.UNCLAIMED) account.claim();
+        return Objects.requireNonNull(accountRepository.saveAndFlush(account).getId());
     }
 
     private StatusAssertions expectDetailStatus(String suffix, Object key) {

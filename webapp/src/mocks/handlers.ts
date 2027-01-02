@@ -17,6 +17,7 @@ import type {
 	PersonalAiReadiness,
 	Profile,
 	ReviewAnswers,
+	ReviewComparison,
 	ReviewCalls,
 	ReviewTrace,
 	WorkspacePasskeyPolicy,
@@ -141,9 +142,9 @@ export const handlers = [
 	http.get("*/workspaces/:workspaceSlug/practices/reviews/:reviewId/answers", () =>
 		HttpResponse.json({ criteria: [], findings: [] } satisfies Wire<ReviewAnswers>),
 	),
-	// Feedback has no copy on the work by default, so the card read answers the uniform 404 and the
-	// page shows no copy.
-	http.get("*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/card", notFound),
+	http.get("*/workspaces/:workspaceSlug/practices/reviews/:reviewId/comparison", () =>
+		HttpResponse.json({ workflows: [] } satisfies Wire<ReviewComparison>),
+	),
 	http.get("*/workspaces/:workspaceSlug/onboarding/me", () =>
 		HttpResponse.json(workspaceOnboarding()),
 	),
@@ -217,8 +218,10 @@ export const handlers = [
 		HttpResponse.json({
 			state: "NONE",
 			counts: [],
+			waitingSecurityEmails: 0,
+			expiredEmails: 0,
 			someNotListed: false,
-			sends: { content: [] },
+			organizations: [],
 		}),
 	),
 

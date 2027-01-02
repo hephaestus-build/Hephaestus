@@ -63,6 +63,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PublishedCriteria;
 import de.tum.cit.aet.hephaestus.testconfig.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
@@ -183,13 +184,8 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
                 .admit(pending, admissions.candidate(pending, CheckOutcome.NOT_MET))
                 .getFirst();
         var other = data.check(on(ItemKind.GITHUB_PULL_REQUEST), CheckOutcome.MET, Instant.now());
-        var reply = UUID.randomUUID();
         String comment = "I disagree with the suggested fix.";
-        assertThat(rows.update("""
-            INSERT INTO feedback_response(id,workspace_id,account_id,finding_id,resolution,comment)
-            SELECT ?,workspace_id,?,id,'DISAGREE',? FROM finding WHERE workspace_id=? AND check_id=?
-            """, reply, base.account().getId(), comment, workspace, check))
-                .isOne();
+        var reply = PracticeModelTestFixtures.response(rows, workspace, check, comment);
         var author = new PersonScope(base.account().getId(), List.of(), List.of());
         var request = new TextErasure.Request(UUID.randomUUID(), workspace, author);
         var originals = new ArrayList<String>();
@@ -198,7 +194,7 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
         assertThat(text.replace(request, value -> value.replace(comment, "[erased]")))
                 .isOne();
         assertThat(rows.queryForObject("""
-            SELECT comment FROM feedback_response WHERE workspace_id=? AND id=? AND resolution='DISAGREE'
+            SELECT comment FROM feedback_response WHERE workspace_id=? AND id=? AND resolution='NOT_APPLICABLE'
             """, String.class, workspace, reply)).isEqualTo("[erased]");
         assertThat(text.replace(request, value -> value.replace("Check the changed branch", "[erased]")))
                 .isPositive();

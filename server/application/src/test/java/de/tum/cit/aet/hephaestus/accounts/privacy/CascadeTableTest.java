@@ -381,7 +381,6 @@ class CascadeTableTest extends BaseUnitTest {
     static final Set<String> NO_DEPENDENT = Set.of(
             "account",
             "account_feature",
-            "account_public_activity_hidden_by_default",
             "activity_automation",
             "artifact",
             "auth_event",

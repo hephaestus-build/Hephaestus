@@ -162,7 +162,6 @@ const outlineTools = [
 		key: "OUTLINE",
 		name: "Outline",
 		connected: true,
-		activities: [],
 		placeKinds: [],
 		types: [
 			{

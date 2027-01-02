@@ -79,11 +79,6 @@ class GitLabPeople {
         return members(view, group(view, id), query);
     }
 
-    public CursorPageDTO<GitLabMemberDTO> projectMembers(long workspaceId, String id, MemberQuery query) {
-        var view = view(workspaceId).repository(PROJECT, id);
-        return members(view, view.one("Project", id, view.of(PROJECT), p -> ToolGroups.storedId(p.key())), query);
-    }
-
     private CursorPageDTO<GitLabMemberDTO> members(View view, Place place, MemberQuery query) {
         return groups.members(
                 view,

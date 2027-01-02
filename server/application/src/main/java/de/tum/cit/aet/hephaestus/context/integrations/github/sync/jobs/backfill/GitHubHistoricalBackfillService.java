@@ -64,7 +64,6 @@ import org.springframework.data.domain.Limit;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Service for backfilling historical GitHub data that predates the initial sync window.
@@ -1118,17 +1117,6 @@ public class GitHubHistoricalBackfillService implements HistoricalBackfill {
                 .withObservedAt(fetchedAt);
     }
 
-    /**
-     * Gets the current backfill progress for a specific sync target.
-     *
-     * @param syncTargetId the sync target ID
-     * @return progress information, or empty if target not found
-     */
-    @Transactional(readOnly = true)
-    public Optional<BackfillProgress> getProgress(Long syncTargetId) {
-        return syncTargetProvider.findSyncTargetById(syncTargetId).map(BackfillProgress::fromSyncTarget);
-    }
-
     /** Reopens provider-confirmed gaps through the existing admin backfill action. */
     public void repairCompletedRepositories(long workspaceId, SyncExecutionHandle handle) {
         for (SyncTarget target : syncTargetProvider.getSyncTargetsForScope(workspaceId, IntegrationKind.GITHUB)) {
@@ -1235,78 +1223,6 @@ public class GitHubHistoricalBackfillService implements HistoricalBackfill {
      */
     private record BackfillBatchResult(
             int itemsSynced, int nestedItemsSynced, boolean hasMore, int minNumber, int maxNumber) {}
-
-    /**
-     * Represents the backfill progress for a repository.
-     *
-     * @param itemsRemaining issues + pull requests still to backfill (0 if not initialized)
-     * @param itemsTotal     issue + pull request high-water-mark total captured at backfill start
-     *                       (0 if not initialized, or if the repository has no issues/PRs)
-     */
-    public record BackfillProgress(
-            String repositoryName,
-            boolean isInitialized,
-            boolean isComplete,
-            @Nullable Instant lastRunAt,
-            @Nullable String issueCursor,
-            @Nullable String prCursor,
-            int itemsRemaining,
-            int itemsTotal) {
-        public static BackfillProgress fromSyncTarget(SyncTarget target) {
-            int issueHighWaterMark =
-                    target.issueBackfillHighWaterMark() != null ? target.issueBackfillHighWaterMark() : 0;
-            int prHighWaterMark =
-                    target.pullRequestBackfillHighWaterMark() != null ? target.pullRequestBackfillHighWaterMark() : 0;
-            return new BackfillProgress(
-                    target.repositoryNameWithOwner(),
-                    target.isBackfillInitialized(),
-                    target.isBackfillComplete(),
-                    target.backfillLastRunAt(),
-                    target.issueSyncCursor(),
-                    target.pullRequestSyncCursor(),
-                    target.getBackfillRemaining(),
-                    issueHighWaterMark + prHighWaterMark);
-        }
-
-        public String summary() {
-            if (isComplete) {
-                return String.format("Backfill complete for %s", repositoryName);
-            }
-            if (!isInitialized) {
-                return String.format("Backfill not started for %s", repositoryName);
-            }
-            return String.format("Backfill in progress for %s (last run: %s)", repositoryName, lastRunAt);
-        }
-
-        /**
-         * 0-100 aggregate percent for this repository — the numerator/denominator behind the
-         * sync-observability {@code SyncResourceState#backfillPercent}. {@code null} when backfill
-         * hasn't started yet (no denominator to divide by).
-         */
-        @Nullable
-        public Integer percentComplete() {
-            return percentComplete(isInitialized, itemsRemaining, itemsTotal);
-        }
-
-        /**
-         * Static so callers with the raw fields in hand but no {@link SyncTarget}/{@link
-         * BackfillProgress} instance can share the same math — e.g. {@code
-         * GitHubConnectionSyncStateProvider} computing a per-resource percent straight from a {@code
-         * ConnectedRepository} entity's mirrored fields, without an extra {@link #getProgress} lookup.
-         */
-        @Nullable
-        public static Integer percentComplete(boolean initialized, int itemsRemaining, int itemsTotal) {
-            if (!initialized) {
-                return null;
-            }
-            if (itemsTotal <= 0) {
-                // High-water-marks captured as 0 (an empty repository) — trivially complete.
-                return 100;
-            }
-            int done = Math.max(0, itemsTotal - itemsRemaining);
-            return (int) Math.round((100.0 * done) / itemsTotal);
-        }
-    }
 
     /**
      * Checks if a repository is currently in cooldown after experiencing errors.

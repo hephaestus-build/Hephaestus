@@ -1,5 +1,6 @@
 import type {
 	AskedCriterion,
+	ConcernedPerson,
 	RecordedCheck,
 	ReviewAnswers,
 	WorkEvidence,
@@ -28,6 +29,25 @@ export interface SubjectGroup {
 	/** The places in the subject itself that the Checks rest on, each once. */
 	own: readonly WorkEvidence[];
 	state: SubjectState;
+}
+
+/** The most that a heading says of the words of its subject. */
+const DISTINCTION_LENGTH = 60;
+
+/** What tells a subject from the next one of its kind: the start of its words, or else its author. */
+export function distinctionOf({ own, asked }: SubjectGroup): string | undefined {
+	const words = own.find(({ quote }) => quote !== undefined)?.quote?.trim();
+	if (words === undefined) {
+		const [person] = asked.flatMap(({ check }) => check.people);
+		return person && `by ${nameOf(person)}`;
+	}
+	return words.length > DISTINCTION_LENGTH
+		? `“${words.slice(0, DISTINCTION_LENGTH).trimEnd()}…”`
+		: `“${words}”`;
+}
+
+export function nameOf({ name, login }: ConcernedPerson): string {
+	return name ?? login ?? "Unknown person";
 }
 
 /** The Checks of a review by what they were asked about, in the order of the record. */

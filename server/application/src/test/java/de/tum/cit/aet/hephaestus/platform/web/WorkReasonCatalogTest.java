@@ -46,9 +46,9 @@ class WorkReasonCatalogTest {
     void shouldKeepRefusalsFailuresAndUnknownEffectsDistinct() {
         assertThat(WorkReason.BOARD_REVIEWS_OFF.conclusion()).isEqualTo(Conclusion.WITHHELD);
         assertThat(WorkReason.PREPARATION_FAILED.conclusion()).isEqualTo(Conclusion.FAILED);
-        assertThat(WorkReason.DELIVERY_UNCONFIRMED.conclusion()).isEqualTo(Conclusion.UNKNOWN);
+        assertThat(WorkReason.WRITE_UNCONFIRMED.conclusion()).isEqualTo(Conclusion.UNKNOWN);
         assertThat(WorkReason.REPLACED.conclusion()).isEqualTo(Conclusion.CANCELLED);
-        assertThat(WorkReason.NOTHING_NEW.conclusion()).isEqualTo(Conclusion.NOTHING_TO_DO);
+        assertThat(WorkReason.ABSENT.conclusion()).isEqualTo(Conclusion.NOTHING_TO_DO);
         assertThat(WorkReason.COMPLETED.conclusion()).isEqualTo(Conclusion.DONE);
     }
 

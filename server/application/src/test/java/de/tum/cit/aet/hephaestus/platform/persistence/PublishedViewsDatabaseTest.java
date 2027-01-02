@@ -161,6 +161,11 @@ class PublishedViewsDatabaseTest {
         execute(first, "UPDATE item SET removed_at=now() WHERE id=978006");
         assertThat(column(workspace, items)).isEmpty();
         assertThat(column(workspace, events)).isEmpty();
+        // Retention keeps the history of an item while something happened to it lately, also after its removal.
+        String times = "SELECT item_id FROM item_event_view WHERE recorded_at > now() - interval '1 day'";
+        assertThat(column(workspace, times)).containsExactly("978006");
+        assertThat(column(otherOrganization, times)).isEmpty();
+        assertReadOnly(first, "item_event_view");
 
         execute(first, """
                 INSERT INTO llm_usage_event(id,workspace_id,job_type,source_type,source_id,model_kind,

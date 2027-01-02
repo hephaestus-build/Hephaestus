@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.jobs.status;
 
 import static de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -15,7 +14,6 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.BackfillSummary;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ConnectionSyncDetails;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResourceCount;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResourceState;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabCalls;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.ConnectedProject;
@@ -66,9 +64,6 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
     @Mock
     private ConnectedProjectRepository connected;
 
-    @Mock
-    private ProjectCountsRepository counts;
-
     private GitLabConnectionSyncStateProvider provider;
     private SyncSchedulerProperties syncProps;
     private WorkspaceConnectionRef ref;
@@ -86,8 +81,7 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
     }
 
     private GitLabConnectionSyncStateProvider provider(SyncSchedulerProperties properties, Clock clock) {
-        return new GitLabConnectionSyncStateProvider(
-                sources, connectionStatus, gitlab, properties, connected, counts, clock);
+        return new GitLabConnectionSyncStateProvider(sources, connectionStatus, gitlab, properties, connected, clock);
     }
 
     @Nested
@@ -302,7 +296,7 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
         }
 
         @Test
-        void shouldMapSyncedRepositoryWithItemCount() {
+        void shouldReportTheSyncAndTheErrorOfAProject() {
             ConnectedProject monitor = monitor(1L, "group/synced-repo");
             monitor.setHistoricalBackfillSyncError("Historical issue backfill aborted");
             when(connected.findAllByWorkspaceIdAndConnectionId(WORKSPACE_ID, CONNECTION_ID))
@@ -316,25 +310,16 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
             repo.setLastSyncAt(syncedAt);
             when(connected.findProjects(WORKSPACE_ID, CONNECTION_ID)).thenReturn(List.of(repo));
 
-            // Headline itemCount is issues + merge requests: 9 + 3 = 12.
-            when(counts.count(new Long[] {500L}))
-                    .thenReturn(List.of(new ProjectCountsRepository.Stored(500L, 9, 3, 0, 0, 0, 0)));
-
             List<SyncResourceState> resources = provider.resources(ref, CONNECTION_ID);
 
             assertThat(resources).hasSize(1);
             SyncResourceState resource = resources.get(0);
-            assertThat(resource.id()).isEqualTo("1");
-            assertThat(resource.externalId()).isEqualTo("group/synced-repo");
-            assertThat(resource.type()).isEqualTo(SyncResourceState.Type.REPOSITORY);
-            assertThat(resource.state()).isEqualTo("SYNCED");
             assertThat(resource.lastSyncedAt()).isEqualTo(syncedAt);
-            assertThat(resource.itemCount()).isEqualTo(12L);
             assertThat(resource.lastError()).isEqualTo("Historical issue backfill aborted");
         }
 
         @Test
-        void shouldMapUnsyncedRepositoryAsPendingWithNullItemCount() {
+        void shouldReportNoSyncForAProjectThatHephaestusNeverRead() {
             ConnectedProject monitor = monitor(2L, "group/new-repo");
             when(connected.findAllByWorkspaceIdAndConnectionId(WORKSPACE_ID, CONNECTION_ID))
                     .thenReturn(List.of(monitor));
@@ -344,67 +329,12 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
             assertThat(resources).hasSize(1);
             SyncResourceState resource = resources.get(0);
-            assertThat(resource.state()).isEqualTo("PENDING");
             assertThat(resource.lastSyncedAt()).isNull();
-            assertThat(resource.itemCount()).isNull();
         }
 
         @Test
-        void shouldDefaultItemCountToZeroWhenRepositoryHasNoIssuesOrMrs() {
-            ConnectedProject monitor = monitor(3L, "group/empty-repo");
-            when(connected.findAllByWorkspaceIdAndConnectionId(WORKSPACE_ID, CONNECTION_ID))
-                    .thenReturn(List.of(monitor));
-
-            Project repo = new Project();
-            repo.setNativeId(3L);
-            ReflectionTestUtils.setField(repo, "id", 501L);
-            repo.setPathWithNamespace("group/empty-repo");
-            repo.setLastSyncAt(Instant.now());
-            when(connected.findProjects(WORKSPACE_ID, CONNECTION_ID)).thenReturn(List.of(repo));
-            // No rows at all for the repository: it is absent from the lookup entirely.
-            when(counts.count(new Long[] {501L})).thenReturn(List.of());
-
-            List<SyncResourceState> resources = provider.resources(ref, CONNECTION_ID);
-
-            assertThat(resources.get(0).itemCount()).isEqualTo(0L);
-        }
-
-        @Test
-        void shouldReportAllSixEntityClassesWithCountsRollingUpToItemCount() {
-            ConnectedProject monitor = monitor(4L, "group/full-repo");
-            when(connected.findAllByWorkspaceIdAndConnectionId(WORKSPACE_ID, CONNECTION_ID))
-                    .thenReturn(List.of(monitor));
-
-            Project repo = new Project();
-            repo.setNativeId(4L);
-            ReflectionTestUtils.setField(repo, "id", 502L);
-            repo.setPathWithNamespace("group/full-repo");
-            repo.setLastSyncAt(Instant.now());
-            when(connected.findProjects(WORKSPACE_ID, CONNECTION_ID)).thenReturn(List.of(repo));
-            when(counts.count(new Long[] {502L}))
-                    .thenReturn(List.of(new ProjectCountsRepository.Stored(502L, 9, 3, 13, 14, 15, 16)));
-
-            List<SyncResourceState> resources = provider.resources(ref, CONNECTION_ID);
-
-            SyncResourceState resource = resources.get(0);
-            assertThat(resource.counts())
-                    .extracting(SyncResourceCount::key, SyncResourceCount::count)
-                    .containsExactly(
-                            tuple("issues", 9L),
-                            tuple("pullRequests", 3L),
-                            tuple("issueComments", 13L),
-                            tuple("reviews", 14L),
-                            tuple("reviewComments", 15L),
-                            tuple("commits", 16L));
-            // Headline is issues + merge requests only; the notes/commit counts must not leak in.
-            assertThat(resource.itemCount()).isEqualTo(12L);
-        }
-
-        @Test
-        void shouldReportThePerClassWatermarksGitlabPersistsAndNoOthers() {
+        void shouldReportTheLatestSyncOfAnyKindOfWork() {
             ConnectedProject monitor = monitor(5L, "group/honest-repo");
-            // GitLabRepositorySync's updateSyncTimestamp calls write these two columns on every completed
-            // phase, keyed by this monitor row — so the provider must read them rather than discard them.
             monitor.setIssuesSyncedAt(Instant.parse("2026-07-10T03:00:00Z"));
             monitor.setMergeRequestsSyncedAt(Instant.parse("2026-07-14T03:00:00Z"));
             when(connected.findAllByWorkspaceIdAndConnectionId(WORKSPACE_ID, CONNECTION_ID))
@@ -417,27 +347,11 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
             Instant repoSyncedAt = Instant.parse("2026-07-15T03:00:00Z");
             repo.setLastSyncAt(repoSyncedAt);
             when(connected.findProjects(WORKSPACE_ID, CONNECTION_ID)).thenReturn(List.of(repo));
-            when(counts.count(new Long[] {503L}))
-                    .thenReturn(List.of(new ProjectCountsRepository.Stored(503L, 9, 3, 13, 14, 15, 16)));
 
             List<SyncResourceState> resources = provider.resources(ref, CONNECTION_ID);
             SyncResourceState resource = resources.get(0);
 
-            // Row level reports the most recent watermark of any kind — here the repository-wide one.
             assertThat(resource.lastSyncedAt()).isEqualTo(repoSyncedAt);
-
-            // Issues and pull requests each carry their OWN persisted watermark, reported per class
-            // rather than collapsed into lastSyncedAt above — that collapse is what would hide
-            // "pull requests are fresh but issues stalled four days ago" behind the newest sibling.
-            assertThat(resource.counts()).hasSize(6);
-            assertThat(resource.counts().get(0).lastSyncedAt()).isEqualTo(Instant.parse("2026-07-10T03:00:00Z"));
-            assertThat(resource.counts().get(1).lastSyncedAt()).isEqualTo(Instant.parse("2026-07-14T03:00:00Z"));
-
-            // The nested classes have no independent sync phase and therefore no watermark column of
-            // their own. They stay null — "not tracked" — rather than borrowing a sibling's timestamp
-            // and asserting a per-class freshness nobody measured.
-            assertThat(resource.counts().subList(2, 6))
-                    .allSatisfy(count -> assertThat(count.lastSyncedAt()).isNull());
         }
 
         private ConnectedProject monitor(long id, String path) {

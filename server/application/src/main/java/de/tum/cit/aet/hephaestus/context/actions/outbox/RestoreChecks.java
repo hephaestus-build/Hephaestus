@@ -53,6 +53,10 @@ public class RestoreChecks {
     /** Longer than any provider read that a check makes. */
     static final Duration LEASE = Duration.ofMinutes(10);
 
+    /** Checks of one organization that one request ends. Each takes a transaction, and the admin waits for the answer. */
+    public static final int STOP_BATCH = 500;
+
+    private final OrganizationJobs organizations;
     private final RestoreCheckStore store;
     private final ObjectMapper mapper;
     private final MeterRegistry meters;
@@ -61,11 +65,22 @@ public class RestoreChecks {
     private final ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
 
     @Autowired
-    public RestoreChecks(RestoreCheckStore store, ObjectMapper mapper, ActionKinds kinds, MeterRegistry meters) {
-        this(store, mapper, List.copyOf(kinds.adapters()), meters);
+    public RestoreChecks(
+            OrganizationJobs organizations,
+            RestoreCheckStore store,
+            ObjectMapper mapper,
+            ActionKinds kinds,
+            MeterRegistry meters) {
+        this(organizations, store, mapper, List.copyOf(kinds.adapters()), meters);
     }
 
-    RestoreChecks(RestoreCheckStore store, ObjectMapper mapper, List<ActionAdapter> adapters, MeterRegistry meters) {
+    RestoreChecks(
+            OrganizationJobs organizations,
+            RestoreCheckStore store,
+            ObjectMapper mapper,
+            List<ActionAdapter> adapters,
+            MeterRegistry meters) {
+        this.organizations = organizations;
         this.store = store;
         this.mapper = mapper;
         this.meters = meters;
@@ -73,8 +88,11 @@ public class RestoreChecks {
         owners = new AdapterOwners(this.adapters);
     }
 
-    /** Checks also run after confirmation for actions that enter the outbox pending. */
-    @OrganizationJob
+    /**
+     * Checks also run after confirmation for actions that enter the outbox pending. The hold covers the installation, so
+     * a pending check of a suspended organization would keep it in place for every other one.
+     */
+    @OrganizationJob(OrganizationJob.Scope.INCLUDING_SUSPENDED)
     @Scheduled(fixedDelayString = "PT1S", initialDelayString = "PT10S")
     public void runDue() {
         for (var id : store.findSuppressible(SLOTS * 4)) {
@@ -119,27 +137,52 @@ public class RestoreChecks {
         }
     }
 
-    /** The pending checks of the barrier raised at {@code heldSince}, which an instance admin stops. */
-    public record StopPlan(Instant heldSince, List<UUID> checks) {}
+    /** The checks of each organization that one stop ends, of the barrier raised at {@code heldSince}. */
+    public record StopPlan(Instant heldSince, Map<Long, List<UUID>> checksByOrganization) {
+        public int checks() {
+            return checksByOrganization.values().stream().mapToInt(List::size).sum();
+        }
+    }
 
-    /** What {@link #stop(StopPlan)} ended, and the actions of that barrier that still wait for their check. */
+    /** What {@link #stop(StopPlan)} ended, and the actions of the whole installation that still wait for their check. */
     public record Stopped(int stopped, long stillPending) {}
 
     /** The checks to stop, or empty when the barrier raised at {@code heldSince} is lifted or was raised again. */
     public Optional<StopPlan> planStop(Instant heldSince) {
         if (!store.holds(heldSince)) return Optional.empty();
-        return Optional.of(new StopPlan(heldSince, store.findPendingChecks(heldSince)));
+        var checks = new HashMap<Long, List<UUID>>();
+        organizations
+                .inEveryOrganization(() ->
+                        Map.entry(OrganizationJobs.requireCurrent().id(), store.findStoppable(heldSince, STOP_BATCH)))
+                .forEach(found -> checks.put(found.getKey(), found.getValue()));
+        return Optional.of(new StopPlan(heldSince, checks));
     }
 
     /**
      * Ends planned checks as unproven and leaves the hold in place. An action under a live attempt lease stays
-     * pending. If the hold changes, the stop ends no further check. A second stop ends nothing.
+     * pending. If the hold changes, the stop ends no further check. A second stop continues where this one ended.
      */
     public Stopped stop(StopPlan plan) {
+        var results = organizations.inEveryOrganization(() -> stopHere(
+                plan.heldSince(),
+                plan.checksByOrganization()
+                        .getOrDefault(OrganizationJobs.requireCurrent().id(), List.of())));
+        var all = new Stopped(
+                results.stream().mapToInt(Stopped::stopped).sum(),
+                results.stream().mapToLong(Stopped::stillPending).sum());
+        (all.stopped() > 0 ? log.atWarn() : log.atInfo())
+                .addKeyValue("event.name", "restore.checks.stopped")
+                .addKeyValue("restore.stopped", all.stopped())
+                .addKeyValue("restore.pending", all.stillPending())
+                .log("Restore checks stopped");
+        return all;
+    }
+
+    private Stopped stopHere(Instant heldSince, List<UUID> checks) {
         int stopped = 0;
-        for (var id : plan.checks()) {
+        for (var id : checks) {
             try {
-                var settled = store.stop(id, plan.heldSince(), owners);
+                var settled = store.stop(id, heldSince, owners);
                 settled.ifPresent(this::recordEnd);
                 if (settled.isPresent()) stopped++;
             } catch (RestoreCheckStore.BarrierChanged changed) {
@@ -149,13 +192,7 @@ public class RestoreChecks {
                 recordFailed(id, "stop", failed);
             }
         }
-        long pending = store.countPending(plan.heldSince());
-        (stopped > 0 ? log.atWarn() : log.atInfo())
-                .addKeyValue("event.name", "restore.checks.stopped")
-                .addKeyValue("restore.stopped", stopped)
-                .addKeyValue("restore.pending", pending)
-                .log("Restore checks stopped");
-        return new Stopped(stopped, pending);
+        return new Stopped(stopped, store.countPending(heldSince));
     }
 
     /** A later restore or a pending check invalidates confirmation. */

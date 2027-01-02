@@ -203,6 +203,7 @@ describe("an admin keeps the list", () => {
 			expect(router.state.location.pathname).toBe(`${MANAGE}/resources/review-in-pairs`),
 		);
 		await byRole("heading", { name: "Review in pairs" });
+		expect(document.activeElement).toBe(screen.getByRole("main"));
 		expect(held.writes).toMatchObject([
 			[
 				"create",

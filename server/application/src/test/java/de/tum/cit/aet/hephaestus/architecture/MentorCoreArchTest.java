@@ -39,11 +39,8 @@ class MentorCoreArchTest extends HephaestusArchitectureTest {
 
     @Test
     void shouldKeepDeliveryCallsOutsideTheMentorCore() {
-        LegacyBoundaryBaseline.assertRuleMatches(
-                "mentor-action-dependencies",
-                noDirectDelivery(DescribedPredicate.describe("mentor classes", MentorCoreArchTest::inMentor)),
-                classes,
-                "Use the delivery boundary for provider writes");
+        noDirectDelivery(DescribedPredicate.describe("mentor classes", MentorCoreArchTest::inMentor))
+                .check(classes);
     }
 
     @Test

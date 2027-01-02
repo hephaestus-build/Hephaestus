@@ -26,7 +26,6 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.ConnectionHolder;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.jdbc.datasource.TransactionAwareDataSourceProxy;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -493,7 +492,7 @@ public final class WorkspaceTestFixtures {
             // An owner statement in a transaction leaves its own connection here, and the map has no order.
             if (resource.getValue() instanceof ConnectionHolder holder
                     && !(resource.getKey() instanceof TransactionAwareDataSourceProxy)
-                    && !(resource.getKey() instanceof DriverManagerDataSource)) {
+                    && !(resource.getKey() instanceof PostgreSQLTestContainer.OwnerDataSource)) {
                 return new JdbcTemplate(new SingleConnectionDataSource(holder.getConnection(), true));
             }
         }

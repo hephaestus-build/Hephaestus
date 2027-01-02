@@ -12,7 +12,7 @@ import type {
 /**
  * Hold sends again from now
  *
- * Needs an instance admin with a recent sign-in. Marks the live sends of every workspace. Sends whose checks were stopped stay stopped.
+ * Needs an instance admin with a recent sign-in. Marks the live sends of every organization. Sends whose checks were stopped stay stopped.
  */
 export const adminHoldRestoreSends = <ThrowOnError extends boolean = false>(
 	options: Options<AdminHoldRestoreSendsData, ThrowOnError>,

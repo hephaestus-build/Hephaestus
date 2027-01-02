@@ -18,8 +18,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
@@ -31,7 +29,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
@@ -56,12 +53,11 @@ public class RestoreBarrierAdminController {
             long stillPending) {}
 
     @GetMapping
-    @Operation(operationId = "adminGetRestoreBarrier", summary = "Get the restore barrier and the sends it marked")
-    public RestoreBarrierDTO get(
-            @RequestParam(required = false) @Nullable String cursor,
-            @RequestParam(defaultValue = "" + RestoreBarrierReport.PAGE) @Min(1) @Max(RestoreBarrierReport.PAGE)
-                    int size) {
-        return report.read(CurrentAccount.requireId(), cursor, size);
+    @Operation(
+            operationId = "adminGetRestoreBarrier",
+            summary = "Get the restore barrier and the number of sends it marked in each organization")
+    public RestoreBarrierDTO get() {
+        return report.read(CurrentAccount.requireId());
     }
 
     public record HoldRestoreSendsRequestDTO(
@@ -84,7 +80,7 @@ public class RestoreBarrierAdminController {
     @Operation(
             operationId = "adminHoldRestoreSends",
             summary = "Hold sends again from now",
-            description = "Needs an instance admin with a recent sign-in. Marks the live sends of every workspace. "
+            description = "Needs an instance admin with a recent sign-in. Marks the live sends of every organization. "
                     + "Sends whose checks were stopped stay stopped.")
     @ApiResponse(
             responseCode = "200",
@@ -162,9 +158,11 @@ public class RestoreBarrierAdminController {
     @Operation(
             operationId = "adminStopRestoreChecks",
             summary = "End the pending restore checks as unproven",
-            description = "Needs an instance admin with a recent sign-in. Each pending check of the named barrier ends"
-                    + " as unproven, and its send is not sent. A new hold leaves stopped sends alone. A check under a live attempt stays"
-                    + " pending and counts in stillPending: wait for the attempt to end, then stop again.")
+            description = "Needs an instance admin with a recent sign-in. Ends pending checks of the named barrier"
+                    + " in every organization as unproven, and their sends are not sent. A new hold leaves stopped"
+                    + " sends alone. A check under a live attempt stays pending. One request ends at most "
+                    + RestoreChecks.STOP_BATCH + " checks of an organization. While stillPending is not zero, stop"
+                    + " again.")
     @ApiResponse(
             responseCode = "200",
             description = "OK",
@@ -186,11 +184,9 @@ public class RestoreBarrierAdminController {
                         HttpStatus.CONFLICT, "The restore barrier changed. Read it again."));
         // The audit event comes first: the stop takes one transaction per check, so the event cannot share one with
         // them, and a stop that the audit trail cannot record ends nothing. A stop with nothing to end changes nothing.
-        if (!plan.checks().isEmpty()
+        if (plan.checks() > 0
                 && !audit.adminAction(new AdminAction.RestoreChecksStopped(
-                        CurrentAccount.requireId(),
-                        plan.heldSince(),
-                        plan.checks().size())))
+                        CurrentAccount.requireId(), plan.heldSince(), plan.checks())))
             throw new ResponseStatusException(
                     HttpStatus.SERVICE_UNAVAILABLE, "The audit trail is unavailable. Try again in a moment.");
         var result = checks.stop(plan);

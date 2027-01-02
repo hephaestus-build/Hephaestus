@@ -1,11 +1,11 @@
 import { MessageSquareQuoteIcon, UserRoundIcon } from "lucide-react";
 
-import type { ReviewFeedback } from "@/api/types.gen";
+import type { OwnFeedbackRef } from "@/api/types.gen";
 import { ConversationIcon } from "@/components/icons/concept-icons";
 
 import type { StatusDefs } from "@/components/patterns/status/status-def";
 
-export type FeedbackDestination = ReviewFeedback["destination"];
+type FeedbackDestination = OwnFeedbackRef["destination"];
 
 export const FEEDBACK_DESTINATION_DEFS = {
 	ON_WORK: {
@@ -28,9 +28,3 @@ export const FEEDBACK_DESTINATION_DEFS = {
 		description: "Shown only on the developer’s own Profile, which is also what delivers it.",
 	},
 } satisfies StatusDefs<FeedbackDestination>;
-
-/** The destinations that Practice reviews list. */
-export const REVIEW_FEEDBACK_DESTINATION_DEFS = {
-	ON_WORK: FEEDBACK_DESTINATION_DEFS.ON_WORK,
-	PRACTICE_PAGE: FEEDBACK_DESTINATION_DEFS.PRACTICE_PAGE,
-};

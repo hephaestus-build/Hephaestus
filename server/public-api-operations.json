@@ -588,10 +588,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/sync/resources",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/check",
 		"access": "internal"
 	},
@@ -763,10 +759,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/plans/programs/{programId}",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/model-assignments",
 		"access": "internal"
 	},
@@ -807,10 +799,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/people/me",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/people/{personKey}",
 		"access": "internal"
 	},
@@ -823,10 +811,6 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/practices/feedback/practice-page",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/card",
 		"access": "internal"
 	},
 	{
@@ -981,10 +965,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/feedback/reasons",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/feedback/{feedbackId}",
 		"access": "internal"
 	},
@@ -1065,30 +1045,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/work/github/insights",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/work/github/issues",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/work/github/issues/{itemId}",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/work/github/pull-requests",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/work/github/pull-requests/{itemId}",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/work/github/repositories/{id}/access",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/work/gitlab/groups",
 		"access": "internal"
 	},
@@ -1098,30 +1054,6 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/work/gitlab/projects",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/work/gitlab/insights",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/work/gitlab/issues",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/work/gitlab/issues/{itemId}",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/work/gitlab/merge-requests",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/work/gitlab/merge-requests/{itemId}",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/work/gitlab/projects/{id}/members",
 		"access": "internal"
 	},
 	{
@@ -1551,11 +1483,17 @@
 	},
 	{
 		"operation": "PUT /workspaces/{workspaceSlug}/failed-events/{id}/closure",
-		"access": "internal"
+		"access": "public",
+		"callers": [
+			"operator"
+		]
 	},
 	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/failed-events/{id}/closure",
-		"access": "internal"
+		"access": "public",
+		"callers": [
+			"operator"
+		]
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/learning/catalog/{key}",
@@ -1859,10 +1797,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "PUT /workspaces/{workspaceSlug}/plans/goals/{id}",
-		"access": "internal"
-	},
-	{
 		"operation": "PUT /workspaces/{workspaceSlug}/slack/me/direct-messages",
 		"access": "internal"
 	},
@@ -1887,10 +1821,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "POST /workspaces/{workspaceSlug}/host/previews",
-		"access": "internal"
-	},
-	{
 		"operation": "POST /workspaces/{workspaceSlug}/host/submissions",
 		"access": "internal"
 	},
@@ -1903,15 +1833,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/connections/setups/{setupId}",
-		"access": "internal"
-	},
-	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/connections/{connectionId}/collections/{nativeId}",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/connections/setups",
 		"access": "internal"
 	},
 	{
@@ -1936,10 +1858,6 @@
 	},
 	{
 		"operation": "PATCH /workspaces/{workspaceSlug}/connections/{connectionId}/members",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /workspaces/{workspaceSlug}/connections/setups/{setupId}/continue",
 		"access": "internal"
 	},
 	{
@@ -2055,15 +1973,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/work/slack/channels/{channelId}/members",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/work/slack/insights",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/work/slack/memberships",
 		"access": "internal"
 	},
 	{
@@ -2080,22 +1990,6 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/work/overview",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/work/outline/collections/{id}/members",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/work/outline/groups",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/work/outline/groups/{id}/members",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/work/outline/memberships",
 		"access": "internal"
 	},
 	{

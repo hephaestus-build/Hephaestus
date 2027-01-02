@@ -13,6 +13,7 @@ import {
 	ItemTitle,
 } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import type { WorkspaceSetupRow } from "@/domain/workspaces/workspace-setup-row";
 import { WORKSPACE_SETUP_STATUS_DEFS } from "@/domain/workspaces/workspace-setup-status-defs";
 import type { PanelState } from "@/lib/panel-state";
@@ -135,8 +136,8 @@ function SetupRow({ row, workspaceSlug }: { row: WorkspaceSetupRow; workspaceSlu
 				<ItemDescription>{row.summary}</ItemDescription>
 				{row.id === "firstReview" && row.status === "to-do" && (
 					<ItemDescription>
-						Only an admin can start a review of recent work. Members see results on their Practices
-						pages. Hephaestus withholds feedback on merged work.
+						Only an admin can start a review of recent work. Members see results about their own
+						work in {PAGE_LABELS["my-reviews"]}. Hephaestus withholds feedback on merged work.
 					</ItemDescription>
 				)}
 			</ItemContent>

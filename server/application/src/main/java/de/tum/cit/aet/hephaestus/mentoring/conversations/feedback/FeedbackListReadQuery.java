@@ -5,15 +5,12 @@ import de.tum.cit.aet.hephaestus.context.queries.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.learning.LearningEntries;
 import de.tum.cit.aet.hephaestus.learning.LearningType;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackQueryRepository.Message;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackCopyCountsDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackDestinationCountDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.ReviewFeedbackDTO;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.checks.QuoteAccess;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPersonDTO;
 import java.util.Comparator;
@@ -39,7 +36,6 @@ import tools.jackson.databind.node.ObjectNode;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class FeedbackListReadQuery {
-    private static final int PREVIEW_LENGTH = 240;
     private final OwnerScope owners;
     private final FeedbackQueryRepository queries;
     private final FeedbackBasisRead basis;
@@ -52,7 +48,7 @@ public class FeedbackListReadQuery {
         return queries.countMatching(workspaceId, parameter(workspaceId, filter));
     }
 
-    /** Every message is on the work, so only the tool of the work tells the counts apart. */
+    /** Each message is on the work, so the tool of the work is its destination. */
     public List<FeedbackDestinationCountDTO> destinations(long workspaceId, FeedbackQueryFilter filter) {
         owners.keepWorkspaceJob(workspaceId);
         var counts = new TreeMap<@Nullable String, Integer>(Comparator.nullsLast(Comparator.naturalOrder()));
@@ -60,8 +56,7 @@ public class FeedbackListReadQuery {
             counts.merge(new ItemKind(row.kind()).sourceTool(), row.count(), Integer::sum);
         }
         return counts.entrySet().stream()
-                .map(entry ->
-                        new FeedbackDestinationCountDTO(FeedbackDestination.ON_WORK, entry.getKey(), entry.getValue()))
+                .map(entry -> new FeedbackDestinationCountDTO(entry.getKey(), entry.getValue()))
                 .toList();
     }
 
@@ -90,9 +85,8 @@ public class FeedbackListReadQuery {
                 request,
                 () -> queries.countMatching(workspaceId, filterJson));
         if (page.isEmpty()) return new PageImpl<>(List.of(), page.getPageable(), page.getTotalElements());
-        // The list shows receipts. Only opening a comment asks its provider for the current text.
         var refs = references(workspaceId, page.getContent());
-        return page.map(row -> refs.summary(row, null));
+        return page.map(row -> refs.summary(row));
     }
 
     record Detail(ReviewFeedbackDTO summary, FeedbackBasisRead.Snapshot snapshot) {}
@@ -106,7 +100,7 @@ public class FeedbackListReadQuery {
         var rows = List.of(message(ws, id));
         var snapshot = basis.readAll(ws, rows, access).get(id);
         if (snapshot == null) throw new EntityNotFoundException("Feedback", id.toString());
-        return new Detail(references(ws, rows).summary(snapshot.message(), snapshot.body()), snapshot);
+        return new Detail(references(ws, rows).summary(snapshot.message()), snapshot);
     }
 
     private References references(long ws, List<Message> rows) {
@@ -123,23 +117,13 @@ public class FeedbackListReadQuery {
     }
 
     private record References(Map<Long, ItemRefDTO> items, Map<Long, ReviewPersonDTO> persons) {
-        ReviewFeedbackDTO summary(Message row, @Nullable String body) {
+        ReviewFeedbackDTO summary(Message row) {
             return new ReviewFeedbackDTO(
                     row.id(),
                     row.reviewId(),
                     items.get(row.itemId()),
                     row.person() == null ? null : persons.get(row.person()),
-                    FeedbackDestination.ON_WORK,
-                    FeedbackState.DELIVERED,
-                    null,
-                    null,
                     row.deliveredAt(),
-                    row.deliveredAt(),
-                    body == null ? null : body.substring(0, Math.min(body.length(), PREVIEW_LENGTH)),
-                    body != null && body.length() > PREVIEW_LENGTH,
-                    body == null && !row.withdrawn(),
-                    1,
-                    new FeedbackCopyCountsDTO(0, 0, row.withdrawn() ? 0 : 1, 0, 0, row.withdrawn() ? 1 : 0),
                     row.withdrawn());
         }
     }

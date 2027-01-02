@@ -1,8 +1,7 @@
 /**
  * The workspace the backup-restore and point-in-time-recovery drills seed before taking a backup, and what
  * they read back after restoring a clone. It has an enabled Hephaestus binding, so the restore-clone lockdown has
- * one to turn off. The Statistics page is open and the account chose to show, so `restore-close-public-pages.sql` has
- * both to close.
+ * one to turn off. The Statistics page is open, so `restore-close-public-pages.sql` has a page to close.
  */
 export const seedRestoreProbe = `
 INSERT INTO connection_public_address (id, public_address, provider_changes_held)
@@ -14,11 +13,11 @@ WITH probe AS (
     INSERT INTO organization(host, name) VALUES ('restore-probe.example.org', 'Restore probe') RETURNING id
 )
 SELECT set_config('hephaestus.organization_id', id::text, true) FROM probe;
-INSERT INTO public_usage_policy (public_usage_allowed) VALUES (TRUE);
+INSERT INTO public_usage_policy (id, public_usage_allowed) VALUES (1, TRUE);
 INSERT INTO workspace(account_login, account_type, display_name, slug, status)
 VALUES ('restore-probe', 'USER', 'Restore probe', 'restore-probe', 'ACTIVE');
 
-INSERT INTO account(display_name, public_activity_visible) VALUES ('Restore probe', TRUE);
+INSERT INTO account(display_name) VALUES ('Restore probe');
 INSERT INTO membership(workspace_id, account_id)
 SELECT workspace.id, account.id FROM workspace, account
 WHERE workspace.slug = 'restore-probe' AND account.display_name = 'Restore probe';
@@ -54,8 +53,5 @@ export const restoreHolds = `SELECT ${recoveryHeld} AND provider_changes_held
     AND public_address = 'https://source.example.org'
     FROM connection_public_address WHERE id = 1`;
 
-/** Whether the Statistics page is closed, and the stored choice of the probe's person is to hide. */
-export const publicPagesClosed = `SELECT NOT EXISTS (
-    SELECT FROM organization o LEFT JOIN public_usage_policy p ON p.organization_id = o.id
-    WHERE p.public_usage_allowed IS DISTINCT FROM FALSE
-) AND NOT EXISTS (SELECT 1 FROM account WHERE public_activity_visible)`;
+/** Whether the Statistics page is closed. */
+export const publicPagesClosed = `SELECT EXISTS (SELECT FROM public_usage_policy WHERE NOT public_usage_allowed)`;

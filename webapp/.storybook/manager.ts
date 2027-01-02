@@ -4,7 +4,7 @@ import { create } from "storybook/theming";
 import { startCase, storyName } from "./component-name";
 
 // oxlint-disable-next-line import/no-relative-parent-imports -- Storybook loads this configuration outside the app resolver.
-import { groupLabels, productAreas, rootLabels } from "../src/stories/story-groups";
+import { groupLabels, productModules, rootLabels } from "../src/stories/story-groups";
 
 function label({ name, type, id }: { name: string; type: string; id: string }) {
 	if (id === "foundations-start--docs") {
@@ -22,7 +22,7 @@ function label({ name, type, id }: { name: string; type: string; id: string }) {
 	if (type === "group") {
 		return (
 			groupLabels[name] ??
-			productAreas.find((area) => area.id === name)?.name ??
+			productModules.find((module) => module.id === name)?.name ??
 			(name.includes(" ") ? name : startCase(name))
 		);
 	}

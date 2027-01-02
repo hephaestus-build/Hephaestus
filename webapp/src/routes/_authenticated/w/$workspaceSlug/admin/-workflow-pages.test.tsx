@@ -7,7 +7,7 @@ import type { FeedbackDelivery, RunEvent, RunSummary } from "@/api/types.gen";
 import { problemType } from "@/lib/problem-detail";
 import closed from "@/mocks/fixtures/closed-issue-workflow.json";
 import graph from "@/mocks/fixtures/default-workflow.json";
-import { reviewDetail, ZERO_FEEDBACK } from "@/mocks/fixtures/review-records";
+import { reviewDetail } from "@/mocks/fixtures/review-records";
 import { server } from "@/mocks/server";
 import { FakeEventSource } from "@/test/fake-event-source";
 import { loadRouteCode, renderRouteAtWithRouter, ROUTE_RENDER_WAIT } from "@/test/router-harness";
@@ -1399,7 +1399,7 @@ it("opens a trial result with the reads of its check and the stored answer", asy
 				origin: "TRIAL",
 				practices: [],
 				checks: null,
-				feedback: ZERO_FEEDBACK,
+				feedback: { delivered: 0 },
 				feedbackAfterReview: null,
 				runs: [{ ...summary, kind: "test", position: 6 }],
 				outcomes: [

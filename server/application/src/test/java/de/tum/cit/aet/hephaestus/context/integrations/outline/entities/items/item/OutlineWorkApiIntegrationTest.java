@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -52,11 +51,6 @@ class OutlineWorkApiIntegrationTest extends ToolWorkContract {
     @Override
     protected Noun noun() {
         return new Noun("/work/outline/collections", "collection", "collectionId");
-    }
-
-    @Override
-    protected Set<String> missing() {
-        return Set.of();
     }
 
     @Override

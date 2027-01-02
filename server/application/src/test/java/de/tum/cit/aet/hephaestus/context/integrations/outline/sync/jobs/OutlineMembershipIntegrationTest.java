@@ -57,8 +57,8 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Why people can open a collection: what is stored, and who is told. The list explains access. Who may read a
- * document is decided elsewhere, and no test here opens one through the list.
+ * Why people can open a collection: what is stored. Who may read a document is decided elsewhere, and no test here opens
+ * one.
  */
 @WithOutline
 class OutlineMembershipIntegrationTest extends AbstractWorkspaceIntegrationTest {
@@ -154,7 +154,7 @@ class OutlineMembershipIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     @Test
-    void shouldStoreOnlyPeopleWhoLinkedOutlineAndShowThemToSomebodyWhoCanOpenTheCollection() {
+    void shouldStoreOnlyPeopleWhoLinkedOutline() {
         link(stranger, "unlinked-one", "https://docs.example.com");
         assertThat(store(everybody())).isTrue();
 
@@ -166,57 +166,6 @@ class OutlineMembershipIntegrationTest extends AbstractWorkspaceIntegrationTest 
                         workspace.getId(),
                         collection.getId())))
                 .containsExactly("read");
-
-        String members = read("/work/outline/collections/" + collection.getId() + "/members", as(reader));
-        assertThat(keys(members, "$.content[*].person.key"))
-                .containsExactlyInAnyOrder(memberKey(reader), memberKey(peer));
-        assertThat(keys(members, peerPath() + ".accessSources[*].groupId")).containsExactly(WRITERS);
-        assertThat(keys(members, peerPath() + ".accessSources[*].permission.name"))
-                .containsExactly("View only");
-        assertThat(keys(members, peerPath() + ".person.accounts[?(@.reference.origin.provider=='OUTLINE')].key"))
-                .as("the link and the entry of the collection are one account")
-                .containsExactly("outline.account.identity:" + peerLink.getId());
-        assertThat(members).doesNotContain("total");
-        assertThat(keys(read("/work/outline/groups", as(reader)), "$[*].id")).containsExactly(WRITERS);
-        assertThat(keys(read("/work/outline/groups/" + WRITERS + "/members", as(reader)), "$.content[*].person.key"))
-                .containsExactlyInAnyOrder(memberKey(reader), memberKey(peer));
-        String own = read("/work/outline/memberships?person=me", as(reader));
-        assertThat(keys(own, "$[*].collections[*].id"))
-                .containsExactly(
-                        collection.getId().toString(), collection.getId().toString());
-        assertThat(keys(own, "$[*].collections[*].permission.code")).containsExactlyInAnyOrder("read_write", "read");
-        assertThat(keys(own, "$[*].groupIds[*]")).containsExactly(WRITERS);
-    }
-
-    /** Also not an admin: the workspace owner cannot open the collection in Outline. */
-    @Test
-    void shouldNotMentionACollectionOrItsGroupsToSomebodyWhoCannotOpenIt() {
-        store(everybody());
-
-        for (Consumer<HttpHeaders> who : List.of(as(stranger), owner())) {
-            refused("/work/outline/collections/" + collection.getId() + "/members", who, 404);
-            refused("/work/outline/groups/" + WRITERS + "/members", who, 404);
-            assertThat(keys(read("/work/outline/groups", who), "$[*].id")).isEmpty();
-            String peers = read("/work/outline/memberships?person=" + memberKey(peer), who);
-            assertThat(JsonPath.<List<?>>read(peers, "$[*].collections[*]")).isEmpty();
-            assertThat(keys(peers, "$[*].groupIds[*]")).isEmpty();
-        }
-    }
-
-    @Test
-    void shouldSayThatTheMembersAreNotVisibleWithoutAListAndWithAnOldOne() {
-        String members = "/work/outline/collections/" + collection.getId() + "/members";
-        refused(members, as(reader), 403);
-
-        store(everybody());
-        read(members, as(reader));
-
-        inWorkspace(() -> jdbc.update(
-                "UPDATE outline.collection SET memberships_synced_at = now() - interval '8 days' WHERE workspace_id=? AND id=?",
-                workspace.getId(),
-                collection.getId()));
-        refused(members, as(reader), 403);
-        assertThat(keys(read("/work/outline/groups", as(reader)), "$[*].id")).isEmpty();
     }
 
     @Test
@@ -232,20 +181,10 @@ class OutlineMembershipIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .expectStatus()
                 .isNoContent();
 
-        assertThat(keys(read("/people/me", as(peer)), "$.accounts[?(@.reference.origin.provider=='OUTLINE')].key"))
+        assertThat(keys(
+                        read("/people/" + memberKey(peer), as(peer)),
+                        "$.accounts[?(@.reference.origin.provider=='OUTLINE')].key"))
                 .containsExactly("outline.account.identity:" + peerLink.getId());
-    }
-
-    @Test
-    void shouldShowNoCollectionAndNoGroupAfterTheConnectionEnds() {
-        store(everybody());
-
-        jdbc.update("UPDATE connection SET state = 'DISCONNECTED' WHERE id = ?", connection.getId());
-
-        refused("/work/outline/collections/" + collection.getId() + "/members", as(reader), 404);
-        refused("/work/outline/groups/" + WRITERS + "/members", as(reader), 404);
-        assertThat(keys(read("/work/outline/groups", as(reader)), "$[*].id")).isEmpty();
-        assertThat(read("/work/outline/memberships?person=me", as(reader))).doesNotContain(WRITERS);
     }
 
     @Test
@@ -336,10 +275,6 @@ class OutlineMembershipIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(documentUsers()).containsExactly(readerSubject);
         assertThat(subjects()).containsExactly(readerSubject, readerSubject);
         assertThat(groups()).containsExactly(WRITERS);
-        assertThat(keys(
-                        read("/work/outline/collections/" + collection.getId() + "/members", as(reader)),
-                        "$.content[*].person.key"))
-                .containsExactly(memberKey(reader));
     }
 
     @Test
@@ -448,7 +383,6 @@ class OutlineMembershipIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(workspaceMembershipRepository.findByWorkspace_IdAndId_AccountId(
                         workspace.getId(), accountId(visitor)))
                 .isEmpty();
-        refused("/work/outline/groups", as(visitor), 404);
     }
 
     @Test
@@ -507,10 +441,6 @@ class OutlineMembershipIntegrationTest extends AbstractWorkspaceIntegrationTest 
         return identities.saveAndFlush(link);
     }
 
-    private String peerPath() {
-        return "$.content[?(@.person.key=='" + memberKey(peer) + "')]";
-    }
-
     private String memberKey(ProviderUser user) {
         return "member." + accountId(user);
     }
@@ -540,16 +470,5 @@ class OutlineMembershipIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .expectBody(String.class)
                 .returnResult()
                 .getResponseBody());
-    }
-
-    private void refused(String path, Consumer<HttpHeaders> who, int status) {
-        webTestClient
-                .get()
-                .uri("/workspaces/" + workspace.getWorkspaceSlug() + path)
-                .headers(who)
-                .exchange()
-                .expectStatus()
-                .isEqualTo(status)
-                .expectBody(Void.class);
     }
 }

@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.signin.ratelimit.AuthRateLimitFilter;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.testconfig.AnswerRows;
 import de.tum.cit.aet.hephaestus.testconfig.BoardAnswerRows;
 import de.tum.cit.aet.hephaestus.testconfig.CriterionRows;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
@@ -135,7 +136,6 @@ final class PersonErasureAllStoresFixture {
         row("passkey_challenge", "account_id", account, "purpose", "REGISTER", "options_json", CANARY);
         row("passkey_recovery_code", "hash", "a".repeat(64), "account_id", account);
         row("account_feature", "account_id", account, "flag", CANARY);
-        row("account_public_activity_hidden_by_default", "account_id", account);
         row(
                 "consent_decision",
                 "id",
@@ -536,15 +536,27 @@ final class PersonErasureAllStoresFixture {
                 later,
                 "removal_reason",
                 CANARY);
-        UUID finding = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM finding WHERE check_id=? AND workspace_id=?", UUID.class, person.result(), workspace));
+        UUID finding = UUID.randomUUID();
+        // The database asks for the evidence of a Finding at the end of the transaction.
+        new TransactionTemplate(new DataSourceTransactionManager(Objects.requireNonNull(owner.getDataSource())))
+                .executeWithoutResult(_ -> AnswerRows.store(
+                        JdbcClient.create(owner),
+                        workspace,
+                        person.review(),
+                        item,
+                        "v1",
+                        new AnswerRows.Said(UUID.randomUUID(), UUID.randomUUID(), finding, List.of()),
+                        "comment",
+                        "1",
+                        "The work does not say why.",
+                        now.toInstant()));
         row(
                 "feedback_response",
                 "workspace_id",
                 workspace,
                 "account_id",
                 account,
-                "finding_id",
+                "finding_version_id",
                 finding,
                 "comment",
                 CANARY);

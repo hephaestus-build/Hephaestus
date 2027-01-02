@@ -9,10 +9,6 @@ erDiagram
 
     direction LR
 
-    AccountPublicActivityHiddenByDefault {
-        BIGINT account_id PK,FK
-    }
-
     ArtifactTrace {
         BIGINT workspace_id PK,FK
         UUID owner_id PK
@@ -692,7 +688,6 @@ erDiagram
 
     %% Relationships
     %% One-to-One relationships
-    Account ||--|| AccountPublicActivityHiddenByDefault : has
     LearningEntryVersion ||--|| LearningEntry : catalog_version_id
     LearningEntryVersion ||--|| LearningEntry : current_version_id
     Workspace ||--|| LearningSetting : has

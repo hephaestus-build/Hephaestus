@@ -470,7 +470,7 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
                         fence,
                         mock(),
                         Clock.systemUTC(),
-                        new Retention(24, 90))
+                        new Retention(24))
                 .expire(active);
     }
 

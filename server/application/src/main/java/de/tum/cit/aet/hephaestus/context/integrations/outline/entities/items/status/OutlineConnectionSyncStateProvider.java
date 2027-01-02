@@ -6,19 +6,14 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ConnectionSyncDetails;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ConnectionSyncStateProvider;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResourceCount;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResourceState;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.Outline;
-import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineCollectionRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.context.sync.CronSchedules;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -33,7 +28,6 @@ public class OutlineConnectionSyncStateProvider implements ConnectionSyncStatePr
     private final Outline sources;
     private final ConnectionStatus hooks;
     private final OutlineCollectionRepository collectionRepository;
-    private final OutlineDocumentRepository documentRepository;
     private final String syncCron;
     private final Clock clock;
 
@@ -41,14 +35,12 @@ public class OutlineConnectionSyncStateProvider implements ConnectionSyncStatePr
             Outline sources,
             ConnectionStatus hooks,
             OutlineCollectionRepository collectionRepository,
-            OutlineDocumentRepository documentRepository,
             Clock clock,
             @Value("${hephaestus.integration.outline.sync.cron:0 0 */6 * * *}") String syncCron) {
         this.sources = sources;
         this.hooks = hooks;
 
         this.collectionRepository = collectionRepository;
-        this.documentRepository = documentRepository;
         this.syncCron = syncCron;
         this.clock = clock;
     }
@@ -77,42 +69,11 @@ public class OutlineConnectionSyncStateProvider implements ConnectionSyncStatePr
 
     @Override
     public List<SyncResourceState> resources(WorkspaceConnectionRef ref, long connectionId) {
-        long workspaceId = ref.workspaceId();
-        Map<String, Long> itemCountByCollectionId =
-                documentRepository.countLiveByCollection(workspaceId, connectionId).stream()
-                        .collect(Collectors.toMap(row -> (String) row[0], row -> (Long) row[1]));
-
-        return collectionRepository.findByWorkspaceIdAndConnectionId(workspaceId, connectionId).stream()
-                .map(collection -> toResourceState(collection, itemCountByCollectionId))
+        return collectionRepository.findByWorkspaceIdAndConnectionId(ref.workspaceId(), connectionId).stream()
+                .map(collection -> new SyncResourceState(
+                        collection.isEnabled() ? SyncResourceState.State.ACTIVE : SyncResourceState.State.INACTIVE,
+                        collection.getDocumentsSyncedAt(),
+                        collection.getLastSyncError()))
                 .toList();
-    }
-
-    private SyncResourceState toResourceState(OutlineCollection collection, Map<String, Long> itemCountByCollectionId) {
-        long itemCount = itemCountByCollectionId.getOrDefault(collection.getCollectionId(), 0L);
-        String name = collection.getName() != null && !collection.getName().isBlank()
-                ? collection.getName()
-                : collection.getCollectionId();
-        return new SyncResourceState(
-                Long.toString(collection.getId()),
-                collection.getCollectionId(),
-                name,
-                SyncResourceState.Type.COLLECTION,
-                resourceState(collection),
-                collection.getDocumentsSyncedAt(),
-                itemCount,
-                // One count class per collection; its watermark is the documents' own last-synced time.
-                List.of(new SyncResourceCount(
-                        SyncResourceCount.KEY_DOCUMENTS, "Documents", itemCount, collection.getDocumentsSyncedAt())),
-                collection.getDocumentsUpstream() == null
-                        ? null
-                        : collection.getDocumentsUpstream().longValue(),
-                collection.getLastSyncError(),
-                null,
-                null);
-    }
-
-    /** A mirror state other than {@code ENABLED} takes priority: the sync status of such a collection says nothing. */
-    private static String resourceState(OutlineCollection collection) {
-        return (collection.isEnabled() ? collection.getSyncStatus() : collection.getState()).name();
     }
 }

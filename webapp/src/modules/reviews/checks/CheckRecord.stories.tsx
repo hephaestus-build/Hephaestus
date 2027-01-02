@@ -1,4 +1,3 @@
-import { Link } from "@tanstack/react-router";
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
@@ -71,22 +70,6 @@ export const RubricLevel = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Partly clear")).toBeVisible();
-	},
-});
-
-/** The closed form leads to the opened Check, which has the evidence and how the Check was answered. */
-export const WithALinkToTheOpenedCheck = meta.story({
-	args: {
-		question: RUBRIC.question,
-		result: answered("rubric", RUBRIC.options[2]),
-		explanation: "The comment names neither the part that is wrong nor another way.",
-		detailLink: <Link to="/" />,
-	},
-	play: async ({ canvas }) => {
-		// In a list each link names its own question.
-		await expect(
-			canvas.getByRole("link", { name: `Open check: ${RUBRIC.question}` }),
-		).toBeVisible();
 	},
 });
 

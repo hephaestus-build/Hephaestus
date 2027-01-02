@@ -294,7 +294,7 @@ describe("Your activity", () => {
 		// The charts stand behind the cards of the tools.
 		await showAllCharts(user);
 		const activity = await screen.findByRole("table", { name: "Activity" });
-		within(activity).getByText("Threads with new messages");
+		within(activity).getByText("Threads with messages");
 		within(activity).getByText("17");
 		expect(readsOf("/work/overview").map(({ search }) => search)).toStrictEqual([
 			"?tool=slack&person=me&from=2026-09-01&to=2026-10-01&size=1",
@@ -997,20 +997,6 @@ const answerCounts = (request: Request, answer: Wire<WorkCounts>) =>
 			)
 		: HttpResponse.json(answer);
 
-/** What a tool calls one activity in a count. */
-const word = (
-	measure: string,
-	kind: string,
-	one: string,
-	many = `${one}s`,
-): Wire<Tool>["activities"][number] => ({
-	code: measure,
-	measure,
-	itemKinds: [kind],
-	did: "did",
-	counted: { one, many },
-});
-
 type OverviewCount = Wire<WorkOverview>["tools"][number]["counts"][number];
 
 /** One count of a period, as the overview of the server gives it. */
@@ -1058,10 +1044,6 @@ function serveOverview(
 const GITHUB_TOOL = {
 	key: "GITHUB",
 	name: "GitHub",
-	activities: [
-		word("PULL_REQUEST_OPENED", "github.pull_request", "opened pull request"),
-		word("PULL_REQUEST_MERGED", "github.pull_request", "merged pull request"),
-	],
 	placeKinds: [],
 	types: [
 		{
@@ -1136,9 +1118,6 @@ const SLACK_TOOL = {
 	...GITHUB_TOOL,
 	key: "SLACK",
 	name: "Slack",
-	activities: [
-		word("MESSAGE", "slack.thread", "thread with a new message", "threads with new messages"),
-	],
 	types: GITHUB_TOOL.types.slice(0, 1).map((type) => ({
 		...type,
 		kind: "slack.thread",
@@ -1152,7 +1131,6 @@ const OUTLINE_TOOL = {
 	...SLACK_TOOL,
 	key: "OUTLINE",
 	name: "Outline",
-	activities: [word("REVISED", "outline.document", "revised document")],
 	types: SLACK_TOOL.types.map((type) => ({
 		...type,
 		kind: "outline.document",
@@ -1165,7 +1143,6 @@ const GITLAB_TOOL = {
 	...GITHUB_TOOL,
 	key: "GITLAB",
 	name: "GitLab",
-	activities: [word("PULL_REQUEST_OPENED", "gitlab.merge_request", "opened merge request")],
 	types: GITHUB_TOOL.types.slice(0, 1).map((type) => ({
 		...type,
 		kind: "gitlab.merge_request",

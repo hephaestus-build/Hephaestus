@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { isAvailableReference, isVisibleReference } from "@/domain/navigation/reference-visibility";
 
 import type { ReviewDetail, ReviewCheckCounts, ReviewUsage, RunSummary } from "@/api/types.gen";
@@ -57,9 +57,7 @@ import {
 	SheetSection,
 	SheetStatusLine,
 	SheetTechnical,
-	type TechnicalFact,
 } from "@/modules/reviews/history/shared/RecordSheet";
-import { ReviewActor } from "@/modules/reviews/history/shared/ReviewActor";
 import {
 	REQUEST_BLOCKED,
 	RequestReviewAction,
@@ -68,6 +66,7 @@ import { ReviewActions, type ReviewActionsProps } from "@/modules/reviews/review
 import { ReviewStatusMark } from "@/modules/reviews/review/shared/ReviewStatusMark";
 
 import { ReviewLevelHeader } from "@/modules/reviews/history/shared/ReviewLevelHeader";
+import { ReviewActor } from "./ReviewActor";
 
 export interface ReviewLevelProps {
 	workspaceSlug: string;
@@ -555,6 +554,8 @@ function ReviewRuns({
 		</Section>
 	);
 }
+
+type TechnicalFact = ComponentProps<typeof SheetTechnical>["facts"][number];
 
 function technicalFacts(workspaceSlug: string, review: ReviewDetail): TechnicalFact[] {
 	const { cost, usage } = review;

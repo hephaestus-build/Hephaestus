@@ -28,7 +28,6 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
      * which must match the global entities, cannot list them.
      */
     private static final Set<String> GLOBAL_WITHOUT_ENTITY = Set.of(
-            "account_public_activity_hidden_by_default",
             "auth_rate_limit_bucket",
             // The first administrator of an organization, whom it has before its first workspace. One row each.
             "first_admin",

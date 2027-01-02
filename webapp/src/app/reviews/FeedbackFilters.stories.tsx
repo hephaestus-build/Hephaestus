@@ -15,12 +15,6 @@ import { clearedFeedbackFilter } from "@/modules/mentoring/conversations/feedbac
 import { clearedScope } from "@/modules/reviews/history/review-scope";
 import type { FeedbackSearch } from "./feedback-search";
 
-const UNFILTERED = {
-	state: undefined,
-	destination: undefined,
-	withheldFamily: undefined,
-} satisfies FeedbackSearch;
-
 /**
  * The Feedback list's toolbar, on its own. It reports a patch and renders what it is given; which
  * rows come back is the route's business, so every state here is a `search` value rather than a
@@ -31,7 +25,7 @@ const meta = preview.meta({
 	parameters: { layout: "fullscreen", chromatic: { viewports: [320, 1440] } },
 	decorators: [withStandardPage],
 	args: {
-		search: UNFILTERED,
+		search: {},
 		onPatch: fn(),
 		onReset: fn(),
 		onClearScope: fn(),
@@ -75,7 +69,7 @@ export const Unfiltered = meta.story({
 /** Reset appears as soon as anything is set, and the count changes its wording with it. */
 export const FilteredCountReadsDifferently = meta.story({
 	args: {
-		search: { ...UNFILTERED, state: ["DELIVERED"] },
+		search: { withdrawn: true },
 		total: 3,
 	},
 	play: async ({ canvas }) => {
@@ -87,7 +81,7 @@ export const FilteredCountReadsDifferently = meta.story({
 /** One row of feedback is still a sentence that agrees with itself. */
 export const ExactlyOneMatch = meta.story({
 	args: {
-		search: { ...UNFILTERED, state: ["DELIVERED"] },
+		search: { withdrawn: true },
 		total: 1,
 	},
 	play: async ({ canvas }) => {
@@ -95,25 +89,13 @@ export const ExactlyOneMatch = meta.story({
 	},
 });
 
-export const ReportsAChosenDelivery = meta.story({
+/** A count on the overview sets the tool, so the toolbar names it and lets the reader clear it. */
+export const OneTool = meta.story({
+	args: { search: { tool: "GITHUB" }, total: 7 },
 	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("combobox", { name: "Delivery" }));
-		const listbox = await screen.findByRole("listbox", { name: "Delivery options" });
-		await userEvent.click(await within(listbox).findByRole("option", { name: /^Delivered/u }));
-		await expect(args.onPatch).toHaveBeenCalledWith({ state: ["DELIVERED"] });
-	},
-});
-
-/** Below `sm` the facet chips collapse to a count, so the applied values need their own pill row. */
-export const Mobile = meta.story({
-	args: {
-		search: { ...UNFILTERED, state: ["DELIVERED", "WITHHELD"] },
-		total: 7,
-	},
-	parameters: { chromatic: { viewports: [320] } },
-	globals: { viewport: { value: "reflow" } },
-	play: async ({ canvas }) => {
-		await canvas.findByTitle("Delivery: Delivered");
+		await canvas.findByTitle("Tool: GitHub");
+		await userEvent.click(canvas.getByLabelText("Clear tool filter (GitHub)"));
+		await expect(args.onPatch).toHaveBeenCalledWith({ tool: undefined });
 	},
 });
 
@@ -131,7 +113,7 @@ export const ReportsAChosenPractice = meta.story({
 /** Arriving from a practice's count, the practice reads as a pill at every width and clears there. */
 export const APracticeOnAPhone = meta.story({
 	args: {
-		search: { ...UNFILTERED, practiceSlug: ["thin-controllers"] },
+		search: { practiceSlug: ["thin-controllers"] },
 		total: 3,
 	},
 	parameters: { chromatic: { viewports: [320] } },
@@ -147,7 +129,7 @@ export const APracticeOnAPhone = meta.story({
 
 /** Feedback filters by the kind of work, which its pill names in the words of the tool. */
 export const NativeWorkFilter = meta.story({
-	args: { search: { ...UNFILTERED, itemKind: "github.pull_request" }, total: 3 },
+	args: { search: { itemKind: "github.pull_request" }, total: 3 },
 	decorators: [
 		(Story) => (
 			<WorkOptionsContext value={kinds}>
@@ -219,7 +201,7 @@ export const ThePracticesCouldNotBeLoaded = meta.story({
 });
 
 export const NothingMatches = meta.story({
-	args: { search: { ...UNFILTERED, state: ["FAILED"] }, total: 0 },
+	args: { search: { tool: "GITLAB" }, total: 0 },
 	play: async ({ canvas }) => {
 		canvas.getByText("0 pieces of feedback match your filters.");
 	},
@@ -228,7 +210,7 @@ export const NothingMatches = meta.story({
 // The time order is the shared scope's: it sits above the tabs, Reset keeps it, "Clear scope" ends it.
 export const SortIsNotAFilter = meta.story({
 	args: {
-		search: { ...UNFILTERED, state: ["AWAITING_APPROVAL"] },
+		search: { withdrawn: true },
 		total: 3,
 	},
 	play: async ({ args, canvas, userEvent }) => {
@@ -261,28 +243,5 @@ export const SortIsNotAFilter = meta.story({
 		await userEvent.click(within(scope).getByRole("button", { name: "Clear scope" }));
 		await expect(args.onClearScope).toHaveBeenCalled();
 		await expect(sort).toHaveTextContent("Newest first");
-	},
-});
-
-export const SharedDestinations = meta.story({
-	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("combobox", { name: "Destination" }));
-		const options = within(await screen.findByRole("listbox", { name: "Destination options" }));
-		await options.findByRole("option", { name: /On the work/u });
-		options.getByRole("option", { name: /On Profile/u });
-		await expect(options.queryByRole("option", { name: /conversation/iu })).toBeNull();
-	},
-});
-
-export const EveryFacetInOneRow = meta.story({
-	play: async ({ args, canvas, userEvent }) => {
-		canvas.getByRole("combobox", { name: "Delivery" });
-		canvas.getByRole("combobox", { name: "Destination" });
-		canvas.getByRole("combobox", { name: /Sort/u });
-		await expect(canvas.queryByRole("button", { name: /More filters/u })).toBeNull();
-		await userEvent.click(canvas.getByRole("combobox", { name: "Why withheld" }));
-		const listbox = await screen.findByRole("listbox", { name: "Why withheld options" });
-		await userEvent.click(await within(listbox).findByRole("option", { name: /Housekeeping/u }));
-		await expect(args.onPatch).toHaveBeenCalledWith({ withheldFamily: ["HOUSEKEEPING"] });
 	},
 });

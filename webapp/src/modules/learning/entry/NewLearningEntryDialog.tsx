@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import { andList, hasText } from "@/lib/text";
 
 import {
@@ -136,6 +137,9 @@ function NewEntryForm({
 	};
 	const shown = attempted ? problems : { name: null, key: null };
 
+	// The page of the new entry replaces the dialog, so there is no button to give the focus back to.
+	const keepFocusOnPage = useFocusOnLeave("main-content");
+
 	const create = async () => {
 		const first = (["name", "key"] as const).find((field) => problems[field] !== null);
 		if (first !== undefined) {
@@ -156,6 +160,7 @@ function NewEntryForm({
 
 	return (
 		<DialogForm
+			ref={keepFocusOnPage}
 			onSubmit={(event) => {
 				event.preventDefault();
 				void create();

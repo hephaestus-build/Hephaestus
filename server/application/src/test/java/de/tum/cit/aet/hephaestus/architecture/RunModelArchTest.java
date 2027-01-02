@@ -23,7 +23,7 @@ import org.springframework.data.jpa.repository.NativeQuery;
 /**
  * A table that holds a lease expiry is a lease model: its own claim,
  * expiry, retry and recovery. The runtime runs work and keeps its own state. The outbox ({@code agent_action}) runs effects, and
- * {@code provider_event} runs intake. Any other lease model is listed in {@code run-models.txt}.
+ * {@code provider_event} runs intake. No other table is a lease model.
  */
 class RunModelArchTest extends HephaestusArchitectureTest {
     private static final Set<String> RUN_MODELS = Set.of("agent_action", "provider_event");
@@ -42,11 +42,9 @@ class RunModelArchTest extends HephaestusArchitectureTest {
         var tables = new TreeSet<String>(leasedTables(annotationSql(classes)));
         tables.addAll(leasedTables(sourceSql()));
         tables.removeAll(RUN_MODELS);
-        LegacyBoundaryBaseline.assertMatches(
-                "run-models",
-                tables,
-                "A table with its own lease beside the outbox and provider_event. Run the work on the"
-                        + " runtime instead, and remove the line of a lease you deleted");
+        assertThat(tables)
+                .as("A table has its own lease beside the outbox and provider_event. Run the work on the runtime")
+                .isEmpty();
     }
 
     @Test

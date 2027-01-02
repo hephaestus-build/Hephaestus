@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.platform.tenancy;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
@@ -56,22 +57,47 @@ public class OrganizationJobs {
      * Each organization reads its own data. Keep the publication open if any organization must retry.
      */
     public void onInstallationChange(Runnable change) {
+        visit(active(), () -> {
+            change.run();
+            return Boolean.TRUE;
+        });
+    }
+
+    /**
+     * Runs one task of the installation in every organization, also in a suspended one and one that awaits erasure.
+     * Each run has its own organization and no transaction of the caller, so the row policies apply as in a job.
+     *
+     * @return the results in the order of the directory
+     */
+    public <T> List<T> inEveryOrganization(Supplier<T> task) {
+        return visit(all(), task);
+    }
+
+    /** Like {@link #inEveryOrganization}, but only where people can sign in and work now. */
+    public <T> List<T> inActiveOrganizations(Supplier<T> task) {
+        return visit(active(), task);
+    }
+
+    private static <T> List<T> visit(List<OrganizationContext> organizations, Supplier<T> task) {
         try (var jobs = Executors.newVirtualThreadPerTaskExecutor()) {
-            CompletableFuture.runAsync(() -> visitActive(change), jobs).join();
+            return CompletableFuture.supplyAsync(() -> visitEach(organizations, task), jobs)
+                    .join();
         }
     }
 
-    private void visitActive(Runnable change) {
+    private static <T> List<T> visitEach(List<OrganizationContext> organizations, Supplier<T> task) {
+        var results = new ArrayList<T>();
         RuntimeException failure = null;
-        for (var organization : active()) {
+        for (var organization : organizations) {
             try {
-                organization.bind().run(change);
+                results.add(organization.bind().call(task::get));
             } catch (RuntimeException error) {
                 if (failure == null) failure = error;
                 else if (!failure.equals(error)) failure.addSuppressed(error);
             }
         }
         if (failure != null) throw failure;
+        return results;
     }
 
     /** Export and erasure remain available when ordinary work stops. */

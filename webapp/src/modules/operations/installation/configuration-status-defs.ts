@@ -2,9 +2,7 @@ import {
 	AsteriskIcon,
 	CircleCheckIcon,
 	CircleDashedIcon,
-	CircleMinusIcon,
 	SlidersHorizontalIcon,
-	ThumbsUpIcon,
 	TriangleAlertIcon,
 } from "lucide-react";
 
@@ -38,12 +36,6 @@ export const CONFIGURATION_STATUS_DEFS = {
 		badgeVariant: "success",
 		description: "The check passed.",
 	},
-	NOT_APPLICABLE: {
-		label: "Not applicable",
-		icon: CircleMinusIcon,
-		badgeVariant: "secondary",
-		description: "The check does not apply to the runtime roles of this server.",
-	},
 } satisfies StatusDefs<string>;
 
 /** Ordered from the strictest down, which is the order rows sort in inside a group. */
@@ -53,12 +45,6 @@ export const CONFIGURATION_REQUIREMENT_DEFS = {
 		icon: AsteriskIcon,
 		badgeVariant: "secondary",
 		description: "The instance does not work without it.",
-	},
-	RECOMMENDED: {
-		label: "Recommended",
-		icon: ThumbsUpIcon,
-		badgeVariant: "secondary",
-		description: "The instance works without it, but the setting is advised.",
 	},
 	OPTIONAL: {
 		label: "Optional",

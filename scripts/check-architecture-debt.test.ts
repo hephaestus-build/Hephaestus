@@ -34,12 +34,7 @@ function gateOn(cwd: string) {
 	}
 }
 
-for (const name of [
-	"moved-mentoring-packages.txt",
-	"foreign-uses.txt",
-	"review-cases.txt",
-	"learning-workflows.txt",
-]) {
+for (const name of ["moved-mentoring-packages.txt", "foreign-uses.txt"]) {
 	void test(`entries of ${name} can disappear but cannot be replaced even with a reason`, () => {
 		const before = `${DEBT_MARKER}\nmentor.a | old`;
 		const after = `${DEBT_MARKER}\nmentor.b | replacement`;
@@ -52,22 +47,14 @@ for (const name of [
 	});
 }
 
-void test("each server exception keeps its owner", () => {
-	const listed = `${DEBT_MARKER}\nfolder learning/adapter | Learning`;
+void test("a frozen exception keeps its owner", () => {
+	const name = "foreign-uses.txt";
+	const listed = `${DEBT_MARKER}\nA -> B | Learning`;
 	assert.match(
-		baselineCount(
-			"review-cases.txt",
-			listed.replace("Learning", "Reviews"),
-			listed,
-		)[0]?.problems.join(",") ?? "",
-		/owner/u,
+		baselineCount(name, listed.replace("Learning", "Reviews"), listed)[0]?.problems.join(",") ?? "",
+		/keep the owner/u,
 	);
-	assert.deepEqual(baselineCount("review-cases.txt", listed, listed)[0]?.problems, []);
-	const withoutOwner = `${DEBT_MARKER}\nfolder learning/adapter`;
-	assert.match(
-		baselineCount("review-cases.txt", withoutOwner, listed)[0]?.problems.join(",") ?? "",
-		/owner/u,
-	);
+	assert.deepEqual(baselineCount(name, listed, listed)[0]?.problems, []);
 });
 
 void test("new classes and test imports respect the same part boundary as production", () => {
@@ -429,35 +416,4 @@ void test("an unchanged list still counts its entries", (t) => {
 	const result = gate();
 	assert.ok(result.passed, result.output);
 	assert.match(result.output, /foreign-uses: 1/u);
-});
-
-for (const name of ["review-cases.txt", "learning-workflows.txt"]) {
-	void test(`the first committed ${name} freezes its keys within the same pull request`, (t) => {
-		const { gate, list, git } = listGate(t, { "foreign-uses.txt": "# No uses remain." });
-
-		list(name, "existing | first move", "second | first move");
-		git("add", "--all");
-		git("commit", "--quiet", "-m", "record web imports");
-		list(name, "existing | first move");
-		assert.ok(gate().passed);
-		git("commit", "--quiet", "-am", "remove second import");
-		list(name, "added | has a reason");
-		assert.match(gate().output, /cannot take added/u);
-		git("commit", "--quiet", "-am", "add an exception");
-		assert.match(gate().output, /cannot take added/u);
-		list(name, "second | bring back a removed import");
-		assert.match(gate().output, /cannot take second/u);
-	});
-}
-
-void test("a new list that replaces a similar one freezes its keys too", (t) => {
-	const entry = "existing | owner";
-	const { gate, list, removeList, git } = listGate(t, { "foreign-uses.txt": entry });
-
-	removeList("foreign-uses.txt");
-	list("review-cases.txt", entry);
-	git("add", "--all");
-	git("commit", "--quiet", "-m", "replace the list");
-	list("review-cases.txt", entry, "added | owner");
-	assert.match(gate().output, /cannot take added/u);
 });

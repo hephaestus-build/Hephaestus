@@ -190,18 +190,6 @@ describe("practice review list routes", () => {
 		vi.unstubAllGlobals();
 	});
 
-	it("opens the partly delivered overview count as its matching feedback row", async () => {
-		server.use(...reviewHandlers());
-		renderRouteAtWithRouter("/w/acme/admin/practices/reviews/feedback?partlyDelivered=true");
-		await screen.findByText(
-			"1 piece of feedback matches your filters.",
-			undefined,
-			ROUTE_RENDER_WAIT,
-		);
-		const link = screen.getByRole("link", { name: /^Open feedback .*Partly delivered/u });
-		expect(link.getAttribute("href")).toContain("44444444-4444-4444-4444-555555555555");
-	});
-
 	/**
 	 * The feedback list reads its ordering from the same URL word, so a lost ordering would put the
 	 * newest row at the top of a list that a link asked for oldest first.
@@ -209,15 +197,13 @@ describe("practice review list routes", () => {
 	it("asks the feedback endpoint for the ordering the URL chose, under the same names", async () => {
 		const { feedbackUrls } = recordRequests();
 
-		renderRouteAtWithRouter(
-			'/w/acme/admin/practices/reviews/feedback?order=OLDEST&state=["AWAITING_APPROVAL"]',
-		);
+		renderRouteAtWithRouter("/w/acme/admin/practices/reviews/feedback?order=OLDEST&withdrawn=true");
 		await screen.findByText("No feedback matches these filters", undefined, ROUTE_RENDER_WAIT);
 
 		const requested = feedbackUrls.at(-1);
 		expect(requested?.searchParams.get("sort")).toBe("OLDEST");
 		expect(requested?.searchParams.get("order")).toBeNull();
-		expect(values(requested, "state")).toStrictEqual(["AWAITING_APPROVAL"]);
+		expect(requested?.searchParams.get("withdrawn")).toBe("true");
 	});
 
 	/**
@@ -259,18 +245,6 @@ describe("practice review list routes", () => {
 		expect(feedbackUrls.at(-1)?.searchParams.get("sort")).toBeNull();
 	});
 
-	it("expands a withholding family to the stop reasons the endpoint filters on", async () => {
-		const { feedbackUrls } = recordRequests();
-
-		renderRouteAtWithRouter('/w/acme/admin/practices/reviews/feedback?withheldFamily=["PERSON"]');
-		await screen.findByText("No feedback matches these filters", undefined, ROUTE_RENDER_WAIT);
-
-		const reasons = values(feedbackUrls.at(-1), "stopReason");
-		expect(reasons).toContain("REACTED_DISAGREE");
-		expect(reasons).not.toContain("PERSON");
-		expect(feedbackUrls.at(-1)?.searchParams.get("withheldFamily")).toBeNull();
-	});
-
 	/**
 	 * A practice's feedback count on the overview links here filtered to that practice, so a list that
 	 * dropped the practice would show every piece of feedback under a number that counted a few.
@@ -309,7 +283,7 @@ describe("practice review list routes", () => {
 
 	it("names the developer of feedback on the work as text, so the row opens one thing", async () => {
 		recordRequests();
-		const feedback = reviewFeedback.find((row) => row.destination === "ON_WORK");
+		const feedback = reviewFeedback[0];
 		assert(feedback);
 		const name = developerLabel(feedback.person);
 		server.use(
@@ -434,18 +408,17 @@ describe("practice review list routes", () => {
 		expect(requested?.searchParams.get("reviewId")).toBe(scopedReview.id);
 	});
 
-	it("sends the range and the states to the feedback endpoint", async () => {
+	it("sends the range to the feedback endpoint", async () => {
 		const { feedbackUrls } = recordRequests();
 
 		renderRouteAtWithRouter(
-			'/w/acme/admin/practices/reviews/feedback?from=2026-09-06&to=2026-10-05&state=["WITHHELD","REJECTED","REPLACED"]',
+			"/w/acme/admin/practices/reviews/feedback?from=2026-09-06&to=2026-10-05",
 		);
 		await screen.findByText("No feedback matches these filters", undefined, ROUTE_RENDER_WAIT);
 
 		const requested = feedbackUrls.at(-1);
 		expect(requested?.searchParams.get("from")).not.toBeNull();
 		expect(requested?.searchParams.get("to")).not.toBeNull();
-		expect(values(requested, "state")).toStrictEqual(["WITHHELD", "REJECTED", "REPLACED"]);
 	});
 
 	/**
@@ -453,8 +426,8 @@ describe("practice review list routes", () => {
 	 * each tab's own filters, its Clear and its count come last.
 	 */
 	it.each([
-		["", "Created", "Status"],
-		["feedback", "Composed", "Delivery"],
+		["", "Created", ["Status"]],
+		["feedback", "Delivered", []],
 	])("puts the scope below the tabs and above the %s tab's own filters", async (tab, date, own) => {
 		recordRequests();
 		renderRouteAtWithRouter(`/w/acme/admin/practices/reviews/${tab}?from=2026-09-01&to=2026-09-10`);
@@ -467,7 +440,9 @@ describe("practice review list routes", () => {
 		within(scope).getByRole("combobox", { name: "Practice" });
 		within(scope).getByRole("button", { name: new RegExp(`^${date}`, "u") });
 		within(scope).getByRole("button", { name: "Clear scope" });
-		within(filters).getByRole("combobox", { name: own });
+		expect(own.map((name) => within(filters).queryByRole("combobox", { name }))).not.toContain(
+			null,
+		);
 		expect(screen.queryByRole("combobox", { name: "Developer" })).toBeNull();
 		expect(within(filters).queryByRole("button", { name: "Clear scope" })).toBeNull();
 	});

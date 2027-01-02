@@ -48,7 +48,7 @@ const evidence = (n: number, recordedAt: string): PracticePageEvidence => ({
 
 const feedback: PracticePageFeedback = {
 	kind: "FEEDBACK",
-	copy: null,
+	comment: null,
 	id: "f1",
 	headline: "Descriptions name the what, rarely the why",
 	body: "#16 and #17 list the files touched.",
@@ -65,7 +65,6 @@ const feedback: PracticePageFeedback = {
 	closedBy: null,
 	readAt: null,
 	response: null,
-	withdrawn: false,
 };
 
 const RESOLVED_BY_WORK = {
@@ -214,23 +213,18 @@ describe("toFeedbackCard", () => {
 		]);
 	});
 
-	it("reads a withdrawn card as withdrawn on the day it was written, with none of its words", () => {
-		const withdrawn = toFeedbackCard({
-			...feedback,
-			headline: feedback.name,
-			body: null,
-			nextStep: null,
-			evidence: [],
-			cleanWork: [],
-			readAt: new Date("2026-08-21"),
-			withdrawn: true,
-		});
-		expect(withdrawn).toMatchObject({
-			state: "withdrawn",
-			timestamp: feedback.preparedAt,
-			body: "",
-			nextStep: "",
-		});
+	it("reads the comment on the work, with a link only to a web address", () => {
+		const comment = {
+			item: cleanWork(8, "2026-08-25").item,
+			postedAt: new Date("2026-08-20T10:07:00Z"),
+			url: "https://review.example.org/comment/7",
+			removable: true,
+		};
+		expect(toFeedbackCard({ ...feedback, comment }).comment).toStrictEqual(comment);
+		expect(
+			toFeedbackCard({ ...feedback, comment: { ...comment, url: "javascript:alert(1)" } }).comment,
+		).toStrictEqual({ ...comment, url: undefined });
+		expect(toFeedbackCard(feedback).comment).toBeUndefined();
 	});
 
 	it("shows a card written without a next step with an empty band", () => {
@@ -302,7 +296,6 @@ describe("card copy", () => {
 			}),
 			toFeedbackCard({ ...feedback, closedAt, closedBy: "PRACTICE_CHANGED" }),
 			toFeedbackCard({ ...feedback, ...answered("DISAGREE"), closedAt, closedBy: "DISAGREED" }),
-			toFeedbackCard({ ...feedback, withdrawn: true, body: null, nextStep: null }),
 		];
 		const copy = cards.flatMap((card) => wordsOf(card.condition));
 

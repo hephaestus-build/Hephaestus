@@ -127,7 +127,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
                 threadRepository,
                 slackMessageService,
                 ingestService,
-                new SlackHistory(retention, new Retention(24, 90)),
+                new SlackHistory(retention, new Retention(24)),
                 new SlackHistoryReconciler(
                         messageRepository,
                         writes,

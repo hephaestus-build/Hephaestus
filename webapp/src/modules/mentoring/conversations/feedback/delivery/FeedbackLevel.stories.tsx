@@ -3,7 +3,6 @@ import preview, { isolatedDocs } from "#.storybook/preview";
 
 import type { ReviewFeedbackDetail } from "@/api/types.gen";
 import { ModelLinkHostsContext } from "@/components/patterns/content/model-links";
-import { feedbackDestinationDef } from "@/modules/mentoring/conversations/feedback-destination";
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
@@ -19,31 +18,18 @@ import { precedes } from "@/test/dom";
 
 import { feedbackMarkdownLoader } from "@/app/feedback-markdown-example";
 import {
-	awaitingApprovalFeedbackDetail,
 	deliveredFeedbackDetail,
-	failedFeedbackDetail,
-	feedbackDetail,
 	longFeedbackDetail,
-	partialPackageFeedbackDetail,
 	POSTED_SUMMARY_COMMENT_WITH_FOOTER_MARKER,
-	PRACTICE_PAGE_TEXT,
-	rejectedFeedbackDetail,
-	replacedFeedbackDetail,
-	restoredFeedbackDetail,
 	reviewFeedbackDetail,
-	uncertainWriteFeedbackDetail,
 	withdrawnFeedbackDetail,
 } from "@/mocks/fixtures/review-records";
 import { feedbackLevel } from "@/modules/reviews/history/shared/record-levels";
 import { developerLabel } from "@/modules/reviews/history/shared/ReviewPerson";
 import { forgetFolds } from "@/stories/section-folds";
-import { notFoundOnWork } from "./feedback-delivery-fixtures";
 import { FeedbackLevel } from "./FeedbackLevel";
 
 const ready = (feedback: ReviewFeedbackDetail) => ({ status: "ready" as const, feedback });
-
-/** A card shown on the developer's Profile; its text is theirs alone. */
-const practicePageCard = feedbackDetail("44444444-5555-5555-5555-555555555555");
 
 const meta = preview.meta({
 	component: FeedbackLevel,
@@ -85,59 +71,9 @@ async function expectHeaderChip(panel: HTMLElement, label: string) {
 	await expect(precedes(within(panel).getByRole("heading", { level: 2 }), chip)).toBe(true);
 }
 
-/** The sheet's title: the developer of feedback on the work and where it goes, never its text. */
-function titleOf(feedback: ReviewFeedbackDetail): string {
-	const where = feedbackDestinationDef(feedback).label;
-	return feedback.person === null
-		? `Feedback · ${where}`
-		: `For ${developerLabel(feedback.person)} · ${where}`;
-}
-
 function history(panel: HTMLElement) {
 	return within(within(panel).getByRole("list", { name: "History" }));
 }
-
-export const Withheld = meta.story({
-	play: async () => {
-		const panelElement = await settledDrawerPanel();
-		const panel = within(panelElement);
-		// Titled by who it is for and where it goes, as its row is named; its text is said once, below.
-		const heading = panel.getByRole("heading", { level: 2 });
-		await expect(heading).toHaveTextContent(titleOf(reviewFeedbackDetail));
-		await expect(heading).not.toHaveTextContent(/public response/u);
-		await expectHeaderChip(panelElement, "Withheld");
-		const sections = ["What it is", "State and history", "What it says", "Based on", "Technical"];
-		await expect(
-			panel
-				.getAllByRole("heading", { level: 3 })
-				.map((sectionHeading) => sectionHeading.textContent)
-				.filter((text) => sections.includes(text)),
-		).toStrictEqual(sections);
-		// A sheet links its own relatives only: the review that the feedback is from. A reference with
-		// nowhere to go has no address.
-		for (const link of panel.queryAllByRole("link")) {
-			await expect(String(link.getAttribute("href"))).toMatch(
-				/^(?:https:\/\/|null$)|\?detail=review:[^&]+$/u,
-			);
-		}
-		history(panelElement).getByText(
-			"Found while reviewing past work, which is measured but never sent.",
-		);
-	},
-});
-
-/** Feedback on Profile: who it is for, and its text. */
-export const OnThePracticePage = meta.story({
-	args: { feedback: ready(practicePageCard) },
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		await expect(await panel.findByText(PRACTICE_PAGE_TEXT)).toBeVisible();
-		panel.getByText("Card on their Profile");
-		await expect(panel.getByRole("heading", { level: 2 })).toHaveTextContent(
-			titleOf(practicePageCard),
-		);
-	},
-});
 
 /** The level's default: delivered feedback, with its sections parted, at one size, and foldable. */
 export const Delivered = meta.story({
@@ -150,21 +86,15 @@ export const Delivered = meta.story({
 		await expectSectionHeadings(panelElement);
 		await expectSectionsFold(panelElement, userEvent);
 		await expectHeaderChip(panelElement, "Delivered");
-		const events = history(panelElement);
-		events.getByText("Summary posted");
-		await expect(events.getByRole("link", { name: /^Comment/u })).toHaveAttribute(
+		await expect(panel.getByRole("heading", { level: 2 })).toHaveTextContent(
+			`For ${developerLabel(deliveredFeedbackDetail.person)}`,
+		);
+		await expect(panel.getByRole("link", { name: /^Open the comment/u })).toHaveAttribute(
 			"href",
 			expect.stringContaining("#issuecomment-"),
 		);
-		await expect(events.queryByText("Done")).toBeNull();
-		// The developer's answer and rating stay theirs.
-		await expect(events.queryByText("Answered")).toBeNull();
-		await expect(events.queryByText("Addressed")).toBeNull();
-		await expect(events.queryByText("Helpful")).toBeNull();
-		// Where it went, by provider: once, among What it is.
-		await expect(panel.getByText(/^Comment on/u)).toHaveTextContent(/GitHub/u);
-		await expect(panel.queryByRole("button", { name: "Reject feedback" })).not.toBeInTheDocument();
-		await expect(panel.queryByRole("button", { name: /Withdraw/u })).toBeNull();
+		history(panelElement).getByText("Delivered");
+		await expect(panel.queryByRole("region", { name: "Answer" })).toBeNull();
 	},
 });
 
@@ -177,12 +107,7 @@ export const DeliveredSummaryCommentWithFooterMarker = meta.story({
 	args: {
 		feedback: ready({
 			...deliveredFeedbackDetail,
-			destination: "ON_WORK",
 			body: POSTED_SUMMARY_COMMENT_WITH_FOOTER_MARKER,
-			copies: deliveredFeedbackDetail.copies.map((copy) => ({
-				...copy,
-				body: POSTED_SUMMARY_COMMENT_WITH_FOOTER_MARKER,
-			})),
 		}),
 	},
 	play: async () => {
@@ -195,183 +120,6 @@ export const DeliveredSummaryCommentWithFooterMarker = meta.story({
 				name: "Why you see this and how to stop it (opens in a new tab)",
 			}),
 		).toBeVisible();
-	},
-});
-
-/** The summary is on the work and the comments at specific places failed: partly delivered. */
-export const PartialPackage = meta.story({
-	args: { feedback: ready(partialPackageFeedbackDetail) },
-	play: async () => {
-		const panelElement = await settledDrawerPanel();
-		await expectHeaderChip(panelElement, "Partly delivered");
-		within(panelElement).getByText(
-			"Part of this feedback appeared on the work. Another part failed to post.",
-		);
-		await expect(panelElement.querySelector("[data-sheet-status]")).toHaveTextContent(
-			/1 posted · 2 failed/u,
-		);
-		const events = history(panelElement);
-		events.getByText("Summary posted");
-		await expect(events.getAllByText("Comment at a place failed")).toHaveLength(2);
-		events.getByText("ReviewQueryService.java:116–119");
-		await expect(events.getAllByText(/the line is no longer part of the diff/u)).toHaveLength(2);
-		events.getByText("Waiting to be sent");
-		events.getByText("Post the copies · 2 attempts");
-		events.getByText(/Next attempt/u);
-		events.getByText(/422 for both comments at specific places/u);
-	},
-});
-
-// An uncertain provider write must be checked before another send.
-export const UncertainWrite = meta.story({
-	args: { feedback: ready(uncertainWriteFeedbackDetail) },
-	play: async () => {
-		const panelElement = await settledDrawerPanel();
-		await expectHeaderChip(panelElement, "Ready to send");
-		const events = history(panelElement);
-		events.getByText("Not confirmed");
-		events.getByText("Read the work for the unconfirmed comment · 1 attempt");
-		events.getByText("This check posts nothing.");
-		events.getByText("Summary writing");
-		events.getByText(/The connection closed before GitHub answered/u);
-		within(panelElement).getByText(
-			"A write was not confirmed. The provider is checked before anything is posted again.",
-		);
-	},
-});
-
-/** A complete read did not find the comment, so there is nothing to check and nothing is posted again. */
-export const CommentNotFound = meta.story({
-	args: { feedback: ready(notFoundOnWork()) },
-	play: async () => {
-		const panelElement = await settledDrawerPanel();
-		await expectHeaderChip(panelElement, "Delivery unconfirmed");
-		const panel = within(panelElement);
-		panel.getByText(/did not find it there\. It does not count as delivered/u);
-		await expect(panel.queryByRole("button", { name: "Check delivery" })).toBeNull();
-		const events = history(panelElement);
-		events.getByText("Summary not found");
-		events.getByText(/A person may have removed it, so Hephaestus does not post it again/u);
-		await expect(events.queryByText(/failed before any text appeared/u)).toBeNull();
-	},
-});
-
-export const DeliveryFailed = meta.story({
-	args: { feedback: ready(failedFeedbackDetail) },
-	play: async () => {
-		const panelElement = await settledDrawerPanel();
-		await expectHeaderChip(panelElement, "Failed to deliver");
-		const events = history(panelElement);
-		events.getByText("Stopped trying");
-		events.getByText("Summary failed");
-		events.getByText("Post the copies · 5 attempts");
-		await expect(events.getAllByText(/Resource not accessible by integration/u).length).toBe(2);
-		// Each error is its own block, titled and copyable as the provider wrote it.
-		await expect(events.getAllByText("Last error")).toHaveLength(2);
-		await expect(events.getAllByRole("button", { name: "Copy last error" })).toHaveLength(2);
-		await expect(events.queryByText(/Next attempt/u)).toBeNull();
-	},
-});
-
-function withheldAfterChange(
-	reason:
-		| "UNCORROBORATED"
-		| "REVIEWED_VERSION_CHANGED"
-		| "PRACTICE_CHANGED"
-		| "WORK_CHANGED"
-		| "WORK_AND_PRACTICE_CHANGED",
-) {
-	return ready({
-		...deliveredFeedbackDetail,
-		state: "WITHHELD",
-		stopReason: reason,
-		deliveredAt: null,
-		copies: deliveredFeedbackDetail.copies.map((copy) => ({
-			...copy,
-			state: "WITHHELD" as const,
-			stopReason: reason,
-			postedAt: null,
-			externalRef: null,
-			externalUrl: null,
-		})),
-		sends: [],
-	});
-}
-
-export const WithheldAfterTheWorkChanged = meta.story({
-	args: { feedback: withheldAfterChange("WORK_CHANGED") },
-	play: async () => {
-		const events = history(await settledDrawerPanel());
-		await expect(
-			events.getAllByText("The work changed before Hephaestus could send this feedback."),
-		).toHaveLength(1);
-		events.getByText("Summary withheld");
-	},
-});
-
-export const WithheldAfterThePracticeChanged = meta.story({
-	args: { feedback: withheldAfterChange("PRACTICE_CHANGED") },
-	play: async () => {
-		const events = history(await settledDrawerPanel());
-		await expect(
-			events.getAllByText("The practice changed before Hephaestus could send this feedback."),
-		).toHaveLength(1);
-		events.getByText("Summary withheld");
-	},
-});
-
-export const WithheldAfterBothChanged = meta.story({
-	args: { feedback: withheldAfterChange("WORK_AND_PRACTICE_CHANGED") },
-	play: async () => {
-		const events = history(await settledDrawerPanel());
-		await expect(
-			events.getAllByText(
-				"Both the work and the practice changed before Hephaestus could send this feedback.",
-			),
-		).toHaveLength(1);
-		events.getByText("Summary withheld");
-	},
-});
-
-export const VersionUnavailable = meta.story({
-	args: { feedback: withheldAfterChange("UNCORROBORATED") },
-	play: async () => {
-		const events = history(await settledDrawerPanel());
-		await expect(
-			events.getByText("Hephaestus could not check whether this version is still current."),
-		).toBeVisible();
-	},
-});
-
-export const WithheldWithoutASpecificChange = meta.story({
-	args: { feedback: withheldAfterChange("REVIEWED_VERSION_CHANGED") },
-	play: async () => {
-		const events = history(await settledDrawerPanel());
-		await expect(
-			events.getAllByText(
-				"Hephaestus could not confirm that the check still applied, so it did not send this feedback.",
-			),
-		).toHaveLength(1);
-		events.getByText("Summary withheld");
-	},
-});
-
-export const Replaced = meta.story({
-	args: { feedback: ready(replacedFeedbackDetail) },
-	play: async () => {
-		await expectHeaderChip(await settledDrawerPanel(), "Replaced by newer");
-	},
-});
-
-export const Rejected = meta.story({
-	args: { feedback: ready(rejectedFeedbackDetail) },
-	play: async () => {
-		const panelElement = await settledDrawerPanel();
-		await expectHeaderChip(panelElement, "Rejected");
-		// Approve first has ended, so nothing offers to approve it again.
-		await expect(
-			within(panelElement).queryByRole("button", { name: "Approve after all" }),
-		).toBeNull();
 	},
 });
 
@@ -397,76 +145,24 @@ export const Answered = meta.story({
 	},
 });
 
-/** Withdrawn in an earlier release: it stays withdrawn, and the sheet offers no way back. */
+/** Hephaestus took the comment back, so the sheet has no text and no link to it. */
 export const Withdrawn = meta.story({
 	args: { feedback: ready(withdrawnFeedbackDetail) },
 	play: async () => {
 		const panelElement = await settledDrawerPanel();
 		const panel = within(panelElement);
 		await expectHeaderChip(panelElement, "Withdrawn");
-		panel.getByText(/It is off the developer’s Profile/u);
-		await expect(panel.queryByRole("alert")).toBeNull();
-		await expect(panel.queryByRole("button", { name: /Restore|withdrawal/u })).toBeNull();
 		const events = history(panelElement);
+		events.getByText("Delivered");
 		events.getByText("Withdrawn");
-		await expect(events.getByText(/^by Grace Hopper/u)).toHaveTextContent(/Grace Hopper.*grace/u);
-		events.getByText(/Already covered elsewhere/u);
-	},
-});
-
-/** The account that withdrew it was erased since, so the history names nobody for that decision. */
-export const Restored = meta.story({
-	args: {
-		feedback: ready({
-			...restoredFeedbackDetail,
-			decisions: restoredFeedbackDetail.decisions.map((decision) =>
-				decision.action === "WITHDRAW" ? { ...decision, actor: null } : decision,
-			),
-		}),
-	},
-	play: async () => {
-		const panelElement = await settledDrawerPanel();
-		const events = history(panelElement);
-		events.getByText("Withdrawn");
-		events.getByText("Restored");
-		events.getByText(/The check stands after all/u);
-		await expect(events.getByText(/an account that no longer exists/u)).toBeVisible();
-	},
-});
-
-/** Hephaestus took the comment back, so nothing is left to try. */
-export const MarkedCommentTakenBack = meta.story({
-	args: {
-		feedback: ready({
-			...deliveredFeedbackDetail,
-			markedComment: "TAKEN_BACK",
-			copies: deliveredFeedbackDetail.copies.map((copy) => ({ ...copy, state: "RETRACTED" })),
-		}),
-	},
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		panel.getByText("Hephaestus took back each comment that rests on a check marked as incorrect.");
-		await expect(panel.queryByRole("button", { name: "Retry removal" })).toBeNull();
-	},
-});
-
-export const ReadyForPracticePages = meta.story({
-	args: {
-		feedback: ready({ ...practicePageCard, state: "READY", deliveredAt: null }),
-	},
-	play: async () => {
-		const panelElement = await settledDrawerPanel();
-		await expectHeaderChip(panelElement, "Ready for their Profile");
-		await expect(
-			within(panelElement).getByText(/counts as delivered when they open it/u),
-		).toBeVisible();
-		await expect(within(panelElement).queryByText(/tried again/u)).toBeNull();
+		await expect(panel.queryByRole("region", { name: "What it says" })).toBeNull();
+		await expect(panel.queryByRole("link", { name: /^Open the comment/u })).toBeNull();
 	},
 });
 
 /** Long feedback reads whole at 320 px, Rendered or as its Source. */
 export const Reflow = meta.story({
-	args: { feedback: ready({ ...longFeedbackDetail, destination: "ON_WORK" }) },
+	args: { feedback: ready(longFeedbackDetail) },
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ userEvent }) => {
@@ -484,22 +180,8 @@ export const Reflow = meta.story({
 });
 
 /**
- * A row stored while Approve first still ran. Nothing can approve it now, so the sheet shows what
- * it holds and offers no decision.
- */
-export const StoredAwaitingApproval = meta.story({
-	args: { feedback: ready(awaitingApprovalFeedbackDetail) },
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		await expect(panel.queryByRole("button", { name: "Approve for delivery" })).toBeNull();
-		await expect(panel.queryByRole("button", { name: "Reject feedback" })).toBeNull();
-		await expect(panel.queryByText(/Approval authorizes every copy above/u)).toBeNull();
-	},
-});
-
-/**
  * The drawer is named by its title, so the heading stands while the record loads; the path stays
- * usable, and no decision is offered about feedback not yet read.
+ * usable.
  */
 export const Loading = meta.story({
 	args: { feedback: { status: "loading" } },
@@ -531,20 +213,14 @@ export const LoadFailed = meta.story({
 	},
 });
 
-export const HiddenSource = meta.story({
-	args: {
-		feedback: ready({
-			...partialPackageFeedbackDetail,
-			textHidden: true,
-			body: null,
-			bodyPreview: null,
-		}),
-	},
+/** The tool did not give the text, or the admin may not read the work. */
+export const TextNotRead = meta.story({
+	args: { feedback: ready({ ...deliveredFeedbackDetail, textHidden: true, body: null }) },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		panel.getByRole("heading", { level: 2, name: titleOf(partialPackageFeedbackDetail) });
-		panel.getByText("Feedback text is hidden because access to its sources could not be verified.");
-		await expect(panel.queryByText(/No feedback text is recorded/u)).toBeNull();
+		await expect(
+			panel.getByText("Hephaestus could not read the text of this comment for you."),
+		).toBeVisible();
 	},
 });
 

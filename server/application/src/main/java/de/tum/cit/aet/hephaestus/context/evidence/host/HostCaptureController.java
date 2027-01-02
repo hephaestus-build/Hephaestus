@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.CaptureRefusedExcept
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SnapshotRefusal;
 import de.tum.cit.aet.hephaestus.context.evidence.host.dto.HostCaptureDraftDTO;
-import de.tum.cit.aet.hephaestus.context.evidence.host.dto.HostCapturePreviewDTO;
 import de.tum.cit.aet.hephaestus.context.evidence.host.dto.HostCaptureRequestDTO;
 import de.tum.cit.aet.hephaestus.context.evidence.host.dto.HostCapturedVersionDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.TeamOnly;
@@ -42,7 +41,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 /**
- * An editor host previews a board and sends it for a review: {@code /workspaces/{workspaceSlug}/host/...}.
+ * An editor host sends a board for a review: {@code /workspaces/{workspaceSlug}/host/...}.
  * The host chain has checked the session, the membership and the current slug before a handler runs; the port checks the
  * membership again while it holds the member.
  */
@@ -59,7 +58,7 @@ public class HostCaptureController {
     private static final String BAD_REQUEST =
             "The editor sent an invalid submission (invalid-input) or a Hephaestus session (session-refused)";
     private static final String TOO_MANY =
-            "This account sent too many previews and submissions. Retry-After says when to send again.";
+            "This account sent too many submissions. Retry-After says when to send again.";
 
     private static final String NOT_TAKEN =
             "the workspace takes no board reviews (board-reviews-off), the account has not chosen yet which AI may work"
@@ -71,48 +70,6 @@ public class HostCaptureController {
     static final long MAX_BODY_BYTES = MAX_BASE64_LENGTH + 128 * 1024;
 
     private final BoardCaptures captures;
-
-    @RateLimited(RateLimit.HOST_SUBMISSION)
-    @PostMapping("/previews")
-    @Operation(
-            operationId = "previewHostCapture",
-            summary = "Preview a board captured for a review",
-            description = "Reads the draft as a submission would and stores nothing.")
-    @ApiResponse(
-            responseCode = "200",
-            description = "What a submission of the draft would store",
-            useReturnTypeSchema = true)
-    @ApiResponse(
-            responseCode = "400",
-            description = BAD_REQUEST,
-            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    @ApiResponse(
-            responseCode = "401",
-            description = "The session is not valid (grant-invalid)",
-            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    @ApiResponse(
-            responseCode = "404",
-            description = NOT_FOUND,
-            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    @ApiResponse(
-            responseCode = "409",
-            description = "Nothing would be stored: " + NOT_TAKEN,
-            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    @ApiResponse(
-            responseCode = "422",
-            description = UNPROCESSABLE,
-            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    @ApiResponse(
-            responseCode = "429",
-            description = TOO_MANY,
-            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    public HostCapturePreviewDTO preview(
-            WorkspaceContext workspace,
-            @AuthenticationPrincipal AccountPrincipal session,
-            @Valid @RequestBody HostCaptureDraftDTO request) {
-        return HostCapturePreviewDTO.from(
-                captures.preview(PersonAct.fromPrincipal(), workspace.id(), draft(session, request), request.extent()));
-    }
 
     @RateLimited(RateLimit.HOST_SUBMISSION)
     @PostMapping("/submissions")

@@ -188,8 +188,7 @@ class RecurringFeedbackPageIntegrationTest extends BaseIntegrationTest implement
         assertThat(shown.path("cleanNeeded").asInt()).isEqualTo(3);
         assertThat(shown.path("cleanWork")).isEmpty();
         assertThat(shown.path("closedAt").isNull()).isTrue();
-        assertThat(shown.path("withdrawn").asBoolean()).isFalse();
-        assertThat(shown.path("copy").isNull()).isTrue();
+        assertThat(shown.path("comment").isNull()).isTrue();
 
         work("yes");
         work("yes");
@@ -491,11 +490,11 @@ class RecurringFeedbackPageIntegrationTest extends BaseIntegrationTest implement
 
     private void openSession() {
         choose(account, "CLOUD");
-        jdbc.update(
-                "INSERT INTO session(address,workspace_id,account_id) VALUES (?,?,?)",
+        inWorkspace(() -> jdbc.update(
+                "INSERT INTO session(address,workspace_id,account_id) VALUES (?,?,?) ON CONFLICT DO NOTHING",
                 Sessions.personal(workspace, account),
                 workspace,
-                account);
+                account));
     }
 
     /** What the session of the person gets, through the door that it calls. */
@@ -741,7 +740,7 @@ class RecurringFeedbackPageIntegrationTest extends BaseIntegrationTest implement
                     review.getOrderedAt(),
                     Set.of());
             boolean askAgain = reviewAdmission.admit(by, said, at);
-            announcements.admitted(by, at);
+            announcements.admitted(by, List.of(), at);
             return askAgain;
         });
     }

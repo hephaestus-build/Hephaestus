@@ -6,7 +6,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.IntegrationSync;
-import de.tum.cit.aet.hephaestus.context.entities.items.registry.WorkReferences;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ConnectionSyncStateProvider;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJobService;
@@ -61,8 +60,7 @@ public class SyncControllerTestConfiguration {
                 syncJobRepository,
                 connectionActivityRepository,
                 List.of(driver.stateProvider()),
-                schedules,
-                mock(WorkReferences.class));
+                schedules);
     }
 
     public record SyncControllerTestDriver(ConnectionSyncStateProvider stateProvider, IntegrationSync<?, ?> runner) {}

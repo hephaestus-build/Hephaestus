@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.learning.LearningState;
 import de.tum.cit.aet.hephaestus.learning.LearningType;
 import de.tum.cit.aet.hephaestus.platform.runtime.time.TimeRange;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.OwnChecks.Outcome;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.history.ReviewFeedbackCounts.StateCount;
 import de.tum.cit.aet.hephaestus.reviews.history.ReviewOverviewRepository.BucketCount;
 import de.tum.cit.aet.hephaestus.reviews.history.ReviewOverviewRepository.OutcomeCount;
@@ -104,21 +103,6 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldWithholdTheBucketFeedbackTotalWhenAStateIsWithheld() {
-        feedbackRows(new StateCount(null, null, 6, 6));
-        feedbackRows(feedback(null, FeedbackState.DELIVERED, 5), feedback(null, FeedbackState.FAILED, 1));
-        buckets(bucket(1, 6, 0, 6));
-
-        var overview = service.overview(WORKSPACE, new TimeRange(START, END));
-
-        var feedback = overview.feedback();
-        assertThat(feedback).isNotNull();
-        assertThat(feedback.delivered()).isEqualTo(5);
-        assertThat(feedback.failed()).isNull();
-        assertThat(overview.buckets().getFirst().feedback()).isNull();
-    }
-
-    @Test
     void shouldWithholdTheRangeReviewBreakdownWhenABucketIsWithheld() {
         statuses(status(ReviewStatus.COMPLETE, 6));
         buckets(bucket(1, 5, 0, 0), bucket(2, 1, 0, 0));
@@ -185,7 +169,7 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
     @Test
     void shouldWithholdTheRangeFeedbackBreakdownWhenABucketIsWithheld() {
         feedbackRows(new StateCount(null, null, 6, 6));
-        feedbackRows(feedback(null, FeedbackState.DELIVERED, 6));
+        feedbackRows(feedback(null, 6));
         buckets(bucket(1, 5, 0, 5), bucket(2, 1, 0, 1));
 
         var overview = service.overview(WORKSPACE, new TimeRange(START, END));
@@ -216,10 +200,7 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
     @Test
     void shouldWithholdTheRangeFeedbackStateAndBucketTotalWhenAPracticeStateIsWithheld() {
         feedbackRows(new StateCount(null, null, 6, 6));
-        feedbackRows(
-                feedback(null, FeedbackState.DELIVERED, 6),
-                feedback(PRACTICE, FeedbackState.DELIVERED, 1),
-                feedback("another-practice", FeedbackState.DELIVERED, 5));
+        feedbackRows(feedback(null, 6), feedback(PRACTICE, 1), feedback("another-practice", 5));
         buckets(bucket(1, 6, 0, 6));
 
         var overview = service.overview(WORKSPACE, new TimeRange(START, END));
@@ -334,8 +315,8 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
         return row;
     }
 
-    private static StateCount feedback(@Nullable String practice, FeedbackState state, int reviews) {
-        return new StateCount(practice, state.name(), reviews, reviews);
+    private static StateCount feedback(@Nullable String practice, int reviews) {
+        return new StateCount(practice, "DELIVERED", reviews, reviews);
     }
 
     private static ReviewOverviewRepository.DisputedCount disputed(@Nullable String practice, int reviews) {

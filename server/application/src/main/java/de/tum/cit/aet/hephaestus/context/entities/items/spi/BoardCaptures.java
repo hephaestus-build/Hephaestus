@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.evidence.CapturedExtent;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import java.time.Instant;
 import java.util.Arrays;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -17,7 +16,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Each method except {@link #delete} checks that the workspace is active and that the account behind the act is
  * active and a current member. A {@link CaptureRefusedException} answers each of these causes with one reason, so it
- * does not say which one it is. {@link #preview} and {@link #submit} also refuse where the workspace takes no board
+ * does not say which one it is. {@link #submit} also refuses where the workspace takes no board
  * review, where the member's own AI choice allows none, and where the member stores too much. Each of those has a reason
  * of its own, which says what to change.
  */
@@ -28,9 +27,6 @@ public interface BoardCaptures {
 
     /** The longest title, in code points. */
     int MAX_TITLE_LENGTH = 200;
-
-    /** Reads the board as {@link #submit} would and stores nothing. */
-    Preview preview(PersonAct act, long workspaceId, Draft draft, CapturedExtent extent);
 
     /**
      * Stores the board as a new immutable version. It returns an existing version where the request key already made one
@@ -101,16 +97,6 @@ public interface BoardCaptures {
         @Override
         public String toString() {
             return "Draft[kind=" + kind.value() + "]";
-        }
-    }
-
-    /** The draft as a submit would store it. */
-    record Preview(
-            @Nullable String title, List<SnapshotIndex.Element> elements, List<SnapshotIndex.Limitation> limitations) {
-
-        public Preview {
-            elements = List.copyOf(elements);
-            limitations = List.copyOf(limitations);
         }
     }
 

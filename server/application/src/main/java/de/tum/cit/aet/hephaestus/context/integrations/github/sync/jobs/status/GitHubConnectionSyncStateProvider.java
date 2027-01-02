@@ -6,29 +6,20 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProble
 import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.AuthMode;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.sync.status.ScmBackfillRollup;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.sync.status.ScmResourceCounts;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ConnectionSyncDetails;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ConnectionSyncStateProvider;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepoBackfillProgress;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResourceState;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubCalls;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.ConnectedRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.ConnectedRepositoryRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
-import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.github.sync.jobs.backfill.GitHubHistoricalBackfillService.BackfillProgress;
 import de.tum.cit.aet.hephaestus.context.sync.CronSchedules;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.resource.SyncSchedulerProperties;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
@@ -47,8 +38,6 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
     private final GitHubCalls gitHub;
     private final SyncSchedulerProperties syncSchedulerProperties;
     private final ConnectedRepositoryRepository connected;
-    private final RepositoryRepository repositoryRepository;
-    private final RepositoryCounts counts;
     private final Clock clock;
 
     public GitHubConnectionSyncStateProvider(
@@ -57,22 +46,13 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
             GitHubCalls gitHub,
             SyncSchedulerProperties syncSchedulerProperties,
             ConnectedRepositoryRepository connected,
-            RepositoryRepository repositoryRepository,
-            RepositoryCounts counts,
             Clock clock) {
         this.sources = sources;
         this.recorded = recorded;
         this.gitHub = gitHub;
         this.syncSchedulerProperties = syncSchedulerProperties;
         this.connected = connected;
-        this.repositoryRepository = repositoryRepository;
-        this.counts = counts;
         this.clock = clock;
-    }
-
-    @Override
-    public Optional<ItemKind> monitoredKind() {
-        return Optional.of(ScmItemEvents.REPOSITORY);
     }
 
     @Override
@@ -115,73 +95,17 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
 
     @Override
     public List<SyncResourceState> resources(WorkspaceConnectionRef ref, long connectionId) {
-        long workspaceId = ref.workspaceId();
-        List<ConnectedRepository> monitored = connected.findByWorkspaceIdAndConnectionId(workspaceId, connectionId);
-        if (monitored.isEmpty()) {
-            return List.of();
-        }
-
-        // Batch-resolve nameWithOwner -> local Repository id in one query, then all counts in
-        // one query — avoids an N+1 per monitored repository.
-        Map<String, Long> repositoryIdByName =
-                repositoryRepository.findMonitoredOnConnection(workspaceId, connectionId).stream()
-                        .collect(Collectors.toMap(Repository::getNameWithOwner, Repository::getId, (a, b) -> a));
-
-        Map<Long, ScmResourceCounts> countsByRepositoryId = counts.of(repositoryIdByName.values());
-
-        return monitored.stream()
-                .map(monitor -> toResourceState(monitor, repositoryIdByName, countsByRepositoryId))
+        return connected.findByWorkspaceIdAndConnectionId(ref.workspaceId(), connectionId).stream()
+                .map(GitHubConnectionSyncStateProvider::toResourceState)
                 .toList();
     }
 
-    private SyncResourceState toResourceState(
-            ConnectedRepository monitor,
-            Map<String, Long> repositoryIdByName,
-            Map<Long, ScmResourceCounts> countsByRepositoryId) {
-        Long repositoryId = repositoryIdByName.get(monitor.getNameWithOwner());
-        // A monitor with no local Repository row has never synced anything — distinct from one that
-        // synced zero items, so the headline stays null (unknown) rather than claiming 0.
-        ScmResourceCounts counts = repositoryId == null ? null : countsByRepositoryId.get(repositoryId);
-        Long itemCount = counts == null ? null : counts.headlineItemCount();
-
+    private static SyncResourceState toResourceState(ConnectedRepository monitor) {
         Instant lastSyncedAt = latestNonNull(
                 monitor.getIssuesSyncedAt(),
                 monitor.getPullRequestsSyncedAt(),
                 monitor.getRecentSyncError() == null ? monitor.getRepositorySyncedAt() : null);
-        String state = monitor.getIssuesSyncedAt() == null || monitor.getPullRequestsSyncedAt() == null
-                ? SyncResourceState.STATE_PENDING
-                : SyncResourceState.STATE_SYNCED;
-
-        int backfillTotal =
-                (monitor.getIssueBackfillHighWaterMark() != null ? monitor.getIssueBackfillHighWaterMark() : 0)
-                        + (monitor.getPullRequestBackfillHighWaterMark() != null
-                                ? monitor.getPullRequestBackfillHighWaterMark()
-                                : 0);
-        Integer backfillPercent = BackfillProgress.percentComplete(
-                monitor.isBackfillInitialized(), monitor.getBackfillRemaining(), backfillTotal);
-
-        return new SyncResourceState(
-                Long.toString(monitor.getId()),
-                monitor.getNameWithOwner(),
-                monitor.getNameWithOwner(),
-                SyncResourceState.Type.REPOSITORY,
-                state,
-                lastSyncedAt,
-                itemCount,
-                // Per-class breakdown (issues, pull requests), each carrying its own watermark, rather than
-                // collapsed into lastSyncedAt above — collapsing would hide "pull requests are fresh but
-                // issues stopped four days ago" since the newest sibling wins.
-                counts == null
-                        ? List.of()
-                        : counts.toSyncResourceCounts(monitor.getIssuesSyncedAt(), monitor.getPullRequestsSyncedAt()),
-                // upstreamCount: would require a live vendor call — the SPI forbids that in resources().
-                null,
-                monitor.getSyncErrorSummary(),
-                // backfillCompletedThrough: GitHub's backfill horizon is issue/PR-NUMBER based
-                // (highWaterMark/checkpoint), not date-based — no per-item timestamp to report here
-                // without an extra vendor call.
-                null,
-                backfillPercent);
+        return new SyncResourceState(SyncResourceState.State.ACTIVE, lastSyncedAt, monitor.getSyncErrorSummary());
     }
 
     private static @Nullable Instant latestNonNull(@Nullable Instant... candidates) {

@@ -90,7 +90,7 @@ class ReleaseAdminControllerIntegrationTest extends AbstractWorkspaceIntegration
 
     @Test
     @WithAdminUser
-    void shouldReportTheEnvironmentWithoutRolloutHistory() {
+    void shouldReportTheEnvironment() {
         client.get()
                 .uri("/admin/release")
                 .headers(TestAuthUtils.withCurrentUser())
@@ -99,10 +99,6 @@ class ReleaseAdminControllerIntegrationTest extends AbstractWorkspaceIntegration
                 .isOk()
                 .expectBody()
                 .jsonPath("$.running.environment")
-                .isEqualTo("local")
-                .jsonPath("$.history")
-                .doesNotExist()
-                .jsonPath("$.runningSince")
-                .doesNotExist();
+                .isEqualTo("local");
     }
 }

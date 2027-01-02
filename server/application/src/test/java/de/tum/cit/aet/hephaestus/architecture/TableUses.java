@@ -157,6 +157,7 @@ final class TableUses {
                     "integration_server_view",
                     new PublishedView("accounts", Set.of("context", "mentoring", "reviews"))),
             Map.entry("item_connection_view", new PublishedView("context", Set.of("reviews"))),
+            Map.entry("item_event_view", new PublishedView("context", Set.of("reviews"))),
             Map.entry("learning_entry_version_view", new PublishedView("learning", Set.of("reviews"))),
             Map.entry("learning_entry_view", new PublishedView("learning", Set.of("reviews"))),
             Map.entry("member_view", new PublishedView("organizations", Set.of("context", "mentoring", "plans"))),

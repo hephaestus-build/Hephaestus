@@ -223,7 +223,11 @@ public abstract class RepositoryWorkContract extends ToolWorkContract {
         var tool = Objects.requireNonNull(transport);
         var at = Instant.now().minus(1, ChronoUnit.DAYS);
         discuss(tool, asked, 420_002, FILE, head, at);
-        for (var ended : List.of(merged, closed)) discuss(tool, ended, 420_002, FILE, "b".repeat(40), at);
+        for (var ended : List.of(merged, closed)) {
+            // The local copy has this branch, so a read of the changed files asks no host for a missing commit.
+            StoredWorkFixtures.change(jdbc, ended, Map.of("base_sha", branch.base(), "head_sha", head));
+            discuss(tool, ended, 420_002, FILE, head, at);
+        }
 
         long root =
                 StoredWorkFixtures.selectPlace(workspace, source, place.id()).itemId();

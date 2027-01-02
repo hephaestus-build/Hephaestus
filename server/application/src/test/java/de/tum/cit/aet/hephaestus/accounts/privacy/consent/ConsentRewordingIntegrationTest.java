@@ -84,12 +84,10 @@ class ConsentRewordingIntegrationTest extends BaseIntegrationTest {
         complete(id, request);
         assertThat(service.status(id).completed()).isTrue();
         assertThat(versionsOf(id))
-                .as("three decisions on the earlier wording stay as history, three more are added once")
+                .as("two decisions on the earlier wording stay as history, two more are added once")
                 .containsExactlyInAnyOrder(
                         EARLIER_WORDING,
                         EARLIER_WORDING,
-                        EARLIER_WORDING,
-                        ConsentService.WORDING_VERSION,
                         ConsentService.WORDING_VERSION,
                         ConsentService.WORDING_VERSION);
     }
@@ -113,7 +111,6 @@ class ConsentRewordingIntegrationTest extends BaseIntegrationTest {
         assertThat(service.participates(id)).isTrue();
         assertThat(versionsOf(id))
                 .containsExactlyInAnyOrder(
-                        ConsentService.WORDING_VERSION,
                         ConsentService.WORDING_VERSION,
                         ConsentService.WORDING_VERSION,
                         ConsentService.WORDING_VERSION,

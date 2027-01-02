@@ -11,11 +11,11 @@ import { durationText } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
 import { exactCount, SMALLEST_COUNT, sumText } from "@/lib/small-counts";
 
+import type { ReviewListTarget } from "@/modules/reviews/history/list-target";
 import { OVERVIEW_TYPE } from "@/modules/reviews/history/shared/overview-type-scale";
-import type { ReviewListTarget } from "@/modules/reviews/history/shared/review-list-target";
-import type { ReviewCountState } from "@/modules/reviews/history/shared/review-states";
 import { ReviewListLink } from "@/modules/reviews/history/shared/ReviewListLink";
 import { type CardFigure, FigureCaption, FigureRow } from "./CardFigures";
+import type { ReviewCountState } from "./overview-counts";
 import {
 	REVIEW_STAGES,
 	type ReviewStage,

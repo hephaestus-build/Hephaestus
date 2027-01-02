@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.context.actions.outbox;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.StoredGauges;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -31,17 +32,15 @@ public class ActionBacklogSampler {
     private final Counter failures;
 
     /** What one organization's outbox holds. */
-    private record Outbox(
-            List<AgentActionRepository.BacklogRow> rows,
-            long pendingCheckSeconds,
-            ActionUncertainty.BlockedWorkLanes blocked) {}
+    private record Outbox(List<AgentActionRepository.BacklogRow> rows, ActionUncertainty.BlockedWorkLanes blocked) {}
 
     ActionBacklogSampler(
             AgentActionRepository actions,
             ActionUncertainty uncertainty,
             ActionKinds kinds,
             MeterRegistry meters,
-            StoredGauges gauges) {
+            StoredGauges gauges,
+            OrganizationJobs organizations) {
         this.actions = actions;
         this.uncertainty = uncertainty;
         this.kinds = kinds;
@@ -78,11 +77,18 @@ public class ActionBacklogSampler {
                             .max()
                             .orElse(0));
         }
-        outboxes.gauge(
-                CoreMetrics.RESTORE_CHECK_OLDEST_PENDING_SECONDS,
-                "Seconds since the oldest pending restore check started waiting; 0 when none is pending",
-                Tags.empty(),
-                all -> all.stream().mapToLong(Outbox::pendingCheckSeconds).max().orElse(0));
+        // A restore holds the whole installation, so a check of a suspended organization counts too.
+        gauges.read(
+                        CoreMetrics.RESTORE_CHECK_OLDEST_PENDING_SECONDS,
+                        () -> organizations.all().stream()
+                                .mapToLong(organization -> organization.bind().call(actions::oldestPendingCheckSeconds))
+                                .max()
+                                .orElse(0))
+                .gauge(
+                        CoreMetrics.RESTORE_CHECK_OLDEST_PENDING_SECONDS,
+                        "Seconds since the oldest pending restore check started waiting; 0 when none is pending",
+                        Tags.empty(),
+                        Long::doubleValue);
         outboxes.gauge(
                 CoreMetrics.ACTION_WORK_COPY_BLOCKED_LANES,
                 "Target lanes with a due post or edit held by an uncertain write",
@@ -108,10 +114,7 @@ public class ActionBacklogSampler {
 
     private List<Outbox> outbox() {
         try {
-            return List.of(new Outbox(
-                    actions.backlog(kinds.names()),
-                    actions.oldestPendingCheckSeconds(),
-                    uncertainty.blockedWorkLanes()));
+            return List.of(new Outbox(actions.backlog(kinds.names()), uncertainty.blockedWorkLanes()));
         } catch (RuntimeException e) {
             failures.increment();
             throw e;

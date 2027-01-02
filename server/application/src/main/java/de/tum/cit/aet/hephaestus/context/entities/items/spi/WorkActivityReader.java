@@ -51,7 +51,7 @@ public interface WorkActivityReader {
      * The latest event of one kind, by one person, on one item and UTC day.
      *
      * @param actor null if the tool does not say who did it
-     * @param kind the code of the tool's {@link ActivityWord}
+     * @param kind the code of the tool's {@link CountedActivity}
      */
     record Event(ItemRef item, Origin origin, PlaceReader.@Nullable Person actor, String kind, Instant at) {
         public LocalDate day() {

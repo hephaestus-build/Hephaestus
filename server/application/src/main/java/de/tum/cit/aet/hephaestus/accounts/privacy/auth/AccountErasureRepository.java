@@ -26,13 +26,6 @@ interface AccountErasureRepository extends Repository<Account, Long> {
 
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
-    @Query(
-            value = "DELETE FROM account_public_activity_hidden_by_default WHERE account_id = :accountId",
-            nativeQuery = true)
-    void deletePublicActivityHiddenByDefault(@Param("accountId") Long accountId);
-
-    @Transactional(propagation = Propagation.MANDATORY)
-    @Modifying
     @Query(value = "DELETE FROM identity WHERE account_id = :accountId", nativeQuery = true)
     void deleteIdentities(@Param("accountId") Long accountId);
 

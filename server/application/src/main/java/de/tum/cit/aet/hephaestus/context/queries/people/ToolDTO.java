@@ -2,8 +2,6 @@ package de.tum.cit.aet.hephaestus.context.queries.people;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Words;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ActivityWord;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PlaceKind;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.WorkTypeDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -12,7 +10,7 @@ import java.util.List;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
-@Schema(description = "A tool of the workspace in its own words for places, roles and activities")
+@Schema(description = "A tool of the workspace in its own words for places and roles")
 public record ToolDTO(
         @NonNull IntegrationKind key,
         @NonNull String name,
@@ -46,9 +44,7 @@ public record ToolDTO(
 
         @NonNull List<PlaceKindDTO> placeKinds,
 
-        @NonNull List<WorkTypeDTO> types,
-
-        @NonNull List<ActivityWordDTO> activities) {
+        @NonNull List<WorkTypeDTO> types) {
 
     public record WordsDTO(@NonNull String one, @NonNull String many) {
         static WordsDTO from(Words words) {
@@ -78,31 +74,4 @@ public record ToolDTO(
 
     public record PlaceRoleDTO(
             @NonNull String code, @NonNull String name) {}
-
-    public record ActivityWordDTO(
-            @NonNull
-            @Schema(description = "Occurs again for a second kind of work, with the same verb and another count")
-            String code,
-
-            @NonNull @Schema(description = "Kinds of work that it happens on")
-            List<String> itemKinds,
-
-            @NonNull @Schema(description = "Activities with the same measure are counted together, and each item once")
-            String measure,
-
-            @NonNull @Schema(description = "What the person who acted did")
-            String did,
-
-            @NonNull
-            @Schema(description = "What a count is called. It names the items, such as pull requests with comments")
-            WordsDTO counted) {
-        static ActivityWordDTO from(ActivityWord word) {
-            return new ActivityWordDTO(
-                    word.code(),
-                    word.on().stream().map(ItemKind::value).sorted().toList(),
-                    word.measure(),
-                    word.did(),
-                    WordsDTO.from(word.counted()));
-        }
-    }
 }

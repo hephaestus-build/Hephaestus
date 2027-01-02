@@ -90,45 +90,33 @@ await test("generated card alternatives convert dates, also an alternative that 
 		assert.ok(
 			generated !== null &&
 				typeof generated === "object" &&
-				"getFeedbackCardResponseTransformer" in generated,
+				"getOwnPracticePageFeedbackResponseTransformer" in generated,
 		);
-		const { getFeedbackCardResponseTransformer: transform } = generated;
+		const { getOwnPracticePageFeedbackResponseTransformer: transform } = generated;
 		assert.ok(isTransformer(transform));
 		const at = "2026-10-14T12:00:00Z";
-		const shared = () => ({
-			item: { id: "1", removedAt: at },
-		});
-		const dated = () => ({
-			item: { id: "1", removedAt: new Date(at) },
-		});
-		for (const [copyState, field] of [
-			["STAGED", "deadlineAt"],
-			["POSTING", "startedAt"],
-			["READBACK_FAILED", "startedAt"],
-			["POSTED", "postedAt"],
-			["WITHDRAWN", "withdrawnAt"],
-		] as const) {
+		const date = new Date(at);
+		for (const kind of ["FEEDBACK", "REPLACED"]) {
 			assert.deepEqual(
-				await transform({ copyState, [field]: at, ...shared() }),
-				{ copyState, [field]: new Date(at), ...dated() },
-				copyState,
+				await transform([
+					{ kind, preparedAt: at, closedAt: null, evidence: [{ recordedAt: at }], cleanWork: [] },
+				]),
+				[
+					{
+						kind,
+						preparedAt: date,
+						closedAt: null,
+						evidence: [{ recordedAt: date }],
+						cleanWork: [],
+					},
+				],
+				kind,
 			);
 		}
 		assert.deepEqual(
-			await transform({ copyState: "POSTED", copies: [{ postedAt: at }], ...shared() }),
-			{ copyState: "POSTED", copies: [{ postedAt: new Date(at) }], ...dated() },
+			await transform([{ kind: "COMMENT_ONLY", preparedAt: at, comment: { postedAt: at } }]),
+			[{ kind: "COMMENT_ONLY", preparedAt: date, comment: { postedAt: date } }],
 		);
-		for (const copyState of ["NONE", "DEADLINE_PASSED", "WITHHELD"]) {
-			assert.deepEqual(
-				await transform({ copyState, ...shared() }),
-				{ copyState, ...dated() },
-				copyState,
-			);
-		}
-		assert.deepEqual(await transform({ copyState: "NONE", item: { id: "1", removedAt: null } }), {
-			copyState: "NONE",
-			item: { id: "1", removedAt: null },
-		});
 	} finally {
 		await rm(directory, { recursive: true, force: true });
 	}

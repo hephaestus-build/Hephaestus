@@ -10,21 +10,14 @@ erDiagram
     direction LR
 
     PublicUsagePolicy {
-        BIGINT organization_id PK,FK
-        BIGINT version "NOT NULL"
-        BOOLEAN public_usage_allowed
+        BIGINT id PK
+        BOOLEAN public_usage_allowed "NOT NULL"
     }
 
-    Organization["Organization · Organizations"]
-
     %% Relationships
-    %% One-to-One relationships
-    Organization ||--|| PublicUsagePolicy : has
-
     %% Styling
     classDef primaryEntity stroke-width:2px
     classDef associationEntity stroke-width:1px
     classDef metadataEntity stroke-width:1px
     classDef referenceEntity stroke-dasharray:5 5
 
-    class Organization referenceEntity

@@ -19,7 +19,6 @@ const running = {
 	environment: "production",
 	commit: "a".repeat(40),
 	image: `ghcr.io/hephaestus-build/server@sha256:${"b".repeat(64)}`,
-	roles: ["SERVER"],
 } satisfies ReleaseStatus["running"];
 
 const latest = {
@@ -192,14 +191,12 @@ export const DevelopmentBuild = meta.story({
 				version: "0.0.0-development",
 				channel: "DEVELOPMENT",
 				environment: "local",
-				roles: ["SERVER"],
 			},
 		}),
 	},
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Show deployment identity" }));
 		await expect(canvas.getAllByText("not reported")).toHaveLength(2);
-		await expect(canvas.getByText("server")).toBeVisible();
 	},
 });
 

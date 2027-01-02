@@ -84,8 +84,8 @@ public class ReleaseCheckService {
     }
 
     /**
-     * An administrator's request: skips the cache, never delays the next automatic check, and only
-     * waits out a rate-limit window GitHub named.
+     * An administrator's request: skips the cache, and only waits out a rate-limit window GitHub named. A failed
+     * one does not delay the next automatic check; a successful one replaces it.
      */
     public ReleaseStatusDTO check() {
         return status(advance(true));

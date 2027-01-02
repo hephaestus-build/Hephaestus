@@ -37,6 +37,9 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 @Transactional
 public class Goals {
+    /** The Mentor reads each goal every time, so one long text must not fill its session. */
+    static final int MAX_WORDS = 4000;
+
     private final GoalRepository goals;
     private final LearningEntries learning;
     private final Workspaces workspaces;
@@ -137,6 +140,7 @@ public class Goals {
      * @param workspace where the person writes the goal, or null on the page of the account
      */
     public void add(@Nullable Long workspace, AddGoalRequestDTO value) {
+        requireLength(value.words());
         var outcome = outcome(workspace, value.outcome());
         var content =
                 content(given(value.words()), chosen(workspace, outcome), Boolean.TRUE.equals(value.everywhere()));
@@ -155,27 +159,17 @@ public class Goals {
     }
 
     /**
-     * A field that the change leaves out stays. An empty one is removed.
-     *
-     * @param workspace where the person changes the goal, or null on the page of the account
+     * A field that the change leaves out stays. An empty one is removed. Another outcome is a new goal, because the person
+     * chooses it in its workspace.
      */
-    public void save(@Nullable Long workspace, UUID id, SaveGoalRequestDTO value) {
-        var outcome = outcome(workspace, value.outcome());
+    public void save(UUID id, SaveGoalRequestDTO value) {
+        requireLength(value.words());
         long account = lockOwn();
-        var goal = goals.findByIdAndAccountId(id, account)
-                .filter(one -> workspace == null || one.countsIn(workspace))
-                .orElseThrow(Goals::changed);
+        var goal = goals.findByIdAndAccountId(id, account).orElseThrow(Goals::changed);
         if (goal.getRevision() != value.revision()) throw changed();
         var words = value.words() == null ? goal.getWords() : given(value.words());
-        var chosen = goal.getOutcome();
-        var asked = value.everywhere();
-        boolean everywhere = asked == null ? goal.isEverywhere() : asked;
-        // The same outcome again is no new choice, so its name stays.
-        if (outcome != null && (chosen == null || chosen.outcomeId() != outcome.id())) {
-            if (outcome.state() != LearningState.ACTIVE) throw notInUse();
-            chosen = chosen(workspace, outcome);
-            everywhere = Boolean.TRUE.equals(asked);
-        } else if (outcome == null && value.outcome() != null) chosen = null;
+        var chosen = value.outcome() == null ? goal.getOutcome() : null;
+        boolean everywhere = value.everywhere() == null ? goal.isEverywhere() : value.everywhere();
         // The checks read the goals, and that writes a changed one. So nothing changes before them.
         var content = content(words, chosen, everywhere);
         requireOneActive(account, id, idOf(content), value.state());
@@ -190,6 +184,13 @@ public class Goals {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT, "This goal names an outcome of its workspace. Take the outcome out first.");
         return new Goal.Content(words, outcome, everywhere);
+    }
+
+    /** Only for words that a change brings, so a change of the state alone is never refused. */
+    private static void requireLength(@Nullable String words) {
+        if (words != null && words.length() > MAX_WORDS)
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Your text is longer than 4,000 characters. Shorten it and save again.");
     }
 
     private static @Nullable Long idOf(Goal.Content content) {
@@ -270,6 +271,7 @@ public class Goals {
      */
     public void saveFromSession(
             long workspace, long account, @Nullable UUID id, String key, @Nullable String words, String stateName) {
+        requireLength(words);
         var state = Goal.State.valueOf(stateName.toUpperCase(Locale.ROOT));
         owners.ofJob(account);
         lock(account);

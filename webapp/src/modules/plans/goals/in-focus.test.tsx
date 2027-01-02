@@ -9,10 +9,11 @@ import { ToastHost } from "@/components/ui/ToastHost";
 import { server } from "@/mocks/server";
 import { testQueryClient } from "@/test/router-harness";
 
-import { EVERYWHERE, GOAL, OUTCOME_GOAL } from "./goal-examples";
+import { EVERYWHERE, GOAL, OF_DELETED_WORKSPACE, OUTCOME_GOAL } from "./goal-examples";
 import { InFocusContainer } from "./InFocusContainer";
 
 const GOALS = "*/workspaces/acme/plans/goals";
+const GOAL_OF_THE_ACCOUNT = "*/user/plans/goals/*";
 
 const ref = (
 	key: string,
@@ -57,7 +58,7 @@ function takes(...next: Goal[]) {
 		held = next;
 		return HttpResponse.json(next);
 	};
-	server.use(http.post(GOALS, take), http.put(`${GOALS}/*`, take));
+	server.use(http.post(GOALS, take), http.put(GOAL_OF_THE_ACCOUNT, take));
 }
 
 async function open() {
@@ -123,7 +124,7 @@ it("writes the words of an outcome at its revision, and keeps them when the goal
 	await user.type(dialog.getByRole("textbox"), "Mine.");
 	held = [{ ...OUTCOME_GOAL, revision: 8, words: "From elsewhere." }];
 	server.use(
-		http.all(`${GOALS}/*`, () => HttpResponse.json({ status: 409 }, { status: 409 }), {
+		http.all(GOAL_OF_THE_ACCOUNT, () => HttpResponse.json({ status: 409 }, { status: 409 }), {
 			once: true,
 		}),
 	);
@@ -142,7 +143,8 @@ it("writes the words of an outcome at its revision, and keeps them when the goal
 
 it("takes a reached goal out of focus, and Undo brings it back at the new revision", async () => {
 	held = [GOAL];
-	takes({ ...GOAL, revision: 4, state: "REACHED" });
+	// The answer has every goal of the person, and this workspace does not use the other one.
+	takes({ ...GOAL, revision: 4, state: "REACHED" }, OF_DELETED_WORKSPACE);
 	const user = await open();
 	await choose(user, GOAL.words, "Mark goal as reached");
 	await screen.findByText("Nothing in focus");
@@ -157,7 +159,9 @@ it("takes a reached goal out of focus, and Undo brings it back at the new revisi
 
 it("keeps the goal in focus when the server refuses to remove it, and says so", async () => {
 	held = [GOAL];
-	server.use(http.all(`${GOALS}/*`, () => HttpResponse.json({ status: 500 }, { status: 500 })));
+	server.use(
+		http.all(GOAL_OF_THE_ACCOUNT, () => HttpResponse.json({ status: 500 }, { status: 500 })),
+	);
 	const user = await open();
 	await choose(user, GOAL.words, "Remove from focus");
 	await screen.findByText("We could not change what you have in focus");

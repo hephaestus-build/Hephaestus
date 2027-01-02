@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import java.time.Duration;
 import java.util.List;
-import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /** Read-only sync state for one integration kind. Implementations must not call vendor APIs. */
@@ -18,11 +17,6 @@ public interface ConnectionSyncStateProvider {
     @Nullable
     Duration syncInterval();
 
-    /** The kind of work that a monitor names, if this integration monitors a work item. */
-    default Optional<ItemKind> monitoredKind() {
-        return Optional.empty();
-    }
-
-    /** Unified per-resource rows (repos / channels / collections) for this connection. */
+    /** What this connection reads, such as its repositories, channels or collections. */
     List<SyncResourceState> resources(WorkspaceConnectionRef ref, long connectionId);
 }

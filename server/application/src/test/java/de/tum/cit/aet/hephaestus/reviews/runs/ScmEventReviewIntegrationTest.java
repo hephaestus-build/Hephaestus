@@ -855,21 +855,16 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var admissionStarted = new CountDownLatch(1);
         var executor = Executors.newFixedThreadPool(2, WORKERS);
         try {
-            if (admissionFirst) {
-                doAnswer(call -> {
-                            Object canonical = call.callRealMethod();
-                            held.countDown();
-                            awaitLatch(release);
-                            return canonical;
-                        })
-                        .when(productItems)
-                        .compareRevision(eq(item), any());
-            }
             Future<?> sourceWrite;
             Future<List<UUID>> admitted;
             if (admissionFirst) {
-                admitted = executor.submit(
-                        () -> admissions.admit(pending, admissions.candidate(pending, CheckOutcome.MET)));
+                // An admission keeps the lock of its item until it commits.
+                admitted = executor.submit(() -> Objects.requireNonNull(transactions.execute(ignored -> {
+                    var ids = admissions.admit(pending, admissions.candidate(pending, CheckOutcome.MET));
+                    held.countDown();
+                    awaitLatch(release);
+                    return ids;
+                })));
                 awaitLatch(held);
                 sourceWrite = executor.submit(() -> pushNewHead(prepared, type, false, held, release, changed));
                 awaitLatch(changed);
@@ -4455,6 +4450,8 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .singleElement()
                 .satisfies(review ->
                         assertThat(workflowsOf(workspace, review.getId())).containsOnlyKeys("against-the-issue"));
+        // A queued review would read the next edit itself.
+        cancel(newestReview(prepared));
 
         editIssue(prepared, issueId, "Something else is wrong", context(prepared));
         closeWindows(prepared);

@@ -1,8 +1,9 @@
+import type { ComponentProps } from "react";
+
 import { cn } from "cn";
 import { type StatusDef, statusToneClass } from "@/components/patterns/status/status-def";
 import { InlineLink } from "@/components/ui/inline-link";
 
-import type { ReviewListTarget } from "./review-list-target";
 import { ReviewListLink } from "./ReviewListLink";
 
 /** One count of a review in the icon and tone of what it counts, opening the list at exactly those. */
@@ -15,7 +16,7 @@ export function CountLink({
 	workspaceSlug: string;
 	def: StatusDef;
 	text: string;
-	destination: ReviewListTarget;
+	destination: ComponentProps<typeof ReviewListLink>["destination"];
 }) {
 	const Icon = def.icon;
 	return (

@@ -34,7 +34,6 @@ final class TableOwners {
             Map.entry("first_admin", "accounts"),
             Map.entry("organization_erasure", "accounts"),
             Map.entry("auth_rate_limit_bucket", "accounts"),
-            Map.entry("account_public_activity_hidden_by_default", "accounts"),
             Map.entry("restore_barrier", "context.actions.outbox"),
             Map.entry("learning_catalog_entry", "learning"),
             Map.entry("learning_entry", "learning"),

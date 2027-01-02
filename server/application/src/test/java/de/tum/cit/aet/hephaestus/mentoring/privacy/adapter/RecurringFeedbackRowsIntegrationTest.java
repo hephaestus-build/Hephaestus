@@ -122,8 +122,8 @@ class RecurringFeedbackRowsIntegrationTest extends BaseIntegrationTest {
         var marked = add(feedback(AT, null, Set.of(check(workspace))));
         answer(marked, "ADDRESSED", AT.plusSeconds(1));
         var late = add(feedback(AT.plusSeconds(2), marked.id(), Set.of(check(workspace))));
-        // A disagreement is no mark, and neither is an answer from after the newer feedback.
-        answer(late, "DISAGREE", AT.plusSeconds(3));
+        // A cleared answer is no mark, and neither is an answer from after the newer feedback.
+        answer(late, null, AT.plusSeconds(3));
         var newest = add(feedback(AT.plusSeconds(4), late.id(), Set.of(check(workspace))));
         answer(late, "ADDRESSED", AT.plusSeconds(5));
 
@@ -142,7 +142,7 @@ class RecurringFeedbackRowsIntegrationTest extends BaseIntegrationTest {
                 .containsExactlyInAnyOrder(tuple(marked.id(), null), tuple(late.id(), "ADDRESSED"));
         assertThat(inWorkspace(() -> responses.findAtReplacement(workspace, List.of(marked.id(), late.id()))))
                 .extracting(CurrentResponse::target, CurrentResponse::resolution)
-                .containsExactlyInAnyOrder(tuple(marked.id(), "ADDRESSED"), tuple(late.id(), "DISAGREE"));
+                .containsExactlyInAnyOrder(tuple(marked.id(), "ADDRESSED"), tuple(late.id(), null));
     }
 
     private void answer(RecurringFeedback feedback, @Nullable String resolution, Instant at) {

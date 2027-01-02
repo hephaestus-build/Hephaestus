@@ -17,7 +17,7 @@ class SlackHistoryTest extends BaseUnitTest {
 
     @Test
     void onlyAShorterConnectionPeriodCanMoveTheHistoryCutoff() {
-        var history = new SlackHistory(connections, new Retention(12, 90));
+        var history = new SlackHistory(connections, new Retention(12));
         var now = Instant.parse("2028-02-29T13:45:00Z");
         var year = Instant.parse("2027-02-28T13:45:00Z");
 

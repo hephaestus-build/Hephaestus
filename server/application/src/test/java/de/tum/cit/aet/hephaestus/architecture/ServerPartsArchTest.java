@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.context.access.spi.ItemReadRule;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
@@ -61,18 +60,6 @@ class ServerPartsArchTest extends HephaestusArchitectureTest {
                 .isTrue();
         assertThat(parts.refuses(use("context.integrations.slack.entities.A", "context.integrations.slack.access.B")))
                 .isTrue();
-    }
-
-    @Test
-    void shouldRemoveFilesThatHaveLeftTheirOldPackages() {
-        var root = Path.of("src/main/java", BASE_PACKAGE.replace('.', '/'));
-
-        Map.of("review-cases", "reviews/", "learning-workflows", "learning/")
-                .forEach((list, prefix) -> assertThat(LegacyBoundaryBaseline.listed(list))
-                        .allSatisfy(name -> {
-                            assertThat(name).startsWith(prefix).endsWith(".java");
-                            assertThat(root.resolve(name)).isRegularFile();
-                        }));
     }
 
     @Test

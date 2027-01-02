@@ -901,7 +901,7 @@ The words of a conversation with the Mentor and answers closed to admins stay pr
 - `get_review_result` returns the quotes that the page shows. Each entry in `citationCalls` identifies the retained call that a quote cites on the same captured work.
   The call that found the quote can differ from the workflow that made the decision. Call order cannot establish that link.
 
-`McpInsightToolsIntegrationTest` follows a disagreement to the quote and its call, then withdraws repository access.
+`GetReviewFeedbackToolIntegrationTest` follows a disagreement to the quote and its call, then withdraws repository access.
 
 ## Update — 2026-12-29: compare requested permissions with active connections
 

@@ -2,7 +2,6 @@
 # The catalog test reads the final transaction from the steps that finish_organization_erasure calls.
 account_export
 account_feature
-account_public_activity_hidden_by_default
 agent_action
 agreed_moment
 artifact_dependency
@@ -143,7 +142,6 @@ problem
 problem_absence
 provider_event_step
 provider_resource_operation_owner
-public_usage_policy
 recurring_feedback
 recurring_feedback_basis
 review

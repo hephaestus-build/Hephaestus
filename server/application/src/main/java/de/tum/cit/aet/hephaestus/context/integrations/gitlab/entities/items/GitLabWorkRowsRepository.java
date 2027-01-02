@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.issue.GitLabIssue;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mergerequest.MergeRequest;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -45,28 +44,6 @@ interface GitLabWorkRowsRepository extends Repository<MergeRequest, Long> {
           AND (a.id IS NULL OR FUNCTION('person_identity_erased', a.serverId, CAST(a.nativeId AS String), '') = FALSE)
         """)
     Optional<MergeRequest> findChange(long id);
-
-    @Query("""
-        SELECT w FROM GitLabIssue w JOIN FETCH w.project LEFT JOIN FETCH w.milestone
-        WHERE w.id IN :ids AND w.deletedAt IS NULL AND NOT w.authoredTextErased AND NOT w.confidential
-          AND EXISTS (SELECT 1 FROM Item admitted JOIN ItemConnection copy
-            ON copy.id.workspaceId=admitted.workspaceId AND copy.id.itemId=admitted.id
-            WHERE admitted.workspaceId=:workspaceId AND admitted.removedAt IS NULL
-            AND admitted.sourceTool='GITLAB' AND admitted.kind=:kind AND admitted.serverId=w.serverId
-            AND admitted.nativeNumber=w.nativeId)
-        """)
-    List<GitLabIssue> findListedIssues(long workspaceId, ItemKind kind, Collection<Long> ids);
-
-    @Query("""
-        SELECT w FROM MergeRequest w JOIN FETCH w.project LEFT JOIN FETCH w.milestone
-        WHERE w.id IN :ids AND w.deletedAt IS NULL AND NOT w.authoredTextErased
-          AND EXISTS (SELECT 1 FROM Item admitted JOIN ItemConnection copy
-            ON copy.id.workspaceId=admitted.workspaceId AND copy.id.itemId=admitted.id
-            WHERE admitted.workspaceId=:workspaceId AND admitted.removedAt IS NULL
-            AND admitted.sourceTool='GITLAB' AND admitted.kind=:kind AND admitted.serverId=w.serverId
-            AND admitted.nativeNumber=w.nativeId)
-        """)
-    List<MergeRequest> findListedChanges(long workspaceId, ItemKind kind, Collection<Long> ids);
 
     record PersonRow(
             String role,

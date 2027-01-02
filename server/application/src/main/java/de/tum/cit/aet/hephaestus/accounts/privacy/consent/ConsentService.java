@@ -76,7 +76,7 @@ public class ConsentService implements ResearchParticipationQuery {
      * reads the latest, said the opposite.
      */
     private boolean isCurrentNoticeCompleted(Long accountId) {
-        if (!decisionRepository.hasAcceptedNotice(accountId, WORDING_VERSION)) {
+        if (!decisionRepository.hasAcceptedTerms(accountId, WORDING_VERSION)) {
             return false;
         }
         if (properties.researchProgramme() == null) {
@@ -104,13 +104,6 @@ public class ConsentService implements ResearchParticipationQuery {
             append(
                     account,
                     ConsentDecision.Purpose.TERMS_ACCEPTANCE,
-                    true,
-                    ConsentDecision.Mechanism.FIRST_LOGIN_INTERSTITIAL);
-        }
-        if (!hasGrantOnCurrentWording(accountId, ConsentDecision.Purpose.PRIVACY_NOTICE_ACKNOWLEDGEMENT)) {
-            append(
-                    account,
-                    ConsentDecision.Purpose.PRIVACY_NOTICE_ACKNOWLEDGEMENT,
                     true,
                     ConsentDecision.Mechanism.FIRST_LOGIN_INTERSTITIAL);
         }

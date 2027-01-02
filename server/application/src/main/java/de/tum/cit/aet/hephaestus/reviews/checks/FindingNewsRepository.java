@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.checks.contract.StoppedFindings;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -29,8 +30,8 @@ import org.springframework.stereotype.Repository;
 public class FindingNewsRepository implements FindingWords, StoppedFindings {
     /** What these versions {@code v} say, compared with the version before. */
     private static final String SAID = """
-        SELECT v.finding_id,v.id,v.severity,CASE
-            WHEN v.state='RESOLVED' THEN 'REPAIRED'
+        SELECT v.finding_id,v.id,v.kind='POSITIVE' AS positive,v.severity,CASE
+            WHEN v.state='RESOLVED' THEN CASE v.kind WHEN 'POSITIVE' THEN 'LAPSED' ELSE 'REPAIRED' END
             WHEN v.state='WITHDRAWN' THEN 'WITHDRAWN'
             WHEN p.id IS NULL THEN 'FIRST'
             WHEN p.state='WITHDRAWN' THEN 'RETURNED'
@@ -39,16 +40,17 @@ public class FindingNewsRepository implements FindingWords, StoppedFindings {
         FROM reviews.finding_version v
         LEFT JOIN reviews.finding_version p ON p.finding_id=v.finding_id AND p.workspace_id=v.workspace_id
           AND p.number=v.number-1
-        WHERE v.workspace_id=:workspace AND v.kind='NEGATIVE' AND
+        WHERE v.workspace_id=:workspace AND
         """;
     /**
      * The active Findings of the item that lost their last answer in this review, and that nobody said again. The answer
      * that took its place tells why.
      */
     private static final String LEFT = """
-        SELECT v.finding_id,v.id,NULL AS severity,CASE
+        SELECT v.finding_id,v.id,f.kind='POSITIVE' AS positive,NULL AS severity,CASE
             WHEN bool_or(n.status IN ('ANSWERED','NOT_APPLICABLE')) IS NOT TRUE THEN 'LAPSED'
             WHEN v.item_version=:itemVersion THEN 'WITHDRAWN'
+            WHEN f.kind='POSITIVE' THEN 'LAPSED'
             ELSE 'REPAIRED' END AS news
         FROM reviews.finding f
         JOIN LATERAL (SELECT * FROM reviews.finding_version a WHERE a.finding_id=f.id AND a.workspace_id=f.workspace_id
@@ -56,8 +58,8 @@ public class FindingNewsRepository implements FindingWords, StoppedFindings {
         JOIN reviews.check_finding l ON l.finding_version_id=v.id AND l.workspace_id=v.workspace_id
         JOIN reviews.review_check c ON c.id=l.check_id AND c.workspace_id=l.workspace_id
         LEFT JOIN reviews.review_check n ON n.replaces_id=c.id AND n.workspace_id=c.workspace_id AND n.review_id=:review
-        WHERE f.workspace_id=:workspace AND f.item_id=:item AND f.kind='NEGATIVE' AND v.run_id IS DISTINCT FROM :run
-        GROUP BY v.finding_id,v.id,v.item_version
+        WHERE f.workspace_id=:workspace AND f.item_id=:item AND v.run_id IS DISTINCT FROM :run
+        GROUP BY v.finding_id,v.id,v.item_version,f.kind
         HAVING bool_and(c.ended_at IS NOT NULL) AND bool_or(c.ended_at=cast(:at AS timestamptz))
         """;
 
@@ -73,12 +75,26 @@ public class FindingNewsRepository implements FindingWords, StoppedFindings {
         ORDER BY l.finding_version_id,who.account_id
         """;
 
+    /** The versions that explain an answer to a question without a responsible role, and no answer to another one. */
+    private static final String UNNAMED = """
+        SELECT l.finding_version_id FROM reviews.check_finding l
+        JOIN reviews.review_check c ON c.id=l.check_id AND c.workspace_id=l.workspace_id
+        JOIN reviews.criterion k ON k.id=c.criterion_id AND k.workspace_id=c.workspace_id
+        WHERE l.workspace_id=:workspace AND l.finding_version_id IN (:versions)
+        GROUP BY l.finding_version_id HAVING bool_and(k.responsible_role IS NULL)
+        """;
+
     private final JdbcClient jdbc;
 
-    /** In the transaction that stored what this run found at {@code at}. */
-    public List<FindingNews> of(CriterionChecks.By by, Instant at) {
+    /**
+     * In the transaction that stored what this run found at {@code at}.
+     *
+     * @param unnamed whom a Finding is told to when its question holds nobody responsible
+     */
+    public List<FindingNews> of(CriterionChecks.By by, List<About> unnamed, Instant at) {
         return news(
                 by.workspace(),
+                unnamed,
                 jdbc.sql(SAID + " v.run_id=:run UNION ALL " + LEFT + " ORDER BY 1")
                         .param("workspace", by.workspace())
                         .param("item", by.item())
@@ -92,6 +108,8 @@ public class FindingNewsRepository implements FindingWords, StoppedFindings {
     public List<FindingNews> decided(long workspace, long item, Instant at) {
         return news(
                 workspace,
+                // Whoever was told before hears of the decision through the plan, which asks for nobody new.
+                List.of(),
                 jdbc.sql(SAID + """
                  v.run_id IS NULL AND v.recorded_at=cast(:at AS timestamptz) AND EXISTS (SELECT FROM reviews.finding f
                     WHERE f.id=v.finding_id AND f.workspace_id=v.workspace_id AND f.item_id=:item)
@@ -102,20 +120,22 @@ public class FindingNewsRepository implements FindingWords, StoppedFindings {
                         .param("at", Timestamp.from(at)));
     }
 
-    private List<FindingNews> news(long workspace, JdbcClient.StatementSpec query) {
+    private List<FindingNews> news(long workspace, List<About> unnamed, JdbcClient.StatementSpec query) {
         record Row(
                 UUID finding,
                 UUID version,
                 News news,
+                boolean positive,
                 @Nullable String severity) {}
         var rows = query.query((row, _) -> new Row(
                         row.getObject(1, UUID.class),
                         row.getObject(2, UUID.class),
                         News.valueOf(row.getString("news")),
+                        row.getBoolean("positive"),
                         row.getString("severity")))
                 .list();
         if (rows.isEmpty()) return List.of();
-        var about = about(workspace, rows.stream().map(Row::version).toList());
+        var about = about(workspace, unnamed, rows.stream().map(Row::version).toList());
         return rows.stream()
                 .map(row -> switch (row.news()) {
                     case FIRST, AGAIN, CHANGED, RETURNED ->
@@ -123,24 +143,33 @@ public class FindingNewsRepository implements FindingWords, StoppedFindings {
                                 row.finding(),
                                 row.version(),
                                 row.news(),
+                                row.positive(),
                                 row.severity(),
                                 about.getOrDefault(row.version(), List.of()));
                     case REPAIRED, WITHDRAWN, LAPSED ->
-                        new FindingNews(row.finding(), row.version(), row.news(), null, List.of());
+                        new FindingNews(row.finding(), row.version(), row.news(), row.positive(), null, List.of());
                 })
                 .toList();
     }
 
-    private Map<UUID, List<About>> about(long workspace, List<UUID> versions) {
+    private Map<UUID, List<About>> about(long workspace, List<About> unnamed, List<UUID> versions) {
         record Row(UUID version, About about) {}
-        return jdbc
+        var about = new HashMap<>(jdbc
                 .sql(ABOUT)
                 .param("workspace", workspace)
                 .param("versions", versions)
                 .query((row, _) -> new Row(row.getObject(1, UUID.class), new About(row.getLong(2), row.getBoolean(3))))
                 .list()
                 .stream()
-                .collect(groupingBy(Row::version, mapping(Row::about, toList())));
+                .collect(groupingBy(Row::version, mapping(Row::about, toList()))));
+        if (unnamed.isEmpty()) return about;
+        jdbc.sql(UNNAMED)
+                .param("workspace", workspace)
+                .param("versions", versions)
+                .query(UUID.class)
+                .list()
+                .forEach(version -> about.put(version, unnamed));
+        return about;
     }
 
     @Override

@@ -11,7 +11,7 @@ type ListSearch<TList extends "/" | "/feedback"> = Partial<
 >;
 
 /** A list tab, filtered: where a count opens. */
-export type ReviewListTarget =
+type ReviewListTarget =
 	| { list: "reviews"; search: ListSearch<"/"> }
 	| { list: "feedback"; search: ListSearch<"/feedback"> }
 	/** The questions of every Check of the last 90 days. That tab takes no filters. */
@@ -51,17 +51,6 @@ export function scopeSearch(scope: OutcomeScope): {
 		to: scope.to,
 		practiceSlug: scope.practiceSlug === undefined ? undefined : [scope.practiceSlug],
 	};
-}
-
-export interface AttentionGroup<TState> {
-	state: TState;
-	/** Every row the group counts. */
-	list: ReviewListTarget;
-	/**
-	 * What the count is out of over the same window: the reviews that finished, or the feedback that
-	 * was sent. Absent while it loads, when the count stands alone.
-	 */
-	of?: number;
 }
 
 /** A range by name, as a sentence leads with it and ends with it: "Last 30 days", "in the last 30 days". */

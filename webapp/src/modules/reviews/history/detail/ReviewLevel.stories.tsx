@@ -80,10 +80,7 @@ const meta = preview.meta({
 		cancellation: { onCancel: fn(), pending: false },
 		onRequestReview: fn(),
 		renderFeedbackCounts: ({ feedback }) =>
-			Object.entries(feedback)
-				.filter(([, count]) => count > 0)
-				.map(([state, count]) => `${String(count)} ${state}`)
-				.join(", ") || "None available",
+			feedback.delivered > 0 ? `${String(feedback.delivered)} delivered` : "None on the work",
 	},
 	argTypes: { path: { control: false }, eventLabel: { control: false } },
 	render: (args) => (
@@ -312,36 +309,6 @@ export const ActiveUsageNotRecordedYet = meta.story({
 			const fact = panel.getByText(label).closest("div");
 			await expect(fact).toHaveTextContent("Not recorded yet");
 		}
-	},
-});
-
-const onlyWithheld: ReviewDetail = {
-	...reviewDetailCompleted,
-	feedbackAfterReview: { work: "NO_FEEDBACK" },
-	feedback: {
-		ready: 0,
-		delivered: 0,
-		unconfirmed: 0,
-		withheld: 1,
-		rejected: 0,
-		replaced: 0,
-		failed: 0,
-	},
-};
-
-/** All of the review's feedback for the work was withheld, so one line under the counts says why. */
-export const NothingPostedOnTheWork = meta.story({
-	args: {
-		review: ready(onlyWithheld),
-		workFeedback:
-			"Nothing was posted on the work. Posting on the work is off here, so no copy went to the work.",
-	},
-	play: async () => {
-		const feedback = factValue(await settledDrawerPanel(), "Feedback");
-		await expect(feedback).toHaveTextContent("1 withheld");
-		await expect(feedback).toHaveTextContent(
-			"Nothing was posted on the work. Posting on the work is off here, so no copy went to the work.",
-		);
 	},
 });
 
@@ -765,7 +732,7 @@ export const FeedbackNotWritten = meta.story({
 	args: {
 		review: ready({
 			...reviewDetailCompleted,
-			feedback: { ...onlyWithheld.feedback, withheld: 0 },
+			feedback: { delivered: 0 },
 			feedbackAfterReview: { work: "NOT_WRITTEN" },
 		}),
 		workFeedback: "Hephaestus could not write its comment on the work.",
@@ -783,7 +750,7 @@ export const NoComment = meta.story({
 	args: {
 		review: ready({
 			...reviewDetailCompleted,
-			feedback: { ...onlyWithheld.feedback, withheld: 0 },
+			feedback: { delivered: 0 },
 			feedbackAfterReview: { work: "NO_FEEDBACK" },
 		}),
 		workFeedback: "Hephaestus has no comment on the work to show here.",

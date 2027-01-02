@@ -17,7 +17,7 @@ export interface OverviewReads {
 	period: { label: string; previous: string };
 	/** The counts of the period in each tool: `getWorkOverviewOptions`. */
 	counts?: WorkOverview;
-	/** The tools of the workspace, which name every count. */
+	/** The tools of the workspace, which name their kinds of work. */
 	tools: readonly Tool[];
 	/** The open requests of each type by status, as the count by status gives them. */
 	openWork?: readonly OverviewOpenWork[];
@@ -34,23 +34,37 @@ type CountsOfTool = WorkOverview["tools"][number];
 const typeOf = (tool: Tool | undefined, kind: string) =>
 	tool?.types.find((candidate) => candidate.kind === kind);
 
-/** The counts of one tool that have a number, in the tool's order and words. A count that the tool does not name has no row. */
+/** What each activity makes of the tool's own word for the work. A count has items, so "pull requests with comments". */
+const COUNTED: Partial<Record<string, (work: string) => string>> = {
+	PULL_REQUEST_OPENED: (work) => `opened ${work}`,
+	PULL_REQUEST_MERGED: (work) => `merged ${work}`,
+	PULL_REQUEST_CLOSED: (work) => `closed ${work}`,
+	REVIEWED: (work) => `reviewed ${work}`,
+	COMMENTED: (work) => `${work} with comments`,
+	CODE_COMMENTED: (work) => `${work} with code comments`,
+	ISSUE_OPENED: (work) => `opened ${work}`,
+	ISSUE_CLOSED: (work) => `closed ${work}`,
+	MESSAGE: (work) => `${work} with messages`,
+	PUBLISHED: (work) => `published ${work}`,
+	REVISED: (work) => `revised ${work}`,
+	SUBMITTED: (work) => `submitted ${work}`,
+};
+
+/** The counts of one tool that have a number, in the tool's order. A count that has no name here has no row. */
 export function measuresOf({ counts }: CountsOfTool, tool: Tool | undefined): OverviewMeasure[] {
 	return counts.flatMap(({ total, buckets, ...count }) => {
 		const type = typeOf(tool, count.type);
-		const noun = tool?.activities.find(
-			({ measure, itemKinds }) =>
-				measure === count.activity && type !== undefined && itemKinds.includes(type.kind),
-		)?.counted;
+		const nameOf = COUNTED[count.activity];
 		if (
 			tool === undefined ||
 			type === undefined ||
-			noun === undefined ||
+			nameOf === undefined ||
 			total === undefined ||
 			buckets === undefined
 		) {
 			return [];
 		}
+		const noun = { one: nameOf(type.name.one), many: nameOf(type.name.many) };
 		return [
 			{
 				key: count.key,

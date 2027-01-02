@@ -23,7 +23,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -73,11 +72,6 @@ class FigJamWorkApiIntegrationTest extends ToolWorkContract {
     @Override
     protected @Nullable Noun noun() {
         return null;
-    }
-
-    @Override
-    protected Set<String> missing() {
-        return Set.of();
     }
 
     /** Figma names who saved a version, so the frame is by that person. */

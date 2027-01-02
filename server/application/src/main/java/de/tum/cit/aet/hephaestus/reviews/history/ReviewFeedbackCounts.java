@@ -60,24 +60,20 @@ public class ReviewFeedbackCounts {
 
     public record Tally(UUID owner, int delivered) {}
 
-    @NamedInterface(name = "review", propagate = false)
-    public record Counts(
-            int ready, int delivered, int unconfirmed, int withheld, int rejected, int replaced, int failed) {}
-
-    public Map<UUID, Counts> byReview(long ws, Collection<UUID> ids) {
+    /** How many pieces of feedback of each review reached the work. */
+    public Map<UUID, Integer> byReview(long ws, Collection<UUID> ids) {
         if (ids.isEmpty()) return Map.of();
         owners.keepWorkspaceJob(ws);
         return tally(figures.byReview(ws, ids));
     }
 
-    public Map<UUID, Counts> byCheck(long ws, Collection<UUID> ids) {
+    public Map<UUID, Integer> byCheck(long ws, Collection<UUID> ids) {
         if (ids.isEmpty()) return Map.of();
         owners.keepWorkspaceJob(ws);
         return tally(figures.byCheck(ws, ids));
     }
 
-    private static Map<UUID, Counts> tally(List<Tally> rows) {
-        return rows.stream()
-                .collect(Collectors.toMap(Tally::owner, row -> new Counts(0, row.delivered(), 0, 0, 0, 0, 0)));
+    private static Map<UUID, Integer> tally(List<Tally> rows) {
+        return rows.stream().collect(Collectors.toMap(Tally::owner, Tally::delivered));
     }
 }

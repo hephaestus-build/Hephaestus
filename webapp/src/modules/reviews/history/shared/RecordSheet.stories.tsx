@@ -1,7 +1,5 @@
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import { reviewAccounts } from "@/mocks/fixtures/review-records";
-import { ReviewActor } from "./ReviewActor";
 
 import { forgetSectionFold } from "@/components/patterns/page/section-folds";
 import { minutesBefore } from "@/stories/story-clock";
@@ -24,7 +22,7 @@ const meta = preview.meta({
 				key: "unknown",
 				at: undefined,
 				title: "Marked incorrect",
-				by: <ReviewActor account={reviewAccounts.ada} />,
+				by: "Ada Lovelace",
 			},
 		],
 		now: "The feedback stands as delivered.",
@@ -41,7 +39,7 @@ export const History = meta.story({
 		for (const [index, title] of titles.entries()) {
 			await expect(events[index]).toHaveTextContent(title);
 		}
-		await expect(events[2]).toHaveTextContent(/by Ada Lovelace.*ada.*ada\.lovelace/u);
+		await expect(events[2]).toHaveTextContent(/by Ada Lovelace/u);
 		canvas.getByText("The feedback stands as delivered.");
 	},
 });

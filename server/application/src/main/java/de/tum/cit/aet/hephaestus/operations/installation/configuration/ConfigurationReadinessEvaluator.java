@@ -36,28 +36,22 @@ public final class ConfigurationReadinessEvaluator {
 
     public List<ConfigurationFactDTO> evaluateDeployment() {
         BooleanSetting serverRole = booleanSetting(RuntimeRole.SERVER_PROPERTY, true);
-        boolean server = serverRole.value();
         List<ConfigurationFactDTO> facts = new ArrayList<>();
 
         add(
                 facts,
                 "runtime.roles",
                 RuntimeRole.SERVER_PROPERTY,
-                allRoles(),
                 ConfigurationRequirement.REQUIRED,
-                true,
-                serverRole.valid() && server,
+                serverRole.valid() && serverRole.value(),
                 "The server role must be enabled.",
                 "runtime-roles");
-        boolean database = server;
-        addDatabaseFacts(facts, roles(RuntimeRole.SERVER), database);
+        addDatabaseFacts(facts);
         add(
                 facts,
                 "security.credential-encryption",
                 "hephaestus.security.credential-encryption-key",
-                roles(RuntimeRole.SERVER),
                 ConfigurationRequirement.REQUIRED,
-                database,
                 this::validEncryptionKey,
                 "A 32-character printable ASCII key is required to encrypt stored integration credentials.",
                 "credential-encryption");
@@ -65,9 +59,7 @@ public final class ConfigurationReadinessEvaluator {
                 facts,
                 "security.value-encryption",
                 "hephaestus.security.encryption-key",
-                roles(RuntimeRole.SERVER),
                 ConfigurationRequirement.REQUIRED,
-                database,
                 this::validEncryptionKey,
                 "A 32-character printable ASCII key is required to seal JWT signing keys and other encrypted values.",
                 "credential-encryption");
@@ -75,9 +67,7 @@ public final class ConfigurationReadinessEvaluator {
                 facts,
                 "external.base-url",
                 "hephaestus.host-url",
-                roles(RuntimeRole.SERVER),
                 ConfigurationRequirement.REQUIRED,
-                server,
                 this::validHttpsOrigin,
                 "A root HTTPS origin without credentials, query, or fragment is required.",
                 "external-url");
@@ -85,9 +75,7 @@ public final class ConfigurationReadinessEvaluator {
                 facts,
                 "external.api-origin",
                 "hephaestus.auth.issuer",
-                roles(RuntimeRole.SERVER),
                 ConfigurationRequirement.REQUIRED,
-                server,
                 this::validHttpsOrigin,
                 "The issuer is the API origin that provider webhooks and the Slack callback use. "
                         + "A root HTTPS origin is required; the localhost default is for development only.",
@@ -96,9 +84,7 @@ public final class ConfigurationReadinessEvaluator {
                 facts,
                 "github.webhook-secret",
                 "hephaestus.integration.github.webhook-secret",
-                roles(RuntimeRole.SERVER),
                 ConfigurationRequirement.REQUIRED,
-                server,
                 this::validWebhookSecret,
                 "A GitHub webhook secret of at least 32 printable ASCII characters is required.",
                 "webhooks");
@@ -106,9 +92,7 @@ public final class ConfigurationReadinessEvaluator {
                 facts,
                 "connections.webhook-signing-key",
                 "hephaestus.connections.webhook.signing-key",
-                roles(RuntimeRole.SERVER),
                 ConfigurationRequirement.REQUIRED,
-                server,
                 value -> validWebhookSecret(value)
                         && !Objects.equals(value, property("hephaestus.integration.github.webhook-secret")),
                 "A webhook signing key is required to register and verify GitLab group webhooks and Outline webhook subscriptions. "
@@ -118,9 +102,7 @@ public final class ConfigurationReadinessEvaluator {
                 facts,
                 "connections.oauth-state-key",
                 "hephaestus.connections.oauth-state.key",
-                roles(RuntimeRole.SERVER),
                 ConfigurationRequirement.REQUIRED,
-                server,
                 value -> validWebhookSecret(value)
                         && !Objects.equals(value, property("hephaestus.integration.github.webhook-secret"))
                         && !Objects.equals(value, property("hephaestus.connections.webhook.signing-key")),
@@ -132,9 +114,7 @@ public final class ConfigurationReadinessEvaluator {
                 facts,
                 "auth.state-cookie-key",
                 "hephaestus.auth.state-cookie-key",
-                roles(RuntimeRole.SERVER),
                 ConfigurationRequirement.REQUIRED,
-                server,
                 this::validBase64Key,
                 "A Base64-encoded 32-byte key is required to seal OAuth state.",
                 "login");
@@ -142,9 +122,7 @@ public final class ConfigurationReadinessEvaluator {
                 facts,
                 "llm.proxy-egress",
                 "hephaestus.llm.egress.allow-loopback",
-                roles(RuntimeRole.SERVER),
                 ConfigurationRequirement.REQUIRED,
-                server,
                 validFalse("hephaestus.llm.egress.allow-loopback", false),
                 "Loopback LLM provider egress must be disabled in production.",
                 "model-connections");
@@ -153,9 +131,7 @@ public final class ConfigurationReadinessEvaluator {
                 facts,
                 "api.description",
                 "springdoc.api-docs.enabled",
-                roles(RuntimeRole.SERVER),
                 ConfigurationRequirement.REQUIRED,
-                server,
                 validFalse("springdoc.api-docs.enabled", false),
                 "The OpenAPI description must stay off in production.",
                 "openapi-description");
@@ -166,9 +142,7 @@ public final class ConfigurationReadinessEvaluator {
                 facts,
                 "notification.email",
                 "spring.mail.host",
-                roles(RuntimeRole.SERVER),
                 ConfigurationRequirement.OPTIONAL,
-                server,
                 relayConfigured,
                 relayConfigured && notBlank(property("hephaestus.email.from")),
                 "Email is optional. If you set a relay host, hephaestus.email.from must name the sender address.",
@@ -181,18 +155,16 @@ public final class ConfigurationReadinessEvaluator {
     /** The database migration run mode reads the database settings and nothing else. */
     public List<ConfigurationFactDTO> evaluateMigration() {
         List<ConfigurationFactDTO> facts = new ArrayList<>();
-        addDatabaseFacts(facts, allRoles(), true);
+        addDatabaseFacts(facts);
         return List.copyOf(facts);
     }
 
-    private void addDatabaseFacts(List<ConfigurationFactDTO> facts, List<RuntimeRole> roles, boolean applicable) {
+    private void addDatabaseFacts(List<ConfigurationFactDTO> facts) {
         add(
                 facts,
                 "database.url",
                 "spring.datasource.url",
-                roles,
                 ConfigurationRequirement.REQUIRED,
-                applicable,
                 this::validJdbcPostgres,
                 "A PostgreSQL JDBC URL is required.",
                 "database");
@@ -200,9 +172,7 @@ public final class ConfigurationReadinessEvaluator {
                 facts,
                 "database.username",
                 "spring.datasource.username",
-                roles,
                 ConfigurationRequirement.REQUIRED,
-                applicable,
                 ConfigurationReadinessEvaluator::notBlank,
                 "A database username is required.",
                 "database");
@@ -210,9 +180,7 @@ public final class ConfigurationReadinessEvaluator {
                 facts,
                 "database.password",
                 "spring.datasource.password",
-                roles,
                 ConfigurationRequirement.REQUIRED,
-                applicable,
                 ConfigurationReadinessEvaluator::notBlank,
                 "A database password is required.",
                 "database");
@@ -220,16 +188,13 @@ public final class ConfigurationReadinessEvaluator {
 
     public List<ConfigurationFactDTO> evaluateReadiness(boolean hasSignInProvider) {
         List<ConfigurationFactDTO> facts = new ArrayList<>(evaluateDeployment());
-        boolean server = booleanSetting(RuntimeRole.SERVER_PROPERTY, true).value();
         add(
                 facts,
                 "auth.login-provider",
                 "login-provider capability",
-                roles(RuntimeRole.SERVER),
                 ConfigurationRequirement.REQUIRED,
-                server,
                 hasSignInProvider,
-                "At least one enabled sign-in provider is required.",
+                "Each active organization needs at least one enabled sign-in provider.",
                 "login");
         verifyCatalogue(facts);
         return List.copyOf(facts);
@@ -239,49 +204,39 @@ public final class ConfigurationReadinessEvaluator {
             List<ConfigurationFactDTO> facts,
             String id,
             String subject,
-            List<RuntimeRole> roles,
             ConfigurationRequirement requirement,
-            boolean applicable,
             Predicate<String> predicate,
             String explanation,
             String anchor) {
-        // A setting no enabled role reads is not resolved: its placeholder may name a variable this role never gets.
-        String value = applicable ? property(subject) : null;
+        String value = property(subject);
         boolean configured = requirement != ConfigurationRequirement.OPTIONAL || notBlank(value);
-        boolean satisfied = applicable && predicate.test(value);
-        add(facts, id, subject, roles, requirement, applicable, configured, satisfied, explanation, anchor);
+        add(facts, id, subject, requirement, configured, predicate.test(value), explanation, anchor);
     }
 
     private void add(
             List<ConfigurationFactDTO> facts,
             String id,
             String subject,
-            List<RuntimeRole> roles,
             ConfigurationRequirement requirement,
-            boolean applicable,
             boolean satisfied,
             String explanation,
             String anchor) {
-        add(facts, id, subject, roles, requirement, applicable, true, satisfied, explanation, anchor);
+        add(facts, id, subject, requirement, true, satisfied, explanation, anchor);
     }
 
     private void add(
             List<ConfigurationFactDTO> facts,
             String id,
             String subject,
-            List<RuntimeRole> roles,
             ConfigurationRequirement requirement,
-            boolean applicable,
             boolean configured,
             boolean satisfied,
             String explanation,
             String anchor) {
-        ConfigurationStatus status = !applicable
-                ? ConfigurationStatus.NOT_APPLICABLE
-                : !configured
-                        ? ConfigurationStatus.NOT_CONFIGURED
-                        : satisfied ? ConfigurationStatus.SATISFIED : ConfigurationStatus.ACTION_REQUIRED;
-        facts.add(new ConfigurationFactDTO(id, subject, roles, requirement, status, explanation, guide + "#" + anchor));
+        ConfigurationStatus status = !configured
+                ? ConfigurationStatus.NOT_CONFIGURED
+                : satisfied ? ConfigurationStatus.SATISFIED : ConfigurationStatus.ACTION_REQUIRED;
+        facts.add(new ConfigurationFactDTO(id, subject, requirement, status, explanation, guide + "#" + anchor));
     }
 
     /**
@@ -376,14 +331,6 @@ public final class ConfigurationReadinessEvaluator {
 
     private static boolean notBlank(@Nullable String value) {
         return value != null && !value.isBlank();
-    }
-
-    private static List<RuntimeRole> allRoles() {
-        return List.of(RuntimeRole.SERVER);
-    }
-
-    private static List<RuntimeRole> roles(RuntimeRole... roles) {
-        return List.of(roles);
     }
 
     private record BooleanSetting(boolean valid, boolean value) {}

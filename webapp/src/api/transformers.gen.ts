@@ -13,7 +13,6 @@ import type {
 	AdminGetPersonDataRequestResponse,
 	AdminGetPublicAddressResponse,
 	AdminGetReleaseResponse,
-	AdminGetRestoreBarrierResponse,
 	AdminHoldProviderChangesResponse,
 	AdminListAuthEventsResponse,
 	AdminListConfigAuditEventsResponse,
@@ -42,7 +41,6 @@ import type {
 	ClearConversationVoteResponse,
 	ClearOwnFeedbackResponseResponse,
 	CloseFailedEventResponse,
-	ContinueStartedSetupResponse,
 	CreateConnectionResponse,
 	CreateHostPairingResponse,
 	CreateOrganizationResponse,
@@ -50,7 +48,6 @@ import type {
 	CreateReviewBatchResponse,
 	CreateReviewScheduleResponse,
 	CreateWorkspaceResponse,
-	DeadlinePassedCard,
 	DismissRestoreNoticeResponse,
 	EditTestCaseNoteResponse,
 	EndEmergencyAccessResponse,
@@ -76,17 +73,10 @@ import type {
 	GetDataExportStatusResponse,
 	GetEmailStatusResponse,
 	GetEvaluationTraceCallResponse,
-	GetFeedbackCardResponse,
 	GetFeedbackDeliveriesResponse,
 	GetFigJamBoardResponse,
 	GetFigJamInsightsResponse,
 	GetFigmaFileResponse,
-	GetGitHubInsightsResponse,
-	GetGitHubIssueResponse,
-	GetGitHubPullRequestResponse,
-	GetGitLabInsightsResponse,
-	GetGitLabIssueResponse,
-	GetGitLabMergeRequestResponse,
 	GetHostBoardReviewResponse,
 	GetHostPairingResponse,
 	GetIntegrationCatalogResponse,
@@ -97,7 +87,6 @@ import type {
 	GetLearningEntryResponse,
 	GetLlmUsageReportResponse,
 	GetMyEvaluationTraceResponse,
-	GetMyPersonResponse,
 	GetOrganizationLlmBudgetResponse,
 	GetOrganizationLlmUsageReportResponse,
 	GetOrganizationWorkspaceLlmUsageReportResponse,
@@ -108,7 +97,6 @@ import type {
 	GetOwnItemEvaluationTraceResponse,
 	GetOwnMembershipResponse,
 	GetOwnPracticePageFeedbackResponse,
-	GetOwnProgramResponse,
 	GetPasskeyStatusResponse,
 	GetPersonResponse,
 	GetProgramResponse,
@@ -148,24 +136,17 @@ import type {
 	ListConnectionRepositoriesResponse,
 	ListConnectionsResponse,
 	ListConnectionSyncJobsResponse,
-	ListConnectionSyncResourcesResponse,
 	ListConversationEntriesResponse,
 	ListEmergencyAccessResponse,
 	ListEvaluationTraceCallsResponse,
 	ListFailedEventsResponse,
 	ListFigJamBoardsResponse,
 	ListFigmaFilesResponse,
-	ListGitHubIssuesResponse,
 	ListGitHubOrganizationMembersResponse,
-	ListGitHubPullRequestsResponse,
 	ListGitHubRepositoriesResponse,
-	ListGitHubRepositoryAccessResponse,
 	ListGitHubTeamMembersResponse,
 	ListGitLabGroupMembersResponse,
-	ListGitLabIssuesResponse,
 	ListGitLabMembershipsResponse,
-	ListGitLabMergeRequestsResponse,
-	ListGitLabProjectMembersResponse,
 	ListHostBoardReviewsResponse,
 	ListInstanceAppsResponse,
 	ListInstanceProviderResourceCleanupsResponse,
@@ -179,9 +160,7 @@ import type {
 	ListOpenFindingsResponse,
 	ListOrganizationAppsResponse,
 	ListOrganizationsResponse,
-	ListOutlineCollectionMembersResponse,
 	ListOutlineDocumentsResponse,
-	ListOutlineGroupMembersResponse,
 	ListOutlineReadableCollectionsResponse,
 	ListOwnItemFeedbackResponse,
 	ListOwnProgramsResponse,
@@ -198,10 +177,8 @@ import type {
 	ListRunEventsResponse,
 	ListRunsResponse,
 	ListSessionsResponse,
-	ListSlackChannelMembersResponse,
 	ListSlackThreadMessagesResponse,
 	ListSlackThreadsResponse,
-	ListStartedSetupsResponse,
 	ListTestCasesResponse,
 	ListToolsResponse,
 	ListUnconfirmedActionsResponse,
@@ -213,10 +190,8 @@ import type {
 	ListWorkspaceNoticesResponse,
 	ListWorkspacesResponse,
 	MarkConversationReadResponse,
-	NoCopyCard,
 	PostConnectionReadersNoticeResponse,
-	PostedCard,
-	PracticePageCopyOnly,
+	PracticePageCommentOnly,
 	PracticePageFeedback,
 	PreviewProgramResponse,
 	PublishLearningDraftResponse,
@@ -226,7 +201,6 @@ import type {
 	RegisterInstanceAppResponse,
 	RegisterOrganizationAppResponse,
 	RegisterWorkspaceAppResponse,
-	RemovalCard,
 	RemoveFeedbackCommentResponse,
 	RemoveProgramContactResponse,
 	ReopenFailedEventResponse,
@@ -251,7 +225,6 @@ import type {
 	SetReviewScheduleEnabledResponse,
 	SetTestCaseExpectationResponse,
 	SettleFeedbackSendResponse,
-	StagedCard,
 	StartEmergencyAccessResponse,
 	SubmitConversationTurnResponse,
 	SubmitHostCaptureResponse,
@@ -264,7 +237,6 @@ import type {
 	UpdateConnectionRepositoryResponse,
 	UpdateConnectionSyncJobResponse,
 	UpdateConversationTurnStatusResponse,
-	UpdatedLaterCard,
 	UpdateFeaturesResponse,
 	UpdateInstanceAppResponse,
 	UpdateOrganizationAppResponse,
@@ -274,15 +246,12 @@ import type {
 	UpdateStatusResponse,
 	UpdateWorkspaceAppResponse,
 	UseLearningVersionResponse,
-	WithdrawnCard,
-	WithheldCard,
 	WorkspaceCreateLlmConnectionResponse,
 	WorkspaceCreateLlmModelResponse,
 	WorkspaceListLlmConnectionsResponse,
 	WorkspaceListLlmModelsResponse,
 	WorkspaceUpdateLlmConnectionResponse,
 	WorkspaceUpdateLlmModelResponse,
-	WriteStartedCard,
 } from "./types.gen";
 
 const authEventViewSchemaResponseTransformer = (data: any) => {
@@ -759,28 +728,6 @@ export const adminCheckReleaseResponseTransformer = async (
 	data: any,
 ): Promise<AdminCheckReleaseResponse> => {
 	data = releaseStatusSchemaResponseTransformer(data);
-	return data;
-};
-
-const restoreSendSchemaResponseTransformer = (data: any) => {
-	data.createdAt = new Date(data.createdAt);
-	return data;
-};
-
-const cursorPageDtoRestoreSendSchemaResponseTransformer = (data: any) => {
-	data.content = data.content.map((item: any) => restoreSendSchemaResponseTransformer(item));
-	return data;
-};
-
-const restoreBarrierSchemaResponseTransformer = (data: any) => {
-	data.sends = cursorPageDtoRestoreSendSchemaResponseTransformer(data.sends);
-	return data;
-};
-
-export const adminGetRestoreBarrierResponseTransformer = async (
-	data: any,
-): Promise<AdminGetRestoreBarrierResponse> => {
-	data = restoreBarrierSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -1574,26 +1521,6 @@ export const getIntegrationCatalogResponseTransformer = async (
 	return data;
 };
 
-const startedSetupSchemaResponseTransformer = (data: any) => {
-	data.expiresAt = new Date(data.expiresAt);
-	data.startedAt = new Date(data.startedAt);
-	return data;
-};
-
-export const listStartedSetupsResponseTransformer = async (
-	data: any,
-): Promise<ListStartedSetupsResponse> => {
-	data = data.map((item: any) => startedSetupSchemaResponseTransformer(item));
-	return data;
-};
-
-export const continueStartedSetupResponseTransformer = async (
-	data: any,
-): Promise<ContinueStartedSetupResponse> => {
-	data = createConnectionResultSchemaResponseTransformer(data);
-	return data;
-};
-
 const connectionChannelSchemaResponseTransformer = (data: any) => {
 	if (data.consentAnnouncedAt) {
 		data.consentAnnouncedAt = new Date(data.consentAnnouncedAt);
@@ -1975,31 +1902,6 @@ export const updateConnectionSyncJobResponseTransformer = async (
 	data: any,
 ): Promise<UpdateConnectionSyncJobResponse> => {
 	data = syncJobSchemaResponseTransformer(data);
-	return data;
-};
-
-const syncResourceCountSchemaResponseTransformer = (data: any) => {
-	if (data.lastSyncedAt) {
-		data.lastSyncedAt = new Date(data.lastSyncedAt);
-	}
-	return data;
-};
-
-const syncResourceStateSchemaResponseTransformer = (data: any) => {
-	if (data.backfillCompletedThrough) {
-		data.backfillCompletedThrough = new Date(data.backfillCompletedThrough);
-	}
-	data.counts = data.counts.map((item: any) => syncResourceCountSchemaResponseTransformer(item));
-	if (data.lastSyncedAt) {
-		data.lastSyncedAt = new Date(data.lastSyncedAt);
-	}
-	return data;
-};
-
-export const listConnectionSyncResourcesResponseTransformer = async (
-	data: any,
-): Promise<ListConnectionSyncResourcesResponse> => {
-	data = data.map((item: any) => syncResourceStateSchemaResponseTransformer(item));
 	return data;
 };
 
@@ -3726,11 +3628,6 @@ export const listPeopleResponseTransformer = async (data: any): Promise<ListPeop
 	return data;
 };
 
-export const getMyPersonResponseTransformer = async (data: any): Promise<GetMyPersonResponse> => {
-	data = personSchemaResponseTransformer(data);
-	return data;
-};
-
 export const getPersonResponseTransformer = async (data: any): Promise<GetPersonResponse> => {
 	data = personSchemaResponseTransformer(data);
 	return data;
@@ -3752,13 +3649,6 @@ export const listOwnProgramsResponseTransformer = async (
 	data: any,
 ): Promise<ListOwnProgramsResponse> => {
 	data = data.map((item: any) => ownProgramSchemaResponseTransformer(item));
-	return data;
-};
-
-export const getOwnProgramResponseTransformer = async (
-	data: any,
-): Promise<GetOwnProgramResponse> => {
-	data = ownProgramSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -3807,8 +3697,8 @@ const practicePageCardSchemaResponseTransformer = (data: any) => {
 					kind: "FEEDBACK" | "REPLACED";
 			  } & PracticePageFeedback)
 			| ({
-					kind: "COPY_ONLY";
-			  } & PracticePageCopyOnly),
+					kind: "COMMENT_ONLY";
+			  } & PracticePageCommentOnly),
 	) => {
 		if (value.kind === "FEEDBACK") {
 			if (value) {
@@ -3893,11 +3783,76 @@ const practicePageCardSchemaResponseTransformer = (data: any) => {
 				}
 			}
 			if (value) {
-				if (value.copy) {
-					if ("deadline" in value.copy) {
-						if (value.copy) {
-							if (value.copy.deadline) {
-								value.copy.deadline = new Date(value.copy.deadline);
+				if (value.comment) {
+					if ("item" in value.comment) {
+						if (value.comment) {
+							if (value.comment.item) {
+								if (value.comment.item.reference) {
+									if ("place" in value.comment.item.reference) {
+										if (value.comment.item.reference) {
+											if (value.comment.item.reference.place) {
+												if ("state" in value.comment.item.reference.place) {
+													if (value.comment.item.reference.place) {
+														if (value.comment.item.reference.place.state) {
+															if (value.comment.item.reference.place.state.observedAt) {
+																value.comment.item.reference.place.state.observedAt = new Date(
+																	value.comment.item.reference.place.state.observedAt,
+																);
+															}
+														}
+													}
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.comment) {
+					if ("item" in value.comment) {
+						if (value.comment) {
+							if (value.comment.item) {
+								if (value.comment.item.reference) {
+									if ("state" in value.comment.item.reference) {
+										if (value.comment.item.reference) {
+											if (value.comment.item.reference.state) {
+												if (value.comment.item.reference.state.observedAt) {
+													value.comment.item.reference.state.observedAt = new Date(
+														value.comment.item.reference.state.observedAt,
+													);
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.comment) {
+					if ("item" in value.comment) {
+						if (value.comment) {
+							if (value.comment.item) {
+								if (value.comment.item.removedAt) {
+									value.comment.item.removedAt = new Date(value.comment.item.removedAt);
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.comment) {
+					if ("postedAt" in value.comment) {
+						if (value.comment) {
+							if (value.comment.postedAt) {
+								value.comment.postedAt = new Date(value.comment.postedAt);
 							}
 						}
 					}
@@ -4084,11 +4039,76 @@ const practicePageCardSchemaResponseTransformer = (data: any) => {
 				}
 			}
 			if (value) {
-				if (value.copy) {
-					if ("deadline" in value.copy) {
-						if (value.copy) {
-							if (value.copy.deadline) {
-								value.copy.deadline = new Date(value.copy.deadline);
+				if (value.comment) {
+					if ("item" in value.comment) {
+						if (value.comment) {
+							if (value.comment.item) {
+								if (value.comment.item.reference) {
+									if ("place" in value.comment.item.reference) {
+										if (value.comment.item.reference) {
+											if (value.comment.item.reference.place) {
+												if ("state" in value.comment.item.reference.place) {
+													if (value.comment.item.reference.place) {
+														if (value.comment.item.reference.place.state) {
+															if (value.comment.item.reference.place.state.observedAt) {
+																value.comment.item.reference.place.state.observedAt = new Date(
+																	value.comment.item.reference.place.state.observedAt,
+																);
+															}
+														}
+													}
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.comment) {
+					if ("item" in value.comment) {
+						if (value.comment) {
+							if (value.comment.item) {
+								if (value.comment.item.reference) {
+									if ("state" in value.comment.item.reference) {
+										if (value.comment.item.reference) {
+											if (value.comment.item.reference.state) {
+												if (value.comment.item.reference.state.observedAt) {
+													value.comment.item.reference.state.observedAt = new Date(
+														value.comment.item.reference.state.observedAt,
+													);
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.comment) {
+					if ("item" in value.comment) {
+						if (value.comment) {
+							if (value.comment.item) {
+								if (value.comment.item.removedAt) {
+									value.comment.item.removedAt = new Date(value.comment.item.removedAt);
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.comment) {
+					if ("postedAt" in value.comment) {
+						if (value.comment) {
+							if (value.comment.postedAt) {
+								value.comment.postedAt = new Date(value.comment.postedAt);
 							}
 						}
 					}
@@ -4192,27 +4212,22 @@ const practicePageCardSchemaResponseTransformer = (data: any) => {
 				}
 			}
 		}
-		if (value.kind === "COPY_ONLY") {
+		if (value.kind === "COMMENT_ONLY") {
 			if (value) {
-				if (value.copy) {
-					if (value.copy.deadline) {
-						value.copy.deadline = new Date(value.copy.deadline);
-					}
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.reference) {
-						if ("place" in value.item.reference) {
-							if (value.item.reference) {
-								if (value.item.reference.place) {
-									if ("state" in value.item.reference.place) {
-										if (value.item.reference.place) {
-											if (value.item.reference.place.state) {
-												if (value.item.reference.place.state.observedAt) {
-													value.item.reference.place.state.observedAt = new Date(
-														value.item.reference.place.state.observedAt,
-													);
+				if (value.comment) {
+					if (value.comment.item) {
+						if (value.comment.item.reference) {
+							if ("place" in value.comment.item.reference) {
+								if (value.comment.item.reference) {
+									if (value.comment.item.reference.place) {
+										if ("state" in value.comment.item.reference.place) {
+											if (value.comment.item.reference.place) {
+												if (value.comment.item.reference.place.state) {
+													if (value.comment.item.reference.place.state.observedAt) {
+														value.comment.item.reference.place.state.observedAt = new Date(
+															value.comment.item.reference.place.state.observedAt,
+														);
+													}
 												}
 											}
 										}
@@ -4224,15 +4239,17 @@ const practicePageCardSchemaResponseTransformer = (data: any) => {
 				}
 			}
 			if (value) {
-				if (value.item) {
-					if (value.item.reference) {
-						if ("state" in value.item.reference) {
-							if (value.item.reference) {
-								if (value.item.reference.state) {
-									if (value.item.reference.state.observedAt) {
-										value.item.reference.state.observedAt = new Date(
-											value.item.reference.state.observedAt,
-										);
+				if (value.comment) {
+					if (value.comment.item) {
+						if (value.comment.item.reference) {
+							if ("state" in value.comment.item.reference) {
+								if (value.comment.item.reference) {
+									if (value.comment.item.reference.state) {
+										if (value.comment.item.reference.state.observedAt) {
+											value.comment.item.reference.state.observedAt = new Date(
+												value.comment.item.reference.state.observedAt,
+											);
+										}
 									}
 								}
 							}
@@ -4241,9 +4258,18 @@ const practicePageCardSchemaResponseTransformer = (data: any) => {
 				}
 			}
 			if (value) {
-				if (value.item) {
-					if (value.item.removedAt) {
-						value.item.removedAt = new Date(value.item.removedAt);
+				if (value.comment) {
+					if (value.comment.item) {
+						if (value.comment.item.removedAt) {
+							value.comment.item.removedAt = new Date(value.comment.item.removedAt);
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.comment) {
+					if (value.comment.postedAt) {
+						value.comment.postedAt = new Date(value.comment.postedAt);
 					}
 				}
 			}
@@ -4262,624 +4288,6 @@ export const getOwnPracticePageFeedbackResponseTransformer = async (
 	data: any,
 ): Promise<GetOwnPracticePageFeedbackResponse> => {
 	data = data.map((item: any) => practicePageCardSchemaResponseTransformer(item));
-	return data;
-};
-
-const feedbackCardSchemaResponseTransformer = (data: any) => {
-	data = ((
-		value:
-			| ({
-					copyState: "NONE";
-			  } & NoCopyCard)
-			| ({
-					copyState: "STAGED";
-			  } & StagedCard)
-			| ({
-					copyState: "POSTING" | "READBACK_FAILED";
-			  } & WriteStartedCard)
-			| ({
-					copyState: "POSTED";
-			  } & PostedCard)
-			| ({
-					copyState: "WITHDRAWN";
-			  } & WithdrawnCard)
-			| ({
-					copyState: "DEADLINE_PASSED";
-			  } & DeadlinePassedCard)
-			| ({
-					copyState: "WITHHELD";
-			  } & WithheldCard)
-			| ({
-					copyState: "UPDATED_LATER";
-			  } & UpdatedLaterCard)
-			| ({
-					copyState: "REMOVAL_ASKED" | "REMOVED";
-			  } & RemovalCard),
-	) => {
-		if (value.copyState === "NONE") {
-			if (value) {
-				if (value.item) {
-					if (value.item.reference) {
-						if ("place" in value.item.reference) {
-							if (value.item.reference) {
-								if (value.item.reference.place) {
-									if ("state" in value.item.reference.place) {
-										if (value.item.reference.place) {
-											if (value.item.reference.place.state) {
-												if (value.item.reference.place.state.observedAt) {
-													value.item.reference.place.state.observedAt = new Date(
-														value.item.reference.place.state.observedAt,
-													);
-												}
-											}
-										}
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.reference) {
-						if ("state" in value.item.reference) {
-							if (value.item.reference) {
-								if (value.item.reference.state) {
-									if (value.item.reference.state.observedAt) {
-										value.item.reference.state.observedAt = new Date(
-											value.item.reference.state.observedAt,
-										);
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.removedAt) {
-						value.item.removedAt = new Date(value.item.removedAt);
-					}
-				}
-			}
-		}
-		if (value.copyState === "STAGED") {
-			if (value) {
-				if (value.deadlineAt) {
-					value.deadlineAt = new Date(value.deadlineAt);
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.reference) {
-						if ("place" in value.item.reference) {
-							if (value.item.reference) {
-								if (value.item.reference.place) {
-									if ("state" in value.item.reference.place) {
-										if (value.item.reference.place) {
-											if (value.item.reference.place.state) {
-												if (value.item.reference.place.state.observedAt) {
-													value.item.reference.place.state.observedAt = new Date(
-														value.item.reference.place.state.observedAt,
-													);
-												}
-											}
-										}
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.reference) {
-						if ("state" in value.item.reference) {
-							if (value.item.reference) {
-								if (value.item.reference.state) {
-									if (value.item.reference.state.observedAt) {
-										value.item.reference.state.observedAt = new Date(
-											value.item.reference.state.observedAt,
-										);
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.removedAt) {
-						value.item.removedAt = new Date(value.item.removedAt);
-					}
-				}
-			}
-		}
-		if (value.copyState === "POSTING") {
-			if (value) {
-				if (value.item) {
-					if (value.item.reference) {
-						if ("place" in value.item.reference) {
-							if (value.item.reference) {
-								if (value.item.reference.place) {
-									if ("state" in value.item.reference.place) {
-										if (value.item.reference.place) {
-											if (value.item.reference.place.state) {
-												if (value.item.reference.place.state.observedAt) {
-													value.item.reference.place.state.observedAt = new Date(
-														value.item.reference.place.state.observedAt,
-													);
-												}
-											}
-										}
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.reference) {
-						if ("state" in value.item.reference) {
-							if (value.item.reference) {
-								if (value.item.reference.state) {
-									if (value.item.reference.state.observedAt) {
-										value.item.reference.state.observedAt = new Date(
-											value.item.reference.state.observedAt,
-										);
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.removedAt) {
-						value.item.removedAt = new Date(value.item.removedAt);
-					}
-				}
-			}
-			if (value) {
-				if (value.startedAt) {
-					value.startedAt = new Date(value.startedAt);
-				}
-			}
-		}
-		if (value.copyState === "READBACK_FAILED") {
-			if (value) {
-				if (value.item) {
-					if (value.item.reference) {
-						if ("place" in value.item.reference) {
-							if (value.item.reference) {
-								if (value.item.reference.place) {
-									if ("state" in value.item.reference.place) {
-										if (value.item.reference.place) {
-											if (value.item.reference.place.state) {
-												if (value.item.reference.place.state.observedAt) {
-													value.item.reference.place.state.observedAt = new Date(
-														value.item.reference.place.state.observedAt,
-													);
-												}
-											}
-										}
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.reference) {
-						if ("state" in value.item.reference) {
-							if (value.item.reference) {
-								if (value.item.reference.state) {
-									if (value.item.reference.state.observedAt) {
-										value.item.reference.state.observedAt = new Date(
-											value.item.reference.state.observedAt,
-										);
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.removedAt) {
-						value.item.removedAt = new Date(value.item.removedAt);
-					}
-				}
-			}
-			if (value) {
-				if (value.startedAt) {
-					value.startedAt = new Date(value.startedAt);
-				}
-			}
-		}
-		if (value.copyState === "POSTED") {
-			if (value) {
-				if (value.copies) {
-					for (const entry1 of value.copies) {
-						if (entry1) {
-							if (entry1.postedAt) {
-								entry1.postedAt = new Date(entry1.postedAt);
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.reference) {
-						if ("place" in value.item.reference) {
-							if (value.item.reference) {
-								if (value.item.reference.place) {
-									if ("state" in value.item.reference.place) {
-										if (value.item.reference.place) {
-											if (value.item.reference.place.state) {
-												if (value.item.reference.place.state.observedAt) {
-													value.item.reference.place.state.observedAt = new Date(
-														value.item.reference.place.state.observedAt,
-													);
-												}
-											}
-										}
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.reference) {
-						if ("state" in value.item.reference) {
-							if (value.item.reference) {
-								if (value.item.reference.state) {
-									if (value.item.reference.state.observedAt) {
-										value.item.reference.state.observedAt = new Date(
-											value.item.reference.state.observedAt,
-										);
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.removedAt) {
-						value.item.removedAt = new Date(value.item.removedAt);
-					}
-				}
-			}
-			if (value) {
-				if (value.postedAt) {
-					value.postedAt = new Date(value.postedAt);
-				}
-			}
-		}
-		if (value.copyState === "WITHDRAWN") {
-			if (value) {
-				if (value.item) {
-					if (value.item.reference) {
-						if ("place" in value.item.reference) {
-							if (value.item.reference) {
-								if (value.item.reference.place) {
-									if ("state" in value.item.reference.place) {
-										if (value.item.reference.place) {
-											if (value.item.reference.place.state) {
-												if (value.item.reference.place.state.observedAt) {
-													value.item.reference.place.state.observedAt = new Date(
-														value.item.reference.place.state.observedAt,
-													);
-												}
-											}
-										}
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.reference) {
-						if ("state" in value.item.reference) {
-							if (value.item.reference) {
-								if (value.item.reference.state) {
-									if (value.item.reference.state.observedAt) {
-										value.item.reference.state.observedAt = new Date(
-											value.item.reference.state.observedAt,
-										);
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.removedAt) {
-						value.item.removedAt = new Date(value.item.removedAt);
-					}
-				}
-			}
-			if (value) {
-				if (value.withdrawnAt) {
-					value.withdrawnAt = new Date(value.withdrawnAt);
-				}
-			}
-		}
-		if (value.copyState === "DEADLINE_PASSED") {
-			if (value) {
-				if (value.item) {
-					if (value.item.reference) {
-						if ("place" in value.item.reference) {
-							if (value.item.reference) {
-								if (value.item.reference.place) {
-									if ("state" in value.item.reference.place) {
-										if (value.item.reference.place) {
-											if (value.item.reference.place.state) {
-												if (value.item.reference.place.state.observedAt) {
-													value.item.reference.place.state.observedAt = new Date(
-														value.item.reference.place.state.observedAt,
-													);
-												}
-											}
-										}
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.reference) {
-						if ("state" in value.item.reference) {
-							if (value.item.reference) {
-								if (value.item.reference.state) {
-									if (value.item.reference.state.observedAt) {
-										value.item.reference.state.observedAt = new Date(
-											value.item.reference.state.observedAt,
-										);
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.removedAt) {
-						value.item.removedAt = new Date(value.item.removedAt);
-					}
-				}
-			}
-		}
-		if (value.copyState === "WITHHELD") {
-			if (value) {
-				if (value.item) {
-					if (value.item.reference) {
-						if ("place" in value.item.reference) {
-							if (value.item.reference) {
-								if (value.item.reference.place) {
-									if ("state" in value.item.reference.place) {
-										if (value.item.reference.place) {
-											if (value.item.reference.place.state) {
-												if (value.item.reference.place.state.observedAt) {
-													value.item.reference.place.state.observedAt = new Date(
-														value.item.reference.place.state.observedAt,
-													);
-												}
-											}
-										}
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.reference) {
-						if ("state" in value.item.reference) {
-							if (value.item.reference) {
-								if (value.item.reference.state) {
-									if (value.item.reference.state.observedAt) {
-										value.item.reference.state.observedAt = new Date(
-											value.item.reference.state.observedAt,
-										);
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.removedAt) {
-						value.item.removedAt = new Date(value.item.removedAt);
-					}
-				}
-			}
-		}
-		if (value.copyState === "UPDATED_LATER") {
-			if (value) {
-				if (value.item) {
-					if (value.item.reference) {
-						if ("place" in value.item.reference) {
-							if (value.item.reference) {
-								if (value.item.reference.place) {
-									if ("state" in value.item.reference.place) {
-										if (value.item.reference.place) {
-											if (value.item.reference.place.state) {
-												if (value.item.reference.place.state.observedAt) {
-													value.item.reference.place.state.observedAt = new Date(
-														value.item.reference.place.state.observedAt,
-													);
-												}
-											}
-										}
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.reference) {
-						if ("state" in value.item.reference) {
-							if (value.item.reference) {
-								if (value.item.reference.state) {
-									if (value.item.reference.state.observedAt) {
-										value.item.reference.state.observedAt = new Date(
-											value.item.reference.state.observedAt,
-										);
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.removedAt) {
-						value.item.removedAt = new Date(value.item.removedAt);
-					}
-				}
-			}
-		}
-		if (value.copyState === "REMOVAL_ASKED") {
-			if (value) {
-				if (value.item) {
-					if (value.item.reference) {
-						if ("place" in value.item.reference) {
-							if (value.item.reference) {
-								if (value.item.reference.place) {
-									if ("state" in value.item.reference.place) {
-										if (value.item.reference.place) {
-											if (value.item.reference.place.state) {
-												if (value.item.reference.place.state.observedAt) {
-													value.item.reference.place.state.observedAt = new Date(
-														value.item.reference.place.state.observedAt,
-													);
-												}
-											}
-										}
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.reference) {
-						if ("state" in value.item.reference) {
-							if (value.item.reference) {
-								if (value.item.reference.state) {
-									if (value.item.reference.state.observedAt) {
-										value.item.reference.state.observedAt = new Date(
-											value.item.reference.state.observedAt,
-										);
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.removedAt) {
-						value.item.removedAt = new Date(value.item.removedAt);
-					}
-				}
-			}
-		}
-		if (value.copyState === "REMOVED") {
-			if (value) {
-				if (value.item) {
-					if (value.item.reference) {
-						if ("place" in value.item.reference) {
-							if (value.item.reference) {
-								if (value.item.reference.place) {
-									if ("state" in value.item.reference.place) {
-										if (value.item.reference.place) {
-											if (value.item.reference.place.state) {
-												if (value.item.reference.place.state.observedAt) {
-													value.item.reference.place.state.observedAt = new Date(
-														value.item.reference.place.state.observedAt,
-													);
-												}
-											}
-										}
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.reference) {
-						if ("state" in value.item.reference) {
-							if (value.item.reference) {
-								if (value.item.reference.state) {
-									if (value.item.reference.state.observedAt) {
-										value.item.reference.state.observedAt = new Date(
-											value.item.reference.state.observedAt,
-										);
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.removedAt) {
-						value.item.removedAt = new Date(value.item.removedAt);
-					}
-				}
-			}
-		}
-		return value;
-	})(data);
-	return data;
-};
-
-export const getFeedbackCardResponseTransformer = async (
-	data: any,
-): Promise<GetFeedbackCardResponse> => {
-	data = feedbackCardSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -5137,10 +4545,7 @@ export const getLastChangeReviewResponseTransformer = async (
 };
 
 const reviewFeedbackSchemaResponseTransformer = (data: any) => {
-	data.createdAt = new Date(data.createdAt);
-	if (data.deliveredAt) {
-		data.deliveredAt = new Date(data.deliveredAt);
-	}
+	data.deliveredAt = new Date(data.deliveredAt);
 	if (data.item) {
 		data.item = itemRefSchemaResponseTransformer(data.item);
 	}
@@ -5159,44 +4564,14 @@ export const listReviewFeedbackResponseTransformer = async (
 	return data;
 };
 
-const feedbackCopySchemaResponseTransformer = (data: any) => {
-	if (data.postedAt) {
-		data.postedAt = new Date(data.postedAt);
-	}
-	if (data.writeStartedAt) {
-		data.writeStartedAt = new Date(data.writeStartedAt);
-	}
-	return data;
-};
-
-const feedbackDecisionSchemaResponseTransformer = (data: any) => {
-	data.decidedAt = new Date(data.decidedAt);
-	return data;
-};
-
-const feedbackSendSchemaResponseTransformer = (data: any) => {
-	data.createdAt = new Date(data.createdAt);
-	data.nextAttemptAt = new Date(data.nextAttemptAt);
-	data.updatedAt = new Date(data.updatedAt);
-	return data;
-};
-
 const reviewFeedbackDetailSchemaResponseTransformer = (data: any) => {
-	data.copies = data.copies.map((item: any) => feedbackCopySchemaResponseTransformer(item));
-	data.createdAt = new Date(data.createdAt);
-	data.decisions = data.decisions.map((item: any) =>
-		feedbackDecisionSchemaResponseTransformer(item),
-	);
-	if (data.deliveredAt) {
-		data.deliveredAt = new Date(data.deliveredAt);
-	}
+	data.deliveredAt = new Date(data.deliveredAt);
 	if (data.item) {
 		data.item = itemRefSchemaResponseTransformer(data.item);
 	}
 	if (data.response) {
 		data.response = feedbackResponseSchemaResponseTransformer(data.response);
 	}
-	data.sends = data.sends.map((item: any) => feedbackSendSchemaResponseTransformer(item));
 	return data;
 };
 
@@ -5644,39 +5019,101 @@ export const getFigJamInsightsResponseTransformer = async (
 	return data;
 };
 
-const workWeekSchemaResponseTransformer = (data: any) => {
-	data.from = new Date(data.from);
+const gitHubMemberSchemaResponseTransformer = (data: any) => {
+	data.person = personSchemaResponseTransformer(data.person);
 	return data;
 };
 
-const workPlaceCountsSchemaResponseTransformer = (data: any) => {
-	data.latest = data.latest.map((item: any) => workLatestSchemaResponseTransformer(item));
-	data.weeks = data.weeks.map((item: any) => workWeekSchemaResponseTransformer(item));
+const cursorPageDtoGitHubMemberSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => gitHubMemberSchemaResponseTransformer(item));
 	return data;
 };
 
-const gitHubPlaceSchemaResponseTransformer = (data: any) => {
-	if (data.issues) {
-		data.issues = workPlaceCountsSchemaResponseTransformer(data.issues);
-	}
-	if (data.pullRequests) {
-		data.pullRequests = workPlaceCountsSchemaResponseTransformer(data.pullRequests);
-	}
-	return data;
-};
-
-const gitHubInsightsSchemaResponseTransformer = (data: any) => {
-	data.durations = data.durations.map((item: any) => workDurationsSchemaResponseTransformer(item));
-	data.repositories = data.repositories.map((item: any) =>
-		gitHubPlaceSchemaResponseTransformer(item),
-	);
-	return data;
-};
-
-export const getGitHubInsightsResponseTransformer = async (
+export const listGitHubOrganizationMembersResponseTransformer = async (
 	data: any,
-): Promise<GetGitHubInsightsResponse> => {
-	data = gitHubInsightsSchemaResponseTransformer(data);
+): Promise<ListGitHubOrganizationMembersResponse> => {
+	data = cursorPageDtoGitHubMemberSchemaResponseTransformer(data);
+	return data;
+};
+
+const gitHubRepositorySchemaResponseTransformer = (data: any) => {
+	if (data.updatedAt) {
+		data.updatedAt = new Date(data.updatedAt);
+	}
+	return data;
+};
+
+export const listGitHubRepositoriesResponseTransformer = async (
+	data: any,
+): Promise<ListGitHubRepositoriesResponse> => {
+	data = data.map((item: any) => gitHubRepositorySchemaResponseTransformer(item));
+	return data;
+};
+
+export const listGitHubTeamMembersResponseTransformer = async (
+	data: any,
+): Promise<ListGitHubTeamMembersResponse> => {
+	data = cursorPageDtoGitHubMemberSchemaResponseTransformer(data);
+	return data;
+};
+
+const gitLabAccountRoleSchemaResponseTransformer = (data: any) => {
+	if (data.expiresAt) {
+		data.expiresAt = new Date(data.expiresAt);
+	}
+	return data;
+};
+
+const gitLabMemberSchemaResponseTransformer = (data: any) => {
+	data.memberships = data.memberships.map((item: any) =>
+		gitLabAccountRoleSchemaResponseTransformer(item),
+	);
+	data.person = personSchemaResponseTransformer(data.person);
+	return data;
+};
+
+const cursorPageDtoGitLabMemberSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => gitLabMemberSchemaResponseTransformer(item));
+	return data;
+};
+
+export const listGitLabGroupMembersResponseTransformer = async (
+	data: any,
+): Promise<ListGitLabGroupMembersResponse> => {
+	data = cursorPageDtoGitLabMemberSchemaResponseTransformer(data);
+	return data;
+};
+
+const gitLabMembershipSchemaResponseTransformer = (data: any) => {
+	if (data.expiresAt) {
+		data.expiresAt = new Date(data.expiresAt);
+	}
+	return data;
+};
+
+const gitLabMembershipsSchemaResponseTransformer = (data: any) => {
+	data.groups = data.groups.map((item: any) => gitLabMembershipSchemaResponseTransformer(item));
+	return data;
+};
+
+export const listGitLabMembershipsResponseTransformer = async (
+	data: any,
+): Promise<ListGitLabMembershipsResponse> => {
+	data = data.map((item: any) => gitLabMembershipsSchemaResponseTransformer(item));
+	return data;
+};
+
+const workspaceGitLabProjectSchemaResponseTransformer = (data: any) => {
+	if (data.updatedAt) {
+		data.updatedAt = new Date(data.updatedAt);
+	}
+	return data;
+};
+
+export const listWorkspaceGitLabProjectsResponseTransformer = async (
+	data: any,
+): Promise<ListWorkspaceGitLabProjectsResponse> => {
+	data = data.map((item: any) => workspaceGitLabProjectSchemaResponseTransformer(item));
 	return data;
 };
 
@@ -5700,20 +5137,43 @@ const workItemRowSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
-const gitHubIssueRowSchemaResponseTransformer = (data: any) => {
-	data.work = workItemRowSchemaResponseTransformer(data.work);
+const cursorPageDtoWorkItemRowSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => workItemRowSchemaResponseTransformer(item));
 	return data;
 };
 
-const cursorPageDtoGitHubIssueRowSchemaResponseTransformer = (data: any) => {
-	data.content = data.content.map((item: any) => gitHubIssueRowSchemaResponseTransformer(item));
-	return data;
-};
-
-export const listGitHubIssuesResponseTransformer = async (
+export const listWorkItemsResponseTransformer = async (
 	data: any,
-): Promise<ListGitHubIssuesResponse> => {
-	data = cursorPageDtoGitHubIssueRowSchemaResponseTransformer(data);
+): Promise<ListWorkItemsResponse> => {
+	data = cursorPageDtoWorkItemRowSchemaResponseTransformer(data);
+	return data;
+};
+
+const workMessageDetailsSchemaResponseTransformer = (data: any) => {
+	data.observedAt = new Date(data.observedAt);
+	return data;
+};
+
+const workMessageSchemaResponseTransformer = (data: any) => {
+	if (data.details) {
+		data.details = workMessageDetailsSchemaResponseTransformer(data.details);
+	}
+	data.sentAt = new Date(data.sentAt);
+	return data;
+};
+
+const workDiscussionSchemaResponseTransformer = (data: any) => {
+	data.messages = data.messages.map((item: any) => workMessageSchemaResponseTransformer(item));
+	return data;
+};
+
+const figJamDetailSchemaResponseTransformer = (data: any) => {
+	if (data.submittedAt) {
+		data.submittedAt = new Date(data.submittedAt);
+	}
+	if (data.submittedBy) {
+		data.submittedBy = visibleReferenceSchemaResponseTransformer(data.submittedBy);
+	}
 	return data;
 };
 
@@ -5825,176 +5285,6 @@ const gitHubDetailSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
-const sourceOccurrenceSchemaResponseTransformer = (data: any) => {
-	if (data.actor) {
-		data.actor = visibleReferenceSchemaResponseTransformer(data.actor);
-	}
-	data.occurredAt = new Date(data.occurredAt);
-	return data;
-};
-
-const gitHubWorkPageSchemaResponseTransformer = (data: any) => {
-	data.detail = gitHubDetailSchemaResponseTransformer(data.detail);
-	data.history = data.history.map((item: any) => sourceOccurrenceSchemaResponseTransformer(item));
-	data.work = workItemPageSchemaResponseTransformer(data.work);
-	return data;
-};
-
-export const getGitHubIssueResponseTransformer = async (
-	data: any,
-): Promise<GetGitHubIssueResponse> => {
-	data = gitHubWorkPageSchemaResponseTransformer(data);
-	return data;
-};
-
-const gitHubMemberSchemaResponseTransformer = (data: any) => {
-	data.person = personSchemaResponseTransformer(data.person);
-	return data;
-};
-
-const cursorPageDtoGitHubMemberSchemaResponseTransformer = (data: any) => {
-	data.content = data.content.map((item: any) => gitHubMemberSchemaResponseTransformer(item));
-	return data;
-};
-
-export const listGitHubOrganizationMembersResponseTransformer = async (
-	data: any,
-): Promise<ListGitHubOrganizationMembersResponse> => {
-	data = cursorPageDtoGitHubMemberSchemaResponseTransformer(data);
-	return data;
-};
-
-const gitHubPullRequestRowSchemaResponseTransformer = (data: any) => {
-	data.work = workItemRowSchemaResponseTransformer(data.work);
-	return data;
-};
-
-const cursorPageDtoGitHubPullRequestRowSchemaResponseTransformer = (data: any) => {
-	data.content = data.content.map((item: any) =>
-		gitHubPullRequestRowSchemaResponseTransformer(item),
-	);
-	return data;
-};
-
-export const listGitHubPullRequestsResponseTransformer = async (
-	data: any,
-): Promise<ListGitHubPullRequestsResponse> => {
-	data = cursorPageDtoGitHubPullRequestRowSchemaResponseTransformer(data);
-	return data;
-};
-
-export const getGitHubPullRequestResponseTransformer = async (
-	data: any,
-): Promise<GetGitHubPullRequestResponse> => {
-	data = gitHubWorkPageSchemaResponseTransformer(data);
-	return data;
-};
-
-const gitHubRepositorySchemaResponseTransformer = (data: any) => {
-	if (data.updatedAt) {
-		data.updatedAt = new Date(data.updatedAt);
-	}
-	return data;
-};
-
-export const listGitHubRepositoriesResponseTransformer = async (
-	data: any,
-): Promise<ListGitHubRepositoriesResponse> => {
-	data = data.map((item: any) => gitHubRepositorySchemaResponseTransformer(item));
-	return data;
-};
-
-const gitHubAccessSchemaResponseTransformer = (data: any) => {
-	data.person = personSchemaResponseTransformer(data.person);
-	return data;
-};
-
-const cursorPageDtoGitHubAccessSchemaResponseTransformer = (data: any) => {
-	data.content = data.content.map((item: any) => gitHubAccessSchemaResponseTransformer(item));
-	return data;
-};
-
-export const listGitHubRepositoryAccessResponseTransformer = async (
-	data: any,
-): Promise<ListGitHubRepositoryAccessResponse> => {
-	data = cursorPageDtoGitHubAccessSchemaResponseTransformer(data);
-	return data;
-};
-
-export const listGitHubTeamMembersResponseTransformer = async (
-	data: any,
-): Promise<ListGitHubTeamMembersResponse> => {
-	data = cursorPageDtoGitHubMemberSchemaResponseTransformer(data);
-	return data;
-};
-
-const gitLabAccountRoleSchemaResponseTransformer = (data: any) => {
-	if (data.expiresAt) {
-		data.expiresAt = new Date(data.expiresAt);
-	}
-	return data;
-};
-
-const gitLabMemberSchemaResponseTransformer = (data: any) => {
-	data.memberships = data.memberships.map((item: any) =>
-		gitLabAccountRoleSchemaResponseTransformer(item),
-	);
-	data.person = personSchemaResponseTransformer(data.person);
-	return data;
-};
-
-const cursorPageDtoGitLabMemberSchemaResponseTransformer = (data: any) => {
-	data.content = data.content.map((item: any) => gitLabMemberSchemaResponseTransformer(item));
-	return data;
-};
-
-export const listGitLabGroupMembersResponseTransformer = async (
-	data: any,
-): Promise<ListGitLabGroupMembersResponse> => {
-	data = cursorPageDtoGitLabMemberSchemaResponseTransformer(data);
-	return data;
-};
-
-const gitLabPlaceSchemaResponseTransformer = (data: any) => {
-	if (data.issues) {
-		data.issues = workPlaceCountsSchemaResponseTransformer(data.issues);
-	}
-	if (data.mergeRequests) {
-		data.mergeRequests = workPlaceCountsSchemaResponseTransformer(data.mergeRequests);
-	}
-	return data;
-};
-
-const gitLabInsightsSchemaResponseTransformer = (data: any) => {
-	data.durations = data.durations.map((item: any) => workDurationsSchemaResponseTransformer(item));
-	data.projects = data.projects.map((item: any) => gitLabPlaceSchemaResponseTransformer(item));
-	return data;
-};
-
-export const getGitLabInsightsResponseTransformer = async (
-	data: any,
-): Promise<GetGitLabInsightsResponse> => {
-	data = gitLabInsightsSchemaResponseTransformer(data);
-	return data;
-};
-
-const gitLabIssueRowSchemaResponseTransformer = (data: any) => {
-	data.work = workItemRowSchemaResponseTransformer(data.work);
-	return data;
-};
-
-const cursorPageDtoGitLabIssueRowSchemaResponseTransformer = (data: any) => {
-	data.content = data.content.map((item: any) => gitLabIssueRowSchemaResponseTransformer(item));
-	return data;
-};
-
-export const listGitLabIssuesResponseTransformer = async (
-	data: any,
-): Promise<ListGitLabIssuesResponse> => {
-	data = cursorPageDtoGitLabIssueRowSchemaResponseTransformer(data);
-	return data;
-};
-
 const gitLabMergeSchemaResponseTransformer = (data: any) => {
 	if (data.mergedAt) {
 		data.mergedAt = new Date(data.mergedAt);
@@ -6023,123 +5313,11 @@ const gitLabDetailSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
-const gitLabWorkPageSchemaResponseTransformer = (data: any) => {
-	data.detail = gitLabDetailSchemaResponseTransformer(data.detail);
-	data.history = data.history.map((item: any) => sourceOccurrenceSchemaResponseTransformer(item));
-	data.work = workItemPageSchemaResponseTransformer(data.work);
-	return data;
-};
-
-export const getGitLabIssueResponseTransformer = async (
-	data: any,
-): Promise<GetGitLabIssueResponse> => {
-	data = gitLabWorkPageSchemaResponseTransformer(data);
-	return data;
-};
-
-const gitLabMembershipSchemaResponseTransformer = (data: any) => {
-	if (data.expiresAt) {
-		data.expiresAt = new Date(data.expiresAt);
+const sourceOccurrenceSchemaResponseTransformer = (data: any) => {
+	if (data.actor) {
+		data.actor = visibleReferenceSchemaResponseTransformer(data.actor);
 	}
-	return data;
-};
-
-const gitLabMembershipsSchemaResponseTransformer = (data: any) => {
-	data.groups = data.groups.map((item: any) => gitLabMembershipSchemaResponseTransformer(item));
-	return data;
-};
-
-export const listGitLabMembershipsResponseTransformer = async (
-	data: any,
-): Promise<ListGitLabMembershipsResponse> => {
-	data = data.map((item: any) => gitLabMembershipsSchemaResponseTransformer(item));
-	return data;
-};
-
-const gitLabMergeRequestRowSchemaResponseTransformer = (data: any) => {
-	data.work = workItemRowSchemaResponseTransformer(data.work);
-	return data;
-};
-
-const cursorPageDtoGitLabMergeRequestRowSchemaResponseTransformer = (data: any) => {
-	data.content = data.content.map((item: any) =>
-		gitLabMergeRequestRowSchemaResponseTransformer(item),
-	);
-	return data;
-};
-
-export const listGitLabMergeRequestsResponseTransformer = async (
-	data: any,
-): Promise<ListGitLabMergeRequestsResponse> => {
-	data = cursorPageDtoGitLabMergeRequestRowSchemaResponseTransformer(data);
-	return data;
-};
-
-export const getGitLabMergeRequestResponseTransformer = async (
-	data: any,
-): Promise<GetGitLabMergeRequestResponse> => {
-	data = gitLabWorkPageSchemaResponseTransformer(data);
-	return data;
-};
-
-const workspaceGitLabProjectSchemaResponseTransformer = (data: any) => {
-	if (data.updatedAt) {
-		data.updatedAt = new Date(data.updatedAt);
-	}
-	return data;
-};
-
-export const listWorkspaceGitLabProjectsResponseTransformer = async (
-	data: any,
-): Promise<ListWorkspaceGitLabProjectsResponse> => {
-	data = data.map((item: any) => workspaceGitLabProjectSchemaResponseTransformer(item));
-	return data;
-};
-
-export const listGitLabProjectMembersResponseTransformer = async (
-	data: any,
-): Promise<ListGitLabProjectMembersResponse> => {
-	data = cursorPageDtoGitLabMemberSchemaResponseTransformer(data);
-	return data;
-};
-
-const cursorPageDtoWorkItemRowSchemaResponseTransformer = (data: any) => {
-	data.content = data.content.map((item: any) => workItemRowSchemaResponseTransformer(item));
-	return data;
-};
-
-export const listWorkItemsResponseTransformer = async (
-	data: any,
-): Promise<ListWorkItemsResponse> => {
-	data = cursorPageDtoWorkItemRowSchemaResponseTransformer(data);
-	return data;
-};
-
-const workMessageDetailsSchemaResponseTransformer = (data: any) => {
-	data.observedAt = new Date(data.observedAt);
-	return data;
-};
-
-const workMessageSchemaResponseTransformer = (data: any) => {
-	if (data.details) {
-		data.details = workMessageDetailsSchemaResponseTransformer(data.details);
-	}
-	data.sentAt = new Date(data.sentAt);
-	return data;
-};
-
-const workDiscussionSchemaResponseTransformer = (data: any) => {
-	data.messages = data.messages.map((item: any) => workMessageSchemaResponseTransformer(item));
-	return data;
-};
-
-const figJamDetailSchemaResponseTransformer = (data: any) => {
-	if (data.submittedAt) {
-		data.submittedAt = new Date(data.submittedAt);
-	}
-	if (data.submittedBy) {
-		data.submittedBy = visibleReferenceSchemaResponseTransformer(data.submittedBy);
-	}
+	data.occurredAt = new Date(data.occurredAt);
 	return data;
 };
 
@@ -6194,25 +5372,6 @@ export const listOutlineReadableCollectionsResponseTransformer = async (
 	data: any,
 ): Promise<ListOutlineReadableCollectionsResponse> => {
 	data = data.map((item: any) => outlineCollectionRowSchemaResponseTransformer(item));
-	return data;
-};
-
-const outlineCollectionMemberSchemaResponseTransformer = (data: any) => {
-	data.person = personSchemaResponseTransformer(data.person);
-	return data;
-};
-
-const cursorPageDtoOutlineCollectionMemberSchemaResponseTransformer = (data: any) => {
-	data.content = data.content.map((item: any) =>
-		outlineCollectionMemberSchemaResponseTransformer(item),
-	);
-	return data;
-};
-
-export const listOutlineCollectionMembersResponseTransformer = async (
-	data: any,
-): Promise<ListOutlineCollectionMembersResponse> => {
-	data = cursorPageDtoOutlineCollectionMemberSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -6288,23 +5447,6 @@ export const getOutlineDocumentResponseTransformer = async (
 	data: any,
 ): Promise<GetOutlineDocumentResponse> => {
 	data = outlineDocumentPageSchemaResponseTransformer(data);
-	return data;
-};
-
-const outlineGroupMemberSchemaResponseTransformer = (data: any) => {
-	data.person = personSchemaResponseTransformer(data.person);
-	return data;
-};
-
-const cursorPageDtoOutlineGroupMemberSchemaResponseTransformer = (data: any) => {
-	data.content = data.content.map((item: any) => outlineGroupMemberSchemaResponseTransformer(item));
-	return data;
-};
-
-export const listOutlineGroupMembersResponseTransformer = async (
-	data: any,
-): Promise<ListOutlineGroupMembersResponse> => {
-	data = cursorPageDtoOutlineGroupMemberSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -6397,26 +5539,6 @@ export const listReadableSlackChannelsResponseTransformer = async (
 	data: any,
 ): Promise<ListReadableSlackChannelsResponse> => {
 	data = data.map((item: any) => slackChannelSchemaResponseTransformer(item));
-	return data;
-};
-
-const slackChannelMemberSchemaResponseTransformer = (data: any) => {
-	data.person = personSchemaResponseTransformer(data.person);
-	return data;
-};
-
-const slackChannelMembersSchemaResponseTransformer = (data: any) => {
-	data.content = data.content.map((item: any) => slackChannelMemberSchemaResponseTransformer(item));
-	if (data.readAt) {
-		data.readAt = new Date(data.readAt);
-	}
-	return data;
-};
-
-export const listSlackChannelMembersResponseTransformer = async (
-	data: any,
-): Promise<ListSlackChannelMembersResponse> => {
-	data = slackChannelMembersSchemaResponseTransformer(data);
 	return data;
 };
 

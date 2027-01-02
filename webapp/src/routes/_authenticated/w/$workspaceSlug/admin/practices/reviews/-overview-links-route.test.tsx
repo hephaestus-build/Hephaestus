@@ -4,7 +4,6 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { server } from "@/mocks/server";
-import { withheldByReasonOptions } from "@/modules/mentoring/conversations/feedback/delivery/use-delivery-breakdown";
 import { deferred } from "@/test/async";
 import { ObserverStub } from "@/test/observers";
 import { expectPendingRetry } from "@/test/read-retry";
@@ -32,13 +31,8 @@ beforeEach(() => {
 function holdDeliveryRetry() {
 	const held = deferred();
 	let delivered = 0;
-	let partlyDelivered = 0;
 	server.use(
-		http.get("*/workspaces/acme/practices/reviews/feedback/destinations", async ({ request }) => {
-			if (new URL(request.url).searchParams.has("partlyDelivered")) {
-				partlyDelivered += 1;
-				return HttpResponse.json([]);
-			}
+		http.get("*/workspaces/acme/practices/reviews/feedback/destinations", async () => {
 			delivered += 1;
 			if (delivered === 1) {
 				return HttpResponse.json({ status: 503 }, { status: 503 });
@@ -47,26 +41,21 @@ function holdDeliveryRetry() {
 			return HttpResponse.json([]);
 		}),
 	);
-	return {
-		readCount: () => delivered,
-		partlyDeliveredCount: () => partlyDelivered,
-		finish: held.resolve,
-	};
+	return { readCount: () => delivered, finish: held.resolve };
 }
 
-it("keeps delivery Retry focused and reads only the failed breakdown again", async () => {
+it("keeps delivery Retry focused while it reads the failed counts again", async () => {
 	serveAttention();
 	const read = holdDeliveryRetry();
 	renderRouteAtWithRouter(OVERVIEW);
 	const region = await screen.findByRole(
 		"region",
-		{ name: "Delivered and withheld" },
+		{ name: "Delivered by tool" },
 		ROUTE_RENDER_WAIT,
 	);
 	const retry = await within(region).findByRole("button", { name: "Retry" });
 	try {
 		await expectPendingRetry(retry, read.readCount);
-		expect(read.partlyDeliveredCount()).toBe(1);
 	} finally {
 		read.finish();
 	}
@@ -79,28 +68,24 @@ function serveWithheldDelivery() {
 		http.get("*/workspaces/acme/practices/reviews/overview", () =>
 			HttpResponse.json({
 				...rangeOverview,
-				feedback: { ...rangeOverview.feedback, delivered: null },
+				feedback: { delivered: null },
 			}),
 		),
-		http.get("*/workspaces/acme/practices/reviews/feedback/destinations", ({ request }) =>
-			HttpResponse.json(
-				new URL(request.url).searchParams.has("partlyDelivered")
-					? []
-					: [{ destination: "ON_WORK", tool: "GITHUB", count: 1 }],
-			),
+		http.get("*/workspaces/acme/practices/reviews/feedback/destinations", () =>
+			HttpResponse.json([{ tool: "GITHUB", count: 1 }]),
 		),
 	);
 }
 
-it("uses the overview's withheld delivery count even when the destination read returns a count", async () => {
+it("uses the overview's withheld delivery count even when the read by tool returns a count", async () => {
 	serveWithheldDelivery();
 	renderRouteAtWithRouter(`${OVERVIEW}?range=30d`);
 	const card = within(
-		await screen.findByRole("region", { name: "Delivered and withheld" }, ROUTE_RENDER_WAIT),
+		await screen.findByRole("region", { name: "Delivered by tool" }, ROUTE_RENDER_WAIT),
 	);
 	await waitFor(() => {
-		expect(card.getByText("Delivered").nextElementSibling?.textContent).toBe("Not shown");
-		expect(card.queryByRole("table", { name: "Delivered" })).toBeNull();
+		card.getByText("Not shown");
+		expect(card.queryByRole("table")).toBeNull();
 	});
 });
 
@@ -114,40 +99,29 @@ function holdAllTimeOverview() {
 			}
 			return HttpResponse.json(rangeOverview);
 		}),
-		http.get("*/workspaces/acme/practices/reviews/feedback/reasons", ({ request }) =>
+		http.get("*/workspaces/acme/practices/reviews/feedback/destinations", ({ request }) =>
 			HttpResponse.json([
-				{
-					reason: "ITEM_MERGED",
-					description: "Work merged",
-					count: new URL(request.url).searchParams.has("from") ? 30 : 35,
-				},
+				{ tool: "GITHUB", count: new URL(request.url).searchParams.has("from") ? 30 : 35 },
 			]),
 		),
 	);
 	return overview.resolve;
 }
 
-it("waits for the selected range's overview before showing its feedback reasons", async () => {
+it("waits for the selected range's overview before showing its feedback by tool", async () => {
 	const finishOverview = holdAllTimeOverview();
-	const { queryClient } = renderRouteAtWithRouter(`${OVERVIEW}?range=30d`);
+	renderRouteAtWithRouter(`${OVERVIEW}?range=30d`);
 	const card = within(
-		await screen.findByRole("region", { name: "Delivered and withheld" }, ROUTE_RENDER_WAIT),
+		await screen.findByRole("region", { name: "Delivered by tool" }, ROUTE_RENDER_WAIT),
 	);
-	await card.findByRole("link", { name: "30, The work moved on" });
+	await card.findByRole("link", { name: "30, GitHub" });
 	try {
 		await userEvent.click(screen.getByRole("radio", { name: "All time" }));
-		const { queryKey } = withheldByReasonOptions("acme", {
-			from: undefined,
-			to: undefined,
-		});
-		await waitFor(() => expect(queryClient.getQueryState(queryKey)?.status).toBe("success"));
-		await waitFor(() =>
-			expect(card.queryByRole("table", { name: "Withheld by reason" })).toBeNull(),
-		);
+		await waitFor(() => expect(card.queryByRole("table")).toBeNull());
 	} finally {
 		finishOverview();
 	}
-	await card.findByRole("link", { name: "35, The work moved on" });
+	await card.findByRole("link", { name: "35, GitHub" });
 });
 
 /**
@@ -168,7 +142,6 @@ describe("the overview's figures open the lists filtered to them", () => {
 		await waitFor(() =>
 			expect(router.state.location.pathname).toBe("/w/acme/admin/practices/reviews/feedback"),
 		);
-		expect(router.state.location.search).toMatchObject({ state: "DELIVERED" });
 		expect(router.state.location.search).toHaveProperty("from");
 
 		router.history.back();
@@ -207,7 +180,6 @@ describe("the overview's figures open the lists filtered to them", () => {
 		await waitFor(() =>
 			expect(router.state.location.pathname).toBe("/w/acme/admin/practices/reviews/feedback"),
 		);
-		expect(router.state.location.search).toMatchObject({ state: "DELIVERED" });
 		expect(router.state.location.search).not.toHaveProperty("from");
 		expect(router.state.location.search).not.toHaveProperty("to");
 	});

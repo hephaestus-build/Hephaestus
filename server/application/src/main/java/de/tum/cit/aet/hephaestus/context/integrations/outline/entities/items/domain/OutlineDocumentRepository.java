@@ -174,12 +174,6 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
     @Transactional(propagation = Propagation.MANDATORY)
     long deleteByWorkspaceId(Long workspaceId);
 
-    /** Live document counts by collection — one query for a whole connection. Each element is {@code [collectionId, count]}. */
-    @Query(
-            "SELECT d.collectionId, COUNT(d) FROM OutlineDocument d WHERE d.workspaceId = :workspaceId AND d.connectionId = :connectionId AND d.deletedAt IS NULL GROUP BY d.collectionId")
-    List<Object[]> countLiveByCollection(
-            @Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
-
     /** Locks one collection's mirrored rows, in id order, and returns their ids. */
     @Query(value = """
             SELECT id FROM outline.document

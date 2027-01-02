@@ -173,6 +173,7 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
         flow.assertRejected(r0.accessToken());
     }
 
+    /** The transaction around the first pass is open for its whole length, so only a later pass can erase (#6793). */
     @Test
     void shouldEraseTheTokenARefreshMintedWhenAPurgeWaitsBehindIt() throws Exception {
         ClientSignInFlow.Tokens tokens = flow.signIn("race-purge-a");
@@ -188,7 +189,7 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
         ClientSessionService.ClientTokens minted = outcome.first().orElseThrow();
         flow.assertRejected(minted.accessToken());
         flow.assertRefreshRefused(minted.refreshToken());
-        assertErased(accountId, sid);
+        eraseToItsEnd(accountId, sid);
     }
 
     /**
@@ -278,7 +279,11 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
             pool.shutdownNow();
         }
 
-        // Another transaction of the shared database server can hold the wait for a moment longer.
+        eraseToItsEnd(accountId, sid);
+    }
+
+    /** Another transaction of the shared database server can hold the wait of a pass, so this runs more than one. */
+    private void eraseToItsEnd(Long accountId, UUID sid) {
         Awaitility.await().pollInSameThread().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
             accountPurger.purge(accountId);
             assertErased(accountId, sid);

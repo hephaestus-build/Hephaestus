@@ -11,7 +11,7 @@ import type {
 } from "../../types.gen";
 
 /**
- * Return the public usage page to the setting of the installation
+ * Let the configuration of the server decide about the public usage page
  */
 export const resetPublicUsagePolicyMutation = (
 	options?: Partial<Options<ResetPublicUsagePolicyData>>,

@@ -1,9 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
-import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.CommentLinks;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackCopyDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackDestinationCountDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.ReviewFeedbackDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.ReviewFeedbackDetailDTO;
@@ -53,47 +50,20 @@ public class FeedbackReadService {
         var snapshot = detail.snapshot();
         var row = snapshot.message();
         var item = summary.item();
-        var copy = new FeedbackCopyDTO(
-                DeliveredFeedback.copyId(workspaceId, row.itemId(), row.receipt()),
-                FeedbackCopyKind.SUMMARY,
-                0,
-                snapshot.body(),
-                null,
-                null,
-                null,
-                null,
-                row.withdrawn() ? FeedbackCopyState.RETRACTED : FeedbackCopyState.POSTED,
-                null,
-                item == null || row.withdrawn() ? null : links.link(item.reference(), row.receipt()),
-                row.receipt(),
-                row.deliveredAt(),
-                null,
-                null,
-                summary.textHidden() ? FeedbackCopyReadback.UNKNOWN : null);
+        boolean textHidden = snapshot.body() == null && !row.withdrawn();
         return new ReviewFeedbackDetailDTO(
                 summary.id(),
                 summary.reviewId(),
                 summary.item(),
                 summary.person(),
-                summary.destination(),
-                summary.state(),
-                summary.stopReason(),
-                summary.replacesId(),
-                summary.createdAt(),
                 summary.deliveredAt(),
-                summary.bodyPreview(),
-                summary.bodyTruncated(),
-                summary.textHidden(),
-                summary.checkCount(),
-                summary.copyCounts(),
                 summary.withdrawn(),
-                null,
                 snapshot.body(),
-                summary.textHidden() ? null : response(workspaceId, id, row.person()),
-                basisRead.finding(workspaceId, snapshot, access),
-                List.of(copy),
-                List.of(),
-                List.of());
+                textHidden,
+                item == null || row.withdrawn() ? null : links.link(item.reference(), row.receipt()),
+                row.receipt(),
+                textHidden ? null : response(workspaceId, id, row.person()),
+                basisRead.finding(workspaceId, snapshot, access));
     }
 
     /** What the admins may read of the answer. A disagreement is a Dispute, which each reader of the review reads. */

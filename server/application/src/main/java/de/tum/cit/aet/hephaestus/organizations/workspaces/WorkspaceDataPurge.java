@@ -14,12 +14,14 @@ class WorkspaceDataPurge {
     private final WorkspacePurgeAdmission sweepAdmission;
     private final List<WorkspacePurgeContributor> purgeContributors;
     private final MembershipRepository workspaceMembershipRepository;
+    private final EmergencyAccessRepository emergencyAccess;
 
-    /** Runs every cleanup owner in its order, then removes the memberships, which the owners' rows may reference. */
+    /** Runs every cleanup owner in its order, then removes who had access: the owners' rows may reference the memberships. */
     void delete(long workspaceId) {
         sweepAdmission.admitWorkspacePurge(workspaceId);
         purgeOrder(purgeContributors).forEach(contributor -> contributor.deleteWorkspaceData(workspaceId));
         workspaceMembershipRepository.deleteAllByWorkspaceId(workspaceId);
+        emergencyAccess.deleteAllByWorkspaceId(workspaceId);
     }
 
     /**

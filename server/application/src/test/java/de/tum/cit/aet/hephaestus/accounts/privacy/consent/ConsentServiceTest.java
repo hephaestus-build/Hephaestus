@@ -81,14 +81,12 @@ class ConsentServiceTest extends BaseUnitTest {
         serviceWithResearch()
                 .completeFirstLogin(42L, new ConsentService.FirstLoginConsentDTO(VERSION, true, false, ORG));
 
-        assertThat(saved(3))
+        assertThat(saved(2))
                 .extracting(ConsentDecision::getPurpose)
                 .containsExactly(
-                        ConsentDecision.Purpose.TERMS_ACCEPTANCE,
-                        ConsentDecision.Purpose.PRIVACY_NOTICE_ACKNOWLEDGEMENT,
-                        ConsentDecision.Purpose.RESEARCH_PARTICIPATION);
-        assertThat(saved(3).get(2).isGranted()).isFalse();
-        assertThat(saved(3)).allSatisfy(decision -> {
+                        ConsentDecision.Purpose.TERMS_ACCEPTANCE, ConsentDecision.Purpose.RESEARCH_PARTICIPATION);
+        assertThat(saved(2).get(1).isGranted()).isFalse();
+        assertThat(saved(2)).allSatisfy(decision -> {
             assertThat(decision.getNoticeVersion()).isEqualTo(VERSION);
             assertThat(decision.getMechanism()).isEqualTo(ConsentDecision.Mechanism.FIRST_LOGIN_INTERSTITIAL);
         });
@@ -113,7 +111,7 @@ class ConsentServiceTest extends BaseUnitTest {
         serviceWithResearch()
                 .completeFirstLogin(42L, new ConsentService.FirstLoginConsentDTO(VERSION, true, false, ORG));
 
-        assertThat(saved(3))
+        assertThat(saved(2))
                 .filteredOn(decision -> decision.getPurpose() == ConsentDecision.Purpose.RESEARCH_PARTICIPATION)
                 .singleElement()
                 .satisfies(decision -> assertThat(decision.isGranted()).isFalse());
@@ -127,15 +125,6 @@ class ConsentServiceTest extends BaseUnitTest {
                 .thenReturn(Optional.of(new ConsentDecision(
                         new Account("Ada"),
                         ConsentDecision.Purpose.TERMS_ACCEPTANCE,
-                        true,
-                        ConsentDecision.Mechanism.FIRST_LOGIN_INTERSTITIAL,
-                        VERSION,
-                        null)));
-        when(decisionRepository.findFirstByAccountIdAndPurposeOrderByOccurredAtDescIdDesc(
-                        42L, ConsentDecision.Purpose.PRIVACY_NOTICE_ACKNOWLEDGEMENT))
-                .thenReturn(Optional.of(new ConsentDecision(
-                        new Account("Ada"),
-                        ConsentDecision.Purpose.PRIVACY_NOTICE_ACKNOWLEDGEMENT,
                         true,
                         ConsentDecision.Mechanism.FIRST_LOGIN_INTERSTITIAL,
                         VERSION,
@@ -181,7 +170,7 @@ class ConsentServiceTest extends BaseUnitTest {
         serviceWithResearch()
                 .completeFirstLogin(42L, new ConsentService.FirstLoginConsentDTO(VERSION, true, true, ORG));
 
-        assertThat(saved(3))
+        assertThat(saved(2))
                 .filteredOn(decision -> decision.getPurpose() == ConsentDecision.Purpose.RESEARCH_PARTICIPATION)
                 .singleElement()
                 .satisfies(decision -> {
@@ -195,11 +184,9 @@ class ConsentServiceTest extends BaseUnitTest {
         serviceWithoutResearch()
                 .completeFirstLogin(42L, new ConsentService.FirstLoginConsentDTO(VERSION, true, null, null));
 
-        assertThat(saved(2))
+        assertThat(saved(1))
                 .extracting(ConsentDecision::getPurpose)
-                .containsExactly(
-                        ConsentDecision.Purpose.TERMS_ACCEPTANCE,
-                        ConsentDecision.Purpose.PRIVACY_NOTICE_ACKNOWLEDGEMENT);
+                .containsExactly(ConsentDecision.Purpose.TERMS_ACCEPTANCE);
     }
 
     @Test
@@ -240,12 +227,12 @@ class ConsentServiceTest extends BaseUnitTest {
         serviceWithResearch()
                 .completeFirstLogin(42L, new ConsentService.FirstLoginConsentDTO(VERSION, true, true, ORG));
 
-        assertThat(saved(3))
+        assertThat(saved(2))
                 .filteredOn(decision -> decision.getPurpose() == ConsentDecision.Purpose.RESEARCH_PARTICIPATION)
                 .singleElement()
                 .satisfies(decision ->
                         assertThat(decision.getResearchOrganization()).isEqualTo(ORG));
-        assertThat(saved(3))
+        assertThat(saved(2))
                 .filteredOn(decision -> decision.getPurpose() != ConsentDecision.Purpose.RESEARCH_PARTICIPATION)
                 .allSatisfy(decision ->
                         assertThat(decision.getResearchOrganization()).isNull());
@@ -298,7 +285,7 @@ class ConsentServiceTest extends BaseUnitTest {
      */
     @Test
     void shouldSendTheAccountBackToSetupWhenTheAnswerOnRecordNamedAnotherOrganisation() {
-        when(decisionRepository.hasAcceptedNotice(42L, VERSION)).thenReturn(true);
+        when(decisionRepository.hasAcceptedTerms(42L, VERSION)).thenReturn(true);
         researchOnRecord(researchDecision(true, VERSION, "Another lab"));
 
         assertThatThrownBy(() -> serviceWithResearch()
@@ -312,7 +299,7 @@ class ConsentServiceTest extends BaseUnitTest {
 
     @Test
     void shouldRecordAWithdrawalFromSettings() {
-        when(decisionRepository.hasAcceptedNotice(42L, VERSION)).thenReturn(true);
+        when(decisionRepository.hasAcceptedTerms(42L, VERSION)).thenReturn(true);
         researchOnRecord(researchDecision(true, VERSION, ORG));
 
         serviceWithResearch().setResearchParticipation(42L, new ConsentService.ResearchConsentDTO(VERSION, false, ORG));
@@ -328,7 +315,7 @@ class ConsentServiceTest extends BaseUnitTest {
     /** A → B → A: the A row is superseded by the B one, so the question is open again. */
     @Test
     void shouldNotTreatASupersededAnswerAsCompletionWhenTheOrganisationReturns() {
-        when(decisionRepository.hasAcceptedNotice(42L, VERSION)).thenReturn(true);
+        when(decisionRepository.hasAcceptedTerms(42L, VERSION)).thenReturn(true);
         researchOnRecord(researchDecision(false, VERSION, "Another lab"));
 
         assertThat(serviceWithResearch().status(42L).completed()).isFalse();
@@ -337,7 +324,7 @@ class ConsentServiceTest extends BaseUnitTest {
 
     @Test
     void shouldTreatARefusalAsAnAnswer() {
-        when(decisionRepository.hasAcceptedNotice(42L, VERSION)).thenReturn(true);
+        when(decisionRepository.hasAcceptedTerms(42L, VERSION)).thenReturn(true);
         researchOnRecord(researchDecision(false, VERSION, ORG));
 
         assertThat(serviceWithResearch().status(42L).completed()).isTrue();
@@ -346,7 +333,7 @@ class ConsentServiceTest extends BaseUnitTest {
 
     @Test
     void shouldReportTheConfiguredResearchOrganisation() {
-        when(decisionRepository.hasAcceptedNotice(42L, VERSION)).thenReturn(true);
+        when(decisionRepository.hasAcceptedTerms(42L, VERSION)).thenReturn(true);
 
         assertThat(serviceWithResearch().status(42L).researchOrganization()).isEqualTo("AET");
         assertThat(serviceWithoutResearch().status(42L).researchOrganization()).isNull();

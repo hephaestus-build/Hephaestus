@@ -40,7 +40,6 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.platform.runtime.time.TimeRange;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.time.Instant;
 import java.util.List;
@@ -59,7 +58,6 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String THREADS = "/workspaces/launch/work/slack/threads";
     private static final String CHANNELS = "/workspaces/launch/work/slack/channels";
     private static final String INSIGHTS = "/workspaces/launch/work/slack/insights";
-    private static final String MEMBERSHIPS = "/workspaces/launch/work/slack/memberships";
     private static final String QUESTION = "Can we retry a failed export without sending a second notification?";
     private static final String ANSWER = "Yes. Store the notification ID with the export and reuse it on retry.";
 
@@ -380,7 +378,6 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isEmpty();
         get(silent, THREADS + "?channel=" + channelId).expectStatus().isNotFound();
         get(silent, CHANNELS).expectStatus().isOk().expectBody().jsonPath("$").isEmpty();
-        get(silent, CHANNELS + "/" + channelId + "/members").expectStatus().isNotFound();
         get(author, CHANNELS).expectBody().jsonPath("$[0].id").isEqualTo(channelId);
         get(silent, THREADS + "/" + quiet).expectStatus().isNotFound();
         channel.setReadersNoticeAt(Instant.now());
@@ -394,41 +391,7 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isEqualTo(false)
                 .jsonPath("$[0].complete")
                 .isEqualTo(false);
-        String members = CHANNELS + "/" + channelId + "/members";
-        get(silent, members)
-                .expectBody()
-                .jsonPath("$.content")
-                .isEmpty()
-                .jsonPath("$.readAt")
-                .doesNotExist();
-        // U3 linked no account, so the list neither names nor counts them.
-        for (String user : List.of("U1", "U2", "U3")) member(ws, connection, team, user);
-        channel.setMembersReadAt(Instant.now());
-        channels.saveAndFlush(channel);
-        assertThat(keys(silent, members)).containsExactlyInAnyOrder("member." + silent, "member." + author);
-        String both = MEMBERSHIPS + "?person=me&person=member." + author + "&person=member.999999&person=x";
-        assertThat(memberships(silent, both))
-                .containsExactlyInAnyOrder("member." + silent + " " + channelId, "member." + author + " " + channelId);
-        // A row is the person as the list of people gives them, with the account that is in the channel.
-        get(silent, members + "?q=PERS")
-                .expectBody()
-                .jsonPath("$.content.length()")
-                .isEqualTo(1)
-                .jsonPath("$.content[0].person.key")
-                .isEqualTo("member." + author)
-                .jsonPath("$.content[0].person.membership")
-                .doesNotExist()
-                .jsonPath("$.content[0].person.links")
-                .doesNotExist()
-                .jsonPath("$.content[0].memberships.length()")
-                .isEqualTo(1)
-                .jsonPath("$.content[0].memberships[0].accountKey")
-                .value(key -> assertThat(accountKeys(silent, both)).contains((String) key));
-        assertThat(keys(silent, members + "?q=nobody")).isEmpty();
-        get(silent, MEMBERSHIPS).expectStatus().isBadRequest();
         setHidden(ws, author, true);
-        assertThat(keys(silent, members)).containsExactly("member." + silent);
-        assertThat(memberships(silent, both)).containsExactly("member." + silent + " " + channelId);
         get(silent, THREADS)
                 .expectBody()
                 .jsonPath("$.content[0].author")
@@ -568,10 +531,7 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isEqualTo(0)
                 .jsonPath("$.complete")
                 .isEqualTo(false);
-        assertThat(memberships(silent, both))
-                .containsExactlyInAnyOrder("member." + silent + " ", "member." + author + " ");
         get(silent, CHANNELS).expectBody().jsonPath("$").isEmpty();
-        get(silent, members).expectStatus().isNotFound();
         get(silent, THREADS + "/" + longOne).expectStatus().isNotFound();
     }
 
@@ -588,18 +548,6 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         return Long.toString(stored.getItemId());
     }
 
-    private static void member(long ws, long connection, String team, String user) {
-        PostgreSQLTestContainer.ownerJdbc()
-                .update(
-                        "INSERT INTO slack.channel_member"
-                                + " (workspace_id, connection_id, slack_team_id, slack_channel_id, slack_user_id)"
-                                + " VALUES (?, ?, ?, 'C1', ?)",
-                        ws,
-                        connection,
-                        team,
-                        user);
-    }
-
     private void setHidden(long ws, long account, boolean hidden) {
         var membership = workspaceMembershipRepository.findByWorkspace_Id(ws).stream()
                 .filter(member -> Objects.equals(member.getAccountId(), account))
@@ -607,49 +555,6 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .orElseThrow();
         membership.setHidden(hidden);
         workspaceMembershipRepository.saveAndFlush(membership);
-    }
-
-    private List<String> keys(long account, String path) {
-        var body = get(account, path)
-                .expectStatus()
-                .isOk()
-                .expectBody(JsonNode.class)
-                .returnResult()
-                .getResponseBody();
-        return Objects.requireNonNull(body)
-                .path("content")
-                .valueStream()
-                .map(row -> row.path("person").path("key").asString())
-                .toList();
-    }
-
-    /** Each entry as its person and its channels. */
-    private List<String> memberships(long account, String path) {
-        var body = get(account, path)
-                .expectStatus()
-                .isOk()
-                .expectBody(JsonNode.class)
-                .returnResult()
-                .getResponseBody();
-        return Objects.requireNonNull(body)
-                .valueStream()
-                .map(row -> row.path("personKey").asString() + " "
-                        + String.join(
-                                ",",
-                                row.path("channelIds")
-                                        .valueStream()
-                                        .map(JsonNode::asString)
-                                        .toList()))
-                .toList();
-    }
-
-    private List<String> accountKeys(long account, String path) {
-        var body = get(account, path).expectBody(JsonNode.class).returnResult().getResponseBody();
-        return Objects.requireNonNull(body)
-                .valueStream()
-                .map(row -> row.path("accountKey").asString())
-                .filter(key -> key.startsWith("slack.account."))
-                .toList();
     }
 
     private List<String> ids(long account, String path) {

@@ -15,6 +15,7 @@ import {
 	ItemMedia,
 	ItemTitle,
 } from "@/components/ui/item";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 
 import { SettingsRowLink } from "./SettingsRowLink";
 
@@ -48,14 +49,14 @@ export function WorkspaceCapabilitiesSettings({
 								tone="prose"
 								render={<Link to="/w/$workspaceSlug/admin/members" params={{ workspaceSlug }} />}
 							>
-								Members
+								{PAGE_LABELS.members}
 							</InlineLink>
 							, and teams and groups in{" "}
 							<InlineLink
 								tone="prose"
 								render={<Link to="/w/$workspaceSlug/people" params={{ workspaceSlug }} />}
 							>
-								People
+								{PAGE_LABELS.teams}
 							</InlineLink>
 							.
 						</div>

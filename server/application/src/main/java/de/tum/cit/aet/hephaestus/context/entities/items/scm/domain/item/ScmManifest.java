@@ -7,13 +7,12 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.Words;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.workurl.ReviewedWorkUrls.Page;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.workurl.ReviewedWorkUrls.WorkAddress;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ActivityWord;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.CountedActivity;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PlaceKind;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
@@ -54,33 +53,20 @@ public interface ScmManifest extends IntegrationManifest {
                 StateUse.finished("closed", "Closed"));
     }
 
-    /** The tools share the codes. Only the word for the reviewed work differs between the tools. */
-    static List<ActivityWord> activityWords(ItemKind work, ItemKind issue, Words reviewed) {
+    /** The tools share the codes. Three answers of one review count together, and a second review does not count again. */
+    static List<CountedActivity> countedActivities(ItemKind work, ItemKind issue) {
         return List.of(
-                new ActivityWord("PULL_REQUEST_OPENED", work, "opened", counted("opened", reviewed)),
-                new ActivityWord("PULL_REQUEST_MERGED", work, "merged", counted("merged", reviewed)),
-                new ActivityWord("PULL_REQUEST_CLOSED", work, "closed", counted("closed", reviewed)),
-                review(work, "REVIEW_APPROVED", "approved", reviewed),
-                review(work, "REVIEW_CHANGES_REQUESTED", "requested changes", reviewed),
-                review(work, "REVIEW_COMMENTED", "reviewed", reviewed),
-                new ActivityWord("COMMENTED", work, "commented", with(reviewed, "comments")),
-                new ActivityWord("COMMENTED", issue, "commented", with(new Words("issue", "issues"), "comments")),
-                new ActivityWord("CODE_COMMENTED", work, "commented on the code", with(reviewed, "code comments")),
-                new ActivityWord("ISSUE_OPENED", issue, "opened", new Words("opened issue", "opened issues")),
-                new ActivityWord("ISSUE_CLOSED", issue, "closed", new Words("closed issue", "closed issues")));
-    }
-
-    /** Three answers of one review. A second review of the same work does not count again. */
-    private static ActivityWord review(ItemKind kind, String code, String did, Words work) {
-        return new ActivityWord(code, Set.of(kind), "REVIEWED", did, counted("reviewed", work));
-    }
-
-    private static Words counted(String outcome, Words work) {
-        return new Words(outcome + " " + work.one(), outcome + " " + work.many());
-    }
-
-    private static Words with(Words work, String part) {
-        return new Words(work.one() + " with " + part, work.many() + " with " + part);
+                new CountedActivity("PULL_REQUEST_OPENED", work),
+                new CountedActivity("PULL_REQUEST_MERGED", work),
+                new CountedActivity("PULL_REQUEST_CLOSED", work),
+                new CountedActivity("REVIEW_APPROVED", work, "REVIEWED"),
+                new CountedActivity("REVIEW_CHANGES_REQUESTED", work, "REVIEWED"),
+                new CountedActivity("REVIEW_COMMENTED", work, "REVIEWED"),
+                new CountedActivity("COMMENTED", work),
+                new CountedActivity("COMMENTED", issue),
+                new CountedActivity("CODE_COMMENTED", work),
+                new CountedActivity("ISSUE_OPENED", issue),
+                new CountedActivity("ISSUE_CLOSED", issue));
     }
 
     /** The codes of the {@link PlaceKind} of a team and of a repository. */

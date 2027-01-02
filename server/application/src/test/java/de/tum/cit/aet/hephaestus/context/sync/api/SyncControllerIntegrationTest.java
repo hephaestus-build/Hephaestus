@@ -522,15 +522,6 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         webTestClient
                 .get()
-                .uri("/workspaces/{slug}/connections/{id}/sync/resources", workspace.getWorkspaceSlug(), foreignId)
-                .headers(h -> h.setBearerAuth(adminToken))
-                .exchange()
-                .expectStatus()
-                .isNotFound()
-                .expectBody(Void.class);
-
-        webTestClient
-                .get()
                 .uri("/workspaces/{slug}/connections/{id}/sync/jobs", workspace.getWorkspaceSlug(), foreignId)
                 .headers(h -> h.setBearerAuth(adminToken))
                 .exchange()
@@ -705,19 +696,7 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private static SyncResourceState place(long id, @Nullable Instant syncedAt, @Nullable String error) {
-        return new SyncResourceState(
-                Long.toString(id),
-                "acme/" + id,
-                "acme/" + id,
-                SyncResourceState.Type.REPOSITORY,
-                SyncResourceState.STATE_SYNCED,
-                syncedAt,
-                null,
-                List.of(),
-                null,
-                error,
-                null,
-                null);
+        return new SyncResourceState(SyncResourceState.State.ACTIVE, syncedAt, error);
     }
 
     private void finished(Connection of, SyncJobStatus status, Instant at) {

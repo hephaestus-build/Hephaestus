@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.PlaceReader.Member;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PlaceReader.Person;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PlaceReader.Place;
 import de.tum.cit.aet.hephaestus.context.queries.people.PeopleService.Reader;
-import de.tum.cit.aet.hephaestus.context.queries.people.ToolDTO.ActivityWordDTO;
 import de.tum.cit.aet.hephaestus.context.queries.people.ToolDTO.PlaceKindDTO;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.MemberWorkSources;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.ToolWorkTypes;
@@ -185,8 +184,7 @@ public class WorkPlaces {
                 fresh == null ? null : fresh.importing(),
                 fresh == null ? null : fresh.late(),
                 manifest.placeKinds().stream().map(PlaceKindDTO::from).toList(),
-                ToolWorkTypes.of(manifest),
-                manifest.activityWords().stream().map(ActivityWordDTO::from).toList());
+                ToolWorkTypes.of(manifest));
     }
 
     private static boolean isConnected(IntegrationKind tool, List<ProviderReference> origins) {

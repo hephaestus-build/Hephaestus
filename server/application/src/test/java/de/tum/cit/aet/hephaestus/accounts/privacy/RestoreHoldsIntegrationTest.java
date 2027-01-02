@@ -187,7 +187,7 @@ class RestoreHoldsIntegrationTest extends BaseIntegrationTest {
         var lifted = fixtureSql
                 .first()
                 .bind()
-                .call(() -> server.getBean(RestoreBarrierReport.class).read(0, null, 1));
+                .call(() -> server.getBean(RestoreBarrierReport.class).read(0));
         var admin = server.getBean(RestoreChecks.class)
                 .hold(Objects.requireNonNull(lifted.heldSince()), lifted.liftedAt(), raised -> {})
                 .orElseThrow();

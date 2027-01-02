@@ -8,6 +8,7 @@ This page collects what an employer and a staff representation need for an agree
 It names the purposes, what admins can see, what Hephaestus deletes and when, and how to check each point.
 It also holds text that you can adapt.
 It is not legal advice.
+
 In Germany, a works council co-determines technical devices that are designed to monitor the behavior or performance of employees ([§ 87(1) no. 6 BetrVG](https://www.gesetze-im-internet.de/betrvg/__87.html)).
 Courts can read "designed" as "able to", so the purpose alone does not settle the question.
 Ask your legal adviser what applies to you before people use Hephaestus.
@@ -31,7 +32,7 @@ Some information about a person stays visible to admins. Include it in the agree
 | --- | --- | --- |
 | Checks, with outcome, severity and summary | Workspace admins and owners | **Checks** and **Findings** show operational reviews without names. The review details and **Overview** omit the outcomes of personal reviews. The provider shows who wrote the work. |
 | Feedback, with its delivery status and the work that it is about | Workspace admins and owners | Covers the comments that operational reviews wrote on the work. Names the developer and shows the text. Feedback from personal reviews and feedback that Hephaestus gives in private stay with the developer. |
-| Answers to feedback: the answer, the rating and the note | Workspace admins and owners | Names the developer. An answer from before this release stays closed, also after an edit. If the developer clears it and answers again, the new answer shows. |
+| Answers to feedback: the answer, the rating and the note | Workspace admins and owners | Names the developer. |
 | A request for a review, including a board review | Workspace admins and owners | The review details name the requester. |
 | A trial of a practice | Workspace admins and owners | For live trials, the review list shows the work and status. Trials on saved cases stay out of the list. The admin who started the trial can see the findings and cited lines. For a live trial on work in a repository, other admins can see them if they have read access to it. For Slack threads, documents and saved cases, only the admin who started the trial can see them. Every reader must be able to open the work at that time. Without this access, the admin who started the trial sees only the outcome. |
 | Feedback that Hephaestus posted on the work | Everyone who can see that work | [**Shared conversations**](/user/workspace#conversations) must be on for Hephaestus to post. |
@@ -57,7 +58,7 @@ These periods concern people the most:
 | Practice results | 24 months after the last activity on the work | Yes, with the same setting |
 | Slack messages and threads | 24 months after the last message in the thread | Yes, with the same setting |
 | Security events | 12 months | No |
-| Configuration audit | 365 days | No |
+| Configuration audit | 12 months | No |
 
 Backups and logs have their own periods.
 [Backups](./data-retention#backups) and [Logs and traces](./data-retention#logs-and-traces) describe them.
@@ -69,12 +70,10 @@ Backups and logs have their own periods.
 - [Delete their account, or ask for a wider erasure](/user/privacy#delete-your-account-or-request-wider-erasure).
 - [Change what Hephaestus does with their data](/user/privacy#your-choices-and-right-to-object). An objection to the processing goes to the privacy contact of the instance.
 
-Workspace admins see some of these choices.
-The history of the work can show that consent to read the work was missing.
-It can also show that Hephaestus may not review anybody who holds the role of the practice.
-An AI choice can cause each of these reasons, and other causes give the same reasons.
+Workspace admins can read why Hephaestus skipped a review, and an AI choice can be the cause.
 The reason gives no name, but an admin who knows the work can sometimes guess whose choice it was.
-They also see whose Slack messages Hephaestus excludes.
+Workspace admins also see whose Slack messages Hephaestus excludes.
+
 [Answer an access or erasure request](./person-data-requests) gives the steps for a request that comes to the operator.
 
 ## Ways to check the agreement

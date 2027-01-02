@@ -14,7 +14,6 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 import { daysBefore } from "@/stories/story-clock";
 
 import { ReviewAnswers } from "./ReviewAnswers";
-import { loadReviewForms } from "./ReviewForms";
 
 const ADA = { id: 7, name: "Ada Lovelace", login: "ada" };
 const GRACE = { id: 8, name: "Grace Hopper", login: "grace" };
@@ -145,7 +144,6 @@ const review = (criteria: AskedCriterion[], findings: WorkFinding[] = []): Answe
 
 const meta = preview.meta({
 	component: ReviewAnswers,
-	loaders: [loadReviewForms],
 	parameters: { layout: "padded" },
 	// The width that the page of a review gives it.
 	decorators: [

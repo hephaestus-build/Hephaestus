@@ -58,7 +58,7 @@ class CheckRetentionLockOrderTest extends BaseUnitTest {
                 items,
                 erasure,
                 mock(OwnerScope.class),
-                new Retention(24, 90),
+                new Retention(24),
                 mock(PlatformTransactionManager.class),
                 Clock.systemUTC());
 

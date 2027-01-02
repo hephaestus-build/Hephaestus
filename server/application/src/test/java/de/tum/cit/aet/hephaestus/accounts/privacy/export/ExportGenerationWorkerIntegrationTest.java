@@ -24,10 +24,12 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.SQLException;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -96,7 +98,7 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void shouldWithholdThePayloadWhenErasureCommitsDuringAssembly(boolean purge) throws Exception {
+    void shouldWithholdThePayloadWhenErasureStartsDuringAssembly(boolean purge) throws Exception {
         long accountId = Objects.requireNonNull(accountRepository
                 .save(new Account("Export publication subject"))
                 .getId());
@@ -111,12 +113,17 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
             }
         });
 
+        // The open assembly holds the erasure, so the row stays, without a payload, until a later pass.
+        assertFailureCommitted(exportId, accountId, registry, "account_unavailable", 0);
         if (purge) {
+            Awaitility.await().pollInSameThread().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+                purger.purge(accountId);
+                assertThat(accountRepository.findById(accountId).orElseThrow().getStatus())
+                        .isEqualTo(Account.Status.DELETED);
+            });
             assertThat(PostgreSQLTestContainer.ownerJdbc()
                             .queryForList("SELECT id FROM account_export WHERE id = ?", Long.class, exportId))
                     .isEmpty();
-        } else {
-            assertFailureCommitted(exportId, accountId, registry, "account_unavailable", 0);
         }
     }
 

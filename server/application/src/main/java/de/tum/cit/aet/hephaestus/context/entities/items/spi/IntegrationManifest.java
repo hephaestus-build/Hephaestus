@@ -33,8 +33,8 @@ public interface IntegrationManifest {
         return List.of();
     }
 
-    /** Every kind of activity that the tool's reads send, in the tool's words. */
-    default List<ActivityWord> activityWords() {
+    /** Every kind of activity that the tool's reads send. */
+    default List<CountedActivity> countedActivities() {
         return List.of();
     }
 

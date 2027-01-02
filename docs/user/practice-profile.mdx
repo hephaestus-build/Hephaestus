@@ -6,7 +6,7 @@ page_type: feature
 
 Your Profile shows the feedback that Hephaestus gives you, what you chose to work on, and what reviews say about your work.
 Only you can open it.
-Workspace admins can read the text of your feedback cards, and not your goals.
+Everyone who can open your work can read the comments on it. [Who can see what](./privacy#who-can-see-what) has the complete rule.
 
 <Screenshot
   src="practice-profile/overview"
@@ -71,8 +71,8 @@ The problems can differ from one piece of work to the next.
 
 Each question has at most one open card, so a practice with several questions can have several cards.
 A newer card for the same question replaces the open card.
-The replaced card stays on the page only for the answer that you gave it before, or for its copy on the work.
-It shows no answer buttons, except to remove that copy.
+The replaced card stays on the page only for the answer that you gave it before, or for its comment on the work.
+It shows no answer buttons, except to remove that comment.
 
 A card has these parts:
 
@@ -81,17 +81,10 @@ A card has these parts:
 - **Next step** says what to try.
 - **Work reviewed for this practice** shows your recent reviewed work, oldest to newest.
   It counts how many more clean pieces of work resolve the card.
-- **Copy on the work** is on a card that has a copy for the reviewed work.
-  Feedback about a pull request, a merge request, or a review that you write can get one.
-  A card without a copy does not show this part.
-  The line under it says where the copy stands, with its deadline if it has one.
-  Open it for the details, such as a link to the comment.
-  If someone deletes a comment, the card links to the remaining comments.
-  When the last comment is gone, the card says the feedback is no longer on your work.
-  On GitLab, the change can take until the next nightly check.
+- If Hephaestus also commented on your work, one line names the work and the time. **Read the comment** opens the comment.
+  When the comment is gone from your work, the line is gone too.
+  On GitLab, this can take until the next nightly check.
   To take the comment off your work, use [**Disagree**](#disagree-with-feedback).
-  A later review of the same work can update the copy.
-  The older card then says so, and the cards of the newer review show the copy.
 - The bottom gives the date, your rating, and **Disagree**.
 
 To read more about the practice, select the card or **Learn more about this practice**.
@@ -99,7 +92,7 @@ To read more about the practice, select the card or **Learn more about this prac
 The tabs list cards newest first:
 
 - **Open** shows open cards. The page opens on this tab.
-- **Resolved and closed** shows all other cards, including withdrawn cards.
+- **Resolved and closed** shows all other cards.
 
 ### Card states
 
@@ -109,29 +102,20 @@ The tabs list cards newest first:
 | **Resolved** | Reviews answered the question with **Met** for three pieces of your work in a row. Before the card resolves, a **Not met** resets the count. |
 | **Marked by you** | You selected **I fixed this** or **Does not fit my work**. Your next reviewed work confirms it, and the count of clean work continues. |
 | **Closed** | You disagreed with the card, or your workspace changed the question after the card was written. |
-| **Withdrawn** | In an earlier version of Hephaestus, a workspace admin withdrew the card because its words were wrong. It says nothing about your work. |
 
 A resolved, marked, or closed card leaves the page 30 days after it changed state.
-A card stays longer while its copy is on the work.
-A withdrawn card appears under **Resolved and closed** as a short notice without its text, only if the card reached you before.
-It accepts no response.
+A card stays longer while its comment is on the work.
 [Corrections by workspace admins](./ai-code-review.mdx#corrections-by-workspace-admins) explains how a workspace admin corrects a Check or a Finding.
 
-Sometimes the page cannot show the words of a card whose copy is still on the work.
+Sometimes the page cannot show the words of a card whose comment is still on the work.
 For example, newer feedback replaced the card before you answered it, or you can no longer open the work that it rests on.
-The card then shows only the work and **Copy on the work**, and stands under **Resolved and closed**.
+The card then shows only the line about the comment, and stands under **Resolved and closed**.
 It has no text and no next step.
-**Copy on the work** shows the state of the copy and a link to its words on the work.
 
-To remove the copy, select **Disagree** and confirm.
+To remove the comment, select **Disagree** and confirm.
 Hephaestus then deletes every comment of this feedback on that work, and they do not come back.
-If GitHub or GitLab does not confirm the removal, the card stays, and you can select **Ask again to remove**.
-The card has no such button while Hephaestus still tries to remove the comments, or if it cannot remove any.
-
-Hephaestus can change a copy that is already on the work, for example after a correction.
-**Copy on the work** then says that the change still runs, or that Hephaestus could not confirm it on every comment.
-If a change by the same review reached no comment, the section does not mention it.
-If a later review made the change, you find it on the card of that review.
+The card stays until GitHub or GitLab confirms the removal. If it stays for long, select **Disagree** again.
+The card has no such button if Hephaestus cannot remove the comment.
 
 A card marked *Unverified history from an earlier review* does not show whether the current standard is met.
 You can read its text.
@@ -219,17 +203,17 @@ After a workspace admin decided about it in a review, it stays there.
 The card closes and moves to **Resolved and closed**.
 A disagreement does not change the answer of the review or your development areas by itself.
 
-Without the choice in step 3, a copy of the feedback on the work stays there.
+Without the choice in step 3, a comment about the feedback stays on the work.
 With it, Hephaestus deletes its comments about this point on the same pull or merge request, also when a comment contains other points.
 Comments on your other work stay.
-On [a card that shows only its copy](#card-states), **Disagree** always removes the comments.
+On [a card that shows only its comment](#card-states), **Disagree** always removes the comments.
 Other people can see that a comment is gone, but Hephaestus does not say why.
 Emails that GitHub or GitLab already sent stay.
 
 GitHub cannot delete the text of a submitted review.
 Hephaestus then replaces the text with "This feedback was withdrawn." The old words stay in the edit history on GitHub.
 
-**Copy on the work** on the card shows whether the removal is confirmed.
+The line about the comment goes from the card when the removal is confirmed.
 If the comment stays, take your disagreement back and select **Disagree** again. If the card offers the choice again, select it, and Hephaestus tries again.
 
 Hephaestus does not repeat a point that it already told you, unless the point changes or comes back.

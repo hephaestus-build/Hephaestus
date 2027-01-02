@@ -1945,7 +1945,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(accountLinks()).isPositive();
         fixtureRows.update(
                 "UPDATE git.actor_account SET since='-infinity', until=?",
-                Timestamp.from(Instant.now().minus(Duration.ofDays(90)).minus(Duration.ofHours(1))));
+                Timestamp.from(Instant.now().minus(Duration.ofDays(30)).minus(Duration.ofHours(1))));
 
         var retention = new CommitIdentityChangeRetentionJob(changes, Clock.systemUTC());
         // The schedule binds each organization before it deletes.

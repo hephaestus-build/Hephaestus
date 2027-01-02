@@ -49,6 +49,7 @@ public class WebVitalsController {
             description =
                     "A measurement names an unknown vital, navigation, page or region, is out of range, or is the time to first byte of a route view")
     @ApiResponse(responseCode = "401", description = "Not signed in")
+    @ApiResponse(responseCode = "413", description = "The report is larger than 8 KiB")
     public ResponseEntity<Void> report(@Valid @RequestBody WebVitalsReportDTO report) {
         if (!isPlausible(report)) {
             throw new ResponseStatusException(

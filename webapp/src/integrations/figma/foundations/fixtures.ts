@@ -1,10 +1,10 @@
-import type { HostCaptureElement } from "@/api/types.gen";
 import type { NativeProps } from "@/domain/integrations/contract/native";
 import { devStates } from "@/integrations/figma/components/states";
 import type { Layer } from "@/integrations/figma/examples/Design";
 import type { Variable } from "@/integrations/figma/examples/VariableCollection";
 import type { Activity, Participant, Thread } from "@/integrations/figma/items/board/Collaboration";
 import type { FigJamExcerpt, Sticky, Vote } from "@/integrations/figma/items/board/FigJam";
+import type { BoardElement } from "@/integrations/figma/items/board/Preview";
 import { formatDateTime } from "@/lib/dates";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { hoursBefore, minutesBefore } from "@/stories/story-clock";
@@ -226,7 +226,7 @@ export const selection = [
 		label: "Row 2, column 2",
 		text: ["Row 2, column 2: Check storage"],
 	},
-] satisfies HostCaptureElement[];
+] satisfies BoardElement[];
 const source = { provider: "FIGMA", sourceKey: "workshop" };
 export const snapshot = {
 	to: exampleReference({ ...source, id: "maps", kind: "figma.board", title: jamFile.name }),

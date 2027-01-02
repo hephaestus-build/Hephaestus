@@ -13,15 +13,14 @@ Diagnostics never contain configured values.
 
 The chart sets each setting from your values and the release Secret ([Configuration reference](./configuration-reference)).
 
-Each fact has a stable `id`, the configuration `subject`, the runtime `roles`, a `requirement`, a `status`, an explanation and a link to its section on this page.
-The requirement is `REQUIRED`, `RECOMMENDED`, or `OPTIONAL`.
+Each fact has a stable `id`, the configuration `subject`, a `requirement`, a `status`, an explanation and a link to its section on this page.
+The requirement is `REQUIRED` or `OPTIONAL`.
 
 | Status | Meaning |
 | --- | --- |
 | `SATISFIED` | The check passed. |
 | `ACTION_REQUIRED` | The check failed. A required deployment fact with this status prevents startup. |
 | `NOT_CONFIGURED` | An optional setting is absent. |
-| `NOT_APPLICABLE` | The check does not apply to this server. |
 
 | Fact `id` | Requirement | Section |
 | --- | --- | --- |
@@ -88,7 +87,7 @@ It needs at least 32 printable, non-space ASCII characters, and must differ from
 ## Login
 
 `auth.state-cookie-key` checks `HEPHAESTUS_AUTH_STATE_COOKIE_KEY`, a Base64-encoded 32-byte key that seals the OAuth state.
-`auth.login-provider` checks that at least one GitHub, GitLab or OpenID Connect sign-in provider is enabled in the provider catalog of the instance.
+`auth.login-provider` checks that each active organization has at least one enabled GitHub, GitLab or OpenID Connect sign-in provider.
 A Figma provider satisfies it only while `config.figma.allowAccountCreation` is `true`.
 With that setting off, nobody can create the first account with Figma.
 Environment provider entries only seed the catalog.

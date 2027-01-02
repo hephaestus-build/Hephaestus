@@ -28,6 +28,7 @@ import { RefusalFixLink } from "@/modules/reviews/requests/RefusalFixLink";
 import { LevelBodySkeleton } from "@/components/patterns/details/drawer/LevelBodySkeleton";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { ItemReference } from "@/domain/items/ItemReference";
+import { pathText } from "@/domain/items/ladder";
 import { itemLevel } from "@/modules/reviews/history/review-levels";
 import { levelFoldKey } from "@/modules/reviews/history/shared/level-folds";
 import {
@@ -346,6 +347,7 @@ function WorkLocation({ reference }: { reference: ItemRef["reference"] }) {
 	if (!isVisibleReference(reference)) {
 		return null;
 	}
+	const path = pathText(reference);
 	return (
 		<>
 			{" "}
@@ -355,12 +357,11 @@ function WorkLocation({ reference }: { reference: ItemRef["reference"] }) {
 					<ItemReference to={reference.place} level="named" />
 				</DescriptionListRow>
 			)}
-			{(reference.place === undefined || isVisibleReference(reference.place)) &&
-				hasText(reference.path) && (
-					<DescriptionListRow label="Path">
-						<code className="break-all">{reference.path}</code>
-					</DescriptionListRow>
-				)}
+			{hasText(path) && (
+				<DescriptionListRow label="Path">
+					<code className="break-all">{path}</code>
+				</DescriptionListRow>
+			)}
 		</>
 	);
 }

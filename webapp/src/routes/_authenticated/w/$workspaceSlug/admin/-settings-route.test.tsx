@@ -778,7 +778,7 @@ describe("hidden people", () => {
 
 		await waitFor(() => expect(shown).toStrictEqual([{ hidden: false }]));
 		// Without a membership only: a hidden member is shown again under Members.
-		expect(asked[0]).toBe("?hidden=true&member=false&size=50");
+		expect(asked[0]).toBe("?hidden=true&withoutMembership=true&size=50");
 	});
 
 	it("says that a person is shown again when another admin was first", async () => {

@@ -77,7 +77,6 @@ class FindingResponseIntegrationTest extends BaseIntegrationTest {
                 comment,
                 workspace,
                 other);
-        owner.update("UPDATE feedback_delivery SET finding_id=NULL WHERE workspace_id=?", workspace);
     }
 
     @Test

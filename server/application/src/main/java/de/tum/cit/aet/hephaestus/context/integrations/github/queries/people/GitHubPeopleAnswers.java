@@ -73,16 +73,6 @@ public final class GitHubPeopleAnswers {
                     description = "Whether Hephaestus read all work of it once")
             boolean complete) {}
 
-    public record GitHubAccessDTO(
-            @NonNull PersonDTO person, @NonNull List<GitHubPermissionDTO> permissions) {}
-
-    public record GitHubPermissionDTO(
-            @NonNull String accountKey,
-            @Nullable ToolRoleDTO permission,
-
-            @Nullable @Schema(description = "A team that gives this account access, if known and visible")
-            String throughTeamId) {}
-
     public record GitHubMemberDTO(
             @NonNull PersonDTO person,
 

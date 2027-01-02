@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.CollectionReadiness;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ConnectionSyncStateProvider;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitors;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResourceState;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.WorkspaceSetupDTO.WorkSourceDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ConnectedProvider;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ConnectedProvider.RecordedSource;
@@ -144,7 +145,9 @@ public class WorkspaceWorkSources {
         var rows = provider.stream()
                 .flatMap(state -> state.resources(team.ref(), team.connection().connectionId()).stream())
                 .toList();
-        var active = rows.stream().filter(row -> "ACTIVE".equals(row.state())).toList();
+        var active = rows.stream()
+                .filter(row -> row.state() == SyncResourceState.State.ACTIVE)
+                .toList();
         boolean usable = source.state() == SourceState.ACTIVE
                 && provider.isPresent()
                 && readableToken(team.workspaceId(), team.connection().connectionId())
@@ -161,7 +164,10 @@ public class WorkspaceWorkSources {
                 usable,
                 !active.isEmpty(),
                 active.stream().anyMatch(row -> row.lastSyncedAt() != null),
-                !usable || rows.stream().anyMatch(row -> row.lastError() != null || "FAILED".equals(row.state())),
+                !usable
+                        || rows.stream()
+                                .anyMatch(row ->
+                                        row.lastError() != null || row.state() == SyncResourceState.State.FAILED),
                 usable && !active.isEmpty(),
                 source.reference());
     }

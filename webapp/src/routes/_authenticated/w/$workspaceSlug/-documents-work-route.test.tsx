@@ -15,7 +15,6 @@ import { ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harnes
 const outline = {
 	key: "OUTLINE",
 	name: "Outline",
-	activities: [],
 	placeKinds: [],
 	types: [],
 } satisfies Partial<Wire<Tool>>;

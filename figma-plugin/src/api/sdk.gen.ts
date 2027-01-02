@@ -33,9 +33,6 @@ import type {
 	LogoutHostSessionData,
 	LogoutHostSessionErrors,
 	LogoutHostSessionResponses,
-	PreviewHostCaptureData,
-	PreviewHostCaptureErrors,
-	PreviewHostCaptureResponses,
 	RedeemHostPairingData,
 	RedeemHostPairingErrors,
 	RedeemHostPairingResponses,
@@ -264,34 +261,6 @@ export const getBoardEvidence = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews/{reviewId}/checks/{checkId}/evidence/{index}",
 		...options,
-	});
-
-/**
- * Preview a board captured for a review
- *
- * Reads the draft as a submission would and stores nothing.
- */
-export const previewHostCapture = <ThrowOnError extends boolean = false>(
-	options: Options<PreviewHostCaptureData, ThrowOnError>,
-): RequestResult<PreviewHostCaptureResponses, PreviewHostCaptureErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		PreviewHostCaptureResponses,
-		PreviewHostCaptureErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "hostSession",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/host/previews",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
 	});
 
 /**

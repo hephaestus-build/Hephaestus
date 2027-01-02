@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceScope
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckReaders;
-import de.tum.cit.aet.hephaestus.reviews.checks.reviewoutput.dto.ReasonCountDTO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -70,14 +69,6 @@ public class FeedbackReviewController {
     public List<FeedbackDestinationCountDTO> destinations(
             WorkspaceContext workspace, @Valid @ParameterObject @ModelAttribute FeedbackQueryFilter filter) {
         return reader.destinations(workspace.id(), filter);
-    }
-
-    @GetMapping("/feedback/reasons")
-    @Operation(operationId = "countReviewFeedbackByReason")
-    public List<ReasonCountDTO> reasons(
-            WorkspaceContext workspace, @Valid @ParameterObject @ModelAttribute FeedbackQueryFilter filter) {
-        // The list holds only delivered feedback, and delivered feedback has no reason.
-        return List.of();
     }
 
     @RateLimited(RateLimit.WORK_READ)

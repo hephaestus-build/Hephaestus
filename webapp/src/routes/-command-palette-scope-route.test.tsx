@@ -518,7 +518,7 @@ it("reads the personal reviews again each time, and opens one over the current w
 	expect(router.state.location.pathname).toBe("/w/acme/people");
 });
 
-const tool = (key: string) => ({ key, name: key, activities: [], placeKinds: [], types: [] });
+const tool = (key: string) => ({ key, name: key, placeKinds: [], types: [] });
 
 describe("places by name", () => {
 	const acme = "*/workspaces/acme";

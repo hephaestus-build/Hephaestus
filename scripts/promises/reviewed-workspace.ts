@@ -205,7 +205,6 @@ export async function reviewedBoard(
 		sourceKey: randomUUID(),
 		extent: "WHOLE_PAGE",
 	};
-	await editor.json("POST", `${place}/host/previews`, draft);
 	const { versionId } = asRecord(
 		await editor.json("POST", `${place}/host/submissions`, { ...draft, requestKey: randomUUID() }),
 		"captured version",

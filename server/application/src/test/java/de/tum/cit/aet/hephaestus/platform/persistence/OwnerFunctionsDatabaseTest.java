@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -245,6 +246,12 @@ class OwnerFunctionsDatabaseTest {
                     owner.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", space);
                     insertCase(owner, 901, 13, space, 1);
                     insertCase(owner, 902, 11, 1, 1);
+                    for (var conversation : Map.of(space, 13L, 1L, 11L).entrySet())
+                        owner.update(
+                                "INSERT INTO workflow_conversation(id, workspace_id, account_id, workflow_key, created_at, stopped)"
+                                        + " VALUES (gen_random_uuid(), ?, ?, 'review', now(), false)",
+                                conversation.getKey(),
+                                conversation.getValue());
                 }
                 sweepAsApplication(database, rule, space, null);
                 try (Connection connection = connect(PostgreSQLTestContainer.asOwner(database))) {
@@ -254,6 +261,10 @@ class OwnerFunctionsDatabaseTest {
                             .containsExactly(902L);
                     assertThat(jdbc(connection).queryForList("SELECT work_id FROM captured_version", Long.class))
                             .containsExactly(902L);
+                    assertThat(jdbc(connection)
+                                    .queryForList("SELECT workspace_id FROM workflow_conversation", Long.class))
+                            .as("a conversation without a saved case goes with its workspace alone")
+                            .containsExactly(1L);
                 }
             }
             case EXPIRED_CAPTURES -> {

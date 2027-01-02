@@ -464,7 +464,7 @@ jobs:
               - 'oxlint.app.jsonc'
               - '.oxfmtrc.json'
               - 'scripts/check-presentational-components.ts'
-              - 'scripts/check-webapp-areas.ts'
+              - 'scripts/check-web-modules.ts'
               - 'scripts/web-modules.ts'
               - 'scripts/lib/web-imports.ts'
               - 'scripts/lib/module-graph.ts'

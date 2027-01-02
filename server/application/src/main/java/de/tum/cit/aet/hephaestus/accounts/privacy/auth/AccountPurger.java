@@ -89,7 +89,6 @@ public class AccountPurger {
         // Children carry ON DELETE CASCADE on account_id, but we keep the account tombstone, so the
         // cascade is not triggered — delete the personal/auth child rows explicitly.
         erasureRepository.deleteFeatures(accountId);
-        erasureRepository.deletePublicActivityHiddenByDefault(accountId);
         anonymizeActor(accountId);
         anonymizeRoleSubject(accountId);
         erasureRepository.deleteSignInHandoffs(accountId);
@@ -120,7 +119,6 @@ public class AccountPurger {
         account.setFirstAgreementAnsweredAt(null);
         account.setRestoreNoticeDismissedAt(null);
         account.setFeedbackDeliveryEnabled(false);
-        account.setPublicActivityVisible(false);
         account.setTimeZone(null);
         accountRepository.save(account);
         log.info("auth.account: hard-deleted accountId={} (purged account-owned rows," + " status=DELETED)", accountId);

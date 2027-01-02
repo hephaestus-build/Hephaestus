@@ -14,17 +14,16 @@ interface ConsentDecisionRepository extends JpaRepository<ConsentDecision, Long>
             Long accountId, ConsentDecision.Purpose purpose);
 
     /**
-     * Terms and the privacy notice, for one version of the wording. The research half is decided in
+     * The terms of use, for one version of the wording. The research half is decided in
      * {@link ConsentService} from the same latest-decision lookup that decides whether research is
      * authorised, so the two can never answer differently about the same row.
      */
     @Query(value = """
-                SELECT (
-                    count(*) FILTER (WHERE purpose = 'TERMS_ACCEPTANCE' AND granted) > 0
-                    AND count(*) FILTER (WHERE purpose = 'PRIVACY_NOTICE_ACKNOWLEDGEMENT' AND granted) > 0
+                SELECT EXISTS (
+                    SELECT FROM consent_decision
+                    WHERE account_id = :accountId AND notice_version = :noticeVersion
+                      AND purpose = 'TERMS_ACCEPTANCE' AND granted
                 )
-                FROM consent_decision
-                WHERE account_id = :accountId AND notice_version = :noticeVersion
                 """, nativeQuery = true)
-    boolean hasAcceptedNotice(@Param("accountId") Long accountId, @Param("noticeVersion") String noticeVersion);
+    boolean hasAcceptedTerms(@Param("accountId") Long accountId, @Param("noticeVersion") String noticeVersion);
 }

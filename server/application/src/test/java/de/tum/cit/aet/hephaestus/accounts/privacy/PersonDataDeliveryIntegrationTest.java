@@ -124,7 +124,6 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
                         "display_name",
                         "primary_email",
                         "status",
-                        "public_activity_visible",
                         "ai_choice",
                         "ai_choice_at",
                         "ai_choice_wording",

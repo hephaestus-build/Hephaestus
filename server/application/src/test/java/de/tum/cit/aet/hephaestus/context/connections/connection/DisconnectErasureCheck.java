@@ -75,6 +75,13 @@ public class DisconnectErasureCheck {
                         "finding",
                         "evidence",
                         "check_mark",
+                        "reviews.review_coverage",
+                        "reviews.review_check",
+                        "reviews.check_person",
+                        "reviews.check_finding",
+                        "reviews.finding",
+                        "reviews.finding_version",
+                        "reviews.evidence",
                         "review_item",
                         "review_item_copied_identity"));
         tables.put(Erased.FEEDBACK, Set.of("feedback_response"));

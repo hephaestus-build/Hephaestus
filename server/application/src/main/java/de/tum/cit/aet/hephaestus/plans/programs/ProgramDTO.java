@@ -28,9 +28,6 @@ record ProgramDTO(
         @Schema(description = "When that version was published for the first time") @Nullable
         Instant publishedAt,
 
-        @Schema(description = "The admin who published the program last. Absent after that person is erased") @Nullable
-        ProgramPersonDTO publishedBy,
-
         @Schema(
                 requiredMode = RequiredMode.REQUIRED,
                 description = "True when the draft differs from the newest version, and when there is no version")

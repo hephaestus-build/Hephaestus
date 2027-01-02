@@ -158,13 +158,8 @@ class DeliveredFeedbackIntegrationTest extends AbstractCheckAdmissionIntegration
 
         // One Finding is no recurring feedback, so the page has no card for it.
         page(root, token).jsonPath("$").isEmpty();
-        card(root, token, finding.getId())
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.copyState")
-                .isEqualTo("NONE");
-        card(root, token, UUID.randomUUID()).expectStatus().isNotFound();
+        response(root, token, finding.getId()).expectStatus().isOk();
+        response(root, token, UUID.randomUUID()).expectStatus().isNotFound();
         assertResponseAccess(root, token, ws, author, finding.getId());
         assertOnItem(root, token, scenario, finding.getId(), reviewId);
         assertDisputes(root, token, ws, author, finding.getId());
@@ -179,20 +174,14 @@ class DeliveredFeedbackIntegrationTest extends AbstractCheckAdmissionIntegration
             });
             assertThat(json.writeValueAsString(received)).doesNotContain(words);
         });
-        card(root, token, finding.getId()).expectStatus().isNotFound();
+        response(root, token, finding.getId()).expectStatus().isNotFound();
         onItem(root, token, item).jsonPath("$").isEmpty();
-        http.get()
-                .uri(root + "/" + finding.getId() + "/response")
-                .headers(h -> h.setBearerAuth(token))
-                .exchange()
-                .expectStatus()
-                .isNotFound();
 
         entries.addAll(spoken);
-        card(root, token, finding.getId()).expectStatus().isOk();
+        response(root, token, finding.getId()).expectStatus().isOk();
         plans.disputeDecided(
                 ws, item, UUID.randomUUID(), List.of(PlanUpdates.gone(entry.problem(), ItemPlans.Became.WITHDRAWN)));
-        card(root, token, finding.getId()).expectStatus().isNotFound();
+        response(root, token, finding.getId()).expectStatus().isNotFound();
         onItem(root, token, item).jsonPath("$").isEmpty();
     }
 
@@ -404,9 +393,9 @@ class DeliveredFeedbackIntegrationTest extends AbstractCheckAdmissionIntegration
                 .isEqualTo(2);
     }
 
-    private WebTestClient.ResponseSpec card(String root, String token, UUID id) {
+    private WebTestClient.ResponseSpec response(String root, String token, UUID id) {
         return http.get()
-                .uri(root + "/" + id + "/card")
+                .uri(root + "/" + id + "/response")
                 .headers(h -> h.setBearerAuth(token))
                 .exchange();
     }

@@ -20,7 +20,6 @@ export const PRACTICE_REVIEW_READS: ReadonlySet<string> = new Set([
 	"getReviewQueue",
 	"getReviewTiming",
 	"countReviewFeedbackByDestination",
-	"countReviewFeedbackByReason",
 	"listReviewItems",
 	"getItemEvaluationTrace",
 ]);

@@ -20,12 +20,10 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -70,7 +68,16 @@ public class RecurringCards {
     /** What the page shows, newest first. */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public List<Card> read(long workspace, long account) {
-        return shown(workspace, account).toList();
+        var oldest = clock.instant().minus(CLOSED_CARD_STAYS);
+        var comments = delivered.read(workspace, account).stream()
+                .filter(DeliveredFeedback.Card::onWork)
+                .toList();
+        return cards(workspace, account, comments).stream()
+                .filter(card -> card.comment() != null
+                        || (card.worded()
+                                && (card.closure() == null
+                                        || !card.closure().at().isBefore(oldest))))
+                .toList();
     }
 
     /** The newest card about each question without its comment, also one that the page no longer shows. */
@@ -80,18 +87,6 @@ public class RecurringCards {
                 .filter(card -> !card.replaced())
                 .collect(Collectors.toMap(
                         card -> card.feedback().criterion(), Function.identity(), (newer, _) -> newer));
-    }
-
-    private Stream<Card> shown(long workspace, long account) {
-        var oldest = clock.instant().minus(CLOSED_CARD_STAYS);
-        var comments = delivered.read(workspace, account).stream()
-                .filter(DeliveredFeedback.Card::onWork)
-                .toList();
-        return cards(workspace, account, comments).stream()
-                .filter(card -> card.comment() != null
-                        || (card.worded()
-                                && (card.closure() == null
-                                        || !card.closure().at().isBefore(oldest))));
     }
 
     private List<Card> cards(long workspace, long account, List<DeliveredFeedback.Card> comments) {
@@ -140,15 +135,6 @@ public class RecurringCards {
                     comment));
         }
         return List.copyOf(cards);
-    }
-
-    /** The comment on the work that this card shows. */
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public Optional<DeliveredFeedback.Card> comment(long workspace, long account, UUID id) {
-        return shown(workspace, account)
-                .filter(card -> card.feedback().id().equals(id))
-                .findFirst()
-                .map(Card::comment);
     }
 
     private static @Nullable FeedbackClosure closure(Course course, @Nullable CurrentResponse answer, OnPage row) {

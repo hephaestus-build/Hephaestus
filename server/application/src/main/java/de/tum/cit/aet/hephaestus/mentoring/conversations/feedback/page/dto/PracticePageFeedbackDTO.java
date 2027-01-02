@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.page.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackCopySummaryDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackClosedBy;
 import de.tum.cit.aet.hephaestus.reviews.checks.feedback.dto.FeedbackResponseDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -65,11 +64,8 @@ public record PracticePageFeedbackDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         FeedbackResponseDTO response,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean withdrawn,
-
-        /* The copy on the work, or null when the card read knows no copy of this feedback for the reader. */
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        FeedbackCopySummaryDTO copy)
+        PracticePageCommentDTO comment)
         implements PracticePageCardDTO {
     public PracticePageFeedbackDTO {
         evidence = List.copyOf(evidence);

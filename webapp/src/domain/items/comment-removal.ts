@@ -1,5 +1,4 @@
 import { guidanceFor } from "@/domain/integrations/guidance";
-import type { CopySummary } from "@/domain/learning/copy-on-the-work";
 
 const WHAT_STAYS = `Sent emails remain. ${guidanceFor("commentRemoval")}`;
 
@@ -18,6 +17,6 @@ export const REMOVE_COMMENTS_CONFIRMATION = {
 } as const;
 
 /** The choice to remove the comment, only on a card whose disagreement can remove one. */
-export function removalChoice(copy: CopySummary | undefined) {
-	return copy?.removable === true ? REMOVE_COMMENT_CHOICE : undefined;
+export function removalChoice(comment: { removable: boolean } | undefined) {
+	return comment?.removable === true ? REMOVE_COMMENT_CHOICE : undefined;
 }

@@ -48,7 +48,7 @@ class MemberReviewReadinessIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.blocker")
                 .isEqualTo("NO_MODEL")
                 .jsonPath("$.events[0]")
-                .isEqualTo("change.opened");
+                .isEqualTo("pull_request.opened");
         http.get()
                 .uri(path)
                 .headers(h -> h.setBearerAuth("mock-jwt-member-" + other.getId()))

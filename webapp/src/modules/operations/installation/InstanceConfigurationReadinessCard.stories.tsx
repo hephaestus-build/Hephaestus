@@ -17,7 +17,6 @@ function fact(
 	return {
 		id,
 		subject,
-		roles: ["SERVER"],
 		requirement: "REQUIRED",
 		status: "SATISFIED",
 		explanation: `${subject} is checked.`,
@@ -28,14 +27,12 @@ function fact(
 
 const satisfied = [
 	fact("database.url", "spring.datasource.url", "database", {
-		roles: ["SERVER"],
 		explanation: "A PostgreSQL JDBC URL is required.",
 	}),
 	fact("external.base-url", "hephaestus.host-url", "external-url", {
 		explanation: "A root HTTPS origin without credentials, query, or fragment is required.",
 	}),
 	fact("github.webhook-secret", "hephaestus.integration.github.webhook-secret", "webhooks", {
-		roles: ["SERVER"],
 		explanation: "A webhook secret of at least 32 printable ASCII characters is required.",
 	}),
 ];
@@ -49,19 +46,8 @@ const emailNotConfigured = fact("notification.email", "spring.mail.host", "email
 
 const noLoginProvider = fact("auth.login-provider", "login-provider capability", "login", {
 	status: "ACTION_REQUIRED",
-	explanation: "At least one enabled sign-in provider is required.",
+	explanation: "Each active organization needs at least one enabled sign-in provider.",
 });
-
-const notApplicable = fact(
-	"llm.proxy-egress",
-	"hephaestus.llm.egress.allow-loopback",
-	"model-connections",
-	{
-		roles: ["SERVER"],
-		status: "NOT_APPLICABLE",
-		explanation: "Loopback LLM provider egress must be disabled in production.",
-	},
-);
 
 const meta = preview.meta({
 	component: InstanceConfigurationReadinessCard,
@@ -69,7 +55,7 @@ const meta = preview.meta({
 	args: {
 		state: {
 			status: "ready",
-			facts: [...satisfied, noLoginProvider, emailNotConfigured, notApplicable],
+			facts: [...satisfied, noLoginProvider, emailNotConfigured],
 		},
 	},
 });

@@ -32,7 +32,7 @@ export function FeedbackFilters({ search, onPatch, ...bar }: FeedbackFiltersProp
 			tab="feedback"
 			scope={readScope(search)}
 			onChange={onPatch}
-			dateTitle="Composed"
+			dateTitle="Delivered"
 			hasFacet={hasFeedbackFilter(search)}
 			noun={["piece of feedback", "pieces of feedback"]}
 		/>

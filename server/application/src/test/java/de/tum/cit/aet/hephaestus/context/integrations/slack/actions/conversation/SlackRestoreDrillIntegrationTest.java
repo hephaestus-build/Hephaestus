@@ -255,7 +255,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
         checks.runDue();
         assertThat(ActionTestSupport.confirmBarrier(context)).isTrue();
         var lifted =
-                fixtureSql.asCaller(context.getBean(RestoreBarrierReport.class)).read(account, null, 1);
+                fixtureSql.asCaller(context.getBean(RestoreBarrierReport.class)).read(account);
         assertThat(lifted.state()).isEqualTo(RestoreBarrierReport.State.LIFTED);
         var previous = Objects.requireNonNull(lifted.heldSince());
 
@@ -279,7 +279,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
         verify(slack, times(2)).readOwnMessages(eq(place()), eq(ConnectionPurpose.RESTORE_READBACK), any());
         assertThat(checks.planStop(previous)).isEmpty();
         var plan = checks.planStop(held.heldSince()).orElseThrow();
-        assertThat(plan.checks()).contains(id);
+        assertThat(plan.checksByOrganization().values()).contains(List.of(id));
         assertThat(checks.stop(plan)).isEqualTo(new RestoreChecks.Stopped(1, 0));
 
         assertThat(ActionTestSupport.confirmBarrier(context)).isTrue();

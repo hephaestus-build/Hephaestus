@@ -1,2 +1,0 @@
-# debt: shrink-only
-# JDBC dependencies in the privacy catalogs. Keep SQL in repository query annotations.

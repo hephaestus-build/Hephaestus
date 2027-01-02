@@ -50,7 +50,7 @@ class GetReviewFeedbackTool implements McpTool {
                   "properties":{"feedbackId":{"type":"string","format":"uuid"},"cursor":{"type":"string","minLength":66,"maxLength":75}}}
                 """,
                 """
-                {"type":"object","description":"id, reviewId, destination, body, response and finding with statement, practices and checks. Large answers return json and optional nextCursor."}
+                {"type":"object","description":"id, reviewId, body, response and finding with statement, practices and checks. Large answers return json and optional nextCursor."}
                 """);
     }
 
@@ -80,8 +80,7 @@ class GetReviewFeedbackTool implements McpTool {
                         "id",
                         "reviewId",
                         "item",
-                        "destination",
-                        "state",
+                        "deliveredAt",
                         "withdrawn",
                         "textHidden",
                         "body",

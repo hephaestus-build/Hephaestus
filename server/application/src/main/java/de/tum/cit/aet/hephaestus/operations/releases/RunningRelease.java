@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.operations.releases;
 
 import de.tum.cit.aet.hephaestus.operations.health.metrics.OperationsMetrics;
 import de.tum.cit.aet.hephaestus.operations.releases.ReleaseStatusDTO.RunningReleaseDTO;
-import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.binder.MeterBinder;
@@ -11,13 +10,12 @@ import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.actuate.info.Info;
 import org.springframework.boot.actuate.info.InfoContributor;
-import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
 /**
- * The identity every runtime role reports under {@code release} in {@code /actuator/info}. It is what
+ * The identity that the server reports under {@code release} in {@code /actuator/info}. It is what
  * the deployment handed the container from its verified lock env: the JAR carries no version of its
- * own, because release promotion tags an already-built image. Each role also exports it as
+ * own, because release promotion tags an already-built image. The server also exports it as
  * {@code application_build_info}, so a query can tell which release produced a series.
  */
 @Component
@@ -30,10 +28,7 @@ public class RunningRelease implements InfoContributor, MeterBinder {
 
     private final RunningReleaseDTO identity;
 
-    public RunningRelease(
-            @Value("${spring.application.version}") String version,
-            ReleaseProperties properties,
-            Environment environment) {
+    public RunningRelease(@Value("${spring.application.version}") String version, ReleaseProperties properties) {
         ReleaseChannel channel = RELEASE_VERSION.matcher(version).matches()
                 ? ReleaseChannel.RELEASE
                 : COMMIT_VERSION.matcher(version).matches() ? ReleaseChannel.COMMIT : ReleaseChannel.DEVELOPMENT;
@@ -42,8 +37,7 @@ public class RunningRelease implements InfoContributor, MeterBinder {
                 channel,
                 properties.environment(),
                 properties.commit().isEmpty() ? null : properties.commit(),
-                properties.image().isEmpty() ? null : properties.image(),
-                RuntimeRole.enabled(environment));
+                properties.image().isEmpty() ? null : properties.image());
     }
 
     public RunningReleaseDTO get() {

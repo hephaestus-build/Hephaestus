@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.access.channel.Slack
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailAdapter;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -162,6 +163,7 @@ public final class ActionTestSupport {
     /** Uses the real restore checks and store with one test-owned provider adapter, including its end callback. */
     public static RestoreChecks restoreChecksWith(ApplicationContext context, ActionAdapter replacement) {
         return new RestoreChecks(
+                context.getBean(OrganizationJobs.class),
                 context.getBean(RestoreCheckStore.class),
                 context.getBean(ObjectMapper.class),
                 adapters(context, replacement),

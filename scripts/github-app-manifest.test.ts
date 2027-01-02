@@ -48,7 +48,7 @@ const USES = new Map<string, { field: RegExp; path?: RegExp; event?: RegExp }>([
 	// The commit sync asks for this field. A review needs the permission too: `GitRepositoryManager` fetches the
 	// repository with the token of the App, and a fetch is no API call that this test can see.
 	["contents", { field: /\bassociatedPullRequests\b/u }],
-	["pull_requests", { field: /\baddPullRequestReview\(/u }],
+	["pull_requests", { field: /\breviewThreads\(/u, path: /"\/pulls"/u }],
 	["issues", { field: /\baddComment\(/u, path: /"\/issues"/u }],
 	["discussions", { field: /\bdiscussions\(/u }],
 	["organization_projects", { field: /\bprojectsV2\(/u }],

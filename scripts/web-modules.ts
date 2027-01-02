@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { type ESTree, parseSync, Visitor } from "vite-plus";
 // oxlint-disable-next-line import/no-relative-parent-imports -- The web app owns the names of its modules and pattern groups.
-import { patternGroups, productAreas } from "../webapp/src/stories/story-groups.ts";
+import { patternGroups, productModules } from "../webapp/src/stories/story-groups.ts";
 import { moduleGraph } from "./lib/module-graph.ts";
 
 import {
@@ -18,11 +18,11 @@ import {
 const moduleEdges = moduleGraph(
 	readFileSync(path.resolve(import.meta.dirname, "../architecture/modules.tsv"), "utf8"),
 );
-const products = new Set(productAreas.map(({ id }) => id));
+const products = new Set(productModules.map(({ id }) => id));
 if (
-	products.size !== productAreas.length ||
+	products.size !== productModules.length ||
 	products.size !== [...moduleEdges.keys()].filter((name) => !name.includes("/")).length ||
-	[...products].some((area) => !moduleEdges.has(area))
+	[...products].some((id) => !moduleEdges.has(id))
 ) {
 	throw new Error("Storybook must list each product module once.");
 }
@@ -258,9 +258,9 @@ function sharedPresentation(file: string) {
 	if (/(?:^|[/.-])(?:stories|test|spec|fixtures?|gen)(?:[/.]|$)|-examples\.tsx?$/u.test(file)) {
 		return false;
 	}
-	const [tree, area, ...folders] = file.split("/");
+	const [tree, module, ...folders] = file.split("/");
 	if (tree === "modules") {
-		return area !== "context" || folders[0] !== "integrations";
+		return module !== "context" || folders[0] !== "integrations";
 	}
 	if (tree === "routes") {
 		return !/^routes\/(?:-settings\/|[^/]+\.installations\.|_authenticated\/(?:admin\.(?!(?:catalog|practice|reviews|usage|work))|workspaces\/new\/|w\/[^/]+\/admin\/integrations\/))/u.test(

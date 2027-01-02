@@ -1,13 +1,15 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
+import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
-import de.tum.cit.aet.hephaestus.reviews.findings.FindingRepository;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.OwnChecks.Outcome;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.BoardAnswerRows;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.time.Instant;
@@ -46,55 +48,60 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     private WebTestClient http;
 
     @Autowired
-    private FindingRepository findings;
+    private MonitoredPullRequestData monitored;
 
     private Scenario scm;
     private BoardReviewRows rows;
     private long ws;
     private long developer;
     private Instant at;
-    private ReviewCheck shown;
-    private ReviewCheck ofBoard;
+    private Review shown;
+    private Review ofBoard;
 
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
-        scm = data.scenario();
+        scm = monitored.of(data.scenario());
         ws = scm.workspace().getId();
         developer = Objects.requireNonNull(scm.account().getId());
         rows = new BoardReviewRows(jdbc);
         // Yesterday at noon: the overview hides a UTC day with few reviews, so one setup must stay on one day.
         at = Instant.now().truncatedTo(ChronoUnit.DAYS).minus(12, ChronoUnit.HOURS);
-        shown = data.operationalCheck(scm, CheckOutcome.NOT_MET, at);
-        ofBoard = data.check(data.onOtherWork(scm), CheckOutcome.NOT_MET, at.minusSeconds(60), at.plusSeconds(60));
-        rows.asBoardReview(ofBoard.getReviewId());
+        shown = data.answered(scm, at, ReviewAudience.OPERATIONAL);
+        ofBoard = data.answered(
+                monitored.another(scm),
+                at.minusSeconds(60),
+                at.plusSeconds(60),
+                ReviewAudience.BOARD,
+                Outcome.NOT_MET,
+                List.of(scm.practice()));
     }
 
     @Test
     void shouldListABoardReviewAsMetadataAndNotFindItByThePracticeOfItsChecks() {
         var page = body("/practices/reviews?size=100");
-        var hidden = row(page, ofBoard.getReviewId());
+        var hidden = row(page, ofBoard.getId());
         assertHidden(hidden);
-        assertShown(row(page, shown.getReviewId()));
+        assertShown(row(page, shown.getId()));
 
         var byPractice = body(
                 "/practices/reviews?size=100&practiceSlug=" + scm.practice().key());
         assertThat(ids(byPractice))
-                .contains(shown.getReviewId().toString())
-                .doesNotContain(ofBoard.getReviewId().toString());
+                .contains(shown.getId().toString())
+                .doesNotContain(ofBoard.getId().toString());
     }
 
     @Test
     void shouldShowABoardReviewsUsageAndCountOfRunsAsMetadata() {
-        data.run(ofBoard.getWorkspaceId(), ofBoard.getReviewId(), at, at, at);
-        var detail = body("/practices/reviews/" + ofBoard.getReviewId());
+        data.run(ofBoard.getWorkspaceId(), ofBoard.getId(), at, at, at);
+        var detail = body("/practices/reviews/" + ofBoard.getId());
 
         assertHidden(detail);
         assertThat(detail.path("usage").isObject()).isTrue();
         assertThat(detail.path("jobCount").asInt()).isOne();
         get("/practices/reviews/"
-                        + data.check(data.inAnotherWorkspace(scm), CheckOutcome.MET, at)
-                                .getReviewId())
+                        + data.answered(data.inAnotherWorkspace(scm), at, ReviewAudience.OPERATIONAL)
+                                .getId())
                 .expectStatus()
                 .isNotFound()
                 .expectBody(Void.class);
@@ -148,12 +155,12 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     void shouldLeaveBoardReviewsOutOfTheTimingFigures() {
         var timed = new ArrayList<>(List.of(shown, ofBoard));
         for (int i = 0; i < 4; i++) {
-            timed.add(shownCheck());
+            timed.add(shownReview());
         }
-        for (var check : timed) {
+        for (var review : timed) {
             JdbcClient.create(PostgreSQLTestContainer.ownerJdbc())
                     .sql("UPDATE review SET work_feedback_at = completed_at WHERE id = :id")
-                    .param("id", check.getReviewId())
+                    .param("id", review.getId())
                     .update();
         }
 
@@ -162,26 +169,39 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         assertThat(timing.path("finished").path("count").asInt()).isEqualTo(5);
     }
 
+    /** The reader can open the work of both reviews, so only the audience of the board review can refuse. */
     @Test
     void shouldAnswerABoardReviewsResultsAsUnknownAndLeaveThemOutOfTheLists() {
-        var problem = findings.findSeen(ws, List.of(ofBoard.getId())).getFirst();
-        for (var path : List.of(
-                "/practices/reviews/checks/" + ofBoard.getId(),
-                "/practices/reviews/checks/" + ofBoard.getId() + "/marks",
-                "/practices/reviews/problems/" + problem.getProblemId()))
-            get(path).expectStatus().isNotFound().expectBody(Void.class);
-        get("/practices/reviews/checks/" + shown.getId()).expectStatus().isOk().expectBody(Void.class);
+        assertThat(jdbc.sql("""
+                UPDATE github.connected_repository SET visibility_class='WORKSPACE',proof_state='PROVEN',
+                    proof_reason='PUBLIC_ON_PROVIDER',repository_visibility_confirmed_at=statement_timestamp(),
+                    public_observation_at=statement_timestamp(),%s WHERE workspace_id=:ws
+                """.formatted(WITH_CURRENT_ACCESS)).param("ws", ws).update())
+                .isPositive();
 
-        assertThat(ids(body("/practices/reviews/checks?size=100")))
-                .contains(shown.getId().toString())
-                .doesNotContain(ofBoard.getId().toString());
-        assertThat(body("/practices/reviews/problems?openOnly=false&reviewId=" + ofBoard.getReviewId())
-                        .get("totalElements")
-                        .asLong())
-                .isZero();
+        for (var path : List.of("/answers", "/comparison"))
+            get("/practices/reviews/" + ofBoard.getId() + path)
+                    .expectStatus()
+                    .isNotFound()
+                    .expectBody(Void.class);
+        var answers = body("/practices/reviews/" + shown.getId() + "/answers");
+        assertThat(answers.path("findings").values())
+                .singleElement()
+                .satisfies(finding -> assertThat(finding.path("versionId").asString())
+                        .isEqualTo(
+                                BoardAnswerRows.findingVersionOf(shown.getId()).toString()));
+
+        assertThat(body("/reviews/findings?work=EVERYONE").path("content").values())
+                .extracting(finding -> finding.path("reviewId").asString())
+                .containsExactly(shown.getId().toString());
+        assertThat(body("/reviews/questions?work=EVERYONE").path("questions").values())
+                .extracting(question -> question.path("work").path("notMet").asInt())
+                .containsOnlyOnce(1)
+                .allMatch(count -> count <= 1);
         var counts = body("/practices/reviews/tab-counts");
         assertThat(counts.get("reviews").asLong()).isEqualTo(2);
         assertThat(counts.get("checks").asLong()).isEqualTo(1);
+        assertThat(counts.get("findings").asLong()).isEqualTo(1);
     }
 
     /** The admin routes answer a member who is not staff as forbidden: they are for admins only. */
@@ -190,7 +210,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         var member = data.member(ws);
         String token = "mock-jwt-member-" + member.getId();
         for (var path : new String[] {
-            "/practices/reviews?size=100", "/practices/reviews/" + ofBoard.getReviewId(), "/practices/reviews/queue"
+            "/practices/reviews?size=100", "/practices/reviews/" + ofBoard.getId(), "/practices/reviews/queue"
         })
             http.get()
                     .uri(root() + path)
@@ -200,7 +220,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                     .isForbidden()
                     .expectBody(Void.class);
         http.post()
-                .uri(root() + "/practices/reviews/" + ofBoard.getReviewId() + "/cancel")
+                .uri(root() + "/practices/reviews/" + ofBoard.getId() + "/cancel")
                 .headers(h -> h.setBearerAuth(token))
                 .exchange()
                 .expectStatus()
@@ -208,14 +228,14 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                 .expectBody(Void.class);
     }
 
-    /** The check of another operational review, on other work, that every reader of the workspace reads. */
-    private ReviewCheck shownCheck() {
-        return data.operationalCheck(data.onOtherWork(scm), CheckOutcome.NOT_MET, at);
+    /** Another operational review, on other work, that every reader of the workspace reads. */
+    private Review shownReview() {
+        return data.answered(data.onOtherWork(scm), at, ReviewAudience.OPERATIONAL);
     }
 
     private static void assertShown(JsonNode review) {
         assertThat(review.get("contentState").asString()).isEqualTo("SHOWN");
-        assertThat(review.get("practices")).isNotEmpty();
+        assertThat(review.get("workflows")).isNotEmpty();
         assertThat(review.get("checks").isNull()).isFalse();
         assertThat(review.get("item").has("reference")).isTrue();
     }
@@ -223,6 +243,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     private static void assertHidden(JsonNode review) {
         assertThat(review.get("contentState").asString()).isEqualTo("HIDDEN");
         assertThat(review.get("practices")).isEmpty();
+        assertThat(review.get("workflows")).isEmpty();
         assertThat(review.get("checks").isNull()).isTrue();
         assertThat(review.get("itemVersion").isNull()).isTrue();
         assertThat(review.get("startedBy").isNull()).isTrue();

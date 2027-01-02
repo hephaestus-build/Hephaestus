@@ -89,6 +89,7 @@ public final class SchemaRowSeeder {
             case "bigint", "integer", "smallint" -> 1L;
             case "real", "double precision", "numeric" -> 0.0;
             case "boolean" -> false;
+            case "bytea" -> new byte[] {1};
             case "jsonb", "json", "_text" -> "{}";
             case "timestamp with time zone", "timestamp without time zone" -> Timestamp.from(Instant.now());
             // Unique, so a UNIQUE NOT NULL column does not collide across seeded rows, and within the

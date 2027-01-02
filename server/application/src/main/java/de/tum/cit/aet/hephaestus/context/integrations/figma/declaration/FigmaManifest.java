@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Help
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Kind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Words;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ActivityWord;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.CountedActivity;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceOperationManifest;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items.FigmaFileDescriptor;
@@ -70,12 +70,8 @@ public class FigmaManifest implements SourceOperationManifest {
     }
 
     @Override
-    public List<ActivityWord> activityWords() {
-        return List.of(new ActivityWord(
-                "SUBMITTED",
-                new ItemKind(ItemKind.CAPTURED_BOARD),
-                "submitted",
-                new Words("submitted board", "submitted boards")));
+    public List<CountedActivity> countedActivities() {
+        return List.of(new CountedActivity("SUBMITTED", new ItemKind(ItemKind.CAPTURED_BOARD)));
     }
 
     @Override

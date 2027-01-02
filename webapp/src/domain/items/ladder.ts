@@ -106,9 +106,13 @@ export function placeName(to: VisibleRef) {
 	);
 }
 
+/** The path of the work in its tool. A hidden place also hides the path, because the path can name that place. */
+export function pathText(to: VisibleRef) {
+	return to.place !== undefined && !isVisibleReference(to.place) ? undefined : to.path;
+}
+
 function names(to: VisibleRef) {
-	const fallbackPath =
-		to.place !== undefined && !isVisibleReference(to.place) ? undefined : to.path;
+	const fallbackPath = pathText(to);
 	const path = placeName(to);
 	const explicit = channelName(to.kind, firstNonBlank(to.nativeLabel, to.title, fallbackPath));
 	const local = explicit ?? capitalise(to.noun.one);

@@ -108,7 +108,6 @@ export const PUBLISHED_PROGRAM: Program = {
 	status: "PUBLISHED",
 	publishedVersion: 2,
 	publishedAt: daysBefore(3),
-	publishedBy: { accountId: "1", name: "Ada Lovelace" },
 	unpublishedChanges: false,
 	audience: "NAMED_PEOPLE",
 	people: [

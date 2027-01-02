@@ -133,8 +133,8 @@ function CheckSummary({ release }: { release: ReleaseStatus }) {
 		case "DISABLED": {
 			return (
 				<>
-					{description} Set <code>HEPHAESTUS_RELEASE_CHECK_ENABLED=true</code> to resume, or compare
-					with the{" "}
+					{description} Set <code>config.releaseCheckEnabled: true</code> in the Helm values to
+					resume, or compare with the{" "}
 					<InlineLink external tone="prose" href={RELEASES_URL}>
 						published releases
 					</InlineLink>{" "}
@@ -298,14 +298,9 @@ function ReleaseBody({ state }: InstanceReleaseCardProps) {
 						<DescriptionListRow label="Image">
 							<code className="break-all">{release.running.image ?? "not reported"}</code>
 						</DescriptionListRow>
-						<DescriptionListRow label="Roles">
-							{release.running.roles.map((role) => role.toLowerCase()).join(", ")}
-						</DescriptionListRow>
 					</DescriptionList>
 					<p className="mt-2 text-xs text-muted-foreground">
-						Reported by this server from its release lock, not observed from the container. Other
-						roles report their own identity under <code>release</code> in{" "}
-						<code>/actuator/info</code>.
+						Reported by this server from its release lock, not observed from the container.
 					</p>
 				</CollapsibleContent>
 			</Collapsible>

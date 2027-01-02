@@ -1,14 +1,14 @@
 package de.tum.cit.aet.hephaestus.operations.recovery;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.groups.Tuple.tuple;
 
+import de.tum.cit.aet.hephaestus.accounts.signin.oauth.OrganizationProject;
 import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionKind;
 import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.context.actions.outbox.RestoreBarrierReport.Outcome;
 import de.tum.cit.aet.hephaestus.context.actions.outbox.RestoreBarrierReport.RestoreBarrierDTO;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.RestoreBarrierReport.RestoreHeldSendsDTO;
 import de.tum.cit.aet.hephaestus.context.actions.outbox.RestoreBarrierReport.RestoreOutcomeCountDTO;
-import de.tum.cit.aet.hephaestus.context.actions.outbox.RestoreBarrierReport.RestoreSendDTO;
 import de.tum.cit.aet.hephaestus.context.actions.outbox.RestoreBarrierReport.State;
 import de.tum.cit.aet.hephaestus.context.actions.outbox.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackSendAction;
@@ -27,14 +27,11 @@ import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.time.Instant;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -124,36 +121,11 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
 
     @Test
     void shouldReportNoBarrierBeforeARestore() {
-        RestoreBarrierDTO barrier = get(null, 200);
+        RestoreBarrierDTO barrier = get();
 
         assertThat(barrier.state()).isEqualTo(State.NONE);
         assertThat(barrier.counts()).isEmpty();
-        assertThat(barrier.sends().content()).isEmpty();
-    }
-
-    @Test
-    void shouldRefuseAPageSizeOutOfRangeAndACursorItDidNotWrite() {
-        raise();
-
-        for (String query : List.of("size=0", "size=201", "cursor=not-a-cursor"))
-            webTestClient
-                    .get()
-                    .uri(URI + "?" + query)
-                    .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + adminId))
-                    .exchange()
-                    .expectStatus()
-                    .isBadRequest();
-    }
-
-    @Test
-    void shouldNameNoPersonalSpace() {
-        raise();
-        long owner = Objects.requireNonNull(persistAccount("Personal owner").getId());
-        UUID personal = live(SlackChannelJoinActions.KIND, "PENDING", "ADMITTED", personalSpace(owner));
-
-        assertThat(get(null, 200).sends().content())
-                .extracting(RestoreSendDTO::id, RestoreSendDTO::workspaceSlug)
-                .containsExactly(tuple(personal, null));
+        assertThat(barrier.organizations()).isEmpty();
     }
 
     @Test
@@ -168,52 +140,85 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
                   'ADMITTED', '{}'::jsonb, 3, now(), clock_timestamp(), now(), held_since, 'REPEATS', 'PRESENT', 'NOTHING'
                   FROM restore_barrier
                 """, removal, team.getId());
-        UUID join = live(SlackChannelJoinActions.KIND, "PENDING");
+        live(SlackChannelJoinActions.KIND, "PENDING");
 
-        assertThat(get(null, 200).sends().content())
-                .extracting(RestoreSendDTO::id, RestoreSendDTO::kind, RestoreSendDTO::operation)
+        assertThat(get().organizations())
                 .containsExactly(
-                        tuple(removal, ActionTestSupport.WORK_COMMENT.name(), FeedbackSendAction.RETRACT),
-                        tuple(join, SlackChannelJoinActions.KIND.name(), null));
+                        held(SlackChannelJoinActions.KIND, null, Outcome.PENDING, 1),
+                        held(ActionTestSupport.WORK_COMMENT, FeedbackSendAction.RETRACT, Outcome.REPEATS, 1));
     }
 
     @Test
-    void shouldListTheMarkedSendsInPagesWhileTheBarrierIsUp() {
+    void shouldCountTheMarkedSendsByWhatTheyDoAndWhatTheirCheckFound() {
         raise();
-        UUID pending = live(SlackChannelJoinActions.KIND, "PENDING");
-        // A send that the barrier did not mark is not listed.
+        live(SlackChannelJoinActions.KIND, "PENDING");
+        live(SlackChannelJoinActions.KIND, "PENDING");
+        // A send that the barrier did not mark is not counted.
         jdbc.update("""
                 INSERT INTO agent_action (id, kind, lane_key, idempotency_key, delivery_key, state, payload, max_attempts,
                   next_attempt_at, created_at, updated_at, wanted, seen)
                 VALUES (gen_random_uuid(), 'EMAIL', 'lane:unmarked', 'key:unmarked', 'delivery:unmarked',
                   'ADMITTED', '{}'::jsonb, 3, now(), clock_timestamp(), now(), 'PRESENT', 'NOTHING')
                 """);
-        UUID unproven = ended(SlackChannelJoinActions.KIND, team.getId(), "UNCERTAIN", "RESTORE_UNPROVEN", "UNPROVEN");
+        ended(SlackChannelJoinActions.KIND, team.getId(), "UNCERTAIN", "RESTORE_UNPROVEN", "UNPROVEN");
 
-        RestoreBarrierDTO first = get(null, 1);
+        RestoreBarrierDTO barrier = get();
 
-        assertThat(first.state()).isEqualTo(State.UP);
-        assertThat(first.liftedAt()).isNull();
-        assertThat(first.liftCounts()).isNull();
-        assertThat(first.someNotListed()).isFalse();
-        assertThat(first.counts())
+        assertThat(barrier.state()).isEqualTo(State.UP);
+        assertThat(barrier.liftedAt()).isNull();
+        assertThat(barrier.liftCounts()).isNull();
+        assertThat(barrier.someNotListed()).isFalse();
+        assertThat(barrier.counts())
                 .containsExactly(
-                        new RestoreOutcomeCountDTO(Outcome.PENDING, 1),
+                        new RestoreOutcomeCountDTO(Outcome.PENDING, 2),
                         new RestoreOutcomeCountDTO(Outcome.UNPROVEN, 1));
-        assertThat(first.sends().content())
-                .extracting(
-                        RestoreSendDTO::id,
-                        RestoreSendDTO::kind,
-                        RestoreSendDTO::outcome,
-                        RestoreSendDTO::workspaceSlug)
+        assertThat(barrier.organizations())
                 .containsExactly(
-                        tuple(pending, SlackChannelJoinActions.KIND.name(), Outcome.PENDING, team.getWorkspaceSlug()));
-        assertThat(first.sends().nextCursor()).isNotNull();
+                        held(SlackChannelJoinActions.KIND, null, Outcome.PENDING, 2),
+                        held(SlackChannelJoinActions.KIND, null, Outcome.UNPROVEN, 1));
+    }
 
-        RestoreBarrierDTO second = get(first.sends().nextCursor(), 1);
+    /** The hold belongs to the installation: one pending check of any organization keeps it up. */
+    @Test
+    void shouldShowAndStopTheChecksOfASuspendedOrganizationToo() {
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        try {
+            long second = Objects.requireNonNull(owner.queryForObject(
+                    "INSERT INTO organization(host,name,state) VALUES ('held.example.test','Held','SUSPENDED')"
+                            + " RETURNING id",
+                    Long.class));
+            long elsewhere = OrganizationProject.create(owner, second).workspace();
+            raise();
+            UUID here = live(SlackChannelJoinActions.KIND, "PENDING");
+            UUID there = UUID.randomUUID();
+            owner.update("""
+                    INSERT INTO agent_action (id, organization_id, workspace_id, kind, lane_key, idempotency_key,
+                      delivery_key, state, payload, max_attempts, next_attempt_at, created_at, updated_at,
+                      restore_barrier_at, restore_outcome, check_after, wanted, seen)
+                    SELECT ?, ?, ?, 'SLACK_JOIN', 'lane:there', 'key:there', 'delivery:there', 'ADMITTED', '{}'::jsonb, 3,
+                      now(), clock_timestamp(), now(), held_since, 'PENDING', now() + interval '1 day', 'PRESENT',
+                      'NOTHING' FROM restore_barrier
+                    """, there, second, elsewhere);
 
-        assertThat(second.sends().content()).extracting(RestoreSendDTO::id).containsExactly(unproven);
-        assertThat(second.sends().nextCursor()).isNull();
+            var barrier = get();
+            assertThat(barrier.counts()).containsExactly(new RestoreOutcomeCountDTO(Outcome.PENDING, 2));
+            assertThat(barrier.organizations())
+                    .containsExactly(
+                            held(SlackChannelJoinActions.KIND, null, Outcome.PENDING, 1),
+                            new RestoreHeldSendsDTO("held.example.test", "SLACK_JOIN", null, Outcome.PENDING, 1));
+            confirm(heldSince()).expectStatus().isEqualTo(409);
+
+            assertThat(stop()).isEqualTo(new RestoreChecksStoppedDTO(2, 0));
+
+            assertThat(outcome(here)).isEqualTo("UNPROVEN");
+            assertThat(owner.queryForObject("SELECT restore_outcome FROM agent_action WHERE id=?", String.class, there))
+                    .isEqualTo("UNPROVEN");
+            assertThat(audits()).containsExactly("{\"heldSince\":\"" + heldSince() + "\",\"checks\":2}");
+            confirm(heldSince()).expectStatus().isNoContent();
+            assertThat(get().liftCounts()).containsExactly(new RestoreOutcomeCountDTO(Outcome.UNPROVEN, 2));
+        } finally {
+            databaseTestUtils.cleanDatabase();
+        }
     }
 
     @Test
@@ -241,7 +246,7 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
                 .isEqualTo("ADMITTED");
         assertThat(audits()).containsExactly("{\"heldSince\":\"" + heldSince + "\",\"checks\":2}");
 
-        assertThat(get(null, 200).state()).isEqualTo(State.UP);
+        assertThat(get().state()).isEqualTo(State.UP);
         confirm(heldSince.plusNanos(1)).expectStatus().isEqualTo(409);
         confirm(heldSince).expectStatus().isNoContent();
         confirm(heldSince).expectStatus().isEqualTo(409);
@@ -249,7 +254,7 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
                 SELECT details::jsonb ->> 'heldSince' FROM auth_event
                  WHERE event_type = 'RESTORE_HOLD_CONFIRMED' AND acting_account_id = ? AND result = 'SUCCESS'
                 """, String.class, adminId)).containsExactly(heldSince.toString());
-        RestoreBarrierDTO lifted = get(null, 200);
+        RestoreBarrierDTO lifted = get();
         assertThat(lifted.state()).isEqualTo(State.LIFTED);
         assertThat(lifted.liftCounts())
                 .containsExactly(
@@ -268,7 +273,7 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
         UUID second = live(SlackChannelJoinActions.KIND, "ABSENT");
         assertThat(stop()).isEqualTo(new RestoreChecksStoppedDTO(1, 0));
         confirm(heldSince()).expectStatus().isNoContent();
-        var lifted = get(null, 200);
+        var lifted = get();
         hold(lifted)
                 .expectStatus()
                 .isOk()
@@ -280,19 +285,17 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
                 .jsonPath("$.heldSince")
                 .isEqualTo(heldSince().toString());
 
-        var held = get(null, 200);
+        var held = get();
         assertThat(held.state()).isEqualTo(State.UP);
         assertThat(held.liftedAt()).isNull();
         assertThat(held.liftCounts()).isNull();
         assertThat(Objects.requireNonNull(held.heldSince())).isAfter(Objects.requireNonNull(lifted.liftedAt()));
-        assertThat(held.sends().content())
-                .extracting(RestoreSendDTO::id, RestoreSendDTO::outcome)
-                .containsExactlyInAnyOrder(tuple(first, Outcome.PENDING), tuple(second, Outcome.PENDING));
+        for (UUID id : List.of(first, second)) assertThat(outcome(id)).isEqualTo("PENDING");
         assertThat(outcome(stopped)).isEqualTo("UNPROVEN");
-        assertHoldAudit(lifted, held);
+        assertHoldAudit(lifted, held, 2);
 
         hold(lifted).expectStatus().isEqualTo(409).expectBody(Void.class);
-        assertThat(get(null, 200)).isEqualTo(held);
+        assertThat(get()).isEqualTo(held);
         assertThat(holdAudits()).hasSize(1);
     }
 
@@ -300,12 +303,12 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
     void shouldRejectAMissingActiveOrChangedHoldWithoutWriting() {
         raise();
         UUID send = live(SlackChannelJoinActions.KIND, "ABSENT");
-        var active = get(null, 200);
+        var active = get();
         hold(active).expectStatus().isEqualTo(409).expectBody(Void.class);
-        assertThat(get(null, 200)).isEqualTo(active);
+        assertThat(get()).isEqualTo(active);
 
         jdbc.update("UPDATE restore_barrier SET lifted_at = clock_timestamp(), lift_counts = '{}'::jsonb");
-        var lifted = get(null, 200);
+        var lifted = get();
         hold(active).expectStatus().isEqualTo(409).expectBody(Void.class);
         var body = holdRequest(lifted);
         body.put(
@@ -317,11 +320,11 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
                 "heldSince",
                 Objects.requireNonNull(lifted.heldSince()).minusNanos(1000).toString());
         hold(body, "mock-jwt-admin-" + adminId).expectStatus().isEqualTo(409).expectBody(Void.class);
-        assertThat(get(null, 200)).isEqualTo(lifted);
+        assertThat(get()).isEqualTo(lifted);
 
         jdbc.update("DELETE FROM restore_barrier");
         hold(lifted).expectStatus().isEqualTo(409).expectBody(Void.class);
-        assertThat(get(null, 200).state()).isEqualTo(State.NONE);
+        assertThat(get().state()).isEqualTo(State.NONE);
         assertThat(outcome(send)).isEqualTo("ABSENT");
         assertThat(holdAudits()).isEmpty();
     }
@@ -352,17 +355,17 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
                 .isEqualTo(409)
                 .expectBody(Void.class);
         assertThat(holdAudits()).isEmpty();
-        var lifted = get(null, 200);
+        var lifted = get();
         hold(Map.of("heldSince", start, "liftedAt", lift), token)
                 .expectStatus()
                 .isOk()
                 .expectBody()
                 .jsonPath("$.marked")
                 .isEqualTo(0);
-        var held = get(null, 200);
+        var held = get();
         assertThat(held.state()).isEqualTo(State.UP);
-        assertThat(held.sends().content()).isEmpty();
-        assertHoldAudit(lifted, held);
+        assertThat(held.organizations()).isEmpty();
+        assertHoldAudit(lifted, held, 0);
     }
 
     @Test
@@ -370,7 +373,7 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
         raise();
         live(SlackChannelJoinActions.KIND, "ABSENT");
         jdbc.update("UPDATE restore_barrier SET lifted_at = clock_timestamp(), lift_counts = '{}'::jsonb");
-        var lifted = get(null, 200);
+        var lifted = get();
         long workspaceAdmin =
                 Objects.requireNonNull(persistAccount("Workspace admin").getId());
         jdbc.update(
@@ -397,7 +400,7 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
                 .expectBody()
                 .jsonPath("$.type")
                 .isEqualTo(ProblemType.STEP_UP_REQUIRED.uri().toString());
-        assertThat(get(null, 200)).isEqualTo(lifted);
+        assertThat(get()).isEqualTo(lifted);
         assertThat(holdAudits()).isEmpty();
         assertThat(jdbc.queryForList(
                         "SELECT result FROM auth_event WHERE event_type = 'RESTORE_HOLD_RAISED'"
@@ -412,7 +415,7 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
         raise();
         UUID send = live(SlackChannelJoinActions.KIND, "ABSENT");
         jdbc.update("UPDATE restore_barrier SET lifted_at = clock_timestamp(), lift_counts = '{}'::jsonb");
-        var lifted = get(null, 200);
+        var lifted = get();
         var owner = PostgreSQLTestContainer.ownerJdbc();
         owner.execute("""
                 CREATE FUNCTION test_refuse_hold() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -430,19 +433,19 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
         } finally {
             owner.execute("DROP TRIGGER test_refuse_hold ON auth_event; DROP FUNCTION test_refuse_hold();");
         }
-        assertThat(get(null, 200)).isEqualTo(lifted);
+        assertThat(get()).isEqualTo(lifted);
         assertThat(outcome(send)).isEqualTo("ABSENT");
         assertThat(holdAudits()).isEmpty();
     }
 
-    private void assertHoldAudit(RestoreBarrierDTO previous, RestoreBarrierDTO held) {
+    private void assertHoldAudit(RestoreBarrierDTO previous, RestoreBarrierDTO held, int marked) {
         assertThat(holdAudits())
                 .singleElement()
                 .satisfies(row -> assertThat(row)
                         .containsEntry(
                                 "held_since",
                                 Objects.requireNonNull(held.heldSince()).toString())
-                        .containsEntry("marked", held.sends().content().size())
+                        .containsEntry("marked", marked)
                         .containsEntry(
                                 "previous_held_since",
                                 Objects.requireNonNull(previous.heldSince()).toString())
@@ -492,7 +495,7 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
         stop();
         jdbc.update("UPDATE restore_barrier SET held_since = held_since + interval '1 second'");
         confirm(original).expectStatus().isEqualTo(409);
-        assertThat(get(null, 200).state()).isEqualTo(State.UP);
+        assertThat(get().state()).isEqualTo(State.UP);
     }
 
     @Test
@@ -505,7 +508,7 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
         confirm(Map.of("heldSince", heldSince().toString()), "mock-jwt-stale-admin-" + adminId)
                 .expectStatus()
                 .isForbidden();
-        assertThat(get(null, 200).state()).isEqualTo(State.UP);
+        assertThat(get().state()).isEqualTo(State.UP);
     }
 
     @Test
@@ -527,7 +530,7 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
             owner.execute(
                     "DROP TRIGGER test_refuse_confirmation ON auth_event; DROP FUNCTION test_refuse_confirmation();");
         }
-        assertThat(get(null, 200).state()).isEqualTo(State.UP);
+        assertThat(get().state()).isEqualTo(State.UP);
     }
 
     private WebTestClient.ResponseSpec hold(RestoreBarrierDTO barrier) {
@@ -551,8 +554,9 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
         assertThat(stop()).isEqualTo(new RestoreChecksStoppedDTO(0, 1));
 
         assertThat(outcome(executing)).isEqualTo("PENDING");
-        assertThat(get(null, 200).state()).isEqualTo(State.UP);
-        assertThat(audits()).hasSize(1);
+        assertThat(get().state()).isEqualTo(State.UP);
+        AuditedRequestCheck.acceptUnchanged(RestoreBarrierAdminController.class, "stopChecks");
+        assertThat(audits()).as("the stop ended nothing").isEmpty();
     }
 
     @Test
@@ -649,12 +653,11 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
         ended(SlackChannelJoinActions.KIND, team.getId(), "UNCERTAIN", "RESTORE_UNPROVEN", "UNPROVEN");
         jdbc.update("UPDATE restore_barrier SET lifted_at = now(), lift_counts = '{\"UNPROVEN\": 2}'::jsonb");
 
-        RestoreBarrierDTO barrier = get(null, 200);
+        RestoreBarrierDTO barrier = get();
 
         assertThat(barrier.state()).isEqualTo(State.LIFTED);
         assertThat(barrier.someNotListed()).isTrue();
         assertThat(barrier.counts()).containsExactly(new RestoreOutcomeCountDTO(Outcome.UNPROVEN, 1));
-        assertThat(barrier.sends().content()).hasSize(1);
     }
 
     private void raise() {
@@ -728,27 +731,9 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
         return id;
     }
 
-    /** A personal space as its owner's sign-in creates it: its slug derives from the account. */
-    private long personalSpace(long account) {
-        String slug = "me--"
-                + HexFormat.of()
-                        .toHexDigits(account)
-                        .chars()
-                        .mapToObj(digit -> String.valueOf((char) ('a' + Character.digit(digit, 16))))
-                        .collect(Collectors.joining());
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO workspace (slug, display_name, account_login, account_type, status, kind,"
-                        + " personal_account_id) VALUES (?, 'Personal space', ?, 'USER', 'ACTIVE', 'PERSONAL', ?)"
-                        + " RETURNING id",
-                Long.class,
-                slug,
-                slug,
-                account));
-    }
-
     /** The barrier as the admin reads it before a stop. */
     private Instant heldSince() {
-        return Objects.requireNonNull(get(null, 200).heldSince());
+        return Objects.requireNonNull(get().heldSince());
     }
 
     private @Nullable String outcome(UUID id) {
@@ -763,13 +748,15 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
                 adminId);
     }
 
-    private RestoreBarrierDTO get(@Nullable String cursor, int size) {
+    private RestoreHeldSendsDTO held(
+            ActionKind kind, @Nullable FeedbackSendAction operation, Outcome outcome, long sends) {
+        return new RestoreHeldSendsDTO(fixtureSql.first().host(), kind.name(), operation, outcome, sends);
+    }
+
+    private RestoreBarrierDTO get() {
         return Objects.requireNonNull(webTestClient
                 .get()
-                .uri(builder -> builder.path(URI)
-                        .queryParamIfPresent("cursor", Optional.ofNullable(cursor))
-                        .queryParam("size", size)
-                        .build())
+                .uri(URI)
                 .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + adminId))
                 .exchange()
                 .expectStatus()

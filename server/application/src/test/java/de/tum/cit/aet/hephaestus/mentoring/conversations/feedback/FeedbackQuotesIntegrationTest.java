@@ -4,17 +4,6 @@ import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CU
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.context.actions.spi.IntegrationActions;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionHandler.Location;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter.Finding;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Cause;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Principal;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.together.EntryKey;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Intent;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Place;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.runs.MonitoredPullRequestData;
@@ -27,8 +16,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -86,7 +73,9 @@ class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
     void shouldHideTheCommentWhenTheReaderLosesTheWork() {
         var routes = commented();
         for (var path : routes) assertThat(read(path)).as(path).contains(PROSE, QUOTE);
+        card().expectStatus().isOk().expectBody(Void.class);
         closeTheRepository();
+        card().expectStatus().isNotFound().expectBody(Void.class);
         for (var path : routes) assertThat(read(path)).as(path).doesNotContain(QUOTE);
     }
 
@@ -116,43 +105,10 @@ class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
     /** Puts a comment with a quote on the work and returns the routes that show its text. */
     private List<String> commented() {
         var id = data.commentAt(review, Instant.now());
-        // A comment names the version as the tool does. A review also pins the base and the text.
-        var version = new ItemVersion(Objects.requireNonNull(review.getItemVersion()), null).provider();
-        var found = Set.of(new Finding(id.toString(), version));
-        var receipt = "comment:" + id;
-        var entry = new EntryKey(
-                BoardAnswerRows.findingOf(review.getId()),
-                Objects.requireNonNull(scenario.account().getId()).toString(),
-                Place.WORK);
-        var intent = new Intent(
-                "comment",
-                "shared:" + review.getItemId(),
-                Intent.Kind.TELL,
-                List.of(entry),
-                List.of(List.of("summary")),
-                List.of(),
-                1,
-                Intent.State.CONFIRMED,
-                null,
-                receipt);
-        var original = new IntegrationActions.Original(
-                new IntegrationActions.Source(
-                        new Principal(workspace, 3, 4, "github", "team", "bot"),
-                        new Cause(new Receiver(workspace, 3), Optional.empty(), "review", Instant.EPOCH),
-                        "session",
-                        "comment",
-                        Long.toString(review.getItemId()),
-                        Optional.empty(),
-                        new Integration.State(version, "readers", "last", "open"),
-                        "comment",
-                        "comment",
-                        false,
-                        List.of(found)),
-                new Location(receipt, "summary"),
-                found);
         var text = PROSE + "\n\n```java\n" + QUOTE + "\n```\n\nCall `" + QUOTE + "` once.";
+        var person = Objects.requireNonNull(scenario.account().getId());
         when(comments.delivered(workspace, review.getItemId()))
-                .thenReturn(List.of(new SessionComments.Comment(receipt, text, original, intent, false)));
+                .thenReturn(List.of(LiveComment.of(review, person, text)));
         return List.of("/practices/reviews/feedback/" + id, "/evaluation/traces/reviews/" + review.getId());
     }
 
@@ -166,16 +122,25 @@ class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
                 .isOne();
     }
 
+    /** The card of the comment for the person whom it is about. */
+    private WebTestClient.ResponseSpec card() {
+        return get("/practices/feedback/" + BoardAnswerRows.findingVersionOf(review.getId()) + "/card");
+    }
+
     private String read(String path) {
-        return Objects.requireNonNull(http.get()
-                .uri("/workspaces/" + scenario.workspace().getWorkspaceSlug() + path)
-                .headers(h ->
-                        h.setBearerAuth("mock-jwt-member-" + scenario.account().getId()))
-                .exchange()
+        return Objects.requireNonNull(get(path)
                 .expectStatus()
                 .isOk()
                 .expectBody(String.class)
                 .returnResult()
                 .getResponseBody());
+    }
+
+    private WebTestClient.ResponseSpec get(String path) {
+        return http.get()
+                .uri("/workspaces/" + scenario.workspace().getWorkspaceSlug() + path)
+                .headers(h ->
+                        h.setBearerAuth("mock-jwt-member-" + scenario.account().getId()))
+                .exchange();
     }
 }

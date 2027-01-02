@@ -30,7 +30,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pull
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.sync.jobs.backfill.GitHubHistoricalBackfillService.BackfillCycleResult;
-import de.tum.cit.aet.hephaestus.context.integrations.github.sync.jobs.backfill.GitHubHistoricalBackfillService.BackfillProgress;
 import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider.SyncSession;
@@ -506,118 +505,6 @@ class GitHubHistoricalBackfillServiceTest extends BaseUnitTest {
     }
 
     @Nested
-    class BackfillProgressTests {
-
-        @Test
-        void shouldCreateFromSyncTargetNotStarted() {
-            SyncTarget target = createTargetWithIncrementalComplete(SYNC_TARGET_ID_A, "org/repo-a");
-
-            BackfillProgress progress = BackfillProgress.fromSyncTarget(target);
-
-            assertThat(progress.repositoryName()).isEqualTo("org/repo-a");
-            assertThat(progress.isInitialized()).isFalse();
-            assertThat(progress.isComplete()).isFalse();
-            assertThat(progress.lastRunAt()).isNull();
-            assertThat(progress.issueCursor()).isNull();
-            assertThat(progress.prCursor()).isNull();
-        }
-
-        @Test
-        void shouldCreateFromSyncTargetComplete() {
-            SyncTarget target = createTargetWithBackfillComplete(SYNC_TARGET_ID_A, "org/repo-a");
-
-            BackfillProgress progress = BackfillProgress.fromSyncTarget(target);
-
-            assertThat(progress.repositoryName()).isEqualTo("org/repo-a");
-            assertThat(progress.isInitialized()).isTrue();
-            assertThat(progress.isComplete()).isTrue();
-            assertThat(progress.lastRunAt()).isNotNull();
-        }
-
-        @Test
-        void shouldCreateFromSyncTargetInProgress() {
-            SyncTarget target = createTargetWithBackfillInProgress(SYNC_TARGET_ID_A, "org/repo-a");
-
-            BackfillProgress progress = BackfillProgress.fromSyncTarget(target);
-
-            assertThat(progress.repositoryName()).isEqualTo("org/repo-a");
-            assertThat(progress.isInitialized()).isTrue();
-            assertThat(progress.isComplete()).isFalse();
-            assertThat(progress.lastRunAt()).isNotNull();
-            assertThat(progress.issueCursor()).isEqualTo("cursor-issue-page-3");
-            assertThat(progress.prCursor()).isEqualTo("cursor-pr-page-2");
-        }
-
-        @Test
-        void shouldReturnCompleteSummary() {
-            SyncTarget target = createTargetWithBackfillComplete(SYNC_TARGET_ID_A, "org/repo-a");
-            BackfillProgress progress = BackfillProgress.fromSyncTarget(target);
-
-            String summary = progress.summary();
-
-            assertThat(summary).isEqualTo("Backfill complete for org/repo-a");
-        }
-
-        @Test
-        void shouldReturnNotStartedSummary() {
-            SyncTarget target = createTargetWithIncrementalComplete(SYNC_TARGET_ID_A, "org/repo-a");
-            BackfillProgress progress = BackfillProgress.fromSyncTarget(target);
-
-            String summary = progress.summary();
-
-            assertThat(summary).isEqualTo("Backfill not started for org/repo-a");
-        }
-
-        @Test
-        void shouldReturnInProgressSummary() {
-            SyncTarget target = createTargetWithBackfillInProgress(SYNC_TARGET_ID_A, "org/repo-a");
-            BackfillProgress progress = BackfillProgress.fromSyncTarget(target);
-
-            String summary = progress.summary();
-
-            assertThat(summary).startsWith("Backfill in progress for org/repo-a (last run: ");
-        }
-
-        @Test
-        void percentComplete_notStarted_isNull() {
-            SyncTarget target = createTargetWithIncrementalComplete(SYNC_TARGET_ID_A, "org/repo-a");
-
-            BackfillProgress progress = BackfillProgress.fromSyncTarget(target);
-
-            assertThat(progress.percentComplete()).isNull();
-        }
-
-        @Test
-        void percentComplete_complete_isFullHundred() {
-            SyncTarget target = createTargetWithBackfillComplete(SYNC_TARGET_ID_A, "org/repo-a");
-
-            BackfillProgress progress = BackfillProgress.fromSyncTarget(target);
-
-            assertThat(progress.percentComplete()).isEqualTo(100);
-        }
-
-        @Test
-        void percentComplete_inProgress_reflectsRemainingAgainstHighWaterMarkTotal() {
-            // issueHWM=100, issueCheckpoint(remaining)=42, prHWM=50, prCheckpoint(remaining)=25
-            // total=150, remaining=67 -> done=83 -> 83/150 = 55.33% rounds to 55
-            SyncTarget target = createTargetWithBackfillInProgress(SYNC_TARGET_ID_A, "org/repo-a");
-
-            BackfillProgress progress = BackfillProgress.fromSyncTarget(target);
-
-            assertThat(progress.itemsTotal()).isEqualTo(150);
-            assertThat(progress.itemsRemaining()).isEqualTo(67);
-            assertThat(progress.percentComplete()).isEqualTo(55);
-        }
-
-        @Test
-        void percentComplete_boundaries_emptyAndCompleteTotals() {
-            assertThat(BackfillProgress.percentComplete(true, 25, 100)).isEqualTo(75);
-            assertThat(BackfillProgress.percentComplete(false, 0, 0)).isNull();
-            assertThat(BackfillProgress.percentComplete(true, 0, 0)).isEqualTo(100);
-        }
-    }
-
-    @Nested
     class SyncTargetBackfillState {
 
         @Test
@@ -701,32 +588,6 @@ class GitHubHistoricalBackfillServiceTest extends BaseUnitTest {
             assertThat(target.getIssueBackfillRemaining()).isEqualTo(200);
             assertThat(target.getPullRequestBackfillRemaining()).isEqualTo(80);
             assertThat(target.getBackfillRemaining()).isEqualTo(280);
-        }
-    }
-
-    @Nested
-    class GetProgress {
-
-        @Test
-        void shouldReturnProgressWhenTargetExists() {
-            SyncTarget target = createTargetWithBackfillInProgress(SYNC_TARGET_ID_A, "org/repo-a");
-            when(syncTargetProvider.findSyncTargetById(SYNC_TARGET_ID_A)).thenReturn(Optional.of(target));
-
-            Optional<BackfillProgress> progress = service.getProgress(SYNC_TARGET_ID_A);
-
-            assertThat(progress).isPresent();
-            assertThat(progress.get().repositoryName()).isEqualTo("org/repo-a");
-            assertThat(progress.get().isInitialized()).isTrue();
-            assertThat(progress.get().isComplete()).isFalse();
-        }
-
-        @Test
-        void shouldReturnEmptyWhenTargetNotFound() {
-            when(syncTargetProvider.findSyncTargetById(999L)).thenReturn(Optional.empty());
-
-            Optional<BackfillProgress> progress = service.getProgress(999L);
-
-            assertThat(progress).isEmpty();
         }
     }
 

@@ -1,5 +1,5 @@
 import { createContext, use } from "react";
-import type { ActivityWord, Tool, WorkType } from "@/api/types.gen";
+import type { Tool, WorkType } from "@/api/types.gen";
 import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
 
 /** The tools of a workspace as the reader may see them. The workspace layout reads them once for every page. */
@@ -36,9 +36,4 @@ export function workTypeOf(
 		}
 	}
 	return undefined;
-}
-
-/** The tool's own words for an activity. */
-export function activityWordOf(tool: Tool, code: string): ActivityWord | undefined {
-	return tool.activities.find((word) => word.code === code);
 }

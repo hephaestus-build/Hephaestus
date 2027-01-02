@@ -53,7 +53,7 @@ Two routes that show the same part each repeated its reads.
 
 `scripts/check-presentational-components.ts` checks rules 1 to 6.
 Its test "a part reads through a hook or a container, and a view imports neither" gives each violation and sees the check refuse it.
-`scripts/check-webapp-areas.ts` checks rules 8 and 9: it refuses an import of `app` or `routes` from a module, and a file outside a part.
+`scripts/check-web-modules.ts` checks rules 8 and 9: it refuses an import of `app` or `routes` from a module, and a file outside a part.
 Rule 7 is `Not enforced.` Review of a route file catches a mutation or a read that belongs to one part.
 
 ## Revisit trigger

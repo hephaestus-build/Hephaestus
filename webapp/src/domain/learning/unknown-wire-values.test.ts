@@ -10,7 +10,6 @@ import {
 import { isKnownValue, UNKNOWN_STATUS_DEF } from "@/components/patterns/status/status-def";
 
 import { evidenceSourceDef } from "@/domain/evidence/evidence-source-defs";
-import { copyKindsPhrase } from "@/domain/feedback/feedback-copy-defs";
 import type { WorkOption } from "@/domain/items/work-options";
 import {
 	partialReviewScope,
@@ -129,11 +128,5 @@ describe("an open enum value that this build does not know", () => {
 
 	it("names no scope for a review kind", () => {
 		expect(partialReviewScope(value)).toBeUndefined();
-	});
-
-	it("counts a copy of an unknown kind as a copy of another kind", () => {
-		expect(copyKindsPhrase([{ kind: value }, { kind: "SUMMARY" }])).toBe(
-			"a copy of another kind and a summary",
-		);
 	});
 });

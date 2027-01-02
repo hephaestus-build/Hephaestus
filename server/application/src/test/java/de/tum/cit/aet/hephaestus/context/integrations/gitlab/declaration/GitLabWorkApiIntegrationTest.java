@@ -35,19 +35,12 @@ class GitLabWorkApiIntegrationTest extends RepositoryWorkContract {
 
     @Override
     protected List<Type> types() {
-        return List.of(
-                new Type("gitlab.merge_request", "/work/gitlab/merge-requests", true),
-                new Type("gitlab.work_item", "/work/gitlab/issues", true));
+        return List.of(new Type("gitlab.merge_request", null, true), new Type("gitlab.work_item", null, true));
     }
 
     @Override
     protected Noun noun() {
         return new Noun("/work/gitlab/projects", "project", "projectId");
-    }
-
-    @Override
-    protected Set<String> missing() {
-        return Set.of();
     }
 
     @Override

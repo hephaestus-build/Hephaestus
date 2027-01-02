@@ -1,10 +1,8 @@
 import { Section } from "@/components/patterns/page/Section";
-
 import {
-	DeliveryBreakdownCard,
-	type DeliveryBreakdownCardProps,
-} from "@/modules/mentoring/conversations/feedback/delivery/DeliveryBreakdownCard";
-import { deliveryFailures } from "@/modules/mentoring/conversations/feedback/delivery/feedback-outcomes";
+	DeliveredFeedbackCard,
+	type DeliveredFeedbackCardProps,
+} from "@/modules/mentoring/conversations/feedback/delivery/DeliveredFeedbackCard";
 import type { OverviewSectionFigures } from "@/modules/reviews/history/overview-section";
 import { ReviewPipeline } from "@/modules/reviews/history/ReviewPipeline";
 
@@ -13,9 +11,9 @@ import { FEEDBACK_STAGE } from "./feedback-stage";
 const STAGES = [FEEDBACK_STAGE];
 
 export interface DeliveryOverviewProps
-	extends OverviewSectionFigures, Pick<DeliveryBreakdownCardProps, "delivered" | "withheld"> {}
+	extends OverviewSectionFigures, Pick<DeliveredFeedbackCardProps, "delivered"> {}
 
-/** What became of the feedback of the range: how much there is, where it went and why some did not. */
+/** The feedback of the range that reached the work: how much there is, and in which tool. */
 export function DeliveryOverview({
 	workspaceSlug,
 	range,
@@ -23,7 +21,6 @@ export function DeliveryOverview({
 	overview,
 	previous,
 	delivered,
-	withheld,
 }: DeliveryOverviewProps) {
 	return (
 		<Section
@@ -41,14 +38,12 @@ export function DeliveryOverview({
 				scope={scope}
 				stages={STAGES}
 				lastTile={
-					<DeliveryBreakdownCard
+					<DeliveredFeedbackCard
 						workspaceSlug={workspaceSlug}
 						scope={scope}
 						range={range}
 						overview={overview}
 						delivered={delivered}
-						withheld={withheld}
-						failedDeliveries={deliveryFailures(scope, overview)}
 					/>
 				}
 			/>

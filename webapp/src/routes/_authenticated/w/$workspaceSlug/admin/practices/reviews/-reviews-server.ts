@@ -4,6 +4,7 @@ import { sourceTool } from "@/domain/items/item-kinds";
 import type {
 	ItemRef,
 	ReviewAnswers,
+	ReviewComparison,
 	ReviewFeedback,
 	ReviewQuestions,
 	ReviewSummary,
@@ -12,7 +13,6 @@ import { hasText } from "@/lib/text";
 import { itemTrace } from "@/mocks/fixtures/review-items";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { reviewCallsHandler } from "@/mocks/handlers";
-import { isPartialDelivery } from "@/modules/mentoring/conversations/own-delivery-state-defs";
 
 import { practiceReviewTiming, practiceReviewOverview } from "@/mocks/fixtures/review-overview";
 import {
@@ -21,16 +21,15 @@ import {
 	feedbackIdsFrom,
 	feedbackPracticeSlugs,
 	itemTraceOf,
-	destinationCounts,
 	mergedPullRequestFacts,
 	openIssueFacts,
 	practiceNameOf,
-	reasonCounts,
 	reviewDetail,
 	reviewDetailCompleted,
 	reviewFeedback,
 	reviews,
 	reviewTraceOf,
+	toolCounts,
 	workspaceMembers,
 	workspacePractices,
 } from "@/mocks/fixtures/review-records";
@@ -136,14 +135,10 @@ function filterFeedback(rows: readonly ReviewFeedback[], url: URL) {
 		(row) =>
 			withinScope(url, row) &&
 			(fromResult === undefined || fromResult.has(row.id)) &&
-			withinDates(url, row.createdAt) &&
+			withinDates(url, row.deliveredAt) &&
 			inPracticeScope(url, feedbackPracticeSlugs(row.id)) &&
-			matches(values(url, "destination"), row.destination) &&
-			matches(values(url, "state"), row.state) &&
 			equals(url, "tool", row.item === null ? undefined : sourceTool(row.item.kind)) &&
-			matches(values(url, "stopReason"), row.stopReason) &&
-			flag(url, "withdrawn", row.withdrawn) &&
-			flag(url, "partlyDelivered", isPartialDelivery(row)),
+			flag(url, "withdrawn", row.withdrawn),
 	);
 }
 
@@ -249,7 +244,7 @@ export function reviewHandlers({ feedback, role = "ADMIN" }: ReviewMockOptions =
 }
 
 /**
- * The feedback list, its counts by destination and by reason, and one piece's detail. The counts come before the detail because their paths overlap.
+ * The feedback list, its counts by tool, and one piece's detail. The counts come before the detail because their paths overlap.
  */
 export function feedbackHandlers(rows: readonly ReviewFeedback[] = reviewFeedback) {
 	return [
@@ -267,16 +262,13 @@ export function feedbackHandlers(rows: readonly ReviewFeedback[] = reviewFeedbac
 }
 
 /**
- * The counts the feedback list's own filter selects, by destination and by reason. A test that answers
+ * The counts the feedback list's own filter selects, by tool. A test that answers
  * `feedback/:feedbackId` itself puts these before it, since that path would take them too.
  */
 export function feedbackCountHandlers(rows: readonly ReviewFeedback[] = reviewFeedback) {
 	return [
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/destinations", ({ request }) =>
-			HttpResponse.json(destinationCounts(filterFeedback(rows, new URL(request.url)))),
-		),
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/reasons", ({ request }) =>
-			HttpResponse.json(reasonCounts(filterFeedback(rows, new URL(request.url)))),
+			HttpResponse.json(toolCounts(filterFeedback(rows, new URL(request.url)))),
 		),
 	];
 }
@@ -293,6 +285,9 @@ function reviewDetailHandlers() {
 		reviewCallsHandler,
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/:reviewId/answers", () =>
 			HttpResponse.json({ criteria: [], findings: [] } satisfies ReviewAnswers),
+		),
+		http.get("*/workspaces/:workspaceSlug/practices/reviews/:reviewId/comparison", () =>
+			HttpResponse.json({ workflows: [] } satisfies ReviewComparison),
 		),
 		// A test that serves a review of its own gets a trace without checks for it.
 		http.get("*/workspaces/:workspaceSlug/evaluation/traces/reviews/:reviewId", ({ params }) => {

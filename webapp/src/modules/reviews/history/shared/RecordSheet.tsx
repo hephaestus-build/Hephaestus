@@ -175,7 +175,7 @@ export function SheetHistory({ events, now }: { events: readonly SheetEvent[]; n
 }
 
 /** A labelled value of the Technical section, which an operator can copy. */
-export interface TechnicalFact {
+interface TechnicalFact {
 	label: string;
 	value: ReactNode;
 	/** The text the copy button puts on the clipboard; no button without one. */

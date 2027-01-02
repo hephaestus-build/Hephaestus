@@ -315,49 +315,6 @@ export type HostBoardReviewSummary = {
 };
 
 /**
- * Work that an editor host captured for a review. The path names the workspace.
- */
-export type HostCaptureDraft = {
-	document: string;
-	/**
-	 * How much of the page the document holds: WHOLE_PAGE for everything on the page that the board is on, PART_OF_PAGE for less, such as a selection. WHOLE_PAGE says nothing about the other pages of the file. The review states it, because the document cannot tell.
-	 */
-	extent: CapturedExtent;
-	/**
-	 * The kind of work: figma.board for a board of the Figma plugin
-	 */
-	kind: string;
-	normalizer: string;
-	/**
-	 * A random key that the editor makes for the captured node and keeps on it. A capture with the same key is the next version of the same board, whoever sends it. A member of the workspace who presents the key reads the reviews of that board. It names no person and no content.
-	 */
-	sourceKey: string;
-	title?: string;
-};
-
-export type HostCaptureElement = {
-	id: string;
-	kind: string;
-	label: string;
-	parentId?: string;
-	text: Array<string>;
-};
-
-export type HostCaptureLimitation = {
-	code: string;
-	count: number;
-};
-
-/**
- * What a submission of the draft would store, read by the same indexer; a preview stores nothing.
- */
-export type HostCapturePreview = {
-	elements: Array<HostCaptureElement>;
-	limitations: Array<HostCaptureLimitation>;
-	title?: string;
-};
-
-/**
  * A draft and the key that the host made for this one submission. A retry with the same key and draft answers the
  * version that the first attempt stored; the same key with another draft is refused.
  */
@@ -1023,65 +980,6 @@ export type GetBoardEvidenceResponses = {
 
 export type GetBoardEvidenceResponse = GetBoardEvidenceResponses[keyof GetBoardEvidenceResponses];
 
-export type PreviewHostCaptureData = {
-	body: HostCaptureDraft;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/host/previews";
-};
-
-export type PreviewHostCaptureErrors = {
-	/**
-	 * The editor sent an invalid submission (invalid-input) or a Hephaestus session (session-refused)
-	 */
-	400: ProblemDetail;
-	/**
-	 * The session is not valid (grant-invalid)
-	 */
-	401: ProblemDetail;
-	/**
-	 * No such workspace for this session (unknown-workspace)
-	 */
-	404: ProblemDetail;
-	/**
-	 * Nothing would be stored: the workspace takes no board reviews (board-reviews-off), the account has not chosen yet which AI may work with it (no-ai-choice), or its own AI choice allows no review here (own-ai-choice)
-	 */
-	409: ProblemDetail;
-	/**
-	 * The session's editor does not capture this kind of work, or no indexer reads it (unsupported-kind), or the document was refused (document-refused)
-	 */
-	422: ProblemDetail;
-	/**
-	 * This account sent too many previews and submissions. Retry-After says when to send again.
-	 */
-	429: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type PreviewHostCaptureError = PreviewHostCaptureErrors[keyof PreviewHostCaptureErrors];
-
-export type PreviewHostCaptureResponses = {
-	/**
-	 * What a submission of the draft would store
-	 */
-	200: HostCapturePreview;
-};
-
-export type PreviewHostCaptureResponse =
-	PreviewHostCaptureResponses[keyof PreviewHostCaptureResponses];
-
 export type RequestHostBoardReviewData = {
 	body: HostBoardReviewRequest;
 	path: {
@@ -1176,7 +1074,7 @@ export type SubmitHostCaptureErrors = {
 	 */
 	422: ProblemDetail;
 	/**
-	 * This account sent too many previews and submissions. Retry-After says when to send again.
+	 * This account sent too many submissions. Retry-After says when to send again.
 	 */
 	429: ProblemDetail;
 	/**

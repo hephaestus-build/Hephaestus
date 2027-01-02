@@ -84,7 +84,7 @@ catalog:
   "@typescript/typescript6": 6.0.2
   zod: 4.6.7
   # The root package and the override below use this one version.
-  minimatch: 11.0.26
+  minimatch: 11.0.31
   react: 19.2.8
   react-dom: 19.2.8
   "@types/react": 19.2.18
@@ -92,9 +92,9 @@ catalog:
 
 packageExtensions:
   # Its SVG renderer imports the wasm libraries without declaring them (render-diagrams.ts).
-  "@hylimo/diagram-render-svg@3.0.0-alpha.2":
+  "@hylimo/diagram-render-svg@3.0.0":
     dependencies:
-      "@hylimo/wasm-libs": 3.0.0-alpha.2
+      "@hylimo/wasm-libs": 3.0.0
 
 overrides:
   mermaid: 12.4.1

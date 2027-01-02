@@ -47,8 +47,6 @@ tags:
   name: Contributors
 - name: Conversation
 - name: Evaluation traces
-- description: The copy on the work of your own practice feedback
-  name: Feedback Card
 - description: Recipient responses to delivered practice feedback
   name: Feedback Response
 - description: What Hephaestus says on a piece of work
@@ -85,8 +83,6 @@ tags:
   name: Organization AI
 - name: Organization Settings
 - name: Organizations
-- description: Collections and groups of Outline
-  name: Outline
 - description: The collections that an Outline connection reads
   name: Outline collections
 - name: Passkeys
@@ -144,12 +140,8 @@ tags:
 - description: The setup page that GitHub returns a person to after they install the
     app.
   name: git-hub-installation-claim
-- description: "The pull requests and issues of GitHub, in its own words."
-  name: git-hub-work
 - description: GitLab-specific REST endpoints used during the workspace creation wizard.
   name: git-lab-token-validation
-- description: "The merge requests and issues of GitLab, in its own words."
-  name: git-lab-work
 - name: instance-provider-resource-cleanup
 - name: item
 - description: "The page of an entry, for every member."
@@ -185,7 +177,7 @@ tags:
 - name: practice-review-output
 - name: provider-resource-cleanup
 - name: public-usage
-- description: The organization admin's switch of the public usage page.
+- description: The instance admin's switch of the Statistics page.
   name: public-usage-settings
 - name: review-batch
 - name: review-request
@@ -3493,21 +3485,6 @@ paths:
   /admin/restore-barrier:
     get:
       operationId: adminGetRestoreBarrier
-      parameters:
-      - in: query
-        name: cursor
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: size
-        required: false
-        schema:
-          type: integer
-          format: int32
-          default: 200
-          maximum: 200
-          minimum: 1
       responses:
         "200":
           content:
@@ -3527,7 +3504,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: Get the restore barrier and the sends it marked
+      summary: Get the restore barrier and the number of sends it marked in each organization
       tags:
       - Restore Barrier
   /admin/restore-barrier/confirm:
@@ -3573,7 +3550,7 @@ paths:
   /admin/restore-barrier/hold:
     post:
       description: Needs an instance admin with a recent sign-in. Marks the live sends
-        of every workspace. Sends whose checks were stopped stay stopped.
+        of every organization. Sends whose checks were stopped stay stopped.
       operationId: adminHoldRestoreSends
       requestBody:
         content:
@@ -3617,10 +3594,11 @@ paths:
       - Restore Barrier
   /admin/restore-barrier/stop-checks:
     post:
-      description: "Needs an instance admin with a recent sign-in. Each pending check\
-        \ of the named barrier ends as unproven, and its send is not sent. A new hold\
-        \ leaves stopped sends alone. A check under a live attempt stays pending and\
-        \ counts in stillPending: wait for the attempt to end, then stop again."
+      description: "Needs an instance admin with a recent sign-in. Ends pending checks\
+        \ of the named barrier in every organization as unproven, and their sends\
+        \ are not sent. A new hold leaves stopped sends alone. A check under a live\
+        \ attempt stays pending. One request ends at most 500 checks of an organization.\
+        \ While stillPending is not zero, stop again."
       operationId: adminStopRestoreChecks
       requestBody:
         content:
@@ -3976,13 +3954,19 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The audit trail is unavailable, and nothing changed"
         "5XX":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: Return the public usage page to the setting of the installation
+      summary: Let the configuration of the server decide about the public usage page
       tags:
       - public-usage-settings
     get:
@@ -4006,7 +3990,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: Get the public usage policy of this organization
+      summary: Get whether this installation publishes its statistics
       tags:
       - public-usage-settings
     put:
@@ -4030,6 +4014,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The audit trail is unavailable, and nothing changed"
         "5XX":
           content:
             application/problem+json:
@@ -7370,6 +7360,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: Not signed in
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The report is larger than 8 KiB
         "4XX":
           content:
             application/problem+json:
@@ -10008,165 +10004,6 @@ paths:
           description: A problem. Its type names the kind.
       summary: "Every integration kind this workspace could connect, joined against\
         \ existing connections"
-      tags:
-      - Connections
-  /workspaces/{workspaceSlug}/connections/setups:
-    get:
-      description: "Has at most one entry for each integration, the newest."
-      operationId: listStartedSetups
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/StartedSetup"
-          description: The started setups
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The account is not an admin of this workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The workspace does not exist, or the account cannot open it"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List the connections that an admin started and nobody finished
-      tags:
-      - Connections
-  /workspaces/{workspaceSlug}/connections/setups/{setupId}:
-    delete:
-      operationId: discardStartedSetup
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: setupId
-        required: true
-        schema:
-          type: string
-      responses:
-        "204":
-          description: "The setup is gone, and its page at the provider connects nothing"
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The account is not an admin of this workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The setup was finished, continued or discarded, or it expired"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Discard a started setup
-      tags:
-      - Connections
-  /workspaces/{workspaceSlug}/connections/setups/{setupId}/continue:
-    post:
-      description: Answers with a new page of the provider. Every admin of the workspace
-        can continue the setup. The page that the provider showed before no longer
-        connects anything.
-      operationId: continueStartedSetup
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: setupId
-        required: true
-        schema:
-          type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CreateConnectionResult"
-          description: The answer has `nextAction`
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The account is not an admin of this workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The setup was finished, continued or discarded, or it expired"
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The integration is turned off on this instance
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Continue a started setup
       tags:
       - Connections
   /workspaces/{workspaceSlug}/connections/{connectionId}/channels:
@@ -13445,61 +13282,6 @@ paths:
       summary: Update a running sync job
       tags:
       - Sync
-  /workspaces/{workspaceSlug}/connections/{connectionId}/sync/resources:
-    get:
-      operationId: listConnectionSyncResources
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: connectionId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/SyncResourceState"
-          description: The state of each resource
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The account is not an admin of this workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The workspace has no connection with this ID
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Per-resource sync state (repos / channels / collections) for one connection
-      tags:
-      - Sync
   /workspaces/{workspaceSlug}/connections/{connectionId}/token:
     put:
       description: "Hephaestus asks the provider about the new token first. If the\
@@ -15396,92 +15178,6 @@ paths:
       summary: Open a cited section of the board in the editor
       tags:
       - Host
-  /workspaces/{workspaceSlug}/host/previews:
-    post:
-      description: Reads the draft as a submission would and stores nothing.
-      operationId: previewHostCapture
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/HostCaptureDraft"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/HostCapturePreview"
-          description: What a submission of the draft would store
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The editor sent an invalid submission (invalid-input) or a
-            Hephaestus session (session-refused)
-        "401":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The session is not valid (grant-invalid)
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: No such workspace for this session (unknown-workspace)
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "Nothing would be stored: the workspace takes no board reviews\
-            \ (board-reviews-off), the account has not chosen yet which AI may work\
-            \ with it (no-ai-choice), or its own AI choice allows no review here (own-ai-choice)"
-        "422":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The session's editor does not capture this kind of work, or\
-            \ no indexer reads it (unsupported-kind), or the document was refused\
-            \ (document-refused)"
-        "429":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: This account sent too many previews and submissions. Retry-After
-            says when to send again.
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      security:
-      - hostSession: []
-      summary: Preview a board captured for a review
-      tags:
-      - Host
   /workspaces/{workspaceSlug}/host/reviews:
     post:
       description: "Asks for the review of a version that the member submitted here,\
@@ -15653,8 +15349,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: This account sent too many previews and submissions. Retry-After
-            says when to send again.
+          description: This account sent too many submissions. Retry-After says when
+            to send again.
         "4XX":
           content:
             application/problem+json:
@@ -19144,7 +18840,7 @@ paths:
         schema:
           type: string
       - in: query
-        name: member
+        name: withoutMembership
         required: false
         schema:
           type: boolean
@@ -19202,42 +18898,6 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: "List members and accounts that no member linked, by name"
-      tags:
-      - People
-  /workspaces/{workspaceSlug}/people/me:
-    get:
-      operationId: getMyPerson
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Person"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: "Read yourself, with the accounts that you linked and those that you\
-        \ can still link"
       tags:
       - People
   /workspaces/{workspaceSlug}/people/{personKey}:
@@ -19595,56 +19255,6 @@ paths:
       summary: Put an outcome or a goal in focus
       tags:
       - Plans
-  /workspaces/{workspaceSlug}/plans/goals/{id}:
-    put:
-      description: A change of the state alone keeps the words and the outcome.
-      operationId: saveWorkspaceGoal
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: id
-        required: true
-        schema:
-          type: string
-          format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/SaveGoalRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/Goal"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Save what you work on
-      tags:
-      - Plans
   /workspaces/{workspaceSlug}/plans/programs:
     get:
       description: "The published programs that are for you or that name you as the\
@@ -19682,53 +19292,6 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: List programs that you see
-      tags:
-      - Plans
-  /workspaces/{workspaceSlug}/plans/programs/{programId}:
-    get:
-      operationId: getOwnProgram
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: programId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/OwnProgram"
-          description: The program
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: No published program that is for you or names you
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Read a program with your own dates
       tags:
       - Plans
   /workspaces/{workspaceSlug}/plans/programs/{programId}/contact:
@@ -19917,56 +19480,6 @@ paths:
       summary: Read your practice feedback
       tags:
       - practice-page-feedback
-  /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/card:
-    get:
-      description: Shows the confirmed comment while you can still read it on the
-        work.
-      operationId: getFeedbackCard
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: feedbackId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/FeedbackCard"
-          description: The card
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: No practice feedback of yours with a copy on the work has this
-            ID
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Read the copy on the work of your practice feedback
-      tags:
-      - Feedback Card
   /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response:
     delete:
       operationId: clearOwnFeedbackResponse
@@ -21298,20 +20811,6 @@ paths:
         required: false
         schema:
           type: string
-      - in: query
-        name: destination
-        required: false
-        schema:
-          type: array
-          items:
-            $ref: "#/components/schemas/FeedbackDestination"
-      - in: query
-        name: state
-        required: false
-        schema:
-          type: array
-          items:
-            $ref: "#/components/schemas/FeedbackState"
       - description: "The tool of the work that the feedback is about, for example\
           \ GITHUB"
         in: query
@@ -21323,19 +20822,7 @@ paths:
             \ GITHUB"
           pattern: "[A-Z][A-Z0-9_]{0,62}"
       - in: query
-        name: stopReason
-        required: false
-        schema:
-          type: array
-          items:
-            $ref: "#/components/schemas/FeedbackStopReason"
-      - in: query
         name: withdrawn
-        required: false
-        schema:
-          type: boolean
-      - in: query
-        name: partlyDelivered
         required: false
         schema:
           type: boolean
@@ -21430,20 +20917,6 @@ paths:
         required: false
         schema:
           type: string
-      - in: query
-        name: destination
-        required: false
-        schema:
-          type: array
-          items:
-            $ref: "#/components/schemas/FeedbackDestination"
-      - in: query
-        name: state
-        required: false
-        schema:
-          type: array
-          items:
-            $ref: "#/components/schemas/FeedbackState"
       - description: "The tool of the work that the feedback is about, for example\
           \ GITHUB"
         in: query
@@ -21455,19 +20928,7 @@ paths:
             \ GITHUB"
           pattern: "[A-Z][A-Z0-9_]{0,62}"
       - in: query
-        name: stopReason
-        required: false
-        schema:
-          type: array
-          items:
-            $ref: "#/components/schemas/FeedbackStopReason"
-      - in: query
         name: withdrawn
-        required: false
-        schema:
-          type: boolean
-      - in: query
-        name: partlyDelivered
         required: false
         schema:
           type: boolean
@@ -21496,123 +20957,6 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/FeedbackDestinationCount"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      tags:
-      - feedback-review
-  /workspaces/{workspaceSlug}/practices/reviews/feedback/reasons:
-    get:
-      operationId: countReviewFeedbackByReason
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: query
-        name: reviewId
-        required: false
-        schema:
-          type: string
-          format: uuid
-      - in: query
-        name: itemId
-        required: false
-        schema:
-          type: string
-          maxLength: 19
-          pattern: "^[1-9][0-9]*$"
-      - in: query
-        name: itemKind
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: practiceSlug
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: destination
-        required: false
-        schema:
-          type: array
-          items:
-            $ref: "#/components/schemas/FeedbackDestination"
-      - in: query
-        name: state
-        required: false
-        schema:
-          type: array
-          items:
-            $ref: "#/components/schemas/FeedbackState"
-      - description: "The tool of the work that the feedback is about, for example\
-          \ GITHUB"
-        in: query
-        name: tool
-        required: false
-        schema:
-          type: string
-          description: "The tool of the work that the feedback is about, for example\
-            \ GITHUB"
-          pattern: "[A-Z][A-Z0-9_]{0,62}"
-      - in: query
-        name: stopReason
-        required: false
-        schema:
-          type: array
-          items:
-            $ref: "#/components/schemas/FeedbackStopReason"
-      - in: query
-        name: withdrawn
-        required: false
-        schema:
-          type: boolean
-      - in: query
-        name: partlyDelivered
-        required: false
-        schema:
-          type: boolean
-      - in: query
-        name: sort
-        required: false
-        schema:
-          $ref: "#/components/schemas/ReviewFeedbackSort"
-      - in: query
-        name: from
-        required: false
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: to
-        required: false
-        schema:
-          type: string
-          format: date-time
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/ReasonCount"
           description: OK
         "4XX":
           content:
@@ -23800,431 +23144,6 @@ paths:
         \ as the list"
       tags:
       - fig-jam-board
-  /workspaces/{workspaceSlug}/work/github/insights:
-    get:
-      description: "A period selects openings unless you choose another stage. Without\
-        \ a period, weeks show openings in the last 12 calendar weeks."
-      operationId: getGitHubInsights
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - description: "Ids of organizations, as the list of organizations gives them"
-        in: query
-        name: organization
-        required: false
-        schema:
-          type: array
-          description: "Ids of organizations, as the list of organizations gives them"
-          items:
-            type: string
-            description: "Ids of organizations, as the list of organizations gives\
-              \ them"
-      - description: "Ids of repositories, as the list of repositories gives them"
-        in: query
-        name: repository
-        required: false
-        schema:
-          type: array
-          description: "Ids of repositories, as the list of repositories gives them"
-          items:
-            type: string
-            description: "Ids of repositories, as the list of repositories gives them"
-      - description: "Ids of teams, as the list of teams gives them: work of a member,\
-          \ in a repository that the team has access to. The teams inside a team count\
-          \ too"
-        in: query
-        name: team
-        required: false
-        schema:
-          type: array
-          description: "Ids of teams, as the list of teams gives them: work of a member,\
-            \ in a repository that the team has access to. The teams inside a team\
-            \ count too"
-          items:
-            type: string
-            description: "Ids of teams, as the list of teams gives them: work of a\
-              \ member, in a repository that the team has access to. The teams inside\
-              \ a team count too"
-      - description: Names of labels
-        in: query
-        name: label
-        required: false
-        schema:
-          type: array
-          description: Names of labels
-          items:
-            type: string
-            description: Names of labels
-      - description: Titles of milestones
-        in: query
-        name: milestone
-        required: false
-        schema:
-          type: array
-          description: Titles of milestones
-          items:
-            type: string
-            description: Titles of milestones
-      - in: query
-        name: status
-        required: false
-        schema:
-          type: array
-          description: An issue is only `open` or `closed`
-          items:
-            type: string
-            enum:
-            - draft
-            - changes
-            - failed
-            - review
-            - merge
-            - open
-            - merged
-            - closed
-      - description: "Keys of people, or `me`"
-        in: query
-        name: person
-        required: false
-        schema:
-          type: array
-          description: "Keys of people, or `me`"
-          items:
-            type: string
-            description: "Keys of people, or `me`"
-      - description: What the person is to the work. An issue has only `author` and
-          `assignee`
-        in: query
-        name: role
-        required: false
-        schema:
-          type: string
-          description: What the person is to the work. An issue has only `author`
-            and `assignee`
-          enum:
-          - author
-          - reviewer
-          - team-reviewer
-          - reviewed
-          - assignee
-      - description: "Words in the title, in the name of the repository with the number,\
-          \ or in the name of a person of the work"
-        in: query
-        name: q
-        required: false
-        schema:
-          type: string
-          description: "Words in the title, in the name of the repository with the\
-            \ number, or in the name of a person of the work"
-      - description: First UTC day of the period
-        in: query
-        name: from
-        required: false
-        schema:
-          type: string
-          description: First UTC day of the period
-      - description: The UTC day after the last day of the period
-        in: query
-        name: to
-        required: false
-        schema:
-          type: string
-          description: The UTC day after the last day of the period
-      - description: "What the period is about; without it, the latest change. For\
-          \ issues, choose opened"
-        in: query
-        name: stage
-        required: false
-        schema:
-          type: string
-          description: "What the period is about; without it, the latest change. For\
-            \ issues, choose opened"
-          enum:
-          - opened
-          - review
-          - merged
-      - description: Only pull requests that have this step
-        in: query
-        name: measure
-        required: false
-        schema:
-          type: string
-          description: Only pull requests that have this step
-          enum:
-          - first-review
-          - merge
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/GitHubInsights"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Count work that you can open in GitHub
-      tags:
-      - git-hub-work
-  /workspaces/{workspaceSlug}/work/github/issues:
-    get:
-      description: "A filter that GitHub does not have is refused. A person or a place\
-        \ that you cannot see answers 404, the same as one that does not exist."
-      operationId: listGitHubIssues
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - description: "Ids of organizations, as the list of organizations gives them"
-        in: query
-        name: organization
-        required: false
-        schema:
-          type: array
-          description: "Ids of organizations, as the list of organizations gives them"
-          items:
-            type: string
-            description: "Ids of organizations, as the list of organizations gives\
-              \ them"
-      - description: "Ids of repositories, as the list of repositories gives them"
-        in: query
-        name: repository
-        required: false
-        schema:
-          type: array
-          description: "Ids of repositories, as the list of repositories gives them"
-          items:
-            type: string
-            description: "Ids of repositories, as the list of repositories gives them"
-      - description: "Ids of teams, as the list of teams gives them: work of a member,\
-          \ in a repository that the team has access to. The teams inside a team count\
-          \ too"
-        in: query
-        name: team
-        required: false
-        schema:
-          type: array
-          description: "Ids of teams, as the list of teams gives them: work of a member,\
-            \ in a repository that the team has access to. The teams inside a team\
-            \ count too"
-          items:
-            type: string
-            description: "Ids of teams, as the list of teams gives them: work of a\
-              \ member, in a repository that the team has access to. The teams inside\
-              \ a team count too"
-      - description: Names of labels
-        in: query
-        name: label
-        required: false
-        schema:
-          type: array
-          description: Names of labels
-          items:
-            type: string
-            description: Names of labels
-      - description: Titles of milestones
-        in: query
-        name: milestone
-        required: false
-        schema:
-          type: array
-          description: Titles of milestones
-          items:
-            type: string
-            description: Titles of milestones
-      - in: query
-        name: status
-        required: false
-        schema:
-          type: array
-          description: An issue is only `open` or `closed`
-          items:
-            type: string
-            enum:
-            - draft
-            - changes
-            - failed
-            - review
-            - merge
-            - open
-            - merged
-            - closed
-      - description: "Keys of people, or `me`"
-        in: query
-        name: person
-        required: false
-        schema:
-          type: array
-          description: "Keys of people, or `me`"
-          items:
-            type: string
-            description: "Keys of people, or `me`"
-      - description: What the person is to the work. An issue has only `author` and
-          `assignee`
-        in: query
-        name: role
-        required: false
-        schema:
-          type: string
-          description: What the person is to the work. An issue has only `author`
-            and `assignee`
-          enum:
-          - author
-          - reviewer
-          - team-reviewer
-          - reviewed
-          - assignee
-      - description: "Words in the title, in the name of the repository with the number,\
-          \ or in the name of a person of the work"
-        in: query
-        name: q
-        required: false
-        schema:
-          type: string
-          description: "Words in the title, in the name of the repository with the\
-            \ number, or in the name of a person of the work"
-      - description: First UTC day of the period
-        in: query
-        name: from
-        required: false
-        schema:
-          type: string
-          description: First UTC day of the period
-      - description: The UTC day after the last day of the period
-        in: query
-        name: to
-        required: false
-        schema:
-          type: string
-          description: The UTC day after the last day of the period
-      - description: "What the period is about; without it, the latest change. For\
-          \ issues, choose opened"
-        in: query
-        name: stage
-        required: false
-        schema:
-          type: string
-          description: "What the period is about; without it, the latest change. For\
-            \ issues, choose opened"
-          enum:
-          - opened
-          - review
-          - merged
-      - description: Only pull requests that have this step
-        in: query
-        name: measure
-        required: false
-        schema:
-          type: string
-          description: Only pull requests that have this step
-          enum:
-          - first-review
-          - merge
-      - description: "`-lastEventAt`, the default: latest change first. `openedAt`:\
-          \ oldest opening first"
-        in: query
-        name: sort
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: cursor
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: size
-        required: false
-        schema:
-          type: integer
-          format: int32
-          default: 50
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CursorPageDTOGitHubIssueRow"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List the issues that you can open in GitHub
-      tags:
-      - git-hub-work
-  /workspaces/{workspaceSlug}/work/github/issues/{itemId}:
-    get:
-      operationId: getGitHubIssue
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: itemId
-        required: true
-        schema:
-          type: string
-          maxLength: 19
-          pattern: "^[1-9][0-9]*$"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/GitHubWorkPage"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Read one issue and its related work
-      tags:
-      - git-hub-work
   /workspaces/{workspaceSlug}/work/github/memberships:
     get:
       description: "Takes 1 to 50 keys of people, and me for yourself. Somebody whom\
@@ -24372,249 +23291,6 @@ paths:
       summary: "List the people in an organization, by name"
       tags:
       - GitHub
-  /workspaces/{workspaceSlug}/work/github/pull-requests:
-    get:
-      description: "A filter that GitHub does not have is refused. A person or a place\
-        \ that you cannot see answers 404, the same as one that does not exist."
-      operationId: listGitHubPullRequests
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - description: "Ids of organizations, as the list of organizations gives them"
-        in: query
-        name: organization
-        required: false
-        schema:
-          type: array
-          description: "Ids of organizations, as the list of organizations gives them"
-          items:
-            type: string
-            description: "Ids of organizations, as the list of organizations gives\
-              \ them"
-      - description: "Ids of repositories, as the list of repositories gives them"
-        in: query
-        name: repository
-        required: false
-        schema:
-          type: array
-          description: "Ids of repositories, as the list of repositories gives them"
-          items:
-            type: string
-            description: "Ids of repositories, as the list of repositories gives them"
-      - description: "Ids of teams, as the list of teams gives them: work of a member,\
-          \ in a repository that the team has access to. The teams inside a team count\
-          \ too"
-        in: query
-        name: team
-        required: false
-        schema:
-          type: array
-          description: "Ids of teams, as the list of teams gives them: work of a member,\
-            \ in a repository that the team has access to. The teams inside a team\
-            \ count too"
-          items:
-            type: string
-            description: "Ids of teams, as the list of teams gives them: work of a\
-              \ member, in a repository that the team has access to. The teams inside\
-              \ a team count too"
-      - description: Names of labels
-        in: query
-        name: label
-        required: false
-        schema:
-          type: array
-          description: Names of labels
-          items:
-            type: string
-            description: Names of labels
-      - description: Titles of milestones
-        in: query
-        name: milestone
-        required: false
-        schema:
-          type: array
-          description: Titles of milestones
-          items:
-            type: string
-            description: Titles of milestones
-      - in: query
-        name: status
-        required: false
-        schema:
-          type: array
-          description: An issue is only `open` or `closed`
-          items:
-            type: string
-            enum:
-            - draft
-            - changes
-            - failed
-            - review
-            - merge
-            - open
-            - merged
-            - closed
-      - description: "Keys of people, or `me`"
-        in: query
-        name: person
-        required: false
-        schema:
-          type: array
-          description: "Keys of people, or `me`"
-          items:
-            type: string
-            description: "Keys of people, or `me`"
-      - description: What the person is to the work. An issue has only `author` and
-          `assignee`
-        in: query
-        name: role
-        required: false
-        schema:
-          type: string
-          description: What the person is to the work. An issue has only `author`
-            and `assignee`
-          enum:
-          - author
-          - reviewer
-          - team-reviewer
-          - reviewed
-          - assignee
-      - description: "Words in the title, in the name of the repository with the number,\
-          \ or in the name of a person of the work"
-        in: query
-        name: q
-        required: false
-        schema:
-          type: string
-          description: "Words in the title, in the name of the repository with the\
-            \ number, or in the name of a person of the work"
-      - description: First UTC day of the period
-        in: query
-        name: from
-        required: false
-        schema:
-          type: string
-          description: First UTC day of the period
-      - description: The UTC day after the last day of the period
-        in: query
-        name: to
-        required: false
-        schema:
-          type: string
-          description: The UTC day after the last day of the period
-      - description: "What the period is about; without it, the latest change. For\
-          \ issues, choose opened"
-        in: query
-        name: stage
-        required: false
-        schema:
-          type: string
-          description: "What the period is about; without it, the latest change. For\
-            \ issues, choose opened"
-          enum:
-          - opened
-          - review
-          - merged
-      - description: Only pull requests that have this step
-        in: query
-        name: measure
-        required: false
-        schema:
-          type: string
-          description: Only pull requests that have this step
-          enum:
-          - first-review
-          - merge
-      - description: "`-lastEventAt`, the default: latest change first. `openedAt`:\
-          \ oldest opening first"
-        in: query
-        name: sort
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: cursor
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: size
-        required: false
-        schema:
-          type: integer
-          format: int32
-          default: 50
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CursorPageDTOGitHubPullRequestRow"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List the pull requests that you can open in GitHub
-      tags:
-      - git-hub-work
-  /workspaces/{workspaceSlug}/work/github/pull-requests/{itemId}:
-    get:
-      operationId: getGitHubPullRequest
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: itemId
-        required: true
-        schema:
-          type: string
-          maxLength: 19
-          pattern: "^[1-9][0-9]*$"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/GitHubWorkPage"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Read one pull request and its related work
-      tags:
-      - git-hub-work
   /workspaces/{workspaceSlug}/work/github/repositories:
     get:
       operationId: listGitHubRepositories
@@ -24650,68 +23326,6 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: List the repositories that you can open
-      tags:
-      - GitHub
-  /workspaces/{workspaceSlug}/work/github/repositories/{id}/access:
-    get:
-      operationId: listGitHubRepositoryAccess
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: id
-        required: true
-        schema:
-          type: string
-      - in: query
-        name: automated
-        required: false
-        schema:
-          type: boolean
-      - in: query
-        name: cursor
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: size
-        required: false
-        schema:
-          type: integer
-          format: int32
-          default: 50
-      - description: Search by name
-        in: query
-        name: q
-        schema:
-          type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CursorPageDTOGitHubAccess"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List the known readers of a repository
       tags:
       - GitHub
   /workspaces/{workspaceSlug}/work/github/teams:
@@ -25000,403 +23614,6 @@ paths:
       summary: "List the people in a group, by name"
       tags:
       - GitLab
-  /workspaces/{workspaceSlug}/work/gitlab/insights:
-    get:
-      description: "A period selects openings unless you choose another stage. Without\
-        \ a period, weeks show openings in the last 12 calendar weeks."
-      operationId: getGitLabInsights
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - description: "Ids of groups, as the list of groups gives them: the work in\
-          \ the projects of the group and of its subgroups"
-        in: query
-        name: group
-        required: false
-        schema:
-          type: array
-          description: "Ids of groups, as the list of groups gives them: the work\
-            \ in the projects of the group and of its subgroups"
-          items:
-            type: string
-            description: "Ids of groups, as the list of groups gives them: the work\
-              \ in the projects of the group and of its subgroups"
-      - description: "Ids of projects, as the list of projects gives them"
-        in: query
-        name: project
-        required: false
-        schema:
-          type: array
-          description: "Ids of projects, as the list of projects gives them"
-          items:
-            type: string
-            description: "Ids of projects, as the list of projects gives them"
-      - description: Names of labels
-        in: query
-        name: label
-        required: false
-        schema:
-          type: array
-          description: Names of labels
-          items:
-            type: string
-            description: Names of labels
-      - description: Titles of milestones
-        in: query
-        name: milestone
-        required: false
-        schema:
-          type: array
-          description: Titles of milestones
-          items:
-            type: string
-            description: Titles of milestones
-      - in: query
-        name: status
-        required: false
-        schema:
-          type: array
-          description: An issue is only `open` or `closed`
-          items:
-            type: string
-            enum:
-            - draft
-            - changes
-            - failed
-            - review
-            - merge
-            - open
-            - merged
-            - closed
-      - description: "Keys of people, or `me`"
-        in: query
-        name: person
-        required: false
-        schema:
-          type: array
-          description: "Keys of people, or `me`"
-          items:
-            type: string
-            description: "Keys of people, or `me`"
-      - description: What the person is to the work. An issue has only `author` and
-          `assignee`
-        in: query
-        name: role
-        required: false
-        schema:
-          type: string
-          description: What the person is to the work. An issue has only `author`
-            and `assignee`
-          enum:
-          - author
-          - reviewer
-          - team-reviewer
-          - reviewed
-          - assignee
-      - description: "Words in the title, in the name of the project with the number,\
-          \ or in the name of a person of the work"
-        in: query
-        name: q
-        required: false
-        schema:
-          type: string
-          description: "Words in the title, in the name of the project with the number,\
-            \ or in the name of a person of the work"
-      - description: First UTC day of the period
-        in: query
-        name: from
-        required: false
-        schema:
-          type: string
-          description: First UTC day of the period
-      - description: The UTC day after the last day of the period
-        in: query
-        name: to
-        required: false
-        schema:
-          type: string
-          description: The UTC day after the last day of the period
-      - description: "What the period is about; without it, the latest change. For\
-          \ issues, choose opened"
-        in: query
-        name: stage
-        required: false
-        schema:
-          type: string
-          description: "What the period is about; without it, the latest change. For\
-            \ issues, choose opened"
-          enum:
-          - opened
-          - review
-          - merged
-      - description: Only merge requests that have this step
-        in: query
-        name: measure
-        required: false
-        schema:
-          type: string
-          description: Only merge requests that have this step
-          enum:
-          - first-review
-          - merge
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/GitLabInsights"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Count work that you can open in GitLab
-      tags:
-      - git-lab-work
-  /workspaces/{workspaceSlug}/work/gitlab/issues:
-    get:
-      description: "A filter that GitLab does not have is refused. A person or a place\
-        \ that you cannot see answers 404, the same as one that does not exist."
-      operationId: listGitLabIssues
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - description: "Ids of groups, as the list of groups gives them: the work in\
-          \ the projects of the group and of its subgroups"
-        in: query
-        name: group
-        required: false
-        schema:
-          type: array
-          description: "Ids of groups, as the list of groups gives them: the work\
-            \ in the projects of the group and of its subgroups"
-          items:
-            type: string
-            description: "Ids of groups, as the list of groups gives them: the work\
-              \ in the projects of the group and of its subgroups"
-      - description: "Ids of projects, as the list of projects gives them"
-        in: query
-        name: project
-        required: false
-        schema:
-          type: array
-          description: "Ids of projects, as the list of projects gives them"
-          items:
-            type: string
-            description: "Ids of projects, as the list of projects gives them"
-      - description: Names of labels
-        in: query
-        name: label
-        required: false
-        schema:
-          type: array
-          description: Names of labels
-          items:
-            type: string
-            description: Names of labels
-      - description: Titles of milestones
-        in: query
-        name: milestone
-        required: false
-        schema:
-          type: array
-          description: Titles of milestones
-          items:
-            type: string
-            description: Titles of milestones
-      - in: query
-        name: status
-        required: false
-        schema:
-          type: array
-          description: An issue is only `open` or `closed`
-          items:
-            type: string
-            enum:
-            - draft
-            - changes
-            - failed
-            - review
-            - merge
-            - open
-            - merged
-            - closed
-      - description: "Keys of people, or `me`"
-        in: query
-        name: person
-        required: false
-        schema:
-          type: array
-          description: "Keys of people, or `me`"
-          items:
-            type: string
-            description: "Keys of people, or `me`"
-      - description: What the person is to the work. An issue has only `author` and
-          `assignee`
-        in: query
-        name: role
-        required: false
-        schema:
-          type: string
-          description: What the person is to the work. An issue has only `author`
-            and `assignee`
-          enum:
-          - author
-          - reviewer
-          - team-reviewer
-          - reviewed
-          - assignee
-      - description: "Words in the title, in the name of the project with the number,\
-          \ or in the name of a person of the work"
-        in: query
-        name: q
-        required: false
-        schema:
-          type: string
-          description: "Words in the title, in the name of the project with the number,\
-            \ or in the name of a person of the work"
-      - description: First UTC day of the period
-        in: query
-        name: from
-        required: false
-        schema:
-          type: string
-          description: First UTC day of the period
-      - description: The UTC day after the last day of the period
-        in: query
-        name: to
-        required: false
-        schema:
-          type: string
-          description: The UTC day after the last day of the period
-      - description: "What the period is about; without it, the latest change. For\
-          \ issues, choose opened"
-        in: query
-        name: stage
-        required: false
-        schema:
-          type: string
-          description: "What the period is about; without it, the latest change. For\
-            \ issues, choose opened"
-          enum:
-          - opened
-          - review
-          - merged
-      - description: Only merge requests that have this step
-        in: query
-        name: measure
-        required: false
-        schema:
-          type: string
-          description: Only merge requests that have this step
-          enum:
-          - first-review
-          - merge
-      - description: "`-lastEventAt`, the default: latest change first. `openedAt`:\
-          \ oldest opening first"
-        in: query
-        name: sort
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: cursor
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: size
-        required: false
-        schema:
-          type: integer
-          format: int32
-          default: 50
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CursorPageDTOGitLabIssueRow"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List the issues that you can open in GitLab
-      tags:
-      - git-lab-work
-  /workspaces/{workspaceSlug}/work/gitlab/issues/{itemId}:
-    get:
-      operationId: getGitLabIssue
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: itemId
-        required: true
-        schema:
-          type: string
-          maxLength: 19
-          pattern: "^[1-9][0-9]*$"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/GitLabWorkPage"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Read one issue and its related work
-      tags:
-      - git-lab-work
   /workspaces/{workspaceSlug}/work/gitlab/memberships:
     get:
       description: "Takes 1 to 50 keys of people, and me for yourself. Somebody whom\
@@ -25443,235 +23660,6 @@ paths:
       summary: "List where people are on GitLab, one entry for each of their accounts"
       tags:
       - GitLab
-  /workspaces/{workspaceSlug}/work/gitlab/merge-requests:
-    get:
-      description: "A filter that GitLab does not have is refused. A person or a place\
-        \ that you cannot see answers 404, the same as one that does not exist."
-      operationId: listGitLabMergeRequests
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - description: "Ids of groups, as the list of groups gives them: the work in\
-          \ the projects of the group and of its subgroups"
-        in: query
-        name: group
-        required: false
-        schema:
-          type: array
-          description: "Ids of groups, as the list of groups gives them: the work\
-            \ in the projects of the group and of its subgroups"
-          items:
-            type: string
-            description: "Ids of groups, as the list of groups gives them: the work\
-              \ in the projects of the group and of its subgroups"
-      - description: "Ids of projects, as the list of projects gives them"
-        in: query
-        name: project
-        required: false
-        schema:
-          type: array
-          description: "Ids of projects, as the list of projects gives them"
-          items:
-            type: string
-            description: "Ids of projects, as the list of projects gives them"
-      - description: Names of labels
-        in: query
-        name: label
-        required: false
-        schema:
-          type: array
-          description: Names of labels
-          items:
-            type: string
-            description: Names of labels
-      - description: Titles of milestones
-        in: query
-        name: milestone
-        required: false
-        schema:
-          type: array
-          description: Titles of milestones
-          items:
-            type: string
-            description: Titles of milestones
-      - in: query
-        name: status
-        required: false
-        schema:
-          type: array
-          description: An issue is only `open` or `closed`
-          items:
-            type: string
-            enum:
-            - draft
-            - changes
-            - failed
-            - review
-            - merge
-            - open
-            - merged
-            - closed
-      - description: "Keys of people, or `me`"
-        in: query
-        name: person
-        required: false
-        schema:
-          type: array
-          description: "Keys of people, or `me`"
-          items:
-            type: string
-            description: "Keys of people, or `me`"
-      - description: What the person is to the work. An issue has only `author` and
-          `assignee`
-        in: query
-        name: role
-        required: false
-        schema:
-          type: string
-          description: What the person is to the work. An issue has only `author`
-            and `assignee`
-          enum:
-          - author
-          - reviewer
-          - team-reviewer
-          - reviewed
-          - assignee
-      - description: "Words in the title, in the name of the project with the number,\
-          \ or in the name of a person of the work"
-        in: query
-        name: q
-        required: false
-        schema:
-          type: string
-          description: "Words in the title, in the name of the project with the number,\
-            \ or in the name of a person of the work"
-      - description: First UTC day of the period
-        in: query
-        name: from
-        required: false
-        schema:
-          type: string
-          description: First UTC day of the period
-      - description: The UTC day after the last day of the period
-        in: query
-        name: to
-        required: false
-        schema:
-          type: string
-          description: The UTC day after the last day of the period
-      - description: "What the period is about; without it, the latest change. For\
-          \ issues, choose opened"
-        in: query
-        name: stage
-        required: false
-        schema:
-          type: string
-          description: "What the period is about; without it, the latest change. For\
-            \ issues, choose opened"
-          enum:
-          - opened
-          - review
-          - merged
-      - description: Only merge requests that have this step
-        in: query
-        name: measure
-        required: false
-        schema:
-          type: string
-          description: Only merge requests that have this step
-          enum:
-          - first-review
-          - merge
-      - description: "`-lastEventAt`, the default: latest change first. `openedAt`:\
-          \ oldest opening first"
-        in: query
-        name: sort
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: cursor
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: size
-        required: false
-        schema:
-          type: integer
-          format: int32
-          default: 50
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CursorPageDTOGitLabMergeRequestRow"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List the merge requests that you can open in GitLab
-      tags:
-      - git-lab-work
-  /workspaces/{workspaceSlug}/work/gitlab/merge-requests/{itemId}:
-    get:
-      operationId: getGitLabMergeRequest
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: itemId
-        required: true
-        schema:
-          type: string
-          maxLength: 19
-          pattern: "^[1-9][0-9]*$"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/GitLabWorkPage"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Read one merge request and its related work
-      tags:
-      - git-lab-work
   /workspaces/{workspaceSlug}/work/gitlab/projects:
     get:
       operationId: listWorkspaceGitLabProjects
@@ -25707,68 +23695,6 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: List the projects that you can open
-      tags:
-      - GitLab
-  /workspaces/{workspaceSlug}/work/gitlab/projects/{id}/members:
-    get:
-      operationId: listGitLabProjectMembers
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: id
-        required: true
-        schema:
-          type: string
-      - in: query
-        name: automated
-        required: false
-        schema:
-          type: boolean
-      - in: query
-        name: cursor
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: size
-        required: false
-        schema:
-          type: integer
-          format: int32
-          default: 50
-      - description: Search by name
-        in: query
-        name: q
-        schema:
-          type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CursorPageDTOGitLabMember"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List the members of a project
       tags:
       - GitLab
   /workspaces/{workspaceSlug}/work/items:
@@ -26214,68 +24140,6 @@ paths:
         \ name"
       tags:
       - outline-document
-  /workspaces/{workspaceSlug}/work/outline/collections/{id}/members:
-    get:
-      description: "It has only people who linked their Outline account to Hephaestus,\
-        \ so it is not all of them and it has no total. Somebody who can open the\
-        \ collection only because everybody can is not in it. Refused with 403 if\
-        \ Hephaestus does not know who can open the collection."
-      operationId: listOutlineCollectionMembers
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: id
-        required: true
-        schema:
-          type: string
-      - in: query
-        name: q
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: cursor
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: size
-        required: false
-        schema:
-          type: integer
-          format: int32
-          default: 50
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CursorPageDTOOutlineCollectionMember"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: "List the people who can open a collection by name or through a group,\
-        \ by name"
-      tags:
-      - Outline
   /workspaces/{workspaceSlug}/work/outline/documents:
     get:
       operationId: listOutlineDocuments
@@ -26473,102 +24337,6 @@ paths:
       summary: Compare two readable revisions of the same Outline document
       tags:
       - outline-document
-  /workspaces/{workspaceSlug}/work/outline/groups:
-    get:
-      operationId: listOutlineGroups
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/OutlineGroup"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List the groups that give access to a collection that you can open
-      tags:
-      - Outline
-  /workspaces/{workspaceSlug}/work/outline/groups/{id}/members:
-    get:
-      description: "It has only people who linked their Outline account to Hephaestus,\
-        \ so it is not all of them and it has no total."
-      operationId: listOutlineGroupMembers
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: id
-        required: true
-        schema:
-          type: string
-      - in: query
-        name: q
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: cursor
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: size
-        required: false
-        schema:
-          type: integer
-          format: int32
-          default: 50
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CursorPageDTOOutlineGroupMember"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: "List the people in a group, by name"
-      tags:
-      - Outline
   /workspaces/{workspaceSlug}/work/outline/insights:
     get:
       operationId: getOutlineInsights
@@ -26656,52 +24424,6 @@ paths:
         \ with the same filter as the list"
       tags:
       - outline-document
-  /workspaces/{workspaceSlug}/work/outline/memberships:
-    get:
-      description: "Takes 1 to 50 keys of people, and me for yourself. Somebody whom\
-        \ you cannot see, or who did not link an account on Outline, has no entry."
-      operationId: listOutlineMemberships
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: query
-        name: person
-        required: true
-        schema:
-          type: array
-          items:
-            type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/OutlineMemberships"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: "List where people are on Outline, one entry for each of their accounts"
-      tags:
-      - Outline
   /workspaces/{workspaceSlug}/work/overview:
     get:
       description: A tool in which you can read nothing is not in the answer.
@@ -26818,52 +24540,6 @@ paths:
       summary: "List the Slack channels in which you can read threads, by name"
       tags:
       - slack-channel
-  /workspaces/{workspaceSlug}/work/slack/channels/{channelId}/members:
-    get:
-      description: "Takes q, a part of a name of the person or of an account of theirs."
-      operationId: listSlackChannelMembers
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: channelId
-        required: true
-        schema:
-          type: string
-      - in: query
-        name: q
-        required: false
-        schema:
-          type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SlackChannelMembers"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: "List the people of the workspace who are in a Slack channel, by name"
-      tags:
-      - slack-channel
   /workspaces/{workspaceSlug}/work/slack/insights:
     get:
       operationId: getSlackInsights
@@ -26943,52 +24619,6 @@ paths:
         \ same filter as the list"
       tags:
       - slack-thread
-  /workspaces/{workspaceSlug}/work/slack/memberships:
-    get:
-      description: "Takes 1 to 50 keys of people, and me for yourself. Somebody whom\
-        \ you cannot see, or who linked no Slack account, has no entry."
-      operationId: listSlackMemberships
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: query
-        name: person
-        required: true
-        schema:
-          type: array
-          items:
-            type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/SlackMemberships"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: "List where people are on Slack, one entry for each of their accounts"
-      tags:
-      - slack-channel
   /workspaces/{workspaceSlug}/work/slack/threads:
     get:
       operationId: listSlackThreads
@@ -27476,35 +25106,6 @@ components:
       - counts
       - recordedAt
       - reviewId
-    ActivityWord:
-      type: object
-      properties:
-        code:
-          type: string
-          description: "Occurs again for a second kind of work, with the same verb\
-            \ and another count"
-        counted:
-          $ref: "#/components/schemas/Words"
-          description: "What a count is called. It names the items, such as pull requests\
-            \ with comments"
-        did:
-          type: string
-          description: What the person who acted did
-        itemKinds:
-          type: array
-          description: Kinds of work that it happens on
-          items:
-            type: string
-        measure:
-          type: string
-          description: "Activities with the same measure are counted together, and\
-            \ each item once"
-      required:
-      - code
-      - counted
-      - did
-      - itemKinds
-      - measure
     AddGoalRequest:
       type: object
       description: At least the words or the outcome. The server chooses the ID.
@@ -28522,19 +26123,6 @@ components:
       enum:
       - WHOLE_PAGE
       - PART_OF_PAGE
-    CardProblem:
-      type: object
-      description: A problem that the copy states. <code>label</code> is the problem's
-        own summary.
-      properties:
-        label:
-          type: string
-        problemId:
-          type: string
-          format: uuid
-      required:
-      - label
-      - problemId
     Case:
       type: object
       properties:
@@ -29143,10 +26731,6 @@ components:
           type: string
         requirement:
           $ref: "#/components/schemas/ConfigurationRequirement"
-        roles:
-          type: array
-          items:
-            $ref: "#/components/schemas/RuntimeRole"
         status:
           $ref: "#/components/schemas/ConfigurationStatus"
         subject:
@@ -29156,7 +26740,6 @@ components:
       - explanation
       - id
       - requirement
-      - roles
       - status
       - subject
     ConfigurationRequirement:
@@ -29165,7 +26748,6 @@ components:
         \ not name."
       examples:
       - REQUIRED
-      - RECOMMENDED
       - OPTIONAL
     ConfigurationStatus:
       type: string
@@ -29175,7 +26757,6 @@ components:
       - SATISFIED
       - ACTION_REQUIRED
       - NOT_CONFIGURED
-      - NOT_APPLICABLE
     ConfirmFigmaFile:
       type: object
       properties:
@@ -30743,34 +28324,6 @@ components:
           $ref: "#/components/schemas/ConversationEntryVote"
       required:
       - vote
-    CopyEditState:
-      type: string
-      enum:
-      - RUNNING
-      - PARTIAL
-    CopyNote:
-      discriminator:
-        mapping:
-          FILE_NOTE: "#/components/schemas/FileNote"
-          LINE_NOTE: "#/components/schemas/LineNote"
-        propertyName: kind
-      oneOf:
-      - $ref: "#/components/schemas/LineNote"
-      - $ref: "#/components/schemas/FileNote"
-    CopyWords:
-      type: object
-      description: |-
-        The exact words of one copy on the work: its summary and the notes anchored in the work. A copy whose notes say
-         everything has no summary.
-      properties:
-        notes:
-          type: array
-          items:
-            $ref: "#/components/schemas/CopyNote"
-        summary:
-          type: string
-      required:
-      - notes
     CorrectAnswer:
       type: object
       description: "Exactly one of option and value when it is answered, and neither\
@@ -31363,32 +28916,6 @@ components:
           description: Pass as cursor to read the next page; absent on the last page
       required:
       - content
-    CursorPageDTOGitHubAccess:
-      type: object
-      description: One page of a list that a client reads forward with a cursor
-      properties:
-        content:
-          type: array
-          items:
-            $ref: "#/components/schemas/GitHubAccess"
-        nextCursor:
-          type: string
-          description: Pass as cursor to read the next page; absent on the last page
-      required:
-      - content
-    CursorPageDTOGitHubIssueRow:
-      type: object
-      description: One page of a list that a client reads forward with a cursor
-      properties:
-        content:
-          type: array
-          items:
-            $ref: "#/components/schemas/GitHubIssueRow"
-        nextCursor:
-          type: string
-          description: Pass as cursor to read the next page; absent on the last page
-      required:
-      - content
     CursorPageDTOGitHubMember:
       type: object
       description: One page of a list that a client reads forward with a cursor
@@ -31397,19 +28924,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/GitHubMember"
-        nextCursor:
-          type: string
-          description: Pass as cursor to read the next page; absent on the last page
-      required:
-      - content
-    CursorPageDTOGitHubPullRequestRow:
-      type: object
-      description: One page of a list that a client reads forward with a cursor
-      properties:
-        content:
-          type: array
-          items:
-            $ref: "#/components/schemas/GitHubPullRequestRow"
         nextCursor:
           type: string
           description: Pass as cursor to read the next page; absent on the last page
@@ -31428,19 +28942,6 @@ components:
           description: Pass as cursor to read the next page; absent on the last page
       required:
       - content
-    CursorPageDTOGitLabIssueRow:
-      type: object
-      description: One page of a list that a client reads forward with a cursor
-      properties:
-        content:
-          type: array
-          items:
-            $ref: "#/components/schemas/GitLabIssueRow"
-        nextCursor:
-          type: string
-          description: Pass as cursor to read the next page; absent on the last page
-      required:
-      - content
     CursorPageDTOGitLabMember:
       type: object
       description: One page of a list that a client reads forward with a cursor
@@ -31449,19 +28950,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/GitLabMember"
-        nextCursor:
-          type: string
-          description: Pass as cursor to read the next page; absent on the last page
-      required:
-      - content
-    CursorPageDTOGitLabMergeRequestRow:
-      type: object
-      description: One page of a list that a client reads forward with a cursor
-      properties:
-        content:
-          type: array
-          items:
-            $ref: "#/components/schemas/GitLabMergeRequestRow"
         nextCursor:
           type: string
           description: Pass as cursor to read the next page; absent on the last page
@@ -31532,19 +29020,6 @@ components:
           description: Pass as cursor to read the next page; absent on the last page
       required:
       - content
-    CursorPageDTOOutlineCollectionMember:
-      type: object
-      description: One page of a list that a client reads forward with a cursor
-      properties:
-        content:
-          type: array
-          items:
-            $ref: "#/components/schemas/OutlineCollectionMember"
-        nextCursor:
-          type: string
-          description: Pass as cursor to read the next page; absent on the last page
-      required:
-      - content
     CursorPageDTOOutlineDocumentRow:
       type: object
       description: One page of a list that a client reads forward with a cursor
@@ -31553,19 +29028,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/OutlineDocumentRow"
-        nextCursor:
-          type: string
-          description: Pass as cursor to read the next page; absent on the last page
-      required:
-      - content
-    CursorPageDTOOutlineGroupMember:
-      type: object
-      description: One page of a list that a client reads forward with a cursor
-      properties:
-        content:
-          type: array
-          items:
-            $ref: "#/components/schemas/OutlineGroupMember"
         nextCursor:
           type: string
           description: Pass as cursor to read the next page; absent on the last page
@@ -31592,19 +29054,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/QuestionCheck"
-        nextCursor:
-          type: string
-          description: Pass as cursor to read the next page; absent on the last page
-      required:
-      - content
-    CursorPageDTORestoreSend:
-      type: object
-      description: One page of a list that a client reads forward with a cursor
-      properties:
-        content:
-          type: array
-          items:
-            $ref: "#/components/schemas/RestoreSend"
         nextCursor:
           type: string
           description: Pass as cursor to read the next page; absent on the last page
@@ -31707,23 +29156,6 @@ components:
       - IN_HOUSE
       - CLOUD
       - UNDECLARED
-    DeadlinePassedCard:
-      type: object
-      description: A composed copy whose first write did not start by its deadline;
-        its words are kept.
-      properties:
-        copyState:
-          type: string
-          enum:
-          - DEADLINE_PASSED
-        item:
-          $ref: "#/components/schemas/ItemRef"
-        words:
-          $ref: "#/components/schemas/CopyWords"
-      required:
-      - copyState
-      - item
-      - words
     DeliveredFeedbackPractice:
       type: object
       properties:
@@ -32770,45 +30202,6 @@ components:
           $ref: "#/components/schemas/ReviewFeedbackOutcome"
       required:
       - work
-    FeedbackCard:
-      discriminator:
-        mapping:
-          DEADLINE_PASSED: "#/components/schemas/DeadlinePassedCard"
-          NONE: "#/components/schemas/NoCopyCard"
-          POSTED: "#/components/schemas/PostedCard"
-          POSTING: "#/components/schemas/WriteStartedCard"
-          READBACK_FAILED: "#/components/schemas/WriteStartedCard"
-          REMOVAL_ASKED: "#/components/schemas/RemovalCard"
-          REMOVED: "#/components/schemas/RemovalCard"
-          STAGED: "#/components/schemas/StagedCard"
-          UPDATED_LATER: "#/components/schemas/UpdatedLaterCard"
-          WITHDRAWN: "#/components/schemas/WithdrawnCard"
-          WITHHELD: "#/components/schemas/WithheldCard"
-        propertyName: copyState
-      oneOf:
-      - $ref: "#/components/schemas/NoCopyCard"
-      - $ref: "#/components/schemas/StagedCard"
-      - $ref: "#/components/schemas/WriteStartedCard"
-      - $ref: "#/components/schemas/PostedCard"
-      - $ref: "#/components/schemas/WithdrawnCard"
-      - $ref: "#/components/schemas/DeadlinePassedCard"
-      - $ref: "#/components/schemas/WithheldCard"
-      - $ref: "#/components/schemas/UpdatedLaterCard"
-      - $ref: "#/components/schemas/RemovalCard"
-    FeedbackCardCopyState:
-      type: string
-      enum:
-      - NONE
-      - STAGED
-      - POSTING
-      - READBACK_FAILED
-      - POSTED
-      - WITHDRAWN
-      - DEADLINE_PASSED
-      - WITHHELD
-      - UPDATED_LATER
-      - REMOVAL_ASKED
-      - REMOVED
     FeedbackClosedBy:
       type: string
       enum:
@@ -32816,116 +30209,6 @@ components:
       - DEVELOPER
       - PRACTICE_CHANGED
       - DISAGREED
-    FeedbackCopy:
-      type: object
-      properties:
-        body:
-          type:
-          - string
-          - "null"
-        endLine:
-          type:
-          - "null"
-          - integer
-          format: int32
-        externalRef:
-          type:
-          - string
-          - "null"
-        externalUrl:
-          type:
-          - string
-          - "null"
-        id:
-          type: string
-          format: uuid
-        kind:
-          $ref: "#/components/schemas/FeedbackCopyKind"
-        lastError:
-          type:
-          - string
-          - "null"
-        path:
-          type:
-          - string
-          - "null"
-        position:
-          type: integer
-          format: int32
-        postedAt:
-          type:
-          - string
-          - "null"
-          format: date-time
-        readback:
-          anyOf:
-          - $ref: "#/components/schemas/FeedbackCopyReadback"
-          - type: "null"
-        side:
-          anyOf:
-          - $ref: "#/components/schemas/CitationSide"
-          - type: "null"
-        startLine:
-          type:
-          - "null"
-          - integer
-          format: int32
-        state:
-          $ref: "#/components/schemas/FeedbackCopyState"
-        stopReason:
-          anyOf:
-          - $ref: "#/components/schemas/FeedbackStopReason"
-          - type: "null"
-        writeStartedAt:
-          type:
-          - string
-          - "null"
-          format: date-time
-      required:
-      - body
-      - endLine
-      - externalRef
-      - externalUrl
-      - id
-      - kind
-      - lastError
-      - path
-      - position
-      - postedAt
-      - readback
-      - side
-      - startLine
-      - state
-      - stopReason
-      - writeStartedAt
-    FeedbackCopyCounts:
-      type: object
-      properties:
-        failed:
-          type: integer
-          format: int32
-        planned:
-          type: integer
-          format: int32
-        posted:
-          type: integer
-          format: int32
-        retracted:
-          type: integer
-          format: int32
-        withheld:
-          type: integer
-          format: int32
-        writeStarted:
-          type: integer
-          format: int32
-      required:
-      - failed
-      - planned
-      - posted
-      - retracted
-      - withheld
-      - writeStarted
     FeedbackCopyKind:
       type: string
       description: "Extensible enum: a client accepts a value that the examples do\
@@ -32935,92 +30218,6 @@ components:
       - LINE_NOTE
       - FILE_NOTE
       - CHAT_TURN
-    FeedbackCopyReadback:
-      type: string
-      enum:
-      - ABSENT
-      - TRANSIENT
-      - UNKNOWN
-    FeedbackCopyState:
-      type: string
-      enum:
-      - PLANNED
-      - WRITE_STARTED
-      - POSTED
-      - FAILED
-      - WITHHELD
-      - RETRACTED
-    FeedbackCopySummary:
-      type: object
-      description: What a practice-page card says about its copy on the work before
-        the person opens the copy.
-      properties:
-        deadline:
-          type:
-          - string
-          - "null"
-          format: date-time
-        removable:
-          type: boolean
-        state:
-          $ref: "#/components/schemas/FeedbackCardCopyState"
-      required:
-      - deadline
-      - removable
-      - state
-    FeedbackDecision:
-      type: object
-      properties:
-        action:
-          $ref: "#/components/schemas/FeedbackDecisionAction"
-        actor:
-          anyOf:
-          - $ref: "#/components/schemas/AccountRef"
-          - type: "null"
-        contentDigest:
-          type:
-          - string
-          - "null"
-        decidedAt:
-          type: string
-          format: date-time
-        feedbackId:
-          type: string
-          format: uuid
-        id:
-          type: string
-          format: uuid
-        note:
-          type:
-          - string
-          - "null"
-        reasonCode:
-          anyOf:
-          - $ref: "#/components/schemas/FeedbackDecisionReason"
-          - type: "null"
-      required:
-      - action
-      - actor
-      - contentDigest
-      - decidedAt
-      - feedbackId
-      - id
-      - note
-      - reasonCode
-    FeedbackDecisionAction:
-      type: string
-      enum:
-      - WITHDRAW
-      - RESTORE
-    FeedbackDecisionReason:
-      type: string
-      enum:
-      - INCORRECT
-      - MISSING_CONTEXT
-      - UNHELPFUL
-      - DUPLICATE
-      - INAPPROPRIATE_LOCATION
-      - OTHER
     FeedbackDeliveries:
       type: object
       description: "What Hephaestus plans to say on a piece of work, and what it said\
@@ -33112,17 +30309,14 @@ components:
         count:
           type: integer
           format: int32
-        destination:
-          $ref: "#/components/schemas/FeedbackDestination"
         tool:
           type:
           - string
           - "null"
           description: "The tool of the work, for example GITHUB. Null for work that\
-            \ no tool holds, and for feedback that is not on the work"
+            \ no tool holds"
       required:
       - count
-      - destination
       - tool
     FeedbackFinding:
       type: object
@@ -33279,44 +30473,6 @@ components:
         usefulness:
           $ref: "#/components/schemas/FeedbackUsefulness"
           description: How useful the feedback was
-    FeedbackSend:
-      type: object
-      properties:
-        action:
-          $ref: "#/components/schemas/FeedbackSendAction"
-        attemptCount:
-          type: integer
-          format: int32
-        awaitingWriteProof:
-          type: boolean
-        createdAt:
-          type: string
-          format: date-time
-        feedbackId:
-          type: string
-          format: uuid
-        lastError:
-          type:
-          - string
-          - "null"
-        nextAttemptAt:
-          type: string
-          format: date-time
-        state:
-          $ref: "#/components/schemas/FeedbackSendState"
-        updatedAt:
-          type: string
-          format: date-time
-      required:
-      - action
-      - attemptCount
-      - awaitingWriteProof
-      - createdAt
-      - feedbackId
-      - lastError
-      - nextAttemptAt
-      - state
-      - updatedAt
     FeedbackSendAction:
       type: string
       description: "Extensible enum: a client accepts a value that the examples do\
@@ -33326,79 +30482,6 @@ components:
       - EDIT
       - READBACK
       - RETRACT
-    FeedbackSendState:
-      type: string
-      enum:
-      - PENDING
-      - SENDING
-      - UNCERTAIN
-      - DONE
-    FeedbackState:
-      type: string
-      enum:
-      - AWAITING_APPROVAL
-      - READY
-      - DELIVERED
-      - UNCONFIRMED
-      - WITHHELD
-      - REJECTED
-      - REPLACED
-      - FAILED
-    FeedbackStopReason:
-      type: string
-      enum:
-      - VOLUME_CAPPED
-      - COMPOSER_WITHHELD
-      - NOTHING_NEW
-      - REPEATS_DELIVERED_NOTE
-      - REACTED_DISAGREE
-      - REACTED_NOT_APPLICABLE
-      - DELIVERY_UNCONFIRMED
-      - ITEM_GONE
-      - ITEM_NOT_VISIBLE
-      - CONSENT_WITHHELD
-      - ITEM_CLOSED
-      - ITEM_MERGED
-      - ITEM_STATE_INELIGIBLE
-      - ISSUE_SNAPSHOT_CHANGED
-      - PUBLIC_SUBJECT_INELIGIBLE
-      - NO_AI
-      - DELIVERY_OFF
-      - PERSON_SUPPRESSED
-      - RECIPIENT_UNAVAILABLE
-      - EMPTY_AFTER_SANITIZE
-      - INSTANCE_SILENCED
-      - FEEDBACK_OFF
-      - FEEDBACK_ON_REQUEST
-      - WORKSPACE_DISABLED
-      - WORKSPACE_DELIVERY_PAUSED
-      - STALE_ROLLOUT_REVISION
-      - OUTSIDE_CURRENT_SCOPE
-      - APPROVAL_STALE
-      - PRACTICE_REQUIRES_APPROVAL
-      - APPROVAL_RETIRED
-      - WORK_COPY_OFF
-      - BACKFILL_QUIET
-      - CHECK_MARKED_INCORRECT
-      - REVIEWED_VERSION_CHANGED
-      - WORK_CHANGED
-      - PRACTICE_CHANGED
-      - WORK_AND_PRACTICE_CHANGED
-      - SOURCE_BRANCH_MISSING
-      - REVIEW_CANCELLED
-      - EVIDENCE_NOT_PERMITTED
-      - NO_EVIDENCE
-      - UNCORROBORATED
-      - PUBLIC_HISTORY_CHANGED
-      - PUBLIC_DELIVERY_UNRESOLVED
-      - STEP_LIMIT
-      - NOT_COMPOSED
-      - NOT_SENT_AGAIN
-      - DEADLINE_PASSED
-      - RESTORE_HELD
-      - LINEAGE_CLOSED
-      - WRITTEN_BY_ANOTHER_ACCOUNT
-      - PRACTICE_STOPPED
     FeedbackUsefulness:
       type: string
       enum:
@@ -33908,21 +30991,6 @@ components:
           format: date-time
       required:
       - id
-    FileNote:
-      type: object
-      properties:
-        body:
-          type: string
-        kind:
-          type: string
-          enum:
-          - FILE_NOTE
-        path:
-          type: string
-      required:
-      - body
-      - kind
-      - path
     FindingChange:
       type: object
       properties:
@@ -34116,18 +31184,6 @@ components:
       - rateDate
       - ratePerUsd
       - source
-    GitHubAccess:
-      type: object
-      properties:
-        permissions:
-          type: array
-          items:
-            $ref: "#/components/schemas/GitHubPermission"
-        person:
-          $ref: "#/components/schemas/Person"
-      required:
-      - permissions
-      - person
     GitHubAccountRole:
       type: object
       properties:
@@ -34195,24 +31251,6 @@ components:
       - discussions
       - labels
       - work
-    GitHubInsights:
-      type: object
-      properties:
-        durations:
-          type: array
-          items:
-            $ref: "#/components/schemas/WorkDurations"
-        issues:
-          $ref: "#/components/schemas/WorkCount"
-        pullRequests:
-          $ref: "#/components/schemas/WorkCount"
-        repositories:
-          type: array
-          items:
-            $ref: "#/components/schemas/GitHubPlace"
-      required:
-      - durations
-      - repositories
     GitHubInstallationClaim:
       type: object
       description: The workspace that now uses this installation
@@ -34239,29 +31277,6 @@ components:
       required:
       - code
       - workspaceSlug
-    GitHubIssueRow:
-      type: object
-      properties:
-        labels:
-          type: array
-          items:
-            $ref: "#/components/schemas/GitHubWorkLabel"
-        milestone:
-          type: string
-          description: The title of its milestone
-        number:
-          type: integer
-          format: int32
-        repositoryId:
-          type: string
-          description: As the list of repositories gives it
-        work:
-          $ref: "#/components/schemas/WorkItemRow"
-      required:
-      - labels
-      - number
-      - repositoryId
-      - work
     GitHubMember:
       type: object
       properties:
@@ -34355,67 +31370,6 @@ components:
       - membersVisible
       - name
       - server
-    GitHubPermission:
-      type: object
-      properties:
-        accountKey:
-          type: string
-        permission:
-          $ref: "#/components/schemas/ToolRole"
-        throughTeamId:
-          type: string
-          description: "A team that gives this account access, if known and visible"
-      required:
-      - accountKey
-    GitHubPlace:
-      type: object
-      properties:
-        issues:
-          $ref: "#/components/schemas/WorkPlaceCounts"
-        pullRequests:
-          $ref: "#/components/schemas/WorkPlaceCounts"
-        repositoryId:
-          type: string
-      required:
-      - repositoryId
-    GitHubPullRequestRow:
-      type: object
-      properties:
-        checks:
-          $ref: "#/components/schemas/CheckState"
-          description: "The checks of the latest commit; absent if they are not known,\
-            \ or if you may not read the files"
-        draft:
-          type: boolean
-        labels:
-          type: array
-          items:
-            $ref: "#/components/schemas/GitHubWorkLabel"
-        milestone:
-          type: string
-          description: The title of its milestone
-        number:
-          type: integer
-          format: int32
-        repositoryId:
-          type: string
-          description: As the list of repositories gives it
-        reviewDecision:
-          $ref: "#/components/schemas/ReviewDecision"
-          description: What the reviews decide so far; absent if GitHub gives no decision
-        sourceBranch:
-          type: string
-          description: Absent if you may not read the files
-        targetBranch:
-          type: string
-          description: Absent if you may not read the files
-        work:
-          $ref: "#/components/schemas/WorkItemRow"
-      required:
-      - labels
-      - number
-      - repositoryId
-      - work
     GitHubRepository:
       type: object
       properties:
@@ -34493,39 +31447,6 @@ components:
       - membersVisible
       - name
       - server
-    GitHubWorkLabel:
-      type: object
-      properties:
-        color:
-          type: string
-          description: "As GitHub gives it, with or without a leading #"
-        name:
-          type: string
-      required:
-      - color
-      - name
-    GitHubWorkPage:
-      type: object
-      description: "One piece of work at the address of GitHub: what every tool says\
-        \ of its work, and the content of GitHub."
-      properties:
-        detail:
-          $ref: "#/components/schemas/GitHubDetail"
-        earlier:
-          type: boolean
-          description: True if older events than the listed ones are stored; absent
-            otherwise
-        history:
-          type: array
-          description: "What happened to it, the latest first"
-          items:
-            $ref: "#/components/schemas/SourceOccurrence"
-        work:
-          $ref: "#/components/schemas/WorkItemPage"
-      required:
-      - detail
-      - history
-      - work
     GitLabAccountRole:
       type: object
       properties:
@@ -34639,47 +31560,6 @@ components:
       - fullPath
       - id
       - name
-    GitLabInsights:
-      type: object
-      properties:
-        durations:
-          type: array
-          items:
-            $ref: "#/components/schemas/WorkDurations"
-        issues:
-          $ref: "#/components/schemas/WorkCount"
-        mergeRequests:
-          $ref: "#/components/schemas/WorkCount"
-        projects:
-          type: array
-          items:
-            $ref: "#/components/schemas/GitLabPlace"
-      required:
-      - durations
-      - projects
-    GitLabIssueRow:
-      type: object
-      properties:
-        iid:
-          type: integer
-          format: int32
-        labels:
-          type: array
-          items:
-            $ref: "#/components/schemas/GitLabWorkLabel"
-        milestone:
-          type: string
-          description: The title of its milestone
-        projectId:
-          type: string
-          description: As the list of projects gives it
-        work:
-          $ref: "#/components/schemas/WorkItemRow"
-      required:
-      - iid
-      - labels
-      - projectId
-      - work
     GitLabMember:
       type: object
       properties:
@@ -34749,60 +31629,6 @@ components:
         mergedAt:
           type: string
           format: date-time
-    GitLabMergeRequestRow:
-      type: object
-      properties:
-        approved:
-          type: boolean
-          description: Whether it has the required approvals; absent if GitLab did
-            not say it
-        draft:
-          type: boolean
-        iid:
-          type: integer
-          format: int32
-        labels:
-          type: array
-          items:
-            $ref: "#/components/schemas/GitLabWorkLabel"
-        mergeStatus:
-          type: string
-          description: "Whether it can be merged, in GitLab's own word, such as `not_approved`;\
-            \ absent if GitLab did not say it"
-        milestone:
-          type: string
-          description: The title of its milestone
-        pipeline:
-          $ref: "#/components/schemas/CheckState"
-          description: "The pipeline of the latest commit; absent if it is not known,\
-            \ or if you may not read the files"
-        projectId:
-          type: string
-          description: As the list of projects gives it
-        sourceBranch:
-          type: string
-          description: Absent if you may not read the files
-        targetBranch:
-          type: string
-          description: Absent if you may not read the files
-        work:
-          $ref: "#/components/schemas/WorkItemRow"
-      required:
-      - iid
-      - labels
-      - projectId
-      - work
-    GitLabPlace:
-      type: object
-      properties:
-        issues:
-          $ref: "#/components/schemas/WorkPlaceCounts"
-        mergeRequests:
-          $ref: "#/components/schemas/WorkPlaceCounts"
-        projectId:
-          type: string
-      required:
-      - projectId
     GitLabProject:
       type: object
       description: GitLab project of a group that the provided access token can read
@@ -34877,39 +31703,6 @@ components:
       required:
       - userId
       - username
-    GitLabWorkLabel:
-      type: object
-      properties:
-        color:
-          type: string
-          description: "As GitLab gives it, with or without a leading #"
-        name:
-          type: string
-      required:
-      - color
-      - name
-    GitLabWorkPage:
-      type: object
-      description: "One piece of work at the address of GitLab: what every tool says\
-        \ of its work, and the content of GitLab."
-      properties:
-        detail:
-          $ref: "#/components/schemas/GitLabDetail"
-        earlier:
-          type: boolean
-          description: True if older events than the listed ones are stored; absent
-            otherwise
-        history:
-          type: array
-          description: "What happened to it, the latest first"
-          items:
-            $ref: "#/components/schemas/SourceOccurrence"
-        work:
-          $ref: "#/components/schemas/WorkItemPage"
-      required:
-      - detail
-      - history
-      - work
     Goal:
       type: object
       description: "What you want to reach: a goal in your own words, an outcome of\
@@ -35222,91 +32015,6 @@ components:
       - reference
       - reviewId
       - statusText
-    HostCaptureDraft:
-      type: object
-      description: Work that an editor host captured for a review. The path names
-        the workspace.
-      properties:
-        document:
-          type: string
-          format: byte
-        extent:
-          $ref: "#/components/schemas/CapturedExtent"
-          description: "How much of the page the document holds: WHOLE_PAGE for everything\
-            \ on the page that the board is on, PART_OF_PAGE for less, such as a selection.\
-            \ WHOLE_PAGE says nothing about the other pages of the file. The review\
-            \ states it, because the document cannot tell."
-        kind:
-          type: string
-          description: "The kind of work: figma.board for a board of the Figma plugin"
-        normalizer:
-          type: string
-        sourceKey:
-          type: string
-          format: uuid
-          description: "A random key that the editor makes for the captured node and\
-            \ keeps on it. A capture with the same key is the next version of the\
-            \ same board, whoever sends it. A member of the workspace who presents\
-            \ the key reads the reviews of that board. It names no person and no content."
-        title:
-          type: string
-          maxLength: 400
-          minLength: 0
-      required:
-      - document
-      - extent
-      - kind
-      - normalizer
-      - sourceKey
-    HostCaptureElement:
-      type: object
-      properties:
-        id:
-          type: string
-        kind:
-          type: string
-        label:
-          type: string
-        parentId:
-          type: string
-        text:
-          type: array
-          items:
-            type: string
-      required:
-      - id
-      - kind
-      - label
-      - text
-    HostCaptureLimitation:
-      type: object
-      properties:
-        code:
-          type: string
-        count:
-          type: integer
-          format: int32
-      required:
-      - code
-      - count
-    HostCapturePreview:
-      type: object
-      description: "What a submission of the draft would store, read by the same indexer;\
-        \ a preview stores nothing."
-      properties:
-        elements:
-          type: array
-          items:
-            $ref: "#/components/schemas/HostCaptureElement"
-        limitations:
-          type: array
-          items:
-            $ref: "#/components/schemas/HostCaptureLimitation"
-        title:
-          type: string
-      required:
-      - elements
-      - limitations
     HostCaptureRequest:
       type: object
       description: |-
@@ -37152,33 +33860,6 @@ components:
       - source
       - summary
       - webAddress
-    LineNote:
-      type: object
-      description: <code>side</code> names the side of a diff; a note on the file
-        as it stands has none.
-      properties:
-        body:
-          type: string
-        endLine:
-          type: integer
-          format: int32
-        kind:
-          type: string
-          enum:
-          - LINE_NOTE
-        path:
-          type: string
-        side:
-          $ref: "#/components/schemas/CitationSide"
-        startLine:
-          type: integer
-          format: int32
-      required:
-      - body
-      - endLine
-      - kind
-      - path
-      - startLine
     LinkedLearningEntry:
       type: object
       description: "An entry at the other end of a link, with what a reader needs\
@@ -37967,11 +34648,6 @@ components:
       - OWN
       - CATALOG
       - CHANGED_HERE
-    MarkedCommentState:
-      type: string
-      enum:
-      - ON_WORK
-      - TAKEN_BACK
     McpClientGrant:
       type: object
       description: "One active MCP client grant of a workspace, as its admins see\
@@ -38391,19 +35067,6 @@ components:
       - state
       - statement
       - versionId
-    NoCopyCard:
-      type: object
-      description: The review put no copy on the work.
-      properties:
-        copyState:
-          type: string
-          enum:
-          - NONE
-        item:
-          $ref: "#/components/schemas/ItemRef"
-      required:
-      - copyState
-      - item
     NotChecked:
       type: object
       description: "How many subjects have no answer, by reason. A reason that would\
@@ -39044,57 +35707,12 @@ components:
       - name
       - state
       - version
-    OutlineAccessSource:
-      type: object
-      description: One way in which an account can open a collection. It explains
-        access and gives none
-      properties:
-        accountKey:
-          type: string
-        groupId:
-          type: string
-          description: The group that gives the permission. Absent for a permission
-            of the person's own
-        permission:
-          $ref: "#/components/schemas/ToolRole"
-          description: Absent if it is not known
-      required:
-      - accountKey
-    OutlineCollectionAccess:
-      type: object
-      properties:
-        groupId:
-          type: string
-          description: The group that gives the permission. Absent for a permission
-            of the person's own
-        id:
-          type: string
-          description: The collection
-        permission:
-          $ref: "#/components/schemas/ToolRole"
-          description: Absent if it is not known
-      required:
-      - id
     OutlineCollectionAction:
       type: string
       enum:
       - pause
       - resume
       - end
-    OutlineCollectionMember:
-      type: object
-      properties:
-        accessSources:
-          type: array
-          description: One for each way in which an account of the person can open
-            the collection
-          items:
-            $ref: "#/components/schemas/OutlineAccessSource"
-        person:
-          $ref: "#/components/schemas/Person"
-      required:
-      - accessSources
-      - person
     OutlineCollectionReading:
       type: string
       enum:
@@ -39289,33 +35907,6 @@ components:
       - reference
       - revisions
       - unresolvedComments
-    OutlineGroup:
-      type: object
-      properties:
-        id:
-          type: string
-        name:
-          type: string
-        server:
-          type: string
-          description: The host of the Outline server
-      required:
-      - id
-      - name
-      - server
-    OutlineGroupMember:
-      type: object
-      properties:
-        accountKeys:
-          type: array
-          description: The accounts of the person that are in the group
-          items:
-            type: string
-        person:
-          $ref: "#/components/schemas/Person"
-      required:
-      - accountKeys
-      - person
     OutlineInsights:
       type: object
       description: What happened to the documents that you may open and that match
@@ -39355,29 +35946,6 @@ components:
       - documents
       - quiet
       - quietSince
-    OutlineMemberships:
-      type: object
-      description: "Where one account of a person is on Outline, as far as you can\
-        \ see"
-      properties:
-        accountKey:
-          type: string
-        collections:
-          type: array
-          items:
-            $ref: "#/components/schemas/OutlineCollectionAccess"
-        groupIds:
-          type: array
-          description: The groups that the account is in
-          items:
-            type: string
-        personKey:
-          type: string
-      required:
-      - accountKey
-      - collections
-      - groupIds
-      - personKey
     OutlineRevision:
       type: object
       properties:
@@ -39428,13 +35996,10 @@ components:
           format: uuid
         response:
           $ref: "#/components/schemas/FeedbackResponse"
-        state:
-          $ref: "#/components/schemas/FeedbackState"
       required:
       - copies
       - destination
       - id
-      - state
     OwnItemEvent:
       type: object
       properties:
@@ -40150,50 +36715,19 @@ components:
           minItems: 1
       required:
       - nativeIds
-    PostedCard:
-      type: object
-      description: The copy is on the work.
-      properties:
-        copies:
-          type: array
-          items:
-            $ref: "#/components/schemas/OwnFeedbackCopyRef"
-        copyState:
-          type: string
-          enum:
-          - POSTED
-        edit:
-          $ref: "#/components/schemas/CopyEditState"
-          description: Present only while an edit of the copy is not on each of its
-            comments.
-        item:
-          $ref: "#/components/schemas/ItemRef"
-        postedAt:
-          type: string
-          format: date-time
-        problems:
-          type: array
-          items:
-            $ref: "#/components/schemas/CardProblem"
-      required:
-      - copies
-      - copyState
-      - item
-      - postedAt
-      - problems
     PracticePageCard:
       description: |-
         One card on the person's Profile. <code>kind</code> says what the card can show: the words of the feedback, or only
-         the work and the copy on it, when the page cannot show the words but the copy is still live.
+         the comment on the work, when the page cannot show the words but the comment still stands.
       discriminator:
         mapping:
-          COPY_ONLY: "#/components/schemas/PracticePageCopyOnly"
+          COMMENT_ONLY: "#/components/schemas/PracticePageCommentOnly"
           FEEDBACK: "#/components/schemas/PracticePageFeedback"
           REPLACED: "#/components/schemas/PracticePageFeedback"
         propertyName: kind
       oneOf:
       - $ref: "#/components/schemas/PracticePageFeedback"
-      - $ref: "#/components/schemas/PracticePageCopyOnly"
+      - $ref: "#/components/schemas/PracticePageCommentOnly"
     PracticePageCleanWork:
       type: object
       properties:
@@ -40213,41 +36747,61 @@ components:
       - item
       - recordedAt
       - reviewId
-    PracticePageCopyOnly:
+    PracticePageComment:
+      type: object
+      description: "The comment on the work about the same feedback, as its tool shows\
+        \ it now."
+      properties:
+        item:
+          $ref: "#/components/schemas/ItemRef"
+        postedAt:
+          type: string
+          format: date-time
+        removable:
+          type: boolean
+          description: Whether a disagreement with this card can also remove the comment
+        url:
+          type:
+          - string
+          - "null"
+          description: Opens the comment in its tool. Null when the tool gives no
+            address for it
+      required:
+      - item
+      - postedAt
+      - removable
+      - url
+    PracticePageCommentOnly:
       type: object
       description: |-
-        A card whose words the page cannot show, while its copy is on the work or a send of it runs:
-         only the work and the copy. The feedback was replaced before anyone answered it, never passed delivery, its practice
-         no longer sends feedback to the page, or its evidence is gone. The person never read its words here, so the card is
-         never new and records no answer of its own: a disagreement answers the feedback on the work.
+        A card whose words the page cannot show, while its comment stands on the work. A newer card replaced it, or something
+         that its words rest on no longer counts or cannot be opened. It is never new and records no answer of its own: a
+         disagreement answers the feedback on the work.
       properties:
-        copy:
-          $ref: "#/components/schemas/FeedbackCopySummary"
+        comment:
+          $ref: "#/components/schemas/PracticePageComment"
         disagreeWith:
           type:
           - string
           - "null"
           format: uuid
           description: "The feedback on the work that a disagreement with this card\
-            \ answers, to remove its comments. Null when Hephaestus can remove none\
-            \ of them now, and while it still tries to remove them"
+            \ answers, to remove the comment. Null when Hephaestus cannot remove it\
+            \ now"
         id:
           type: string
           format: uuid
-        item:
-          $ref: "#/components/schemas/ItemRef"
         kind:
           type: string
           enum:
-          - COPY_ONLY
+          - COMMENT_ONLY
         preparedAt:
           type: string
           format: date-time
       required:
-      - copy
+      - comment
       - disagreeWith
       - id
-      - item
       - kind
       - preparedAt
     PracticePageEvidence:
@@ -40300,9 +36854,9 @@ components:
           anyOf:
           - $ref: "#/components/schemas/FeedbackClosedBy"
           - type: "null"
-        copy:
+        comment:
           anyOf:
-          - $ref: "#/components/schemas/FeedbackCopySummary"
+          - $ref: "#/components/schemas/PracticePageComment"
           - type: "null"
         evidence:
           type: array
@@ -40352,15 +36906,13 @@ components:
           anyOf:
           - $ref: "#/components/schemas/FeedbackResponse"
           - type: "null"
-        withdrawn:
-          type: boolean
       required:
       - body
       - cleanNeeded
       - cleanWork
       - closedAt
       - closedBy
-      - copy
+      - comment
       - evidence
       - groupName
       - groupSlug
@@ -40373,7 +36925,6 @@ components:
       - preparedAt
       - readAt
       - response
-      - withdrawn
     PracticeReviewScopePreview:
       type: object
       properties:
@@ -40672,10 +37223,6 @@ components:
           type: string
           format: date-time
           description: When that version was published for the first time
-        publishedBy:
-          $ref: "#/components/schemas/ProgramPerson"
-          description: The admin who published the program last. Absent after that
-            person is erased
         publishedVersion:
           type: integer
           format: int32
@@ -41169,8 +37716,8 @@ components:
       - state
     PublicUsage:
       type: object
-      description: The totals of this instance today. <code>figures</code> is absent
-        while fewer than 5 developers had work reviewed.
+      description: The totals of the whole installation today. <code>figures</code>
+        is absent while fewer than 5 developers had work reviewed.
       properties:
         figures:
           $ref: "#/components/schemas/PublicUsageFigures"
@@ -41181,7 +37728,7 @@ components:
         reviewedPeople:
           type: integer
           format: int64
-          description: "people with at least one result, each counted once"
+          description: "people with at least one result, each counted once in an organization"
         reviewedWork:
           type: integer
           format: int64
@@ -41196,15 +37743,15 @@ components:
       - workspaces
     PublicUsagePolicy:
       type: object
-      description: The organization admin's view of the public usage page.
+      description: The instance admin's view of the public usage page.
       properties:
         allowed:
           type: boolean
           description: Whether the page is on.
         chosen:
           type: boolean
-          description: Whether an organization admin chose this. False = the setting
-            of the installation applies.
+          description: Whether an instance admin chose this. False = the configuration
+            of the server decides.
       required:
       - allowed
       - chosen
@@ -41432,20 +37979,6 @@ components:
           format: int64
         source:
           type: string
-    ReasonCount:
-      type: object
-      properties:
-        count:
-          type: integer
-          format: int32
-        description:
-          type: string
-        reason:
-          type: string
-      required:
-      - count
-      - description
-      - reason
     ReasoningEffort:
       type: string
       enum:
@@ -41744,21 +38277,6 @@ components:
       required:
       - running
       - status
-    RemovalCard:
-      type: object
-      description: The person asked to remove the comment with a Disagree. It never
-        comes back.
-      properties:
-        copyState:
-          type: string
-          enum:
-          - REMOVAL_ASKED
-          - REMOVED
-        item:
-          $ref: "#/components/schemas/ItemRef"
-      required:
-      - copyState
-      - item
     ReplaceConnectionTokenRequest:
       type: object
       description: A new token for a connection that you connected with a token
@@ -41906,6 +38424,7 @@ components:
       properties:
         counts:
           type: array
+          description: The sends of the whole installation by outcome
           items:
             $ref: "#/components/schemas/RestoreOutcomeCount"
         expiredEmails:
@@ -41926,8 +38445,11 @@ components:
           type: string
           description: "When the barrier lifted, to the microsecond. Send it back\
             \ as read."
-        sends:
-          $ref: "#/components/schemas/CursorPageDTORestoreSend"
+        organizations:
+          type: array
+          description: "The same sends for each organization, also a suspended one"
+          items:
+            $ref: "#/components/schemas/RestoreHeldSends"
         someNotListed:
           type: boolean
           description: Some sends that the barrier counted at its lift are no longer
@@ -41941,7 +38463,7 @@ components:
       required:
       - counts
       - expiredEmails
-      - sends
+      - organizations
       - someNotListed
       - state
       - waitingSecurityEmails
@@ -41965,6 +38487,32 @@ components:
       required:
       - stillPending
       - stopped
+    RestoreHeldSends:
+      type: object
+      description: The sends of one organization that do the same and whose checks
+        found the same.
+      properties:
+        kind:
+          type: string
+          description: "The name of the kind of send, as its integration declares\
+            \ it. A release can add a name: show an unknown one as it is."
+        operation:
+          $ref: "#/components/schemas/FeedbackSendAction"
+          description: What a send of the kind WORK_COMMENT does. The other kinds
+            have none.
+        organization:
+          type: string
+          description: The address of the organization
+        outcome:
+          $ref: "#/components/schemas/RestoreOutcome"
+        sends:
+          type: integer
+          format: int64
+      required:
+      - kind
+      - organization
+      - outcome
+      - sends
     RestoreHoldRaised:
       type: object
       properties:
@@ -42018,38 +38566,6 @@ components:
       required:
       - outcome
       - sends
-    RestoreSend:
-      type: object
-      description: "One send that the barrier marked. A personal workspace shows no\
-        \ slug: its slug can name its person."
-      properties:
-        createdAt:
-          type: string
-          format: date-time
-        id:
-          type: string
-          format: uuid
-        kind:
-          type: string
-          description: "The name of the kind of send, as its integration declares\
-            \ it. A release can add a name: show an unknown one as it is."
-        operation:
-          $ref: "#/components/schemas/FeedbackSendAction"
-          description: What a send of the kind WORK_COMMENT does. The other kinds
-            have none.
-        outcome:
-          $ref: "#/components/schemas/RestoreOutcome"
-        reason:
-          type: string
-          description: "Why the check ended, such as checks-stopped. Free text: show\
-            \ it, do not match on it."
-        workspaceSlug:
-          type: string
-      required:
-      - createdAt
-      - id
-      - kind
-      - outcome
     Review:
       type: object
       properties:
@@ -42964,28 +39480,12 @@ components:
       - workflows
     ReviewFeedback:
       type: object
+      description: "One comment that reached the work, without its text. Only the\
+        \ detail asks the provider for the text."
       properties:
-        bodyPreview:
-          type:
-          - string
-          - "null"
-        bodyTruncated:
-          type: boolean
-        checkCount:
-          type: integer
-          format: int32
-        copyCounts:
-          $ref: "#/components/schemas/FeedbackCopyCounts"
-        createdAt:
+        deliveredAt:
           type: string
           format: date-time
-        deliveredAt:
-          type:
-          - string
-          - "null"
-          format: date-time
-        destination:
-          $ref: "#/components/schemas/FeedbackDestination"
         id:
           type: string
           format: uuid
@@ -42996,80 +39496,32 @@ components:
         person:
           anyOf:
           - $ref: "#/components/schemas/ReviewPerson"
-            description: "The developer whom the feedback is for. Null for feedback\
-              \ in a conversation, and for a developer who is no longer a member"
+            description: The developer whom the feedback is for. Null for a developer
+              who is no longer a member
           - type: "null"
-          description: "The developer whom the feedback is for. Null for feedback\
-            \ in a conversation, and for a developer who is no longer a member"
-        replacesId:
-          type:
-          - string
-          - "null"
-          format: uuid
+          description: The developer whom the feedback is for. Null for a developer
+            who is no longer a member
         reviewId:
           type: string
           format: uuid
-        state:
-          $ref: "#/components/schemas/FeedbackState"
-        stopReason:
-          anyOf:
-          - $ref: "#/components/schemas/FeedbackStopReason"
-          - type: "null"
-        textHidden:
-          type: boolean
         withdrawn:
           type: boolean
       required:
-      - bodyPreview
-      - bodyTruncated
-      - checkCount
-      - copyCounts
-      - createdAt
       - deliveredAt
-      - destination
       - id
       - item
       - person
-      - replacesId
       - reviewId
-      - state
-      - stopReason
-      - textHidden
       - withdrawn
     ReviewFeedbackCounts:
       type: object
-      description: "The feedback of one review or check, per state. The personal counts\
-        \ it (<code>ReviewFeedbackCounts</code>)."
+      description: The feedback of one review that reached the work (<code>ReviewFeedbackCounts</code>).
       properties:
         delivered:
           type: integer
           format: int32
-        failed:
-          type: integer
-          format: int32
-        ready:
-          type: integer
-          format: int32
-        rejected:
-          type: integer
-          format: int32
-        replaced:
-          type: integer
-          format: int32
-        unconfirmed:
-          type: integer
-          format: int32
-        withheld:
-          type: integer
-          format: int32
       required:
       - delivered
-      - failed
-      - ready
-      - rejected
-      - replaced
-      - unconfirmed
-      - withheld
     ReviewFeedbackDetail:
       type: object
       properties:
@@ -43077,35 +39529,20 @@ components:
           type:
           - string
           - "null"
-        bodyPreview:
-          type:
-          - string
-          - "null"
-        bodyTruncated:
-          type: boolean
-        checkCount:
-          type: integer
-          format: int32
-        copies:
-          type: array
-          items:
-            $ref: "#/components/schemas/FeedbackCopy"
-        copyCounts:
-          $ref: "#/components/schemas/FeedbackCopyCounts"
-        createdAt:
+          description: "The text on the work now. Null for withdrawn feedback, and\
+            \ while textHidden is true"
+        deliveredAt:
           type: string
           format: date-time
-        decisions:
-          type: array
-          items:
-            $ref: "#/components/schemas/FeedbackDecision"
-        deliveredAt:
+        externalRef:
+          type: string
+          description: The ID of the comment at its provider
+        externalUrl:
           type:
           - string
           - "null"
-          format: date-time
-        destination:
-          $ref: "#/components/schemas/FeedbackDestination"
+          description: "The address of the comment. Null for withdrawn feedback, and\
+            \ where the provider gives none"
         finding:
           $ref: "#/components/schemas/FeedbackFinding"
         id:
@@ -43115,76 +39552,43 @@ components:
           anyOf:
           - $ref: "#/components/schemas/ItemRef"
           - type: "null"
-        markedComment:
-          anyOf:
-          - $ref: "#/components/schemas/MarkedCommentState"
-            description: "Where the comments stand that rest on a result marked as\
-              \ incorrect. Null without one, and for withdrawn feedback"
-          - type: "null"
-          description: "Where the comments stand that rest on a result marked as incorrect.\
-            \ Null without one, and for withdrawn feedback"
         person:
           anyOf:
           - $ref: "#/components/schemas/ReviewPerson"
-            description: "The developer whom the feedback is for. Null for feedback\
-              \ in a conversation, and for a developer who is no longer a member"
+            description: The developer whom the feedback is for. Null for a developer
+              who is no longer a member
           - type: "null"
-          description: "The developer whom the feedback is for. Null for feedback\
-            \ in a conversation, and for a developer who is no longer a member"
-        replacesId:
-          type:
-          - string
-          - "null"
-          format: uuid
+          description: The developer whom the feedback is for. Null for a developer
+            who is no longer a member
         response:
           anyOf:
           - $ref: "#/components/schemas/FeedbackResponse"
             description: "The developer's answer, rating and note. Null without one,\
-              \ for feedback in a conversation, and for a response given before its\
-              \ page said that admins can read it"
+              \ and for a response given before its page said that admins can read\
+              \ it"
           - type: "null"
           description: "The developer's answer, rating and note. Null without one,\
-            \ for feedback in a conversation, and for a response given before its\
-            \ page said that admins can read it"
+            \ and for a response given before its page said that admins can read it"
         reviewId:
           type: string
           format: uuid
-        sends:
-          type: array
-          items:
-            $ref: "#/components/schemas/FeedbackSend"
-        state:
-          $ref: "#/components/schemas/FeedbackState"
-        stopReason:
-          anyOf:
-          - $ref: "#/components/schemas/FeedbackStopReason"
-          - type: "null"
         textHidden:
           type: boolean
+          description: "The comment is still on the work, but this reader cannot get\
+            \ its text"
         withdrawn:
           type: boolean
       required:
       - body
-      - bodyPreview
-      - bodyTruncated
-      - checkCount
-      - copies
-      - copyCounts
-      - createdAt
-      - decisions
       - deliveredAt
-      - destination
+      - externalRef
+      - externalUrl
       - finding
       - id
       - item
-      - markedComment
       - person
-      - replacesId
       - response
       - reviewId
-      - sends
-      - state
-      - stopReason
       - textHidden
       - withdrawn
     ReviewFeedbackOutcome:
@@ -43442,52 +39846,15 @@ components:
       - partlyMet
     ReviewOverviewFeedbackCounts:
       type: object
-      description: Feedback by delivery state. A count read from 1 to 4 reviews is
-        null
+      description: A count read from 1 to 4 reviews is null
       properties:
         delivered:
           type:
           - "null"
           - integer
           format: int32
-        failed:
-          type:
-          - "null"
-          - integer
-          format: int32
-        ready:
-          type:
-          - "null"
-          - integer
-          format: int32
-        rejected:
-          type:
-          - "null"
-          - integer
-          format: int32
-        replaced:
-          type:
-          - "null"
-          - integer
-          format: int32
-        unconfirmed:
-          type:
-          - "null"
-          - integer
-          format: int32
-        withheld:
-          type:
-          - "null"
-          - integer
-          format: int32
       required:
       - delivered
-      - failed
-      - ready
-      - rejected
-      - replaced
-      - unconfirmed
-      - withheld
     ReviewPerson:
       type: object
       properties:
@@ -45058,25 +41425,13 @@ components:
         image:
           type: string
           description: the digest reference this container was started from
-        roles:
-          type: array
-          description: the runtime roles this process booted with
-          items:
-            $ref: "#/components/schemas/RuntimeRole"
         version:
           type: string
           description: the version the deployment passed as <code>APP_VERSION</code>
       required:
       - channel
       - environment
-      - roles
       - version
-    RuntimeRole:
-      type: string
-      description: "Extensible enum: a client accepts a value that the examples do\
-        \ not name."
-      examples:
-      - SERVER
     SaveCaseRequest:
       type: object
       description: The practice determines which sources to capture. Saving a case
@@ -45109,14 +41464,13 @@ components:
       properties:
         everywhere:
           type: boolean
-          description: "Whether the goal counts in every workspace. Without this field\
-            \ that stays, but an outcome that you choose keeps the goal in the workspace\
-            \ of the outcome"
+          description: Whether the goal counts in every workspace. Without this field
+            that stays
         outcome:
           type: string
-          description: The key of the outcome. Without this field it stays. An empty
-            text removes it
-          maxLength: 64
+          description: "Without this field the outcome stays. An empty text removes\
+            \ it. For another outcome, add a new goal in its workspace"
+          maxLength: 0
           minLength: 0
         revision:
           type: integer
@@ -45605,43 +41959,6 @@ components:
       - reason
       - slackChannelId
       - toState
-    SlackChannelMember:
-      type: object
-      properties:
-        memberships:
-          type: array
-          description: The person's Slack accounts that are in the channel. At least
-            one
-          items:
-            $ref: "#/components/schemas/SlackChannelMembership"
-        person:
-          $ref: "#/components/schemas/Person"
-      required:
-      - memberships
-      - person
-    SlackChannelMembers:
-      type: object
-      description: "The people of the workspace who linked their Slack account and\
-        \ are in the channel, by name"
-      properties:
-        content:
-          type: array
-          items:
-            $ref: "#/components/schemas/SlackChannelMember"
-        readAt:
-          type: string
-          format: date-time
-          description: Absent if the members are not known. The list is then empty
-      required:
-      - content
-    SlackChannelMembership:
-      type: object
-      properties:
-        accountKey:
-          type: string
-          description: The key of one of the person's accounts
-      required:
-      - accountKey
     SlackChannelPauseReason:
       type: string
       enum:
@@ -45724,26 +42041,6 @@ components:
       - complete
       - messages
       - threads
-    SlackMemberships:
-      type: object
-      description: "One Slack account of a person, with the channels in which you\
-        \ can see that it is a member"
-      properties:
-        accountKey:
-          type: string
-          description: The key of this account among the person's accounts
-        channelIds:
-          type: array
-          description: Ids of channels. An empty list does not say that the account
-            is in no channel
-          items:
-            type: string
-        personKey:
-          type: string
-      required:
-      - accountKey
-      - channelIds
-      - personKey
     SlackMessage:
       type: object
       properties:
@@ -45975,31 +42272,6 @@ components:
       - NOT_FOUND
       - PROVIDER_ERROR
       - REPOSITORIES_NOT_STORED
-    StagedCard:
-      type: object
-      description: The copy is ready and posts on its own; <code>deadlineAt</code>
-        only while its send has a deadline.
-      properties:
-        copyState:
-          type: string
-          enum:
-          - STAGED
-        deadlineAt:
-          type: string
-          format: date-time
-        item:
-          $ref: "#/components/schemas/ItemRef"
-        problems:
-          type: array
-          items:
-            $ref: "#/components/schemas/CardProblem"
-        words:
-          $ref: "#/components/schemas/CopyWords"
-      required:
-      - copyState
-      - item
-      - problems
-      - words
     StartEmergencyAccess:
       type: object
       properties:
@@ -46009,33 +42281,6 @@ components:
           minLength: 0
       required:
       - reason
-    StartedSetup:
-      type: object
-      description: A connection that an admin started at the provider and nobody finished
-      properties:
-        expiresAt:
-          type: string
-          format: date-time
-          description: When Hephaestus forgets this setup
-        id:
-          type: string
-          description: Names this setup to continue or discard it. It gives no access
-            at the provider
-        startedAt:
-          type: string
-          format: date-time
-        startedByMe:
-          type: boolean
-          description: "Whether the caller started it, and not another admin"
-        tool:
-          type: string
-          description: "The tool, as in the list of tools"
-      required:
-      - expiresAt
-      - id
-      - startedAt
-      - startedByMe
-      - tool
     StateUseWaitsFor:
       type: string
       enum:
@@ -46242,117 +42487,6 @@ components:
       - INITIAL
       - RECONCILIATION
       - BACKFILL
-    SyncResourceCount:
-      type: object
-      description: "One entity class mirrored within a resource (issues, pull requests,\
-        \ comments, messages, …)"
-      properties:
-        count:
-          type: integer
-          format: int64
-          description: Mirrored row count for this class
-        freshness:
-          $ref: "#/components/schemas/SyncFreshness"
-          description: "How old lastSyncedAt is, measured against the schedule; absent\
-            \ without lastSyncedAt"
-        key:
-          type: string
-          description: Stable machine token for this class
-          enum:
-          - issues
-          - pullRequests
-          - issueComments
-          - reviews
-          - reviewComments
-          - commits
-          - messages
-          - documents
-          - files
-          example: pullRequests
-        label:
-          type: string
-          description: Display name
-          example: Pull requests
-        lastSyncedAt:
-          type: string
-          format: date-time
-          description: When this class was last synced. Null means the integration
-            does not track a per-class watermark — not that the class has never synced.
-      required:
-      - count
-      - key
-      - label
-    SyncResourceState:
-      type: object
-      description: One synced resource (repository / channel / collection / file /
-        folder) — unified read-model row
-      properties:
-        backfillCompletedThrough:
-          type: string
-          format: date-time
-          description: Per-resource backfill horizon
-        backfillPercent:
-          type: integer
-          format: int32
-          description: Per-resource backfill percent
-        counts:
-          type: array
-          description: "Per-entity-class breakdown behind itemCount. One entry per\
-            \ class the integration actually mirrors — 6 for an SCM repository, 1\
-            \ for an Outline collection, none for a Slack channel. Never null; empty\
-            \ when the resource has never synced or the integration withholds its\
-            \ counts."
-          items:
-            $ref: "#/components/schemas/SyncResourceCount"
-        externalId:
-          type: string
-          description: Vendor-side identifier
-        freshness:
-          $ref: "#/components/schemas/SyncFreshness"
-          description: "How old lastSyncedAt is, measured against the schedule of\
-            \ the connection"
-        id:
-          type: string
-          description: The integration's own row id
-        itemCount:
-          type: integer
-          format: int64
-          description: Headline mirrored item count — the rollup of `counts`
-        lastError:
-          type: string
-          description: "Last sync error, if any"
-        lastSyncedAt:
-          type: string
-          format: date-time
-          description: Last successful sync timestamp across all entity classes
-        reference:
-          $ref: "#/components/schemas/ProviderReference"
-        state:
-          type: string
-          description: Integration-defined status string
-        type:
-          $ref: "#/components/schemas/SyncResourceStateType"
-          description: Resource kind
-        upstreamCount:
-          type: integer
-          format: int64
-          description: "Vendor-reported upstream count, if cheaply available"
-      required:
-      - counts
-      - externalId
-      - freshness
-      - id
-      - reference
-      - state
-      - type
-    SyncResourceStateType:
-      type: string
-      enum:
-      - REPOSITORY
-      - CHANNEL
-      - COLLECTION
-      - FILE
-      - FOLDER
     TakeOfferedLearningRequest:
       type: object
       properties:
@@ -46599,13 +42733,8 @@ components:
       - MONTH
     Tool:
       type: object
-      description: "A tool of the workspace in its own words for places, roles and\
-        \ activities"
+      description: A tool of the workspace in its own words for places and roles
       properties:
-        activities:
-          type: array
-          items:
-            $ref: "#/components/schemas/ActivityWord"
         connected:
           type: boolean
           description: "Whether your access covers a connection of this tool, or you\
@@ -46640,7 +42769,6 @@ components:
             \ updates. Absent before the first update, and for a tool without a connection\
             \ that you can read"
       required:
-      - activities
       - key
       - name
       - placeKinds
@@ -47601,21 +43729,6 @@ components:
           - SUSPENDED
       required:
       - status
-    UpdatedLaterCard:
-      type: object
-      description: |-
-        A later review of the same work edited or replaced this feedback's copy, and that review's card reads it. One
-         copy has one card.
-      properties:
-        copyState:
-          type: string
-          enum:
-          - UPDATED_LATER
-        item:
-          $ref: "#/components/schemas/ItemRef"
-      required:
-      - copyState
-      - item
     UsageFundingSource:
       type: string
       description: "Extensible enum: a client accepts a value that the examples do\
@@ -47898,51 +44011,6 @@ components:
           time:
             type: string
             example: 09:00
-    WithdrawnCard:
-      type: object
-      description: "The person took the copy off the work, or withdrew it before it\
-        \ posted, in an earlier release."
-      properties:
-        copyState:
-          type: string
-          enum:
-          - WITHDRAWN
-        item:
-          $ref: "#/components/schemas/ItemRef"
-        withdrawnAt:
-          type: string
-          format: date-time
-        withdrawnBy:
-          type: string
-          description: An open code
-          enum:
-          - PERSON
-        words:
-          $ref: "#/components/schemas/CopyWords"
-      required:
-      - copyState
-      - item
-      - withdrawnAt
-      - withdrawnBy
-      - words
-    WithheldCard:
-      type: object
-      description: The copy was not posted on the work.
-      properties:
-        copyState:
-          type: string
-          enum:
-          - WITHHELD
-        item:
-          $ref: "#/components/schemas/ItemRef"
-        reason:
-          type: string
-          description: "An open code: a stop reason that the person can act on, or\
-            \ DELIVERY_FAILED"
-      required:
-      - copyState
-      - item
-      - reason
     Words:
       type: object
       properties:
@@ -49075,25 +45143,6 @@ components:
       required:
       - person
       - role
-    WorkPlaceCounts:
-      type: object
-      properties:
-        latest:
-          type: array
-          items:
-            $ref: "#/components/schemas/WorkLatest"
-        open:
-          $ref: "#/components/schemas/WorkCount"
-        total:
-          $ref: "#/components/schemas/WorkCount"
-        weeks:
-          type: array
-          items:
-            $ref: "#/components/schemas/WorkWeek"
-      required:
-      - latest
-      - total
-      - weeks
     WorkQuartiles:
       type: object
       description: The lower and upper quartile in seconds
@@ -49293,17 +45342,6 @@ components:
       - kind
       - name
       - statuses
-    WorkWeek:
-      type: object
-      properties:
-        from:
-          type: string
-          format: date
-        opened:
-          $ref: "#/components/schemas/WorkCount"
-      required:
-      - from
-      - opened
     Workflow:
       type: object
       properties:
@@ -50451,30 +46489,6 @@ components:
       - ACTIVE
       - SUSPENDED
       - PURGED
-    WriteStartedCard:
-      type: object
-      description: "A write started: it is still posting, or its send ended without\
-        \ proof that the copy is on the work."
-      properties:
-        checkable:
-          type: boolean
-          description: Whether a workspace admin can check now if the copy is on the
-            work.
-        copyState:
-          type: string
-          enum:
-          - POSTING
-          - READBACK_FAILED
-        item:
-          $ref: "#/components/schemas/ItemRef"
-        startedAt:
-          type: string
-          format: date-time
-      required:
-      - checkable
-      - copyState
-      - item
-      - startedAt
   securitySchemes:
     bearerAuth:
       bearerFormat: JWT

@@ -231,7 +231,7 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest imp
             ownerScope.keepWorkspaceJob(check.getWorkspaceId());
             assertThat(jdbc.update("""
                     UPDATE feedback_delivery SET owes = true
-                    WHERE workspace_id = ? AND finding_id = ?
+                    WHERE workspace_id = ? AND finding_version_id = ?
                     """, check.getWorkspaceId(), finding)).isOne();
         });
         assertThat(read(published, owner).getStatus()).isEqualTo(AccountExport.Status.READY);

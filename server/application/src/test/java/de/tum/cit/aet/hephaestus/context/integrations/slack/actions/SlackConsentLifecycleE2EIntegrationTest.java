@@ -322,7 +322,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest implem
                                 monitoredChannelRepository,
                                 consentEventRepository,
                                 event -> {},
-                                new SlackHistory(retention, new Retention(24, 90))),
+                                new SlackHistory(retention, new Retention(24))),
                         context.getBean(Workspaces.class),
                         mapper));
         when(identityResolver.nativeSubject(any(), any()))

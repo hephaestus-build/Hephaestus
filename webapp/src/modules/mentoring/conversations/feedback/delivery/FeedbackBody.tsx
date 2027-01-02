@@ -1,4 +1,3 @@
-import type { ReviewFeedback } from "@/api/types.gen";
 import {
 	UNTRUSTED_MARKDOWN_PROSE,
 	LazyMarkdown,
@@ -19,39 +18,21 @@ const feedbackMarkdown = lazyComponent<{ body: string }>(async () => {
 /** Loads the feedback renderer ahead of its first use, so a body then renders in the same pass. */
 export const loadFeedbackMarkdown = feedbackMarkdown.preload;
 
-export type FeedbackBodyFeedback = Pick<ReviewFeedback, "destination" | "textHidden"> & {
-	body: string | null;
-};
-
 export interface FeedbackBodyProps {
-	feedback: FeedbackBodyFeedback;
+	/** The text on the work now. Null while its tool does not give it. */
+	body: string | null;
 	className?: string;
 }
 
-export function FeedbackBody({ feedback, className }: FeedbackBodyProps) {
-	const { body } = feedback;
+export function FeedbackBody({ body, className }: FeedbackBodyProps) {
 	const FeedbackMarkdown = useLazyComponent(feedbackMarkdown);
 
-	if (feedback.destination === "CONVERSATION") {
+	if (!hasText(body)) {
 		return (
 			<Card flush className={className}>
 				<CardContent className="py-4">
 					<p className="text-muted-foreground">
-						Hephaestus raises this in a conversation with the developer.
-					</p>
-				</CardContent>
-			</Card>
-		);
-	}
-
-	if (feedback.textHidden || !hasText(body)) {
-		return (
-			<Card flush className={className}>
-				<CardContent className="py-4">
-					<p className="text-muted-foreground">
-						{feedback.textHidden
-							? "Feedback text is hidden because access to its sources could not be verified."
-							: "No feedback text is recorded here."}
+						Hephaestus could not read the text of this comment for you.
 					</p>
 				</CardContent>
 			</Card>

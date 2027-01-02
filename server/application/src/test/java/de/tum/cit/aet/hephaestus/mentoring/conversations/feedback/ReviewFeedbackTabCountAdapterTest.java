@@ -34,7 +34,6 @@ class ReviewFeedbackTabCountAdapterTest extends BaseUnitTest {
         verify(reads).count(eq(WS), filter.capture());
         assertThat(found).isEqualTo(5L);
         assertThat(filter.getValue())
-                .isEqualTo(new FeedbackQueryFilter(
-                        review, 11L, "github.issue", "tests", null, null, null, null, null, null, null, from, to));
+                .isEqualTo(new FeedbackQueryFilter(review, 11L, "github.issue", "tests", null, null, null, from, to));
     }
 }

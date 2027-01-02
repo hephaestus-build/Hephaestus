@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
 @WorkspaceAgnostic("Instance-wide retention of the correction record")
 public class CommitIdentityChangeRetentionJob {
 
-    static final Duration RETENTION = Duration.ofDays(90);
+    static final Duration RETENTION = Duration.ofDays(30);
 
     private final GitActorAccountRepository changes;
     private final Clock clock;

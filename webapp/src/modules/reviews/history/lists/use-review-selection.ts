@@ -27,7 +27,7 @@ type SelectionScope = Pick<ReviewScope, "reviewId" | "feedbackId" | "itemId" | "
 /** The records that other modules own. The host reads the one that the scope names. */
 export interface SelectedRecords {
 	item: PanelState<{ item: ItemRef }>;
-	feedback: PanelState<{ feedback: Pick<ReviewFeedbackDetail, "person" | "createdAt"> }>;
+	feedback: PanelState<{ feedback: Pick<ReviewFeedbackDetail, "person" | "deliveredAt"> }>;
 }
 
 export function useReviewSelection(
@@ -97,7 +97,7 @@ function useRecordRead(
 				selection,
 				picked,
 				name: named(records.feedback, ({ feedback }) => ({
-					name: `${feedback.person === null ? "Feedback" : `Feedback for ${developerLabel(feedback.person)}`} · ${formatDayTime(feedback.createdAt, new Date(nowMs))}`,
+					name: `${feedback.person === null ? "Feedback" : `Feedback for ${developerLabel(feedback.person)}`} · ${formatDayTime(feedback.deliveredAt, new Date(nowMs))}`,
 				})),
 			};
 		}

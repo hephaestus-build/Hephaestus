@@ -2,7 +2,6 @@ import { addDays } from "date-fns";
 import type {
 	ReviewTiming,
 	FeedbackDestinationCount,
-	ReasonCount,
 	ReviewBucket,
 	ReviewFeedbackCounts,
 	ReviewOverview,
@@ -12,7 +11,7 @@ import type {
 } from "@/api/types.gen";
 import { toDayParam } from "@/lib/date-range-search";
 import { STORY_NOW } from "@/stories/story-clock";
-import { practiceNameOf, ZERO_FEEDBACK } from "./review-records";
+import { practiceNameOf } from "./review-records";
 
 const checkCounts = (
 	met: number,
@@ -50,35 +49,22 @@ type ShownReviewOverview = Omit<
 const countsOf = (
 	practiceSlug: string,
 	checks: ReviewCheckCounts,
-	feedback: Partial<ReviewFeedbackCounts>,
+	delivered: number,
 	disputedAnswers = 0,
 ): ShownPracticeCounts => ({
 	practiceSlug,
 	practiceName: practiceNameOf(practiceSlug),
 	checks,
-	feedback: { ...ZERO_FEEDBACK, ...feedback },
+	feedback: { delivered },
 	disputedAnswers,
 });
 
 export const practiceCounts: ShownPracticeCounts[] = [
-	countsOf(
-		"thin-controllers",
-		checkCounts(18, 9, 4, 2),
-		{ delivered: 7, withheld: 2, failed: 1 },
-		1,
-	),
-	countsOf(
-		"errors-carry-context",
-		checkCounts(6, 11, 1, 3),
-		{ delivered: 6, ready: 1, rejected: 1, replaced: 1 },
-		2,
-	),
-	countsOf("tests-name-the-behaviour", checkCounts(9, 2, 3, 0), { delivered: 2 }),
-	countsOf("the-change-explains-itself", checkCounts(2, 4, 1, 1), {
-		delivered: 1,
-		withheld: 1,
-	}),
-	countsOf("product-language", checkCounts(0, 1, 1, 0), {}),
+	countsOf("thin-controllers", checkCounts(18, 9, 4, 2), 7, 1),
+	countsOf("errors-carry-context", checkCounts(6, 11, 1, 3), 6, 2),
+	countsOf("tests-name-the-behaviour", checkCounts(9, 2, 3, 0), 2),
+	countsOf("the-change-explains-itself", checkCounts(2, 4, 1, 1), 1),
+	countsOf("product-language", checkCounts(0, 1, 1, 0), 0),
 ];
 
 /** The last thirty days, which is the range that the overview opens with. */
@@ -100,7 +86,7 @@ const PER_DAY = {
 		0, 5, 3, 0, 0, 6, 1, 4, 3, 7, 0, 0, 4, 5, 0, 2, 8, 1, 4, 0, 0, 2, 6, 2, 1, 5, 0, 4, 1, 4,
 	],
 	feedback: [
-		0, 1, 0, 2, 1, 0, 0, 2, 1, 1, 1, 2, 0, 0, 1, 2, 0, 1, 2, 1, 1, 0, 0, 1, 1, 1, 0, 1, 0, 1,
+		0, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 1, 0, 1, 1, 0, 0, 0, 0, 1, 1, 0, 0, 1, 0, 1,
 	],
 } as const;
 
@@ -124,33 +110,13 @@ export const practiceReviewOverview: ShownReviewOverview = {
 	checks: checkCounts(35, 27, 10, 6),
 	disputedAnswers: 3,
 	// One piece of feedback citing two practices counts for each, so these are not the practices' sum.
-	feedback: {
-		...ZERO_FEEDBACK,
-		delivered: 14,
-		withheld: 3,
-		failed: 1,
-		ready: 1,
-		rejected: 1,
-		replaced: 1,
-		unconfirmed: 1,
-	},
+	feedback: { delivered: 14 },
 	practices: practiceCounts,
 };
 
-export const deliveredByDestinationCounts: FeedbackDestinationCount[] = [
-	{ destination: "ON_WORK", tool: "GITHUB", count: 8 },
-	{ destination: "CONVERSATION", tool: null, count: 2 },
-	{ destination: "PRACTICE_PAGE", tool: null, count: 4 },
-];
-
-export const deliveredCounts = {
-	byDestination: deliveredByDestinationCounts,
-	partlyDelivered: 1,
-};
-
-export const withheldByReasonCounts: ReasonCount[] = [
-	{ reason: "VOLUME_CAPPED", description: "Volume capped", count: 1 },
-	{ reason: "ITEM_MERGED", description: "Item merged", count: 2 },
+export const deliveredByToolCounts: FeedbackDestinationCount[] = [
+	{ tool: "GITHUB", count: 9 },
+	{ tool: "GITLAB", count: 5 },
 ];
 
 export const quietPracticeReviewOverview: ShownReviewOverview = {
@@ -163,7 +129,7 @@ export const quietPracticeReviewOverview: ShownReviewOverview = {
 	reviews: { complete: 0, partial: 0, failed: 0, cancelled: 0, running: 0, queued: 0 },
 	checks: checkCounts(0, 0, 0, 0),
 	disputedAnswers: 0,
-	feedback: ZERO_FEEDBACK,
+	feedback: { delivered: 0 },
 	practices: [],
 };
 

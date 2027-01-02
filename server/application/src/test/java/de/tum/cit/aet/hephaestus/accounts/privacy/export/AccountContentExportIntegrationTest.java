@@ -203,8 +203,8 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
         var work = data.onOtherWork(scenario);
         var unrelated = new ReviewIntegrationData.Scenario(work.workspace(), other, work.practice(), work.item());
         var foreign = data.commentAt(data.operationalCheck(unrelated, CheckOutcome.NOT_MET, AT), AT);
-        response(foreign, workspace, "DISAGREE", "Another person's words.");
-        response(delivered, workspace, "DISAGREE", "The tests already say it.");
+        response(foreign, workspace, "NOT_APPLICABLE", "Another person's words.");
+        response(delivered, workspace, "NOT_APPLICABLE", "The tests already say it.");
 
         var file = export(account);
         assertThat(file.has("profile")).isFalse();
@@ -229,7 +229,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
         assertThat(bundle.feedbackReceived().getLast().withdrawn()).isTrue();
         assertThat(bundle.feedbackResponses()).singleElement().satisfies(response -> {
             assertThat(response.findingIds()).containsExactly(delivered);
-            assertThat(response.resolution()).isEqualTo("DISAGREE");
+            assertThat(response.resolution()).isEqualTo("NOT_APPLICABLE");
             assertThat(response.comment()).isEqualTo("The tests already say it.");
             assertThat(response.adminsMayRead()).isTrue();
         });
@@ -329,7 +329,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
                 "id displayName primaryEmail? timeZone? status createdAt passkeyProtectionEnabled");
         fields(file.path("identities"), "provider subject login? displayName? identifier? linkedAt lastLoginAt?");
         fields(file.path("workspaceMemberships"), "slug name role");
-        fields(file.path("preferences"), "participateInResearch practiceFeedbackDeliveryEnabled publicActivityVisible");
+        fields(file.path("preferences"), "participateInResearch practiceFeedbackDeliveryEnabled");
         fields(file.path("authEvents"), "occurredAt? eventType? check? ip? userAgent?");
         if (file.has("aiChoice")) fields(file.path("aiChoice"), "aiChoice updatedAt wordingVersion?");
         fields(file.path("notificationPreferences"), "workspaceAlerts");
@@ -364,7 +364,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
 
     private void response(UUID feedback, long workspace, String resolution, String comment) {
         jdbc.sql("""
-            INSERT INTO feedback_response(id,workspace_id,account_id,finding_id,resolution,comment,admins_may_read,
+            INSERT INTO feedback_response(id,workspace_id,account_id,finding_version_id,resolution,comment,admins_may_read,
                 created_at)
             SELECT :id,c.workspace_id,c.about_account_id,f.id,:resolution,:comment,true,:at
             FROM finding f JOIN review_check c ON c.workspace_id=f.workspace_id AND c.id=f.check_id

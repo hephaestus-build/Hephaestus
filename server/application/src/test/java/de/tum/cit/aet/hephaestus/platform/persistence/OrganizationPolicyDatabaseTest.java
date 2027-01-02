@@ -46,6 +46,7 @@ class OrganizationPolicyDatabaseTest {
             entry("privacy_journal_prune_floor", "The journal has one retention floor."),
             entry("provenance_signing_key", "The installation signs its exports."),
             entry("provider_resource_operation", "The installation tracks remote resources after a connection ends."),
+            entry("public_usage_policy", "The installation has one switch for its Statistics page."),
             entry("restore_barrier", "A restore holds the entire installation."),
             entry("shedlock", "Scheduled jobs coordinate across server replicas."),
             entry("system_secret", "The server protects its own keys."));

@@ -6,13 +6,15 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Toggle } from "@/components/ui/toggle";
 import { lazyComponent, useLazyComponent } from "@/lib/lazy-component";
-import { stepName, type workflowGraph, type WorkflowNode } from "./shared/workflow-graph";
+import { stepName, type workflowGraph } from "./shared/workflow-graph";
 import type { WorkflowEditorProps } from "./WorkflowEditor";
 
 const editor = lazyComponent<WorkflowEditorProps>(async () => {
 	const module = await import("./WorkflowEditor");
 	return module.WorkflowEditor;
 });
+
+type WorkflowGraph = ReturnType<typeof workflowGraph.parse>;
 
 export interface WorkflowPageProps {
 	initialLine?: number;
@@ -24,7 +26,7 @@ export interface WorkflowPageProps {
 	versions: readonly string[];
 	draftRevision?: number;
 	source: string;
-	graph?: ReturnType<typeof workflowGraph.parse>;
+	graph?: WorkflowGraph;
 	original?: string;
 	/** The content of the tab "Tests". */
 	tests: ReactNode;
@@ -46,7 +48,7 @@ function Steps({
 	current,
 	onLine,
 }: {
-	nodes: WorkflowNode[];
+	nodes: WorkflowGraph["sequence"];
 	current?: number;
 	onLine: (line: number) => void;
 }) {

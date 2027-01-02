@@ -5,7 +5,7 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { GuideHeader } from "@/stories/GuideHeader";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { type ReviewEntry, reviewPages } from "@/stories/review-pages";
-import { groupLabels, patternGroups, productAreas, rootLabels } from "@/stories/story-groups";
+import { groupLabels, patternGroups, productModules, rootLabels } from "@/stories/story-groups";
 
 interface ReviewIndex {
 	pages: readonly ReviewEntry[];
@@ -71,7 +71,7 @@ function groupOf({ title }: ReviewEntry) {
 	return {
 		root,
 		group:
-			root === "modules" ? (productAreas.find(({ id }) => id === first)?.name ?? first) : first,
+			root === "modules" ? (productModules.find(({ id }) => id === first)?.name ?? first) : first,
 		rest: rest.join(" / "),
 	};
 }

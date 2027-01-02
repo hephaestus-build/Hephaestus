@@ -84,7 +84,7 @@ function practicePageFeedback(
 	return {
 		kind,
 		id: feedbackId,
-		copy: null,
+		comment: null,
 		headline: "Pull requests bundle a fix with a refactor",
 		body: "Reviewers had to follow two intentions in one diff.",
 		practiceSlug: "scope-one-reviewable-change",
@@ -96,7 +96,6 @@ function practicePageFeedback(
 		groupName: null,
 		groupSlug: null,
 		nextStep: null,
-		withdrawn: false,
 		cleanNeeded: 3,
 		cleanWork: [],
 		evidence: [],

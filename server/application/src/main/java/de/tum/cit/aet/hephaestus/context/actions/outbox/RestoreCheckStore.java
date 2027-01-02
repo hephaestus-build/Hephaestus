@@ -78,8 +78,8 @@ public class RestoreCheckStore {
     }
 
     @Transactional(readOnly = true)
-    public List<UUID> findPendingChecks(Instant heldSince) {
-        return barrier.findPendingChecks(heldSince, registry.names(RestoreTreatment.CHECK));
+    public List<UUID> findStoppable(Instant heldSince, int limit) {
+        return barrier.findStoppable(heldSince, registry.names(RestoreTreatment.CHECK), limit);
     }
 
     @Transactional(readOnly = true)

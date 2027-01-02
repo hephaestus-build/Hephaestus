@@ -1,13 +1,11 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.response;
 
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackUsefulness;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
-import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
@@ -28,13 +26,18 @@ import org.jspecify.annotations.Nullable;
             @UniqueConstraint(
                     name = "uk_feedback_response_workspace_id",
                     columnNames = {"id", "workspace_id"})
-        },
-        indexes = {@Index(name = "idx_feedback_response_latest", columnList = "finding_id, created_at DESC, id DESC")})
+        })
 @Getter
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
 public class FeedbackResponse {
+
+    /** What an answer stores as its resolution. A disagreement is a Dispute, with its own row. */
+    public enum Mark {
+        ADDRESSED,
+        NOT_APPLICABLE
+    }
 
     @Id
     @Column(name = "id", nullable = false, columnDefinition = "UUID")
@@ -59,13 +62,9 @@ public class FeedbackResponse {
     @Column(name = "finding_version_id", columnDefinition = "UUID")
     private @Nullable UUID findingVersionId;
 
-    /** An answer to a Finding of the earlier practice reviews. Nothing writes it any more. */
-    @Column(name = "finding_id", columnDefinition = "UUID")
-    private @Nullable UUID findingId;
-
     @Enumerated(EnumType.STRING)
     @Column(name = "resolution", nullable = true, length = 16)
-    private @Nullable FeedbackResolution resolution;
+    private @Nullable Mark resolution;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "usefulness", nullable = true, length = 16)

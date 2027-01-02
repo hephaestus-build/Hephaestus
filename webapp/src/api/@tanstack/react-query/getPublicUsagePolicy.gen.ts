@@ -15,7 +15,7 @@ export const getPublicUsagePolicyQueryKey = (options?: Options<GetPublicUsagePol
 	createQueryKey("getPublicUsagePolicy", options, false, ["public-usage-settings"]);
 
 /**
- * Get the public usage policy of this organization
+ * Get whether this installation publishes its statistics
  */
 export const getPublicUsagePolicyOptions = (options?: Options<GetPublicUsagePolicyData>) =>
 	queryOptions<

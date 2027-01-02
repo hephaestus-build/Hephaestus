@@ -1,8 +1,4 @@
-import type {
-	ReviewOverview,
-	ReviewOverviewFeedbackCounts,
-	ReviewPracticeCounts,
-} from "@/api/types.gen";
+import type { ReviewOverview, ReviewPracticeCounts } from "@/api/types.gen";
 import { exactCount, shownFigure, type ShownSum, shownSum } from "@/lib/small-counts";
 
 import { checkSlots, slotsTotal } from "@/modules/reviews/history/review-outcomes";
@@ -17,35 +13,10 @@ export interface PracticeTotals {
 		disputed: ShownSum;
 	} | null;
 	/** Pieces of feedback delivered, each once, as the Feedback tile counts them; `null` as above. */
-	feedback: {
-		delivered: ShownSum;
-		/** What Feedback delivered is out of: every piece composed, each once (`feedbackComposed`). */
-		composed: ShownSum;
-	} | null;
+	feedback: { delivered: ShownSum } | null;
 	/** What the Feedback delivered column adds up to over every practice, hidden or shown. */
 	feedbackDeliveredInRows: ShownSum;
-	/** The same for what it is out of. */
-	feedbackComposedInRows: ShownSum;
 	hidden: { practices: number; checks: ShownSum };
-}
-
-/**
- * The feedback composed, what the Feedback delivered column is "of": every piece in any state, sent,
- * still waiting or withheld, but not a piece replaced by a newer one, since the newer one stands for
- * it and would count the same feedback twice. So "6 of 9" reads as the share of the feedback written
- * that reached the developer, and a practice whose feedback is mostly withheld or waiting shows it.
- */
-export function feedbackComposed(counts: ReviewOverviewFeedbackCounts): ShownSum {
-	return shownSum(
-		[
-			counts.ready,
-			counts.delivered,
-			counts.unconfirmed,
-			counts.withheld,
-			counts.rejected,
-			counts.failed,
-		].map(shownFigure),
-	);
 }
 
 /** A row the server withholds: neither its checks nor its feedback is counted. */
@@ -65,9 +36,6 @@ const resultsOf = ({ checks }: ReviewPracticeCounts) =>
 const deliveredOf = ({ feedback }: ReviewPracticeCounts) =>
 	feedback === null ? withheldSplit : shownFigure(feedback.delivered);
 
-const composedOf = ({ feedback }: ReviewPracticeCounts) =>
-	feedback === null ? withheldSplit : feedbackComposed(feedback);
-
 /** The totals of the range, with the rows on screen to tell how much the filters hide. */
 export function practiceTotals(
 	overview: ReviewOverview,
@@ -84,12 +52,8 @@ export function practiceTotals(
 			couldNotDetermine: shownFigure(checks.couldNotDetermine),
 			disputed: shownFigure(disputedAnswers),
 		},
-		feedback: feedback && {
-			delivered: shownFigure(feedback.delivered),
-			composed: feedbackComposed(feedback),
-		},
+		feedback: feedback && { delivered: shownFigure(feedback.delivered) },
 		feedbackDeliveredInRows: shownSum(overview.practices.map(deliveredOf)),
-		feedbackComposedInRows: shownSum(overview.practices.map(composedOf)),
 		hidden: {
 			practices: hiddenRows.length,
 			checks: shownSum(hiddenRows.map(resultsOf)),
@@ -109,17 +73,13 @@ function hiddenResultsNote({ count, missing }: ShownSum): string {
 }
 
 /** How the rows and the total differ, which only two whole numbers can be said to do. */
-function feedbackDifference(
-	what: "delivered" | "composed",
-	rows: ShownSum,
-	total: ShownSum | null,
-): string | undefined {
+function feedbackDifference(rows: ShownSum, total: ShownSum | null): string | undefined {
 	const inRows = exactCount(rows);
 	const pieces = exactCount(total);
 	if (inRows === undefined || pieces === undefined || inRows === pieces) {
 		return undefined;
 	}
-	return `Feedback ${what} adds up to ${inRows} across the practices, but ${plural(pieces, "piece was", "pieces were")} ${what}.`;
+	return `Feedback delivered adds up to ${inRows} across the practices, but ${plural(pieces, "piece was", "pieces were")} delivered.`;
 }
 
 /**
@@ -133,17 +93,10 @@ export function practiceTotalsNotes(totals: PracticeTotals): string[] {
 			`The totals include ${plural(totals.hidden.practices, "practice", "practices")} that the filters hide${hiddenResultsNote(totals.hidden.checks)}.`,
 		);
 	}
-	const difference =
-		feedbackDifference(
-			"delivered",
-			totals.feedbackDeliveredInRows,
-			totals.feedback?.delivered ?? null,
-		) ??
-		feedbackDifference(
-			"composed",
-			totals.feedbackComposedInRows,
-			totals.feedback?.composed ?? null,
-		);
+	const difference = feedbackDifference(
+		totals.feedbackDeliveredInRows,
+		totals.feedback?.delivered ?? null,
+	);
 	if (difference !== undefined) {
 		notes.push(
 			`${difference} A piece about several practices counts in the row of each. A piece about no practice counts in none.`,

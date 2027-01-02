@@ -49,17 +49,6 @@ class OwnProgramController {
         return programs.list(workspace.id(), PersonAct.fromPrincipal().requireSelf());
     }
 
-    @GetMapping("/{programId}")
-    @Operation(operationId = "getOwnProgram", summary = "Read a program with your own dates")
-    @ApiResponse(responseCode = "200", description = "The program")
-    @ApiResponse(
-            responseCode = "404",
-            description = "No published program that is for you or names you",
-            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    OwnProgramDTO getOwnProgram(WorkspaceContext workspace, @PathVariable UUID programId) {
-        return programs.get(workspace.id(), programId, PersonAct.fromPrincipal().requireSelf());
-    }
-
     @PutMapping("/{programId}/steps/{step}")
     @RecentSignInExempt(reason = "A member changes their own dates of a program; it grants no access")
     @Operation(

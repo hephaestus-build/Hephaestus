@@ -54,11 +54,10 @@ const card: PracticePageFeedback = {
 	closedAt: null,
 	closedBy: null,
 	response: null,
-	withdrawn: false,
 	cleanNeeded: 3,
 	cleanWork: [],
 	evidence: [],
-	copy: null,
+	comment: null,
 };
 const noRows = { content: [] };
 const readCards = vi.fn(() => HttpResponse.json([toWire(card)]));

@@ -84,6 +84,11 @@ public class SlackChannelMembers {
         });
     }
 
+    /** The people of each Slack team that the workspace stored, in every connection of it. */
+    public void removeTeams(long workspaceId) {
+        owners.inWorkspaceJob(workspaceId, () -> rows.deleteTeams(workspaceId));
+    }
+
     /** An account unlink affects every workspace that holds the identity. Its transaction can carry the account already. */
     public void removePeople(long account, Collection<PersonIdentity> people) {
         owners.ofPerson(account, people);

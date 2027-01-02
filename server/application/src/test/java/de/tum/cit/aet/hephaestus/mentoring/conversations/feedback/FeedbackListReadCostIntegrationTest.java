@@ -32,7 +32,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
     private static final Instant AT = Instant.parse("2026-01-01T00:00:00Z");
     private static final FeedbackQueryFilter ALL =
-            new FeedbackQueryFilter(null, null, null, null, null, null, null, null, null, null, null, null, null);
+            new FeedbackQueryFilter(null, null, null, null, null, null, null, null, null);
 
     @Autowired
     private ReviewIntegrationData data;
@@ -89,8 +89,7 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
                             item.item().getId()))
                     .isTrue();
         }
-        var filter = new FeedbackQueryFilter(
-                null, null, "github.pull_request", null, null, null, "GITHUB", null, null, null, null, null, null);
+        var filter = new FeedbackQueryFilter(null, null, "github.pull_request", null, "GITHUB", null, null, null, null);
         var first = feedback.list(workspaceId, filter, PageRequest.of(0, 1));
         assertThat(first.getTotalElements()).isEqualTo(2);
         assertThat(first.getContent()).extracting(ReviewFeedbackDTO::id).containsExactly(ids.getLast());
@@ -115,12 +114,7 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
                 .doesNotContain(foreignId);
         assertThat(larger.value().getContent())
                 .containsAll(small.value().getContent())
-                .allSatisfy(row -> {
-                    assertThat(row.checkCount()).isEqualTo(1);
-                    assertThat(row.bodyPreview()).isNull();
-                    assertThat(row.textHidden()).isTrue();
-                    assertThat(row.withdrawn()).isFalse();
-                });
+                .allSatisfy(row -> assertThat(row.withdrawn()).isFalse());
         assertThat(larger.cost().statements())
                 .as("small=%s, larger=%s", small.cost(), larger.cost())
                 .isEqualTo(small.cost().statements());
@@ -225,8 +219,7 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
     }
 
     private static FeedbackQueryFilter filter(String practice, ReviewFeedbackSort sort) {
-        return new FeedbackQueryFilter(
-                null, null, null, practice, null, null, null, null, null, null, sort, null, null);
+        return new FeedbackQueryFilter(null, null, null, practice, null, null, sort, null, null);
     }
 
     private void growPage() {

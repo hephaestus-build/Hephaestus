@@ -41,8 +41,7 @@ class SlackRetentionSweeperTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         when(runs.cleanup("slack_message_retention")).thenReturn(cleanup);
-        sweeper =
-                new SlackRetentionSweeper(messages, new SlackHistory(connections, new Retention(12, 90)), purger, runs);
+        sweeper = new SlackRetentionSweeper(messages, new SlackHistory(connections, new Retention(12)), purger, runs);
     }
 
     @Test

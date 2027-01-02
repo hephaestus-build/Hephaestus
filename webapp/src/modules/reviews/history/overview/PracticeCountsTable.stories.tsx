@@ -11,7 +11,7 @@ import {
 	readyReviewOverview,
 	withheldReviewOverview,
 } from "@/mocks/fixtures/review-overview";
-import { checkCounts, feedbackCounts, workspacePractices } from "@/mocks/fixtures/review-records";
+import { checkCounts, workspacePractices } from "@/mocks/fixtures/review-records";
 import { PracticeCountsTable } from "./PracticeCountsTable";
 
 /**
@@ -115,7 +115,7 @@ export const Default = meta.story({
 			"4 of 33",
 			"2 of 33",
 			"1 of 33",
-			"7 of 10",
+			"7",
 		]);
 		await userEvent.click(canvas.getByRole("button", { name: "How Checks is counted" }));
 		await expect(
@@ -123,7 +123,7 @@ export const Default = meta.story({
 		).not.toHaveTextContent("percentage");
 		await userEvent.keyboard("{Escape}");
 		// A practice that fired twice and led to no feedback still reads as a row, its feedback a
-		// plain 0, with nothing composed to be out of.
+		// plain 0.
 		await expect(
 			cellsOf(canvas.getByRole("row", { name: /Product language/u })).slice(0, 6),
 		).toEqual(["2", "1 of 2", "1 of 2", "0 of 2", "0 of 2", "0"]);
@@ -131,7 +131,7 @@ export const Default = meta.story({
 		// once, so where a piece about two practices counts in both rows, the line under the table
 		// says so.
 		await expect(cellsOf(canvas.getByRole("row", { name: /^All practices/u })).slice(0, 6)).toEqual(
-			["78", "27 of 78", "10 of 78", "6 of 78", "3 of 78", "14 of 21"],
+			["78", "27 of 78", "10 of 78", "6 of 78", "3 of 78", "14"],
 		);
 		await expect(
 			canvas.getByText(/^Feedback delivered adds up to 16 across the practices, but 14 pieces/u),
@@ -163,14 +163,14 @@ const MARKED_PRACTICES: ReviewOverview = {
 	practices: [
 		...practiceReviewOverview.practices,
 		{
-			feedback: feedbackCounts([]),
+			feedback: { delivered: 0 },
 			practiceSlug: "wiki-docs",
 			practiceName: "Wiki pages are kept up to date",
 			checks: { ...checkCounts([]), doesNotApply: 29, couldNotDetermine: 1 },
 			disputedAnswers: 0,
 		},
 		{
-			feedback: feedbackCounts([]),
+			feedback: { delivered: 0 },
 			practiceSlug: "resolve-open-threads",
 			practiceName: "Open threads are resolved",
 			checks: { ...checkCounts([]), met: 8, notMet: 4, doesNotApply: 1, couldNotDetermine: 9 },

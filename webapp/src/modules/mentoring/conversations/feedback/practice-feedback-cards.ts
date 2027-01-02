@@ -1,13 +1,18 @@
-import type { PracticePageCopyOnly, PracticePageFeedback } from "@/api/types.gen";
 import type {
-	CopyOnlyFeedbackCardEntry,
+	PracticePageComment,
+	PracticePageCommentOnly,
+	PracticePageFeedback,
+} from "@/api/types.gen";
+import type {
+	CommentOnlyFeedbackCardEntry,
+	FeedbackComment,
 	PracticeFeedbackCardEntry,
 	ReviewedWorkOutcome,
 } from "@/domain/feedback/feedback-card-model";
 import { count, type FeedbackTextSegment, refs, text } from "@/domain/feedback/feedback-text";
 import { formatDay } from "@/lib/dates";
+import { address } from "@/lib/external-address";
 import { capitalise, hasText } from "@/lib/text";
-import { toCopySummary } from "@/modules/mentoring/conversations/feedback/own-copy-on-the-work";
 
 /** Newest first, by the timestamp the card shows. */
 export function newestFirst<T extends { timestamp: Date }>(cards: T[]): T[] {
@@ -83,8 +88,7 @@ function closureOf(feedback: PracticePageFeedback):
 }
 
 export function toFeedbackCard(feedback: PracticePageFeedback): PracticeFeedbackCardEntry {
-	const { withdrawn } = feedback;
-	const closure = withdrawn ? undefined : closureOf(feedback);
+	const closure = closureOf(feedback);
 	// Practice-page feedback rests only on Not met checks, so every piece of its evidence
 	// needed attention.
 	const reviewedWork: ReviewedWorkOutcome[] = feedback.evidence.map((evidence) => ({
@@ -102,8 +106,7 @@ export function toFeedbackCard(feedback: PracticePageFeedback): PracticeFeedback
 				? { slug: feedback.groupSlug, name: feedback.groupName }
 				: undefined,
 		headline: feedback.headline,
-		// The composer's own Markdown; the card renders it and links the work it can vouch for. A
-		// withdrawn card arrives without it.
+		// The composer's own Markdown; the card renders it and links the work it can vouch for.
 		body: feedback.body ?? "",
 		reviewedWork,
 		// The composer writes the step as a clause; the card shows it as a sentence.
@@ -115,21 +118,23 @@ export function toFeedbackCard(feedback: PracticePageFeedback): PracticeFeedback
 			checkId: clean.checkId,
 		})),
 		cleanNeeded: feedback.cleanNeeded,
-		state: withdrawn ? "withdrawn" : (closure?.state ?? (feedback.readAt ? "open" : "new")),
-		// The wire does not say when feedback was withdrawn, so a withdrawn card keeps its own day.
+		state: closure?.state ?? (feedback.readAt ? "open" : "new"),
 		timestamp: closure?.at ?? feedback.preparedAt,
 		preparedAt: feedback.preparedAt,
-		copySummary: feedback.copy ? toCopySummary(feedback.copy) : undefined,
+		comment: feedback.comment ? toComment(feedback.comment) : undefined,
 	};
 }
 
-/** A card whose words the page cannot show: the work and the copy on it. */
-export function toCopyOnlyCard(card: PracticePageCopyOnly): CopyOnlyFeedbackCardEntry {
+function toComment({ item, postedAt, url, removable }: PracticePageComment): FeedbackComment {
+	return { item, postedAt, url: address(url ?? undefined)?.href, removable };
+}
+
+/** A card whose words the page cannot show: only the comment on the work. */
+export function toCommentOnlyCard(card: PracticePageCommentOnly): CommentOnlyFeedbackCardEntry {
 	return {
-		kind: "copy-only",
+		kind: "comment-only",
 		feedbackId: card.id,
-		work: card.item,
 		preparedAt: card.preparedAt,
-		copySummary: toCopySummary(card.copy),
+		comment: toComment(card.comment),
 	};
 }

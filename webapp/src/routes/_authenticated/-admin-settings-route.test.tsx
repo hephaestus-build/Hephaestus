@@ -2,7 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse } from "msw";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { PublicAddress, PublicUsagePolicy, RestoreHoldRaised } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
@@ -14,14 +14,13 @@ import {
 } from "@/modules/operations/installation/use-public-usage-published";
 import { deferred } from "@/test/async";
 import { dismissConfirmAccess } from "@/test/confirm-access";
-import { ObserverStub } from "@/test/observers";
 import {
 	ROUTE_RENDER_WAIT,
 	renderRouteAt,
 	renderRouteAtWithRouter,
 	loadRouteCode,
 } from "@/test/router-harness";
-import { type Answer, failed, ok, serve, signInAgain } from "@/test/serve";
+import { failed, ok, serve, signInAgain } from "@/test/serve";
 
 beforeAll(async () => loadRouteCode("/admin/settings", "/admin/users"), ROUTE_RENDER_WAIT.timeout);
 
@@ -258,21 +257,21 @@ describe("Statistics", () => {
 		expect(reads.requests).toHaveLength(7);
 	});
 
-	it("returns to the setting of the installation", async () => {
+	it("returns to the server configuration", async () => {
 		const user = userEvent.setup();
 		const reads = serve("get", USAGE, ok(usagePolicy(false)));
 		const resets = serve("delete", USAGE, ok({ allowed: true, chosen: false }));
 		renderRouteAt("/admin/settings");
 		const reset = await screen.findByRole(
 			"button",
-			{ name: "Use the installation’s setting" },
+			{ name: "Use the server configuration" },
 			ROUTE_RENDER_WAIT,
 		);
 
 		reads.answer = ok({ allowed: true, chosen: false });
 		await user.click(reset);
 
-		await screen.findByText(/The installation sets this/u);
+		await screen.findByText(/The server configuration sets this/u);
 		expect(isOn(USAGE_SWITCH)).toBe("true");
 		expect(resets.requests).toHaveLength(1);
 	});
@@ -349,17 +348,20 @@ const HELD_SINCE = "2026-12-21T08:00:00.123456Z";
 
 const LIFTED_AT = "2026-12-21T08:18:00.654321Z";
 
-function heldSend(id: string, kind: string) {
-	return {
-		id,
-		kind,
-		outcome: "PENDING",
-		createdAt: "2026-12-21T07:59:00Z",
-		workspaceSlug: "course-team",
-	};
-}
+const HELD_FEEDBACK = {
+	organization: "hephaestus.example.org",
+	kind: "WORK_COMMENT",
+	outcome: "PENDING",
+	sends: 1,
+};
+const HELD_REMOVAL = {
+	organization: "course.example.org",
+	kind: "SLACK_REMOVE",
+	outcome: "REPEATS",
+	sends: 1,
+};
 
-function heldBarrier(content: ReturnType<typeof heldSend>[], nextCursor?: string) {
+function heldBarrier(organizations: (typeof HELD_FEEDBACK)[]) {
 	return {
 		state: "UP",
 		heldSince: HELD_SINCE,
@@ -370,7 +372,7 @@ function heldBarrier(content: ReturnType<typeof heldSend>[], nextCursor?: string
 		waitingSecurityEmails: 3,
 		expiredEmails: 1,
 		someNotListed: false,
-		sends: { content, ...(nextCursor !== undefined && { nextCursor }) },
+		organizations,
 	};
 }
 
@@ -382,25 +384,7 @@ async function confirmChange(user: User, open: string, title: string, confirm: s
 }
 
 describe("sends held after a restore", () => {
-	// JSDOM has no viewport observer; the end of the list loads the next page only on a press here.
-	beforeEach(() => {
-		vi.stubGlobal("IntersectionObserver", ObserverStub);
-	});
-
 	const BARRIER = "*/admin/restore-barrier";
-	const first = heldSend("00000000-0000-4000-8000-000000000001", "WORK_COMMENT");
-	const second = {
-		...heldSend("00000000-0000-4000-8000-000000000002", "SLACK_REMOVE"),
-		outcome: "REPEATS",
-	};
-
-	const twoPages: Answer = ({ url }) =>
-		HttpResponse.json(
-			new URL(url).searchParams.has("cursor")
-				? heldBarrier([second])
-				: heldBarrier([first], "next-page"),
-		);
-
 	it("are held again by both timestamps exactly as read, and a refused hold can be tried again", async () => {
 		const user = userEvent.setup();
 		const lifted = { ...heldBarrier([]), state: "LIFTED", liftedAt: LIFTED_AT, counts: [] };
@@ -427,7 +411,7 @@ describe("sends held after a restore", () => {
 
 		const heldSince = "2026-12-21T09:00:00.333333Z";
 		holds.answer = () => {
-			reads.answer = ok({ ...heldBarrier([first, second]), heldSince });
+			reads.answer = ok({ ...heldBarrier([HELD_FEEDBACK, HELD_REMOVAL]), heldSince });
 			return HttpResponse.json({ heldSince, marked: 2 } satisfies RestoreHoldRaised);
 		};
 		await hold();
@@ -472,33 +456,21 @@ describe("sends held after a restore", () => {
 		);
 	});
 
-	it("are listed page by page, and the checks of the barrier that was read can be stopped", async () => {
+	it("are counted for each organization, and the checks of the barrier that was read can be stopped", async () => {
 		const user = userEvent.setup();
-		const reads = serve("get", BARRIER, twoPages);
+		const reads = serve("get", BARRIER, ok(heldBarrier([HELD_FEEDBACK, HELD_REMOVAL])));
 		const stops = serve("post", `${BARRIER}/stop-checks`, failed(409));
 		const queryClient = renderRouteAt("/admin/settings");
 		const stop = async () =>
 			confirmChange(user, "Stop the checks…", "Stop the checks?", "Stop the checks");
 
 		await screen.findByRole("cell", { name: "Feedback on the work" }, ROUTE_RENDER_WAIT);
-		await user.click(screen.getByRole("button", { name: "Show more sends" }));
-		await screen.findByRole("cell", { name: "Removal of a Slack reply" });
-		expect(
-			reads.requests.map(({ url }) => [
-				url.searchParams.get("cursor"),
-				url.searchParams.get("size"),
-			]),
-		).toStrictEqual([
-			[null, "50"],
-			["next-page", "50"],
-		]);
-		expect(screen.queryByRole("button", { name: "Show more sends" })).toBeNull();
+		screen.getByRole("row", { name: /^course\.example\.org Removal of a Slack reply/u });
 
-		// Each new read of the barrier reads both pages.
 		await stop();
 		await screen.findByText("The held sends changed");
 		await readsSettled(queryClient);
-		expect(reads.requests).toHaveLength(4);
+		expect(reads.requests).toHaveLength(2);
 
 		stops.answer = failed(503);
 		await stop();
@@ -513,13 +485,13 @@ describe("sends held after a restore", () => {
 		await stop();
 		await screen.findByText("1 send still waits for a check");
 		await readsSettled(queryClient);
-		expect(reads.requests).toHaveLength(6);
+		expect(reads.requests).toHaveLength(3);
 
 		stops.answer = ok({ stopped: 1, stillPending: 0 });
 		await stop();
 		await screen.findByText("Checks stopped");
 		await readsSettled(queryClient);
-		expect(reads.requests).toHaveLength(8);
+		expect(reads.requests).toHaveLength(4);
 		expect(stops.requests.map(({ body }) => body)).toStrictEqual(
 			Array.from({ length: 5 }, () => ({ heldSince: HELD_SINCE })),
 		);

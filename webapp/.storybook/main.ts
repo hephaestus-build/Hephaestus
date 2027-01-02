@@ -6,7 +6,7 @@ import { mergeConfig } from "vite";
 // oxlint-disable-next-line import/no-relative-parent-imports -- Use the same task names as the library.
 import { groups } from "../src/stories/primitive-groups.ts";
 // oxlint-disable-next-line import/no-relative-parent-imports -- Storybook loads this configuration outside the app resolver.
-import { productAreas, patternGroups } from "../src/stories/story-groups.ts";
+import { productModules, patternGroups } from "../src/stories/story-groups.ts";
 import { storybookChunkBudgets } from "./chunk-budgets.ts";
 import { sharedStories, componentIndex, indexedImports, reviewIndex } from "./shared-stories.ts";
 
@@ -82,7 +82,7 @@ export default defineMain({
 					toolOrder,
 				],
 				"modules",
-				productAreas.map(({ id }) => id),
+				productModules.map(({ id }) => id),
 				"site",
 				"app",
 				"*",

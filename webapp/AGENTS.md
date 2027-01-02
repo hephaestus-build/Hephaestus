@@ -77,7 +77,7 @@ In a folder for one console, omit the prefix.
 
 ## Container/presentation split
 
-Use [Layers](DESIGN.md#layers) to choose a folder. `scripts/check-webapp-areas.ts` checks imports and cycles.
+Use [Layers](DESIGN.md#layers) to choose a folder. `scripts/check-web-modules.ts` checks imports and cycles.
 Put feature code in `src/modules/<module>/<part>/`. The file name says what can reach the network (ADR 0209).
 
 - **Routes** (`src/routes/**`): URL, access, redirects, preloads, and what joins modules.

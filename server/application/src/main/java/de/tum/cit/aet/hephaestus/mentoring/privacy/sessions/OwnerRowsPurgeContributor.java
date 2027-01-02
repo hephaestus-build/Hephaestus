@@ -3,13 +3,13 @@ package de.tum.cit.aet.hephaestus.mentoring.privacy.sessions;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspacePurgeContributor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 
 /**
- * Deletes the rows of a purged workspace that belong to many people: captured work and programs. Only the owner
- * function {@code person_row_sweep} reaches the rows of every person.
+ * Deletes the rows of a purged workspace that belong to many people: captured work, programs and workflow
+ * conversations. Only the owner function {@code person_row_sweep} reaches the rows of every person.
  */
-@Component
+@Repository
 @RequiredArgsConstructor
 class OwnerRowsPurgeContributor implements WorkspacePurgeContributor {
     private final JdbcClient jdbc;

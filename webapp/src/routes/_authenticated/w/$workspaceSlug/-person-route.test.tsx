@@ -44,7 +44,6 @@ beforeEach(() => {
 					key: "GITHUB",
 					name: "GitHub",
 					connected: true,
-					activities: [],
 					types: [],
 					placeKinds: [],
 				},

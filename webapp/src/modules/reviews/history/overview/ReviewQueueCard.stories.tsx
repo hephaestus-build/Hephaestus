@@ -8,7 +8,7 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 import { hoursBefore, minutesBefore } from "@/stories/story-clock";
 
 import { busyReviewQueue, idleReviewQueue, reviewQueueHead } from "@/mocks/fixtures/review-records";
-import type { ReviewListTarget } from "@/modules/reviews/history/shared/review-list-target";
+import type { ReviewListTarget } from "@/modules/reviews/history/list-target";
 import { ReviewQueueCard } from "./ReviewQueueCard";
 
 type Canvas = StoryContext["canvas"];

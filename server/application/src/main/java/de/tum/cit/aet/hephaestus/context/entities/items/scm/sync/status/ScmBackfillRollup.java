@@ -13,9 +13,8 @@ import java.util.List;
  * "how far back have we gone" summary is computed identically. Kept as one pure function rather than
  * copied into each provider.
  *
- * <p><b>Cost contract.</b> Operates purely on an already-loaded {@code findByWorkspaceId} list — no
- * per-target {@code getProgress} re-fetch (which would be an N+1 over the monitor set) and no live
- * vendor call, per the {@code ConnectionSyncStateProvider#describe} contract.
+ * <p><b>Cost contract.</b> Operates purely on an already-loaded list: no query for each resource and no
+ * live vendor call, per the {@code ConnectionSyncStateProvider#describe} contract.
  */
 public final class ScmBackfillRollup {
 

@@ -403,7 +403,7 @@ class WorkspaceLifecycleServiceTest extends BaseUnitTest {
         return new WorkspaceLifecycleService(
                 workspaces,
                 memberships,
-                new WorkspaceDataPurge(admission, contributors, memberships),
+                new WorkspaceDataPurge(admission, contributors, memberships, mock(EmergencyAccessRepository.class)),
                 mock(WorkspaceSlugService.class),
                 purgeGuards,
                 unsettledComments,

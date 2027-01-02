@@ -15,7 +15,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.StatusAssertions;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
-/** Anyone reads the public usage page while it is on, and only an organization admin turns it on or off. */
+/** Anyone reads the public usage page while it is on, and only an instance admin turns it on or off. */
 class PublicUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private WebTestClient webTestClient;
@@ -44,7 +44,7 @@ class PublicUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     @Test
-    void shouldLetOnlyAnOrganizationAdminChangeThePage() {
+    void shouldLetOnlyAnInstanceAdminChangeThePage() {
         long before = changes();
         turn(true, TestAuthUtils.withCurrentUser()).isForbidden().expectBody(Void.class);
         assertThat(changes()).isEqualTo(before);
@@ -74,6 +74,6 @@ class PublicUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     private static void admin(HttpHeaders headers) {
-        headers.setBearerAuth("mock-jwt-token-for-organization-admin-user");
+        headers.setBearerAuth("mock-jwt-token-for-admin-user");
     }
 }

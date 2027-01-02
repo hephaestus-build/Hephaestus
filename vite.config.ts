@@ -346,7 +346,7 @@ export default defineConfig({
 			"gate:webapp-format": cached(`vp fmt --check ${webappSources}`),
 			"gate:components": run([
 				"node scripts/check-presentational-components.ts",
-				"node scripts/check-webapp-areas.ts",
+				"node scripts/check-web-modules.ts",
 				"node scripts/check-theme-tokens.ts",
 			]),
 			"gate:stories": cached(

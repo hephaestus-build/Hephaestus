@@ -198,20 +198,6 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
 
     long countByWorkspaceId(Long workspaceId);
 
-    /** How many messages each channel of a Slack team holds, less those deleted in Slack. */
-    @Query("""
-        SELECT m.slackChannelId AS channelId, count(m) AS messages FROM SlackMessage m
-        WHERE m.workspaceId = :workspaceId AND m.slackTeamId = :teamId AND m.deletedAt IS NULL
-        GROUP BY m.slackChannelId
-        """)
-    List<ChannelMessages> countByChannel(@Param("workspaceId") long workspaceId, @Param("teamId") String teamId);
-
-    interface ChannelMessages {
-        String getChannelId();
-
-        long getMessages();
-    }
-
     /**
      * Retention-sweep fan-out: every workspace that currently has at least one ingested message. Native +
      * unscoped by design (the {@link SlackRetentionSweeper}

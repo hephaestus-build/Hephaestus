@@ -290,6 +290,14 @@ class FindingPlansIntegrationTest extends AbstractFeedbackIntegrationTest {
                 .isZero();
     }
 
+    @Test
+    void shouldPlanNothingForAStrength() {
+        admitted(new FindingNews(finding, UUID.randomUUID(), News.FIRST, true, null, List.of(new About(author, true))));
+
+        assertThat(entries()).isEmpty();
+        assertThat(plans.newest(workspace.getId(), itemId, List.of(finding))).isEmpty();
+    }
+
     /** While a person is erased, the words of what is about them are not there. */
     @Test
     void shouldPlanNothingWithoutTheWordsOfTheFinding() {
@@ -331,11 +339,11 @@ class FindingPlansIntegrationTest extends AbstractFeedbackIntegrationTest {
     }
 
     private static FindingNews said(UUID finding, News news, About... about) {
-        return new FindingNews(finding, UUID.randomUUID(), news, "MINOR", List.of(about));
+        return new FindingNews(finding, UUID.randomUUID(), news, false, "MINOR", List.of(about));
     }
 
     private FindingNews gone(News news) {
-        return new FindingNews(finding, UUID.randomUUID(), news, null, List.of());
+        return new FindingNews(finding, UUID.randomUUID(), news, false, null, List.of());
     }
 
     private long unclaimed(String name) {

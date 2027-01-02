@@ -18,7 +18,6 @@ export function ownFeedback(id: string, fields: Partial<OwnFeedbackRef> = {}): O
 	return {
 		id,
 		destination: "ON_WORK",
-		state: "DELIVERED",
 		deliveredAt: daysBefore(2),
 		copies: [],
 		...fields,

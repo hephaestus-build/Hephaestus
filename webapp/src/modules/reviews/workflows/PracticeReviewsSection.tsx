@@ -96,7 +96,7 @@ export function PracticeReviewsSection({
 			{workflows.length === 0 && (
 				<SettingField
 					label="Check work against this practice"
-					description="Choose the kind of work that the practice applies to. Hephaestus reviews new activity on it, and not older work."
+					description={`Choose the kind of work that the practice applies to. Hephaestus reviews new activity on it, and not older work. ${FOR_WHOM}`}
 				>
 					<WorkKindSelect
 						label="Check work against this practice"
@@ -136,7 +136,7 @@ export function PracticeReviewsSection({
 						{workflow.on && !workflow.editedByHand && (
 							<SettingField
 								label="Kind of work"
-								description="Each new version of the practice applies to the next review."
+								description={`Each new version of the practice applies to the next review. ${FOR_WHOM}`}
 							>
 								<WorkKindSelect
 									label="Kind of work"
@@ -237,6 +237,9 @@ function WorkKindSelect({
 		</Select>
 	);
 }
+
+const FOR_WHOM =
+	"The findings are for the author. If the tool names no author, they are for whoever asked for the review.";
 
 const OTHER_PRACTICES = { one: "other practice", many: "other practices" };
 

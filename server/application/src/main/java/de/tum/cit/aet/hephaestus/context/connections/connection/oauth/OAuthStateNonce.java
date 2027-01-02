@@ -85,11 +85,6 @@ public class OAuthStateNonce {
     }
 
     @Nullable
-    public Long getActorAccountId() {
-        return actorAccountId;
-    }
-
-    @Nullable
     public Long getConnectionId() {
         return connectionId;
     }
@@ -98,20 +93,8 @@ public class OAuthStateNonce {
         return lifecycleGeneration;
     }
 
-    public String getNonce() {
-        return nonce;
-    }
-
     public Long getWorkspaceId() {
         return workspaceId;
-    }
-
-    public String getKind() {
-        return kind;
-    }
-
-    public Instant getIssuedAt() {
-        return issuedAt;
     }
 
     @Nullable

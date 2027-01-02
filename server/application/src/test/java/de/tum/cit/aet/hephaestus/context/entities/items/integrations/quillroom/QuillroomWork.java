@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Help
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Kind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Words;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ActivityWord;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.CountedActivity;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -32,9 +32,8 @@ public class QuillroomWork {
             }
 
             @Override
-            public List<ActivityWord> activityWords() {
-                return List.of(new ActivityWord(
-                        "INKED", QuillroomWork.DOCUMENT, "inked", new Words("inked page", "inked pages")));
+            public List<CountedActivity> countedActivities() {
+                return List.of(new CountedActivity("INKED", QuillroomWork.DOCUMENT));
             }
 
             @Override

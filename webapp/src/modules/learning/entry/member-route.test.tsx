@@ -47,7 +47,7 @@ function serveGoals(goals: Goal[] = []) {
 			return HttpResponse.json(held.goals);
 		}),
 		http.put<{ id: string }, SaveGoalRequest>(
-			"*/workspaces/acme/plans/goals/:id",
+			"*/user/plans/goals/:id",
 			async ({ params, request }) => {
 				held.writes.push([params.id, await request.json()]);
 				held.goals = [goal("ENDED")];

@@ -102,14 +102,6 @@ public class Account extends OrganizationOwned {
     @ColumnDefault("false")
     private boolean passkeyRecoveryRequired;
 
-    /**
-     * What the person answered about public activity pages. The pages are removed, so nothing changes it. The personal
-     * data export shows it while it is stored.
-     */
-    @Column(name = "public_activity_visible", nullable = false)
-    @ColumnDefault("false")
-    private boolean publicActivityVisible;
-
     @Enumerated(EnumType.STRING)
     @Column(name = "ai_choice", length = 24)
     private @Nullable AiChoice aiChoice;

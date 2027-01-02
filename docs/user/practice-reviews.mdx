@@ -54,6 +54,12 @@ Hephaestus can get a Check wrong. [Dispute it](./practice-reviews#correct-a-chec
 
 Only people who can open the work can read its answers. This also holds for workspace admins.
 
+### See what changed since the review before
+
+If Hephaestus reviewed the same work before, a line above the Findings counts what changed since then.
+Select the line to see each Finding then and now, and each answer that changed.
+**Not looked at again** means that the Finding was open before and the new review says nothing about it. It does not mean that the problem is gone.
+
 ## See every review of one piece of work
 
 Open a review from **All reviews**, then select **See every review of this work**.
@@ -87,13 +93,10 @@ A withheld practice row comes after the rows that show figures.
 Where a total includes a withheld count, the page shows **At least** and the sum of the counts that it can show.
 Where it can show no part of a count or total, the page shows **Not shown**.
 A chart leaves a gap for a withheld day, week, or month.
-The **Withheld by reason** count says **Not shown** when the overview withholds the count of withheld feedback.
 
-The **Delivered** and **Withheld by reason** rows split a shown count by location and by reason.
-Most of these rows show exact counts, also counts under 5.
-Two rows can show **Not shown**.
-**Rejected** does when the overview withholds its count of rejected feedback.
-**Partly delivered** does when the overview withholds its count of feedback that failed to deliver, or of feedback whose delivery is not confirmed.
+**Delivered by tool** splits the count of delivered feedback by the tool that holds the work.
+When the overview withholds that count, the whole split says **Not shown**.
+Otherwise its rows show exact counts, also counts under 5.
 
 Queued and running reviews and long waits show their exact counts.
 
@@ -200,7 +203,6 @@ Work that is merged or closed gets no new feedback on the work.
 A draft pull request or merge request gets no feedback on the work.
 When the developer marks it ready, a review can comment.
 
-Feedback that is held back for the state of the work appears under **The work moved on**, with a sentence that says why.
 A developer who turns off **Comments on your work** in [their settings](./user-settings.mdx#practice-feedback) gets no new comments on their work.
 
 ## Check delivery
@@ -217,8 +219,8 @@ Only the author of the work and workspace admins see this question.
 After an admin [corrects or withdraws a Finding](./practice-reviews#correct-a-check), Hephaestus corrects the comment that tells it or takes it back.
 If the comment stays, see [Have a comment removed](#have-a-comment-removed).
 
-On **Overview**, the **Partly delivered** row counts feedback where one copy arrived and another failed or stayed unconfirmed.
-**Delivered** counts only feedback where every copy arrived.
+The **Feedback** tab lists the feedback that reached the work.
+**Withdrawn** marks a comment that Hephaestus took back. It still counts as delivered on **Overview**.
 
 ### Have a comment removed
 
@@ -381,6 +383,6 @@ Then check that the work is in the **Review scope**, and that a workflow under *
 Check these causes in order:
 
 1. **Shared conversations** is off for the organization, the workspace or the connection. A new connection starts with it off.
-2. The work is a draft, or it is merged or closed. The feedback appears under **The work moved on**.
+2. The work is a draft, or it is merged or closed.
 3. The developer turned off **Comments on your work**.
 4. The review asks **Is this comment on the work?** See [Check delivery](#check-delivery).

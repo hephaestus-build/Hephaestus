@@ -82,7 +82,7 @@ The maintainer decided how the docs draw diagrams. The rule is in [Documentation
 
 The cost of HyLiMo is a pinned development dependency, a render step and committed SVGs.
 
-`@hylimo/cli` is pinned to `3.0.0-alpha.2`, and its alpha status is accepted.
+`@hylimo/cli` is pinned to an exact version.
 One account publishes it, so [Exceptions to the bar](../contributor/dependencies.mdx#exceptions-to-the-bar) has its row.
 It runs only in `scripts/render-diagrams.ts`. The docs build and the site never run it, and `gate:system-diagrams` fails when a committed SVG does not match its source.
 The cost of Mermaid is an automatic layout. Thus a Mermaid diagram stays small.

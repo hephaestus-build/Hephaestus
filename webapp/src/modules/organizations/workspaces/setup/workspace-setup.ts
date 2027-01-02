@@ -1,3 +1,4 @@
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import {
 	UNKNOWN_SETUP_SUMMARY,
 	type WorkspaceSetupRow,
@@ -105,7 +106,7 @@ function firstReviewRow(fact: FirstReviewFact): WorkspaceSetupRow {
 				"firstReview",
 				title,
 				"done",
-				"Review complete. Members can see what it found on their Profile.",
+				`Review complete. Members can see what it found about their own work in ${PAGE_LABELS["my-reviews"]}.`,
 			);
 		}
 	}

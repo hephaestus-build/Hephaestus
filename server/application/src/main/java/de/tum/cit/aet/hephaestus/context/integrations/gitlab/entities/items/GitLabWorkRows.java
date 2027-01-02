@@ -89,17 +89,6 @@ class GitLabWorkRows implements ToolWorkRows {
                 milestone == null ? null : milestone.getDueOn());
     }
 
-    /** A merge request for a list, which does not show the jobs of its pipeline. */
-    Work listed(MergeRequest change) {
-        var sha = change.getHeadPipelineSha();
-        return work(
-                change,
-                sha == null
-                        ? null
-                        : new HeadPipeline(
-                                sha, change.getHeadPipelineStatus(), change.getHeadPipelineObservedAt(), null));
-    }
-
     private Work work(MergeRequest change, @Nullable HeadPipeline pipeline) {
         var project = change.getProject();
         var milestone = milestone(change.getMilestone());

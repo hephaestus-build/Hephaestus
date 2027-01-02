@@ -5,13 +5,13 @@ import { describe, expect, it } from "vitest";
 import { LandingFaqSection } from "./LandingFaqSection";
 
 describe("LandingFaqSection", () => {
-	it("explains private feedback before a copy on the work", async () => {
+	it("explains private feedback before a comment on the work", async () => {
 		const user = userEvent.setup();
 		render(<LandingFaqSection />);
 		await user.click(screen.getByRole("button", { name: "Where does feedback appear?" }));
 		const answer = await screen.findByText(/on your Profile/u);
 		expect(answer.textContent).toContain(
-			"A copy on the work appears only while a workspace admin keeps Post on the work on",
+			"A comment on the work appears only while a workspace admin keeps Post on the work on",
 		);
 	});
 
@@ -21,9 +21,9 @@ describe("LandingFaqSection", () => {
 		await user.click(screen.getByRole("button", { name: "Who sees my feedback?" }));
 		const answer = await screen.findByText(/without scores, grades or ranks/u);
 		expect(answer.textContent).toContain(
-			"Workspace admins see practice results, and the feedback about you with your name and your answers to it.",
+			"Workspace admins can also read your answers to that feedback, with your name.",
 		);
-		expect(answer.textContent).toContain("Feedback on the work is visible to everyone");
+		expect(answer.textContent).toContain("Only you can open your Profile.");
 		expect(answer.textContent).not.toContain("see who these records are about");
 	});
 

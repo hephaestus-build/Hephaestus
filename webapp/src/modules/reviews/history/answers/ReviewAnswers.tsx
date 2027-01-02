@@ -42,7 +42,9 @@ import { FindingRecord } from "@/modules/reviews/findings/FindingRecord";
 import { ReviewChecks } from "./ReviewChecks";
 import {
 	type AskedCheck,
+	distinctionOf,
 	furtherEvidence,
+	nameOf,
 	noLongerApplies,
 	type SubjectGroup,
 	subjectGroups,
@@ -255,23 +257,8 @@ interface RecordProps {
 	onDecide: ReviewAnswersProps["onDecide"];
 }
 
-/** What tells a subject from the next one of its kind: the start of its words, or else its author. */
-function distinctionOf({ own, asked }: SubjectGroup): string | undefined {
-	const words = own.find(({ quote }) => quote !== undefined)?.quote?.trim();
-	if (words === undefined) {
-		const [person] = asked.flatMap(({ check }) => check.people);
-		return person && `by ${nameOf(person)}`;
-	}
-	return words.length > DISTINCTION_LENGTH
-		? `“${words.slice(0, DISTINCTION_LENGTH).trimEnd()}…”`
-		: `“${words}”`;
-}
-
 /** Where a Finding stands on the page, while it is in sight. */
 type FindingHref = (finding: WorkFinding) => string | undefined;
-
-/** The most that a heading says of the words of its subject. */
-const DISTINCTION_LENGTH = 60;
 
 function Subject({
 	group,
@@ -628,10 +615,6 @@ function practicesOf(
 
 function authorOf({ own, author }: Dispute): string {
 	return own ? "You" : (author ?? "Unknown person");
-}
-
-function nameOf({ name, login }: ConcernedPerson): string {
-	return name ?? login ?? "Unknown person";
 }
 
 function personOf(person: ConcernedPerson, index: number) {

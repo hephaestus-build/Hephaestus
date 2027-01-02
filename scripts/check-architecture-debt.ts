@@ -92,20 +92,10 @@ export function baselineCount(
 	}
 	const previous = entries(name, base ?? "");
 	const frozen =
-		base !== undefined &&
-		[
-			"moved-mentoring-packages.txt",
-			"foreign-uses.txt",
-			"review-cases.txt",
-			"learning-workflows.txt",
-		].includes(name);
+		base !== undefined && ["moved-mentoring-packages.txt", "foreign-uses.txt"].includes(name);
 	const current = entries(name, source);
 	const problems: string[] = [];
 	for (const [key, entry] of current) {
-		if (["review-cases.txt", "learning-workflows.txt"].includes(name) && entry.reason === "") {
-			problems.push(`${name}:${String(entry.line)}: add the owner of ${key} after " | ".`);
-			continue;
-		}
 		const oldKey = previousKey(key, moves);
 		const prior = previous.get(oldKey);
 		if (frozen && prior !== undefined && prior.reason !== "" && prior.reason !== entry.reason) {
@@ -133,43 +123,23 @@ export function baselineCount(
 	return [{ baseline: name.replace(/\.txt$/u, ""), total: current.size, problems }];
 }
 
-/** These lists must shrink while the pull request that introduced them is still open. */
-const SHRINKS_FROM_ITS_FIRST_VERSION = new Set(["review-cases.txt", "learning-workflows.txt"]);
-
-// Read the first-parent history once for the map and all lists, oldest version first.
-function versions(cwd: string, revision: string) {
-	const history = git(
+/** The commit of this branch that added the module map, for a base without one. */
+function firstMap(cwd: string, revision: string) {
+	const added = git(
 		[
 			"log",
 			"--first-parent",
 			"--reverse",
-			// A replacement list must freeze even if its first version resembles another list.
-			"--no-renames",
-			"--format=@%H",
-			"--name-status",
-			"--diff-filter=AM",
+			"--format=%H",
+			"--diff-filter=A",
 			`${revision}..HEAD`,
 			"--",
 			MODULE_MAP,
-			BASELINE_DIRECTORY,
 		],
 		cwd,
 	);
-	const changes = new Map<string, string[]>();
-	let commit = "";
-	for (const line of history.split("\n")) {
-		if (line.startsWith("@")) {
-			commit = line.slice(1);
-			continue;
-		}
-		const [status, file] = line.split("\t");
-		if (file !== undefined && (file !== MODULE_MAP || status === "A")) {
-			const commits = changes.get(file) ?? [];
-			commits.push(commit);
-			changes.set(file, commits);
-		}
-	}
-	return changes;
+	const [first] = added.split("\n");
+	return first === undefined || first === "" ? "HEAD" : first;
 }
 
 function hasNewKey(version: ReadonlyMap<string, Entry>, kept: ReadonlyMap<string, Entry>) {
@@ -187,24 +157,18 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 						.split("\n")
 						.filter((name) => name !== ""),
 				);
-	const changes = revision === undefined ? new Map<string, string[]>() : versions(cwd, revision);
 	const start =
 		revision !== undefined &&
 		existsSync(path.join(cwd, MODULE_MAP)) &&
 		git(["ls-tree", "--name-only", revision, "--", MODULE_MAP], cwd).trim() === ""
-			? (changes.get(MODULE_MAP)?.[0] ?? "HEAD")
+			? firstMap(cwd, revision)
 			: revision;
 	const baseOf = (name: string, base: string) =>
 		name === "foreign-uses.txt" ? (start ?? base) : base;
-	const versionsOf = (name: string) => changes.get(`${BASELINE_DIRECTORY}/${name}`) ?? [];
-	const lists = readObjects(cwd, [
-		...(revision === undefined
-			? []
-			: [...listed].map((name) => object(baseOf(name, revision), name))),
-		...[...SHRINKS_FROM_ITS_FIRST_VERSION]
-			.filter((name) => !listed.has(name))
-			.flatMap((name) => versionsOf(name).map((commit) => object(commit, name))),
-	]);
+	const lists = readObjects(
+		cwd,
+		revision === undefined ? [] : [...listed].map((name) => object(baseOf(name, revision), name)),
+	);
 	const sourceAt = (commit: string, name: string) => {
 		const source = lists.get(object(commit, name));
 		if (source === undefined) {
@@ -213,36 +177,11 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 		return source;
 	};
 	const before = (name: string, base: string) => {
-		if (listed.has(name)) {
-			const commit = baseOf(name, base);
-			return { commit, source: sourceAt(commit, name) };
-		}
-		if (!SHRINKS_FROM_ITS_FIRST_VERSION.has(name)) {
+		if (!listed.has(name)) {
 			return;
 		}
-		// A key that disappeared in any earlier version cannot come back.
-		const [first, ...later] = versionsOf(name);
-		if (first === undefined) {
-			return;
-		}
-		const read = (commit: string) => entries(name, sourceAt(commit, name));
-		let commit = first;
-		let kept = read(first);
-		for (const next of later) {
-			const version = read(next);
-			for (const key of version.keys()) {
-				if (!kept.has(key)) {
-					version.delete(key);
-				}
-			}
-			kept = version;
-			commit = next;
-		}
-		const source = [
-			DEBT_MARKER,
-			...[...kept].map(([key, entry]) => `${key} | ${entry.reason}`),
-		].join("\n");
-		return { commit, source };
+		const commit = baseOf(name, base);
+		return { commit, source: sourceAt(commit, name) };
 	};
 	const directory = path.join(cwd, BASELINE_DIRECTORY);
 	const current = revision !== undefined && !existsSync(directory) ? [] : readdirSync(directory);

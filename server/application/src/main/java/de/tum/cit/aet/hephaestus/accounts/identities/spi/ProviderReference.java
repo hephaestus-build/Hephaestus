@@ -175,18 +175,6 @@ public sealed interface ProviderReference {
                     null);
         }
 
-        public Visible designFile(String id, String title) {
-            return design(id, "design.file", new Noun("file", "files"), title);
-        }
-
-        public Visible designFolder(String id, String title) {
-            return design(id, "design.folder", new Noun("folder", "folders"), title);
-        }
-
-        private Visible design(String id, String kind, Noun noun, String title) {
-            return new Visible("AVAILABLE", id, kind, this, noun, null, title, null, null, null, null, null, null);
-        }
-
         public Visible person(String id, @Nullable String login, @Nullable String title, @Nullable String avatarUrl) {
             return person(id, login, title, avatarUrl, null);
         }

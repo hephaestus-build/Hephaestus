@@ -90,6 +90,7 @@ class FindingPlans {
                 .collect(Collectors.toSet()));
         List<Update> updates = new ArrayList<>();
         for (FindingNews news : findings) {
+            if (news.positive()) continue;
             var became = switch (news.news()) {
                 case FIRST, AGAIN, RETURNED -> Became.SAID;
                 case CHANGED -> Became.CHANGED;

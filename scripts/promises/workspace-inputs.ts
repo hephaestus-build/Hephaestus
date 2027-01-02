@@ -44,7 +44,6 @@ const KIND: Readonly<Record<string, string>> = {
 	checkId: "result",
 	reviewId: "review",
 	scheduleId: "schedule",
-	setupId: "setup",
 	source: "source",
 	sourceKey: "source",
 	team: "placeKey",
@@ -60,18 +59,7 @@ const KIND: Readonly<Record<string, string>> = {
 const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = [
 	[/^\/(?:public|user)\//u, { slug: "workspace" }],
 	[/^\/work\/gitlab\/groups\//u, { id: "groupAtProvider" }],
-	[/^\/work\/gitlab\/projects\//u, { id: "projectRow" }],
-	[/^\/work\/gitlab\//u, { group: "groupAtProvider", project: "projectRow" }],
-	[/^\/work\/github\/repositories\//u, { id: "projectRow" }],
-	[
-		/^\/work\/github\//u,
-		{
-			id: "groupAtProvider",
-			organization: "groupAtProvider",
-			repository: "projectRow",
-			team: "groupAtProvider",
-		},
-	],
+	[/^\/work\/github\//u, { id: "groupAtProvider" }],
 	[
 		/^\/work\/(?:items|counts)$/u,
 		{
@@ -198,15 +186,6 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"POST /llm/connections slug",
 		"POST /llm/connections/{connectionId}/models slug",
 		"POST /learning/entries key",
-	],
-	"The name of a label or the title of a milestone. Work of each workspace can have the same.": [
-		"label",
-		"GET /work/github/insights milestone",
-		"GET /work/github/issues milestone",
-		"GET /work/github/pull-requests milestone",
-		"GET /work/gitlab/insights milestone",
-		"GET /work/gitlab/issues milestone",
-		"GET /work/gitlab/merge-requests milestone",
 	],
 	"A choice from a list, or a type of work.": [
 		"PUT /action-settings/{tool}/{action} action",
@@ -355,10 +334,6 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 	"A workflow has its key in each workspace. WorkflowSettingsControllerIntegrationTest asks for one that only another has.":
 		["workflowKey", "PATCH /workflows/{workflowKey} events"],
 	"This suite does not open a workflow conversation.": ["conversationId"],
-	"This suite has no Outline collection or group.": [
-		"GET /work/outline/collections/{id}/members id",
-		"GET /work/outline/groups/{id}/members id",
-	],
 	"The two accounts have no saved notes.": ["DELETE /notes/{id} id", "PUT /notes/{id} id"],
 	"A workspace that has an owner takes no other one from an instance admin.": [
 		"POST /members/owner accountId",
@@ -379,13 +354,11 @@ export const NO_CONTROL: Readonly<Record<string, RegExp>> = {
 	"The connection of the workspace is to another tool, and only the tool of the address answers there.":
 		/\/connections\/\{connectionId\}\/(?:channels|collections|opt-outs|repositories\/)\S* path connectionId$/u,
 	"The workspace has no Slack connection. slack-channels-stay-in-their-workspace.test.ts asks where two have one.":
-		/\/work\/slack\/(?:memberships query person|threads\/\{itemId\}(?:\/messages)? path itemId)$/u,
+		/\/work\/slack\/threads\/\{itemId\}(?:\/messages)? path itemId$/u,
 	"The item of this suite is no submitted board.":
 		/\/work\/figma\/boards\/\{itemId\} path itemId$/u,
 	"The workspace gets its work from GitLab, so it has no organization, team, account or repository on GitHub.":
-		/\/work\/(?:(?:items|counts) query (?:repository|team)|github\/(?:memberships query person|(?:organizations|teams)\/\{id\}\/members path id|repositories\/\{id\}\/access path id|(?:insights|issues|pull-requests) query (?:organization|repository|team)|(?:issues|pull-requests)\/\{itemId\} path itemId))$|\/members query team$/u,
-	"The work of this suite is a merge request, and an issue has another address.":
-		/\/work\/gitlab\/issues\/\{itemId\} path itemId$/u,
+		/\/work\/(?:(?:items|counts) query (?:repository|team)|github\/(?:memberships query person|(?:organizations|teams)\/\{id\}\/members path id))$|\/members query team$/u,
 	"A general review comment has no inline discussion to open for the problem.":
 		/\/practices\/checks\/\{checkId\}\/evidence\/\{piece\} query problemId$/u,
 	"An owner reads the same with one of ours and with none, so this test does not show that the filter works.":

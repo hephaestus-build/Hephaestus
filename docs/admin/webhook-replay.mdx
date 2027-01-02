@@ -69,14 +69,25 @@ In Slack, the deleted item can be a message or a channel. In GitHub, it can be a
 
 ## Use the API
 
-A script can do the same steps. [Call the API](./instance-admin#call-the-api) describes the access token.
+A script can do the same steps. It can also close an event that nobody will replay, which the page cannot do. [Call the API](./instance-admin#call-the-api) describes the access token.
 
 | Task | Request |
 | --- | --- |
 | List a page of up to 100 records | `GET /api/workspaces/<workspace slug>/failed-events` |
 | Replay one record | `POST /api/workspaces/<workspace slug>/failed-events/<id>/replays` |
+| Close one record | `PUT /api/workspaces/<workspace slug>/failed-events/<id>/closure` with the body `{"reason": "OUTDATED"}` |
+| List the closed records | `GET /api/workspaces/<workspace slug>/failed-events?closed=true` |
+| Put a closed record back in the list | `DELETE /api/workspaces/<workspace slug>/failed-events/<id>/closure` |
 
-If a list response has a `nextCursor`, add `?cursor=<nextCursor>` to the path to read the next page.
+If a list response has a `nextCursor`, add `cursor=<nextCursor>` to the query to read the next page.
+
+A closed event leaves the list, and the warning does not count it.
+Hephaestus keeps its payload for the usual time and then deletes it.
+Give one of these reasons:
+
+- `HANDLED`: a later sync or a person already did what the event asked for.
+- `OUTDATED`: the work changed after the event, so the event is no longer true.
+- `NOT_NEEDED`: the workspace does not need the event.
 
 ## Troubleshooting
 

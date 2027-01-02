@@ -6,6 +6,8 @@ import {
 	disputeReviewAnswerMutation,
 	getReviewAnswersOptions,
 	getReviewAnswersQueryKey,
+	getReviewComparisonOptions,
+	getReviewComparisonQueryKey,
 	withdrawReviewDisputeMutation,
 } from "@/api/@tanstack/react-query.gen";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -13,6 +15,7 @@ import { problemDetailOf, problemIsRetryable, problemStatusOf } from "@/lib/prob
 import { toast } from "@/lib/toast";
 import { useEvidenceRead } from "@/runtime/tanstack-query/use-evidence-read";
 import { ReviewAnswers, type ReviewAnswersProps } from "./ReviewAnswers";
+import { ReviewComparison } from "./ReviewComparison";
 
 const CLOSED_WORK = "Only people who can open this work can read the answers.";
 
@@ -43,8 +46,12 @@ export function ReviewAnswersContainer({
 	const path = { workspaceSlug, reviewId };
 	// An answer holds quotes from the work.
 	const answers = useEvidenceRead(getReviewAnswersOptions({ path }));
+	const comparison = useEvidenceRead(getReviewComparisonOptions({ path }));
 	const readAgain = async () =>
-		client.invalidateQueries({ queryKey: getReviewAnswersQueryKey({ path }) });
+		Promise.all([
+			client.invalidateQueries({ queryKey: getReviewAnswersQueryKey({ path }) }),
+			client.invalidateQueries({ queryKey: getReviewComparisonQueryKey({ path }) }),
+		]);
 	const settled = {
 		onSuccess: readAgain,
 		onError: (error: unknown) => {
@@ -75,14 +82,25 @@ export function ReviewAnswersContainer({
 			/>
 		);
 	}
-	if (answers.status === "loading") {
+	// The comparison stands above the answers, so it must not push them down when it arrives later.
+	if (answers.status === "loading" || comparison.status === "loading") {
 		return null;
 	}
 	if (answers.data.criteria.length === 0 && answers.data.findings.length === 0) {
 		return fallback;
 	}
 	return (
-		<div className="mt-8 max-w-3xl">
+		<div className="mt-8 flex max-w-3xl flex-col gap-6">
+			{comparison.status === "ready" && (
+				<ReviewComparison answers={answers.data} comparison={comparison.data} />
+			)}
+			{/* A test run is compared with nothing: the server has no comparison for it. */}
+			{comparison.status === "error" && problemStatusOf(comparison.error) !== 404 && (
+				<QueryErrorAlert
+					{...comparison}
+					title="We could not load what changed since the review before"
+				/>
+			)}
 			<ReviewAnswers
 				answers={answers.data}
 				practiceLink={practiceLink}

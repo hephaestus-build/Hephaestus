@@ -13,7 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** The totals of the public usage page. */
 @Transactional(readOnly = true)
 interface UsageRepository extends Repository<Review, UUID> {
-    @WorkspaceAgnostic("Instance totals over every workspace for the public usage page")
+    @WorkspaceAgnostic("Totals over every workspace of the organization, for the public usage page")
     @NativeQuery("""
             SELECT count(DISTINCT res.workspace_id) AS workspaces,
                    count(DISTINCT res.about_account_id) AS people,

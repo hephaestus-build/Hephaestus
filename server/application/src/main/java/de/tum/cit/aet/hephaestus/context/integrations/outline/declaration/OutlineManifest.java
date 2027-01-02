@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Kind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Words;
 import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentEvents;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ActivityWord;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.CountedActivity;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PlaceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceOperationManifest;
@@ -64,18 +64,10 @@ public class OutlineManifest implements SourceOperationManifest {
     }
 
     @Override
-    public List<ActivityWord> activityWords() {
+    public List<CountedActivity> countedActivities() {
         return List.of(
-                new ActivityWord(
-                        "PUBLISHED",
-                        DocumentEvents.DOCUMENT,
-                        "published",
-                        new Words("published document", "published documents")),
-                new ActivityWord(
-                        "REVISED",
-                        DocumentEvents.DOCUMENT,
-                        "revised",
-                        new Words("revised document", "revised documents")));
+                new CountedActivity("PUBLISHED", DocumentEvents.DOCUMENT),
+                new CountedActivity("REVISED", DocumentEvents.DOCUMENT));
     }
 
     @Override

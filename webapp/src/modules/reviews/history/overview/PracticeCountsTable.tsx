@@ -36,12 +36,7 @@ import { ReviewSortSelect, type ReviewSortItem } from "@/modules/reviews/history
 import { OVERVIEW_TYPE } from "@/modules/reviews/history/shared/overview-type-scale";
 import type { OverviewRegionState } from "@/modules/reviews/history/shared/review-states";
 import { isArchived, ShowArchivedSwitch } from "@/modules/reviews/history/ShowArchivedSwitch";
-import {
-	feedbackComposed,
-	type PracticeTotals,
-	practiceTotals,
-	practiceTotalsNotes,
-} from "./practice-totals";
+import { type PracticeTotals, practiceTotals, practiceTotalsNotes } from "./practice-totals";
 
 export interface PracticeCountsTableProps {
 	workspaceSlug: string;
@@ -94,8 +89,7 @@ const COLUMN_INFO = {
 	couldNotDetermine: `The checks where the review could not decide, out of all its checks. From ${minimumResults} checks, a practice where ${Math.round(oftenUndecidedShare * 100)}% or more could not be determined is marked "${PRACTICE_MARKER_DEFS.OFTEN_UNDECIDED.label}".`,
 	disputed:
 		"The checks with a dispute that nobody has decided yet, out of all its checks. Each also counts under its own answer. A check without a dispute is not confirmed correct.",
-	feedbackDelivered:
-		"The feedback about this practice that reached the developer, out of all the feedback composed about it in the range: delivered, waiting, withheld, rejected or failed. A piece replaced by a newer one is not counted.",
+	feedbackDelivered: "The feedback about this practice that reached the work in the range.",
 } as const;
 
 export type PracticeSort = "ATTENTION" | "BUSIEST";
@@ -291,7 +285,7 @@ function CountCells({
 		);
 	}
 	if (feedback !== null) {
-		cells.push([DELIVERED, feedback.delivered, feedback.composed]);
+		cells.push([DELIVERED, feedback.delivered]);
 	}
 	const drawn = cells.map(([label, value, of]) => (
 		<TableCell key={label} numeric data-label={label} className={cn(COUNT_CELL, className)}>
@@ -402,10 +396,7 @@ function rowCounts({
 			couldNotDetermine: shownFigure(checks.couldNotDetermine),
 			disputed: shownFigure(disputedAnswers),
 		},
-		feedback: feedback && {
-			delivered: shownFigure(feedback.delivered),
-			composed: feedbackComposed(feedback),
-		},
+		feedback: feedback && { delivered: shownFigure(feedback.delivered) },
 	};
 }
 

@@ -236,9 +236,7 @@
 			// Work references in conversations and personal feedback use the shared vocabulary.
 			"files": [
 				"src/modules/mentoring/**/*.{ts,tsx}",
-				"src/modules/reviews/history/*.{ts,tsx}",
-				"src/modules/reviews/history/{answers,checks,lists,overview,shared}/**/*.{ts,tsx}",
-				"src/modules/reviews/{requests,review,runs,workflows}/**/*.{ts,tsx}",
+				"src/modules/reviews/{checks,disputes,findings,history,requests,review,runs,workflows}/**/*.{ts,tsx}",
 				"src/modules/evaluation/traces/**/*.{ts,tsx}",
 				"src/modules/context/queries/activity/*Row.tsx"
 			],

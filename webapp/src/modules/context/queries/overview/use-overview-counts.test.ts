@@ -12,7 +12,7 @@ const type = (kind: string, many: string, statuses: WorkType["statuses"] = []) =
 		events: [],
 	}) satisfies WorkType;
 const tool = (key: Tool["key"], name: string, types: WorkType[]) =>
-	({ key, name, types, activities: [], placeKinds: [] }) satisfies Tool;
+	({ key, name, types, placeKinds: [] }) satisfies Tool;
 
 const REVIEW = { code: "review", label: "Review requested", open: true };
 const TOOLS = [

@@ -97,8 +97,6 @@ class WorkReadPathArchitectureTest extends HephaestusArchitectureTest {
                         // Pages that read the tables of their tool with their own queries, not through a bound
                         // reader. The integration of the tool owns each of them.
                         BASE + "context.queries.activity.overview.WorkItemController",
-                        BASE + "context.integrations.github.entities.items.GitHubWorkController",
-                        BASE + "context.integrations.gitlab.entities.items.GitLabWorkController",
                         BASE + "context.integrations.outline.entities.items.item.OutlineDocumentController",
                         BASE + "context.integrations.slack.queries.item.SlackThreadController",
                         // A board or a selection that a member sends, and what Hephaestus admitted of it.
@@ -113,7 +111,6 @@ class WorkReadPathArchitectureTest extends HephaestusArchitectureTest {
                         BASE + "context.integrations.outline.entities.items.collection.ConnectionCollectionController",
                         BASE + "context.integrations.github.queries.people.GitHubPeopleController",
                         BASE + "context.integrations.gitlab.queries.people.GitLabPeopleController",
-                        BASE + "context.integrations.outline.queries.people.OutlinePeopleController",
                         BASE + "context.integrations.slack.queries.item.SlackChannelController",
                         BASE + "context.integrations.slack.access.channel.ConnectionChannelController",
                         BASE + "context.integrations.slack.actions.channel.ConnectionReadersNoticeController",

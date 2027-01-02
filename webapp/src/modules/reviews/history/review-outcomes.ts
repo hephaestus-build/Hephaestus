@@ -11,12 +11,8 @@ import { shownFigure, type ShownSum, shownSum } from "@/lib/small-counts";
 import { DISPUTE_DEFS } from "@/modules/reviews/disputes/dispute-defs";
 import { CHECK_COUNT_DEFS, CHECK_COUNTS } from "@/modules/reviews/runs/check-count-defs";
 
-import {
-	type OutcomeScope,
-	type OutcomeSlot,
-	type ReviewListTarget,
-	scopeSearch,
-} from "./shared/review-list-target";
+import type { ReviewListTarget } from "./list-target";
+import { type OutcomeScope, type OutcomeSlot, scopeSearch } from "./shared/review-list-target";
 
 /**
  * What a split is called as a legend's accessible name, wherever it is drawn, so a screen reader

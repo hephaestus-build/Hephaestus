@@ -133,11 +133,18 @@ public final class PostgreSQLTestContainer {
     /** {@link #ownerJdbc()} of a context's own database. */
     public static JdbcTemplate ownerJdbc(TestDatabase database) {
         TestDatabase owner = asOwner(database);
-        var dataSource = new DriverManagerDataSource(owner.jdbcUrl(), owner.username(), owner.password());
+        var dataSource = new OwnerDataSource(owner);
         var properties = new Properties();
         properties.setProperty("options", "-c lock_timeout=30s");
         dataSource.setConnectionProperties(properties);
         return new JdbcTemplate(dataSource);
+    }
+
+    /** Names the owner's own connection in a transaction, which is not the connection of the test's transaction. */
+    static final class OwnerDataSource extends DriverManagerDataSource {
+        private OwnerDataSource(TestDatabase owner) {
+            super(owner.jdbcUrl(), owner.username(), owner.password());
+        }
     }
 
     /** The default database as the container's superuser. */

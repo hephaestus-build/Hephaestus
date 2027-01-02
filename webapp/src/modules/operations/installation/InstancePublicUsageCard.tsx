@@ -18,7 +18,7 @@ export type InstancePublicUsageState =
 	| {
 			status: "ready";
 			allowed: boolean;
-			/** False while the setting of the installation applies. */
+			/** False while the configuration of the server decides. */
 			chosen: boolean;
 			pending: boolean;
 			/** Set when the latest read failed, so `allowed` is the last known setting. */
@@ -31,7 +31,7 @@ export interface InstancePublicUsageCardProps {
 	onReset: () => void;
 }
 
-/** Whether this organization publishes the Statistics page. */
+/** Whether this installation publishes the Statistics page: one switch for all its organizations. */
 export function InstancePublicUsageCard({
 	state,
 	onAllowedChange,
@@ -53,8 +53,8 @@ export function InstancePublicUsageCard({
 					}
 				/>
 				<CardDescription>
-					Hephaestus can publish the current totals of this instance: workspaces, developers and
-					reviewed work.{" "}
+					Hephaestus can publish the current totals of all organizations on this server: workspaces,
+					developers and reviewed work.{" "}
 					<Link to="/usage" className="underline underline-offset-4 hover:text-foreground">
 						Open the page
 					</Link>
@@ -87,7 +87,7 @@ export function InstancePublicUsageCard({
 									{state.allowed
 										? "Anyone can see the totals without signing in."
 										: "Nobody can see the totals."}
-									{!state.chosen && " The installation sets this."}
+									{!state.chosen && " The server configuration sets this."}
 								</FieldDescription>
 							</FieldContent>
 							<Switch
@@ -114,7 +114,7 @@ export function InstancePublicUsageCard({
 								disabled={state.pending}
 								onClick={onReset}
 							>
-								Use the installation’s setting
+								Use the server configuration
 							</Button>
 						)}
 					</div>

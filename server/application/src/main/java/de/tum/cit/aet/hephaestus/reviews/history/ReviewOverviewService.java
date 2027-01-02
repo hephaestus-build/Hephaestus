@@ -254,14 +254,7 @@ public class ReviewOverviewService {
             var row = c.get(state);
             return ReviewFloor.shown(row == null ? 0 : row.pieces(), row == null ? 0 : row.reviews());
         };
-        return new ReviewOverviewFeedbackCountsDTO(
-                shown.apply("READY"),
-                shown.apply("DELIVERED"),
-                shown.apply("UNCONFIRMED"),
-                shown.apply("WITHHELD"),
-                shown.apply("REJECTED"),
-                shown.apply("REPLACED"),
-                shown.apply("FAILED"));
+        return new ReviewOverviewFeedbackCountsDTO(shown.apply("DELIVERED"));
     }
 
     private static @Nullable Integer disputed(

@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.context.connections.connection.oauth;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -56,42 +55,6 @@ public interface OAuthStateNonceRepository extends JpaRepository<OAuthStateNonce
             @Param("kind") String kind,
             @Param("issued") Instant issuedAt,
             @Param("actor") long actorAccountId);
-
-    /**
-     * For each kind the newest attempt of the workspace, if no callback used it. An older open one was superseded. Two attempts can
-     * have the same second.
-     */
-    @Query("""
-        SELECT n FROM OAuthStateNonce n
-        WHERE n.workspaceId = :workspaceId AND n.consumedAt IS NULL AND n.issuedAt >= :since
-          AND NOT EXISTS (
-            SELECT 1 FROM OAuthStateNonce later
-            WHERE later.workspaceId = :workspaceId AND later.kind = n.kind
-              AND (later.issuedAt > n.issuedAt
-                OR (later.issuedAt = n.issuedAt AND (later.consumedAt IS NOT NULL OR later.nonce > n.nonce))))
-        ORDER BY n.kind
-        """)
-    List<OAuthStateNonce> findNewestUnconsumed(@Param("workspaceId") long workspaceId, @Param("since") Instant since);
-
-    /** @return 0 if a callback used it first, or another request removed it */
-    @Transactional(propagation = Propagation.MANDATORY)
-    @Modifying
-    @Query(
-            "DELETE FROM OAuthStateNonce n WHERE n.nonce = :nonce AND n.workspaceId = :workspaceId AND n.consumedAt IS NULL")
-    int deleteUnconsumed(@Param("nonce") String nonce, @Param("workspaceId") long workspaceId);
-
-    @Transactional(propagation = Propagation.MANDATORY)
-    @Modifying
-    @Query("""
-        DELETE FROM OAuthStateNonce n
-        WHERE n.workspaceId = :workspaceId AND n.kind = :kind AND n.actorAccountId = :actorAccountId
-          AND n.issuedAt <= :until AND n.consumedAt IS NULL
-        """)
-    void deleteEarlierUnconsumed(
-            @Param("workspaceId") long workspaceId,
-            @Param("kind") String kind,
-            @Param("actorAccountId") long actorAccountId,
-            @Param("until") Instant until);
 
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying

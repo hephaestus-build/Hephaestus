@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionProgress;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.context.entities.items.registry.WorkReferences;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ConnectionSyncDetails;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ConnectionSyncStateProvider;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResourceState;
@@ -48,7 +47,6 @@ import org.springframework.stereotype.Service;
 public class SyncStatusService implements ConnectionProgress {
 
     private final SyncConnections syncConnections;
-    private final WorkReferences words;
     private final SyncJobService syncJobService;
     private final SyncRuns syncRuns;
     private final SyncJobRepository syncJobRepository;
@@ -63,9 +61,7 @@ public class SyncStatusService implements ConnectionProgress {
             SyncJobRepository syncJobRepository,
             ConnectionActivityRepository connectionActivityRepository,
             List<ConnectionSyncStateProvider> providers,
-            SyncSchedules schedules,
-            WorkReferences words) {
-        this.words = words;
+            SyncSchedules schedules) {
         this.syncConnections = syncConnections;
         this.syncJobService = syncJobService;
         this.syncRuns = syncRuns;
@@ -258,21 +254,6 @@ public class SyncStatusService implements ConnectionProgress {
                 .count();
 
         return new ResourceCountsDTO((long) resources.size(), erroredResources, pending, stale);
-    }
-
-    public List<SyncResourceStateDTO> getResources(Long workspaceId, long connectionId) {
-        var connection = requireSource(workspaceId, connectionId);
-        ConnectionSyncStateProvider provider = providerFor(connection.kind());
-        if (provider == null) {
-            return List.of();
-        }
-        Duration interval = provider.describe(connection.toRef(), connectionId).syncInterval();
-        Instant now = Instant.now();
-        var origin = ProviderReference.Origin.connection(connectionId, connection.kind(), connection.origin());
-        var repository = provider.monitoredKind().map(words::noun);
-        return provider.resources(connection.toRef(), connectionId).stream()
-                .map(resource -> SyncResourceStateDTO.from(resource, interval, now, origin, repository))
-                .toList();
     }
 
     public Page<SyncJobDTO> getJobs(Long workspaceId, long connectionId, Pageable pageable) {

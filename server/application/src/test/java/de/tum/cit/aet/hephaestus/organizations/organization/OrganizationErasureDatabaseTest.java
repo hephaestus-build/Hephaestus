@@ -29,7 +29,6 @@ class OrganizationErasureDatabaseTest {
                 VALUES (1,31,'GITHUB','https://github.com'),(2,32,'GITHUB','https://github.com');
             INSERT INTO mentoring_organization (organization_id) VALUES (1),(2);
             INSERT INTO review_organization (organization_id) VALUES (1),(2);
-            INSERT INTO public_usage_policy (organization_id) VALUES (1),(2);
             INSERT INTO config_audit_event(organization_id,workspace_id,actor_kind,entity_type,entity_id,action,changed_keys)
                 VALUES (2,22,'SYSTEM','WORKSPACE_ROLE','member','CREATED','{role}');
             INSERT INTO auth_event(organization_id,server_id,event_type,result)
@@ -112,7 +111,6 @@ class OrganizationErasureDatabaseTest {
             "integration_server",
             "mentoring_organization",
             "review_organization",
-            "public_usage_policy",
             "privacy_journal",
             "config_audit_event",
             "auth_event",
@@ -128,11 +126,10 @@ class OrganizationErasureDatabaseTest {
 
     private static String snapshot(JdbcTemplate owner) {
         return Objects.requireNonNull(owner.queryForObject("""
-            SELECT jsonb_build_array(o,a,w,s,p)::text FROM organization o
+            SELECT jsonb_build_array(o,a,w,s)::text FROM organization o
             JOIN account a ON a.organization_id=o.id
             JOIN workspace w ON w.organization_id=o.id
-            JOIN integration_server s ON s.organization_id=o.id
-            JOIN public_usage_policy p ON p.organization_id=o.id WHERE o.id=1
+            JOIN integration_server s ON s.organization_id=o.id WHERE o.id=1
             """, String.class));
     }
 }

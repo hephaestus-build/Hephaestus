@@ -5,11 +5,12 @@ import {
 	listGoalsQueryKey,
 	listWorkspaceGoalsOptions,
 	listWorkspaceGoalsQueryKey,
-	saveWorkspaceGoalMutation,
+	saveGoalMutation,
 } from "@/api/@tanstack/react-query.gen";
-import type { Goal } from "@/api/types.gen";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
+
+import { showChangedGoal } from "./goals-cache";
 
 /** The outcomes that the reader works on. Only the reader sees them. */
 export function useOutcomeFocus(workspaceSlug: string) {
@@ -22,23 +23,22 @@ export function useOutcomeFocus(workspaceSlug: string) {
 			goal.state === "ACTIVE" && goal.outcome !== undefined ? [[goal.outcome.key, goal]] : [],
 		),
 	);
-	const show = (answer: Goal[]) => {
-		queryClient.setQueryData(queryKey, answer);
-		// The page of the account lists the same goals.
-		void queryClient.invalidateQueries({ queryKey: listGoalsQueryKey() });
-	};
 	const refused = (title: string) => async (error: unknown) => {
 		await queryClient.invalidateQueries({ queryKey });
 		toast.error(title, { description: problemDetailOf(error) });
 	};
 	const add = useMutation({
 		...addWorkspaceGoalMutation(),
-		onSuccess: show,
+		onSuccess: (answer) => {
+			queryClient.setQueryData(queryKey, answer);
+			// The page of the account lists the same goals.
+			void queryClient.invalidateQueries({ queryKey: listGoalsQueryKey() });
+		},
 		onError: refused("We could not add this to your focus"),
 	});
 	const remove = useMutation({
-		...saveWorkspaceGoalMutation(),
-		onSuccess: show,
+		...saveGoalMutation(),
+		onSuccess: (all) => showChangedGoal(queryClient, workspaceSlug, all),
 		onError: refused("We could not remove this from your focus"),
 	});
 	return {
@@ -52,7 +52,7 @@ export function useOutcomeFocus(workspaceSlug: string) {
 				add.mutate({ path, body: { outcome } });
 			} else {
 				remove.mutate({
-					path: { workspaceSlug, id: goal.id },
+					path: { id: goal.id },
 					body: { revision: goal.revision, state: "ENDED" },
 				});
 			}

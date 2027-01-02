@@ -21,8 +21,8 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmManif
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.workurl.ReviewedWorkUrls;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.workurl.ReviewedWorkUrls.Page;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.workurl.ReviewedWorkUrls.WorkAddress;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ActivityWord;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.CountedActivity;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PlaceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceOperationManifest;
@@ -362,9 +362,8 @@ public class GitHubManifest implements ScmManifest, SourceOperationManifest {
     }
 
     @Override
-    public List<ActivityWord> activityWords() {
-        return ScmManifest.activityWords(
-                ScmItemEvents.PULL_REQUEST, ScmItemEvents.ISSUE, new Words("pull request", "pull requests"));
+    public List<CountedActivity> countedActivities() {
+        return ScmManifest.countedActivities(ScmItemEvents.PULL_REQUEST, ScmItemEvents.ISSUE);
     }
 
     @Override

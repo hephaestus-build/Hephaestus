@@ -6,7 +6,7 @@ import {
 	listWorkspaceGoalsOptions,
 	listWorkspaceGoalsQueryKey,
 } from "@/api/@tanstack/react-query.gen";
-import { addWorkspaceGoal, saveWorkspaceGoal } from "@/api/sdk.gen";
+import { addWorkspaceGoal, saveGoal } from "@/api/sdk.gen";
 import type {
 	AddGoalRequest,
 	Goal,
@@ -20,6 +20,7 @@ import { combinePanelStates, type PanelState, queryLoadState } from "@/lib/panel
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 
+import { showChangedGoal } from "./goals-cache";
 import {
 	type FocusChoice,
 	type FocusItem,
@@ -59,11 +60,6 @@ export function InFocusContainer({ workspaceSlug, learning, ...links }: InFocusC
 	const active = (goals.data ?? []).filter(({ state }) => state === "ACTIVE");
 	const goalOf = (id: string) => active.find((goal) => goal.id === id);
 
-	const show = (saved: Goal[]) => {
-		queryClient.setQueryData(listWorkspaceGoalsQueryKey({ path }), saved);
-		// The page of the account lists the goals of every workspace.
-		void queryClient.invalidateQueries({ queryKey: listGoalsQueryKey() });
-	};
 	const reload = async () =>
 		queryClient.query({ ...listWorkspaceGoalsOptions({ path }), staleTime: 0 });
 	/** The section shows what the server has before it says that the change was refused. */
@@ -73,29 +69,29 @@ export function InFocusContainer({ workspaceSlug, learning, ...links }: InFocusC
 	};
 	const add = async (body: AddGoalRequest) => {
 		const { data } = await addWorkspaceGoal({ path, body, throwOnError: true });
-		return data;
+		queryClient.setQueryData(listWorkspaceGoalsQueryKey({ path }), data);
+		// The page of the account lists the goals of every workspace.
+		void queryClient.invalidateQueries({ queryKey: listGoalsQueryKey() });
 	};
 	const save = async ({ id, revision, state }: Goal, change: Partial<SaveGoalRequest>) => {
-		const { data } = await saveWorkspaceGoal({
-			path: { ...path, id },
+		const { data } = await saveGoal({
+			path: { id },
 			body: { revision, state, ...change },
 			throwOnError: true,
 		});
+		showChangedGoal(queryClient, workspaceSlug, data);
 		return data;
 	};
 
 	const choose = useMutation({
 		mutationFn: async (outcome: string) => add({ outcome }),
-		onSuccess: show,
 		onError: refused("We could not add this to your focus"),
 	});
 	const write = useMutation({
-		mutationFn: async ({ goal, outcome, words }: Writing & { words: string }) =>
-			goal === undefined ? add({ words, outcome: outcome?.key }) : save(goal, { words }),
-		onSuccess: (saved) => {
-			show(saved);
-			setWriting(undefined);
+		mutationFn: async ({ goal, outcome, words }: Writing & { words: string }) => {
+			await (goal === undefined ? add({ words, outcome: outcome?.key }) : save(goal, { words }));
 		},
+		onSuccess: () => setWriting(undefined),
 		// The dialog keeps the reader's words, and shows what is saved now. Without a goal, somebody deleted it.
 		onError: async (error, { goal, outcome }) => {
 			if (problemStatusOf(error) === 409) {
@@ -107,7 +103,6 @@ export function InFocusContainer({ workspaceSlug, learning, ...links }: InFocusC
 	const change = useMutation({
 		mutationFn: async ({ goal, state }: { goal: Goal; state: GoalState }) => save(goal, { state }),
 		onSuccess: (saved, { goal, state }) => {
-			show(saved);
 			const changed = saved.find(({ id }) => id === goal.id);
 			if (state !== "ACTIVE" && changed !== undefined) {
 				toast.success(state === "REACHED" ? "Goal reached" : "Removed from focus", {

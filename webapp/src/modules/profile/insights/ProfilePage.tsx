@@ -60,8 +60,8 @@ export function ProfilePage({ readiness, feedback, focus, areas, reader }: Profi
 							work in each competency.
 						</p>
 						<p>
-							Only you can open this page. Workspace admins can read the text of your feedback
-							cards, and not your goals. <DocLink doc="whoCanSeeWhat">Who can see what</DocLink>
+							Only you can open this page. Everyone who can open your work can read the comments on
+							it. <DocLink doc="whoCanSeeWhat">Who can see what</DocLink>
 						</p>
 					</div>
 				}

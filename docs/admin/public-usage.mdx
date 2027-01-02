@@ -9,7 +9,7 @@ It shows that your instance is in use, to anyone and without sign-in.
 While it is on, the **About** page and the footer of the pages without sign-in link it.
 The page asks search engines not to list it, and it is off by default.
 
-The page shows three current totals of the whole instance:
+The page shows three current totals over all organizations of the instance:
 
 - workspaces with at least one Check
 - developers whose work was reviewed
@@ -17,12 +17,14 @@ The page shows three current totals of the whole instance:
 
 Trials and reviews of boards count nowhere.
 While fewer than 5 developers had their work reviewed, the page shows no figure.
-It names no person and no workspace.
+It names no person, no workspace and no organization.
+A person with an account in two organizations counts in both, and also counts twice for this limit.
+An organization that you suspended also counts.
 The server counts at most once every 5 minutes and sends the figures through `GET /api/public/usage`.
 
 ## Before you start
 
-- You need the instance admin role and a recent sign-in.
+- You need the instance admin role and a recent sign-in. An organization admin cannot change this setting.
 - Add the page to your privacy notice.
 
 ## Turn on the page
@@ -42,8 +44,8 @@ config:
 
 An instance admin can also turn the page on or off with `PUT /api/admin/settings/public-usage` and the body `{"allowed": true}`.
 
-To return to the chart value, select **Use the installation’s setting** or send `DELETE` to the same address.
-Each organization has its own choice.
+To return to the chart value, select **Use the server configuration** or send `DELETE` to the same address.
+The instance has one setting. It applies to the address of each organization.
 
 ## Check that it worked
 

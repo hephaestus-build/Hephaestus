@@ -51,6 +51,7 @@
 	"docs/admin/credential-key-rotation.mdx",
 	"docs/admin/data-retention.mdx",
 	"docs/admin/decommission.mdx",
+	"docs/admin/deletions-in-connected-tools.mdx",
 	"docs/admin/dsms/index.mdx",
 	"docs/admin/dsms/item-source-governance.mdx",
 	"docs/admin/dsms/personal-data-map.mdx",

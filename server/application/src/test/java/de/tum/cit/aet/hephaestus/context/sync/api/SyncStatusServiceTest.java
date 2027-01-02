@@ -20,10 +20,8 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.IntegrationSync;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.quillroom.QuillroomWork;
-import de.tum.cit.aet.hephaestus.context.entities.items.registry.WorkReferences;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ConnectionSyncDetails;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ConnectionSyncStateProvider;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResourceCount;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResourceState;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJobConflictException;
@@ -125,8 +123,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
                 syncJobRepository,
                 connectionActivityRepository,
                 List.of(githubProvider),
-                SyncTestSchedules.of(syncConnections, Map.of(IntegrationKind.GITHUB, githubRunner)),
-                mock(WorkReferences.class));
+                SyncTestSchedules.of(syncConnections, Map.of(IntegrationKind.GITHUB, githubRunner)));
     }
 
     @Test
@@ -169,25 +166,8 @@ class SyncStatusServiceTest extends BaseUnitTest {
         assertThat(service.getStatus(WORKSPACE_ID, CONNECTION_ID).health()).isEqualTo(ConnectionHealth.DEGRADED);
     }
 
-    private static SyncResourceState resource(long id, @Nullable Instant lastSyncedAt, @Nullable String lastError) {
-        return resource(id, lastSyncedAt, lastError, List.of());
-    }
-
-    private static SyncResourceState resource(
-            long id, @Nullable Instant lastSyncedAt, @Nullable String lastError, List<SyncResourceCount> counts) {
-        return new SyncResourceState(
-                Long.toString(id),
-                "owner/repo" + id,
-                "repo" + id,
-                SyncResourceState.Type.REPOSITORY,
-                lastSyncedAt == null ? SyncResourceState.STATE_PENDING : SyncResourceState.STATE_SYNCED,
-                lastSyncedAt,
-                0L,
-                counts,
-                null,
-                lastError,
-                null,
-                null);
+    private static SyncResourceState resource(@Nullable Instant lastSyncedAt, @Nullable String lastError) {
+        return new SyncResourceState(SyncResourceState.State.ACTIVE, lastSyncedAt, lastError);
     }
 
     /** The overview's honest headline: "3 stale · 1 never synced · 2 errored of 42". */
@@ -204,8 +184,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
         void resourceNeverSynced_countsAsPending() {
             Instant fresh = Instant.now();
             withResources(
-                    List.of(resource(1L, fresh, null), resource(2L, null, null), resource(3L, null, null)),
-                    Duration.ofHours(1));
+                    List.of(resource(fresh, null), resource(null, null), resource(null, null)), Duration.ofHours(1));
 
             var counts = service.getStatus(WORKSPACE_ID, CONNECTION_ID).resourceCounts();
 
@@ -219,7 +198,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
         void lastSyncOlderThanTwiceTheCadence_countsAsStale() {
             Instant fresh = Instant.now().minus(Duration.ofMinutes(30));
             Instant old = Instant.now().minus(Duration.ofHours(5));
-            withResources(List.of(resource(1L, fresh, null), resource(2L, old, null)), Duration.ofHours(1));
+            withResources(List.of(resource(fresh, null), resource(old, null)), Duration.ofHours(1));
 
             var counts = service.getStatus(WORKSPACE_ID, CONNECTION_ID).resourceCounts();
 
@@ -231,7 +210,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
             // A resource is legitimately "one cadence old" for the whole interval between two runs, so
             // flagging at 1x would show the entire fleet stale right before every scheduled sync.
             Instant justOverOneCadence = Instant.now().minus(Duration.ofMinutes(90));
-            withResources(List.of(resource(1L, justOverOneCadence, null)), Duration.ofHours(1));
+            withResources(List.of(resource(justOverOneCadence, null)), Duration.ofHours(1));
 
             assertThat(service.getStatus(WORKSPACE_ID, CONNECTION_ID)
                             .resourceCounts()
@@ -242,7 +221,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
         @Test
         void unknownCadence_declinesToJudgeStalenessRatherThanGuessing() {
             Instant ancient = Instant.now().minus(Duration.ofDays(400));
-            withResources(List.of(resource(1L, ancient, null)), null);
+            withResources(List.of(resource(ancient, null)), null);
 
             // Without a known cron there is no yardstick; inventing a default would either flag healthy
             // resources or hide real ones, and the UI must simply not make the claim.
@@ -254,7 +233,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
 
         @Test
         void neverSyncedResource_isPendingButNotAlsoCountedStale() {
-            withResources(List.of(resource(1L, null, null)), Duration.ofHours(1));
+            withResources(List.of(resource(null, null)), Duration.ofHours(1));
 
             var counts = service.getStatus(WORKSPACE_ID, CONNECTION_ID).resourceCounts();
 
@@ -267,7 +246,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
         @Test
         void erroredAndStaleResource_isCountedInBothWithoutDoubleCountingTheTotal() {
             Instant old = Instant.now().minus(Duration.ofHours(5));
-            withResources(List.of(resource(1L, old, "boom")), Duration.ofHours(1));
+            withResources(List.of(resource(old, "boom")), Duration.ofHours(1));
 
             var counts = service.getStatus(WORKSPACE_ID, CONNECTION_ID).resourceCounts();
 
@@ -279,30 +258,25 @@ class SyncStatusServiceTest extends BaseUnitTest {
 
         @ParameterizedTest
         @CsvSource({"90, FRESH", "150, STALE", "400, VERY_STALE"})
-        void shouldJudgeEachRowAgainstTheScheduleAndCountTheSameRows(long minutes, SyncFreshness expected) {
+        void shouldJudgeTheConnectionAgainstItsScheduleAndCountTheSameRows(long minutes, SyncFreshness expected) {
             Instant synced = Instant.now().minus(Duration.ofMinutes(minutes));
-            var classes = List.of(
-                    new SyncResourceCount("issues", "Issues", 1L, synced),
-                    new SyncResourceCount("commits", "Commits", 1L, null));
-            withResources(List.of(resource(1L, synced, null, classes)), Duration.ofHours(1));
+            withResources(List.of(resource(synced, null)), Duration.ofHours(1));
+            var job = terminalJob(SyncJobStatus.SUCCEEDED);
+            job.setFinishedAt(synced);
+            when(syncJobRepository.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByFinishedAtDesc(
+                            WORKSPACE_ID, CONNECTION_ID, SyncJobStatus.SUCCESSFUL))
+                    .thenReturn(Optional.of(job));
 
-            var row = service.getResources(WORKSPACE_ID, CONNECTION_ID).getFirst();
+            var status = service.getStatus(WORKSPACE_ID, CONNECTION_ID);
 
-            assertThat(row.freshness()).isEqualTo(expected);
-            assertThat(row.counts()).extracting(SyncResourceCountDTO::freshness).containsExactly(expected, null);
-            assertThat(service.getStatus(WORKSPACE_ID, CONNECTION_ID)
-                            .resourceCounts()
-                            .stale())
-                    .isEqualTo(expected == SyncFreshness.FRESH ? 0L : 1L);
+            assertThat(status.freshness()).isEqualTo(expected);
+            assertThat(status.resourceCounts().stale()).isEqualTo(expected == SyncFreshness.FRESH ? 0L : 1L);
         }
 
         @Test
         void shouldSayNeverOrUnknownInsteadOfJudgingWithoutATimeOrASchedule() {
-            withResources(List.of(resource(1L, null, null), resource(2L, Instant.EPOCH, null)), null);
+            withResources(List.of(resource(null, null), resource(Instant.EPOCH, null)), null);
 
-            assertThat(service.getResources(WORKSPACE_ID, CONNECTION_ID))
-                    .extracting(SyncResourceStateDTO::freshness)
-                    .containsExactly(SyncFreshness.NEVER, SyncFreshness.UNKNOWN);
             assertThat(service.getStatus(WORKSPACE_ID, CONNECTION_ID).freshness())
                     .isEqualTo(SyncFreshness.NEVER);
         }
@@ -322,20 +296,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
 
     @Test
     void getStatus_erroredResourcePresent_healthIsDegraded() {
-        when(githubProvider.resources(any(), anyLong()))
-                .thenReturn(List.of(new SyncResourceState(
-                        "1",
-                        "owner/repo",
-                        "repo",
-                        SyncResourceState.Type.REPOSITORY,
-                        "ERROR",
-                        null,
-                        null,
-                        List.of(),
-                        null,
-                        "boom",
-                        null,
-                        null)));
+        when(githubProvider.resources(any(), anyLong())).thenReturn(List.of(resource(null, "boom")));
 
         var status = service.getStatus(WORKSPACE_ID, CONNECTION_ID);
 
@@ -368,8 +329,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
                 syncJobRepository,
                 connectionActivityRepository,
                 List.of(),
-                SyncTestSchedules.of(syncConnections, Map.of()),
-                mock(WorkReferences.class));
+                SyncTestSchedules.of(syncConnections, Map.of()));
 
         var status = noProviders.getStatus(WORKSPACE_ID, CONNECTION_ID);
 
@@ -426,8 +386,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
                 syncJobRepository,
                 connectionActivityRepository,
                 List.of(githubProvider),
-                SyncTestSchedules.of(syncConnections, Map.of()),
-                mock(WorkReferences.class));
+                SyncTestSchedules.of(syncConnections, Map.of()));
 
         assertThat(noRunners.getStatus(WORKSPACE_ID, CONNECTION_ID).backfillSupported())
                 .isFalse();
@@ -459,8 +418,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
                 syncJobRepository,
                 connectionActivityRepository,
                 List.of(githubProvider),
-                SyncTestSchedules.of(syncConnections, Map.of()),
-                mock(WorkReferences.class));
+                SyncTestSchedules.of(syncConnections, Map.of()));
 
         assertThatThrownBy(() -> noRunners.triggerSync(WORKSPACE_ID, CONNECTION_ID, SyncJobType.RECONCILIATION, null))
                 .isInstanceOf(SyncNotSupportedException.class);
@@ -596,8 +554,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
                 syncJobRepository,
                 connectionActivityRepository,
                 List.of(),
-                SyncTestSchedules.of(syncConnections, Map.of(IntegrationKind.SLACK, slack)),
-                mock(WorkReferences.class));
+                SyncTestSchedules.of(syncConnections, Map.of(IntegrationKind.SLACK, slack)));
         new ConnectionSync(syncs)
                 .on(new ConnectionAccessRestoredEvent(
                         CONNECTION_ID, WORKSPACE_ID, IntegrationKind.SLACK, 1, true, Instant.now()));
@@ -624,8 +581,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
                 syncJobRepository,
                 connectionActivityRepository,
                 List.of(),
-                SyncTestSchedules.of(syncConnections, Map.of(QuillroomWork.KIND, runner)),
-                mock(WorkReferences.class));
+                SyncTestSchedules.of(syncConnections, Map.of(QuillroomWork.KIND, runner)));
 
         new ConnectionSync(syncs).on(event);
 

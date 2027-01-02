@@ -84,7 +84,7 @@ export const ownPractice = {
 		],
 		criteria: [ofAuthor],
 	},
-	// A board belongs to everybody who works on it, so the answer is about nobody.
+	// A board belongs to everybody who works on it, so the answer is about nobody. Its author hears of it.
 	design: {
 		name: "{{name}}",
 		on: { item: "design", events: ["new_version"] },

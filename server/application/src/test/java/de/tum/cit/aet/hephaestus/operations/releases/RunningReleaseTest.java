@@ -7,12 +7,10 @@ import static de.tum.cit.aet.hephaestus.operations.releases.ReleaseFixtures.runn
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.operations.health.metrics.OperationsMetrics;
-import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.actuate.info.Info;
-import org.springframework.mock.env.MockEnvironment;
 
 @Tag("unit")
 class RunningReleaseTest {
@@ -39,13 +37,10 @@ class RunningReleaseTest {
     }
 
     @Test
-    void shouldOmitIdentityAndListOnlyEnabledRolesAndContributeToActuatorInfo() {
-        var environment = new MockEnvironment();
-        var running =
-                new RunningRelease("0.0.0-development", new ReleaseProperties("", "", true, "local"), environment);
+    void shouldOmitWhatTheDeploymentDidNotNameAndContributeToActuatorInfo() {
+        var running = new RunningRelease("0.0.0-development", new ReleaseProperties("", "", true, "local"));
         assertThat(running.get().commit()).isNull();
         assertThat(running.get().image()).isNull();
-        assertThat(running.get().roles()).containsExactly(RuntimeRole.SERVER);
         var info = new Info.Builder();
         running.contribute(info);
         assertThat(info.build().getDetails()).containsEntry("release", running.get());

@@ -8,11 +8,11 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberReviewScope;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.RestoreHold;
-import de.tum.cit.aet.hephaestus.reviews.requests.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
@@ -39,6 +39,12 @@ class FeedbackGateTest {
         assertThat(reasonFor(Set.of(DEVELOPER), mock(WorkItems.class))).isEqualTo(FeedbackStopReason.PERSON_SUPPRESSED);
     }
 
+    @Test
+    void shouldStopFeedbackForAPersonWhomReviewsDoNotCover() {
+        assertThat(reasonFor(Set.of(), mock(WorkItems.class), Set.of()))
+                .isEqualTo(FeedbackStopReason.OUTSIDE_CURRENT_SCOPE);
+    }
+
     /** No source reads the work here, so work that is still there stops as not visible. */
     @Test
     void shouldStopFeedbackOnWorkThatIsRemovedOrUnknownInTheWorkspace() {
@@ -56,14 +62,19 @@ class FeedbackGateTest {
     }
 
     private static @Nullable FeedbackStopReason reasonFor(Set<Long> removed, WorkItems work) {
+        return reasonFor(removed, work, Set.of(DEVELOPER));
+    }
+
+    private static @Nullable FeedbackStopReason reasonFor(Set<Long> removed, WorkItems work, Set<Long> covered) {
         var review = new FeedbackReviews.SendFacts(
                 UUID.randomUUID(), ReviewStatus.RUNNING, ReviewOrigin.REQUEST, 0, Instant.EPOCH);
         var reviews = mock(FeedbackReviews.class);
         when(reviews.sendFacts(WORKSPACE, List.of(review.reviewId()))).thenReturn(List.of(review));
         var policy = mock(FeedbackGateRepository.PolicyRow.class);
-        when(policy.getRepositoryScope()).thenReturn(ReviewScopeMode.ALL);
-        when(policy.getPeopleScope()).thenReturn(ReviewScopeMode.ALL);
         when(policy.getDeliveryEnabled()).thenReturn(true);
+        when(reviews.admitsWork(WORKSPACE, review.reviewId())).thenReturn(true);
+        var people = mock(MemberReviewScope.class);
+        when(people.admittedAccountIds(WORKSPACE, Set.of(DEVELOPER))).thenReturn(covered);
         var basis = mock(FeedbackGateRepository.class);
         when(basis.policy(WORKSPACE, DEVELOPER)).thenReturn(Optional.of(policy));
         var members = mock(Members.class);
@@ -75,6 +86,7 @@ class FeedbackGateTest {
                 work,
                 mock(ProductItemQuery.class),
                 reviews,
+                people,
                 removals,
                 mock(RestoreHold.class),
                 mock(),

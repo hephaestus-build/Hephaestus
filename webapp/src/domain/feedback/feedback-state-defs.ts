@@ -2,7 +2,6 @@ import {
 	CircleCheckIcon,
 	CircleMinusIcon,
 	CircleSlashIcon,
-	EyeOffIcon,
 	SparkleIcon,
 	UserCheckIcon,
 } from "lucide-react";
@@ -14,7 +13,7 @@ import type { StatusDef } from "@/components/patterns/status/status-def";
  * answer is a claim the next work confirms, so `marked` never reads as `resolved`.
  * `practice-feedback-cards.ts` maps the wire's timestamps onto these.
  */
-export type FeedbackState = "new" | "open" | "resolved" | "marked" | "closed" | "withdrawn";
+export type FeedbackState = "new" | "open" | "resolved" | "marked" | "closed";
 
 /** A card the reader can still act on: neither resolved nor closed. */
 export const isOpenFeedback = (state: FeedbackState): boolean =>
@@ -65,11 +64,5 @@ export const FEEDBACK_STATE_DEFS: Record<FeedbackState, FeedbackStateDef> = {
 		badgeVariant: "outline",
 		description:
 			"You disagreed with this feedback, or the review settings for this practice changed.",
-	},
-	withdrawn: {
-		label: "Withdrawn",
-		icon: EyeOffIcon,
-		badgeVariant: "outline",
-		description: "A workspace admin withdrew this feedback because it was incorrect.",
 	},
 };

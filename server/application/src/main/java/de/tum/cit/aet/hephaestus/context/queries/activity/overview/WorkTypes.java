@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationMani
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -52,13 +51,10 @@ class WorkTypes {
                 }
             }
             var counts = new LinkedHashSet<Counted>();
-            for (var word : manifest.activityWords()) {
-                measures.put(tool.name() + ":" + word.code(), word.measure());
-                word.on().stream()
-                        .sorted(Comparator.comparing(ItemKind::value))
-                        .map(kind -> new Type(tool, kind))
-                        .filter(type -> byKey.containsKey(type.kind().value()))
-                        .forEach(type -> counts.add(new Counted(word.measure(), type)));
+            for (var activity : manifest.countedActivities()) {
+                measures.put(tool.name() + ":" + activity.code(), activity.measure());
+                var type = byKey.get(activity.on().value());
+                if (type != null) counts.add(new Counted(activity.measure(), type));
             }
             counted.put(tool, List.copyOf(counts));
         }

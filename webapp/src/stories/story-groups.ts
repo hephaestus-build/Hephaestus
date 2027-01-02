@@ -1,6 +1,6 @@
 import { groups, primitiveId } from "./primitive-groups.ts";
 
-export const productAreas = [
+export const productModules = [
 	{
 		id: "accounts",
 		name: "Accounts",

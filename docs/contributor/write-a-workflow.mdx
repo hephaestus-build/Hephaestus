@@ -60,7 +60,7 @@ The schema refuses a part, a role or an event that the kind of work does not hav
 | `subject` | The question is asked once for each part of this type. Without it, the question is about the whole item. |
 | `appliesWhen` | When the question makes sense. Otherwise, the answer is "not applicable". |
 | `requirement` | The question is asked once for each thing of this name that the work itself states, such as an acceptance criterion. |
-| `responsible` | The role of the person whose work the answer is about. |
+| `responsible` | The role of the person whose work the answer is about. Without it, the answer is about nobody, and Mentoring tells the author of the work what the run found. If the tool names no author, Mentoring tells the person who asked for the review. |
 | `basis` | The practice, or the passage of a document, that gives the right to ask. |
 | `learning` | Practices and competencies that help a person to do better. |
 

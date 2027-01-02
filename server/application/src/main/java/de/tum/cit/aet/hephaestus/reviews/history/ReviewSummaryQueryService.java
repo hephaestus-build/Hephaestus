@@ -275,7 +275,7 @@ public class ReviewSummaryQueryService {
     private final class SummaryReads {
         final ReviewPracticeSummaries.Reads practices;
         final Map<UUID, ReviewCheckCountsDTO> checks;
-        final Map<UUID, ReviewFeedbackCounts.Counts> feedback;
+        final Map<UUID, Integer> feedback;
         final Map<UUID, FeedbackAfterReviewDTO> outcomes;
         final ReviewReferences.PageRefs refs;
         final Map<UUID, ReviewProgressDTO> progress;

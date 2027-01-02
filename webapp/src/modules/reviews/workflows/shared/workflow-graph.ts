@@ -39,7 +39,7 @@ const runNode: z.ZodType<RunNode> = z.lazy(() =>
 	}),
 );
 export const runGraph = z.object({ name: z.string(), sequence: z.array(runNode) });
-export interface WorkflowNode extends RunNode {
+interface WorkflowNode extends RunNode {
 	line: number;
 	body: WorkflowNode[];
 	otherwise?: WorkflowNode[];

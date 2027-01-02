@@ -218,6 +218,7 @@ class FeedbackResponseServiceTest {
 
     @Test
     void shouldRefuseAResponseDuringAccountErasure() {
+        shown(now);
         when(removals.holdForAccount(2, Removals.AccountWrite.CONTENT)).thenReturn(false);
         assertThatThrownBy(() -> respond(2, null, FeedbackUsefulness.HELPFUL, null))
                 .isInstanceOf(ResponseStatusException.class);

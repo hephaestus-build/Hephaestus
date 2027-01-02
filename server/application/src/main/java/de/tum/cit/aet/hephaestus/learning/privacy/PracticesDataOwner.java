@@ -13,11 +13,8 @@ import org.springframework.stereotype.Component;
 final class PracticesDataOwner implements DataOwner {
     private final OwnedStores local;
 
-    PracticesDataOwner(
-            PersonDataRows operations,
-            WorkflowDecisionPersonDataCatalog decisions,
-            LearningPersonDataCatalog learning) {
-        local = OwnedStores.of(operations, decisions, learning);
+    PracticesDataOwner(PersonDataRows operations, LearningPersonDataCatalog learning) {
+        local = OwnedStores.of(operations, learning);
     }
 
     @Override

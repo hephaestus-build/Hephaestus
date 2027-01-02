@@ -80,11 +80,24 @@ class SlackDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegration
                         connectionId,
                         "slack_user_id",
                         "UEFFECTS"));
+        insert(
+                "slack.team_member",
+                Map.of(
+                        "workspace_id",
+                        workspaceId,
+                        "connection_id",
+                        connectionId,
+                        "slack_team_id",
+                        TEAM,
+                        "slack_user_id",
+                        "UEFFECTS",
+                        "guest",
+                        false));
         check.seedSync(workspaceId, connectionId, IntegrationKind.SLACK);
 
         var tables = DisconnectErasureCheck.derivedTables();
         tables.put(Erased.MESSAGES, Set.of("slack.message", "slack.thread", "item_connection"));
-        tables.put(Erased.CHANNELS, Set.of("slack.channel"));
+        tables.put(Erased.CHANNELS, Set.of("slack.channel", "slack.team_member"));
         tables.put(Erased.CONTEXT_PERMISSIONS, Set.of("slack.direct_message_grant"));
         tables.put(
                 Erased.DIRECT_MESSAGES,

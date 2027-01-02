@@ -5,9 +5,10 @@ import {
 	adminStopRestoreChecksMutation,
 	adminHoldRestoreSendsMutation,
 } from "@/api/@tanstack/react-query.gen";
-import type { RestoreBarrier } from "@/api/types.gen";
+import { readRetry } from "@/lib/panel-state";
 import {
 	problemDetailOf,
+	problemIsRetryable,
 	stepUpChallengeOf,
 	type StepUpChallenge,
 	problemStatusOf,
@@ -15,30 +16,11 @@ import {
 import { toast } from "@/lib/toast";
 import type {
 	RestoreBarrierCardProps,
-	RestoreBarrierView,
+	RestoreBarrierCardState,
 	RestoreChange,
 	RestoreChangeOutcome,
 } from "@/modules/operations/recovery/RestoreBarrierCard";
 import { useRestoreBarrier } from "@/modules/operations/recovery/use-restore-barrier";
-import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
-
-/** The barrier of the first page, with the sends of every loaded page. */
-function restoreBarrierView(pages: RestoreBarrier[]): { barrier: RestoreBarrierView } {
-	const [first] = pages;
-	return {
-		barrier: {
-			state: first?.state ?? "NONE",
-			heldSince: first?.heldSince,
-			liftedAt: first?.liftedAt,
-			counts: first?.counts ?? [],
-			liftCounts: first?.liftCounts,
-			waitingSecurityEmails: first?.waitingSecurityEmails ?? 0,
-			expiredEmails: first?.expiredEmails ?? 0,
-			someNotListed: first?.someNotListed ?? false,
-			sends: pages.flatMap((page) => page.sends.content),
-		},
-	};
-}
 
 export function useRestoreChanges(
 	setChallenge: (challenge: StepUpChallenge) => void,
@@ -46,11 +28,22 @@ export function useRestoreChanges(
 	const queryClient = useQueryClient();
 	// Read on open, after a stop or hold, and on Refresh.
 	const { barrierOptions, barrierQuery } = useRestoreBarrier();
-	const barrierPausedNextPage = usePausedNextPage(
-		barrierOptions.queryKey,
-		barrierQuery.fetchStatus,
-	);
-	const restoreBarrier = infiniteListState(barrierQuery, restoreBarrierView, barrierPausedNextPage);
+	const retryBarrier = readRetry(barrierQuery);
+	const barrier =
+		barrierQuery.isError && !problemIsRetryable(barrierQuery.error) ? undefined : barrierQuery.data;
+	let restoreBarrier: RestoreBarrierCardState = { status: "loading" };
+	if (barrier !== undefined) {
+		restoreBarrier = {
+			status: "ready",
+			barrier,
+			isRefreshing: barrierQuery.isFetching,
+			refreshFailure: barrierQuery.isError
+				? { error: barrierQuery.error, ...retryBarrier }
+				: undefined,
+		};
+	} else if (barrierQuery.isError) {
+		restoreBarrier = { status: "error", error: barrierQuery.error, ...retryBarrier };
+	}
 	const [barrierOutcome, setBarrierOutcome] = useState<RestoreChangeOutcome>();
 	const rereadBarrier = async () =>
 		queryClient.invalidateQueries({ queryKey: barrierOptions.queryKey });

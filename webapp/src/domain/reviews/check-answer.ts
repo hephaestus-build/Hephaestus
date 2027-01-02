@@ -116,7 +116,7 @@ export function countOf(count: number, noun: CountNoun): string {
 /**
  * "Review threads: 1 of 12". The question declares one form of the unit, so the number stands after
  * it and a value of 1 reads right. A measurement has no interpretation: it is a quantity, never a
- * judgement.
+ * judgement. Without a unit, as in a comparison under its question, the number stands alone.
  */
 export function measurementText({
 	value,
@@ -125,7 +125,7 @@ export function measurementText({
 }: Extract<CheckAnswerValue, { form: "measurement" }>): string {
 	const amount =
 		of === undefined ? formatNumber(value) : `${formatNumber(value)} of ${formatNumber(of)}`;
-	return `${unit.charAt(0).toUpperCase()}${unit.slice(1)}: ${amount}`;
+	return unit === "" ? amount : `${unit.charAt(0).toUpperCase()}${unit.slice(1)}: ${amount}`;
 }
 
 /** The badge of a Check: the chosen option, the measured value, or why there is no answer. */

@@ -80,7 +80,7 @@ class AccountSecurityEmailIntegrationTest extends BaseIntegrationTest {
         Instant occurred = Instant.parse("2026-01-02T03:04:05Z");
         RestoreRows.turnOn(fixtureSql);
         try {
-            var before = caller.call(() -> report.read(actor, null, 1));
+            var before = caller.call(() -> report.read(actor));
             caller.run(() -> {
                 commit(new AccountSecurityChangedEvent(id, AccountSecurityChangedEvent.Kind.PASSKEY_CHANGED, occurred));
                 commit(new AccountSecurityChangedEvent(id, AccountSecurityChangedEvent.Kind.IDENTITY_LINKED, occurred));
@@ -88,9 +88,9 @@ class AccountSecurityEmailIntegrationTest extends BaseIntegrationTest {
             executor.runDue();
             assertThat(executor.awaitIdle(ActionExecutor.LEASE)).isTrue();
             assertThat(sender.sent()).noneMatch(m -> recipient(m).equals(account.getPrimaryEmail()));
-            assertThat(caller.call(() -> report.read(actor, null, 1)).waitingSecurityEmails())
+            assertThat(caller.call(() -> report.read(actor)).waitingSecurityEmails())
                     .isEqualTo(before.waitingSecurityEmails() + 2);
-            assertThat(caller.call(() -> report.read(id, null, 1)).waitingSecurityEmails())
+            assertThat(caller.call(() -> report.read(id)).waitingSecurityEmails())
                     .isZero();
             assertThat(caller.call(() -> Objects.requireNonNull(fixtureRows.queryForObject(
                             "SELECT count(*) FROM agent_action WHERE kind='EMAIL' AND subject_account_id=? AND state='ADMITTED' AND lease_epoch=0",

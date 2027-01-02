@@ -1,69 +1,24 @@
-import type { ReactNode } from "react";
-import { definitionFor } from "@/components/patterns/status/status-def";
-import { address } from "@/lib/external-address";
-
-import type {
-	FeedbackCopy,
-	FeedbackDecision,
-	FeedbackFinding,
-	FeedbackResponse,
-	FeedbackSend,
-	ReviewFeedbackDetail,
-} from "@/api/types.gen";
+import type { FeedbackFinding, FeedbackResponse, ReviewFeedbackDetail } from "@/api/types.gen";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { LevelBodySkeleton } from "@/components/patterns/details/drawer/LevelBodySkeleton";
 import { Section } from "@/components/patterns/page/Section";
 import { SectionStack } from "@/components/patterns/page/SectionStack";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import {
-	CodeBlock,
-	CodeBlockActions,
-	CodeBlockContent,
-	CodeBlockHeader,
-	CodeBlockTitle,
-} from "@/components/ui/code-block";
-import { CopyButton } from "@/components/ui/copy-button";
+import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { DrawerBody } from "@/components/ui/drawer";
-import { codeCitationLocator } from "@/domain/evidence/evidence-source-defs";
-import {
-	copyCountsSentence,
-	FEEDBACK_COPY_KIND_DEFS,
-	copyStateDef,
-	isPartialPackage,
-} from "@/domain/feedback/feedback-copy-defs";
 import { FEEDBACK_RESOLUTION_DEFS } from "@/domain/feedback/feedback-resolution-defs";
 import {
 	FEEDBACK_USEFULNESS_DEFS,
 	UNKNOWN_USEFULNESS_DEF,
 } from "@/domain/feedback/feedback-usefulness-defs";
+import { ItemReference } from "@/domain/items/ItemReference";
 import { ProviderLink } from "@/domain/items/ProviderLink";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
-import {
-	DELIVERY_STATE_DEFS,
-	deliveryOutcome,
-	withdrawalMark,
-} from "@/modules/mentoring/conversations/delivery-state-defs";
-import {
-	FEEDBACK_DECISION_DEFS,
-	feedbackDecisionReasonLabel,
-} from "@/modules/mentoring/conversations/feedback-decision-defs";
-import { feedbackDestinationDef } from "@/modules/mentoring/conversations/feedback-destination";
 import { isEmptyFeedbackResponse } from "@/modules/mentoring/conversations/feedback-response";
-import {
-	anotherAccountLine,
-	FEEDBACK_SEND_STATE_DEFS,
-	feedbackNow,
-	sendWords,
-	writtenByAnotherAccount,
-} from "@/modules/mentoring/conversations/feedback/delivery/feedback-send-defs";
-import { WITHHOLDING_REASON_DEFS } from "@/modules/mentoring/conversations/feedback/delivery/withholding-defs";
-
-import { LevelBodySkeleton } from "@/components/patterns/details/drawer/LevelBodySkeleton";
-import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
-import { ItemReference } from "@/domain/items/ItemReference";
-import { ReviewDayTime } from "@/domain/reviews/ReviewDayTime";
 import { levelFoldKey } from "@/modules/reviews/history/shared/level-folds";
 import {
 	type SheetEvent,
@@ -71,47 +26,28 @@ import {
 	SheetSection,
 	SheetStatusLine,
 	SheetTechnical,
-	type TechnicalFact,
 } from "@/modules/reviews/history/shared/RecordSheet";
 import { reviewLevel } from "@/modules/reviews/history/shared/review-records";
-import { ReviewActor } from "@/modules/reviews/history/shared/ReviewActor";
 import { ReviewLevelHeader } from "@/modules/reviews/history/shared/ReviewLevelHeader";
 import { developerLabel, ReviewPerson } from "@/modules/reviews/history/shared/ReviewPerson";
 import { ReviewStatusMark } from "@/modules/reviews/review/shared/ReviewStatusMark";
-import { FeedbackBody } from "./FeedbackBody";
-import { FeedbackDestinationLabel } from "./FeedbackDestinationLabel";
-import { ReviewPackage } from "./ReviewPackage";
 
-type FeedbackRecord = ReviewFeedbackDetail;
+import { FEEDBACK_DELIVERY_DEFS, feedbackDelivery } from "./feedback-delivery-defs";
+import { FeedbackBody } from "./FeedbackBody";
 
 export interface FeedbackLevelProps {
 	nested?: boolean;
 	path: LevelPath;
-	feedback: PanelState<{ feedback: FeedbackRecord }>;
+	feedback: PanelState<{ feedback: ReviewFeedbackDetail }>;
 }
 
-function inOrder(copies: readonly FeedbackCopy[]): FeedbackCopy[] {
-	return [...copies].sort((a, b) => a.position - b.position);
-}
-
-/**
- * Who the feedback is for and where it goes, in the words of its row on the Feedback list. Never
- * its text: "What it says" shows that once.
- */
-function feedbackTitle(feedback: FeedbackRecord): string {
-	const where = feedbackDestinationDef(feedback).label;
-	return feedback.person === null
-		? `Feedback · ${where}`
-		: `For ${developerLabel(feedback.person)} · ${where}`;
+/** Who the feedback is for. "What it says" has its text. */
+function feedbackTitle({ person }: ReviewFeedbackDetail): string {
+	return person === null ? "Feedback" : `For ${developerLabel(person)}`;
 }
 
 export function FeedbackLevel({ nested, path, feedback: state }: FeedbackLevelProps) {
 	const feedback = state.status === "ready" ? state.feedback : undefined;
-	const withdrawal = feedback && withdrawalMark(feedback);
-	let flag: ReactNode;
-	if (withdrawal !== undefined) {
-		flag = <StatusBadge def={withdrawal} />;
-	}
 	const header = (
 		<ReviewLevelHeader
 			nested={nested}
@@ -121,21 +57,8 @@ export function FeedbackLevel({ nested, path, feedback: state }: FeedbackLevelPr
 			chips={
 				feedback && (
 					<SheetStatusLine
-						status={<ReviewStatusMark def={deliveryOutcome(feedback)} />}
-						flag={flag}
-						figure={
-							isPartialPackage(feedback.copyCounts)
-								? copyCountsSentence(feedback.copyCounts)
-								: undefined
-						}
-						at={
-							feedback.deliveredAt === null
-								? { label: "composed", date: feedback.createdAt }
-								: {
-										label: feedback.state === "DELIVERED" ? "delivered" : "first appeared",
-										date: feedback.deliveredAt,
-									}
-						}
+						status={<ReviewStatusMark def={feedbackDelivery(feedback)} />}
+						at={{ label: "delivered", date: feedback.deliveredAt }}
 					/>
 				)
 			}
@@ -174,19 +97,17 @@ export function FeedbackLevel({ nested, path, feedback: state }: FeedbackLevelPr
 						<FeedbackWhat feedback={record} />
 					</SheetSection>
 					<SheetSection part="state" foldKey={levelFoldKey("feedback", "state")}>
-						<SheetHistory events={feedbackHistory(record)} now={feedbackNow(record)} />
+						<SheetHistory events={feedbackHistory(record)} />
 					</SheetSection>
-					<SheetSection
-						part="details"
-						title="What it says"
-						foldKey={levelFoldKey("feedback", "says")}
-					>
-						{record.copies.length > 0 ? (
-							<ReviewPackage feedback={record} />
-						) : (
-							<FeedbackBody feedback={record} />
-						)}
-					</SheetSection>
+					{!record.withdrawn && (
+						<SheetSection
+							part="details"
+							title="What it says"
+							foldKey={levelFoldKey("feedback", "says")}
+						>
+							<FeedbackBody body={record.body} />
+						</SheetSection>
+					)}
 					{record.response !== null && !isEmptyFeedbackResponse(record.response) && (
 						<Section
 							level={3}
@@ -208,7 +129,15 @@ export function FeedbackLevel({ nested, path, feedback: state }: FeedbackLevelPr
 						<FeedbackBasis finding={record.finding} reviewId={record.reviewId} />
 					</Section>
 					<SheetTechnical
-						facts={feedbackTechnical(record)}
+						facts={[
+							{ label: "Feedback ID", value: <code>{record.id}</code>, copy: record.id },
+							{ label: "Review ID", value: <code>{record.reviewId}</code>, copy: record.reviewId },
+							{
+								label: "Comment reference",
+								value: <code>{record.externalRef}</code>,
+								copy: record.externalRef,
+							},
+						]}
 						foldKey={levelFoldKey("feedback", "technical")}
 					/>
 				</SectionStack>
@@ -217,15 +146,17 @@ export function FeedbackLevel({ nested, path, feedback: state }: FeedbackLevelPr
 	);
 }
 
-function FeedbackWhat({ feedback }: { feedback: FeedbackRecord }) {
+function FeedbackWhat({ feedback }: { feedback: ReviewFeedbackDetail }) {
 	return (
 		<DescriptionList variant="grid">
 			<DescriptionListRow label="Developer">
 				<ReviewPerson person={feedback.person} />
 			</DescriptionListRow>
-			<DescriptionListRow label="Destination">
-				<FeedbackDestinationLabel feedback={feedback} />
-			</DescriptionListRow>
+			{feedback.externalUrl !== null && (
+				<DescriptionListRow label="Comment">
+					<ProviderLink href={feedback.externalUrl}>Open the comment</ProviderLink>
+				</DescriptionListRow>
+			)}
 		</DescriptionList>
 	);
 }
@@ -288,222 +219,11 @@ function FeedbackBasis({ finding, reviewId }: { finding: FeedbackFinding; review
 	);
 }
 
-function copyAnchor(copy: FeedbackCopy): string | undefined {
-	if (!hasText(copy.path)) {
-		return undefined;
-	}
-	if (copy.startLine === null) {
-		return copy.path;
-	}
-	return codeCitationLocator({
-		path: copy.path,
-		startLine: copy.startLine,
-		endLine: copy.endLine ?? undefined,
-	});
-}
-
-function LastError({ error }: { error: string }) {
-	return (
-		<div className="mt-1 w-full">
-			<CodeBlock size="sm" variant="destructive">
-				<CodeBlockHeader>
-					<CodeBlockTitle>Last error</CodeBlockTitle>
-					<CodeBlockActions>
-						<CopyButton value={error} aria-label="Copy last error" />
-					</CodeBlockActions>
-				</CodeBlockHeader>
-				<CodeBlockContent wrap className="max-h-48">
-					{error}
-				</CodeBlockContent>
-			</CodeBlock>
-		</div>
-	);
-}
-
-function feedbackHistory(feedback: FeedbackRecord): SheetEvent[] {
-	const events: SheetEvent[] = [
-		{ key: "composed", at: feedback.createdAt, title: "Composed" },
-		...feedback.decisions.map(decisionEvent),
-	];
-	const { stopReason } = feedback;
-	if (stopReason !== null && feedback.state !== "AWAITING_APPROVAL") {
-		events.push({
-			key: "stopped",
-			at: undefined,
-			title: definitionFor(DELIVERY_STATE_DEFS, feedback.state).label,
-			detail: definitionFor(
-				WITHHOLDING_REASON_DEFS,
-				stopReason,
-				"Unknown reason. Reload to check for an update.",
-			),
-		});
-	}
-	const onWork = feedback.destination === "ON_WORK";
-	const receipts = onWork
-		? inOrder(feedback.copies).flatMap((copy) => copyEvent(copy, stopReason) ?? [])
-		: [];
-	events.push(...receipts);
-	if (feedback.deliveredAt !== null && receipts.length === 0) {
-		events.push({ key: "delivered", at: feedback.deliveredAt, title: "Delivered" });
-	}
-	events.push(...feedback.sends.flatMap((send) => sendEvent(feedback, send) ?? []));
-	return events;
-}
-
-function decisionEvent(decision: FeedbackDecision): SheetEvent {
-	const { reasonCode, note } = decision;
-	return {
-		key: decision.id,
-		at: decision.decidedAt,
-		title: definitionFor(FEEDBACK_DECISION_DEFS, decision.action).label,
-		by: <ReviewActor account={decision.actor} />,
-		detail:
-			reasonCode !== null || hasText(note) ? (
-				<>
-					{reasonCode !== null && (
-						<span className="block">Reason: {feedbackDecisionReasonLabel(reasonCode)}</span>
-					)}
-					{hasText(note) && <span className="block whitespace-pre-wrap">Note: “{note}”</span>}
-				</>
-			) : undefined,
-	};
-}
-
-function copyEvent(
-	copy: FeedbackCopy,
-	feedbackStopReason: FeedbackRecord["stopReason"],
-): SheetEvent | undefined {
-	const kind = definitionFor(FEEDBACK_COPY_KIND_DEFS, copy.kind).label;
-	const anchor = copyAnchor(copy);
-	const href = address(copy.externalUrl ?? undefined)?.href;
-	const where = anchor === undefined ? undefined : <code className="break-all">{anchor}</code>;
-	switch (copy.state) {
-		case "PLANNED": {
-			return undefined;
-		}
-		case "POSTED":
-		case "RETRACTED": {
-			return {
-				key: copy.id,
-				at: copy.postedAt ?? undefined,
-				title: `${kind} posted`,
-				detail: (
-					<span className="flex flex-wrap items-center gap-x-2">
-						{href === undefined ? (
-							where
-						) : (
-							<ProviderLink href={href}>{where ?? "Comment"}</ProviderLink>
-						)}
-						{writtenByAnotherAccount(copy) ? (
-							<span className="w-full">{anotherAccountLine(copy)}</span>
-						) : (
-							hasText(copy.lastError) && <LastError error={copy.lastError} />
-						)}
-					</span>
-				),
-			};
-		}
-		case "WRITE_STARTED":
-		case "FAILED": {
-			const def = copyStateDef(copy);
-			return {
-				key: copy.id,
-				at: copy.writeStartedAt ?? undefined,
-				title: `${kind} ${def.label.toLowerCase()}`,
-				detail: (
-					<>
-						{where}
-						<span className="block">{def.description}</span>
-						{hasText(copy.lastError) && <LastError error={copy.lastError} />}
-					</>
-				),
-			};
-		}
-		case "WITHHELD": {
-			const reason = copy.stopReason;
-			return {
-				key: copy.id,
-				at: undefined,
-				title: `${kind} withheld`,
-				detail: (
-					<>
-						{where}
-						{reason !== null && reason !== feedbackStopReason && (
-							<span className="block">
-								{definitionFor(
-									WITHHOLDING_REASON_DEFS,
-									reason,
-									"Unknown reason. Reload to check for an update.",
-								)}
-							</span>
-						)}
-					</>
-				),
-			};
-		}
-	}
-}
-
-function sendEvent(feedback: FeedbackRecord, send: FeedbackSend): SheetEvent | undefined {
-	const words = sendWords(feedback, send);
-	return (
-		words && {
-			key: `send-${send.action}`,
-			at: send.updatedAt,
-			title: words.title,
-			detail: (
-				<>
-					<span className="block">
-						{words.action} · {attemptsLabel(send.attemptCount)}
-					</span>
-					{words.note !== undefined && <span className="block">{words.note}</span>}
-					{send.state === "UNCERTAIN" && (
-						<span className="block">{FEEDBACK_SEND_STATE_DEFS.UNCERTAIN.description}</span>
-					)}
-					{words.nextAttempt && (
-						<span className="block">
-							Next attempt <ReviewDayTime at={send.nextAttemptAt} className="tabular-nums" />
-						</span>
-					)}
-					{hasText(send.lastError) && <LastError error={send.lastError} />}
-				</>
-			),
-		}
-	);
-}
-
-function attemptsLabel(count: number): string {
-	if (count === 0) {
-		return "not tried yet";
-	}
-	return count === 1 ? "1 attempt" : `${count} attempts`;
-}
-
-function feedbackTechnical(feedback: FeedbackRecord): TechnicalFact[] {
-	const facts: TechnicalFact[] = [
-		{ label: "Feedback ID", value: <code>{feedback.id}</code>, copy: feedback.id },
-		{ label: "Review ID", value: <code>{feedback.reviewId}</code>, copy: feedback.reviewId },
-		{ label: "Delivery state", value: <code>{feedback.state}</code> },
-	];
-	if (feedback.stopReason !== null) {
-		facts.push({ label: "Stop reason", value: <code>{feedback.stopReason}</code> });
-	}
-	if (hasText(feedback.replacesId)) {
-		facts.push({
-			label: "Replaces",
-			value: <code>{feedback.replacesId}</code>,
-			copy: feedback.replacesId,
-		});
-	}
-	const copies = inOrder(feedback.copies);
-	for (const copy of copies) {
-		const ref = copy.externalRef;
-		if (hasText(ref)) {
-			const sameKind = copies.filter((other) => other.kind === copy.kind);
-			const kind = definitionFor(FEEDBACK_COPY_KIND_DEFS, copy.kind).label;
-			const label = sameKind.length === 1 ? kind : `${kind} ${sameKind.indexOf(copy) + 1}`;
-			facts.push({ label: `${label} reference`, value: <code>{ref}</code>, copy: ref });
-		}
-	}
-	return facts;
+function feedbackHistory({ deliveredAt, withdrawn }: ReviewFeedbackDetail): SheetEvent[] {
+	const { DELIVERED, WITHDRAWN } = FEEDBACK_DELIVERY_DEFS;
+	const delivered = { key: "delivered", at: deliveredAt, title: DELIVERED.label };
+	// The server does not say when Hephaestus took a comment back.
+	return withdrawn
+		? [delivered, { key: "withdrawn", at: undefined, title: WITHDRAWN.label }]
+		: [delivered];
 }

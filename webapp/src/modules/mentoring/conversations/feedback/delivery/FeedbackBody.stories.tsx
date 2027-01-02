@@ -23,7 +23,7 @@ const meta = preview.meta({
 		),
 	],
 	args: {
-		feedback: { body, destination: "ON_WORK", textHidden: false },
+		body,
 	},
 });
 
@@ -83,29 +83,11 @@ export const SwitchToSource = meta.story({
 	},
 });
 
-/** The words of a conversation are never drawn, also when the caller supplies them. */
-export const ForConversation = meta.story({
-	args: { feedback: { body, destination: "CONVERSATION", textHidden: false } },
+/** The tool did not give the text of the comment, or the admin may not read the work. */
+export const TextNotRead = meta.story({
+	args: { body: null },
 	play: async ({ canvas }) => {
-		canvas.getByText("Hephaestus raises this in a conversation with the developer.");
-		await expect(canvas.queryByText("What worked")).toBeNull();
-	},
-});
-
-/** Feedback on Profile shows its text, as feedback on the work does. */
-export const ForPracticePage = meta.story({
-	args: { feedback: { body, destination: "PRACTICE_PAGE", textHidden: false } },
-	play: async ({ canvas }) => {
-		await canvas.findByRole("heading", { level: 4, name: "What worked" });
-	},
-});
-
-export const NoRecordedText = meta.story({
-	args: {
-		feedback: { body: null, destination: "ON_WORK", textHidden: false },
-	},
-	play: async ({ canvas }) => {
-		canvas.getByText("No feedback text is recorded here.");
+		canvas.getByText("Hephaestus could not read the text of this comment for you.");
 		await expect(canvas.queryByText(WRITTEN_BY_HEPHAESTUS)).toBeNull();
 	},
 });
@@ -129,7 +111,7 @@ const postedBody = [
  * exactly and a code block quoting either keeps it.
  */
 export const AsPostedOnTheWork = meta.story({
-	args: { feedback: { body: postedBody, destination: "ON_WORK", textHidden: false } },
+	args: { body: postedBody },
 	play: async ({ canvas, userEvent }) => {
 		const rendered = canvas.getByRole("tabpanel", { name: "Rendered" });
 		await expect(
@@ -155,17 +137,13 @@ export const AsPostedOnTheWork = meta.story({
  */
 export const UntrustedMarkdown = meta.story({
 	args: {
-		feedback: {
-			body: [
-				"![tracking pixel](https://attacker.example/pixel.png)",
-				"[unsafe link](javascript:alert(1))",
-				"<img src=x onerror=alert(1)>",
-				"[safe link](https://example.com/docs)",
-				"[outside link](https://attacker.example/?q=context)",
-			].join("\n\n"),
-			destination: "ON_WORK",
-			textHidden: false,
-		},
+		body: [
+			"![tracking pixel](https://attacker.example/pixel.png)",
+			"[unsafe link](javascript:alert(1))",
+			"<img src=x onerror=alert(1)>",
+			"[safe link](https://example.com/docs)",
+			"[outside link](https://attacker.example/?q=context)",
+		].join("\n\n"),
 	},
 	play: async ({ canvas, canvasElement }) => {
 		await canvas.findByText("unsafe link");
@@ -177,16 +155,5 @@ export const UntrustedMarkdown = meta.story({
 		// A host outside the workspace shows the address as code, never as a link.
 		await expect(canvas.queryByRole("link", { name: /outside link/u })).not.toBeInTheDocument();
 		canvas.getByText("https://attacker.example/?q=context");
-	},
-});
-
-export const HiddenSource = meta.story({
-	args: { feedback: { body, destination: "ON_WORK", textHidden: true } },
-	play: async ({ canvas }) => {
-		canvas.getByText(
-			"Feedback text is hidden because access to its sources could not be verified.",
-		);
-		await expect(canvas.queryByText("What worked")).toBeNull();
-		await expect(canvas.queryByText(/No feedback text is recorded/u)).toBeNull();
 	},
 });

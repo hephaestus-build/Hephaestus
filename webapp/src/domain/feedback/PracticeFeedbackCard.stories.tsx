@@ -5,13 +5,16 @@ import { exampleReference } from "@/stories/integrations/test-data";
 import { WRITTEN_BY_HEPHAESTUS } from "@/domain/learning/WrittenByHephaestusNote";
 import { expectSettledVisible } from "@/stories/overlay";
 import { NEW_FEEDBACK_CARD } from "@/stories/practice-feedback-cards-story-mock-data";
-import { expectNoPageOverflow } from "@/stories/reflow";
 import { conversation, issue, pullRequest } from "@/stories/review-items";
 import { inStoryYear } from "@/stories/story-clock";
 import { themeColor } from "@/stories/theme-color";
 import { expectTouchTarget } from "@/test/controls";
 
-import { isCopyOnly, type PracticeFeedbackCardEntry } from "@/domain/feedback/feedback-card-model";
+import {
+	type FeedbackComment,
+	isCommentOnly,
+	type PracticeFeedbackCardEntry,
+} from "@/domain/feedback/feedback-card-model";
 import { text, work } from "@/domain/feedback/feedback-text";
 import { ADMINS_CAN_READ } from "@/domain/feedback/FeedbackResponseForm";
 import {
@@ -20,25 +23,23 @@ import {
 	type PracticeFeedbackCardProps,
 } from "@/domain/feedback/PracticeFeedbackCard";
 import { REMOVE_COMMENT_CHOICE } from "@/domain/items/comment-removal";
-import type { CopySummary } from "@/domain/learning/copy-on-the-work";
 import { WORK_READERS_SEE_REASON } from "@/domain/reviews/dispute-readers";
 
 const card = NEW_FEEDBACK_CARD;
 
-/** The headline of a card with its words; a copy-only card has none. */
+/** The headline of a card with its words; a comment-only card has none. */
 function headlineOf(entry: PracticeFeedbackCardProps["card"] | undefined): string {
-	if (entry === undefined || isCopyOnly(entry)) {
-		throw new Error("A copy-only card has no headline");
+	if (entry === undefined || isCommentOnly(entry)) {
+		throw new Error("A comment-only card has no headline");
 	}
 	return entry.headline;
 }
-/** An open card whose page read knows the copy on the work in this state. */
-const withCopy = (copySummary: CopySummary): PracticeFeedbackCardEntry => ({
-	...card,
-	state: "open",
-	copySummary,
-});
-const sampleCopy = <p>Review on pull request #42</p>;
+const comment: FeedbackComment = {
+	item: pullRequest(42),
+	postedAt: inStoryYear("09-09T14:12"),
+	url: "https://github.com/acme/shop/pull/42#issuecomment-7",
+	removable: true,
+};
 
 /** One clean piece of work, reviewed on the day given, in the reader's own time zone. */
 const clean = (number: number, day: string) => ({
@@ -754,8 +755,7 @@ export const DisagreeWithOneReview = meta.story({
 /** Hephaestus also posted the feedback on the work, so the disagreement can remove that comment too. */
 export const DisagreeWithACommentOnTheWork = meta.story({
 	args: {
-		card: withCopy({ copyState: "POSTED", removable: true }),
-		copy: sampleCopy,
+		card: { ...card, state: "open", comment },
 		openForm: "disagreement",
 	},
 	play: async ({ args, canvas }) => {
@@ -1151,147 +1151,6 @@ export const Closed = meta.story({
 	},
 });
 
-/**
- * Withdrawn by a workspace admin: the notice alone, with none of the old words, evidence, next step, meter
- * or answer buttons, and nothing that reads as a resolution.
- */
-export const Withdrawn = meta.story({
-	args: {
-		card: {
-			...card,
-			headline: card.name,
-			body: "",
-			nextStep: "",
-			condition: [],
-			reviewedWork: [],
-			cleanWork: [],
-			state: "withdrawn",
-			timestamp: inStoryYear("09-12T09:00"),
-		},
-	},
-	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByRole("heading", { name: "This feedback was withdrawn" }),
-		).toBeVisible();
-		await expect(canvas.getByText("Withdrawn 12 September")).toBeVisible();
-		await expect(canvas.queryByText("Next step")).toBeNull();
-		// None of its words show, so there is nothing to label as written by Hephaestus.
-		await expect(canvas.queryByText(WRITTEN_BY_HEPHAESTUS)).toBeNull();
-		await expect(canvas.queryByRole("meter")).toBeNull();
-		await expect(canvas.queryByText("Resolved")).toBeNull();
-		await expect(canvas.queryByRole("group", { name: "Or mark it yourself" })).toBeNull();
-		await expect(canvas.queryByRole("list", { name: "Where it happened" })).toBeNull();
-		await expect(canvas.queryByText(/^Recurring in /u)).toBeNull();
-		await expect(
-			canvas.queryByRole("button", { name: "Learn more about this practice" }),
-		).toBeNull();
-		await expect(canvas.queryByRole("button", { name: "Helpful" })).toBeNull();
-	},
-});
-
-/** Every response control waits, and only the control that wrote shows the spinner. The note stays disabled while the rating saves. */
-export const RatingPending = meta.story({
-	args: {
-		card: { ...card, state: "open" },
-		usefulness: "HELPFUL",
-		openForm: "comment",
-		pending: true,
-		pendingControl: "rating",
-	},
-	play: async ({ canvas }) => {
-		const helpful = canvas.getByRole("button", { name: "Helpful", pressed: true });
-		const notHelpful = canvas.getByRole("button", { name: "Not helpful", pressed: false });
-		await expect(helpful).toHaveAttribute("aria-disabled", "true");
-		await expect(notHelpful).toHaveAttribute("aria-disabled", "true");
-		await waitFor(
-			async () => expect(helpful.querySelector('[data-slot="spinner"]')).toBeVisible(),
-			{ timeout: 3000 },
-		);
-		await expect(notHelpful.querySelector('[data-slot="spinner"]')).toBeNull();
-		await expect(canvas.getByRole("button", { name: "Save note" })).toBeDisabled();
-	},
-});
-
-/**
- * Mounted where nothing can be rated or opened — a surface that only shows the card — it draws
- * no control it cannot answer: hidden, not disabled, since no press could ever unlock them.
- */
-export const WithoutHandlers = meta.story({
-	args: {
-		card: { ...card, state: "open" },
-		onRate: undefined,
-		onSaveNote: undefined,
-		onCancelResponse: undefined,
-		onResolve: undefined,
-		onLearnMore: undefined,
-		onOpenPractice: undefined,
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("button", { name: "Helpful" })).toBeNull();
-		await expect(canvas.queryByRole("button", { name: "Not helpful" })).toBeNull();
-		await expect(canvas.queryByRole("button", { name: "I fixed this" })).toBeNull();
-		await expect(
-			canvas.queryByRole("button", { name: "Learn more about this practice" }),
-		).toBeNull();
-		await expect(
-			canvas.queryByRole("button", { name: "Scope the change to one concern" }),
-		).toBeNull();
-		await expect(canvas.queryByRole("button", { name: "Packaging work for review" })).toBeNull();
-	},
-});
-
-/**
- * On a phone: the zones stack and the page does not scroll sideways; the timeline scrolls in
- * its own box, opened at the newest work, and the meter and the answers stack under it, full width.
- */
-export const Mobile = meta.story({
-	args: { card: { ...card, state: "open", cleanWork: twoClean } },
-	parameters: {
-		chromatic: { viewports: [320, 390] },
-	},
-	globals: { viewport: { value: "reflow" } },
-	play: async (context) => {
-		await expectNoPageOverflow();
-		const box = context.canvas.getByRole("list", { name: "Where it happened" }).parentElement;
-		if (!box) {
-			throw new Error("Expected the timeline's box.");
-		}
-		await expect(box.scrollWidth).toBeGreaterThan(box.clientWidth);
-		await expect(box.scrollLeft).toBeGreaterThan(0);
-		// The status and the action stack under the timeline.
-		const line = box.getBoundingClientRect();
-		const meter = context.canvas.getByRole("meter", { name: "Clean work in a row" });
-		const answers = context.canvas.getByRole("group", { name: "Or mark it yourself" });
-		await expect(meter.getBoundingClientRect().top).toBeGreaterThanOrEqual(line.bottom);
-		await expect(answers.getBoundingClientRect().top).toBeGreaterThanOrEqual(
-			meter.getBoundingClientRect().bottom,
-		);
-		// Stacked, the block takes the zone's full width, the meter's bar with it.
-		const block = context.canvasElement.querySelector("[data-progress-status]");
-		const zone = block?.parentElement?.getBoundingClientRect();
-		await expect(
-			Math.abs((block?.getBoundingClientRect().width ?? 0) - (zone?.width ?? 1)),
-		).toBeLessThan(1);
-		await expect(Math.abs(meter.getBoundingClientRect().width - (zone?.width ?? 1))).toBeLessThan(
-			1,
-		);
-	},
-});
-
-/** Dark theme: the explanation, the band and the timeline keep their contrast. */
-export const Dark = meta.story({
-	args: { card: { ...card, cleanWork: twoClean } },
-	globals: { theme: "dark" },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("New")).toBeVisible();
-		const heading = canvas.getByRole("heading", { name: "Next step" });
-		const band = heading.closest("[data-next-step]") ?? heading;
-		await expect(band).toHaveAttribute("data-next-step", "open");
-		await expect(getComputedStyle(band).backgroundColor).toBe(themeColor(band, "highlight-wash"));
-	},
-});
-
-/** Hidden from assistive technology: the list's `aria-busy` says it is loading. */
 export const Loading = meta.story({
 	render: () => <PracticeFeedbackCardSkeleton />,
 	play: async ({ canvas }) => {
@@ -1300,84 +1159,44 @@ export const Loading = meta.story({
 	},
 });
 
-/** The card shows the summary while closed and mounts the copy only when opened. */
-export const WithCopyOnTheWork = meta.story({
-	args: { card: withCopy({ copyState: "POSTED" }), copy: sampleCopy },
-	play: async ({ args, canvas, userEvent: user }) => {
-		const control = canvas.getByRole("button", { name: "Copy on the work" });
-		await expect(canvas.queryByText("Review on pull request #42")).toBeNull();
-		await user.click(control);
-		await expect(await canvas.findByText("Review on pull request #42")).toBeVisible();
-		await expect(canvas.queryByText("The copy is on the work.")).toBeNull();
-		await expect(control).not.toHaveAttribute("aria-describedby");
-		await user.click(control);
-		await expect(control).toHaveAccessibleDescription("The copy is on the work.");
-		await waitFor(async () => {
-			await expect(canvas.queryByText("Review on pull request #42")).toBeNull();
-		});
-		await expect(args.onLearnMore).not.toHaveBeenCalled();
-	},
-});
-
-/**
- * Closed, the control says the state of the copy in one line, and nothing of the copy is mounted. The
- * line of each state is in `copy-on-the-work.test.ts`. A closed card may not hide the deadline: after
- * it, the copy is not posted.
- */
-export const CopyStaged = meta.story({
-	args: {
-		card: withCopy({ copyState: "STAGED", deadlineAt: inStoryYear("09-10T14:00") }),
-		copy: sampleCopy,
-	},
+/** The same feedback also stands on the work. The card says where and leads there. */
+export const WithACommentOnTheWork = meta.story({
+	args: { card: { ...card, state: "open", comment } },
 	play: async ({ canvas }) => {
-		const line =
-			"The copy is ready. Hephaestus posts it on the work. If posting has not started by 10 September, 2:00 pm, the copy is not posted.";
-		const control = canvas.getByRole("button", { name: "Copy on the work" });
-		await expect(control).toHaveAttribute("aria-expanded", "false");
-		await expect(control).toHaveAccessibleDescription(line);
-		await expect(canvas.getByText(line)).toBeVisible();
-		await expect(canvas.queryByText("Review on pull request #42")).toBeNull();
+		await expect(canvas.getByText(/^Hephaestus commented on/u)).toHaveTextContent(
+			"9 September, 2:12 pm",
+		);
+		await expect(canvas.getByRole("link", { name: /Read the comment/u })).toHaveAttribute(
+			"href",
+			comment.url,
+		);
 	},
 });
 
-/**
- * The empty case, three times: the page read knows no copy for this reader, the work never got one,
- * and the reader cannot open the one it has. The card says nothing about a copy.
- */
-export const WithoutACopy = meta.story({
-	render: (args) => (
-		<div className="flex flex-col gap-6">
-			<PracticeFeedbackCard {...args} card={{ ...card, state: "open" }} copy={sampleCopy} />
-			<PracticeFeedbackCard {...args} card={withCopy({ copyState: "NONE" })} copy={sampleCopy} />
-			<PracticeFeedbackCard {...args} card={withCopy({ copyState: "POSTED" })} />
-		</div>
-	),
+/** The tool gives no address for the comment, so the card names the work only. */
+export const CommentWithoutAnAddress = meta.story({
+	args: { card: { ...card, state: "open", comment: { ...comment, url: undefined } } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getAllByRole("article")).toHaveLength(3);
-		await expect(canvas.queryByRole("button", { name: "Copy on the work" })).toBeNull();
-		await expect(canvas.queryByText("Review on pull request #42")).toBeNull();
-		await expect(canvas.queryByText("The copy is on the work.")).toBeNull();
+		await expect(canvas.getByText(/^Hephaestus commented on/u)).toBeVisible();
+		await expect(canvas.queryByRole("link", { name: /Read the comment/u })).toBeNull();
 	},
 });
 
-/** The page no longer shows the feedback. Only its work and copy remain, even with answer handlers present. */
-export const CopyOnly = meta.story({
-	args: {
-		card: {
-			kind: "copy-only",
-			feedbackId: card.feedbackId,
-			work: pullRequest(42),
-			preparedAt: inStoryYear("09-09T14:10"),
-			copySummary: { copyState: "POSTED" },
-		},
-		copy: sampleCopy,
-	},
-	play: async ({ canvas, userEvent: user }) => {
+const commentOnlyCard = {
+	kind: "comment-only",
+	feedbackId: card.feedbackId,
+	preparedAt: inStoryYear("09-09T14:10"),
+	comment,
+} as const;
+
+/** The page no longer shows the feedback. Only its comment remains, even with answer handlers present. */
+export const CommentOnly = meta.story({
+	args: { card: commentOnlyCard },
+	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("article", { name: "This page no longer shows this feedback" }),
 		).toBeVisible();
-		await expect(canvas.getByText("Only its copy on the work shows here.")).toBeVisible();
-		await expect(canvas.getByRole("link", { name: /#42/u })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: /Read the comment/u })).toBeVisible();
 		await expect(canvas.queryByText("Why this was raised")).toBeNull();
 		await expect(canvas.queryByText("Next step")).toBeNull();
 		await expect(canvas.queryByText(WRITTEN_BY_HEPHAESTUS)).toBeNull();
@@ -1385,29 +1204,19 @@ export const CopyOnly = meta.story({
 		await expect(canvas.queryByText("New")).toBeNull();
 		await expect(canvas.queryByRole("group", { name: "Rate this feedback" })).toBeNull();
 		await expect(canvas.queryByRole("group", { name: "Or mark it yourself" })).toBeNull();
-		await expect(canvas.getByText("The copy is on the work.")).toBeVisible();
-		await user.click(canvas.getByRole("button", { name: "Copy on the work" }));
-		await expect(await canvas.findByText("Review on pull request #42")).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: "Disagree" })).toBeNull();
 	},
 });
 
-const copyOnlyCard = {
-	kind: "copy-only",
-	feedbackId: card.feedbackId,
-	work: pullRequest(42),
-	preparedAt: inStoryYear("09-09T14:10"),
-	copySummary: { copyState: "POSTED" },
-} as const;
-
-/** The dialog shows the copy with its links, because the card shows none of the words that go. */
-export const CopyOnlyDisagree = meta.story({
-	args: { card: copyOnlyCard, copy: sampleCopy, onRemoveComments: fn() },
+/** The dialog links the comment, because the card shows none of the words that go. */
+export const CommentOnlyDisagree = meta.story({
+	args: { card: commentOnlyCard, onRemoveComments: fn() },
 	play: async ({ args, canvas, userEvent: user }) => {
 		await user.click(canvas.getByRole("button", { name: "Disagree" }));
 		const dialog = within(
 			await screen.findByRole("alertdialog", { name: "Disagree and remove the comments?" }),
 		);
-		await expect(dialog.getByText("Review on pull request #42")).toBeVisible();
+		await expect(dialog.getByRole("link", { name: /Read the comment/u })).toBeVisible();
 		await expect(dialog.queryByRole("checkbox")).toBeNull();
 		await expect(args.onRemoveComments).not.toHaveBeenCalled();
 		await user.click(dialog.getByRole("button", { name: "Disagree and remove" }));
@@ -1417,27 +1226,13 @@ export const CopyOnlyDisagree = meta.story({
 });
 
 /** The dialog closed when the reader confirmed, so the button says that the answer is on its way. */
-export const CopyOnlyDisagreeSending = meta.story({
-	args: { card: copyOnlyCard, copy: sampleCopy, onRemoveComments: fn(), pending: true },
+export const CommentOnlyDisagreeSending = meta.story({
+	args: { card: commentOnlyCard, onRemoveComments: fn(), pending: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: /Disagree/u })).toHaveAttribute(
 			"aria-disabled",
 			"true",
 		);
-	},
-});
-
-/** GitHub or GitLab did not confirm the removal. The card stays, and the reader can ask again. */
-export const CopyOnlyRemovalNotConfirmed = meta.story({
-	args: {
-		card: { ...copyOnlyCard, copySummary: { copyState: "REMOVAL_ASKED" } },
-		copy: sampleCopy,
-		onRemoveComments: fn(),
-	},
-	play: async ({ canvas, userEvent: user }) => {
-		await expect(canvas.getByText(/the comment can still be on your work\./u)).toBeVisible();
-		await user.click(canvas.getByRole("button", { name: "Ask again to remove" }));
-		await screen.findByRole("alertdialog", { name: "Disagree and remove the comments?" });
 	},
 });
 

@@ -57,7 +57,6 @@ const GITHUB = {
 	key: "GITHUB",
 	name: "GitHub",
 	connected: true,
-	activities: [],
 	placeKinds: [],
 	types: [],
 } satisfies Tool;
@@ -99,7 +98,7 @@ function member() {
 
 /** A read of everybody. The strip of an admin reads the same list, always narrowed to one group. */
 function readsEverybody({ searchParams }: URL) {
-	return !searchParams.has("member") && !searchParams.has("unlinked");
+	return !searchParams.has("withoutMembership") && !searchParams.has("unlinked");
 }
 
 /** A read of the strip: the first three people of one group. */
@@ -110,12 +109,13 @@ function readsForStrip({ searchParams }: URL) {
 /** What the strip asked for, each group once, in the order of the strip. */
 function stripReads(requests: readonly URL[]) {
 	const asked = new Map(
-		requests
-			.filter(readsForStrip)
-			.map(({ search, searchParams }) => [
-				search,
-				{ member: searchParams.get("member"), unlinked: searchParams.getAll("unlinked") },
-			]),
+		requests.filter(readsForStrip).map(({ search, searchParams }) => [
+			search,
+			{
+				withoutMembership: searchParams.get("withoutMembership"),
+				unlinked: searchParams.getAll("unlinked"),
+			},
+		]),
 	);
 	return [...asked.values()].sort(
 		(first, second) => first.unlinked.length - second.unlinked.length,
@@ -129,7 +129,7 @@ function listsMembersWithoutAccount({ searchParams }: URL) {
 
 /** The list of the page, narrowed to the accounts that no member connected. */
 function listsAccountsWithoutMember({ searchParams }: URL) {
-	return searchParams.get("size") === "40" && searchParams.get("member") === "false";
+	return searchParams.get("size") === "40" && searchParams.get("withoutMembership") === "true";
 }
 
 /** One page of the people list with these names, and more behind it if `more`. */
@@ -653,7 +653,7 @@ describe("the strip of what is not set up", () => {
 			"Jonas Weber, Unnamed member and more",
 		);
 		// One read, and none for the accounts without a member: some of those are people outside.
-		expect(stripReads(requests)).toStrictEqual([{ member: null, unlinked: ["GITHUB"] }]);
+		expect(stripReads(requests)).toStrictEqual([{ withoutMembership: null, unlinked: ["GITHUB"] }]);
 
 		await user.click(strip.getByRole("link", { name: "Show these members" }));
 		await screen.findByRole("heading", GROUP);

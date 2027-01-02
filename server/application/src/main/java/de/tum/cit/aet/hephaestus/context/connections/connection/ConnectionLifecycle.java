@@ -393,12 +393,14 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         };
     }
 
-    private void finish(Connection connection, Cause cause, End.Finish finish, Consumer<Connection> beforeEnding) {
-        long workspaceId = connection.getWorkspaceId();
-        long connectionId = connection.getId();
+    private void finish(Connection locked, Cause cause, End.Finish finish, Consumer<Connection> beforeEnding) {
+        long workspaceId = locked.getWorkspaceId();
+        long connectionId = locked.getId();
         // Reads the credential, the provider ids and the stored resources, so it comes before an erasure.
-        if (finish.removeAtProvider()) resourceRegistrations.requestRemoval(connection);
-        beforeEnding.accept(connection);
+        if (finish.removeAtProvider()) resourceRegistrations.requestRemoval(locked);
+        beforeEnding.accept(locked);
+        // An erasure can clear the persistence context, and then the locked instance is detached.
+        Connection connection = stored(workspaceId, connectionId);
         history.record(connection, ConnectionState.ACTIVE, ConnectionState.DISCONNECTED, cause);
         connection.end();
         Instant eraseAfter = finish.eraseAfter();

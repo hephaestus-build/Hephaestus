@@ -6,7 +6,7 @@ import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { useNow } from "@/lib/hooks/use-now";
 import { useSearchState } from "@/lib/search-params";
 import { usePracticeChoices } from "@/modules/learning/entry/use-practice-choices";
-import { useDeliveryBreakdown } from "@/modules/mentoring/conversations/feedback/delivery/use-delivery-breakdown";
+import { useDeliveredByTool } from "@/modules/mentoring/conversations/feedback/delivery/use-delivered-by-tool";
 import { overviewSearchSchema } from "@/modules/reviews/history/lists/review-search";
 import { PracticeReviewOverviewPage } from "@/modules/reviews/history/overview/PracticeReviewOverviewPage";
 import { rangeToRestore, rememberRange } from "@/modules/reviews/history/overview/remembered-range";
@@ -59,7 +59,7 @@ function PracticeReviewOverviewRoute() {
 	const scope = from === undefined ? {} : rangeScope(from, nowMs);
 	const overview = usePracticeReviewOverview(workspaceSlug, from);
 	const previousPeriod = usePreviousReviewPeriod(workspaceSlug, from, range);
-	const delivery = useDeliveryBreakdown(workspaceSlug, scope, overview);
+	const delivered = useDeliveredByTool(workspaceSlug, scope, overview);
 	const timing = usePracticeReviewTiming(workspaceSlug, from, overview);
 	const queue = usePracticeReviewQueue(workspaceSlug, overview);
 	useSettleWhenReviewsFinish(workspaceSlug, overview);
@@ -84,7 +84,7 @@ function PracticeReviewOverviewRoute() {
 			scope={scope}
 			overview={overview}
 			previous={previousPeriod}
-			renderDelivery={(figures) => <DeliveryOverview {...figures} {...delivery} />}
+			renderDelivery={(figures) => <DeliveryOverview {...figures} delivered={delivered} />}
 			timing={timing}
 			queue={queue}
 			practices={practices}

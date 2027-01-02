@@ -103,6 +103,12 @@ interface SlackChannelMemberRepository extends Repository<SlackMonitoredChannel,
             @Param("team") String team,
             @Param("users") Collection<String> users);
 
+    /** The end of a connection keeps its row, so no cascade removes its people. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying
+    @NativeQuery("DELETE FROM slack.team_member WHERE workspace_id=:workspaceId")
+    void deleteTeams(@Param("workspaceId") long workspaceId);
+
     @WorkspaceAgnostic("A person who unlinks Slack leaves every stored team")
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying

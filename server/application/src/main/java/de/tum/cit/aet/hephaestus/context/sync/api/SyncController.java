@@ -18,7 +18,6 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import java.util.List;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -65,18 +64,6 @@ public class SyncController {
     public ResponseEntity<ConnectionSyncStatusDTO> getConnectionSyncStatus(
             WorkspaceContext workspace, @PathVariable Long connectionId) {
         return ResponseEntity.ok(syncStatusService.getStatus(workspace.id(), connectionId));
-    }
-
-    @GetMapping("/{connectionId}/sync/resources")
-    @Operation(summary = "Per-resource sync state (repos / channels / collections) for one connection")
-    @ApiResponse(responseCode = "200", description = "The state of each resource")
-    @ApiResponse(
-            responseCode = "404",
-            description = "The workspace has no connection with this ID",
-            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    public ResponseEntity<List<SyncResourceStateDTO>> listConnectionSyncResources(
-            WorkspaceContext workspace, @PathVariable Long connectionId) {
-        return ResponseEntity.ok(syncStatusService.getResources(workspace.id(), connectionId));
     }
 
     @GetMapping("/{connectionId}/sync/jobs")

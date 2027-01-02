@@ -1,2 +1,0 @@
-# debt: shrink-only
-# Classes that call a repository method which inserts a mentor event or request.

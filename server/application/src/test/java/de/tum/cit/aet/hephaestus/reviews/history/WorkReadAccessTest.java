@@ -275,13 +275,14 @@ class WorkReadAccessTest extends BaseUnitTest {
         for (var signal : List.of(ReviewSignals.Signal.MET, ReviewSignals.Signal.DISPUTED)) {
             var filter = new ReviewSignals.Filter(filters, signal, null);
             for (boolean daily : List.of(false, true)) {
+                var reviewed = Set.of(new Reviewed(hidden.reviewId(), PULL_REQUEST));
+                when(work.readable(WORKSPACE, reviewed, READER)).thenReturn(Set.of());
                 when(reviews.attempts(WORKSPACE, filters, signal, null, PageRequest.of(0, 512)))
                         .thenReturn(List.of(hidden))
                         .thenReturn(List.of());
                 var matched = signals.find(WORKSPACE, READER, filter, daily, page);
                 var unmatched = signals.find(WORKSPACE, READER, filter, daily, page);
                 assertThat(matched).as("%s daily=%s", signal, daily).isEqualTo(unmatched);
-                var reviewed = Set.of(new Reviewed(hidden.reviewId(), PULL_REQUEST));
                 when(work.readable(WORKSPACE, reviewed, READER)).thenReturn(reviewed);
                 when(reviews.attempts(WORKSPACE, filters, signal, null, PageRequest.of(0, 512)))
                         .thenReturn(List.of(hidden));
@@ -294,7 +295,6 @@ class WorkReadAccessTest extends BaseUnitTest {
                     assertThat(visible.reviews())
                             .extracting(ReviewSignals.Match::reviewId)
                             .containsExactly(hidden.reviewId());
-                when(work.readable(WORKSPACE, reviewed, READER)).thenReturn(Set.of());
             }
         }
     }

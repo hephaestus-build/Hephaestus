@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.page;
 
 import de.tum.cit.aet.hephaestus.context.queries.ItemRefDTO;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackCardCopyState;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackCopySummaryDTO;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.DeliveredFeedback;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.page.RecurringCards.Card;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.page.RecurringFeedbackNames.Named;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.page.dto.PracticePageCardDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.page.dto.PracticePageCleanWorkDTO;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.page.dto.PracticePageCopyOnlyDTO;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.page.dto.PracticePageCommentDTO;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.page.dto.PracticePageCommentOnlyDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.page.dto.PracticePageEvidenceDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.page.dto.PracticePageFeedbackDTO;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
@@ -46,7 +46,7 @@ public class PracticePageFeedbackService {
     private final Clock clock;
 
     /**
-     * The person's cards, newest first. A card whose words the page cannot show stays as {@code COPY_ONLY} while its
+     * The person's cards, newest first. A card whose words the page cannot show stays as {@code COMMENT_ONLY} while its
      * comment is on the work. Only a card that shows its words records a first read.
      */
     public List<PracticePageCardDTO> getOwnPracticePageFeedback(long workspaceId) {
@@ -73,11 +73,10 @@ public class PracticePageFeedbackService {
                 page.add(words);
                 shown.add(card);
             } else if (card.comment() != null) {
-                page.add(new PracticePageCopyOnlyDTO(
+                page.add(new PracticePageCommentOnlyDTO(
                         card.feedback().id(),
-                        card.comment().item(),
                         card.feedback().preparedAt(),
-                        Objects.requireNonNull(copy(card)),
+                        comment(card.comment()),
                         card.comment().removable() ? card.comment().id() : null));
             }
         }
@@ -140,14 +139,10 @@ public class PracticePageFeedbackService {
                 closure == null ? null : closure.at(),
                 closure == null ? null : closure.by(),
                 card.response(),
-                false,
-                copy(card));
+                card.comment() == null ? null : comment(card.comment()));
     }
 
-    private static @Nullable FeedbackCopySummaryDTO copy(Card card) {
-        var comment = card.comment();
-        return comment == null
-                ? null
-                : new FeedbackCopySummaryDTO(FeedbackCardCopyState.POSTED, null, comment.removable());
+    private static PracticePageCommentDTO comment(DeliveredFeedback.Card comment) {
+        return new PracticePageCommentDTO(comment.item(), comment.at(), comment.url(), comment.removable());
     }
 }

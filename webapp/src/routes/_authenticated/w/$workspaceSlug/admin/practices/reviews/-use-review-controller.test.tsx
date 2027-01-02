@@ -5,11 +5,7 @@ import type { ReactNode } from "react";
 import { assert, describe, expect, it, vi } from "vitest";
 
 import type { ReviewCall, ReviewDetail } from "@/api/types.gen";
-import {
-	reviewDetailCompleted,
-	reviewFeedback,
-	withheldReview,
-} from "@/mocks/fixtures/review-records";
+import { reviewDetailCompleted, withheldReview } from "@/mocks/fixtures/review-records";
 import { server } from "@/mocks/server";
 import { callJournal, reviewCall } from "@/modules/evaluation/traces/review-call-fixtures";
 import { ACTIVE_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
@@ -58,51 +54,6 @@ describe("the calls of a review", () => {
 			unmount();
 			client.clear();
 			vi.useRealTimers();
-		}
-	});
-});
-
-describe("a review with withheld feedback", () => {
-	it("says why nothing was posted, from its feedback for the work alone", async () => {
-		const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-		let asked: URLSearchParams | undefined;
-		server.use(
-			http.get("*/workspaces/demo/practices/reviews/feedback", ({ request }) => {
-				asked = new URL(request.url).searchParams;
-				return HttpResponse.json({
-					content: [
-						{
-							...reviewFeedback[0],
-							destination: "ON_WORK",
-							state: "WITHHELD",
-							stopReason: "WORK_COPY_OFF",
-						},
-					],
-					page: 0,
-					size: 100,
-					totalElements: 1,
-					totalPages: 1,
-				});
-			}),
-			http.get("*/workspaces/demo/practices/reviews/:reviewId", () =>
-				HttpResponse.json({
-					...reviewDetailCompleted,
-					feedback: { ...reviewDetailCompleted.feedback, withheld: 1 },
-				}),
-			),
-		);
-		const { result, unmount } = render(client);
-		try {
-			await waitFor(() =>
-				expect(result.current.workFeedback).toBe(
-					"Nothing was posted on the work. Posting on the work is off here, so no copy went to the work.",
-				),
-			);
-			expect(asked?.get("reviewId")).toBe(reviewId);
-			expect(asked?.getAll("destination")).toStrictEqual(["ON_WORK"]);
-		} finally {
-			unmount();
-			client.clear();
 		}
 	});
 });

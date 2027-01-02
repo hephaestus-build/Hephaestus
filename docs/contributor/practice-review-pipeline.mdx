@@ -424,11 +424,10 @@ A person on their own page reads `ROLE_UNAVAILABLE` for a practice with `CONSENT
 The missing consent can be another person's.
 The answer to a review request with a missing consent says that the work cannot be read, because each member can ask for a review.
 
-Five reads do not follow rule 1 yet:
+Four reads do not follow rule 1 yet:
 
 | Stored | An admin reads | Where |
 | --- | --- | --- |
-| The feedback reasons in `FeedbackStopReason.READ_AS_NOT_SENT_AGAIN` | `NOT_SENT_AGAIN` | Feedback lists, filters, counts and detail |
 | The usage of a personal review: its calls, tokens and attempts, and when its first run started | No usage and no start time. The cost of the whole review stays, and its `progress`: a retry after a technical failure says nothing about the work | Review detail (`ReviewRunDetails`) |
 | The calls of a personal review | None of them. The calls can disclose what the review checked | The calls of a review, over HTTP and MCP (`ReviewRunDetails`) |
 | The content of a board review | Only who asked for it, the status, the cost, the coverage and the UTC day | The shared pages for reviews |
@@ -920,16 +919,16 @@ The session can send a comment only through an action that the connection offers
 The action records a receipt when the provider confirms the write.
 An uncertain write does not prove delivery.
 
-### The person's card of the copy
+### What the person sees
 
-The card and Profile use `DeliveredFeedback`.
+Profile, the feedback on one item and a response use `DeliveredFeedback`.
 The reader must be the author. A request for another person's feedback gets the same response as an unknown ID.
-The card uses the Finding ID, so a later Check cannot change the subject of a response.
+A response uses the ID of the Finding version, so a later Check cannot change its subject.
 
-A personal answer has no copy on the work. Its card reports `NONE`.
+A personal answer has no comment on the work.
 For a shared comment, the reader verifies the action receipt and the comment that the provider still shows.
-The card reports `POSTED` only for that comment.
-If the person can no longer read the work, the reader withholds the card.
+A card names the comment only after that check.
+If the person can no longer read the work, the reader withholds the feedback.
 
 A disagreement can include a request to remove a comment.
 Hephaestus checks whether the action that wrote the comment permits removal.

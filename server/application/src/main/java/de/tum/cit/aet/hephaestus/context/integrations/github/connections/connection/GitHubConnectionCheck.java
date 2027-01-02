@@ -41,7 +41,9 @@ class GitHubConnectionCheck implements ConnectionCheck {
             "members", "read",
             "issue_types", "read",
             "checks", "read",
-            "statuses", "read");
+            "statuses", "read",
+            "discussions", "read",
+            "organization_projects", "read");
 
     private static final Map<String, Set<String>> CLASSIC_SCOPES =
             Map.of("repo", Set.of("repo"), "read:org", Set.of("read:org", "write:org", "admin:org"));

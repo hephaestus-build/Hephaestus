@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.reviews.checks.CheckFeedback;
 import de.tum.cit.aet.hephaestus.reviews.checks.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.checks.feedback.dto.OwnFeedbackRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackState;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -68,7 +67,6 @@ class CheckFeedbackQuery implements CheckFeedback {
         return new OwnFeedbackRefDTO(
                 card.id(),
                 card.onWork() ? FeedbackDestination.ON_WORK : FeedbackDestination.CONVERSATION,
-                FeedbackState.DELIVERED,
                 card.at(),
                 response,
                 card.onWork() ? List.of(card.copy()) : List.of());

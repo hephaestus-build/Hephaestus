@@ -47,7 +47,7 @@ class PracticeHistoryDatabaseTest {
                         database,
                         "SELECT account_id || '|' || purpose || '|' || granted || '|' || mechanism || '|' ||"
                                 + " notice_version FROM consent_decision WHERE id=992251"))
-                .containsExactly("992106|PRIVACY_NOTICE_ACKNOWLEDGEMENT|true|ACCOUNT_SETTINGS|2026-08-30");
+                .containsExactly("992106|TERMS_ACCEPTANCE|true|ACCOUNT_SETTINGS|2026-08-30");
         assertThatThrownBy(() -> execute(database, "UPDATE consent_decision SET granted=false WHERE id=992251"))
                 .rootCause()
                 .isInstanceOfSatisfying(

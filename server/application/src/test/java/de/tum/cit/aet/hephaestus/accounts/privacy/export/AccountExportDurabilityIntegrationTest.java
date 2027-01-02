@@ -25,6 +25,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -101,7 +102,7 @@ class AccountExportDurabilityIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRefuseTheAuthenticatedRequestWhenErasureCommitsBeforeExportAdmission() throws Exception {
+    void shouldRefuseTheAuthenticatedRequestWhenErasureStartsBeforeExportAdmission() throws Exception {
         long accountId = Objects.requireNonNull(
                 accounts.save(new Account("Erasure first")).getId());
         var authenticated = new CompletableFuture<Void>();
@@ -120,8 +121,9 @@ class AccountExportDurabilityIntegrationTest extends BaseIntegrationTest {
             try {
                 authenticated.get(30, TimeUnit.SECONDS);
                 purger.purge(accountId);
+                // The open request holds the erasure, which erases nothing before the request ends.
                 assertThat(accounts.findById(accountId).orElseThrow().getStatus())
-                        .isEqualTo(Account.Status.DELETED);
+                        .isEqualTo(Account.Status.DELETING);
             } finally {
                 erased.complete(null);
             }
@@ -129,6 +131,11 @@ class AccountExportDurabilityIntegrationTest extends BaseIntegrationTest {
         }
         assertExportsGone(accountId);
         assertThat(publications(accountId)).isEmpty();
+        Awaitility.await().pollInSameThread().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+            purger.purge(accountId);
+            assertThat(accounts.findById(accountId).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETED);
+        });
+        assertExportsGone(accountId);
     }
 
     @UnboundEntryPoint

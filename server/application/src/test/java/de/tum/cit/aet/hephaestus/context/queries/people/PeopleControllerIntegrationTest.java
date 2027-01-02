@@ -288,7 +288,7 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         String github = "github.account." + visitor.getId();
         change(HttpMethod.PATCH, "/people/" + github, "{\"hidden\":true}", admin, 204);
 
-        var listed = keys(read("/people?hidden=true&member=false", admin), "$.content[*].key");
+        var listed = keys(read("/people?hidden=true&withoutMembership=true", admin), "$.content[*].key");
         assertThat(listed).hasSize(2).contains(github);
         String slack = listed.stream()
                 .filter(key -> key.startsWith("slack."))
@@ -316,7 +316,7 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         change(HttpMethod.DELETE, person(left) + "/membership", null, admin, 204);
 
         // The list of the settings: each of its rows can show the person again.
-        var slack = keys(read("/people?hidden=true&member=false", admin), "$.content[*].key").stream()
+        var slack = keys(read("/people?hidden=true&withoutMembership=true", admin), "$.content[*].key").stream()
                 .filter(key -> key.startsWith("slack."))
                 .toList();
         assertThat(slack).hasSize(1);
@@ -384,7 +384,7 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         change(HttpMethod.PATCH, "/people/" + key, "{\"hidden\":false}", admin, 204);
         assertThat(keys(read("/people", as(reader)), "$.content[*].key")).contains(key);
 
-        assertThat(keys(read("/people/me", as(reader)), "$.accounts[*].key"))
+        assertThat(keys(read(person(reader), as(reader)), "$.accounts[*].key"))
                 .containsExactly("github.account." + reader.getId());
     }
 
@@ -528,7 +528,7 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         link(colleague, IdentityProviderType.SLACK, "https://slack.com", "T-ONE");
         signInProvider("gitlab-com", "GITLAB", "https://gitlab.com");
 
-        String mine = read("/people/me", as(reader));
+        String mine = read(person(reader), as(reader));
         assertThat(keys("[" + mine + "]", "$[*].key")).containsExactly(memberKey(reader));
         assertThat(links(mine))
                 .containsExactly(
@@ -536,7 +536,6 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         "GITLAB gitlab.com null missing gitlab-com",
                         "GITLAB gitlab.example.org null missing null",
                         "SLACK slack.com T-ONE/Team one missing null");
-        assertThat(links(read(person(reader), as(reader)))).isEqualTo(links(mine));
         assertThat(read(person(colleague), as(reader))).doesNotContain("links");
 
         assertThat(links(read(person(colleague), TestAuthUtils.withCurrentUser())))
@@ -552,7 +551,6 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         grantEmergencyAccess(workspace, instanceAdmin);
         var outside = new EmergencyAdmin(instanceAdmin, true);
         assertThat(read(person(colleague), outside)).doesNotContain("links", "gitlab", "T-ONE");
-        refused("/people/me", outside, 404);
         refused("/people?unlinked=SLACK", outside, 400);
     }
 
@@ -597,11 +595,12 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         teamMemberships.save(new TeamMembership(team, reader, TeamMembership.Role.MEMBER));
         change(HttpMethod.PATCH, person(reader), "{\"hidden\":true}", TestAuthUtils.withCurrentUser(), 204);
 
-        String mine = read("/people/me", as(reader));
+        String mine = read(person(reader), as(reader));
         assertThat(keys("[" + mine + "]", "$[*].key")).containsExactly(memberKey(reader));
         assertThat(keys(mine, "$.accounts[*].key")).containsExactly("github.account." + reader.getId());
         assertThat(links(mine)).containsExactly("GITHUB github.com null linked null");
         assertThat(mine).doesNotContain("hidden", "membership");
+        refused(person(reader), as(member("colleague")), 404);
         for (String self : List.of("me", memberKey(reader)))
             assertThat(keys(read("/work/github/memberships?person=" + self, as(reader)), "$[*].teams[*].id"))
                     .as(self)
@@ -629,8 +628,8 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldWidenByARepeatedFilterAndNarrowByAnotherOne() {
         assertThat(keys(read("/people?tool=gitlab&tool=github", as(reader)), "$.content[*].key"))
                 .contains(memberKey(reader));
-        assertThat(keys(read("/people?tool=gitlab&member=true", as(reader)), "$.content[*].key"))
-                .isEmpty();
+        assertThat(keys(read("/people?tool=github&withoutMembership=true", as(reader)), "$.content[*].key"))
+                .doesNotContain(memberKey(reader));
     }
 
     @Test
@@ -708,11 +707,9 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         openIssue(readable, visitor, 1);
         String outsider = "github.account." + visitor.getId();
 
-        assertThat(keys(read("/people?member=false", as(reader)), "$.content[*].key"))
+        assertThat(keys(read("/people?withoutMembership=true", as(reader)), "$.content[*].key"))
                 .containsExactly(outsider);
-        assertThat(keys(read("/people?member=true", as(reader)), "$.content[*].key"))
-                .contains(memberKey(reader))
-                .doesNotContain(outsider);
+        assertThat(keys(read("/people", as(reader)), "$.content[*].key")).contains(memberKey(reader), outsider);
         assertThat(keys(read("/people?tool=github", as(reader)), "$.content[*].key"))
                 .contains(outsider);
         assertThat(keys(read("/people?tool=gitlab", as(reader)), "$.content[*].key"))

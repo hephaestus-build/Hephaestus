@@ -280,7 +280,6 @@ enum TableScope {
                 Set.of(
                         "account_export",
                         "account_feature",
-                        "account_public_activity_hidden_by_default",
                         "captured_version",
                         "evaluation_case",
                         "workflow_conversation",

@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.operations.releases;
 
-import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import java.time.Instant;
-import java.util.List;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
@@ -39,15 +37,13 @@ public record ReleaseStatusDTO(
      * @param environment the name the deployment gives this instance
      * @param commit      the source commit the lock names
      * @param image       the digest reference this container was started from
-     * @param roles       the runtime roles this process booted with
      */
     public record RunningReleaseDTO(
             @NonNull String version,
             @NonNull ReleaseChannel channel,
             @NonNull String environment,
             @Nullable String commit,
-            @Nullable String image,
-            @NonNull List<RuntimeRole> roles) {}
+            @Nullable String image) {}
 
     /**
      * A published release. {@code schemaMigrations} is the flag the release workflow publishes for

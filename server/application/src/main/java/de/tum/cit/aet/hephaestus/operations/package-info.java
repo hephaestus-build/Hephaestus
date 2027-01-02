@@ -1,4 +1,4 @@
-/** The public usage page, release information and feature flags. */
+/** What the instance admin runs: recovery after a restore, backups, configuration, releases and the Statistics page. */
 @org.springframework.modulith.ApplicationModule(
         displayName = "Operations",
         allowedDependencies = {

@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.Issue;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
@@ -9,7 +7,6 @@ import java.util.Collection;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.NativeQuery;
-import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -95,28 +92,6 @@ interface GitHubWorkRowsRepository extends Repository<PullRequest, Long> {
             AND (a.id IS NULL OR
         """ + KNOWN + "))")
     boolean isShown(String type, long sourceId);
-
-    @Query("""
-        SELECT p FROM PullRequest p JOIN FETCH p.repository LEFT JOIN FETCH p.milestone
-        WHERE p.id IN :ids AND p.deletedAt IS NULL AND NOT p.authoredTextErased
-          AND EXISTS (SELECT 1 FROM Item admitted JOIN ItemConnection copy
-            ON copy.id.workspaceId=admitted.workspaceId AND copy.id.itemId=admitted.id
-            WHERE admitted.workspaceId=:workspaceId AND admitted.removedAt IS NULL
-            AND admitted.sourceTool='GITHUB' AND admitted.kind=:kind AND admitted.serverId=p.serverId
-            AND admitted.nativeNumber=p.nativeId)
-        """)
-    List<PullRequest> findListedChanges(long workspaceId, ItemKind kind, Collection<Long> ids);
-
-    @Query("""
-        SELECT i FROM Issue i JOIN FETCH i.repository LEFT JOIN FETCH i.milestone
-        WHERE i.id IN :ids AND i.deletedAt IS NULL AND NOT i.authoredTextErased
-          AND EXISTS (SELECT 1 FROM Item admitted JOIN ItemConnection copy
-            ON copy.id.workspaceId=admitted.workspaceId AND copy.id.itemId=admitted.id
-            WHERE admitted.workspaceId=:workspaceId AND admitted.removedAt IS NULL
-            AND admitted.sourceTool='GITHUB' AND admitted.kind=:kind AND admitted.serverId=i.serverId
-            AND admitted.nativeNumber=i.nativeId)
-        """)
-    List<Issue> findListedIssues(long workspaceId, ItemKind kind, Collection<Long> ids);
 
     interface PersonRow extends AccountRow {
         String getRole();

@@ -154,17 +154,9 @@ describe("OwnFeedbackList", () => {
 			...detailFeedback,
 			deliveredAt: undefined,
 			response: undefined,
-			state: "WITHHELD",
 			copies: [],
 		});
 
 		expect(screen.queryByRole("group")).toBeNull();
-	});
-
-	it("allows a response to the part confirmed on the work", () => {
-		renderList({ ...detailFeedback, state: "UNCONFIRMED" });
-
-		screen.getByText("Part of this feedback appeared on the work. The rest is not confirmed.");
-		screen.getByRole("button", { name: "Disagree" });
 	});
 });

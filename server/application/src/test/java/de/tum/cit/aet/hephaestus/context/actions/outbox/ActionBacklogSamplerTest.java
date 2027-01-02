@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailAdapter;
 import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.StoredGauges;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
@@ -25,11 +26,17 @@ class ActionBacklogSamplerTest extends BaseUnitTest {
     private final StoredGauges gauges = GaugeFixtures.stored(meters, TwoOrganizations.FIRST);
 
     ActionBacklogSamplerTest() {
-        sampled(gauges);
+        sampled(gauges, TwoOrganizations.FIRST);
     }
 
-    private void sampled(StoredGauges into) {
-        new ActionBacklogSampler(repository, new ActionUncertainty(repository), kinds, meters, into);
+    private void sampled(StoredGauges into, OrganizationContext... organizations) {
+        new ActionBacklogSampler(
+                repository,
+                new ActionUncertainty(repository),
+                kinds,
+                meters,
+                into,
+                GaugeFixtures.organizations(organizations));
     }
 
     @Test
@@ -105,7 +112,7 @@ class ActionBacklogSamplerTest extends BaseUnitTest {
     void shouldAddTheBacklogsOfAllOrganizationsAndKeepTheLongestWait() {
         meters.clear();
         var both = GaugeFixtures.stored(meters, TwoOrganizations.FIRST, TwoOrganizations.SECOND);
-        sampled(both);
+        sampled(both, TwoOrganizations.FIRST, TwoOrganizations.SECOND);
         when(repository.backlog(kinds.names()))
                 .thenAnswer(call -> List.of(
                         OrganizationJobs.requireCurrent().first()

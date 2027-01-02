@@ -6,16 +6,19 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
- * What became of one negative Finding. It names the Finding and no words of it: read them with {@link FindingWords}.
+ * What became of one Finding. It names the Finding and no words of it: read them with {@link FindingWords}.
  *
  * @param versionId the newest version of the Finding
- * @param severity CRITICAL, MAJOR or MINOR. Null when nobody says it any more
- * @param about whom the answers are about that the Finding explains. Empty when nobody says it any more
+ * @param positive whether it says what is good. Such a Finding is never {@code REPAIRED}
+ * @param severity CRITICAL, MAJOR or MINOR. Null for a positive one, and when nobody says it any more
+ * @param about whom the answers are about that the Finding explains. When their question holds nobody responsible, the
+ *     author of the item, or who asked for the review when the tool names no author. Empty when nobody says it any more
  */
 public record FindingNews(
         UUID findingId,
         UUID versionId,
         News news,
+        boolean positive,
         @ContentFree @Nullable String severity,
         List<About> about) {
     public FindingNews {
@@ -24,8 +27,7 @@ public record FindingNews(
 
     /**
      * @param accountId the account, which can be unclaimed
-     * @param authorOfItem whether the question holds the author of the item responsible. The author of a comment in the
-     *     item is not meant
+     * @param authorOfItem whether the person is meant as the author of the item. The author of a comment in the item is not
      */
     public record About(long accountId, boolean authorOfItem) {}
 

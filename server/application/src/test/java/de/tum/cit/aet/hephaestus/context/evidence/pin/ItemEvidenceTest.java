@@ -948,6 +948,19 @@ class ItemEvidenceTest {
                 input.put("item", linked));
         assertThat(elsewhere.source()).isEqualTo(new SourceKind("work.part"));
         assertThat(elsewhere.result().at("/content/0/content").asString()).isEqualTo("other connection");
+        // A list names the reviewed item as the call did, and the same item on another connection by its reference.
+        for (var named : Map.of("3", "3", "item:3", local, linked, linked).entrySet()) {
+            var words = EvidenceService.JSON
+                    .createObjectNode()
+                    .put("item", named.getKey())
+                    .put("partType", "text")
+                    .put("text", "n");
+            assertThat(tools.pinned(access, root.cause(), 3, new ItemVersion("v1", null), "search", words)
+                            .result()
+                            .at("/items/0/item")
+                            .asString())
+                    .isEqualTo(named.getValue());
+        }
         input.put("item", "item:3:" + "0".repeat(64));
         assertThat(tools.pinned(access, root.cause(), 3, new ItemVersion("v1", null), "open", input)
                         .result()

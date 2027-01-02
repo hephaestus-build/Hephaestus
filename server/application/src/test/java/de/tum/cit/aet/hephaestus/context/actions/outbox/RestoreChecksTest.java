@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.access.channel.Slack
 import de.tum.cit.aet.hephaestus.platform.telemetry.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.util.List;
@@ -97,7 +98,12 @@ class RestoreChecksTest extends BaseUnitTest {
                 return result;
             }
         };
-        return new RestoreChecks(store, JsonMapper.builder().build(), List.of(adapter), new SimpleMeterRegistry());
+        return new RestoreChecks(
+                GaugeFixtures.organizations(),
+                store,
+                JsonMapper.builder().build(),
+                List.of(adapter),
+                new SimpleMeterRegistry());
     }
 
     private static RestoreCheckStore.CheckClaim claim() {

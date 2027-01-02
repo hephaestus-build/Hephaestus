@@ -68,18 +68,20 @@ export const KeepItOff = meta.story({
 	},
 });
 
-/** An organization that chose nothing follows the installation, so there is nothing to reset. */
-export const FollowsTheInstallation = meta.story({
+/** While no instance admin chose, the server configuration decides, so there is nothing to reset. */
+export const FollowsTheConfiguration = meta.story({
 	args: { state: { status: "ready", allowed: false, chosen: false, pending: false } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/The installation sets this/u)).toBeVisible();
-		await expect(canvas.queryByRole("button", { name: /installation’s setting/u })).toBeNull();
+		await expect(canvas.getByText(/The server configuration sets this/u)).toBeVisible();
+		await expect(
+			canvas.queryByRole("button", { name: /Use the server configuration/u }),
+		).toBeNull();
 	},
 });
 
 export const Reset = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Use the installation’s setting" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Use the server configuration" }));
 		await expect(args.onReset).toHaveBeenCalledOnce();
 	},
 });

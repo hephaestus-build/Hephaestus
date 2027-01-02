@@ -322,7 +322,6 @@ The catalog grants no access to the underlying decision.
 | **Board reviews off** | The stop reason of a board review in a workspace that has board reviews off (`boardReviewsEnabled`). Nothing runs the review again by itself. It names no person and no member's choice. "Board reviews are off in this workspace." | BOARD_REVIEWS_OFF |
 | **Person attribution unknown** | The stop reason of a review whose claim found a source of a kind that no owner attributes to people. Nobody can prove that the source holds no restricted person's data, so no model reads it. The job is cancelled. A restricted person in the same job wins: the job then records the erasure. Nothing was erased, and it says nothing about the work. The server logs `person_data.source_owner_missing`. A release that ships an owner for the kind ends it. "Hephaestus could not confirm whose data this work holds, so it did not review it." | PERSON_ATTRIBUTION_UNKNOWN |
 | **Evidence too large** | A capture exceeded the size limit of a source. Other practices can keep their Checks. | EVIDENCE_TOO_LARGE |
-| **Copy state** | What the author's card can show about the comment on the work. A confirmed comment reads Posted. | FeedbackCardDTO |
 | **Not composed**               | A withholding for a destination that no composed decision reached, when no more specific reason applies.  | NOT_COMPOSED                   |
 | **Save** | One transaction that stores all the Checks of a practice and ends that practice. | review_check, review_item |
 | **Review end** | The point at which the server closes the review and selects a feedback producer. | review |
@@ -389,7 +388,7 @@ The conversation agent and the review agent run in the workflow runtime.
 | **Channel thread** | The shared thread of one Slack thread where a person mentioned Hephaestus. Its turns read the Slack thread itself, public repository data and channel-readable catalog entries only. | ADR 0123 |
 | **Conversation agent** | The agent that runs the turns of one account's private threads in a workspace. It answers, starts tasks and writes messages from Hephaestus. It never writes on the work. | ADR 0121 |
 | **Delegated agent** | An agent that carries out a task assigned by the conversation agent. In the orchestrator-workers pattern, the conversation agent keeps control of the conversation and the delegated agent returns the task result. | ADR 0120 |
-| **Fixed wording** | A workspace mode in which a fixed renderer writes every copy on the work from the eligible set, with no model. ADRs 0121 and 0149 call it graded work. No product surface shows this mode yet. | ADR 0121 |
+| **Fixed wording** | A workspace mode in which a fixed renderer writes every comment on the work from the eligible set, with no model. ADRs 0121 and 0149 call it graded work. No product surface shows this mode yet. | ADR 0121 |
 | **Typed command** | The person's confirmed act from a card that changes a shared place. It carries IDs and enumerated values only, never a reason or free text. Its confirmation binds the facts of its preview. | ADR 0121 |
 | **Citation token** | A reference in an entry to a Check at a version. The server renders the outcome from current rows, so the model never writes it. | ADR 0150 |
 | **Counts as** | What an item kind is for a claim about work. Its adapter declares it. `WORK` is reviewed work. `ACCOUNT` is the person's own account of work elsewhere. `CONTEXT` is never reviewed and never gets a Check. | ADR 0124 |
@@ -397,7 +396,7 @@ The conversation agent and the review agent run in the workflow runtime.
 | **Contact policy** | The code that decides whether Hephaestus may interrupt a person now, on a channel. It has no model. | ADR 0139 |
 | **Notification budget** | The limits that the person's initiative level sets on unprompted notifications. Requested and agreed contact are exempt. The contact policy adds the checks of channel, activity and quiet hours. | ADR 0139 |
 | **Delivery decision** | One append-only record for each decision to reach a person, except an answer to their message, written in code before any model runs. For an enrolled person it also holds the probability, the draw and the exposure. | ADR 0139 |
-| **Silent draw** | A delivery experiment's draw to stay silent on one unprompted decision. A copy on the work settles withheld with `STUDY_SILENCE`. An unprompted message's inbox item is dropped with the same reason. It never applies to a Critical problem. | ADR 0149 |
+| **Silent draw** | A delivery experiment's draw to stay silent on one unprompted decision. A comment on the work settles withheld with `STUDY_SILENCE`. An unprompted message's inbox item is dropped with the same reason. It never applies to a Critical problem. | ADR 0149 |
 | **Held Check** | A Check that a silent draw holds back. The item card and Profile still show it, with no label that names the draw. Scheduled turns and unprompted messages leave it out until the hold ends, as ADR 0149 lists. | ADR 0149 |
 | **Practice opportunity** | The first admitted review of a new item version, for one person and one practice. A hold ends at the next one. | ADR 0149 |
 | **Out of view** | The state of a chance to apply a practice when no reviewed later work shows it. It is not an outcome. It never means that the practice was not applied. Hephaestus then asks, waits or stays silent. A review that stopped on later work in view is Could not check, not out of view. | ADR 0173 |
@@ -414,7 +413,7 @@ The conversation agent and the review agent run in the workflow runtime.
 | **Page snapshot** | What the page tools read for one call of a browser assistant: the controls of the page. Each control comes with its label, value, nearby row text, title and description text, item labels and section names. Hidden content is left out, and secrets are redacted. | ADR 0170 |
 | **Consequential control** | A control whose press or committed change writes to the server or sends a message. It has `data-agent-confirm`, and only the person presses it. | ADR 0170 |
 
-[Conversation core](./conversation-core.mdx) owns the mechanics of routes and of the copy on the work.
+[Conversation core](./conversation-core.mdx) owns the mechanics of routes and of the comment on the work.
 
 ### Shared rules (planned)
 
@@ -425,7 +424,7 @@ Each row is the one definition of its rule, and names the issue that implements 
 | --- | --- | --- | --- |
 | **Checks render as item cards** | A client shows a Check only from its data, as an admitted card or assessment part. Text from Hephaestus can discuss and cite a Check, but it never writes an outcome. | ADR 0150 | #4919 |
 | **`PrivacyJournal` port** | The port that records a privacy fact, such as an erasure or a revoked grant, in the transaction of its cause. A restore applies the journal again. [Privacy facts](./system-design.mdx#privacy-facts) owns the contract for producers. | ADR 0140 | #4954 |
-| **Authorization context** | One fixed value with the cause, destination, scope, contact and authorization generations that an act relied on, and its hash. Feedback on the work carries it. Three acts on the work carry it too: Request review, Mark incorrect and Disagree on a copy on the work. | ADR 0134, ADR 0135 | #4914 |
+| **Authorization context** | One fixed value with the cause, destination, scope, contact and authorization generations that an act relied on, and its hash. Feedback on the work carries it. Three acts on the work carry it too: Request review, Mark incorrect and Disagree on a comment on the work. | ADR 0134, ADR 0135 | #4914 |
 | **Sync envelope** | The epochs on every snapshot and feed frame: one feed epoch, and one scope epoch for each scope. A change to an access list or a narrower scope raises the scope epoch and sends `EVICT` with its targets. After a narrowing, the next feed frame is that eviction, before any frame of the new epoch. | ADR 0134, ADR 0135 | #4916 |
 
 ## Standard terms

@@ -13,7 +13,7 @@ import {
 	withheldReviewOverview,
 	reviewOverviewScope,
 } from "@/mocks/fixtures/review-overview";
-import { checkCounts, feedbackCounts } from "@/mocks/fixtures/review-records";
+import { checkCounts } from "@/mocks/fixtures/review-records";
 import type { PreviousReviewPeriodState } from "./overview-section";
 import { REVIEW_STAGES } from "./pipeline-stages";
 import { ReviewPipeline } from "./ReviewPipeline";
@@ -23,7 +23,7 @@ const PREVIOUS: ReviewOverview = {
 	...quietPracticeReviewOverview,
 	reviews: { complete: 30, partial: 0, failed: 0, cancelled: 0, running: 0, queued: 0 },
 	checks: { ...checkCounts([]), met: 40, notMet: 30, doesNotApply: 5, couldNotDetermine: 3 },
-	feedback: { ...feedbackCounts([]), delivered: 30 },
+	feedback: { delivered: 30 },
 };
 
 const READY: OverviewRegionState = {
@@ -31,23 +31,6 @@ const READY: OverviewRegionState = {
 	overview: practiceReviewOverview,
 	stale: false,
 };
-
-const COURSE_DAY: ReviewOverview = {
-	...practiceReviewOverview,
-	feedback: {
-		...feedbackCounts([]),
-		delivered: 60,
-		ready: 5,
-		failed: 2,
-		withheld: 30,
-		rejected: 3,
-		replaced: 20,
-	},
-};
-
-function readyOf(overview: ReviewOverview): OverviewRegionState {
-	return { status: "ready", overview, stale: false };
-}
 
 const PREVIOUS_READY: PreviousReviewPeriodState = {
 	status: "ready",
@@ -86,7 +69,7 @@ export const Default = meta.story({
 		// Each total is set against the period before it, without a verdict either way.
 		canvas.getByText("9 more than the previous 30 days");
 		canvas.getByText("Same as the previous 30 days");
-		canvas.getByText("8 fewer than the previous 30 days");
+		canvas.getByText("16 fewer than the previous 30 days");
 		// This preview has no workspace, so nothing links; with one, each title opens its tab
 		// (TitlesOpenTheirTabs).
 		await expect(within(stages).queryByRole("link")).not.toBeInTheDocument();
@@ -114,14 +97,7 @@ export const Default = meta.story({
 			within(canvas.getByRole("list", { name: "Feedback by delivery" }))
 				.getAllByRole("listitem")
 				.map((item) => item.textContent),
-		).toEqual([
-			"1 ready",
-			"14 delivered",
-			"1 delivery unconfirmed",
-			"4 withheld",
-			"1 failed to deliver",
-			"1 replaced by newer",
-		]);
+		).toEqual(["14 delivered"]);
 		await expect(
 			within(canvas.getByRole("list", { name: "Checks that somebody disputes" })).getByRole(
 				"listitem",
@@ -162,22 +138,6 @@ export const TitlesOpenTheirTabs = meta.story({
 		await expect(reviews).toHaveFocus();
 		await expect(getComputedStyle(reviews).textDecorationLine).toBe("underline");
 		await expect(getComputedStyle(reviews).color).not.toBe(restColor);
-	},
-});
-
-/**
- * Replaced feedback is no loss: it leaves the withheld count and stands apart in a neutral word.
- * Why feedback was withheld is the Feedback list's to say, so the tile gives the count alone.
- */
-export const WithheldCountOnly = meta.story({
-	args: { state: readyOf(COURSE_DAY) },
-	play: async ({ canvas }) => {
-		const legend = within(canvas.getByRole("list", { name: "Feedback by delivery" }))
-			.getAllByRole("listitem")
-			.map((item) => item.textContent);
-		await expect(legend).toContain("33 withheld");
-		await expect(legend).toContain("20 replaced by newer");
-		await expect(canvas.queryByText(/lost to timing/u)).not.toBeInTheDocument();
 	},
 });
 

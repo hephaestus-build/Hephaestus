@@ -30,8 +30,8 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmRepos
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.ToolStoredRepositories.Monitored;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ActivityWord;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.CountedActivity;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
@@ -160,7 +160,9 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
 
     @Test
     void shouldNameEveryActivityThatTheReadsSend() {
-        assertThat(manifest().activityWords().stream().map(ActivityWord::code).collect(Collectors.toSet()))
+        assertThat(manifest().countedActivities().stream()
+                        .map(CountedActivity::code)
+                        .collect(Collectors.toSet()))
                 .containsExactlyInAnyOrder(
                         "PULL_REQUEST_OPENED",
                         "PULL_REQUEST_MERGED",
@@ -172,16 +174,6 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
                         "CODE_COMMENTED",
                         "ISSUE_OPENED",
                         "ISSUE_CLOSED");
-    }
-
-    /** The number is of work, so its name must not read as a number of comments. */
-    @Test
-    void shouldNameACountOfCommentsAsWorkWithComments() {
-        assertThat(manifest().activityWords().stream()
-                        .filter(word -> Set.of("COMMENTED", "CODE_COMMENTED").contains(word.code())))
-                .isNotEmpty()
-                .allSatisfy(word -> assertThat(word.counted().many())
-                        .matches("(pull requests|merge requests|issues) with (code )?comments"));
     }
 
     @Test

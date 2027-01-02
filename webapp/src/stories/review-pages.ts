@@ -184,10 +184,7 @@ export const reviewPages = [
 				"The home of practice reviews: what stops reviews, if something does, then the queue, what the reviews did, the delivery and the practices.",
 			],
 			["modules/reviews/history/lists/ReviewsPage", "All reviews, with filters."],
-			[
-				"app/reviews/FeedbackListPage",
-				"The feedback that Hephaestus composed: delivered, waiting or withheld.",
-			],
+			["app/reviews/FeedbackListPage", "The feedback that reached the work, with filters."],
 			[
 				"modules/reviews/workflows/WorkflowPage",
 				"One Workflow: its source, its versions and its tests.",

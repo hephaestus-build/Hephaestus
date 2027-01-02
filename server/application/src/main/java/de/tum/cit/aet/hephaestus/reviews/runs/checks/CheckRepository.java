@@ -57,7 +57,7 @@ public interface CheckRepository extends JpaRepository<ReviewCheck, UUID> {
     /** Keep the history of the whole item together. Repeat the test after the item, Checks and plans are locked. */
     String INACTIVE = """
         r.recorded_at<=:cutoff
-        AND NOT EXISTS (SELECT 1 FROM item_event e
+        AND NOT EXISTS (SELECT 1 FROM item_event_view e
             WHERE e.workspace_id=r.workspace_id AND e.item_id=r.item_id AND e.recorded_at>:cutoff)
         AND NOT EXISTS (SELECT 1 FROM review q
             WHERE q.workspace_id=r.workspace_id AND q.item_id=r.item_id
@@ -72,10 +72,7 @@ public interface CheckRepository extends JpaRepository<ReviewCheck, UUID> {
             WHERE c.workspace_id=r.workspace_id AND c.item_id=r.item_id AND (
               c.recorded_at>:cutoff
               OR EXISTS (SELECT 1 FROM check_mark m WHERE m.workspace_id=c.workspace_id AND m.check_id=c.id
-                  AND COALESCE(m.removed_at,m.created_at)>:cutoff)
-              OR EXISTS (SELECT 1 FROM finding f JOIN finding_response a
-                  ON a.workspace_id=f.workspace_id AND a.finding_id=f.id
-                  WHERE f.workspace_id=c.workspace_id AND f.check_id=c.id AND a.created_at>:cutoff)))
+                  AND COALESCE(m.removed_at,m.created_at)>:cutoff)))
           AND NOT (
         """ + CriterionChecks.SAID_LATER + ")";
 

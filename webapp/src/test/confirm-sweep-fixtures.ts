@@ -41,9 +41,8 @@ import workflow from "@/mocks/fixtures/closed-issue-workflow.json";
 import { mockMemberships, mockTeams } from "@/mocks/fixtures/members";
 import {
 	practiceReviewTiming,
-	deliveredByDestinationCounts,
+	deliveredByToolCounts,
 	practiceReviewOverview,
-	withheldByReasonCounts,
 } from "@/mocks/fixtures/review-overview";
 import {
 	feedbackDetail,
@@ -167,7 +166,6 @@ const release = {
 		version: "1.2.3",
 		channel: "RELEASE",
 		environment: "production",
-		roles: ["SERVER"],
 	},
 	status: "NEVER_CHECKED",
 } satisfies Wire<ReleaseStatus>;
@@ -989,10 +987,7 @@ export function workspaceHandlers() {
 			HttpResponse.json(page([monitoredRepository])),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/destinations", () =>
-			HttpResponse.json(deliveredByDestinationCounts),
-		),
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/reasons", () =>
-			HttpResponse.json(withheldByReasonCounts),
+			HttpResponse.json(deliveredByToolCounts),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/:feedbackId", ({ params }) =>
 			HttpResponse.json(feedbackDetail(String(params.feedbackId))),

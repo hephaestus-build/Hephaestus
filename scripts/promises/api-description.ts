@@ -166,7 +166,6 @@ const CORRECTIONS: Readonly<Record<string, Schema>> = {
 	"GET /workspaces/{workspaceSlug}/work/slack/threads/{itemId}/messages": {
 		cursor: "1700000000.000000",
 	},
-	"POST /workspaces/{workspaceSlug}/host/previews": capture,
 	"POST /workspaces/{workspaceSlug}/host/submissions": capture,
 	"GET /workspaces/{workspaceSlug}/calibration/tests": { version: "9999999999" },
 	"POST /workspaces/{workspaceSlug}/calibration/test-cases": { "trial.itemId": "9999999999" },

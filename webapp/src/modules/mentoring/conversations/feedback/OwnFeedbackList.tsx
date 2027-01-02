@@ -27,13 +27,8 @@ import {
 	type FeedbackResponseControls,
 	isEmptyFeedbackResponse,
 } from "@/modules/mentoring/conversations/feedback-response";
-import {
-	exposedFeedback,
-	isPartialDelivery,
-	partialDeliveryDescription,
-} from "@/modules/mentoring/conversations/own-delivery-state-defs";
 
-import { linkedCopies } from "./own-copy-on-the-work";
+import { linkedComments } from "./linked-comments";
 
 export interface OwnFeedbackListProps {
 	feedback: OwnFeedbackRef[];
@@ -44,10 +39,9 @@ export interface OwnFeedbackListProps {
 }
 
 /**
- * The reader's feedback from a review: only feedback with a recorded first exposure.
+ * The reader's feedback from a review. The server sends only feedback that reached them.
  */
-export function OwnFeedbackList({ feedback: given, responses, reviewLink }: OwnFeedbackListProps) {
-	const feedback = exposedFeedback(given);
+export function OwnFeedbackList({ feedback, responses, reviewLink }: OwnFeedbackListProps) {
 	if (feedback.length === 0) {
 		return null;
 	}
@@ -58,16 +52,10 @@ export function OwnFeedbackList({ feedback: given, responses, reviewLink }: OwnF
 					<p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
 						<StatusBadge def={definitionFor(FEEDBACK_DESTINATION_DEFS, piece.destination)} />
 						{piece.deliveredAt !== undefined && (
-							<span>
-								{isPartialDelivery(piece) ? "First appeared" : "Delivered"}{" "}
-								{formatShortDay(piece.deliveredAt)}
-							</span>
+							<span>Delivered {formatShortDay(piece.deliveredAt)}</span>
 						)}
 					</p>
-					{isPartialDelivery(piece) && (
-						<p className="text-sm">{partialDeliveryDescription(piece)}</p>
-					)}
-					<CopyLinks feedback={piece} />
+					<CommentLinks feedback={piece} />
 					{reviewLink && (
 						<p className="text-sm">
 							<InlineLink render={reviewLink(piece.id)}>Open the review</InlineLink>
@@ -82,13 +70,13 @@ export function OwnFeedbackList({ feedback: given, responses, reviewLink }: OwnF
 	);
 }
 
-function CopyLinks({ feedback }: { feedback: OwnFeedbackRef }) {
-	const linksToCopies = linkedCopies(feedback.copies);
-	const [first] = linksToCopies;
+function CommentLinks({ feedback }: { feedback: OwnFeedbackRef }) {
+	const links = linkedComments(feedback.copies);
+	const [first] = links;
 	if (!first) {
 		return null;
 	}
-	if (linksToCopies.length === 1) {
+	if (links.length === 1) {
 		return (
 			<p className="text-sm">
 				<InlineLink href={first.url} external>
@@ -99,7 +87,7 @@ function CopyLinks({ feedback }: { feedback: OwnFeedbackRef }) {
 	}
 	return (
 		<ul className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
-			{linksToCopies.map(({ id, url }, index) => (
+			{links.map(({ id, url }, index) => (
 				<li key={id}>
 					<InlineLink href={url} external>
 						Read feedback comment {index + 1}

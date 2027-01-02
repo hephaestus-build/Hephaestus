@@ -271,7 +271,7 @@ const pairs = [
 	},
 	{
 		id: "BA-15",
-		label: "Practice card · Copy on the work",
+		label: "Practice card · Comment on the work",
 		before: "On #18",
 		after: (
 			<ItemScope items={[pull, otherPull]}>

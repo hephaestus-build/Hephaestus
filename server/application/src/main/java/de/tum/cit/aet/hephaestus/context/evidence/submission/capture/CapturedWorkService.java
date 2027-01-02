@@ -66,15 +66,6 @@ class CapturedWorkService implements BoardCaptures {
     private final Retention retention;
 
     @Override
-    @Transactional(readOnly = true)
-    public Preview preview(PersonAct act, long workspaceId, Draft draft, CapturedExtent extent) {
-        long accountId = members.require(act, workspaceId);
-        reviews.require(workspaceId, accountId);
-        var reading = read(draft);
-        return new Preview(reading.title(), reading.elements(), reading.limitations());
-    }
-
-    @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Submitted submit(PersonAct act, long workspaceId, Draft draft, CapturedExtent extent, UUID requestKey) {
         try {

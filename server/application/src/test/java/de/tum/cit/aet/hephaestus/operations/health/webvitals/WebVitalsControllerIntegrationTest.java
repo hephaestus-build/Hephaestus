@@ -135,6 +135,18 @@ class WebVitalsControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     @Test
+    @WithUser
+    void shouldRefuseAReportThatIsLargerThanAnyPageVisit() {
+        var fullReport = Collections.nCopies(40, vital("LCP", "LOAD", "FEEDBACK_APPROVAL", "SIDEBAR", 1234.567));
+        report(fullReport).expectStatus().isNoContent().expectBody(Void.class);
+
+        report(Collections.nCopies(400, vital("LCP", "LOAD", "OTHER", "PAGE", 900)))
+                .expectStatus()
+                .isEqualTo(413)
+                .expectBody(Void.class);
+    }
+
+    @Test
     void shouldRefuseAReaderWhoIsNotSignedIn() {
         String csrf = TestAuthUtils.fetchCsrfToken(webTestClient);
         webTestClient

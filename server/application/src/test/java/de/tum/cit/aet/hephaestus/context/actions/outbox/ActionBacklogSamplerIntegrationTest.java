@@ -42,7 +42,13 @@ class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void createSampler() {
         gauges = GaugeFixtures.stored(meters, fixtureSql.first());
-        new ActionBacklogSampler(repository, new ActionUncertainty(repository), kinds, meters, gauges);
+        new ActionBacklogSampler(
+                repository,
+                new ActionUncertainty(repository),
+                kinds,
+                meters,
+                gauges,
+                GaugeFixtures.organizations(fixtureSql.first()));
         actions = fixtureSql.asCaller(actions);
     }
 

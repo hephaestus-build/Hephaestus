@@ -1004,7 +1004,6 @@
 				"commitIdentityResolutionEnabled",
 				"llmUsageRetention",
 				"historyMonths",
-				"traceDays",
 				"llmDisplayCurrency",
 				"llmPrivateHosts",
 				"llmPrivateHostsAllowHttp",
@@ -1046,12 +1045,6 @@
 					"minimum": 6,
 					"maximum": 60,
 					"description": "Months that history stays, such as feedback, practice results and Slack messages."
-				},
-				"traceDays": {
-					"type": "integer",
-					"minimum": 7,
-					"maximum": 180,
-					"description": "Days that the trace of a review or turn stays after its end."
 				},
 				"llmDisplayCurrency": {
 					"enum": ["", "EUR"]

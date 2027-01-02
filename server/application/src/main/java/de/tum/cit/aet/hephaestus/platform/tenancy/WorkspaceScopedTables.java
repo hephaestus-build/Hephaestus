@@ -277,6 +277,7 @@ public class WorkspaceScopedTables {
         tables.add("item_actor");
         tables.add("current_item");
         tables.add("current_item_event");
+        tables.add("item_event_view");
         tables.add("run_usage");
         tables.add("review_subject");
         // Native SQL also reads mirror tables that have no entity or collection mapping.

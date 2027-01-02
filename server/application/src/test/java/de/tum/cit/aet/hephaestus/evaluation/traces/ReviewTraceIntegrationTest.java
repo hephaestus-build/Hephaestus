@@ -118,7 +118,7 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
         var onWork = data.commentAt(review, AT);
         var before = trace(review);
 
-        respond(onWork, review, "DISAGREE");
+        respond(onWork, review, "NOT_APPLICABLE");
 
         assertThat(before.path("content").path("feedbackAfterReview"))
                 .isEqualTo(json.readTree("{\"work\":\"FEEDBACK\"}"));

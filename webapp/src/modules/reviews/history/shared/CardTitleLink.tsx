@@ -1,6 +1,7 @@
+import type { ComponentProps } from "react";
+
 import { InlineLink } from "@/components/ui/inline-link";
 
-import type { ReviewListTarget } from "./review-list-target";
 import { ReviewListLink } from "./ReviewListLink";
 
 /**
@@ -16,7 +17,7 @@ export function CardTitleLink({
 	children,
 }: {
 	workspaceSlug?: string;
-	destination: ReviewListTarget;
+	destination: ComponentProps<typeof ReviewListLink>["destination"];
 	/** The title's words. */
 	children: string;
 }) {

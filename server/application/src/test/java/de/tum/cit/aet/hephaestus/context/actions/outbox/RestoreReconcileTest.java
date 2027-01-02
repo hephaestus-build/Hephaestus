@@ -10,6 +10,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.signin.oauth.OrganizationProject;
 import de.tum.cit.aet.hephaestus.context.actions.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.context.actions.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionTestSupport.StoredKind;
@@ -29,9 +30,11 @@ import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailAdapter;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobAspect;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Timestamp;
@@ -55,6 +58,7 @@ import org.junit.jupiter.params.converter.ConvertWith;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -203,7 +207,11 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     /** With its schedule's advice, and with the beans that bind no caller. */
     private RestoreChecks scheduled(List<ActionAdapter> adapters) {
         var proxy = new AspectJProxyFactory(new RestoreChecks(
-                context.getBean(RestoreCheckStore.class), mapper, adapters, new SimpleMeterRegistry()));
+                context.getBean(OrganizationJobs.class),
+                context.getBean(RestoreCheckStore.class),
+                mapper,
+                adapters,
+                new SimpleMeterRegistry()));
         proxy.setProxyTargetClass(true);
         proxy.addAspect(context.getBean(OrganizationJobAspect.class));
         return proxy.getProxy();
@@ -800,6 +808,89 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                 .isEqualTo(ActionState.UNCERTAIN);
     }
 
+    /** The hold covers the installation, so an organization that is suspended or awaits erasure must end its checks too. */
+    @UnboundEntryPoint
+    @ParameterizedTest
+    @ValueSource(strings = {"SUSPENDED", "ERASING"})
+    void shouldFinishTheChecksOfAnOrganizationThatIsNotActive(String state) {
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        try {
+            long second = Objects.requireNonNull(owner.queryForObject(
+                    "INSERT INTO organization(host,name) VALUES ('held.example.test','Held') RETURNING id",
+                    Long.class));
+            long elsewhere = OrganizationProject.create(owner, second).workspace();
+            raise(List.of());
+            UUID checked = heldIn(owner, second, elsewhere, SlackMessageAdapter.NOTICE);
+            UUID suppressed = heldIn(owner, second, null, EmailAdapter.KIND);
+            owner.update(
+                    "UPDATE organization SET state=?, erase_after=CASE WHEN ?='ERASING' THEN now()+interval '1 day' END"
+                            + " WHERE id=?",
+                    state,
+                    state,
+                    second);
+            script.put("elsewhere", new CheckResult.Found("message-1"));
+            var meters = new SimpleMeterRegistry();
+            var gauges = GaugeFixtures.stored(meters, fixtureSql.first());
+            new ActionBacklogSampler(
+                    repository,
+                    new ActionUncertainty(repository),
+                    context.getBean(ActionKinds.class),
+                    meters,
+                    gauges,
+                    context.getBean(OrganizationJobs.class));
+            gauges.sample();
+            assertThat(meters.get(CoreMetrics.RESTORE_CHECK_OLDEST_PENDING_SECONDS)
+                            .gauge()
+                            .value())
+                    .as("the alert sees the checks of an organization that is not active")
+                    .isGreaterThanOrEqualTo(3600);
+            assertThat(ActionTestSupport.confirmBarrier(context)).isFalse();
+
+            restoreChecks().runDue();
+
+            assertThat(owner.queryForList(
+                            "SELECT restore_outcome FROM agent_action WHERE id IN (?,?) ORDER BY restore_outcome",
+                            String.class,
+                            checked,
+                            suppressed))
+                    .containsExactly("FOUND", "SUPPRESSED");
+            assertThat(ActionTestSupport.confirmBarrier(context)).isTrue();
+        } finally {
+            databaseTestUtils.cleanDatabase();
+        }
+    }
+
+    private static UUID heldIn(JdbcTemplate owner, long organization, @Nullable Long workspace, ActionKind kind) {
+        UUID id = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO agent_action (id, organization_id, workspace_id, kind, lane_key, idempotency_key,
+                    delivery_key, state, payload, max_attempts, next_attempt_at, created_at, updated_at,
+                    restore_barrier_at, restore_outcome, check_after, wanted, seen)
+                SELECT ?, ?, ?, ?, ?, ?, ?, 'ADMITTED', '{"n":"elsewhere"}'::jsonb, 3, now(), now() - interval '1 hour',
+                       now(), held_since - interval '1 hour', 'PENDING', now(), 'PRESENT', 'NOTHING'
+                  FROM restore_barrier WHERE id = 1
+                """, id, organization, workspace, kind.name(), "lane:" + id, "key:" + id, "delivery:" + id);
+        return id;
+    }
+
+    /** A purge can remove the workspace while the provider answers. */
+    @Test
+    void shouldWriteNothingBackForAWorkspaceThatWasPurgedDuringTheProviderRead() {
+        long purged = workspace(WORKSPACE + 2);
+        String target = "work:" + UUID.randomUUID();
+        UUID id = enqueueScoped(purged, new RestoreScope.Target(target, Instant.EPOCH), "purged");
+        script.put("purged", new CheckResult.WithFollowUp(new CheckResult.Absent(), new ReadTarget(target)));
+        raise(List.of(id));
+        Instant heldSince = databaseTime("SELECT held_since FROM restore_barrier WHERE id = 1");
+        var claim = claimCheck(id);
+        jdbc.update("DELETE FROM agent_action WHERE workspace_id = ?", purged);
+
+        restoreChecks().run(claim);
+
+        assertThat(targetRead(purged, target, heldSince)).isFalse();
+        assertThat(ends).noneMatch(ended -> ended.id().equals(id));
+    }
+
     /** A check that returns data its adapter cannot record ends unproven, rather than failing on every check. */
     @Test
     void shouldEndACheckUnprovenWhenItsAdapterCannotRecordTheData() {
@@ -852,7 +943,8 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                         Stream.of(recordsNothing))
                 .toList();
 
-        new RestoreChecks(checks, mapper, adapters, new SimpleMeterRegistry()).run(claimCheck(id));
+        new RestoreChecks(context.getBean(OrganizationJobs.class), checks, mapper, adapters, new SimpleMeterRegistry())
+                .run(claimCheck(id));
 
         assertThat(row(id))
                 .containsEntry("state", "UNCERTAIN")
@@ -915,7 +1007,12 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         var meters = new SimpleMeterRegistry();
         var gauges = GaugeFixtures.stored(meters, fixtureSql.first());
         new ActionBacklogSampler(
-                repository, new ActionUncertainty(repository), context.getBean(ActionKinds.class), meters, gauges);
+                repository,
+                new ActionUncertainty(repository),
+                context.getBean(ActionKinds.class),
+                meters,
+                gauges,
+                context.getBean(OrganizationJobs.class));
         gauges.sample();
 
         assertThat(meters.get(CoreMetrics.RESTORE_CHECK_OLDEST_PENDING_SECONDS)

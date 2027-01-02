@@ -43,7 +43,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
@@ -95,11 +94,6 @@ class SlackWorkApiIntegrationTest extends ToolWorkContract {
     @Override
     protected Noun noun() {
         return new Noun("/work/slack/channels", "channel", "channelId");
-    }
-
-    @Override
-    protected Set<String> missing() {
-        return Set.of();
     }
 
     /** Both members have an account in the Slack workspace, and only the reader is in the private channel. */

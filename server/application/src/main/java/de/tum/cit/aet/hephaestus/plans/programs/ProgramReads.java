@@ -120,7 +120,6 @@ public class ProgramReads {
                 status(program, newest != null),
                 program.getPublishedVersion(),
                 published.map(ProgramVersionRepository.Published::publishedAt).orElse(null),
-                persons(rows, Role.PUBLISHER).stream().findFirst().orElse(null),
                 newest == null || !documents.read(newest.getDocument()).equals(draft),
                 program.getAudience(),
                 persons(rows, Role.AUDIENCE),

@@ -45,6 +45,7 @@ import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.DelegatingDataSource;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
@@ -71,7 +72,8 @@ class UsageDataCatalogDatabaseTest {
     @Test
     void shouldMatchWorkspaceItemsAndTheirImmediateSelectedChildrenOnly() throws Exception {
         var database = PracticeDatabase.withHistory("prod");
-        var dataSource = PracticeDatabase.dataSource(database);
+        // The fixtures leave out a bare driver source, because an owner statement uses one.
+        var dataSource = new DelegatingDataSource(PracticeDatabase.dataSource(database));
         var jdbc = new NamedParameterJdbcTemplate(dataSource);
         var sources = sources(jdbc);
         var reviews = new ReviewPersonalSources(jdbc, sources);

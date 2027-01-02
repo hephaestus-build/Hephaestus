@@ -6,7 +6,6 @@ import { firstReviewLinks } from "@/domain/items/first-review-links";
 import { combinePanelStates, queryLoadState } from "@/lib/panel-state";
 import { feedbackCardEntries } from "@/modules/mentoring/conversations/feedback/feedback-card-entries";
 import type { FeedbackPageProps } from "@/modules/mentoring/conversations/feedback/FeedbackPage";
-import { OwnCopyContainer } from "@/modules/mentoring/conversations/feedback/OwnCopyContainer";
 import { usePracticePageFeedback } from "@/modules/mentoring/conversations/feedback/use-practice-page-feedback";
 import { useOwnReviewReadiness } from "@/modules/reviews/history/use-own-review-readiness";
 
@@ -55,16 +54,9 @@ export function useOwnFeedback({
 		feedback: {
 			tab,
 			onTabChange,
-			cards: feedbackCardEntries([...feedback.cards, ...feedback.copyOnlyCards], {
+			cards: feedbackCardEntries([...feedback.cards, ...feedback.commentOnlyCards], {
 				ratingProps: feedback.ratingProps,
 				removalProps: feedback.removalProps,
-				renderCopy: (feedbackId, copyOnly = false) => (
-					<OwnCopyContainer
-						workspaceSlug={workspaceSlug}
-						feedbackId={feedbackId}
-						copyOnly={copyOnly}
-					/>
-				),
 				onOpenPractice,
 			}),
 			state: combinePanelStates([

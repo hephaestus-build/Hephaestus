@@ -7,6 +7,7 @@ import static java.util.stream.Collectors.toSet;
 import static java.util.stream.Collectors.toUnmodifiableMap;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ProviderPeople;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence;
@@ -31,6 +32,7 @@ import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Left;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Output;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Place;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Requirement;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingNews.About;
 import de.tum.cit.aet.hephaestus.reviews.evidence.ReviewEvidence.Proof;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.workflows.Criteria;
@@ -104,7 +106,7 @@ class RunResults {
         outcomes.answered(locked, answers.open);
         if (askAgain) outcomes.askAgain(review);
         problems.announce(review.getWorkspaceId(), review.getId(), now);
-        if (!review.isTrial()) findings.admitted(by, now);
+        if (!review.isTrial()) findings.admitted(by, answers.unnamed(), now);
         return recorded();
     }
 
@@ -197,6 +199,24 @@ class RunResults {
             if (who.required("scope").asString().equals("ITEM"))
                 return proof.people().getOrDefault(text(who, "role"), Set.of());
             return maker == null ? Set.of() : Set.of(maker.who());
+        }
+
+        /**
+         * Whom to tell what a question without a responsible role found: the author, or who asked for the review when
+         * the tool names no author. The answer itself stays about nobody.
+         */
+        List<About> unnamed() {
+            var authors = proof.people().getOrDefault(ItemContent.Person.AUTHOR, Set.of());
+            if (authors.isEmpty()) {
+                var asker = review.getRequestedById();
+                return asker == null ? List.of() : List.of(new About(asker, false));
+            }
+            return authors.stream()
+                    .filter(author -> !withheld(author))
+                    .flatMap(author ->
+                            accounts.resolveAccountId(author.serverId(), author.subject(), author.teamId()).stream())
+                    .map(account -> new About(account, true))
+                    .toList();
         }
 
         /** The caller shares the context fence, so a removal that starts after this answer waits for its commit. */

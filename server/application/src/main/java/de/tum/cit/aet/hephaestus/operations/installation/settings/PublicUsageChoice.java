@@ -4,31 +4,21 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import jakarta.persistence.Version;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import lombok.Setter;
-import org.hibernate.annotations.ColumnDefault;
-import org.jspecify.annotations.Nullable;
 
-/** Whether the organization publishes its statistics. */
+/** Whether this installation publishes its statistics. No row: no instance admin chose, so the configuration decides. */
 @Entity
 @Table(name = "public_usage_policy")
 @Getter
-@Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class PublicUsageChoice {
 
+    /** Always 1. */
     @Id
-    @Column(name = "organization_id", updatable = false)
-    private Long organizationId;
+    private Long id;
 
-    /** Whether the public usage page answers. Null: the configured default decides. */
-    @Column(name = "public_usage_allowed")
-    private @Nullable Boolean publicUsageAllowed;
-
-    @Version
-    @Column(name = "version", nullable = false)
-    @ColumnDefault("0")
-    private long version;
+    @Column(name = "public_usage_allowed", nullable = false)
+    private boolean publicUsageAllowed;
 }

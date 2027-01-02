@@ -21,7 +21,6 @@ const status = {
 		environment: "production",
 		commit: "a".repeat(40),
 		image: `ghcr.io/hephaestus-build/server@sha256:${"b".repeat(64)}`,
-		roles: ["SERVER"],
 	},
 	status: "NEVER_CHECKED",
 } satisfies Wire<ReleaseStatus>;

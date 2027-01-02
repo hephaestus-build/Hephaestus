@@ -114,7 +114,8 @@ public class ReviewEvidence {
                     "connectionId" bigint,version text,"partType" text,"partKey" text,side text,"startLine" int,
                     "endLine" int,quote text,"quoteBefore" text,"quoteAfter" text,"sourceDigest" text,"searchText" text,"searchRelation" text,"searchedCount" int)
                 -- A connection can go while the run reads. Its words go with it, as in clear_words_without_source.
-                LEFT JOIN public.connection source ON source.workspace_id=:workspace AND source.id=p."connectionId"
+                CROSS JOIN LATERAL (SELECT CASE WHEN public.connection_in_workspace(:workspace,p."connectionId")
+                    THEN p."connectionId" END AS id) source
                 CROSS JOIN LATERAL (SELECT p."connectionId" IS NULL OR source.id IS NOT NULL AS words) known
                 """).param("workspace", workspace).param("rows", rows).update();
         jdbc.sql("""

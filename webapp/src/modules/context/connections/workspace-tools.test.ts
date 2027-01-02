@@ -1,21 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { Tool } from "@/api/types.gen";
-import { activityWordOf, workTypeOf } from "./workspace-tools";
+import { workTypeOf } from "./workspace-tools";
 
-function tool(key: Tool["key"], kind: string, code: string): Tool {
+function tool(key: Tool["key"], kind: string): Tool {
 	return {
 		key,
 		name: key,
 		placeKinds: [],
-		activities: [
-			{
-				code,
-				counted: { one: "merged request", many: "merged requests" },
-				did: "merged",
-				itemKinds: [],
-				measure: code,
-			},
-		],
 		types: [
 			{
 				kind,
@@ -27,8 +18,8 @@ function tool(key: Tool["key"], kind: string, code: string): Tool {
 	};
 }
 
-const github = tool("GITHUB", "github.pull_request", "PULL_REQUEST_MERGED");
-const tools = [github, tool("GITLAB", "gitlab.merge_request", "MERGE_REQUEST_MERGED")];
+const github = tool("GITHUB", "github.pull_request");
+const tools = [github, tool("GITLAB", "gitlab.merge_request")];
 
 describe("the tools of a workspace", () => {
 	it("finds a type with the tool that has it, and no type of a tool the reader cannot see", () => {
@@ -37,10 +28,5 @@ describe("the tools of a workspace", () => {
 			type: { kind: "gitlab.merge_request" },
 		});
 		expect(workTypeOf(tools, "outline.document")).toBeUndefined();
-	});
-
-	it("gives an activity only the words of its own tool", () => {
-		expect(activityWordOf(github, "PULL_REQUEST_MERGED")?.counted.many).toBe("merged requests");
-		expect(activityWordOf(github, "MERGE_REQUEST_MERGED")).toBeUndefined();
 	});
 });

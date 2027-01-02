@@ -3,13 +3,11 @@ package de.tum.cit.aet.hephaestus.context.integrations.github.queries.people;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PlaceReader.Member;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PlaceReader.Place;
-import de.tum.cit.aet.hephaestus.context.integrations.github.queries.people.GitHubPeopleAnswers.GitHubAccessDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.github.queries.people.GitHubPeopleAnswers.GitHubAccountRoleDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.github.queries.people.GitHubPeopleAnswers.GitHubMemberDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.github.queries.people.GitHubPeopleAnswers.GitHubMembershipDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.github.queries.people.GitHubPeopleAnswers.GitHubMembershipsDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.github.queries.people.GitHubPeopleAnswers.GitHubOrganizationDTO;
-import de.tum.cit.aet.hephaestus.context.integrations.github.queries.people.GitHubPeopleAnswers.GitHubPermissionDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.github.queries.people.GitHubPeopleAnswers.GitHubRepositoryDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.github.queries.people.GitHubPeopleAnswers.GitHubTeamDTO;
 import de.tum.cit.aet.hephaestus.context.queries.people.ToolGroups;
@@ -93,25 +91,6 @@ class GitHubPeople {
                             coverage != null && coverage.complete());
                 })
                 .toList();
-    }
-
-    public CursorPageDTO<GitHubAccessDTO> access(long workspaceId, String id, MemberQuery query) {
-        var view = view(workspaceId).repository(REPOSITORY, id);
-        return groups.members(
-                view,
-                view.one("Repository", id, view.of(REPOSITORY), GitHubPeople::id),
-                query,
-                (person, memberships) -> new GitHubAccessDTO(
-                        person,
-                        memberships.stream()
-                                .map(member -> {
-                                    var team = member.grantedBy();
-                                    return new GitHubPermissionDTO(
-                                            member.person().key(),
-                                            groups.role(view, member),
-                                            team == null ? null : ToolGroups.storedId(team));
-                                })
-                                .toList()));
     }
 
     public CursorPageDTO<GitHubMemberDTO> organizationMembers(long workspaceId, String id, MemberQuery query) {

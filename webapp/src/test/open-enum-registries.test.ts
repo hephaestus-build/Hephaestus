@@ -15,7 +15,7 @@ import {
 	ReviewStopReasonSchema,
 } from "@/api/schemas.gen";
 import { ACCOUNT_STATUS_LABELS } from "@/components/patterns/access/account-status";
-import { FEEDBACK_COPY_KIND_DEFS, KIND_NOUNS } from "@/domain/feedback/feedback-copy-defs";
+import { FEEDBACK_COPY_KIND_DEFS } from "@/domain/feedback/feedback-copy-defs";
 import { adapters } from "@/domain/integrations/registry";
 import { ITEM_EVENT_REASON_SENTENCES } from "@/domain/learning/item-event-defs";
 import {
@@ -56,7 +56,6 @@ const REGISTRIES: [
 	["review status", Object.keys(REVIEW_STATUS_DEFS), ReviewStatusSchema],
 	["own review status", Object.keys(OWN_REVIEW_STATUS_DEFS), ReviewStatusSchema],
 	["review stop reason", Object.keys(REVIEW_STOP_REASON_SENTENCES), ReviewStopReasonSchema],
-	["feedback copy kind noun", Object.keys(KIND_NOUNS), FeedbackCopyKindSchema],
 ];
 
 describe("open enum registries", () => {
