@@ -7,7 +7,6 @@ import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.sessions.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.time.Clock;

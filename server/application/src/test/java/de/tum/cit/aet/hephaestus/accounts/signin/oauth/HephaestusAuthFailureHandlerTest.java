@@ -5,8 +5,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
-import de.tum.cit.aet.hephaestus.accounts.sessions.auth.AuthPropertiesFixture;
-import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.InstalledClientRegistry;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthPropertiesFixture;
+import de.tum.cit.aet.hephaestus.accounts.signin.clientsession.InstalledClientRegistry;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEvent;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventData;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventLogger;

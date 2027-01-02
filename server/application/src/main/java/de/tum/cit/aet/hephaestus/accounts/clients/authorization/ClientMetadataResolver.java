@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.clients.authorization;
 
-import de.tum.cit.aet.hephaestus.accounts.sessions.grants.McpClientGrant;
+import de.tum.cit.aet.hephaestus.accounts.signin.grants.McpClientGrant;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.net.URI;
 import java.net.URISyntaxException;

@@ -242,7 +242,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.platform.web.errors.PreconditionRequiredException",
             "de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition",
             // A tool of the MCP server. The context holder logs only the ids of a workspace.
-            "de.tum.cit.aet.hephaestus.accounts.sessions.grants.McpScope",
+            "de.tum.cit.aet.hephaestus.accounts.signin.grants.McpScope",
             "de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpTool",
             "de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpToolFor",
             "de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpTools",

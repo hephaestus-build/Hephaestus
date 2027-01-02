@@ -23,7 +23,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.sessions.auth.AuthPropertiesFixture;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionCredentialsReplacedEvent;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblemType;
@@ -34,8 +34,8 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.WebhookRegistrar
 import de.tum.cit.aet.hephaestus.context.connections.connection.WebhookRegistrarFixture;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResource;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResource.ResourceType;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResource;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookRoutingProperties;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSet;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;

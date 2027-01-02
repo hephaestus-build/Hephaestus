@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.signin.oauth;
 
-import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.InstalledClient;
-import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.InstalledClientRegistry;
+import de.tum.cit.aet.hephaestus.accounts.signin.clientsession.InstalledClient;
+import de.tum.cit.aet.hephaestus.accounts.signin.clientsession.InstalledClientRegistry;
 import org.jspecify.annotations.Nullable;
 
 /**

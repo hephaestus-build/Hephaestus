@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.account.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.identities.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.accounts.sessions.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEvent;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;

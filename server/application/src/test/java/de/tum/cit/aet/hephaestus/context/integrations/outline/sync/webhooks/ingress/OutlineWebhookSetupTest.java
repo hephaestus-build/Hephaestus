@@ -15,7 +15,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.sessions.auth.AuthPropertiesFixture;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.context.connections.connection.WebhookRegistrar.Outcome;
@@ -24,8 +24,8 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBund
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResource;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookRoutingProperties;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSet;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSet.Hook;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSet;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.client.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.client.OutlineClientFixture;

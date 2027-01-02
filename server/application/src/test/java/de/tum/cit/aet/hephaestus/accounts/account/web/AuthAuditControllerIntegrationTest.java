@@ -5,8 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.HephaestusJwtIssuer;
-import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.TokenConstraints;
+import de.tum.cit.aet.hephaestus.accounts.signin.jwt.HephaestusJwtIssuer;
+import de.tum.cit.aet.hephaestus.accounts.signin.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEvent;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventData;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventRepository;

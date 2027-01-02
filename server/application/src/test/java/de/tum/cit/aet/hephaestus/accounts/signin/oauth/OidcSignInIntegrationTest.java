@@ -22,10 +22,10 @@ import de.tum.cit.aet.hephaestus.accounts.identities.provider.LoginProviderRepos
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityAttributes;
 import de.tum.cit.aet.hephaestus.accounts.privacy.consent.ConsentService;
-import de.tum.cit.aet.hephaestus.accounts.sessions.auth.AuthProperties;
-import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.HephaestusJwtIssuer;
-import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.accounts.signin.auth.AccountService;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.accounts.signin.jwt.HephaestusJwtIssuer;
+import de.tum.cit.aet.hephaestus.accounts.signin.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProviderService;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;

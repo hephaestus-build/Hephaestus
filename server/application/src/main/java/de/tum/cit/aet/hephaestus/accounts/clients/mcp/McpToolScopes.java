@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.clients.mcp;
 
-import de.tum.cit.aet.hephaestus.accounts.sessions.grants.McpScope;
+import de.tum.cit.aet.hephaestus.accounts.signin.grants.McpScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Collection;
 import java.util.List;

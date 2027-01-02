@@ -6,10 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.HephaestusJwtIssuer;
-import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.IssuedJwtRepository;
-import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.accounts.signin.auth.AccountService;
+import de.tum.cit.aet.hephaestus.accounts.signin.jwt.HephaestusJwtIssuer;
+import de.tum.cit.aet.hephaestus.accounts.signin.jwt.IssuedJwtRepository;
+import de.tum.cit.aet.hephaestus.accounts.signin.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;

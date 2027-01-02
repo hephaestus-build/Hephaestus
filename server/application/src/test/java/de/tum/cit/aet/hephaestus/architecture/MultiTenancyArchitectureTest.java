@@ -287,7 +287,6 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
     private static final List<String> CORE_AUTH_PACKAGES = List.of(
             BASE_PACKAGE + ".accounts.account.auth",
             BASE_PACKAGE + ".accounts.signin",
-            BASE_PACKAGE + ".accounts.sessions",
             BASE_PACKAGE + ".accounts.clients.authorization",
             BASE_PACKAGE + ".accounts.privacy.consent",
             BASE_PACKAGE + ".accounts.privacy.export");

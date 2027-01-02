@@ -12,7 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import de.tum.cit.aet.hephaestus.accounts.privacy.export.AccountExport;
 import de.tum.cit.aet.hephaestus.accounts.privacy.export.AccountExportService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.web.AccountExportController;
-import de.tum.cit.aet.hephaestus.accounts.sessions.auth.AuthPropertiesFixture;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
 import java.io.IOException;
 import java.net.URI;

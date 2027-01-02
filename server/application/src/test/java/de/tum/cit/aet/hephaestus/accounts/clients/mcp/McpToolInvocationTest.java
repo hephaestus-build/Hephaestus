@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.accounts.clients.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.sessions.grants.McpCallGrant;
-import de.tum.cit.aet.hephaestus.accounts.sessions.grants.McpScope;
+import de.tum.cit.aet.hephaestus.accounts.signin.grants.McpCallGrant;
+import de.tum.cit.aet.hephaestus.accounts.signin.grants.McpScope;
 import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.modelcontextprotocol.spec.McpSchema;

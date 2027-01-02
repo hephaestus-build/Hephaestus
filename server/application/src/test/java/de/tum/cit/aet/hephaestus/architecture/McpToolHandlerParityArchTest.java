@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.account.access.AdminAccess;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpToolFor;
-import de.tum.cit.aet.hephaestus.accounts.sessions.grants.McpScope;
+import de.tum.cit.aet.hephaestus.accounts.signin.grants.McpScope;
 import de.tum.cit.aet.hephaestus.platform.audit.AuditExempt;
 import de.tum.cit.aet.hephaestus.platform.audit.Audited;
 import java.lang.annotation.Annotation;

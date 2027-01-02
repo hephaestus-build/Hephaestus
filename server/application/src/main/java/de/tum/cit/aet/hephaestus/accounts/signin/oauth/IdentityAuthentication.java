@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.signin.oauth;
 
-import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.CookieBearerTokenResolver;
-import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.RevocationAwareJwtDecoder;
+import de.tum.cit.aet.hephaestus.accounts.signin.jwt.CookieBearerTokenResolver;
+import de.tum.cit.aet.hephaestus.accounts.signin.jwt.RevocationAwareJwtDecoder;
 import de.tum.cit.aet.hephaestus.accounts.signin.stepup.RecentSignInPolicy;
 import de.tum.cit.aet.hephaestus.accounts.signin.stepup.StepUpRequiredException;
 import de.tum.cit.aet.hephaestus.accounts.signin.webauthn.PasskeyAssurancePolicy;

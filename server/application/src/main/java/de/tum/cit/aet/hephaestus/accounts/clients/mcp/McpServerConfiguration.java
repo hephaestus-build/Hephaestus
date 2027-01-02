@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.clients.mcp;
 
-import de.tum.cit.aet.hephaestus.accounts.sessions.grants.McpCallGrant;
-import de.tum.cit.aet.hephaestus.accounts.sessions.grants.McpScope;
+import de.tum.cit.aet.hephaestus.accounts.signin.grants.McpCallGrant;
+import de.tum.cit.aet.hephaestus.accounts.signin.grants.McpScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.platform.web.ProblemResponse;

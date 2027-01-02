@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.privacy.export.AccountExport;
 import de.tum.cit.aet.hephaestus.accounts.privacy.export.AccountExportRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.export.ExportGenerationWorker;
-import de.tum.cit.aet.hephaestus.accounts.sessions.spi.HostSessions;
+import de.tum.cit.aet.hephaestus.accounts.signin.spi.HostSessions;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.OpenWork;
 import de.tum.cit.aet.hephaestus.learning.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;

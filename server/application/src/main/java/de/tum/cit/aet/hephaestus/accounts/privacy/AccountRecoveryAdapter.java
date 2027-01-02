@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
-import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.ClientSessionRepository;
-import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.ClientSignInHandoffRepository;
-import de.tum.cit.aet.hephaestus.accounts.sessions.grants.McpClientGrantRepository;
-import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.IssuedJwt;
-import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.IssuedJwtRepository;
-import de.tum.cit.aet.hephaestus.accounts.sessions.spi.AccountSessionRevocationContributor;
+import de.tum.cit.aet.hephaestus.accounts.signin.clientsession.ClientSessionRepository;
+import de.tum.cit.aet.hephaestus.accounts.signin.clientsession.ClientSignInHandoffRepository;
+import de.tum.cit.aet.hephaestus.accounts.signin.grants.McpClientGrantRepository;
+import de.tum.cit.aet.hephaestus.accounts.signin.jwt.IssuedJwt;
+import de.tum.cit.aet.hephaestus.accounts.signin.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProviderService;
+import de.tum.cit.aet.hephaestus.accounts.signin.spi.AccountSessionRevocationContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredAccounts;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
