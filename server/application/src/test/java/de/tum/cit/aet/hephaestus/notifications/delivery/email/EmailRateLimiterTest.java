@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.platform.web.ratelimit.BucketResolver;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.github.bucket4j.Bucket;
 import java.time.Duration;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.Test;
 
@@ -25,9 +26,10 @@ class EmailRateLimiterTest extends BaseUnitTest {
                 .isInstanceOfSatisfying(
                         EmailRateLimiter.Deferred.class,
                         wait -> assertThat(wait.refill())
-                                .isGreaterThanOrEqualTo(Duration.ofNanos(store.get("email:shared")
-                                        .estimateAbilityToConsume(1)
-                                        .getNanosToWaitForRefill())));
+                                .isGreaterThanOrEqualTo(
+                                        Duration.ofNanos(Objects.requireNonNull(store.get("email:shared"))
+                                                .estimateAbilityToConsume(1)
+                                                .getNanosToWaitForRefill())));
         assertThat(second.acquire(false)).isInstanceOf(EmailRateLimiter.Permit.class);
         assertThat(first.acquire(false)).isInstanceOf(EmailRateLimiter.Deferred.class);
     }

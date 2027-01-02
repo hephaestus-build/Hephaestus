@@ -22,6 +22,7 @@ import jakarta.mail.Multipart;
 import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -129,8 +130,12 @@ class AccountSecurityEmailIntegrationTest extends BaseIntegrationTest {
         erasure.executeWithoutResult(other -> assertThat(lockableAccounts(id)).containsExactly(id));
     }
 
-    private java.util.List<Long> lockableAccounts(long id) {
-        return fixtureRows.queryForList("SELECT id FROM account WHERE id = ? FOR UPDATE SKIP LOCKED", Long.class, id);
+    private List<Long> lockableAccounts(long id) {
+        return fixtureRows
+                .queryForList("SELECT id FROM account WHERE id = ? FOR UPDATE SKIP LOCKED", Long.class, id)
+                .stream()
+                .map(Objects::requireNonNull)
+                .toList();
     }
 
 
