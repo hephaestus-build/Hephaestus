@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention;
 
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.CleanupRuns;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -22,12 +23,17 @@ public class SlackRetentionSweeper {
     private final SlackMessageRepository slackMessageRepository;
     private final SlackHistory history;
     private final SlackRetentionPurger retentionPurger;
+    private final CleanupRuns.Cleanup cleanup;
 
     public SlackRetentionSweeper(
-            SlackMessageRepository slackMessageRepository, SlackHistory history, SlackRetentionPurger retentionPurger) {
+            SlackMessageRepository slackMessageRepository,
+            SlackHistory history,
+            SlackRetentionPurger retentionPurger,
+            CleanupRuns runs) {
         this.slackMessageRepository = slackMessageRepository;
         this.history = history;
         this.retentionPurger = retentionPurger;
+        this.cleanup = runs.cleanup("slack_message_retention");
     }
 
     @OrganizationJob(OrganizationJob.Scope.INCLUDING_SUSPENDED)
@@ -44,20 +50,36 @@ public class SlackRetentionSweeper {
      * @return the total number of {@code slack.message} rows deleted across all workspaces
      */
     public long sweepNow() {
-        List<Long> workspaceIds = slackMessageRepository.findDistinctWorkspaceIds();
         long totalDeleted = 0;
-        Instant now = Instant.now();
-        for (Long workspaceId : workspaceIds) {
-            try {
-                totalDeleted += retentionPurger.purgeWorkspaceBefore(workspaceId, history.cutoff(workspaceId, now));
-            } catch (RuntimeException e) {
-                // Isolate a poisoned workspace — log and keep pruning the rest.
-                log.warn("slack.retention: sweep failed for workspaceId={}: {}", workspaceId, e.toString());
+        boolean complete = false;
+        try {
+            List<Long> workspaceIds = slackMessageRepository.findDistinctWorkspaceIds();
+            boolean failed = false;
+            Instant now = Instant.now();
+            for (Long workspaceId : workspaceIds) {
+                try {
+                    totalDeleted += retentionPurger.purgeWorkspaceBefore(workspaceId, history.cutoff(workspaceId, now));
+                } catch (RuntimeException e) {
+                    // The other workspaces still lose their old messages. The next run tries this one again.
+                    failed = true;
+                    log.atError()
+                            .addKeyValue("event.name", "slack.retention_failed")
+                            .addKeyValue("workspace.id", workspaceId)
+                            .setCause(e)
+                            .log("Could not delete the old Slack messages of a workspace. The next run tries again");
+                }
             }
+            complete = !failed;
+            if (totalDeleted > 0) {
+                log.info(
+                        "slack.retention: pruned {} message(s) across {} workspace(s)",
+                        totalDeleted,
+                        workspaceIds.size());
+            }
+            return totalDeleted;
+        } finally {
+            if (complete) cleanup.ended(totalDeleted, true);
+            else cleanup.failed(totalDeleted);
         }
-        if (totalDeleted > 0) {
-            log.info("slack.retention: pruned {} message(s) across {} workspace(s)", totalDeleted, workspaceIds.size());
-        }
-        return totalDeleted;
     }
 }

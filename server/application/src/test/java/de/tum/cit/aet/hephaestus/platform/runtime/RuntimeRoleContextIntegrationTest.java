@@ -211,7 +211,8 @@ class RuntimeRoleContextIntegrationTest {
                 "export_generation",
                 "export_retention",
                 "llm_usage_retention",
-                "saved_case_retention");
+                "saved_case_retention",
+                "slack_message_retention");
         for (String outcome : List.of("success", "incomplete", "failure")) {
             var counters =
                     meters.find("privacy.job.completed").tag("outcome", outcome).counters();

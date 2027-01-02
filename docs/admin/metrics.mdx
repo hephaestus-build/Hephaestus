@@ -312,11 +312,13 @@ The `job` label below names the job.
 | `privacy_job_completed_total` | Counter | `job`, `outcome` | Terminal privacy-job executions              |
 | `privacy_job_affected_total`  | Counter | `job`            | Rows or subjects the run removed or produced |
 
-`job` is one of `account_erasure`, `auth_event_retention`, `board_result_cleanup`, `captured_work_expiry`, `connection_erasure`, `export_generation`, `export_retention`, `llm_usage_retention`, or `saved_case_retention`.
+`job` is one of `account_erasure`, `auth_event_retention`, `board_result_cleanup`, `captured_work_expiry`, `connection_erasure`, `export_generation`, `export_retention`, `llm_usage_retention`, `saved_case_retention`, or `slack_message_retention`.
 A scrape sets its own `job`, so the store keeps this label as `exported_job`.
 `outcome` is `success`, `incomplete`, or `failure`.
 An empty backlog is a `success`.
+
 `connection_erasure` erases the data of a connection that ended, on its erasure date. It is a `failure` while a connection is past that date and its data is still stored.
+`slack_message_retention` deletes old Slack messages every night. It is a `failure` if the deletion fails in one workspace. The other workspaces still lose their old messages.
 
 `HephaestusPrivacyJobNotRunning` reports an hourly sweep that ended no run.
 `HephaestusPrivacyJobFailing` reports a job that failed or left work at least twice in 26 hours.

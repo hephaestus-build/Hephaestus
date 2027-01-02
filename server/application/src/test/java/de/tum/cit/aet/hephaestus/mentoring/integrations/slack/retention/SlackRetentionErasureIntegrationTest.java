@@ -232,6 +232,46 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest implement
                 .isEqualTo(1L);
     }
 
+    /** The row policy of an event opens it only inside its workspace, and one run serves every workspace. */
+    @Test
+    void shouldDeleteOldMessagesWithStoredEventsInEachWorkspace() {
+        long first = workspace.getId();
+        long second = workspaceRepository
+                .save(WorkspaceTestFixtures.activeWorkspace("slack-retain-second"))
+                .getId();
+        long other =
+                SlackThreadTestSupport.connect(connections, second, "T2").ref().connectionId();
+        new SlackThreadTestSupport(fixtureRows, other).seedChannel(second, "T2", "C2", "ACTIVE");
+        Instant now = Instant.now();
+        String aged = tsOf(now.minus(Duration.ofDays(800)));
+        String fresh = tsOf(now);
+        var events = List.of(storedEvent(first, slack, "T1", "C1", aged), storedEvent(second, slack, "T2", "C2", aged));
+        slack.seedThread(second, "C2", fresh, fresh, 1, "{}");
+        slack.seedMessage(second, "T2", "C2", fresh, fresh, "New");
+
+        assertThat(slackRetentionSweeper.sweepNow()).isEqualTo(2);
+
+        assertThat(fixtureRows.queryForList("SELECT slack_ts FROM slack.message", String.class))
+                .containsExactly(fresh);
+        for (var event : events)
+            assertThat(fixtureRows.queryForObject(
+                            "SELECT evidence->>'text' IS NULL AND evidence->>'unretained' IS NOT NULL FROM item_event WHERE id=?",
+                            Boolean.class,
+                            event))
+                    .isTrue();
+    }
+
+    private UUID storedEvent(long ws, SlackThreadTestSupport rows, String team, String channel, String ts) {
+        var item = rows.seedThread(ws, channel, ts, ts, 1, "{}");
+        rows.seedMessage(ws, team, channel, ts, ts, "Old");
+        var event = UUID.randomUUID();
+        fixtureRows.update("""
+                INSERT INTO item_event(id, workspace_id, item_id, name, item_version, occurred_at, found_by, evidence)
+                VALUES (?, ?, ?, 'slack.thread.settled', 'v1', now(), 'SYNC', '{"text":"Old"}')
+                """, event, ws, item.itemId());
+        return event;
+    }
+
     /** An answer can outlive the thread that it repeats. A deletion in Slack still finds the item by its place. */
     @Test
     void shouldFindTheItemOfAThreadThatTheRetentionRemoved() {
