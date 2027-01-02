@@ -1762,8 +1762,9 @@ CREATE FUNCTION public.config_audit_event_block_mutation() RETURNS trigger
                     -- member, so the trail is that person's alone. The erasure suspends the space first.
                     -- Schema-qualified: the trigger runs as the caller, so a session's temporary table must not
                     -- stand in for the workspace and unlock a team's trail.
-                    IF EXISTS (SELECT 1 FROM public.workspace w WHERE w.id = OLD.workspace_id
-                                 AND w.kind = 'PERSONAL' AND w.status = 'SUSPENDED') THEN
+                    IF EXISTS (SELECT 1 FROM public.workspace_directory w
+                                 JOIN public.workspace_standing s ON s.workspace_id = w.id
+                                 WHERE w.id = OLD.workspace_id AND w.kind = 'PERSONAL' AND s.paused) THEN
                         RETURN OLD;
                     END IF;
                     -- Retention is the other sanctioned delete (ConfigAuditRetentionJob, 365 days).
@@ -1967,7 +1968,7 @@ CREATE FUNCTION public.enforce_consent_decision_append_only() RETURNS trigger
     AS $$
 BEGIN
  -- The ledger is append-only while its organization exists. Only the parent's cascade can remove it.
- IF TG_OP='DELETE' AND NOT EXISTS (SELECT FROM public.organization WHERE id=OLD.organization_id) THEN RETURN OLD; END IF;
+ IF TG_OP='DELETE' AND NOT EXISTS (SELECT FROM public.organization_authority WHERE id=OLD.organization_id) THEN RETURN OLD; END IF;
  IF TG_OP='DELETE' OR (to_jsonb(NEW)-'account_id') IS DISTINCT FROM (to_jsonb(OLD)-'account_id') OR (NEW.account_id IS NOT NULL AND NEW.account_id IS DISTINCT FROM OLD.account_id) THEN RAISE EXCEPTION 'consent history is append-only' USING ERRCODE='55000'; END IF;
  RETURN NEW;
 END $$;
@@ -11086,7 +11087,7 @@ CREATE CONSTRAINT TRIGGER trg_export_expiry_at_commit AFTER INSERT ON lifecycle_
 CREATE FUNCTION public.check_account_authority() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF NEW.app_role = 'APP_ADMIN' AND NOT EXISTS (
-        SELECT FROM public.organization WHERE id = NEW.organization_id AND first_organization
+        SELECT FROM public.organization_authority WHERE id = NEW.organization_id AND first_organization
     ) THEN RAISE EXCEPTION 'Only the first organization has instance administrators.' USING ERRCODE='23514'; END IF;
     IF TG_OP = 'UPDATE' AND (
         (OLD.status = 'ACTIVE' AND NEW.status IS DISTINCT FROM 'ACTIVE')
@@ -13390,6 +13391,13 @@ CREATE TABLE public.organization (
 
 CREATE UNIQUE INDEX uq_first_organization ON public.organization(first_organization) WHERE first_organization;
 
+-- The sign-in and consent checks need to know whether a tenant exists and which one may have instance admins.
+CREATE VIEW public.organization_authority WITH (security_invoker = true) AS
+ SELECT id, first_organization FROM public.organization;
+
+REVOKE ALL ON public.organization_authority FROM PUBLIC, hephaestus_app;
+GRANT SELECT ON public.organization_authority TO hephaestus_app;
+
 CREATE FUNCTION public.current_organization() RETURNS bigint LANGUAGE sql STABLE PARALLEL SAFE AS $$
     SELECT nullif(current_setting('hephaestus.organization_id',true),'')::bigint
 $$;
@@ -13563,9 +13571,9 @@ DECLARE
     target bigint := public.current_organization();
     source bigint;
 BEGIN
-    SELECT a.organization_id INTO source FROM public.account a JOIN public.organization o ON o.id=a.organization_id
+    SELECT a.organization_id INTO source FROM public.account a JOIN public.organization_authority o ON o.id=a.organization_id
     WHERE a.id=acting AND a.status='ACTIVE' AND a.app_role='APP_ADMIN' AND o.first_organization
-        AND EXISTS (SELECT FROM public.organization t WHERE t.id=target AND NOT t.first_organization)
+        AND EXISTS (SELECT FROM public.organization_authority t WHERE t.id=target AND NOT t.first_organization)
     FOR SHARE OF a;
     IF NOT FOUND THEN RETURN false; END IF;
     INSERT INTO public.auth_event (organization_id, acting_account_id, event_type, result, details)
@@ -13810,8 +13818,11 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
     )
     SELECT DISTINCT m.group_id
     FROM bound b
-    CROSS JOIN LATERAL jsonb_to_recordset(b.person->'identities') s(provider bigint, subject text)
-    JOIN public.provider_user u ON u.server_id=s.provider AND u.provider_user_key=s.subject
+    CROSS JOIN LATERAL (
+        SELECT identity_row.provider AS server_id, identity_row.subject
+        FROM jsonb_to_recordset(b.person->'identities') identity_row(provider bigint, subject text)
+    ) s
+    JOIN public.provider_user u ON u.server_id=s.server_id AND u.provider_user_key=s.subject
         AND u.provider_team_id=''
     JOIN gitlab.group_member m ON m.user_id=u.id
     JOIN gitlab."group" g ON g.id=m.group_id
@@ -15806,7 +15817,7 @@ CREATE FUNCTION public.restore_stop_events(p_actor bigint)
     RETURNS SETOF public.auth_event LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
     SELECT e.* FROM public.auth_event e
      WHERE e.organization_id IS NULL AND e.event_type='EMERGENCY_STOP_CHANGED'
-       AND EXISTS (SELECT FROM public.account a JOIN public.organization o ON o.id=a.organization_id
+       AND EXISTS (SELECT FROM public.account a JOIN public.organization_authority o ON o.id=a.organization_id
                     WHERE a.id=p_actor AND a.organization_id=public.current_organization()
                       AND a.status='ACTIVE' AND a.app_role='APP_ADMIN' AND o.first_organization)
 $$;

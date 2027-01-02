@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
+import de.tum.cit.aet.hephaestus.accounts.audit.ConfigAuditEvent;
 import de.tum.cit.aet.hephaestus.context.connections.connection.audit.ConnectionAudit;
 import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
 import de.tum.cit.aet.hephaestus.platform.audit.Audited;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEvent;
-import de.tum.cit.aet.hephaestus.platform.audit.config.ConfigAuditEvent;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditAction;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntry;
 import java.io.IOException;

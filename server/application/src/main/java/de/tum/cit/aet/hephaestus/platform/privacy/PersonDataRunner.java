@@ -259,12 +259,7 @@ final class PersonDataRunner {
                         // A store that holds its own workspaces meets a purge there. Every other store meets it at
                         // the administrator's. Never both: two passes would not keep the id order. Nothing to hold
                         // without an administrator: a purge does not update the account of the person being erased.
-                        jdbc.query(
-                                        "SELECT administrator_account_id FROM person_data_request WHERE id=? AND"
-                                                + " state='ERASING' AND administrator_account_id IS NOT NULL",
-                                        (rs, row) -> rs.getLong(1),
-                                        id)
-                                .forEach(hold::holdWorkspacesOfAdministrator);
+                        requests.administratorOfErasure(id).ifPresent(hold::holdWorkspacesOfAdministrator);
                     }
                     PersonDataRequest r = lockAdmittedErasure(id);
                     if (r == null) return false;
@@ -491,13 +486,8 @@ final class PersonDataRunner {
     }
 
     private @Nullable PersonDataRequest lockAdmittedErasure(UUID id) {
-        var actors = jdbc.query(
-                "SELECT administrator_account_id,scope_json FROM person_data_request WHERE"
-                        + " id=? AND state='ERASING'",
-                (rs, row) -> new StepAdmission(rs.getObject(1, Long.class), rs.getString(2)),
-                id);
-        if (actors.isEmpty()) return null;
-        var actor = actors.getFirst();
+        var actor = requests.stepAdmission(id).orElse(null);
+        if (actor == null) return null;
         var person = mapper.readValue(Objects.requireNonNull(actor.scopeJson()), PersonScope.class);
         if (actor.administratorAccountId() != null) {
             // A step needs the same locks as approval, but keeps the approval it already has.
@@ -515,7 +505,4 @@ final class PersonDataRunner {
         scopes.bind(person);
         return request;
     }
-
-    private record StepAdmission(
-            @Nullable Long administratorAccountId, @Nullable String scopeJson) {}
 }

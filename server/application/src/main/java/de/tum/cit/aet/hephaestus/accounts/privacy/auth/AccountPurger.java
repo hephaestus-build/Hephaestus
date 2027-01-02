@@ -2,7 +2,8 @@ package de.tum.cit.aet.hephaestus.accounts.privacy.auth;
 
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditErasure;
+import de.tum.cit.aet.hephaestus.accounts.audit.AuditErasure;
+import de.tum.cit.aet.hephaestus.accounts.signin.audit.SignInErasure;
 import de.tum.cit.aet.hephaestus.platform.privacy.AccountErasure;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
@@ -32,13 +33,16 @@ public class AccountPurger {
     private final ObjectProvider<AccountErasure> personErasure;
     private final PrivacyJournal journal;
     private final AuditErasure audit;
+    private final SignInErasure signIn;
 
     public AccountPurger(
             AccountRepository accountRepository,
             AccountErasureRepository erasureRepository,
             ObjectProvider<AccountErasure> personErasure,
             PrivacyJournal journal,
-            AuditErasure audit) {
+            AuditErasure audit,
+            SignInErasure signIn) {
+        this.signIn = signIn;
         this.audit = audit;
         this.accountRepository = accountRepository;
         this.erasureRepository = erasureRepository;
@@ -106,7 +110,7 @@ public class AccountPurger {
 
     // Erasure clears personal audit columns while retaining the security and configuration event history.
     private void anonymizeAuditRows(Long accountId) {
-        int redacted = audit.redactAuthEvents(accountId);
+        int redacted = signIn.redactAuthEvents(accountId);
         if (redacted > 0) {
             log.info("auth.account: anonymized {} auth_event row(s) for erased accountId={}", redacted, accountId);
         }

@@ -32,9 +32,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.dom
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.AccountDeletion;
-import de.tum.cit.aet.hephaestus.platform.privacy.ErasedAddressHashes;
 import de.tum.cit.aet.hephaestus.platform.privacy.ExternalCopiesFoundOnResume;
-import de.tum.cit.aet.hephaestus.platform.privacy.IdentityRestrictionService;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataErasureHold;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataOpenWrites;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRegistry;

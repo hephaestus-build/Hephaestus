@@ -1,0 +1,62 @@
+package de.tum.cit.aet.hephaestus.accounts.signin.audit;
+
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Objects;
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+@Component
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+@PersonDataStores("auth_event")
+public class SignInPersonDataCatalog implements PersonDataCatalog {
+    private final NamedParameterJdbcTemplate jdbc;
+    private final ObjectMapper mapper;
+
+    @Override
+    public List<PersonDataContributor> contributors() {
+        return List.of(
+                new JdbcPersonDataStore(
+                        jdbc,
+                        mapper,
+                        "auth_event",
+                        "auth_event",
+                        "t.account_id = :account OR t.acting_account_id = :account",
+                        "id,occurred_at,event_type,result,failure_reason,server_id,workspace_id,ip_inet,user_agent",
+                        "id,occurred_at",
+                        "ip_inet=NULL,user_agent=NULL,details=NULL,account_id=CASE WHEN"
+                                + " account_id=:account THEN NULL ELSE account_id"
+                                + " END,acting_account_id=CASE WHEN acting_account_id=:account THEN"
+                                + " NULL ELSE acting_account_id END") {
+                    // A person's export includes the address and browser only for their own requests.
+                    @Override
+                    public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
+                        long account = Objects.requireNonNullElse(frozenScope.accountId(), -1L);
+                        String own = "COALESCE(t.acting_account_id,t.account_id)=" + account;
+                        return querySelected(
+                                        "jsonb_build_object('id',t.id,'occurred_at',t.occurred_at,'event_type',"
+                                                + "t.event_type,'result',t.result,'failure_reason',t.failure_reason,"
+                                                + "'server_id',t.server_id,'workspace_id',t.workspace_id,"
+                                                + "'ip_inet',CASE WHEN " + own + " THEN t.ip_inet END,"
+                                                + "'user_agent',CASE WHEN " + own + " THEN t.user_agent END)::text",
+                                        "auth_event t",
+                                        selection)
+                                .stream()
+                                .sorted(Comparator.comparing(
+                                        row -> row.path("id").asString()))
+                                .toList();
+                    }
+                });
+    }
+}

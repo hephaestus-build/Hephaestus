@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSup
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.AccountDeletion;
-import de.tum.cit.aet.hephaestus.platform.privacy.IdentityRestrictionService;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataErasureHold;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataReplyDeletions;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
@@ -427,7 +426,7 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
         var deliveries = mock(SlackDeliveries.class);
         when(deliveries.forAccount(personId)).thenReturn(new SlackDeliveries.Status(false, List.of()));
         replyDeletions = (PersonDataReplyDeletions) beans.initializeBean(
-                new PersonDataReplyDeletions(
+                new RequestReplyDeletions(
                         jdbc,
                         mock(RunningActions.class),
                         deliveries,

@@ -54,6 +54,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.checks.StoredChecks;
 import de.tum.cit.aet.hephaestus.reviews.privacy.spi.ConversationFeedbackErasure;
@@ -63,6 +64,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -462,6 +464,45 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
         });
     }
 
+    @Test
+    @UnboundEntryPoint
+    void shouldEraseTheStoredWorkspaceOnlyInThePublishingOrganization() {
+        var publisher = fixtureSql.first();
+        var check = publisher.bind().call(() -> {
+            long thread = insertThreadWithParticipants("root.1", meMemberId, otherMemberId);
+            return seedThreadCheck(thread, meMemberId);
+        });
+        String host = "other-slack.example.test";
+        long otherId = Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
+                .queryForObject(
+                        "INSERT INTO organization(host,name) VALUES (?, 'Other') RETURNING id", Long.class, host));
+        var other = new OrganizationContext(otherId, host, false);
+        var erasure = listener(identityResolver);
+        var event = new SlackPersonErasureService.OptOutCheckErasure(workspaceId, meMemberId, null);
+        Runnable deliver = () -> transactions.executeWithoutResult(status -> erasure.onOptOutCheckErasure(event));
+
+        other.bind().run(deliver);
+        publisher.bind().run(() -> {
+            assertThat(practiceCheckRepository.findById(check.checkId())).isPresent();
+            deliver.run();
+            assertThat(practiceCheckRepository.findById(check.checkId())).isEmpty();
+        });
+    }
+
+    private SlackPersonErasureService listener(SlackConversationIdentityResolver resolver) {
+        return new SlackPersonErasureService(
+                messageRepository,
+                threadRepository,
+                conversationFeedbackErasure,
+                mock(AgentActions.class),
+                providers,
+                contextFence,
+                events,
+                resolver,
+                mock(SlackLooks.class),
+                owners);
+    }
+
     /**
      * A sign-in absorbs the opting-out person's unclaimed account and commits right after the deferred erasure reads
      * the holder of the Slack identity. The erasure of the stored account comes before that read, so it already holds
@@ -506,17 +547,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
             });
             return holder;
         });
-        var erasure = new SlackPersonErasureService(
-                messageRepository,
-                threadRepository,
-                conversationFeedbackErasure,
-                mock(AgentActions.class),
-                providers,
-                contextFence,
-                events,
-                racing,
-                mock(SlackLooks.class),
-                owners);
+        var erasure = listener(racing);
 
         try {
             transactions.executeWithoutResult(status -> erasure.onOptOutCheckErasure(

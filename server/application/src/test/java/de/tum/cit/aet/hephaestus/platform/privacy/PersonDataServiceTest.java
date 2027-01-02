@@ -20,8 +20,6 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.LoggedEvents;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -37,7 +35,6 @@ import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.DeserializationFeature;
@@ -57,7 +54,7 @@ class PersonDataServiceTest extends BaseUnitTest {
     private PersonDataRequestRepository requests;
 
     @Mock
-    private IdentityRestrictionService suppression;
+    private IdentitySuppression suppression;
 
     /** Whom the modules find for a person. It is apart from the registry of the stores, so a test sees who reads which. */
     @Mock
@@ -170,21 +167,14 @@ class PersonDataServiceTest extends BaseUnitTest {
         assertThat(approved.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
     }
 
-    private PersonDataRequest withoutAdministrator(PersonScope scope) throws SQLException {
+    private PersonDataRequest withoutAdministrator(PersonScope scope) {
         var request = new PersonDataRequest();
         request.startErasure(null);
         request.setSelectedAgainAt(Instant.EPOCH);
         request.setScopeJson(mapper.writeValueAsString(scope));
         request.setSelectionsJson(mapper.writeValueAsString(Map.of("profile", new PersonDataSelection(List.of()))));
-        var row = mock(ResultSet.class);
-        when(row.getObject(1, Long.class)).thenReturn(null);
-        when(row.getString(2)).thenReturn(request.getScopeJson());
-        when(jdbc.query(anyString(), ArgumentMatchers.<RowMapper<Object>>any(), eq(request.getId())))
-                .thenAnswer(call -> {
-                    if (!call.<String>getArgument(0).contains("scope_json")) return List.of();
-                    RowMapper<Object> read = call.getArgument(1);
-                    return List.of(Objects.requireNonNull(read.mapRow(row, 0)));
-                });
+        when(requests.stepAdmission(request.getId()))
+                .thenReturn(Optional.of(new PersonDataRequestRepository.StepAdmission(null, request.getScopeJson())));
         when(requests.lock(request.getId())).thenReturn(Optional.of(request));
         return request;
     }
@@ -212,6 +202,7 @@ class PersonDataServiceTest extends BaseUnitTest {
         when(registry.select(frozen)).thenReturn(Map.of());
         when(registry.counts(Map.of())).thenReturn(Map.of());
 
+        when(requests.create()).thenReturn(new PersonDataRequest());
         var preview = service.preview(1L, null, List.of(identity));
 
         var scope = mapper.readValue(Objects.requireNonNull(preview.request().getScopeJson()), PersonScope.class);

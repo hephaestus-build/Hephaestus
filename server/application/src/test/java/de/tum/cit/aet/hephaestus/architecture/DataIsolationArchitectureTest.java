@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
+
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
@@ -160,7 +161,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "FxRate", // ECB daily reference rate for display-only conversion; a world fact, not tenant data
             // accounts.auth (ADR 0017) — identity is user/system-scoped, not workspace-scoped.
             // Account ↔ Workspace association lives on Membership, not on these rows.
-            "PersonDataRequest",
+            "StoredPersonDataRequest",
             "PersonDataReplyDeletion", // Instance-wide rights request, never a workspace endpoint
             "PrivacyJournalRow", // Instance recovery spans workspaces and must survive their deletion
             "PrivacyJournalBackupHorizonRow", // Instance-wide backup metadata
@@ -169,7 +170,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "Account", // Hephaestus-native principal; spans workspaces
             "Identity", // Federated-login association; user-scoped
             "AccountFeature", // Per-account feature opt-ins
-            "AuthEvent", // Append-only auth audit; references workspace optionally, not scoped by it
+            "StoredAuthEvent", // Append-only auth audit; references workspace optionally, not scoped by it
             "PasskeyCredential", // Account-bound credential; spans workspaces
             "PasskeyChallenge", // Account and browser-session challenge; spans workspaces
             "PasskeyRecoveryCode", // Account recovery-code hash; spans workspaces
