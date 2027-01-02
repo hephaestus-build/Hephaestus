@@ -23,6 +23,8 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
@@ -190,18 +192,23 @@ class EmailAdminControllerIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    @Test
-    void shouldFallBackToTheCallersVerifiedAddress() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldFallBackToTheCallersVerifiedAddress(boolean sendEmptyAddress) {
         String address = "admin-" + UUID.randomUUID() + "@hephaestus.test";
         Account account = new Account("Admin " + address);
         account.setPrimaryEmail(address);
         account.setPrimaryEmailVerifiedAt(Instant.now());
         long accountId = Objects.requireNonNull(accountRepository.save(account).getId());
 
-        EmailTestResponseDTO response = webTestClient
+        var request = webTestClient
                 .post()
                 .uri("/admin/email/test")
-                .headers(headers -> headers.setBearerAuth("mock-jwt-sub-" + accountId))
+                .headers(headers -> headers.setBearerAuth("mock-jwt-sub-" + accountId));
+        var submission = sendEmptyAddress
+                ? request.contentType(MediaType.APPLICATION_JSON).bodyValue(Map.of("to", ""))
+                : request;
+        EmailTestResponseDTO response = submission
                 .exchange()
                 .expectStatus()
                 .isOk()
