@@ -133,7 +133,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // Slack locators of the replies that an erasure deletes, and each delete's outcome: team, DM channel and
             // message ids and a question entry id, no words. It goes with the request's completion.
             "person_data_reply_deletion",
-            "connection",
             "connection_activity",
             "fx_rate",
             // One time: how far the next redelivery run reads back in the GitHub App's delivery list.
@@ -324,10 +323,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
      * connection is installed on, and the repository that a workspace monitors. It is a person's login when the account
      * is a personal one. Person export lists it, and it stays while the source exists.
      */
-    private static final Set<String> SOURCE_NAMESPACE = Set.of(
-            "connection.display_name",
-            "github.connected_repository.name_with_owner",
-            "github.repository.name_with_owner");
+    private static final Set<String> SOURCE_NAMESPACE =
+            Set.of("github.connected_repository.name_with_owner", "github.repository.name_with_owner");
 
     /** Columns whose name matches the person heuristic but that hold no person. */
     private static final Map<String, String> NOT_A_PERSON = Map.ofEntries(

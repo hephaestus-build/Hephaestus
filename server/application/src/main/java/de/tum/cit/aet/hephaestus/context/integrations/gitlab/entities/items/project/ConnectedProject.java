@@ -17,7 +17,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
-import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -70,9 +69,16 @@ public class ConnectedProject {
 
     /** Review policy independent of project coverage selection and provider sync state. */
     @JdbcTypeCode(SqlTypes.ARRAY)
-    @ColumnDefault("'{}'::text[]")
     @Column(name = "generated_paths", nullable = false, columnDefinition = "text[]")
-    private List<String> generatedPaths = List.of();
+    private String[] generatedPaths = new String[0];
+
+    public List<String> getGeneratedPaths() {
+        return List.of(generatedPaths);
+    }
+
+    public void setGeneratedPaths(List<String> generatedPaths) {
+        this.generatedPaths = generatedPaths.toArray(String[]::new);
+    }
 
     private Instant repositorySyncedAt;
 
