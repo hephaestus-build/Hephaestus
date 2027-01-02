@@ -1,4 +1,5 @@
-import { getRouteApi, Navigate } from "@tanstack/react-router";
+import { getRouteApi, lazyRouteComponent, Navigate } from "@tanstack/react-router";
+import { useEffect } from "react";
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { OwnCheckAnswer, OwnCheckDetail, checkLinkSearch } from "./-OwnCheckDetail";
 
@@ -68,8 +69,6 @@ import {
 import { PracticeGroupDetailLevel } from "@/areas/reviews/checks/summary/PracticeGroupDetailLevel";
 import { PracticeStandingChips } from "@/areas/reviews/checks/summary/PracticeStandingChips";
 import { PracticeStandingSummary } from "@/areas/reviews/checks/summary/PracticeStandingSummary";
-import { ProfileReviewLevel } from "@/areas/reviews/checks/summary/ProfileReviewLevel";
-import { ProfileReviewsLevel } from "@/areas/reviews/checks/summary/ProfileReviewsLevel";
 import { usePracticeProfileReviews } from "@/areas/reviews/hooks/use-practice-profile-reviews";
 import {
 	REVIEW_PAGE_SIZE,
@@ -100,6 +99,16 @@ import { useEvidenceRead } from "@/runtime/tanstack-query/use-evidence-read";
 import { firstReviewLinks } from "@/domain/items/first-review-links";
 
 import { PRACTICE_PROFILE_LEVEL_PARAMS, type PracticesSearch } from "./-practices-search";
+
+/** The two review levels load when the first level opens, whose stack waits for its own code then. */
+const ProfileReviewLevel = lazyRouteComponent(
+	async () => import("@/areas/reviews/checks/summary/ProfileReviewLevel"),
+	"ProfileReviewLevel",
+);
+const ProfileReviewsLevel = lazyRouteComponent(
+	async () => import("@/areas/reviews/checks/summary/ProfileReviewsLevel"),
+	"ProfileReviewsLevel",
+);
 
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/practices");
 
@@ -160,6 +169,14 @@ export function OwnPracticeRecord({
 		enabled: featureState.practicesEnabled === true,
 	});
 	const openReviewId = openLevelId(detailStack, "review");
+	const levelOpen = detailStack.length > 0;
+	// A level that opens over another would hide it while its code loads.
+	useEffect(() => {
+		if (levelOpen) {
+			void ProfileReviewsLevel.preload?.();
+			void ProfileReviewLevel.preload?.();
+		}
+	}, [levelOpen]);
 	const openPracticeSlug = openLevelId(detailStack, "practice");
 	// The practice level's filter. The check a link asked for is read on its own, because its
 	// review may sit on a page of the feed that has not loaded.

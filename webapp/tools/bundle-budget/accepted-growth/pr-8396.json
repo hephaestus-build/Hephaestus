@@ -25,6 +25,12 @@
 			"reason": "The dialog that writes a goal, a preference or a note loads when it opens, not with the page."
 		},
 		{
+			"load": "src/areas/reviews/checks/summary/ProfileReviewsLevel.tsx",
+			"growthBytes": 15849,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "The list of reviews loads when the person opens a first level. Its code was in the Practices page and the Feedback tab before."
+		},
+		{
 			"load": "src/areas/reviews/runs/admin/ReviewCallDetail.tsx",
 			"growthBytes": 12259,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
@@ -536,7 +542,7 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/feedback.index.tsx?tsr-split=component",
-			"growthBytes": 267997,
+			"growthBytes": 250041,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The Feedback tab in Mentoring opens the same personal record as Practices. The page loads that shared view with its checks and feedback when the person opens the tab."
 		},
