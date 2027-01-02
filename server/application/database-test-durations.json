@@ -43,7 +43,7 @@
 		"de.tum.cit.aet.hephaestus.platform.persistence.ResearchDisclosureDatabaseTest": 2.1,
 		"de.tum.cit.aet.hephaestus.platform.persistence.RestoreClosePublicPagesTest": 34,
 		"de.tum.cit.aet.hephaestus.platform.persistence.ResultItemDatabaseTest": 10.3,
-		"de.tum.cit.aet.hephaestus.platform.persistence.ReviewOperationPrivacyDatabaseTest": 3.2,
+		"de.tum.cit.aet.hephaestus.mentoring.privacy.adapter.ReviewOperationPrivacyDatabaseTest": 3.2,
 		"de.tum.cit.aet.hephaestus.platform.persistence.SchemaVocabularyTest": 0.6,
 		"de.tum.cit.aet.hephaestus.platform.persistence.StoredRefusalDatabaseTest": 2.5,
 		"de.tum.cit.aet.hephaestus.platform.persistence.StoredTransitionQualificationTest": 1.1,

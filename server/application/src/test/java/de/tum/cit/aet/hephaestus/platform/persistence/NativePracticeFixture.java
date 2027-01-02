@@ -12,7 +12,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
-final class NativePracticeFixture {
+public final class NativePracticeFixture {
     private static final Map<String, TestDatabase> SCHEMA_TEMPLATES = new HashMap<>();
 
     private NativePracticeFixture() {}
@@ -33,7 +33,7 @@ final class NativePracticeFixture {
                 "native_" + UUID.randomUUID().toString().replace("-", ""), schema(context));
     }
 
-    static TestDatabase checkParent(String context) {
+    public static TestDatabase checkParent(String context) {
         var database = database(context);
         NativeOrganization.seedWork(database);
         var bound = NativeOrganization.bind(database);

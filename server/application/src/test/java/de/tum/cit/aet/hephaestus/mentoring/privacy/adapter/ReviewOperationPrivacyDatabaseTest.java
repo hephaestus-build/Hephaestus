@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.platform.persistence;
+package de.tum.cit.aet.hephaestus.mentoring.privacy.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -10,8 +10,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCheckE
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ErasedPlanWords;
-import de.tum.cit.aet.hephaestus.mentoring.privacy.adapter.PersonBindings;
-import de.tum.cit.aet.hephaestus.mentoring.privacy.adapter.PracticesPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.platform.persistence.NativePracticeFixture;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.InPlaceActorPlaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
