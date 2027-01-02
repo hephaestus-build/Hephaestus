@@ -707,6 +707,12 @@
 			"growthBytes": 3177,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The page itself changed little. It crossed the limit when the Learning pages joined, so the growth comes from code that the pages share."
+		},
+		{
+			"load": "src/modules/notifications/subscriptions/unsubscribe.route.tsx?tsr-split=component",
+			"growthBytes": 5377,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "The unsubscribe page moved into the Notifications module, so its chunk counts as new. The page itself grew by 82 gzip bytes."
 		}
 	]
 }
