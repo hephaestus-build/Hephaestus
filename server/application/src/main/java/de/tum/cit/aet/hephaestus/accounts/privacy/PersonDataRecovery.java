@@ -416,7 +416,8 @@ final class PersonDataRecovery implements SmartLifecycle {
             }
             @Nullable UUID id = erasures.admitAccount(accountId);
             if (id == null) continue;
-            if (!subject.reviewedCopies().isEmpty()) {
+            // A legacy decision must refresh the list too. Its empty set of proofs cannot settle any listed copy.
+            if (subject.requiresAdministrator()) {
                 var request = service.get(id).request();
                 if (request.getState() == PersonDataRequest.State.FAILED
                         && RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR.equals(request.getFailureCode()))
