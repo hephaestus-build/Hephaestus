@@ -15,7 +15,7 @@ class ReviewContextReactionFirewallTest extends HephaestusArchitectureTest {
     void shouldKeepReactionsOutOfReviewContextProviders() {
         ArchRule rule = noClasses()
                 .that()
-                .resideInAPackage(CONTEXT_PROVIDERS)
+                .resideInAnyPackage(CONTEXT_PROVIDERS, "..evaluation.cases..")
                 .should()
                 .dependOnClassesThat()
                 .resideInAPackage(REACTION_PACKAGE)

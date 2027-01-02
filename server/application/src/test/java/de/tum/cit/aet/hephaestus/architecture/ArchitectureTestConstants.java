@@ -78,6 +78,7 @@ public final class ArchitectureTestConstants {
                     BASE_PACKAGE + ".operations.installation.usage..",
                     BASE_PACKAGE + ".learning..",
                     BASE_PACKAGE + ".reviews..",
+                    BASE_PACKAGE + ".evaluation.cases..",
                     BASE_PACKAGE + ".organizations.workspaces.mcp..")
             .or(belongToAnyOf(ReviewAudience.class, ReviewCadence.class));
 
