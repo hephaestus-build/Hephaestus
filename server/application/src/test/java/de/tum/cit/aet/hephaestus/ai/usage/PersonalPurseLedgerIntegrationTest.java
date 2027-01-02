@@ -60,10 +60,6 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Autowired
     @FixtureSql.Rows
-    private JdbcTemplate jdbc;
-
-    @Autowired
-    @FixtureSql.Rows
     private JdbcTemplate fixtureRows;
 
     @Autowired
