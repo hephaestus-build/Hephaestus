@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.accounts.account.auth;
+package de.tum.cit.aet.hephaestus.accounts.signin.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -8,8 +8,6 @@ import com.nimbusds.jwt.SignedJWT;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.signin.audit.AuthEventRepository;
-import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties;
-import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthSessionService;
 import de.tum.cit.aet.hephaestus.accounts.signin.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.signin.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.accounts.signin.jwt.IssuedJwtRepository;

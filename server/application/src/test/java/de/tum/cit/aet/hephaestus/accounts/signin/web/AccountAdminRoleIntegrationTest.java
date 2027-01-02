@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.accounts.account.web;
+package de.tum.cit.aet.hephaestus.accounts.signin.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;

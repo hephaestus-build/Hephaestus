@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.accounts.account.auth;
+package de.tum.cit.aet.hephaestus.accounts.signin.auth;
 
 import static de.tum.cit.aet.hephaestus.accounts.signin.oauth.VerifiedAccountClaimFixture.verifiedClaim;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.signin.auth.VerifiedAccountAbsorption;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemSends;
