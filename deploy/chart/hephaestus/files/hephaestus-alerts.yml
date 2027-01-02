@@ -666,18 +666,6 @@ groups:
         annotations:
           summary: At least three discussion reads for one provider failed in an hour
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - alert: HephaestusCheckoutUnverified
-        expr: >-
-          sum(
-            increase(evidence_checkout_copies_total{job="hephaestus",outcome=~"mismatch|fetch_failed|unavailable"}[1h]) > 0
-            or (evidence_checkout_copies_total{job="hephaestus",outcome=~"mismatch|fetch_failed|unavailable"} > 0
-                unless evidence_checkout_copies_total{job="hephaestus",outcome=~"mismatch|fetch_failed|unavailable"} offset 1h)
-          ) > 0
-        labels:
-          severity: warning
-        annotations:
-          summary: A server could not build a captured checkout again, so a review attempt ended as a capture failure
-          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusStoredRecordInvalid
         expr: >-
           sum(
