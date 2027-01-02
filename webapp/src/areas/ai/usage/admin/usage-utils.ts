@@ -13,6 +13,10 @@ import { formatNumber } from "@/lib/numbers";
 export type LlmJobType = LlmUsageByJobType["jobType"];
 
 const JOB_TYPE_LABELS: Record<LlmJobType, string> = {
+	RUNTIME_REVIEW: "Review",
+	MENTORING: "Mentoring",
+	CALIBRATION: "Calibration",
+	RUNTIME_SESSION: "Other sessions",
 	PRACTICE_REVIEW: "Practice review",
 	CONVERSATION_TURN: "Conversation answer",
 	MODEL_CAPABILITY_PROBE: "Model tool-choice test",

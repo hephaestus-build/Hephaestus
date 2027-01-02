@@ -118,7 +118,7 @@ export const AfterRetention = meta.story({
 	},
 });
 
-/** A month of the run types a workspace records now: practice reviews and conversation turns. */
+/** The workspace sees the cost of each use without a list of private turns. */
 export const CurrentRunTypes = meta.story({
 	args: {
 		purses: ["SHARED"],
@@ -126,13 +126,13 @@ export const CurrentRunTypes = meta.story({
 			byJobType: [
 				{
 					...pullRequestReviewRow,
-					jobType: "PRACTICE_REVIEW",
+					jobType: "RUNTIME_REVIEW",
 					events: 23,
 					totalCalls: 138,
 					instanceTotalCostUsd: 4.6,
 				},
 				{
-					jobType: "CONVERSATION_TURN",
+					jobType: "MENTORING",
 					events: 7,
 					inputTokens: 84_000,
 					outputTokens: 12_600,
@@ -143,20 +143,32 @@ export const CurrentRunTypes = meta.story({
 					ownProviderTotalCostUsd: 0,
 					unpricedEventCount: 0,
 				},
+				{
+					...pullRequestReviewRow,
+					jobType: "CALIBRATION",
+					events: 2,
+					totalCalls: 9,
+					inputTokens: 21_000,
+					outputTokens: 2100,
+					cacheReadTokens: 3000,
+					cacheWriteTokens: 0,
+					instanceTotalCostUsd: 0.11,
+				},
 			],
 		}),
 	},
 	play: async ({ canvas }) => {
 		const table = within(await canvas.findByRole("table", { name: "AI spend by use" }));
-		const runs = [/^Practice review/u, /^Conversation answer/u].map((name) => {
+		const runs = [/^Review/u, /^Mentoring/u, /^Calibration/u].map((name) => {
 			const cells = within(table.getByRole("row", { name }))
 				.getAllByRole("cell")
 				.map((cell) => cell.textContent);
 			return [cells[0], cells[1], cells[3], cells.at(-1)];
 		});
 		await expect(runs).toStrictEqual([
-			["Practice review", "$4.60", "23", "138"],
-			["Conversation answer", "$0.42", "7", "19"],
+			["Review", "$4.60", "23", "138"],
+			["Mentoring", "$0.42", "7", "19"],
+			["Calibration", "$0.11", "2", "9"],
 		]);
 	},
 });

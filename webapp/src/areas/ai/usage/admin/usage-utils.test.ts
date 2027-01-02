@@ -25,6 +25,7 @@ import {
 
 describe("jobTypeLabel", () => {
 	it("names a job type that no current call writes by its stored value", () => {
+		expect(jobTypeLabel("RUNTIME_SESSION")).toBe("Other sessions");
 		expect(jobTypeLabel("PRACTICE_REVIEW")).toBe("Practice review");
 		expect(jobTypeLabel("PULL_REQUEST_REVIEW")).toBe("PULL_REQUEST_REVIEW");
 	});
