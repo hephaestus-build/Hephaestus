@@ -140,8 +140,7 @@ void test("a changed repository selects the database tests, and a class that onl
 
 void test("a changed repository of any package selects the check of every repository, also above the time budget", () => {
 	assert.ok(existsSync(REPOSITORY_CHECK), "the class moved: change REPOSITORY_CHECK too");
-	const check =
-		"de.tum.cit.aet.hephaestus.platform.tenancy.RepositoryMethodsTenancyIntegrationTest";
+	const check = "de.tum.cit.aet.hephaestus.RepositoryMethodsTenancyIntegrationTest";
 	const repository = main("wide/ItemRepository.java");
 	const wide = Array.from({ length: BUDGET_SECONDS / 30 + 1 }, (_, index) =>
 		tests(`wide/Wide${index}IntegrationTest.java`),
