@@ -622,7 +622,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest implem
         assertThat(traces(grace)).as("the other person keeps their part").isNotEmpty();
         boolean wrote = place == Place.AUTHOR || place == Place.CO_AUTHOR;
         assertThat(jdbc.queryForObject(
-                        "SELECT authored_text_erased FROM git.commit WHERE repository_id = ?",
+                        "SELECT text_erased FROM git.commit WHERE repository_id = ?",
                         Boolean.class,
                         repository.getId()))
                 .isEqualTo(wrote);

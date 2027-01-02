@@ -216,7 +216,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
                                 repository,
                                 "message",
                                 "Headline"));
-        new GitActorRows(jdbc).add(commit, "AUTHOR", null, "", email);
+        new GitActorRows(jdbc).add(commit, "AUTHOR", null, "Writer " + commit, email);
         return commit;
     }
 

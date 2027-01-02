@@ -250,7 +250,6 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     private GitAccountQuestionRepository callerResolutions;
 
     private ProviderCredentialPauseRepository callerPauses;
-    private GitActorAccountRepository callerChanges;
     private ActiveConnections callerConnections;
 
     @BeforeEach
@@ -258,7 +257,6 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         callerResolutions = fixtureSql.asCaller(resolutions);
         callerPauses = fixtureSql.asCaller(pauses);
-        callerChanges = fixtureSql.asCaller(changes);
         callerConnections = fixtureSql.asCaller(sourceConnections);
         providers = fixtureSql.asCaller(providers);
         connections = fixtureSql.asCaller(connections);
@@ -713,7 +711,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(states())
                 .as("both actors lost their addresses and their questions")
                 .isEmpty();
-        assertThat(callerChanges.count()).isZero();
+        assertThat(accountLinks()).isZero();
         assertThat(meters.counter("commit.identity.resolutions", "outcome", "erased")
                         .count())
                 .as("the one answer also erased the question of the other repository")
@@ -1399,7 +1397,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
         assertThat(states()).containsOnly("UNANSWERED");
         assertThat(authorOf(commit)).isEqualTo(wrong.getId());
-        assertThat(callerChanges.count())
+        assertThat(accountLinks())
                 .as("only the original account link remains")
                 .isEqualTo(1);
     }
@@ -1608,15 +1606,15 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                     ON p.actor_id=l.actor_id AND p.until=l.since WHERE l.id=?
                 """, Long.class, currentId);
         assertThat(previousId != null).isEqualTo(hadLink);
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            assertThat(fixtureRows.update("""
+        fixtureSql.write(rows -> {
+            assertThat(rows.update("""
                     UPDATE git.account_question q SET state = 'NO_ACCOUNT', finished_at = 'infinity'
                       FROM git.actor asked, git.actor changed, git.actor_account l
                      WHERE l.id = ? AND l.until IS NULL AND changed.id = l.actor_id
                        AND asked.id = q.actor_id AND asked.repository_id = changed.repository_id
                        AND asked.email = changed.email
                     """, currentId)).isOne();
-            assertThat(fixtureRows.update("""
+            assertThat(rows.update("""
                     WITH ended AS (
                         UPDATE git.actor_account SET until = greatest(since, statement_timestamp())
                          WHERE id = ? AND until IS NULL RETURNING actor_id, since, until
@@ -1947,7 +1945,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         seed();
         provider = question -> new Answer.Account(id(right), right.getNativeId());
         run(50);
-        assertThat(callerChanges.count()).isPositive();
+        assertThat(accountLinks()).isPositive();
         fixtureRows.update(
                 "UPDATE git.actor_account SET since='-infinity', until=?",
                 Timestamp.from(Instant.now().minus(Duration.ofDays(90)).minus(Duration.ofHours(1))));
@@ -1956,7 +1954,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         // The schedule binds each organization before it deletes.
         fixtureSql.first().bind().run(retention::deleteExpired);
 
-        assertThat(callerChanges.count()).isZero();
+        assertThat(accountLinks()).isZero();
     }
 
     @Test
@@ -2096,6 +2094,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 JOIN git.repository r ON r.id=ca.repository_id JOIN integration_server p ON p.id=r.server_id
                 WHERE p.type='GITHUB' AND a.email<>''
                 ORDER BY ca.repository_id,a.email,ca.commit_id DESC,ca.role
+                ON CONFLICT (actor_id) DO NOTHING
                 """);
     }
 
@@ -2203,24 +2202,24 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 """, email, commit, role);
     }
 
+    private long accountLinks() {
+        return fixtureSql.read(rows -> Objects.requireNonNull(rows.queryForObject("SELECT count(*) FROM git.actor_account", Long.class)));
+    }
+
     private long contributor(long commit, @Nullable ProviderUser user, String email) {
-        return Objects.requireNonNull(fixtureRows.queryForObject(
-                """
-                WITH a AS (
+        return fixtureSql.read(rows -> {
+            long actor = Objects.requireNonNull(rows.queryForObject("""
                     INSERT INTO git.actor(repository_id, name, email)
-                    SELECT repository_id, sha, ? FROM git.commit WHERE id=? RETURNING id, repository_id
-                ), link AS (
-                    INSERT INTO git.actor_account(actor_id,user_id,source,since)
-                    SELECT id, ?, 'PROFILE', now() FROM a WHERE CAST(? AS bigint) IS NOT NULL
-                )
-                INSERT INTO git.commit_actor(repository_id,commit_id,actor_id,role,ordinal)
-                SELECT repository_id, ?, id, 'CO_AUTHOR', 1 FROM a RETURNING id
-                """,
-                Long.class,
-                email,
-                commit,
-                user == null ? null : user.getId(),
-                user == null ? null : user.getId(),
-                commit));
+                    SELECT repository_id, sha, ? FROM git.commit WHERE id=? RETURNING id
+                    """, Long.class, email, commit));
+            // The account link policy must see the actor before it admits the link.
+            if (user != null) rows.update("""
+                    INSERT INTO git.actor_account(actor_id,user_id,source,since) VALUES (?, ?, 'PROFILE', now())
+                    """, actor, user.getId());
+            return Objects.requireNonNull(rows.queryForObject("""
+                    INSERT INTO git.commit_actor(repository_id,commit_id,actor_id,role,ordinal)
+                    SELECT repository_id, id, ?, 'CO_AUTHOR', 1 FROM git.commit WHERE id=? RETURNING id
+                    """, Long.class, actor, commit));
+        });
     }
 }
