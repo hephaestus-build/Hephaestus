@@ -8,7 +8,7 @@ import { measure } from "./check-webapp-areas.ts";
 import { operationIds } from "./lib/web-imports.ts";
 
 import { moduleGraph } from "./lib/module-graph.ts";
-import { upwardImport } from "./web-modules.ts";
+import { project, upwardImport } from "./web-modules.ts";
 
 void test("module paths need a purpose and direct, previously declared dependencies", () => {
 	const root = "first\t-\tFirst";
@@ -38,11 +38,20 @@ const editor = "areas/learning/material/Editor.tsx";
 const catalog = "areas/learning/catalog/index.ts";
 const useGuide = 'import { Guide } from "@/areas/learning/competencies/Guide";';
 
-function violations(files: Record<string, string>) {
+function violations(files: Record<string, string>, controllers: Record<string, string> = {}) {
 	const root = mkdtempSync(path.join(tmpdir(), "webapp-areas-"));
 	try {
 		for (const [file, source] of Object.entries(files)) {
 			const target = path.join(root, "webapp/src", file);
+			mkdirSync(path.dirname(target), { recursive: true });
+			writeFileSync(target, source);
+		}
+		for (const [file, source] of Object.entries(controllers)) {
+			const target = path.join(
+				root,
+				"server/application/src/main/java/de/tum/cit/aet/hephaestus",
+				file,
+			);
 			mkdirSync(path.dirname(target), { recursive: true });
 			writeFileSync(target, source);
 		}
@@ -571,5 +580,48 @@ void test("a shared export needs a production caller in another part and cannot 
 	] as const) {
 		const source = `export type { Data } from "${request}";`;
 		assert.ok(violations({ [label]: source, [target]: "" }).includes(`${label} imports ${target}`));
+	}
+});
+
+void test("the SDK operation belongs to the controller's part, including query wrappers", () => {
+	const controllers = {
+		"notifications/subscriptions/PreferencesController.java":
+			'@Operation(operationId = "settings")',
+	};
+	for (const [file, symbol] of [
+		["api/sdk.gen.ts", "settings"],
+		["api/@tanstack/react-query.gen.ts", "settingsOptions"],
+	] as const) {
+		const source = `import { ${symbol} } from "@/${file.slice(0, -3)}";`;
+		assert.deepEqual(violations({ [choice]: source, [file]: "" }, controllers), []);
+		assert.deepEqual(violations({ [delivery]: source, [file]: "" }, controllers), [
+			`${delivery} imports ${file}`,
+		]);
+	}
+});
+
+void test("the direction check includes the login registrations discovered by the lookup", () => {
+	const root = mkdtempSync(path.join(tmpdir(), "webapp-logins-"));
+	try {
+		for (const file of [
+			"integrations/github/login.ts",
+			"integrations/gitlab/login.ts",
+			"integrations/github/tool.ts",
+		]) {
+			const target = path.join(root, "webapp/src", file);
+			mkdirSync(path.dirname(target), { recursive: true });
+			writeFileSync(target, "");
+		}
+		const result = project(root).inspect(
+			"domain/integrations/login.ts",
+			'import.meta.glob("../../integrations/*/login.ts", { eager: true })',
+		);
+		assert.deepEqual(result.violations, []);
+		assert.deepEqual(
+			result.targets,
+			new Set(["integrations/github/login.ts", "integrations/gitlab/login.ts"]),
+		);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
 	}
 });

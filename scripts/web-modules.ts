@@ -167,10 +167,16 @@ function isGlob(callee: ESTree.Node) {
 	);
 }
 
-function globViolations(from: string, program: ESTree.Program, source: string) {
+function toolLookups(
+	from: string,
+	program: ESTree.Program,
+	source: string,
+	files: ReadonlySet<string>,
+) {
+	const targets = new Set<string>();
 	const errors: string[] = [];
 	if (!source.includes("glob")) {
-		return errors;
+		return { errors, targets };
 	}
 	new Visitor({
 		CallExpression({ callee, arguments: args }) {
@@ -204,10 +210,17 @@ function globViolations(from: string, program: ESTree.Program, source: string) {
 				(file === "artwork") === eager
 			) {
 				errors.push(`${from} has an invalid tool lookup`);
+				return;
+			}
+			const pattern = path.posix.join(path.posix.dirname(from), glob);
+			for (const candidate of files) {
+				if (path.posix.matchesGlob(candidate, pattern)) {
+					targets.add(candidate);
+				}
 			}
 		},
 	}).visit(program);
-	return errors;
+	return { errors, targets };
 }
 
 // Match the same declaration glob as domain/integrations/tools.ts. The directory, display
@@ -708,12 +721,16 @@ export function project(root: string) {
 		if (!ids || from.startsWith("api/")) {
 			return false;
 		}
-		const [tree, owner] = from.split("/");
-		const owners = ids.map((id) => operations.get(id)?.split("/")[0]);
+		const [tree, owner = "", part = ""] = from.split("/");
+		const owners = ids.map((id) => operations.get(id));
 		if (tree !== "modules") {
-			return owners.some((module) => migrated.has(module));
+			return owners.some((caller) => migrated.has(caller?.split("/")[0]));
 		}
-		return publicFile.test(from) || ids.length === 0 || owners.some((module) => module !== owner);
+		return (
+			publicFile.test(from) ||
+			ids.length === 0 ||
+			owners.some((caller) => caller !== `${owner}/${part}`)
+		);
 	}
 	function checkSource(from: string, source: string, violations: string[]) {
 		const misplaced = placement(from);
@@ -735,14 +752,14 @@ export function project(root: string) {
 		if (shared) {
 			violations.push(...checkPresentation(from, source, parsed.program, tools));
 		}
-		violations.push(...globViolations(from, parsed.program, source));
-		return { result, shared, parsed };
+		const { errors, targets } = toolLookups(from, parsed.program, source, files);
+		violations.push(...errors);
+		return { result, shared, parsed, targets };
 	}
 	function inspect(from: string, source: string) {
 		const violations: string[] = [];
 		const importer = ownerOf(from);
-		const { result, shared, parsed } = checkSource(from, source, violations);
-		const targets = new Set<string>();
+		const { result, shared, parsed, targets } = checkSource(from, source, violations);
 		const consumed = new Set<string>();
 		const published = publicExports(from, parsed, violations);
 		for (const [request, { eager, names }] of result) {
