@@ -95,13 +95,20 @@ public interface MergeRequestRepository extends JpaRepository<MergeRequest, Long
               FULL JOIN (SELECT * FROM gitlab.pipeline_test_suite WHERE merge_request_id = :id) suite USING (position))
               ON true
             WHERE m.id = :id AND m.head_pipeline_sha IS NOT NULL
+              AND m.deleted_at IS NULL AND NOT m.authored_text_erased
+              AND EXISTS (SELECT 1 FROM item i JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
+                JOIN item root ON root.workspace_id=i.workspace_id AND root.id=c.parent_item_id
+                JOIN gitlab.project project ON project.id=m.project_id AND project.server_id=m.server_id
+                WHERE i.workspace_id=:workspaceId AND i.kind='gitlab.merge_request' AND i.server_id=m.server_id
+                  AND i.native_number=m.native_id AND i.removed_at IS NULL AND root.kind='gitlab.project'
+                  AND root.server_id=m.server_id AND root.native_number=project.native_id AND root.removed_at IS NULL)
             ORDER BY position
             """)
-    List<PipelineRow> findPipelineRows(@Param("id") long id);
+    List<PipelineRow> findPipelineRows(long workspaceId, long id);
 
     /** The pipeline of a commit of the merge request, which can be an earlier one than the head. */
-    default Optional<HeadPipeline> findHeadPipeline(long id) {
-        var rows = findPipelineRows(id);
+    default Optional<HeadPipeline> findHeadPipeline(long workspaceId, long id) {
+        var rows = findPipelineRows(workspaceId, id);
         if (rows.isEmpty()) return Optional.empty();
         var of = rows.getFirst();
         var path = of.path();

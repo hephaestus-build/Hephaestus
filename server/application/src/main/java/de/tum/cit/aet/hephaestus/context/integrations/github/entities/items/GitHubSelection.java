@@ -255,7 +255,7 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                         work.version())
                 .map(pull -> checks(
                                 pull,
-                                pulls.findHeadCheckRuns(Objects.requireNonNull(pull.getId()))
+                                pulls.findHeadCheckRuns(receiver.workspaceId(), Objects.requireNonNull(pull.getId()))
                                         .orElse(null))
                         .digested(Address.item(work.kind(), work.id())));
     }

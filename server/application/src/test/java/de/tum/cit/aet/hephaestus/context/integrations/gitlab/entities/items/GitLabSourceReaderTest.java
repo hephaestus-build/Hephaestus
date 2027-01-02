@@ -318,7 +318,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                         new HeadPipelineDetails.Job(2, "e2e", "test", "RUNNING", NOW, null, "/acme/service/-/jobs/2")),
                 true,
                 null);
-        when(mergeRequests.findHeadPipeline(3L))
+        when(mergeRequests.findHeadPipeline(ITEM.workspaceId(), 3L))
                 .thenReturn(Optional.of(new HeadPipeline(head, "running", NOW, pipeline)));
         var author = user(55);
         var change = hold(pull, StoredWork.State.MERGED, NOW, author);

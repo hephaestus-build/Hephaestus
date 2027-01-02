@@ -206,7 +206,7 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest implements Ser
         lineComment(pull, PullRequestReview.State.COMMENTED, "This name says nothing.");
         lineComment(pull, PullRequestReview.State.PENDING, "A draft that nobody sent.");
 
-        var shown = rows.work(ScmItemEvents.PULL_REQUEST, id).orElseThrow();
+        var shown = rows.work(workspaceId, ScmItemEvents.PULL_REQUEST, id).orElseThrow();
 
         assertThat(shown.path()).isEqualTo(repository.getNameWithOwner());
         assertThat(shown.state()).isEqualTo("OPEN");
@@ -227,7 +227,7 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest implements Ser
             assertThat(person.role()).isEqualTo(ToolWorkRows.Role.AUTHOR);
             assertThat(person.account().login()).isEqualTo(author.getLogin());
         });
-        assertThat(rows.work(ScmItemEvents.ISSUE, id)).isEmpty();
+        assertThat(rows.work(workspaceId, ScmItemEvents.ISSUE, id)).isEmpty();
     }
 
     @Test
@@ -240,10 +240,13 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest implements Ser
             return row.observeHeadCheckRuns(runs);
         });
         assertThat(sync.apply(runs("a", "first"))).isTrue();
+        assertThat(pullRequests.findHeadCheckRuns(workspaceId, id)).isEmpty();
+        StoredWorkFixtures.selectWork(workspaceId, root.itemId(), id);
+        assertThat(pullRequests.findHeadCheckRuns(workspaceId + 1, id)).isEmpty();
         var next = runs("b", "second", "third");
 
         var met = meetings.meet(
-                Tx.stopping(() -> rows.work(ScmItemEvents.PULL_REQUEST, id), "from github.pull_request "),
+                Tx.stopping(() -> rows.work(workspaceId, ScmItemEvents.PULL_REQUEST, id), "from github.pull_request "),
                 Tx.running(() -> sync.apply(next)));
 
         var shown = met.first().orElseThrow();
@@ -298,7 +301,7 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest implements Ser
     void shouldShowNothingOfWorkThatGitHubDeletedOrAnErasedPersonWrote(boolean erased) {
         var issue = issue(9, 0);
         long id = Objects.requireNonNull(issue.getId());
-        assertThat(rows.work(ScmItemEvents.ISSUE, id)).isPresent();
+        assertThat(rows.work(workspaceId, ScmItemEvents.ISSUE, id)).isPresent();
 
         jdbc.update(
                 erased
@@ -307,7 +310,7 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest implements Ser
                 erased ? true : Timestamp.from(Instant.now()),
                 id);
 
-        assertThat(rows.work(ScmItemEvents.ISSUE, id)).isEmpty();
+        assertThat(rows.work(workspaceId, ScmItemEvents.ISSUE, id)).isEmpty();
     }
 
     @ParameterizedTest

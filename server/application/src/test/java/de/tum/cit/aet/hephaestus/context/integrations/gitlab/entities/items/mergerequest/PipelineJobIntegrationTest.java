@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mer
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadPipelineDetails;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabTablesIntegrationTest;
 import java.time.Instant;
@@ -31,7 +32,9 @@ class PipelineJobIntegrationTest extends GitLabTablesIntegrationTest {
 
     @BeforeEach
     void mergeRequest() {
-        change = Objects.requireNonNull(mergeRequest(31, true).getId());
+        var request = mergeRequest(31, true);
+        item(ScmItemEvents.MERGE_REQUEST, request);
+        change = Objects.requireNonNull(request.getId());
     }
 
     @Test
@@ -118,7 +121,10 @@ class PipelineJobIntegrationTest extends GitLabTablesIntegrationTest {
     }
 
     private @Nullable HeadPipelineDetails stored() {
-        return mergeRequests.findHeadPipeline(change).map(HeadPipeline::details).orElse(null);
+        return mergeRequests
+                .findHeadPipeline(workspaceId, change)
+                .map(HeadPipeline::details)
+                .orElse(null);
     }
 
     private int rows() {

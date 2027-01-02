@@ -131,7 +131,9 @@ class GitLabChanges {
                 code && descriptors.isSourceUsePermitted(PullRequestContentSource.CHECKS, purpose)
                         ? checks(
                                 pull.getHeadSha(),
-                                mergeRequests.findHeadPipeline(source).orElse(null),
+                                mergeRequests
+                                        .findHeadPipeline(item.workspaceId(), source)
+                                        .orElse(null),
                                 provider.serverUrl())
                         : null,
                 authors,

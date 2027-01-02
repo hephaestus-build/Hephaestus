@@ -40,11 +40,14 @@ class GitLabWorkRows implements ToolWorkRows {
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Work> work(ItemKind kind, long sourceId) {
+    public Optional<Work> work(long workspaceId, ItemKind kind, long sourceId) {
         return kind.equals(ScmItemEvents.MERGE_REQUEST)
                 ? rows.findChange(sourceId)
                         .map(change -> work(
-                                change, mergeRequests.findHeadPipeline(sourceId).orElse(null)))
+                                change,
+                                mergeRequests
+                                        .findHeadPipeline(workspaceId, sourceId)
+                                        .orElse(null)))
                 : rows.findIssue(sourceId).map(GitLabWorkRows::work);
     }
 
